@@ -23,7 +23,7 @@ import { WebSocket } from "ws";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { createBrowserLiveSource } from "@tavi/plugin-browser/live";
 import type { BrowserLivePort } from "@tavi/contracts";
-import { temporaryDirectories, waitFor, partialFake } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor, partialFake } from "@tavi/test-support";
 
 import { UI_USAGE } from "../../src/features/ui/parse.js";
 import { fittedText } from "../../src/shared/terminal-text.js";
@@ -1265,10 +1265,14 @@ describe("tavi ui (the command)", () => {
       command: "ui",
       ui: { printUrl: true, port: 8123, dataDirectory: "/srv/tavi" },
     });
+    expect(parseArgs(["ui", "--idle-exit", "15"])).toEqual({ command: "ui", ui: { printUrl: false, idleExitMinutes: 15 } });
     expect(() => parseArgs(["ui", "--print-url=yes"])).toThrow(/takes no value/);
     for (const argv of [
       ["ui", "--port", "http"],
       ["ui", "--port", "70000"],
+      ["ui", "--idle-exit", "0"],
+      ["ui", "--idle-exit", "1441"],
+      ["ui", "--idle-exit", "1.5"],
       ["ui", "--open"],
       ["ui", "extra"],
     ]) {
@@ -1283,6 +1287,48 @@ describe("tavi ui (the command)", () => {
     let index = "";
     await main(["help"], { io: { stdout: (chunk) => void (index += chunk), stderr: () => undefined, isTty: false } });
     expect(index).toContain("tavi ui [options]");
+  });
+
+  it("stops once no tab has been open for its idle minutes: 15 on a device, and a typed line starts the wait again", async () => {
+    const directory = directories.create();
+    await startOwner(directory);
+    let clock = 0;
+    const errors: string[] = [];
+    const { PassThrough } = await import("node:stream");
+    const input = new PassThrough();
+    let tabs = 0;
+    const running = runUi(
+      { dataDirectory: directory, printUrl: true },
+      { stdout: () => undefined, stderr: (chunk) => errors.push(chunk), input },
+      { ok: EXIT.ok, unavailable: EXIT.unavailable },
+      {
+        stopped: new Promise<void>(() => undefined),
+        env: { TAVI_PROFILE: "device" },
+        idleCheckMs: 5,
+        now: () => clock,
+        onListening: (bridge) => {
+          const real = bridge.tabs.bind(bridge);
+          Object.assign(bridge, { tabs: () => tabs + real() });
+        },
+      },
+    );
+    await waitFor(() => errors.some((line) => line.includes("is serving")));
+    // An open tab keeps it serving however long it stays.
+    tabs = 1;
+    clock = 60 * 60_000;
+    await delay(30);
+    // The wait starts when the last tab closes, not when the command did.
+    tabs = 0;
+    clock += 14 * 60_000;
+    await delay(30);
+    expect(errors.join("")).not.toContain("stopped");
+    input.write("\n");
+    clock += 14 * 60_000;
+    await delay(30);
+    expect(errors.join("")).not.toContain("stopped");
+    clock += 60_000;
+    expect(await running).toBe(EXIT.ok);
+    expect(errors.join("")).toContain("tavi ui stopped: no tab was open for 15 minutes.");
   });
 
   it("is refused with exit 4 when no owner serves the data directory", async () => {

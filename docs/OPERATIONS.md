@@ -159,7 +159,11 @@ to trim both daemon RSS (~38% lower) and turn-1 prompt tokens (~81% smaller).
 which uses Bun's built-in `bun:sqlite` driver automatically unless
 `TAVI_SQLITE_DRIVER=better-sqlite3` is set. See the step-by-step guide in
 [Running Tavi on low-memory & edge devices](LOW-MEMORY.md)
-and measure locally with `node scripts/profile-serve.mjs`.
+and measure locally with `node scripts/profile-serve.mjs`. On a standalone
+device (`tavi serve --profile device`), do not start `tavi ui` at boot: run it
+when you need setup or an approval, and with `TAVI_PROFILE=device` in its
+environment it stops once no tab has been open for 15 minutes
+(`--idle-exit`).
 
 ## Using the owner from another computer
 

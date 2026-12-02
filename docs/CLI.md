@@ -949,12 +949,13 @@ Serves the web canvas on `http://127.0.0.1:<port>` and bridges it to the
 live `tavi serve` of the data directory (exit `4` without one).
 
 ```bash
-tavi ui [--print-url] [--port <n>] [--data-dir <path>]
+tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 ```
 
 #### Options
 - `--print-url`: Print the link instead of opening a browser.
 - `--port <n>`: Listen on this port. Without it, `tavi ui` listens on any free one.
+- `--idle-exit <minutes>`: Stop once no tab has been open for this many minutes (1–1440). Off by default; 15 when `TAVI_PROFILE=device`, so a device's setup page does not hold its memory after you close it.
 - `--data-dir <path>`: Data directory (default: `$TAVI_DATA_DIR`, else your user data directory).
 
 It also

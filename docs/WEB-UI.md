@@ -8,7 +8,7 @@ the agent's browser and its live view are in [BROWSER.md](BROWSER.md). Every
 flag is in [CLI.md](CLI.md#tavi-ui).
 
 ```bash
-tavi ui [--print-url] [--port <n>] [--data-dir <path>]
+tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 ```
 
 ## Starting it
@@ -20,6 +20,13 @@ instead); press **Enter** where `tavi ui` runs for another link (a new tab needs
 its own), and Ctrl-C to stop it. The owner and its runs are untouched. A tab
 whose sign-in has ended (`tavi ui` restarted, or 12 hours passed) says so; open
 a new link in that same tab and it loads again and signs in with it.
+
+`--idle-exit <minutes>` stops `tavi ui` once no tab has been open that long;
+asking for another link starts the wait again. On a device
+(`TAVI_PROFILE=device`) it defaults to 15: the web UI is for setup and
+approvals there, started when you need it rather than at boot, and it gives
+its memory back to the voice loop once you close the tab
+([LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile)).
 
 To open the link, `tavi ui` hands it to your system's opener. On macOS that is
 `osascript`, which reads the link on stdin, so it is never on a command line.

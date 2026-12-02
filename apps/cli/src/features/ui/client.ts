@@ -7,6 +7,7 @@ import { openerShowsUrl, openUrl, privacyProblem } from "@tavi/node-kit";
 
 import { builtCanvasDirectory } from "../../canvas-directory.js";
 import { startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
+import { deviceProfileOf } from "../../server/device-profile.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 
 /** `tavi ui`'s options, the data directory resolved. */
@@ -16,7 +17,12 @@ export interface UiCommandOptions {
   readonly printUrl: boolean;
   /** `0`, any free port, by default. */
   readonly port?: number;
+  /** Stop once no tab has been open this many minutes; under `TAVI_PROFILE=device`, 15 when unset. */
+  readonly idleExitMinutes?: number;
 }
+
+/** How long `tavi ui` waits with no tab open on a device (`TAVI_PROFILE=device`) before it stops. */
+export const DEVICE_UI_IDLE_EXIT_MINUTES = 15;
 
 export interface UiCommandIo {
   readonly stdout: (chunk: string) => void;
@@ -36,6 +42,11 @@ export interface UiCommandHooks {
   /** Called once the bridge listens: for a test to drive it. */
   readonly onListening?: (bridge: UiBridge) => void;
   readonly staticDirectory?: string;
+  /** The environment the device profile is read from: `process.env` by default. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** How often the idle exit looks for open tabs (every 30 s by default), and its clock. */
+  readonly idleCheckMs?: number;
+  readonly now?: () => number;
 }
 
 /**
@@ -108,15 +119,55 @@ export async function runUi(
       `${io.input === undefined ? "" : "press Enter for another, "}Ctrl-C to stop.\n`,
   );
 
+  const idleExitMinutes =
+    options.idleExitMinutes ?? (deviceProfileOf(undefined, hooks.env ?? process.env) ? DEVICE_UI_IDLE_EXIT_MINUTES : undefined);
+  const idle =
+    idleExitMinutes === undefined
+      ? undefined
+      : idleExit(bridge, idleExitMinutes * 60_000, hooks.idleCheckMs ?? 30_000, hooks.now ?? Date.now);
   const lines = io.input === undefined ? undefined : createInterface({ input: io.input });
-  lines?.on("line", () => void offer());
+  lines?.on("line", () => {
+    idle?.touch();
+    void offer();
+  });
+  const interrupt = hooks.stopped === undefined ? interrupted() : undefined;
   try {
-    await (hooks.stopped ?? interrupted());
+    const reason = await Promise.race([
+      (hooks.stopped ?? interrupt?.done ?? Promise.resolve()).then(() => "stopped" as const),
+      idle?.elapsed ?? new Promise<never>(() => {}),
+    ]);
+    if (reason === "idle") io.stderr(`tavi ui stopped: no tab was open for ${idleExitMinutes} minutes.\n`);
   } finally {
+    // Stopped by the idle wait, the Ctrl-C listener goes now: a Ctrl-C while the bridge closes stops the process.
+    interrupt?.stop();
+    idle?.cancel();
     lines?.close();
     await bridge.close();
   }
   return exit.ok;
+}
+
+/**
+ * Resolves `"idle"` once the bridge has had no tab open for `idleMs`, looking
+ * every `checkMs`; an open tab, or a new link asked for, starts the wait again.
+ */
+function idleExit(bridge: UiBridge, idleMs: number, checkMs: number, now: () => number) {
+  let lastActive = now();
+  let timer: NodeJS.Timeout | undefined;
+  const elapsed = new Promise<"idle">((resolve) => {
+    timer = setInterval(() => {
+      if (bridge.tabs() > 0) lastActive = now();
+      else if (now() - lastActive >= idleMs) resolve("idle");
+    }, checkMs);
+    timer.unref();
+  });
+  return {
+    elapsed,
+    touch: () => {
+      lastActive = now();
+    },
+    cancel: () => clearInterval(timer),
+  };
 }
 
 export { builtCanvasDirectory };
@@ -125,11 +176,14 @@ export { builtCanvasDirectory };
 export const SHARED_HOST_NOTE =
   "If other people have accounts on this computer, use `tavi ui --print-url` instead: it keeps the sign-in link out of the process list, where they could copy it.\n";
 
-function interrupted(): Promise<void> {
-  return new Promise((resolve) => {
-    const stopListening = onInterrupt(() => {
-      stopListening();
+/** Resolves `done` at the first SIGINT or SIGTERM; `stop` removes the listener when the command ends otherwise. */
+function interrupted(): { readonly done: Promise<void>; readonly stop: () => void } {
+  let stop = (): void => undefined;
+  const done = new Promise<void>((resolve) => {
+    stop = onInterrupt(() => {
+      stop();
       resolve();
     });
   });
+  return { done, stop };
 }

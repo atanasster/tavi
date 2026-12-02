@@ -5,6 +5,8 @@ import type { ParsedCommand } from "../../cli/parse.js";
 export interface UiCommandParsed {
   readonly printUrl: boolean;
   readonly port?: number;
+  /** `--idle-exit <minutes>`: stop once no tab has been open this long. */
+  readonly idleExitMinutes?: number;
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
   readonly dataDirectory?: string;
 }
@@ -28,6 +30,8 @@ Options:
   --print-url           Print the link instead of opening a browser
   --port <n>            Listen on this port (default: the port saved for a
                         channel's OAuth app, else any free one)
+  --idle-exit <minutes> Stop once no tab has been open for this long, 1-1440
+                        (default: never; 15 under TAVI_PROFILE=device)
   --data-dir <path>     Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help            Show this help
 `;
@@ -36,7 +40,7 @@ Options:
 export function parseUi(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(argv, {
     usage: UI_USAGE,
-    valued: ["--port", "--data-dir"],
+    valued: ["--port", "--idle-exit", "--data-dir"],
     switches: ["--print-url"],
     unknown: (name) => `ui does not accept ${name}`,
     switchValue: (name) => `${name} takes no value`,
@@ -49,8 +53,19 @@ export function parseUi(argv: readonly string[]): ParsedCommand {
   if (port !== undefined && !/^\d{1,5}$/.test(port)) throw new UsageError("--port must be a port number", UI_USAGE);
   const portNumber = port === undefined ? undefined : Number(port);
   if (portNumber !== undefined && portNumber > 65_535) throw new UsageError("--port must be a port number", UI_USAGE);
+  const idleExit = flags.get("--idle-exit");
+  if (idleExit !== undefined && !/^\d{1,4}$/.test(idleExit))
+    throw new UsageError("--idle-exit must be a number of minutes from 1 to 1440", UI_USAGE);
+  const idleExitMinutes = idleExit === undefined ? undefined : Number(idleExit);
+  if (idleExitMinutes !== undefined && (idleExitMinutes < 1 || idleExitMinutes > 1440))
+    throw new UsageError("--idle-exit must be a number of minutes from 1 to 1440", UI_USAGE);
   return {
     command: "ui",
-    ui: { printUrl, ...(portNumber === undefined ? {} : { port: portNumber }), ...dataDirectoryFlag(flags) },
+    ui: {
+      printUrl,
+      ...(portNumber === undefined ? {} : { port: portNumber }),
+      ...(idleExitMinutes === undefined ? {} : { idleExitMinutes }),
+      ...dataDirectoryFlag(flags),
+    },
   };
 }
