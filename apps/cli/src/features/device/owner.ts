@@ -1,9 +1,12 @@
-import type {
-  DeviceInterruptResult,
-  DevicePayload,
-  DeviceUtteranceResult,
-  TranscriptPage,
-  TranscriptRepositoryPort,
+import {
+  IPC_NOT_PENDING,
+  type ApprovalRecord,
+  type DeviceDecideResult,
+  type DeviceInterruptResult,
+  type DevicePayload,
+  type DeviceUtteranceResult,
+  type TranscriptPage,
+  type TranscriptRepositoryPort,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 
@@ -59,11 +62,26 @@ export interface DeviceCommandDependencies {
    * tool already running finishes. False when none is running.
    */
   readonly stopTurn: (home: string) => Promise<boolean>;
+  /** The approval row `device decide` names, to check it is Home's and pending. */
+  readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
+  /** Whether the call may be approved by voice (`isVoiceApprovableCall`). */
+  readonly voiceApprovable: (toolId: string, input: unknown) => boolean;
+  /** Whether the approval was sent on a device subscription: the button answers no other. */
+  readonly asked: (approvalId: string) => boolean;
+  /** Decides Home's pending round by one row (`decideRound`): refused unless the row is the round's only call. */
+  readonly decide: (input: {
+    readonly home: string;
+    readonly row: ApprovalRecord;
+    readonly approved: boolean;
+    readonly decidedBy: string;
+  }) => Promise<{ readonly ok: true } | DeviceRefusal>;
 }
 
+type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
+
 export type DeviceAnswer =
-  | { readonly ok: true; readonly result: DeviceUtteranceResult | DeviceInterruptResult }
-  | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
+  | { readonly ok: true; readonly result: DeviceUtteranceResult | DeviceInterruptResult | DeviceDecideResult }
+  | DeviceRefusal;
 
 /** The operation key, and an intent turn's admission id, of an utterance: one per utterance, whatever the retries. */
 export const deviceOperationKey = (utteranceId: string): string => `device:${utteranceId}`;
@@ -81,6 +99,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     const stopped = home !== undefined && (await deps.stopTurn(home));
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
+  if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   const operationKey = deviceOperationKey(input.utteranceId);
   const intent = matchFastIntent(input.text, locale);
   if (intent === undefined) {
@@ -124,4 +143,34 @@ async function lastReply(deps: DeviceCommandDependencies, home: string): Promise
   const page = await deps.transcripts.page(home, { limit: 1 });
   const text = page.entries.at(-1)?.turn.outcome.finalText;
   return text === undefined || text.trim() === "" ? undefined : text;
+}
+
+/**
+ * `device decide`: an approval Home's turn waits on, answered on the device.
+ * Only one the device was asked, only Home's, only while pending, and a
+ * spoken "yes" only for a call that may be approved by voice; a "no" is always
+ * taken. It answers the row it names, which must be its round's only call: a
+ * round of several is decided on the web UI, where each call is shown.
+ */
+async function decideOnDevice(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  input: Extract<DevicePayload, { action: "decide" }>,
+): Promise<DeviceAnswer> {
+  const home = await deps.homeOf(deps.workspaceId, principalId);
+  const row = deps.asked(input.approvalId) ? await deps.approvalOf(input.approvalId) : undefined;
+  if (home === undefined || row === undefined || row.taskId !== home || row.state !== "pending") {
+    return {
+      ok: false,
+      error: { code: IPC_NOT_PENDING, message: `approval ${input.approvalId} is not one the device was asked, waiting in Home` },
+    };
+  }
+  if (input.approved && input.by === "voice" && !deps.voiceApprovable(row.toolId, row.inputs)) {
+    return {
+      ok: false,
+      error: { code: "NOT_AUTHORIZED", message: `this ${row.toolId} call is approved with the device's confirm button, not by voice` },
+    };
+  }
+  const decided = await deps.decide({ home, row, approved: input.approved, decidedBy: `device:${input.by}` });
+  return decided.ok ? { ok: true, result: { decided: true, approved: input.approved } } : decided;
 }

@@ -54,6 +54,15 @@ describe("ToolRegistry", () => {
     expect(registry.list().find((tool) => tool.id === "acme.echo")?.promptGuidance).toBeUndefined();
   });
 
+  it("keeps a built-in's word that a spoken yes may approve it, and never a plugin's", () => {
+    const registry = new ToolRegistry();
+    const { sink: _sink, ...unstated } = baseDefinition;
+    registry.register({ ...baseDefinition, voiceApprovable: true, handler: async () => ({}) });
+    registry.registerExternal({ ...unstated, id: "acme.echo", voiceApprovable: true, handler: async () => ({}) });
+    expect(registry.get("fixture.echo")?.voiceApprovable).toBe(true);
+    expect(registry.get("acme.echo")?.voiceApprovable).toBeUndefined();
+  });
+
   it("registers batches atomically and withdraws only the owned registrations", () => {
     const registry = new ToolRegistry();
     const first = { ...baseDefinition, handler: async () => ({ ok: true }) };

@@ -93,6 +93,8 @@ export function approvalChannelLabel(
       return t("approval.channel.terminal");
     case "bridge":
       return t("approval.channel.web");
+    case "device":
+      return t("approval.channel.device");
     case "link":
       return t("approval.channel.emailLink");
     case "policy":

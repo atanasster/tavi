@@ -460,6 +460,8 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
       effect: name === "list" ? "read-only" : "mutating",
       // Cancelling ends a reminder for good; a second cancel changes nothing more.
       ...(name === "cancel" ? { annotations: { destructive: true, idempotent: true } } : {}),
+      // "Remind me at five" and "snooze it" are said to a spoken device, and a "yes" there approves them.
+      ...(name === "create" || name === "snooze" ? { voiceApprovable: true } : {}),
       requiredPermissions: ["tools.invoke"],
       inputSchema: schema,
       ...(assess === undefined ? {} : { assess }),

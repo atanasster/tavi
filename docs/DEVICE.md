@@ -46,7 +46,18 @@ The sidecar sends each final transcript as an `utterance`. The owner matches it 
 - **Anything else** is a turn in the person's Home, as if they had typed it there, so the web UI shows it too. The answer names the turn and a subscription. On that subscription the reply arrives as `speech.chunk` events, each a piece to say as soon as it comes, never as raw text. The subscription ends with the turn's end, and a later Home turn, typed or spoken, is never said on it. A tool's input and output never reach the sidecar.
 - **"Stop"** also stops the turn the device is saying, on the owner, so no tool runs after it.
 
-A turn that needs an approval waits for one, as a typed turn does. For now it is approved in the web UI; voice approvals and the confirm button come with the voice loop. Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
+A turn that needs an approval waits for one, as a typed turn does, and the device asks for it ([Approving on the device](#approving-on-the-device)). Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
+
+## Approving on the device
+
+When a spoken turn needs an approval, the device says what the call would do and lights its **confirm button**'s LED. Anyone in the room can say "yes", and so can a radio, so a voice is not proof of who agreed:
+
+- **The confirm button** approves exactly the request it lit up for: one the device was told about, in the Home turn waiting on it. A request the device was never told about (a typed turn's, another chat's), or one already decided, is not pending for it, and pressing the button decides nothing.
+- **A spoken "yes"** approves only a call of a tool marked to allow it (`voiceApprovable`). Today that is creating a reminder and snoozing one, and not a reminder that would run an instruction when it fires: that one needs the button. Never a tool that deletes or overwrites something, that reaches beyond the machine (a message, a web request, a search, a stored credential) or that moves anything; a plugin's tool is approved with the button too. For the others the device asks for the button.
+- **A spoken "no"** always counts.
+- A turn that asks for several calls at once is decided on the web UI, where each one is shown.
+
+The web UI on a phone works as well, as for any chat. The decision is recorded as made on the device (`device:button` or `device:voice`). The device hears what to say (the card's title, and whether the call cannot be undone) and which request to answer, never the call's input.
 
 ## Talking over the device
 

@@ -168,8 +168,50 @@ export const ToolDefinitionSchema = z.object({
    * the ideas census while the tool is registered. The host's own tools prove what they do without it.
    */
   proves: z.array(IdeaPluginCapabilitySchema).max(4).optional(),
+  /**
+   * A call of this tool may be approved by voice on a spoken device ("yes")
+   * rather than with its confirm button. A built-in's declaration only, and
+   * honoured only where `isVoiceApprovable` agrees: never for a tool that is
+   * destructive, reaches out, or moves anything. Absent means the button.
+   */
+  voiceApprovable: z.boolean().optional(),
 });
 export type ToolDefinition = z.infer<typeof ToolDefinitionSchema>;
+
+/** Where motion tools live: never approved by voice, whatever they declare. */
+export const MOTION_TOOL_PREFIX = "motion.";
+
+/** The sinks a voice-approved call may have: nothing leaves the chat, or it goes back to where the turn came from, or stays here. */
+const VOICE_APPROVABLE_SINKS: ReadonlySet<ToolSink> = new Set(["none", "reply", "persist"]);
+
+/**
+ * Whether a call of `tool` may be approved by voice on a spoken device. Voice
+ * is not identity — anyone in the room can say "yes", and so can a radio — so
+ * only a built-in that declares `voiceApprovable` qualifies, and only when it
+ * is not destructive, not outbound (`external`, open-world, or a sink that
+ * leaves the machine) and not motion. Everything else waits for the device's
+ * confirm button or the web UI.
+ */
+export function isVoiceApprovable(
+  tool: Pick<ToolDefinition, "id" | "effect" | "annotations" | "sink" | "voiceApprovable"> & { readonly builtIn?: true | undefined },
+): boolean {
+  if (tool.voiceApprovable !== true || tool.builtIn !== true || tool.id.startsWith(MOTION_TOOL_PREFIX)) return false;
+  const annotations = toolAnnotationsOf(tool);
+  return (
+    tool.effect !== "external" && !annotations.destructive && !annotations.openWorld && VOICE_APPROVABLE_SINKS.has(tool.sink ?? "network")
+  );
+}
+
+/**
+ * Whether this call of `tool` may be approved by voice: the tool may be
+ * (`isVoiceApprovable`), and the call leaves no instruction to run later — a
+ * reminder with a `prompt` starts a task when it fires, which a spoken "yes"
+ * never sets up.
+ */
+export function isVoiceApprovableCall(tool: Parameters<typeof isVoiceApprovable>[0], input: unknown): boolean {
+  const prompt = typeof input === "object" && input !== null ? (input as { readonly prompt?: unknown }).prompt : undefined;
+  return isVoiceApprovable(tool) && (prompt === undefined || prompt === null || prompt === "");
+}
 
 /** A tool's annotations, each stated or derived from its effect. */
 export interface ToolAnnotations {

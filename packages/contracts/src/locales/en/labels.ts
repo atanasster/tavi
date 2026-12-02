@@ -95,6 +95,7 @@ export const labels = {
   "ideas.provider.disclosure": "It says: {disclosure}",
   "approval.channel.terminal": "terminal",
   "approval.channel.web": "web",
+  "approval.channel.device": "device",
   "approval.channel.emailLink": "email link",
   "approval.channel.policy": "policy",
   "approval.channel.standingAnswer": "standing answer",

@@ -7,7 +7,8 @@ import { SpeechChunker } from "@tavi/plugin-device/speech";
  * open piece is said before anything else happens (a tool starts, an approval
  * is asked, the turn ends), and only the events a speaker acts on pass: the
  * turn's start, its approvals and waits, and its end. A tool's input and
- * output never reach the sidecar, which is trusted with less than the owner.
+ * output never reach the sidecar, which is trusted with less than the owner:
+ * an approval carries its summary and card, not the call's input.
  */
 const PASSED: ReadonlySet<ClientEvent["kind"]> = new Set([
   "run.started",
@@ -43,6 +44,43 @@ export interface SpeechStreamOptions {
    * utterance).
    */
   readonly fromStart: boolean;
+  /** Whether this call may be approved by voice (`isVoiceApprovableCall`): its approval says so. */
+  readonly voiceApprovable: (toolName: string, input: unknown) => boolean;
+  /** An approval was sent to the device: the only ones `device decide` may answer. */
+  readonly asked: (approvalId: string) => void;
+}
+
+type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
+
+/**
+ * An approval as a device gets it: what to say and which request the confirm
+ * button answers, whether a "yes" may answer it, and not the call's input,
+ * the rule it would save, or why it was asked, which stay on the owner.
+ */
+function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): ApprovalRequired {
+  // Named, not spread: a field added to the event later reaches the device only once it is listed here.
+  const { display } = event;
+  return {
+    protocolVersion: event.protocolVersion,
+    epoch: event.epoch,
+    sequence: event.sequence,
+    runId: event.runId,
+    attemptId: event.attemptId,
+    at: event.at,
+    kind: "approval.required",
+    callId: event.callId,
+    toolName: event.toolName,
+    summary: event.summary,
+    input: null,
+    steps: event.steps,
+    approvalId: event.approvalId,
+    ...(event.effect === undefined ? {} : { effect: event.effect }),
+    ...(event.risk === undefined ? {} : { risk: event.risk }),
+    // The card's title, and whether it cannot be undone: its other fields are the call's input.
+    ...(display === undefined ? {} : { display: { title: display.title, ...(display.destructive === true ? { destructive: true } : {}) } }),
+    ...(event.policyStopped === undefined ? {} : { policyStopped: event.policyStopped }),
+    ...(voiceApprovable ? { voiceApprovable: true } : {}),
+  };
 }
 
 /**
@@ -92,6 +130,8 @@ export function speechStream(language: string, options: SpeechStreamOptions): (e
       return nothing;
     }
     const said = flush(event);
-    return { events: PASSED.has(event.kind) ? [...said, event] : said, done: TURN_ENDS.has(event.kind) };
+    if (event.kind === "approval.required") options.asked(event.approvalId);
+    const out = event.kind === "approval.required" ? spokenApproval(event, options.voiceApprovable(event.toolName, event.input)) : event;
+    return { events: PASSED.has(event.kind) ? [...said, out] : said, done: TURN_ENDS.has(event.kind) };
   };
 }

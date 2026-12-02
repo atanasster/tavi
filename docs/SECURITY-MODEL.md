@@ -1134,11 +1134,15 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   in a folder the owner refuses when others can enter it or its group can
   write it. A connection there sends what a person says and stops what it
   started listening to (`device`, `unsubscribe`), nothing else: no settings, no
-  approvals, no other chats. What it hears from the owner is what to say and
-  how the turn stands, never a tool's input or output. A voice is not an
-  identity: whoever speaks to the device speaks as the workspace's owner, in
-  their Home, and an approval is not given by voice
-  ([DEVICE.md](DEVICE.md#the-device-endpoint)).
+  other chats, and no approval but one it was asked in Home. What it
+  hears from the owner is what to say and how the turn stands, never a tool's
+  input or output. A voice is not an identity: whoever speaks to the device
+  speaks as the workspace's owner, in their Home. So a spoken "yes" approves
+  only a built-in marked `voiceApprovable` that is neither destructive,
+  outbound nor motion, in a call that leaves nothing to run later
+  (`isVoiceApprovableCall`); anything else needs the device's
+  confirm button, which answers exactly the request it lit up for, or the web
+  UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
 
 Model connections, provider keys and their roles are in
 [CONFIGURATION.md](CONFIGURATION.md).

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ApprovalRowIdSchema } from "./ipc-limits.js";
+
 /**
  * The `device` command: what a spoken device's sidecar (`tavi-device`) sends the
  * owner, on the device endpoint. The sidecar hears, the owner thinks: each final
@@ -9,9 +11,15 @@ import { z } from "zod";
  *
  * The device endpoint is a socket and a cookie of its own, in a folder the
  * sidecar's system user can read (`DEVICE_*` below), and a connection on it may
- * send `device` and `unsubscribe`, nothing else: no settings, no approvals, no
- * other chats.
+ * send `device` and `unsubscribe`, nothing else: no settings, no other chats,
+ * and no approval but one the device itself was asked (`decide`).
  */
+
+/** What `device decide` answers once the decision is taken: the turn goes on, or ends, on the device's subscription. */
+export interface DeviceDecideResult {
+  readonly decided: true;
+  readonly approved: boolean;
+}
 
 /** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
 export const DEVICE_DIRECTORY = "device";
@@ -69,6 +77,19 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     speechMs: z.number().int().min(0).max(600_000),
     /** What was heard of it, when the recogniser has a partial transcript yet. */
     transcript: z.string().max(DEVICE_MAX_BACKCHANNEL_CHARS).optional(),
+  }),
+  /**
+   * The person answered an approval Home's turn waits on, the one an
+   * `approval.required` on a device subscription named, and no other: by its
+   * confirm button, or by voice ("yes", "no"). Voice may always say no, and
+   * may say yes only to a call marked `voiceApprovable` on the event
+   * (`isVoiceApprovableCall`); anything else is approved with the button.
+   */
+  z.strictObject({
+    action: z.literal("decide"),
+    approvalId: ApprovalRowIdSchema,
+    approved: z.boolean(),
+    by: z.enum(["button", "voice"]),
   }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;

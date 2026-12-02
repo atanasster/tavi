@@ -15,9 +15,43 @@ const said = (spoken: SpokenEvents): string[] => [
   ...(spoken.done ? ["done"] : []),
 ];
 
+/** A device's stream in English, on which a lamp may be switched by voice. */
+const sentApprovals: string[] = [];
+const spoken = (fromStart: boolean) =>
+  speechStream("en", { fromStart, voiceApprovable: (toolName) => toolName === "house.lamp", asked: (id) => sentApprovals.push(id) });
+
 describe("speechStream", () => {
+  it("passes an approval with what to say and whether a yes may answer it, never the call's input or the rule it saves", () => {
+    const stream = spoken(false);
+    const asked = (toolName: string) =>
+      stream(
+        event({
+          ...ids,
+          kind: "approval.required",
+          callId: "c",
+          toolName,
+          summary: "Open the front door",
+          input: { code: "1234" },
+          steps: 1,
+          approvalId: "approval:1",
+          subjects: ["front"],
+          allowedScopes: ["once", "session"],
+          display: { title: "Open the front door", detail: "code 1234", destructive: true },
+        }),
+      ).events[0];
+    const door = asked("house.door");
+    expect(door).toMatchObject({ kind: "approval.required", toolName: "house.door", summary: "Open the front door", input: null });
+    expect(door).not.toHaveProperty("subjects");
+    expect(door).not.toHaveProperty("allowedScopes");
+    expect(door).not.toHaveProperty("voiceApprovable");
+    // The card's title and whether it cannot be undone; its other fields are the call's input.
+    expect(door).toHaveProperty("display", { title: "Open the front door", destructive: true });
+    expect(sentApprovals).toContain("approval:1");
+    expect(asked("house.lamp")).toMatchObject({ toolName: "house.lamp", voiceApprovable: true });
+  });
+
   it("says an open piece before a tool starts, never passes a tool's events, and ends with the turn", () => {
-    const stream = speechStream("en", { fromStart: false });
+    const stream = spoken(false);
     expect(said(stream(delta("Let me check. One mo")))).toEqual(["b1:Let me check."]);
     expect(
       said(stream(event({ ...ids, kind: "tool.started", blockId: "t", callId: "c", toolName: "weather", input: { q: "x" } }))),
@@ -34,7 +68,7 @@ describe("speechStream", () => {
   });
 
   it("from its start, says nothing of an earlier Home turn still finishing", () => {
-    const stream = speechStream("en", { fromStart: true });
+    const stream = spoken(true);
     expect(said(stream(delta("The earlier turn's words.")))).toEqual([]);
     expect(said(stream(event({ ...ids, kind: "task.completed", finalText: "x" })))).toEqual([]);
     expect(said(stream(started()))).toEqual(["run.started"]);
@@ -42,7 +76,7 @@ describe("speechStream", () => {
   });
 
   it("from its start, in a Home with turns already, starts at the attempt that replaces the last turn's", () => {
-    const stream = speechStream("en", { fromStart: true });
+    const stream = spoken(true);
     // A failover inside the earlier turn is not this turn's start.
     expect(said(stream(event({ ...ids, kind: "attempt.replaced", supersededAttemptId: "a", reason: "x", discarded: true })))).toEqual([]);
     expect(said(stream(delta("Not mine. ")))).toEqual([]);
@@ -53,7 +87,7 @@ describe("speechStream", () => {
   });
 
   it("drops what a failed-over attempt had not said yet, says a resumed one's, and closes a block when the next begins", () => {
-    const stream = speechStream("en", { fromStart: false });
+    const stream = spoken(false);
     stream(delta("Half a sente"));
     expect(
       said(stream(event({ ...ids, kind: "attempt.replaced", supersededAttemptId: "a", reason: "failover", discarded: true }))),

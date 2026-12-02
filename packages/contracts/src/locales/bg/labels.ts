@@ -100,6 +100,7 @@ export const labels = {
   "ideas.provider.disclosure": "Той казва: {disclosure}",
   "approval.channel.terminal": "терминала",
   "approval.channel.web": "уеб интерфейса",
+  "approval.channel.device": "устройството",
   "approval.channel.emailLink": "линк в имейл",
   "approval.channel.policy": "правило",
   "approval.channel.standingAnswer": "постоянен отговор",

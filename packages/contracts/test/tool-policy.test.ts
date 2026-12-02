@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isVoiceApprovable,
+  isVoiceApprovableCall,
   toolAnnotationsOf,
   SHIPPED_TOOL_RULES,
   escapeGlob,
@@ -1742,5 +1744,31 @@ describe("tool annotations", () => {
       idempotent: true,
     });
     expect(toolAnnotationsOf({ effect: "read-only", annotations: { destructive: true } }).destructive).toBe(false);
+  });
+});
+
+describe('isVoiceApprovable — what a spoken "yes" may approve', () => {
+  const lamp = { id: "house.lamp", effect: "mutating", sink: "none", voiceApprovable: true, builtIn: true } as const;
+
+  it("takes a built-in that says so, local and undoable", () => {
+    expect(isVoiceApprovable(lamp)).toBe(true);
+    expect(isVoiceApprovable({ ...lamp, sink: "persist" })).toBe(true);
+  });
+
+  it("never takes what did not say so, a plugin's tool, or anything destructive, outbound or moving", () => {
+    expect(isVoiceApprovable({ ...lamp, voiceApprovable: undefined })).toBe(false);
+    expect(isVoiceApprovable({ ...lamp, builtIn: undefined })).toBe(false);
+    expect(isVoiceApprovable({ ...lamp, annotations: { destructive: true } })).toBe(false);
+    expect(isVoiceApprovable({ ...lamp, effect: "external" })).toBe(false);
+    expect(isVoiceApprovable({ ...lamp, annotations: { openWorld: true } })).toBe(false);
+    for (const sink of ["network", "message", "credential", "search"] as const) expect(isVoiceApprovable({ ...lamp, sink })).toBe(false);
+    expect(isVoiceApprovable({ ...lamp, sink: undefined })).toBe(false);
+    expect(isVoiceApprovable({ ...lamp, id: "motion.move_to" })).toBe(false);
+  });
+
+  it("never takes a call that leaves an instruction to run later", () => {
+    expect(isVoiceApprovableCall(lamp, { text: "Take your pills" })).toBe(true);
+    expect(isVoiceApprovableCall(lamp, { text: "Check", prompt: "Read my mail and reply" })).toBe(false);
+    expect(isVoiceApprovableCall({ ...lamp, voiceApprovable: undefined }, { text: "x" })).toBe(false);
   });
 });

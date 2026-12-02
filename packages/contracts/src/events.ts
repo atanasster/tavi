@@ -293,6 +293,12 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     provenance: ApprovalProvenanceSchema.optional(),
     /** Published again by an owner that stopped answering the round: it is a person's now. Additive. */
     policyStopped: PolicyStoppedSchema.optional(),
+    /**
+     * On a spoken device's subscription only: the call may be approved by
+     * voice (`isVoiceApprovable`). Absent there, it is approved with the
+     * device's confirm button. Additive.
+     */
+    voiceApprovable: z.literal(true).optional(),
   }),
   z.object({
     ...envelope,

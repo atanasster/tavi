@@ -182,6 +182,8 @@ export class ToolRegistry implements ToolRegistryPort {
         proves: registration.proves,
         // A built-in's line for the system prompt; a plugin's tool never reaches the system prompt.
         promptGuidance: origin === "built-in" ? registration.promptGuidance : undefined,
+        // A built-in's word that a "yes" on a spoken device may approve it; a plugin's tool is approved with the button.
+        voiceApprovable: origin === "built-in" ? registration.voiceApprovable : undefined,
       }),
     });
     if (!parsed.success) {
@@ -263,6 +265,7 @@ export class ToolRegistry implements ToolRegistryPort {
         outputPrincipal: parsed.data.outputPrincipal,
         promptGuidance: parsed.data.promptGuidance,
         proves: parsed.data.proves,
+        voiceApprovable: parsed.data.voiceApprovable,
         assess: registration.assess,
         checkSources: registration.checkSources,
         resolveBinding: registration.resolveBinding,

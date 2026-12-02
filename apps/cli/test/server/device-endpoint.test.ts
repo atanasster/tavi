@@ -8,11 +8,12 @@ import {
   DeviceDiscoverySchema,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
-import type { ModelOutcome, ModelPort } from "@tavi/contracts";
+import type { ApprovalRecord, ClientEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -36,13 +37,14 @@ afterEach(async () => {
 
 const SUNNY = "Sure. It is sunny today, about 21 °C.";
 
-/** A device's owner on `directory` (`deviceProfile: false`: an ordinary one), serving `model`. */
+/** A device's owner on `directory` (`deviceProfile: false`: an ordinary one), serving `model`; `gated` effects wait for a person. */
 async function startDevice(
   directory: string,
   model: ModelPort = createFixtureModel({ turns: [{ text: SUNNY }] }),
   deviceProfile = true,
+  gated: readonly ToolEffect[] = [],
 ): Promise<ServeHandle> {
-  const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [] });
+  const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [...gated] });
   const silent = { stdout: () => {}, stderr: () => {}, isTty: false };
   const handle = await serve(runtimeOptions, { dataDirectory: directory, drainDeadlineMs: 2_000 }, silent, { modelOverride: model });
   running.push(() => handle.shutdown("test cleanup"));
@@ -85,6 +87,52 @@ function speaksThenWaits(first: string): ModelPort {
     },
   };
 }
+
+/** A model that calls `tools` in turn (several at once where an entry lists them), each followed by `said` once its results are in. */
+function callsInTurn(tools: readonly (string | readonly string[])[], said: string): ModelPort {
+  let calls = 0;
+  return {
+    ...createFixtureModel({ turns: [{ text: said }] }),
+    stream: async (request, options): Promise<ModelOutcome> => {
+      const tool = calls % 2 === 0 ? tools[calls / 2] : undefined;
+      calls += 1;
+      if (tool === undefined) {
+        options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: said });
+        return { status: "completed", attemptId: request.attemptId, text: said, toolCalls: [], usage: {} };
+      }
+      return {
+        status: "completed",
+        attemptId: request.attemptId,
+        text: "",
+        toolCalls: (typeof tool === "string" ? [tool] : tool).map((name, index) => ({
+          id: `call-${calls}-${index}`,
+          name,
+          input: { room: "hall" },
+        })),
+        finishReason: "tool-calls",
+        usage: {},
+      };
+    },
+  };
+}
+
+/** A gated built-in, `voiceApprovable` or not: a lamp may be switched by a "yes", a door needs the button. */
+function registerHouseTool(handle: ServeHandle, id: string, voiceApprovable: boolean): void {
+  handle.runtime.tools.register({
+    id,
+    version: "1.0.0",
+    description: `Switch the ${id}`,
+    effect: "mutating",
+    sink: "none",
+    requiredPermissions: ["tools.invoke"],
+    ...(voiceApprovable ? { voiceApprovable } : {}),
+    inputSchema: z.object({ room: z.string() }),
+    handler: async () => ({ done: true }),
+  });
+}
+
+const approvalIn = (events: readonly ClientEvent[]) =>
+  events.find((event): event is Extract<ClientEvent, { kind: "approval.required" }> => event.kind === "approval.required");
 
 const utterance = (text: string, utteranceId: string) => ({ action: "utterance", text, utteranceId });
 const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] =>
@@ -299,5 +347,84 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
       interrupted: false,
       reason: "idle",
     });
+  });
+
+  it("approves by voice only what is voiceApprovable, and by the button exactly the request it lit up for", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(
+      directory,
+      callsInTurn(["house.door", "house.lamp", "house.door", ["house.lamp", "house.door"]], "Done."),
+      true,
+      ["mutating"],
+    );
+    registerHouseTool(handle, "house.door", false);
+    registerHouseTool(handle, "house.lamp", true);
+    const device = await attachDevice(directory);
+    const repositories = handle.runtime.store.asPort().repositories;
+    // A spoken chat is offered its voice tools only.
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { voiceCore: ["house.door", "house.lamp"] },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const decide = async (approvalId: string, approved: boolean, by: "button" | "voice", id: string) =>
+      await device.request("device", { action: "decide", approvalId, approved, by }, id);
+
+    const door = await requestWithSubscription(device, "device", utterance("Open the door", "d1"), "d1");
+    await waitFor(() => approvalIn(door.events) !== undefined);
+    const asked = approvalIn(door.events);
+    // What to say and which request the button answers; not the call's input, and no "yes" for a door.
+    expect(asked).toMatchObject({ toolName: "house.door", input: null });
+    expect(asked?.voiceApprovable).toBeUndefined();
+    const approvalId = asked?.approvalId ?? "";
+    const pending = async (): Promise<ApprovalRecord | undefined> => await repositories.approvals.get(approvalId);
+
+    const spoken = await decide(approvalId, true, "voice", "v1");
+    expect(spoken.error?.code).toBe("NOT_AUTHORIZED");
+    // Another request than the one it lit up for: not Home's pending one, so nothing is decided.
+    const other = await decide(`${approvalId}x`, true, "button", "b0");
+    expect(other.error?.code).toBe("NOT_PENDING");
+    expect((await pending())?.state).toBe("pending");
+
+    const pressed = await decide(approvalId, true, "button", "b1");
+    expect(pressed.ok, JSON.stringify(pressed.error)).toBe(true);
+    expect(pressed.result).toEqual({ decided: true, approved: true });
+    await waitFor(() => ended(door.events));
+    door.off();
+    expect(chunksOf(door.events)).toEqual(["Done."]);
+    expect(await pending()).toMatchObject({ state: "granted", decidedBy: "device:button" });
+    // Pressed again, once decided: nothing is waiting.
+    expect((await decide(approvalId, true, "button", "b2")).error?.code).toBe("NOT_PENDING");
+
+    const lamp = await requestWithSubscription(device, "device", utterance("Turn on the lamp", "l1"), "l1");
+    await waitFor(() => approvalIn(lamp.events) !== undefined);
+    const lampAsked = approvalIn(lamp.events);
+    expect(lampAsked).toMatchObject({ toolName: "house.lamp", voiceApprovable: true });
+    const yes = await decide(lampAsked?.approvalId ?? "", true, "voice", "v2");
+    expect(yes.ok, JSON.stringify(yes.error)).toBe(true);
+    await waitFor(() => ended(lamp.events));
+    lamp.off();
+    expect(await repositories.approvals.get(lampAsked?.approvalId ?? "")).toMatchObject({ state: "granted", decidedBy: "device:voice" });
+
+    // A spoken "no" always counts, the door's too.
+    const again = await requestWithSubscription(device, "device", utterance("Open the door again", "d2"), "d2");
+    await waitFor(() => approvalIn(again.events) !== undefined);
+    const doorAgain = approvalIn(again.events)?.approvalId ?? "";
+    const no = await decide(doorAgain, false, "voice", "v3");
+    expect(no.result).toEqual({ decided: true, approved: false });
+    await waitFor(() => ended(again.events));
+    again.off();
+    expect(await repositories.approvals.get(doorAgain)).toMatchObject({ state: "denied", decidedBy: "device:voice" });
+
+    // A round of two calls is decided on the web UI, where each is shown.
+    const both = await requestWithSubscription(device, "device", utterance("Lamp and door", "b1"), "b1");
+    await waitFor(() => both.events.filter((event) => event.kind === "approval.required").length === 2);
+    both.off();
+    const pair = both.events.filter((event) => event.kind === "approval.required");
+    const first = pair[0]?.kind === "approval.required" ? pair[0].approvalId : "";
+    expect((await decide(first, true, "button", "b3")).error?.code).toBe("INVALID_INPUT");
+    expect((await repositories.approvals.get(first))?.state).toBe("pending");
   });
 });

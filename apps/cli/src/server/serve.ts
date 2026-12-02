@@ -37,7 +37,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceCommand } from "../features/device/owner.js";
-import { speechStream, type SpokenEvents } from "../features/device/speech-stream.js";
+import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -87,6 +87,7 @@ import {
   type ScheduleRecord,
   type ClientEvent,
   DEVICE_DIRECTORY,
+  isVoiceApprovableCall,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -578,6 +579,7 @@ export async function serve(
     folderPicks: new WeakMap(),
     uploads: new WeakMap(),
     spokenEnded: new WeakMap(),
+    deviceAsked: new Set(),
   };
 
   // Startup is all-or-nothing. Ownership has already been taken, so a failure
@@ -932,6 +934,12 @@ interface DispatchState {
   readonly uploads: WeakMap<IpcConnection, AttachmentUploads>;
   /** Per connection, the device turns' subscriptions whose turn is over, still held by the transport until the next. */
   readonly spokenEnded: WeakMap<IpcConnection, Set<string>>;
+  /**
+   * The approvals sent on a device turn's subscription, on any connection, so
+   * a reconnected sidecar may still answer one: `device decide` answers these
+   * and no other.
+   */
+  readonly deviceAsked: Set<string>;
 }
 
 function spokenEndedOf(state: DispatchState, connection: IpcConnection): Set<string> {
@@ -1283,6 +1291,33 @@ function browserDependencies(
     ...(runtime.browser.clearProfile === undefined
       ? {}
       : { clearProfile: (workspaceId: string) => runtime.browser.clearProfile?.(workspaceId) ?? Promise.resolve({ closed: 0 }) }),
+  };
+}
+
+/** Whether a call of a registered tool may be approved by voice on a spoken device. */
+function voiceApprovableOn(runtime: TaviRuntime): (toolId: string, input: unknown) => boolean {
+  return (toolId, input) => {
+    const tool = runtime.tools.get(toolId);
+    return tool !== undefined && isVoiceApprovableCall(tool, input);
+  };
+}
+
+/** The approvals said on device subscriptions are kept until decided; past this many, the oldest are forgotten. */
+const DEVICE_ASKED_MAX = 256;
+
+/** The options of a device turn's speech stream, its approvals recorded as asked. */
+function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: boolean): SpeechStreamOptions {
+  return {
+    fromStart,
+    voiceApprovable: voiceApprovableOn(runtime),
+    asked: (approvalId) => {
+      state.deviceAsked.delete(approvalId);
+      state.deviceAsked.add(approvalId);
+      for (const oldest of state.deviceAsked) {
+        if (state.deviceAsked.size <= DEVICE_ASKED_MAX) break;
+        state.deviceAsked.delete(oldest);
+      }
+    },
   };
 }
 
@@ -1720,7 +1755,7 @@ async function dispatchCommand(
               state,
               connection,
               requestId,
-              speech === undefined ? undefined : speechStream(speech, { fromStart: true }),
+              speech === undefined ? undefined : speechStream(speech, spokenOptions(runtime, state, true)),
             ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,
@@ -2282,7 +2317,7 @@ async function dispatchCommand(
                 workspaceId: turn.workspaceId,
                 principal: turn.principalId,
                 operationKey: turn.operationKey,
-                // A round waits for a person: on the web UI now, on the device's confirm button later.
+                // A round waits for a person: on the device (`device decide`) or on the web UI.
                 approval: "client",
                 target: "home",
               } satisfies IpcPayload<"run">,
@@ -2308,13 +2343,31 @@ async function dispatchCommand(
               state,
               connection,
               requestId,
-              speechStream(locale, { fromStart: admission.state === "pending" }),
+              speechStream(locale, spokenOptions(runtime, state, admission.state === "pending")),
             );
             subscription.attach(home);
             return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
           },
           // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
+          approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
+          voiceApprovable: voiceApprovableOn(runtime),
+          asked: (approvalId) => state.deviceAsked.has(approvalId),
+          // By the row, so the decision is for exactly the request the device was asked, in the round it was asked in.
+          decide: async ({ home, row, approved, decidedBy }) => {
+            const answer = await decideRound(decisionDependencies(runtime, await ownerTarget()), {
+              taskId: home,
+              workspaceId,
+              approvalId: row.approvalId,
+              expectedSteps: row.steps,
+              verdict: approved ? "approve" : "reject",
+              decidedBy,
+              via: "device",
+            });
+            if (!answer.ok) return answer;
+            state.deviceAsked.delete(row.approvalId);
+            return { ok: true };
+          },
         },
         value,
       );
