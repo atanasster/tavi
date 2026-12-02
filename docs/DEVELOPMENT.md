@@ -141,6 +141,8 @@ A provider's prompt cache reuses a request's prefix only when the next request s
 
 `packages/agent-host/test/prefix-continuity.test.ts` drives real turns through the workflow and the AI SDK adapter for an Anthropic model on OpenRouter (which caches only what a breakpoint marks) and pins, per scenario, whether the next call reuses the previous one's prefix. Where today's layout misses, the test asserts the miss and says why; the change that fixes it flips the expectation. To add a scenario, build the adapter with `harness(...)`, run the turns, and assert `prefixContinuity(bodies[i], bodies[i + 1])`. The scenarios not driven yet are listed at the top of that file with the reason each misses today.
 
+`promptPrefixStable(previous, next)` is the stricter check a chat with no setting change must pass on every call: `next` offering `previous`'s tools in the same order (a tool search's find may append after them), and repeating `previous`'s messages up to its last person message, then that message through its last marked part (none of it when nothing in it is marked: a step's own runtime note is the call's alone). The same test file runs a ten-turn chat under each `tools.profile` (`full`, `compact` and `voice`) and asserts it from every call to the next.
+
 For a live check over many turns, `evals/memory/cache-gate.ts` reads `tavi doctor`'s measurement instead (see [CLI.md](CLI.md)): Home's cache-read share, its chat-turn sites' cache reads and writes (`usageBySite`), and `prefixChurn`.
 
 ### Repository-wide gates

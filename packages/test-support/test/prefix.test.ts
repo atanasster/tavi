@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { prefixContinuity, recordingFetch } from "../src/prefix.js";
+import { prefixContinuity, promptPrefixStable, recordingFetch } from "../src/prefix.js";
 
 const tools = [{ type: "function", function: { name: "notes_read" } }];
 const request = (messages: readonly unknown[], offered: readonly unknown[] = tools) =>
@@ -90,5 +90,61 @@ describe("recordingFetch", () => {
   it("refuses a body that is not a string when it is sent, not later", async () => {
     const { fetch } = recordingFetch(() => new Response("x"));
     await expect(fetch("https://example.test", { method: "POST", body: new Uint8Array([1]) })).rejects.toThrow(/string request bodies/);
+  });
+});
+
+describe("promptPrefixStable", () => {
+  const assistant = {
+    role: "assistant",
+    content: null,
+    tool_calls: [{ id: "c1", type: "function", function: { name: "notes_read", arguments: "{}" } }],
+  };
+  const first = [
+    { role: "system", content: "You are Tavi." },
+    { role: "user", content: [...marked("Find it."), { type: "text", text: "Step 1 of 8." }] },
+  ];
+
+  it("holds when the next call repeats everything through the person's marked words, whatever follows them", () => {
+    const next = request([
+      { role: "system", content: "You are Tavi." },
+      { role: "user", content: marked("Find it.") },
+      assistant,
+      { role: "tool", tool_call_id: "c1", content: "notes" },
+      { role: "user", content: "Step 2 of 8." },
+    ]);
+    expect(promptPrefixStable(request(first), next)).toEqual({ stable: true, toolsExtend: true, divergesAt: undefined });
+    // A call whose last person message is its own step note keeps what came before that note.
+    const third = request([
+      { role: "system", content: "You are Tavi." },
+      { role: "user", content: "Find it." },
+      assistant,
+      { role: "tool", tool_call_id: "c1", content: "notes" },
+      { role: "assistant", content: "Done." },
+      { role: "user", content: marked("And again.") },
+    ]);
+    expect(promptPrefixStable(next, third).stable).toBe(true);
+  });
+
+  it("breaks on an earlier message rewritten, on the person's words changed and on the tools changed", () => {
+    const rewritten = request([
+      { role: "system", content: "You are Tavi, now." },
+      { role: "user", content: marked("Find it.") },
+    ]);
+    expect(promptPrefixStable(request(first), rewritten)).toEqual({
+      stable: false,
+      toolsExtend: true,
+      divergesAt: { message: 0, role: "system" },
+    });
+    const reworded = request([
+      { role: "system", content: "You are Tavi." },
+      { role: "user", content: marked("Find that.") },
+    ]);
+    expect(promptPrefixStable(request(first), reworded).divergesAt).toEqual({ message: 1, role: "user" });
+    const retooled = request(first, [{ type: "function", function: { name: "notes_write" } }]);
+    expect(promptPrefixStable(request(first), retooled)).toMatchObject({ stable: false, toolsExtend: false });
+    // A tool appended after the rest extends them; one put in front of them does not.
+    const found = { type: "function", function: { name: "notes_archive" } };
+    expect(promptPrefixStable(request(first), request(first, [...tools, found])).stable).toBe(true);
+    expect(promptPrefixStable(request(first), request(first, [found, ...tools])).stable).toBe(false);
   });
 });

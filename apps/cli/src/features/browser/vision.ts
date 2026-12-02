@@ -14,6 +14,7 @@ import {
   type ModelTarget,
   type ModelToolCall,
   type ModelToolResult,
+  type PromptLayout,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
@@ -88,6 +89,11 @@ export interface BrowserVisionOptions {
   readonly sites?: SitePolicy;
   /** The URL of a session's page now: a person may have moved it since it was observed. */
   readonly urlNow?: (sessionId: string) => Promise<string | undefined>;
+  /**
+   * The workspace's `models.promptLayout`: under `v2` the loop's screenshots are kept in stable strides, so each
+   * step's request extends the last one's rather than sliding a window of images through it.
+   */
+  readonly promptLayout?: (workspaceId: string) => Promise<PromptLayout>;
 }
 
 const InputSchema = z.object({
@@ -333,6 +339,7 @@ export async function runVisionLoop(
       image,
     );
   };
+  const layout = await options.promptLayout?.(context.workspaceId);
   // A Stop cancels the action in flight too, not only the next one: the browser's own cancel, held for this loop only.
   const onAbort = (): void => void options.browser.cancel(sessionId).catch(() => undefined);
   signal.addEventListener("abort", onAbort, { once: true });
@@ -356,6 +363,7 @@ export async function runVisionLoop(
           maxOutputTokens: VISION_MAX_OUTPUT_TOKENS,
           messages: [...messages],
           ...requestFields,
+          ...(layout === "v2" ? { promptLayout: "v2" as const } : {}),
         },
         { signal: AbortSignal.any([signal, AbortSignal.timeout(VISION_STEP_TIMEOUT_MS)]), onEvent: () => {}, context, site: "vision" },
       );

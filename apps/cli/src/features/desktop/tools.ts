@@ -26,6 +26,7 @@ import {
   type ToolResultLabel,
   refusedEarly,
   untrustedLabel,
+  type PromptLayout,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
@@ -103,6 +104,11 @@ export interface DesktopToolsOptions {
   readonly noteRun?: (workspaceId: string, runId: string) => void;
   readonly models?: ModelPort;
   readonly target?: (workspaceId: string, context: InvocationContext) => Promise<ModelTarget>;
+  /**
+   * The workspace's `models.promptLayout`: under `v2` the loop's screenshots are kept in stable strides, so each
+   * step's request extends the last one's rather than sliding a window of images through it.
+   */
+  readonly promptLayout?: (workspaceId: string) => Promise<PromptLayout>;
   readonly nativeVendor?: (target: ModelTarget) => "anthropic" | "openai" | undefined;
   /**
    * The workspace's `desktop.grantedApps` as last read, bundle ids or names as
@@ -641,6 +647,7 @@ export function registerDesktopTools(registry: ToolRegistry, options: DesktopToo
                 })),
               };
 
+            const layout = await options.promptLayout?.(context.workspaceId);
             let stepsRun = 0;
             for (let step = 0; step < maxSteps; step += 1) {
               if (signal.aborted) throw new TaviError("CANCELLED", "desktop.computer_use was cancelled");
@@ -655,6 +662,7 @@ export function registerDesktopTools(registry: ToolRegistry, options: DesktopToo
                   maxOutputTokens: 1024,
                   messages: [...messages],
                   ...adapter.requestFields({ width: seen.scale.imageWidth, height: seen.scale.imageHeight, enableZoom: true }),
+                  ...(layout === "v2" ? { promptLayout: "v2" as const } : {}),
                 },
                 { signal, onEvent: () => {}, context, site: "vision" },
               );

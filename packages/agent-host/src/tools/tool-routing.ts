@@ -511,22 +511,28 @@ export function fitToolList(
     readonly appendDiscovered?: boolean;
   } = {},
 ): readonly ToolDefinition[] {
-  const found = new Set([...discovered, ...(options.named ?? [])]);
-  const listed =
-    options.appendDiscovered === true
-      ? [
-          ...tools.filter((tool) => tool.deferred !== true || options.named?.has(tool.id) === true),
-          ...discovered.flatMap((id) => {
-            const tool = tools.find((candidate) => candidate.id === id);
-            return tool !== undefined && tool.deferred === true && options.named?.has(id) !== true ? [tool] : [];
-          }),
-        ]
-      : tools.filter((tool) => tool.deferred !== true || found.has(tool.id));
-  const withheld = listed.length < tools.length;
-  let fitted =
-    withheld && searchable && !listed.some((tool) => tool.id === TOOL_SEARCH_ID)
-      ? [...listed, options.search ?? toolSearchDefinition]
-      : [...listed];
+  const search = options.search ?? toolSearchDefinition;
+  let fitted: ToolDefinition[];
+  if (options.appendDiscovered === true) {
+    // The array only grows: the tools listed up front, then `tools.search` while anything may wait behind it — kept
+    // there after every deferred tool is found — then each discovery in the order found. A discovery never moves the
+    // search tool or anything before it.
+    const upFront = tools.filter((tool) => tool.deferred !== true || options.named?.has(tool.id) === true);
+    const deferrable = upFront.length < tools.length;
+    fitted = [
+      ...upFront,
+      ...(deferrable && searchable && !upFront.some((tool) => tool.id === TOOL_SEARCH_ID) ? [search] : []),
+      ...discovered.flatMap((id) => {
+        const tool = tools.find((candidate) => candidate.id === id);
+        return tool !== undefined && tool.deferred === true && options.named?.has(id) !== true ? [tool] : [];
+      }),
+    ];
+  } else {
+    const found = new Set([...discovered, ...(options.named ?? [])]);
+    const listed = tools.filter((tool) => tool.deferred !== true || found.has(tool.id));
+    const withheld = listed.length < tools.length;
+    fitted = withheld && searchable && !listed.some((tool) => tool.id === TOOL_SEARCH_ID) ? [...listed, search] : [...listed];
+  }
   // Appended discoveries are the tools a search just reported found: past the bound, the other MCP tools go
   // first, then the oldest discoveries.
   const appended = options.appendDiscovered === true ? new Set(discovered) : new Set<string>();

@@ -16,6 +16,7 @@ import {
   type VideoDecoderPort,
   type ModelTarget,
   type InvocationContext,
+  promptLayoutOf,
 } from "@tavi/contracts";
 import { HeartbeatReports, registerHeartbeatFetchTool, registerHeartbeatReportTool } from "../features/heartbeat/turns.js";
 import { folderFileReader, folderFileTaint, folderFileWriter, fsRootResolver, registerFsTools } from "../features/folders/fs-tools.js";
@@ -124,10 +125,13 @@ export async function composeTools(composed: ChannelsContext) {
   if (browserOn) registerBrowserFindTool(tools, extraction);
   // Acting by sight wants the best model that reads the page's pictures, not the cheapest.
   const readsImages = (target: ModelTarget): boolean => modelReadsImages(target.model);
+  /** A vision loop's prompt layout: the workspace's `models.promptLayout`, as the agent loop's. */
+  const visionLayout = async (workspaceId: string) => promptLayoutOf((await readMemos.workspaceSettings.get(workspaceId)).settings);
   if (browserOn)
     registerBrowserVisionTool(tools, {
       ...extraction,
       urlNow: (sessionId) => browserTools.urlNow(sessionId),
+      promptLayout: visionLayout,
       readsImages,
       target: async (workspaceId, context) =>
         await visionTarget(
@@ -203,6 +207,7 @@ export async function composeTools(composed: ChannelsContext) {
         await workspaces.refresh(workspaceId, runId);
       },
       models: modelAdapter,
+      promptLayout: visionLayout,
       target: async (workspaceId, context) =>
         await visionTarget(
           persistencePort.repositories.modelConfig,

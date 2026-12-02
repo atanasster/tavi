@@ -626,7 +626,9 @@ sent as the AI SDK's part marker), which the transport turns into an Anthropic
 The system text then depends only on the instructions and the epoch's whole
 tool catalog (deferred tools included), never on which tools a search found or
 which channels are connected now: those reach the model in the context block
-or the tools array. Each call's ledger record keeps what is needed to
+or the tools array. `browser.vision_act` and `desktop.computer_use` follow the
+workspace's layout too: under `v2` their screenshots are kept in the same stable
+strides as the agent loop's images. Each call's ledger record keeps what is needed to
 check the cache: its `site` (which caller made it), `systemHash`, `toolsHash`,
 and from the transport `wirePrefixHash` and `cacheUsageReported`; `tavi doctor`
 reports token use per site and what re-sent a chat's prefix (model switches

@@ -228,6 +228,22 @@ describe("browser.vision_act", () => {
     expect(results(3).slice(0, 2)).toEqual(results(2).slice(0, 2));
   });
 
+  it("asks for the stable image layout under the workspace's v2 prompt layout, and not under v1", async () => {
+    for (const layout of ["v2", "v1"] as const) {
+      const { options, pointer, requests } = setup([{ action: "done", summary: "done" }]);
+      await runVisionLoop(
+        { ...options, promptLayout: async () => layout },
+        pointer,
+        context,
+        "s1",
+        "look",
+        3,
+        new AbortController().signal,
+      );
+      expect(requests[0]?.promptLayout).toBe(layout === "v2" ? "v2" : undefined);
+    }
+  });
+
   it("checks a done it is told after acting against the page: one that left the page as it was is not confirmed", async () => {
     const seat = (status: string) => ({
       sessionId: "s1",

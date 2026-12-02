@@ -72,7 +72,8 @@ the same checks.
 picks how a model call is laid out for the provider's prompt cache. `v2`, the
 default, keeps every earlier request's bytes: the tools array only grows within
 an epoch (a routed turn appends its new tools after the ones earlier turns
-were offered, and a tool `tools.search` finds goes after the rest), the system
+were offered, and a tool `tools.search` finds goes after the rest, `tools.search`
+included, which stays in its place once every tool behind it is found), the system
 text depends only on the instructions and the epoch's whole tool catalog, and
 the turn's context block is written once (a block that showed a memory since
 forgotten is dropped, [MEMORY.md](MEMORY.md#a3-how-memory-is-read-one-turns-context)). `v1` is the layout earlier releases

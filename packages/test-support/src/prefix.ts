@@ -32,7 +32,9 @@ export interface PrefixContinuity {
 
 interface Flattened {
   readonly tools: string;
-  readonly items: readonly { readonly key: string; readonly at: WirePosition }[];
+  /** Each offered tool, as `tools` holds it. */
+  readonly toolList: readonly string[];
+  readonly items: readonly { readonly key: string; readonly at: WirePosition; readonly marked?: true }[];
   /** How many leading items the cacheable prefix holds. */
   readonly cacheable: number;
 }
@@ -58,8 +60,9 @@ function withoutBreakpoint(value: unknown): unknown {
 function flatten(body: string): Flattened {
   const parsed = JSON.parse(body) as { readonly tools?: unknown; readonly messages?: unknown };
   if (!Array.isArray(parsed.messages)) throw new Error("not a chat request: it has no messages");
-  const tools = JSON.stringify(Array.isArray(parsed.tools) ? parsed.tools.map(withoutBreakpoint) : []);
-  const items: { key: string; at: WirePosition }[] = [];
+  const toolList = (Array.isArray(parsed.tools) ? parsed.tools.map(withoutBreakpoint) : []).map((tool) => JSON.stringify(tool));
+  const tools = `[${toolList.join(",")}]`;
+  const items: { key: string; at: WirePosition; marked?: true }[] = [];
   let lastMarked = -1;
   const messageStarts: number[] = [];
   parsed.messages.forEach((entry: unknown, index) => {
@@ -73,13 +76,13 @@ function flatten(body: string): Flattened {
     for (const part of parts) {
       const plain = withoutBreakpoint(part) as Record<string, unknown> | string;
       const text = typeof plain === "object" && plain["type"] === "text" && typeof plain["text"] === "string" ? plain["text"] : plain;
-      items.push({ key: JSON.stringify(["part", text]), at });
+      items.push({ key: JSON.stringify(["part", text]), at, ...(carriesBreakpoint(part) ? { marked: true as const } : {}) });
       if (carriesBreakpoint(part)) lastMarked = items.length;
     }
     if (carriesBreakpoint(message)) lastMarked = items.length;
   });
   const cacheable = lastMarked !== -1 ? lastMarked : (messageStarts.at(-1) ?? 0);
-  return { tools, items, cacheable };
+  return { tools, toolList, items, cacheable };
 }
 
 /**
@@ -99,6 +102,41 @@ export function prefixContinuity(previous: string, next: string): PrefixContinui
     cacheableThrough,
     divergesAt: shared < before.items.length ? before.items[shared]?.at : undefined,
   };
+}
+
+/** Whether a request kept the previous one's conversation as it was, and where it first did not. */
+export interface PromptPrefixStability {
+  /**
+   * `next`'s tools start with `previous`'s, and `next` starts with `previous`'s messages up to its last person
+   * message, then that message through its last marked part (none of it when no part is marked, as a step's own note
+   * is not).
+   */
+  readonly stable: boolean;
+  /** `next` offers `previous`'s tools in the same order, any it adds after them: a tool search's find appends. */
+  readonly toolsExtend: boolean;
+  /** The first item of that stretch `next` does not repeat; undefined when it repeats them all. */
+  readonly divergesAt: WirePosition | undefined;
+}
+
+/**
+ * Whether `next` is an extension of `previous` through `previous`'s last person message: its tools and more, and every
+ * message before it again, part for part (breakpoints aside, which move as they should), then that message through
+ * its last marked part. What follows the mark — a step's own runtime note, on that message or as a message of its own
+ * — is the call's alone. What a chat with no setting change must keep from each call to the next for any cache to
+ * hold past the system prompt.
+ */
+export function promptPrefixStable(previous: string, next: string): PromptPrefixStability {
+  const before = flatten(previous);
+  const after = flatten(next);
+  const toolsExtend = before.toolList.every((tool, index) => after.toolList[index] === tool);
+  const lastPerson = before.items.findLastIndex((item) => item.at.role === "user");
+  const message = before.items[lastPerson]?.at.message;
+  const lastMarkedPart = before.items.findLastIndex((item) => item.at.message === message && item.marked === true);
+  const through =
+    lastPerson === -1 ? 0 : lastMarkedPart !== -1 ? lastMarkedPart + 1 : before.items.findIndex((item) => item.at.message === message);
+  let shared = 0;
+  while (shared < through && before.items[shared]?.key === after.items[shared]?.key) shared += 1;
+  return { stable: toolsExtend && shared === through, toolsExtend, divergesAt: shared < through ? before.items[shared]?.at : undefined };
 }
 
 /**

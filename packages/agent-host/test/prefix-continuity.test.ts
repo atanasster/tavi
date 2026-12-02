@@ -29,7 +29,7 @@ import {
   createInMemoryTaskRepository,
 } from "@tavi/test-support/fakes";
 import { sse, textChunk, toolCallChunk } from "@tavi/test-support/openai-stub";
-import { prefixContinuity, recordingFetch } from "@tavi/test-support/prefix";
+import { prefixContinuity, promptPrefixStable, recordingFetch } from "@tavi/test-support/prefix";
 import { createWorkflowAdapter } from "@tavi/agent-host/workflow";
 
 import type { ModelMessage } from "@tavi/contracts";
@@ -250,6 +250,63 @@ function harnessWith(answer: (index: number, body: string) => Response, extra: R
 }
 
 describe("prefix continuity across a chat's model calls", () => {
+  it("keeps each call an extension of the last through its person message, over ten turns, under every tool profile", async () => {
+    const routines: DeclaredToolDefinition = { ...definition, id: "routines.create", description: "Create a routine" };
+    // Turns 2 and 5 search, where the turn may: a find appends to the tools array and must move nothing before it.
+    const finds: Readonly<Record<number, string>> = { 2: "select:notes.archive", 8: "select:routines.create" };
+    for (const profile of ["full", "compact", "voice"] as const) {
+      const { bodies, adapter } = harnessWith(
+        (index, body) => {
+          const offered = ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map(
+            (tool) => tool.function.name,
+          );
+          const query = finds[index];
+          const call =
+            query !== undefined && offered.includes("tools_search")
+              ? toolCallChunk({ id: `call-${index}`, name: "tools_search", arguments: { query } })
+              : toolCallChunk({ id: `call-${index}`, name: offeredToolName(body), arguments: {} });
+          const chunks = index % 2 === 0 ? [call, textChunk("", "tool_calls")] : [textChunk("done", null), textChunk("", "stop")];
+          return new Response(sse(chunks), { status: 200, headers: { "content-type": "text/event-stream" } });
+        },
+        {
+          promptLayout: async () => "v2",
+          toolProfile: async () => profile,
+          voiceCore: async () => ["notes.read"],
+          memory: memoryFinding(),
+          tools: registryWith([definition, archive, routines]),
+        },
+      );
+      let taskId: string | undefined;
+      for (let turn = 1; turn <= 10; turn += 1) {
+        const admitted =
+          taskId === undefined
+            ? await adapter.admit({
+                context,
+                operationKey: `${profile}-1`,
+                kind: "start",
+                prompt: "read my notes",
+                origin: "cli",
+                executionPolicy: ATTENDED_TASK_POLICY,
+              })
+            : await adapter.admit({ context, taskId, operationKey: `${profile}-${turn}`, kind: "reply", prompt: `and again, ${turn}` });
+        expect(admitted.outcome.status, `${profile} turn ${turn}: ${admitted.outcome.finalText}`).toBe("completed");
+        taskId = admitted.taskId;
+      }
+      expect(bodies.length, profile).toBe(20);
+      // Where the turn could search, both finds were offered from the next call on, after `tools.search`.
+      const lastTools = ((JSON.parse(bodies.at(-1)!) as { tools?: { function: { name: string } }[] }).tools ?? []).map(
+        (tool) => tool.function.name,
+      );
+      if (profile === "voice") expect(lastTools).toEqual(["notes_read"]);
+      else expect(lastTools.slice(lastTools.indexOf("tools_search"))).toEqual(["tools_search", "notes_archive", "routines_create"]);
+      for (let index = 1; index < bodies.length; index += 1) {
+        expect(promptPrefixStable(bodies[index - 1]!, bodies[index]!), `${profile}: call ${index + 1} against ${index}`).toMatchObject({
+          stable: true,
+        });
+      }
+    }
+  });
+
   it("reuses the system prompt from a turn's first call to its second, but never marks the person's message on the first", async () => {
     const { bodies, twoTurns } = harness({ memory: memoryFinding() });
     await twoTurns();

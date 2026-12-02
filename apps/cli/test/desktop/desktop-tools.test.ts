@@ -434,6 +434,8 @@ describe("desktop CLI tools and assessors", () => {
         models,
         target: async () => ({ connectionId: "c", model: "claude-opus-5-5" }),
         nativeVendor: () => "anthropic",
+        // The workspace's v2 layout: the loop's screenshots go in stable strides.
+        promptLayout: async () => "v2",
         artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
       },
     );
@@ -450,6 +452,7 @@ describe("desktop CLI tools and assessors", () => {
     ]);
     expect(answered.every((result) => "taviMedia" in (result.output as object))).toBe(true);
     expect(calls).toBe(1);
+    expect(requests.map((request) => request.promptLayout)).toEqual(["v2", "v2"]);
   });
 
   it("compacts accessibility trees, diffs desktop state, and drives desktop.observe, desktop.act, and desktop.computer_use", async () => {

@@ -337,10 +337,10 @@ describe("deferred tools and the MCP budget guard", () => {
     // A PDF in the conversation brings its tools in as found, never by rank.
     const found = documentTools(true, false);
     expect(fitToolList(deferred, found, true).map((entry) => entry.id)).toEqual(["fs.read", "pdf.read", "heartbeat.tick", "tools.search"]);
-    // Under v2 they are appended where a discovery is, after an earlier search's find.
+    // Under v2 they are appended where a discovery is, after an earlier search's find, and after `tools.search`.
     expect(
       fitToolList(deferred, appendDiscovered(["routines.create"], found), true, { appendDiscovered: true }).map((entry) => entry.id),
-    ).toEqual(["fs.read", "heartbeat.tick", "routines.create", "pdf.read", "tools.search"]);
+    ).toEqual(["fs.read", "heartbeat.tick", "tools.search", "routines.create", "pdf.read"]);
   });
 
   it("keeps adding, listing and ticking off to-dos listed, and defers changing and removing one", () => {
@@ -388,12 +388,12 @@ describe("models.promptLayout v2's stable tool lists", () => {
 
   it("lists discovered tools after the rest, in the order found, instead of at their registry position", () => {
     const registry = [tool("a.read"), tool("b.archive", true), tool("c.write"), tool("d.export", true)];
-    expect(fitToolList(registry, ["d.export", "b.archive"], true, { appendDiscovered: true }).map((entry) => entry.id)).toEqual([
-      "a.read",
-      "c.write",
-      "d.export",
-      "b.archive",
-    ]);
+    // Every deferred tool found, `tools.search` stays where it was: the list only ever grows at its end.
+    const ids = (discovered: readonly string[]) =>
+      fitToolList(registry, discovered, true, { appendDiscovered: true }).map((entry) => entry.id);
+    expect(ids([])).toEqual(["a.read", "c.write", "tools.search"]);
+    expect(ids(["d.export"])).toEqual(["a.read", "c.write", "tools.search", "d.export"]);
+    expect(ids(["d.export", "b.archive"])).toEqual(["a.read", "c.write", "tools.search", "d.export", "b.archive"]);
     expect(fitToolList(registry, ["d.export", "b.archive"], true).map((entry) => entry.id)).toEqual([
       "a.read",
       "b.archive",
