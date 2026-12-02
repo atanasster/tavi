@@ -1275,15 +1275,16 @@ describe("a round in a Bulgarian workspace", () => {
     const announcement = messages().find((message) => message.buttons !== undefined);
     expect(announcement?.buttons?.flat().map((button) => button.data)).toEqual([`r:${token}:o`, `r:${token}:s`, `r:${token}:d`]);
     for (const button of announcement?.buttons?.flat() ?? []) expect(englishLeft(button.label, [])).toEqual([]);
-    // The call's own title ("Run memory.propose") is the gate's display of it, stored with the approval in English.
-    expect(englishLeft(textOf(announcement as SentMessage).replaceAll(token, ""), ["Run"])).toEqual([]);
+    // The call's own title ("Run memory.propose") is the gate's display of it, stored with the approval in English;
+    // ICU formats non-local host zones (e.g. America/New_York) with "GMT" / "UTC" in bg-BG.
+    expect(englishLeft(textOf(announcement as SentMessage).replaceAll(token, ""), ["Run", "GMT", "UTC"])).toEqual([]);
 
     await runtime.messaging.ingest(press(`r:${token}:s`));
     expect(answered.at(-1)?.text).toMatch(/\p{Script=Cyrillic}/u);
     expect(englishLeft(answered.at(-1)?.text ?? "", [])).toEqual([]);
     await waitFor(async () => (await repositories.tasks.get(taskId))?.status === "completed" && edited.length === 1);
     // The settled round names who decided and where: a name and a connection, the rest in Bulgarian.
-    expect(englishLeft((edited[0]?.text ?? "").replaceAll(token, ""), ["Run", "Alice", "Smith"])).toEqual([]);
+    expect(englishLeft((edited[0]?.text ?? "").replaceAll(token, ""), ["Run", "Alice", "Smith", "GMT", "UTC"])).toEqual([]);
     await runtime.close();
   });
 
