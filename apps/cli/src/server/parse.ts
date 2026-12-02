@@ -630,11 +630,8 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       }),
       ...(retentionSweepArtifacts ? { retentionSweepArtifacts: true } : {}),
       ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
-      ...(persistenceMode === undefined ? {} : { persistenceMode }),
-      ...(toolProfile === undefined ? {} : { toolProfile }),
-      ...(localKeepAlive === undefined ? {} : { localKeepAlive }),
-      ...(backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleSeconds }),
-      ...(profile === undefined ? {} : { profile }),
+      // `as const`: each flag's checked values, not widened back to `string`.
+      ...definedOnly({ persistenceMode, toolProfile, localKeepAlive, backgroundModelIdleSeconds, profile } as const),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

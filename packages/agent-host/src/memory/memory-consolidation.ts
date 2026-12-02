@@ -20,8 +20,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { localCaptureDate } from "./epoch-flush.js";
 import { fileCapturedDraft, NO_CAPTURE_DROPS, type CaptureDropCounts } from "./memory-capture.js";
-import { meteredMemoryHost, withinSignal } from "./provider-host.js";
-import { holdableTimeout } from "../models/scheduler.js";
+import { memoryJobDeadline, meteredMemoryHost, withinSignal } from "./provider-host.js";
 
 /**
  * Consolidation: the workspace's memory provider reads one person's kept
@@ -139,9 +138,7 @@ export async function runMemoryConsolidation(input: MemoryConsolidationInput): P
     return { recordIds: [], drafts: 0, dropped: none, claimed: input.claim === undefined ? true : await input.claim() };
   const consolidate = input.provider.consolidate?.bind(input.provider);
   if (consolidate === undefined) throw new Error("the memory provider drafts no tidy-ups");
-  // The deadline leaves out any wait for an idle model (`serve --background-model-idle`).
-  const deadline = holdableTimeout(input.timeoutMs ?? MEMORY_CONSOLIDATION_TIMEOUT_MS);
-  const signal = input.signal === undefined ? deadline.signal : AbortSignal.any([input.signal, deadline.signal]);
+  const { signal, onHold } = memoryJobDeadline(input.signal, input.timeoutMs ?? MEMORY_CONSOLIDATION_TIMEOUT_MS);
   const host = meteredMemoryHost({
     models: input.models,
     target: input.target,
@@ -149,7 +146,7 @@ export async function runMemoryConsolidation(input: MemoryConsolidationInput): P
     newId: input.newId,
     now: input.now,
     signal,
-    onHold: deadline.hold,
+    onHold,
     attemptPrefix: MEMORY_CONSOLIDATION_ATTEMPT_PREFIX,
     attemptNumber: MEMORY_CONSOLIDATION_ATTEMPT_NUMBER,
     maxOutputTokens: MEMORY_CONSOLIDATION_MAX_OUTPUT_TOKENS,

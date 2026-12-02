@@ -1,4 +1,5 @@
 import type { ModelCallSite, ModelEvent, ModelOutcome, ModelPort, ModelRequest } from "@tavi/contracts";
+import { delay } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { BackgroundCallPreempted, createModelScheduler, holdableTimeout, priorityOfSite } from "../src/models/scheduler.js";
@@ -57,7 +58,7 @@ function manualTime() {
 const request = (attemptId: string, connectionId = "local") => ({ attemptId, connectionId }) as unknown as ModelRequest;
 const call = (port: ModelPort, attemptId: string, site?: ModelCallSite, signal = new AbortController().signal, connectionId?: string) =>
   port.stream(request(attemptId, connectionId), { signal, onEvent: () => {}, ...(site === undefined ? {} : { site }) });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => delay(0);
 
 describe("model call scheduler", () => {
   it("classes calls by site, and treats an unknown site as interactive", () => {
@@ -229,10 +230,10 @@ describe("holdableTimeout", () => {
   it("does not count the time its call is held", async () => {
     const deadline = holdableTimeout(40);
     deadline.hold(true);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await delay(80);
     expect(deadline.signal.aborted).toBe(false);
     deadline.hold(false);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await delay(80);
     expect(deadline.signal.aborted).toBe(true);
     expect((deadline.signal.reason as Error).name).toBe("TimeoutError");
   });

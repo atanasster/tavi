@@ -78,6 +78,19 @@ function fakeResolver(answers: { resolve?: Response; models?: Response } = {}) {
   return { fetch: fetch as unknown as typeof globalThis.fetch, calls };
 }
 
+/** A fresh data directory with one local Ollama connection, `local`. */
+async function withLocalOllama(): Promise<string> {
+  const directory = directories.create();
+  const added = capture();
+  expect(
+    await main(["models", "add", "local", "--base-url", "http://localhost:11434/v1", "--model", "llama3.2:3b", "--data-dir", directory], {
+      io: added.io,
+    }),
+    added.stderr(),
+  ).toBe(EXIT.ok);
+  return directory;
+}
+
 describe("suggestModels", () => {
   it("asks nothing and answers undefined with no RESOLVER_KEY", async () => {
     const resolver = fakeResolver();
@@ -331,14 +344,7 @@ describe("tavi models suggest", () => {
   });
 
   it("asks for the context the workspace's tools.profile needs", async () => {
-    const directory = directories.create();
-    const added = capture();
-    expect(
-      await main(["models", "add", "local", "--base-url", "http://localhost:11434/v1", "--model", "llama3.2:3b", "--data-dir", directory], {
-        io: added.io,
-      }),
-      added.stderr(),
-    ).toBe(EXIT.ok);
+    const directory = await withLocalOllama();
     vi.stubEnv("RESOLVER_KEY", KEY);
     vi.stubEnv("RESOLVER_URL", "https://resolver.test");
     const minContext = async (): Promise<string | null | undefined> => {
@@ -357,14 +363,7 @@ describe("tavi models suggest", () => {
   });
 
   it("uses a key stored as the credential rhumb when RHUMB_KEY is unset", async () => {
-    const directory = directories.create();
-    const added = capture();
-    expect(
-      await main(["models", "add", "local", "--base-url", "http://localhost:11434/v1", "--model", "llama3.2:3b", "--data-dir", directory], {
-        io: added.io,
-      }),
-      added.stderr(),
-    ).toBe(EXIT.ok);
+    const directory = await withLocalOllama();
     await createLocalCredentialStore(directory).setSecret("rhumb", KEY);
     vi.stubEnv("RHUMB_KEY", "");
     vi.stubEnv("RESOLVER_KEY", "");

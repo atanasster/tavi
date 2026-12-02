@@ -16,6 +16,7 @@ import {
 } from "@tavi/contracts";
 
 import { retrievalKeywordsFrom } from "../context/retrieval-query.js";
+import { holdableTimeout } from "../models/scheduler.js";
 
 /**
  * What a background memory job hands its provider, shared by the idle review, the epoch flush and the tidy-up: a
@@ -37,6 +38,18 @@ export async function withinSignal<T>(work: Promise<T>, signal: AbortSignal): Pr
   } finally {
     if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
   }
+}
+
+/**
+ * A background memory job's deadline of `ms`, under the owner's `lifetime`: pass `signal` to the job and `onHold` to
+ * its model call, so the time it waits for an idle model (`serve --background-model-idle`) is left out.
+ */
+export function memoryJobDeadline(
+  lifetime: AbortSignal | undefined,
+  ms: number,
+): { readonly signal: AbortSignal; readonly onHold: (held: boolean) => void } {
+  const deadline = holdableTimeout(ms);
+  return { signal: lifetime === undefined ? deadline.signal : AbortSignal.any([lifetime, deadline.signal]), onHold: deadline.hold };
 }
 
 /**

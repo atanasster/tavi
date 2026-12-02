@@ -171,10 +171,12 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     // (skipped when the resolved memory profile is low memory, to keep startup fast and lean on small devices).
     sandboxWarm: true,
     ...(options.lowMemory === true ? { lowMemory: true } : {}),
-    ...(options.persistenceMode === undefined ? {} : { persistenceMode: options.persistenceMode }),
-    ...(options.toolProfile === undefined ? {} : { toolProfile: options.toolProfile }),
-    ...(options.localKeepAlive === undefined ? {} : { localKeepAlive: options.localKeepAlive }),
-    ...(options.backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleSeconds: options.backgroundModelIdleSeconds }),
+    ...definedOnly({
+      persistenceMode: options.persistenceMode,
+      toolProfile: options.toolProfile,
+      localKeepAlive: options.localKeepAlive,
+      backgroundModelIdleSeconds: options.backgroundModelIdleSeconds,
+    }),
     // The background work a device does without (`DEVICE_PROFILE_OFF`). What the profile turns on (low memory, the
     // compact tool profile, keep-alive, the idle wait) is resolved with the memory profile, under the flags and
     // environment variables that set each one.

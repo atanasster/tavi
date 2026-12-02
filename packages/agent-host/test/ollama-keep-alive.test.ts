@@ -1,3 +1,4 @@
+import { delay } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import { OLLAMA_KEEP_ALIVE_PATTERN, isOllamaBaseUrl, withOllamaKeepAlive } from "../src/models/ollama-keep-alive.js";
@@ -24,7 +25,7 @@ function fakeFetch() {
   return { fetch: fetch as unknown as typeof globalThis.fetch, calls };
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = () => delay(0);
 
 describe("withOllamaKeepAlive", () => {
   it("asks Ollama to keep the model once the completion stream has ended, not before", async () => {
