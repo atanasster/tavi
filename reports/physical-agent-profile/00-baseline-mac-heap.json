@@ -1,0 +1,154 @@
+{
+  "label": "00-baseline-mac-heap",
+  "recordedAt": "2026-12-02T19:20:05.517Z",
+  "platform": "darwin-arm64",
+  "runtime": "node",
+  "serveArgs": [
+    "--low-memory"
+  ],
+  "env": {},
+  "toolProfile": "compact",
+  "promptPreset": "default",
+  "workload": "voice",
+  "prefillMsPerToken": 2,
+  "decodeMsPerToken": 40,
+  "iterations": 1,
+  "median": {
+    "coldStartMs": 1507.29,
+    "idleRssMb": 299.03,
+    "peakRssMb": 306.59,
+    "settledRssMb": 104.08,
+    "idleThreads": 14,
+    "peakThreads": 14,
+    "turnFirstDeltaP50Ms": 14786.57,
+    "turnFirstDeltaP95Ms": 21099.49,
+    "turnTotalP50Ms": 15632.33,
+    "turnTotalP95Ms": 21874.59,
+    "turnFirstSentenceP50Ms": 15007.52,
+    "turnFirstSentenceP95Ms": 21302.09,
+    "modelCallsPerTurnP50": 2,
+    "backgroundModelCalls": 0,
+    "prefixCacheReusePct": 22.6,
+    "idleHeapUsedMb": 123.5,
+    "idleHeapTotalMb": 157.2,
+    "idleExternalMb": 4.6,
+    "firstTurnTools": 9,
+    "firstTurnToolSchemaBytes": 17739,
+    "firstTurnPromptBytes": 29444,
+    "firstTurnEstimatedTokens": 7361,
+    "sqliteKb": 2520,
+    "walKb": 4075.77
+  },
+  "runs": [
+    {
+      "coldStartMs": 1507.29,
+      "idleRssMb": 299.03,
+      "peakRssMb": 306.59,
+      "settledRssMb": 104.08,
+      "idleThreads": 14,
+      "peakThreads": 14,
+      "turnFirstDeltaP50Ms": 14786.57,
+      "turnFirstDeltaP95Ms": 21099.49,
+      "turnFirstSentenceP50Ms": 15007.52,
+      "turnFirstSentenceP95Ms": 21302.09,
+      "modelCallsPerTurnP50": 2,
+      "backgroundModelCalls": 0,
+      "prefixCacheReusePct": 22.6,
+      "idleHeapUsedMb": 123.5,
+      "idleHeapTotalMb": 157.2,
+      "idleExternalMb": 4.6,
+      "turnTotalP50Ms": 15632.33,
+      "turnTotalP95Ms": 21874.59,
+      "firstTurnTools": 9,
+      "firstTurnToolSchemaBytes": 17739,
+      "firstTurnPromptBytes": 29444,
+      "firstTurnEstimatedTokens": 7361,
+      "llmRequests": 18,
+      "sqliteKb": 2520,
+      "walKb": 4075.77,
+      "heap": {
+        "file": "/Users/atanasster/tavi/reports/physical-agent-profile/Heap.20261202.141959.20402.0.001.heapsnapshot",
+        "top": [
+          {
+            "name": "(string)",
+            "mb": 55.19
+          },
+          {
+            "name": "(code)",
+            "mb": 31.93
+          },
+          {
+            "name": "(array)",
+            "mb": 13.15
+          },
+          {
+            "name": "(closure)",
+            "mb": 10.09
+          },
+          {
+            "name": "(object shape)",
+            "mb": 5.99
+          },
+          {
+            "name": "system / Context",
+            "mb": 4.85
+          },
+          {
+            "name": "Object",
+            "mb": 3.47
+          },
+          {
+            "name": "(hidden)",
+            "mb": 3.31
+          },
+          {
+            "name": "Internals",
+            "mb": 2.27
+          },
+          {
+            "name": "_",
+            "mb": 1.4
+          },
+          {
+            "name": "Set",
+            "mb": 0.9
+          },
+          {
+            "name": "Array",
+            "mb": 0.89
+          },
+          {
+            "name": "(concatenated string)",
+            "mb": 0.57
+          },
+          {
+            "name": "system / JSArrayBufferData",
+            "mb": 0.41
+          },
+          {
+            "name": "Cached",
+            "mb": 0.16
+          }
+        ]
+      },
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "compact",
+        "rssMb": 85,
+        "heapUsedMb": 138.8,
+        "heapTotalMb": 144.4,
+        "externalMb": 4.4,
+        "arrayBuffersMb": 0.4
+      }
+    }
+  ]
+}

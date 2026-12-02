@@ -417,6 +417,23 @@ records the CPU frequency and, where `vcgencmd` exists (a Raspberry Pi), the
 throttle flags, so a throttled run is not compared with a cool one. Board
 profiles for the physical agent are kept in `reports/physical-agent-profile/`.
 
+### The voice slice
+
+```bash
+node scripts/device-slice.mjs [--data-dir <dir>] [--stt-cmd "<command>"] [--tts-cmd "<command>"] [--log <file.jsonl>]
+```
+
+A throwaway device loop over a running owner, for timing a spoken turn on a
+board before the real voice loop exists. Each utterance is the stdout of
+`--stt-cmd` (run once per utterance: a script that records until silence and
+transcribes it) or a line typed on stdin. It is sent as a turn in one chat;
+the streamed answer is cut into sentences, at `.`, `!` or `?`, or at a comma
+once 60 characters long, and each is piped to `--tts-cmd` as it closes (or
+printed). One JSON line per turn goes to `--log` (default
+`reports/physical-agent-profile/slice.jsonl`) with the time from the start of
+the utterance to the final transcript, the admitted turn, the first streamed
+word, the first sentence, the first speech process, and the end of the turn.
+
 ## Web bundle budget
 
 ```bash
