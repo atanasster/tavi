@@ -18,6 +18,10 @@ export interface OpenDatabaseOptions {
   readonly inMemory?: boolean;
   /** Administrative inspection preserves an incompatible checkpoint schema. */
   readonly checkpointMode?: "inspect";
+  /** SQLite page cache size in KiB (`PRAGMA cache_size = -<kb>`). */
+  readonly sqliteCacheKb?: number;
+  /** SQLite memory-mapped I/O size in bytes (`PRAGMA mmap_size = <bytes>`). */
+  readonly sqliteMmapBytes?: number;
   readonly limits?: ChannelLimits;
 }
 

@@ -104,9 +104,22 @@ import type { SandboxCredentialBinding } from "../features/sandbox/tools.js";
 import type { ChatGrants } from "../features/permissions/chat-grants.js";
 import type { VoiceSetup } from "../features/video/voice-setup.js";
 
+export interface RuntimeMemoryProfile {
+  readonly lowMemory: boolean;
+  readonly persistenceMode: "worker" | "in-process";
+  readonly sqliteCacheKb: number;
+  readonly sqliteMmapBytes: number;
+}
+
 export interface TaviRuntimeOptions {
   readonly dataDirectory: string;
   readonly inMemory?: boolean;
+  /** `--low-memory`: cap SQLite page cache/mmap and reduce background overhead for small devices. */
+  readonly lowMemory?: boolean;
+  /** Override SQLite `PRAGMA cache_size = -<kb>`. */
+  readonly sqliteCacheKb?: number;
+  /** Override SQLite `PRAGMA mmap_size = <bytes>`. */
+  readonly sqliteMmapBytes?: number;
   readonly buildId?: string;
   readonly logger?: LoggerOptions;
   readonly workspaces: readonly WorkspaceGrant[];
@@ -419,6 +432,8 @@ export interface BrowserBoundary {
 export interface TaviRuntime {
   /** The resolved data directory this runtime owns. */
   readonly dataDirectory: string;
+  /** Resolved memory and persistence profile for diagnostics (`tavi doctor`). */
+  readonly memoryProfile: RuntimeMemoryProfile;
   /** Whether and how this host confines: one answer for `sandbox.run`, MCP servers, the PDF children and `doctor`. */
   readonly sandboxHost: SandboxHostPort;
   /**

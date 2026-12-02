@@ -368,6 +368,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     connectWaits,
     access,
     clock,
+    memoryProfile: composed.memoryProfile,
     every: duePlanner.every,
     ownerSession,
     materializeArtifact,

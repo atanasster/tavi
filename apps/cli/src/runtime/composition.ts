@@ -1,8 +1,17 @@
 import { admitMemoryOverride } from "../server/workspace-settings-commands.js";
 import { isNewDataDirectory, provisionCredentialKey } from "../features/credentials/store.js";
 import { prefixedId } from "@tavi/node-kit";
-import { acquireDataDirectoryOwnership, type DataDirectoryOwner, DatabaseClient, type OpenDatabaseOptions } from "@tavi/runtime";
-import type { TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
+import {
+  acquireDataDirectoryOwnership,
+  type DataDirectoryOwner,
+  DatabaseClient,
+  DEFAULT_SQLITE_CACHE_KB,
+  DEFAULT_SQLITE_MMAP_BYTES,
+  LOW_MEMORY_SQLITE_CACHE_KB,
+  LOW_MEMORY_SQLITE_MMAP_BYTES,
+  type OpenDatabaseOptions,
+} from "@tavi/runtime";
+import type { RuntimeMemoryProfile, TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
 import type { CompositionBase, LateBindings } from "./context.js";
 import { composeCore } from "./core.js";
 import { composeMemory } from "./memory.js";
@@ -58,16 +67,17 @@ export async function composeTaviRuntime(options: TaviRuntimeOptions, overrides:
         }));
     }
     fresh = needsOwnership && overrides.store === undefined && isNewDataDirectory(options.dataDirectory);
+    const memoryProfile = resolveMemoryProfile(options);
     store =
       overrides.store ??
       (await DatabaseClient.open({
-        ...buildStoreOptions(options),
+        ...buildStoreOptions(options, memoryProfile),
         ...(overrides.inspectCheckpoints === true ? { checkpointMode: "inspect" as const } : {}),
       }));
     // A new data directory's credential store is encrypted from the start: the key in the OS keychain where it
     // can keep it, else in credentials.key. Every directory that existed before stays as it was.
     if (fresh) await provisionCredentialKey(options.dataDirectory, overrides.credentialKeychain);
-    return await buildRuntime(store, options, overrides, ownership, sessionId);
+    return await buildRuntime(store, options, memoryProfile, overrides, ownership, sessionId);
   } catch (error) {
     if (error instanceof StartupCleanupIncomplete) throw error;
     await store?.close();
@@ -84,12 +94,13 @@ export async function composeTaviRuntime(options: TaviRuntimeOptions, overrides:
 async function buildRuntime(
   store: DatabaseClient,
   options: TaviRuntimeOptions,
+  memoryProfile: RuntimeMemoryProfile,
   overrides: TaviRuntimeOverrides,
   ownership: DataDirectoryOwner | undefined,
   ownershipSessionId: string,
 ): Promise<TaviRuntime> {
   const late = {} as LateBindings;
-  const base: CompositionBase = { store, options, overrides, ownership, ownershipSessionId, late };
+  const base: CompositionBase = { store, options, memoryProfile, overrides, ownership, ownershipSessionId, late };
   try {
     const core = { ...base, ...composeCore(base) };
     const memory = { ...core, ...composeMemory(core) };
@@ -121,12 +132,44 @@ async function buildRuntime(
   }
 }
 
-function buildStoreOptions(options: TaviRuntimeOptions): OpenDatabaseOptions {
+function parseNonNegativeIntEnv(name: string, min: number): number | undefined {
+  const raw = process.env[name]?.trim();
+  if (raw === undefined || !/^\d+$/.test(raw)) return undefined;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= min ? parsed : undefined;
+}
+
+export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemoryProfile {
+  const lowMemory = options.lowMemory === true;
+  const sqliteCacheKb =
+    options.sqliteCacheKb ??
+    parseNonNegativeIntEnv("TAVI_SQLITE_CACHE_KB", 64) ??
+    (lowMemory ? LOW_MEMORY_SQLITE_CACHE_KB : DEFAULT_SQLITE_CACHE_KB);
+  const sqliteMmapBytes =
+    options.sqliteMmapBytes ??
+    parseNonNegativeIntEnv("TAVI_SQLITE_MMAP_BYTES", 0) ??
+    (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
+  return {
+    lowMemory,
+    persistenceMode: "worker",
+    sqliteCacheKb,
+    sqliteMmapBytes,
+  };
+}
+
+function buildStoreOptions(options: TaviRuntimeOptions, profile: RuntimeMemoryProfile): OpenDatabaseOptions {
   if (options.inMemory === true) {
-    return { databasePath: ":memory:", inMemory: true };
+    return {
+      databasePath: ":memory:",
+      inMemory: true,
+      sqliteCacheKb: profile.sqliteCacheKb,
+      sqliteMmapBytes: profile.sqliteMmapBytes,
+    };
   }
   return {
     databasePath: `${options.dataDirectory}/tavi.sqlite`,
     artifactsDirectory: `${options.dataDirectory}/artifacts`,
+    sqliteCacheKb: profile.sqliteCacheKb,
+    sqliteMmapBytes: profile.sqliteMmapBytes,
   };
 }

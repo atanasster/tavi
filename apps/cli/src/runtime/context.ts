@@ -35,12 +35,13 @@ import type { DevPluginLoad } from "../features/plugins/dev.js";
 import type { createReminderButtons, operatorTargetsOf } from "../features/reminders/delivery.js";
 import type { RoutineNotices } from "../features/routines/notices.js";
 import type { ScheduleWebhookIds } from "../features/schedules/webhook.js";
-import type { TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
+import type { RuntimeMemoryProfile, TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
 
 /** What every part of the composition starts from: what `buildRuntime` was given, and the late bindings. */
 export interface CompositionBase {
   readonly store: DatabaseClient;
   readonly options: TaviRuntimeOptions;
+  readonly memoryProfile: RuntimeMemoryProfile;
   readonly overrides: TaviRuntimeOverrides;
   readonly ownership: DataDirectoryOwner | undefined;
   readonly ownershipSessionId: string;

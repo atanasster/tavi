@@ -230,6 +230,7 @@ export async function serviceCommand(
       label: options.label,
       ...(logDirectory === undefined ? {} : { logDirectory }),
       ...(options.serveArgs === undefined ? {} : { serveArgs: options.serveArgs }),
+      ...(options.lowMemory === true ? { lowMemory: true } : {}),
       ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
       ...(options.kind === "task" && host.windowsUser !== undefined ? { windowsUser: host.windowsUser } : {}),
     });

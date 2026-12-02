@@ -21,6 +21,8 @@ const optionsSchema = z.strictObject({
   artifactsDirectory: z.string().optional(),
   inMemory: z.boolean().optional(),
   checkpointMode: z.literal("inspect").optional(),
+  sqliteCacheKb: z.number().int().min(64).optional(),
+  sqliteMmapBytes: z.number().int().min(0).optional(),
 });
 
 if (parentPort === null) throw new Error("The database entry must run in a worker");
@@ -52,6 +54,8 @@ try {
       databasePath: options.databasePath,
       ...(options.artifactsDirectory === undefined ? {} : { artifactsDirectory: options.artifactsDirectory }),
       ...(options.inMemory === undefined ? {} : { inMemory: options.inMemory }),
+      ...(options.sqliteCacheKb === undefined ? {} : { sqliteCacheKb: options.sqliteCacheKb }),
+      ...(options.sqliteMmapBytes === undefined ? {} : { sqliteMmapBytes: options.sqliteMmapBytes }),
     });
     closeResources = () => store.close();
     const repositories = store.asPort().repositories;

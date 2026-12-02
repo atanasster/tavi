@@ -263,6 +263,16 @@ export interface DoctorDocument {
   readonly buildId: string;
   /** The Node.js answering against the supported floor: the live owner's when `tavi serve` answers, else this CLI's. */
   readonly node: NodeVersionReport;
+  /** Runtime engine, memory footprint, and persistence profile of the answering process. */
+  readonly runtime: {
+    readonly engine: "node" | "bun";
+    readonly version: string;
+    readonly lowMemory: boolean;
+    readonly persistenceMode: "worker" | "in-process";
+    readonly sqliteCacheKb: number;
+    readonly sqliteMmapBytes: number;
+    readonly rssMb: number;
+  };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
   readonly vcRuntime?: VcRuntimeReport;
   readonly admissionOpen: boolean;
@@ -854,9 +864,19 @@ export async function buildDoctorDocument(
   const bindings = await repository.listRoleBindings(DEFAULT_WORKSPACE_ID);
   const workspaceDefault = await repository.getWorkspaceDefault(DEFAULT_WORKSPACE_ID);
   const vcRuntime = vcRuntimeReport();
+  const bunVersion = (process.versions as Record<string, string | undefined>)["bun"];
   return {
     buildId: runtime.host.buildId,
     node: nodeVersionReport(),
+    runtime: {
+      engine: bunVersion === undefined ? "node" : "bun",
+      version: bunVersion ?? process.version,
+      lowMemory: runtime.memoryProfile.lowMemory,
+      persistenceMode: runtime.memoryProfile.persistenceMode,
+      sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
+      sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,
+      rssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+    },
     ...(vcRuntime === undefined ? {} : { vcRuntime }),
     admissionOpen: runtime.host.admissionOpen,
     plugins: runtime.host.status(),

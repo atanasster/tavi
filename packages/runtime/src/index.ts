@@ -168,7 +168,14 @@ export { acquireDataDirectoryOwnership, type AsyncDataDirectoryOwner as DataDire
 export type { AcquireOwnershipOptions } from "./persistence/ownership.js";
 export { assertLocalFilesystem } from "./persistence/local-filesystem.js";
 export { assertBoundedPayload, assertPositiveLimit, hashEffectInputs } from "./persistence/values.js";
-export type { ArtifactRecord, ClaimedAdmission } from "./persistence/store.js";
+export {
+  DEFAULT_SQLITE_CACHE_KB,
+  LOW_MEMORY_SQLITE_CACHE_KB,
+  DEFAULT_SQLITE_MMAP_BYTES,
+  LOW_MEMORY_SQLITE_MMAP_BYTES,
+  type ArtifactRecord,
+  type ClaimedAdmission,
+} from "./persistence/store.js";
 export {
   MEASUREMENT_CHAT_KINDS,
   SIDE_CHAT_RETURN_WINDOW_HOURS,

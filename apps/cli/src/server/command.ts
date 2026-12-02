@@ -164,8 +164,10 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     ...(options.taintPolicy === undefined ? {} : { taintPolicy: options.taintPolicy }),
     // So are task summaries: each workspace's `activitySummaries` decides whether a call is made.
     taskSummariesEnabled: true,
-    // The sandbox's tier is settled at start, so the first `sandbox.run` does not wait for the probe.
-    sandboxWarm: true,
+    // The sandbox's tier is settled at start, so the first `sandbox.run` does not wait for the probe
+    // (skipped under `--low-memory` to keep startup fast and lean on small devices).
+    sandboxWarm: options.lowMemory !== true,
+    ...(options.lowMemory === true ? { lowMemory: true } : {}),
     ...(options.evalOwner === true ? EVAL_OWNER_OFF : {}),
   };
 

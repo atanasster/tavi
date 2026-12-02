@@ -43,6 +43,8 @@ export interface ServeCommandOptions {
   readonly logFile?: string;
   readonly logRotateBytes?: number;
   readonly logKeep?: number;
+  /** `--low-memory`: cap SQLite page cache/mmap and reduce startup overhead for small devices. */
+  readonly lowMemory?: boolean;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
   readonly retentionSweepArtifacts?: boolean;
   /**
@@ -210,6 +212,8 @@ Options:
                            hosts; their TLS alone is decrypted, with a
                            30-day CA of this owner's); repeatable. A tainted
                            chat gets none
+  --low-memory             Cap SQLite page cache (4 MiB) and disable mmap, skip
+                           startup sandbox probe, and reduce background overhead
   --sandbox-nested         Accept srt's weaker nested mode, for a container
                            that masks /proc: PID and /proc isolation are given
                            up, and every sandbox.run result says so
@@ -377,6 +381,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--video-allow-unconfined",
       "--pdf-allow-unconfined",
       "--eval",
+      "--low-memory",
       "--retention-sweep-artifacts",
       "--windowless",
     ],
@@ -550,6 +555,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
         logKeep,
       }),
       ...(retentionSweepArtifacts ? { retentionSweepArtifacts: true } : {}),
+      ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

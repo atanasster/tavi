@@ -47,6 +47,9 @@ Options:
                              with no connector and no destination allowlist, so it
                              fires and never delivers
   --out <path>               Write the unit here instead of printing it
+  --low-memory               Emit low-memory runtime env (NODE_OPTIONS,
+                             UV_THREADPOOL_SIZE), --low-memory serve arg, and
+                             systemd memory limits
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
 
 systemd only (a non-root, hardened unit):
@@ -87,6 +90,7 @@ export interface ServiceCommandOptions {
   readonly group?: string;
   readonly scope?: SystemdScope;
   readonly allowRoot?: boolean;
+  readonly lowMemory?: boolean;
   readonly credentials?: readonly { readonly name: string; readonly path: string; readonly encrypted?: boolean }[];
 }
 
@@ -117,7 +121,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--credential",
       "--credential-encrypted",
     ],
-    switches: ["--allow-root"],
+    switches: ["--allow-root", "--low-memory"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -130,6 +134,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   if (args === "help") return { command: "help", usage: SERVICE_USAGE };
   const { flags } = args;
   const allowRoot = args.switches.has("--allow-root");
+  const lowMemory = args.switches.has("--low-memory");
   const serveArgs = args.lists.get("--serve-arg") ?? [];
   for (const raw of serveArgs)
     if (hasUnsafeUnitChar(raw)) throw new UsageError("--serve-arg must be non-empty and contain no control characters", SERVICE_USAGE);
@@ -202,6 +207,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(flags.get("--group") === undefined ? {} : { group: flags.get("--group") as string }),
       ...(scopeFlag === undefined ? {} : { scope: scopeFlag as SystemdScope }),
       ...(allowRoot ? { allowRoot } : {}),
+      ...(lowMemory ? { lowMemory } : {}),
       ...(credentials.length === 0 ? {} : { credentials }),
     },
   };

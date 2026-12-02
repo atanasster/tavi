@@ -131,12 +131,25 @@ export type { ClaimedAdmission } from "./store/admissions.js";
 export { RECLAIM_MIN_FREE_BYTES } from "./store/maintenance.js";
 export { countChatNotesSql } from "./store/memory.js";
 
+/** Default SQLite page cache budget in KiB (64 MiB). */
+export const DEFAULT_SQLITE_CACHE_KB = 64_000;
+/** Low-memory SQLite page cache budget in KiB (4 MiB). */
+export const LOW_MEMORY_SQLITE_CACHE_KB = 4_000;
+/** Default SQLite memory-mapped I/O window in bytes (256 MiB). */
+export const DEFAULT_SQLITE_MMAP_BYTES = 268_435_456;
+/** Low-memory SQLite memory-mapped I/O window in bytes (disabled). */
+export const LOW_MEMORY_SQLITE_MMAP_BYTES = 0;
+
 export interface SqliteStoreOptions {
   /** Absolute path to `tavi.sqlite`, or ":memory:" for a disposable spike run. */
   readonly databasePath: string;
   /** Directory for artifact bodies. Required unless the database is in-memory. */
   readonly artifactsDirectory?: string;
   readonly inMemory?: boolean;
+  /** SQLite page cache size in KiB (`PRAGMA cache_size = -<kb>`). Defaults to 64,000 KiB. */
+  readonly sqliteCacheKb?: number;
+  /** SQLite memory-mapped I/O size in bytes (`PRAGMA mmap_size = <bytes>`). Defaults to 256 MiB. */
+  readonly sqliteMmapBytes?: number;
 }
 
 // Re-exported (not redeclared) from `@tavi/contracts` — a local duplicate
@@ -204,9 +217,17 @@ export class SqliteStore {
       // checkpoint rather than left at its high-water mark. `ANALYZE` (run
       // by `PRAGMA optimize` below and in the retention sweep) samples at
       // most 1000 rows of each index instead of reading it whole.
-      this.#db.pragma("cache_size = -64000");
+      const cacheKb =
+        options.sqliteCacheKb !== undefined && Number.isInteger(options.sqliteCacheKb) && options.sqliteCacheKb >= 64
+          ? options.sqliteCacheKb
+          : DEFAULT_SQLITE_CACHE_KB;
+      const mmapBytes =
+        options.sqliteMmapBytes !== undefined && Number.isInteger(options.sqliteMmapBytes) && options.sqliteMmapBytes >= 0
+          ? options.sqliteMmapBytes
+          : DEFAULT_SQLITE_MMAP_BYTES;
+      this.#db.pragma(`cache_size = -${cacheKb}`);
       this.#db.pragma("temp_store = MEMORY");
-      this.#db.pragma("mmap_size = 268435456");
+      this.#db.pragma(`mmap_size = ${mmapBytes}`);
       this.#db.pragma("journal_size_limit = 67108864");
       this.#db.pragma("analysis_limit = 1000");
       runMigrations(this.#db);

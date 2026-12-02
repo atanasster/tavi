@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { LOW_MEMORY_SQLITE_CACHE_KB, LOW_MEMORY_SQLITE_MMAP_BYTES } from "@tavi/runtime";
+import { parseService } from "../../src/features/service/parse.js";
+import { renderServiceUnit } from "../../src/features/service/unit.js";
+import { parseServe } from "../../src/server/parse.js";
+import { resolveMemoryProfile } from "../../src/runtime/composition.js";
+
+describe("Tier 1 low-memory presets", () => {
+  it("parses --low-memory on serve and resolves low-memory SQLite profile", () => {
+    const parsed = parseServe(["--low-memory"]);
+    expect(parsed.command).toBe("serve");
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.lowMemory).toBe(true);
+
+    const profile = resolveMemoryProfile({
+      dataDirectory: "/tmp/tavi-test",
+      workspaces: [],
+      providers: [],
+      credentials: {},
+      defaultConnectionId: "local",
+      defaultModel: "m",
+      lowMemory: true,
+    });
+    expect(profile.lowMemory).toBe(true);
+    expect(profile.sqliteCacheKb).toBe(LOW_MEMORY_SQLITE_CACHE_KB);
+    expect(profile.sqliteMmapBytes).toBe(LOW_MEMORY_SQLITE_MMAP_BYTES);
+  });
+
+  it("renders systemd unit with low-memory env, serve flag, and memory limits", () => {
+    const parsed = parseService(["unit", "--kind", "systemd", "--scope", "user", "--low-memory"]);
+    expect(parsed.command).toBe("service");
+    if (parsed.command !== "service") throw new Error("expected service");
+    expect(parsed.service?.lowMemory).toBe(true);
+
+    const unit = renderServiceUnit({
+      kind: "systemd",
+      nodePath: "/usr/bin/node",
+      executablePath: "/opt/tavi/executable.mjs",
+      dataDirectory: "/var/lib/tavi",
+      label: "dev.tavi.serve",
+      lowMemory: true,
+      systemd: { scope: "user" },
+    });
+    expect(unit).toContain("--low-memory");
+    expect(unit).toContain("Environment=NODE_OPTIONS=--max-old-space-size=192");
+    expect(unit).toContain("Environment=UV_THREADPOOL_SIZE=2");
+    expect(unit).toContain("MemoryHigh=320M");
+    expect(unit).toContain("MemoryMax=512M");
+  });
+
+  it("renders launchd plist with low-memory env and deduplicates --low-memory serve arg", () => {
+    const unit = renderServiceUnit({
+      kind: "launchd",
+      nodePath: "/opt/homebrew/bin/node",
+      executablePath: "/opt/tavi/executable.mjs",
+      dataDirectory: "/Users/test/tavi",
+      label: "dev.tavi.serve",
+      serveArgs: ["--low-memory"],
+      lowMemory: true,
+    });
+    expect(unit.match(/--low-memory/g)?.length).toBe(1);
+    expect(unit).toContain("<key>NODE_OPTIONS</key>");
+    expect(unit).toContain("--max-old-space-size=192");
+    expect(unit).toContain("<key>UV_THREADPOOL_SIZE</key>");
+  });
+
+  it("applies TAVI_SQLITE_CACHE_KB / TAVI_SQLITE_MMAP_BYTES env overrides and ignores invalid values", () => {
+    const prevCache = process.env["TAVI_SQLITE_CACHE_KB"];
+    const prevMmap = process.env["TAVI_SQLITE_MMAP_BYTES"];
+    const base = {
+      dataDirectory: "/tmp/tavi-test",
+      workspaces: [],
+      providers: [],
+      credentials: {},
+      defaultConnectionId: "local",
+      defaultModel: "m",
+    };
+    try {
+      process.env["TAVI_SQLITE_CACHE_KB"] = "8192";
+      process.env["TAVI_SQLITE_MMAP_BYTES"] = "0";
+      const fromEnv = resolveMemoryProfile(base);
+      expect(fromEnv.sqliteCacheKb).toBe(8192);
+      expect(fromEnv.sqliteMmapBytes).toBe(0);
+
+      // Explicit options take precedence over env.
+      const explicit = resolveMemoryProfile({ ...base, sqliteCacheKb: 2048, sqliteMmapBytes: 1024 });
+      expect(explicit.sqliteCacheKb).toBe(2048);
+      expect(explicit.sqliteMmapBytes).toBe(1024);
+
+      // Trailing non-digits or below-floor values are ignored.
+      process.env["TAVI_SQLITE_CACHE_KB"] = "64M";
+      process.env["TAVI_SQLITE_MMAP_BYTES"] = "-1";
+      const fallback = resolveMemoryProfile({ ...base, lowMemory: true });
+      expect(fallback.sqliteCacheKb).toBe(LOW_MEMORY_SQLITE_CACHE_KB);
+      expect(fallback.sqliteMmapBytes).toBe(LOW_MEMORY_SQLITE_MMAP_BYTES);
+    } finally {
+      if (prevCache === undefined) delete process.env["TAVI_SQLITE_CACHE_KB"];
+      else process.env["TAVI_SQLITE_CACHE_KB"] = prevCache;
+      if (prevMmap === undefined) delete process.env["TAVI_SQLITE_MMAP_BYTES"];
+      else process.env["TAVI_SQLITE_MMAP_BYTES"] = prevMmap;
+    }
+  });
+});
