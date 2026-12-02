@@ -16,6 +16,7 @@ interface DoctorRuntime {
     readonly sqliteMmapBytes: number;
     readonly toolProfile: string;
     readonly rssMb: number;
+    readonly heapUsedMb: number;
   };
 }
 
@@ -60,6 +61,8 @@ walkGuide("run-and-maintain/low-memory-devices", {
         toolProfile: "compact",
       });
       expect(runtime.rssMb).toBeGreaterThan(0);
+      expect(runtime.heapUsedMb).toBeGreaterThan(0);
+      expect(runtime.heapUsedMb).toBeLessThan(runtime.rssMb);
     },
     "keep-it-running-as-a-service": async (walk) => {
       const screen = await walk.terminal({

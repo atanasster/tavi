@@ -169,6 +169,30 @@ describe("doctor's text summary", () => {
       "✓ Runtime: node v22.23.4, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 262.1 MB RSS",
     );
   });
+
+  it("adds the heap split to the runtime line when the owner reports it", () => {
+    const text = doctorSummary(
+      report({
+        runtime: {
+          engine: "node",
+          version: "v22.23.4",
+          lowMemory: true,
+          persistenceMode: "in-process",
+          sqliteCacheKb: 4000,
+          sqliteMmapBytes: 0,
+          toolProfile: "compact",
+          rssMb: 262.1,
+          heapUsedMb: 98.4,
+          heapTotalMb: 120,
+          externalMb: 21.5,
+          arrayBuffersMb: 3.2,
+        },
+      }),
+    );
+    expect(line(text, "Runtime")).toBe(
+      "✓ Runtime: node v22.23.4, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 262.1 MB RSS (heap 98.4 of 120 MB, external 21.5 MB)",
+    );
+  });
 });
 
 describe("what tavi serve logs at start for a stranded turn", () => {

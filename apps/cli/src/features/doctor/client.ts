@@ -170,7 +170,15 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
             mmapBytes: String(runtime["sqliteMmapBytes"] ?? "?"),
             toolProfile: String(runtime["toolProfile"] ?? "full"),
             rssMb: String(runtime["rssMb"] ?? "?"),
-          })}`,
+          })}${
+            typeof runtime["heapUsedMb"] === "number"
+              ? t("cli.doctor.runtimeHeap", {
+                  heapUsedMb: String(runtime["heapUsedMb"]),
+                  heapTotalMb: String(runtime["heapTotalMb"] ?? "?"),
+                  externalMb: String(runtime["externalMb"] ?? "?"),
+                })
+              : ""
+          }`,
         ]
       : []),
     // Windows only: the native modules fail to load without it.

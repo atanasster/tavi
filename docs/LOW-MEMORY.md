@@ -46,13 +46,15 @@ Set `TAVI_SQLITE_DRIVER=better-sqlite3` to opt back into `better-sqlite3` under 
 
 ## 5. Verify and profile
 
-Run `tavi doctor` (or `tavi doctor --format json`) and check the `runtime` section (`engine`, `lowMemory`, `persistenceMode`, `sqliteCacheKb`, `sqliteMmapBytes`, `toolProfile`, `rssMb`).
+Run `tavi doctor` (or `tavi doctor --format json`) and check the `runtime` section (`engine`, `lowMemory`, `persistenceMode`, `sqliteCacheKb`, `sqliteMmapBytes`, `toolProfile`, `rssMb`, and the owner's heap split: `heapUsedMb`, `heapTotalMb`, `externalMb`, `arrayBuffersMb`). The text report shows the heap split after the RSS figure.
 
 To benchmark changes on your own hardware, run the deterministic offline profiler:
 
 ```bash
 node scripts/profile-serve.mjs --label local-check --serve-arg=--low-memory --tool-profile compact --prompt-preset compact
 ```
+
+Add `--workload voice` with `--prefill-ms-per-token` and `--decode-ms-per-token` to see how a slower model and its prefix cache shape the time to the first spoken sentence, and `--heap-snapshot` to see what the owner's heap holds. [DEVELOPMENT.md](DEVELOPMENT.md#owner-memory-and-voice-latency-profile) lists every option; board profiles go to `reports/physical-agent-profile/`.
 
 ## Related
 

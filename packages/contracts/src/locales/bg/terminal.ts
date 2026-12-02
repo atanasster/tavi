@@ -845,6 +845,7 @@ export const terminal = {
   "cli.doctor.node": "Node {version} (нужна е {required})",
   "cli.doctor.runtime":
     "Среда: {engine} {version}, база {persistence}, SQLite кеш {cacheKb} KiB / mmap {mmapBytes} B, инструменти {toolProfile}, {rssMb} MB RSS",
+  "cli.doctor.runtimeHeap": " (heap {heapUsedMb} от {heapTotalMb} MB, външна {externalMb} MB)",
   "cli.doctor.vcRuntime": "Visual C++ runtime",
   "cli.doctor.vcRuntimeMissing": "Visual C++ runtime: липсва {missing}",
   "cli.doctor.database": "База данни: проверка {mode}, {problems}",

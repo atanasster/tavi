@@ -274,6 +274,11 @@ export interface DoctorDocument {
     readonly sqliteMmapBytes: number;
     readonly toolProfile: "full" | "compact";
     readonly rssMb: number;
+    /** V8's share of `rssMb`: the JavaScript heap in use and reserved, and memory held outside it (buffers, native objects). */
+    readonly heapUsedMb: number;
+    readonly heapTotalMb: number;
+    readonly externalMb: number;
+    readonly arrayBuffersMb: number;
   };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
   readonly vcRuntime?: VcRuntimeReport;
@@ -880,7 +885,7 @@ export async function buildDoctorDocument(
       sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,
       toolProfile,
-      rssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+      ...memoryMbOf(process.memoryUsage()),
     },
     ...(vcRuntime === undefined ? {} : { vcRuntime }),
     admissionOpen: runtime.host.admissionOpen,
@@ -1410,5 +1415,17 @@ async function heartbeatDoctor(runtime: TaviRuntime): Promise<Record<string, unk
       usd: usage.usd ?? "unknown",
     },
     ...(warnings.length === 0 ? {} : { warning: warnings.join("; ") }),
+  };
+}
+
+/** `process.memoryUsage()` in MB to one decimal: what `tavi doctor` and the profiler report. */
+function memoryMbOf(usage: NodeJS.MemoryUsage) {
+  const mb = (bytes: number) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
+  return {
+    rssMb: mb(usage.rss),
+    heapUsedMb: mb(usage.heapUsed),
+    heapTotalMb: mb(usage.heapTotal),
+    externalMb: mb(usage.external),
+    arrayBuffersMb: mb(usage.arrayBuffers),
   };
 }

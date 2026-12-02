@@ -385,6 +385,38 @@ directory when it ends, so your own data is never opened. It builds
 before and after a change to startup and compare medians from back-to-back
 runs: a busy machine moves them by hundreds of milliseconds.
 
+## Owner memory and voice-latency profile
+
+```bash
+node scripts/profile-serve.mjs --label <name> [--baseline <name>] [--serve-arg=<flag>] \
+  [--tool-profile full|compact] [--prompt-preset default|compact] [--runtime node|bun] \
+  [--workload default|voice] [--prefill-ms-per-token <ms>] [--decode-ms-per-token <ms>] \
+  [--heap-snapshot] [--iterations <n>] [--out-dir <dir>]
+```
+
+Starts the built `tavi serve` against a fresh data directory and a local stub
+model, runs a fixed set of turns, and writes the medians to
+`<out-dir>/<name>.json` (default `reports/low-memory-profile/`), printing a
+table against `--baseline`. It records cold start, idle, peak and settled
+RSS, the owner's own heap split as `tavi doctor` reports it (heap used and
+reserved, and memory held outside the heap), threads, time to the first
+streamed word, model calls per turn and outside turns, the turn-1 tool list
+and prompt size, and the database and WAL size.
+
+`--workload voice` sends short spoken-style requests and has the stub stream a
+three-sentence answer a word at a time, so the profile also records the time
+to the first complete sentence: when speech could start. The stub can be
+slowed to a small board's speed: `--prefill-ms-per-token` is charged only for
+the prompt past the longest prefix it shares with the previous request, as a
+local server's KV cache would reuse it, and the profile records how much of
+the prompt that cache reused. `--decode-ms-per-token` paces the answer.
+`--heap-snapshot` (Node only) writes one snapshot of the owner at the end of
+the last iteration, after its numbers are taken, into the output folder, and
+lists the 15 largest groups by constructor and self size. On Linux each run also
+records the CPU frequency and, where `vcgencmd` exists (a Raspberry Pi), the
+throttle flags, so a throttled run is not compared with a cool one. Board
+profiles for the physical agent are kept in `reports/physical-agent-profile/`.
+
 ## Web bundle budget
 
 ```bash

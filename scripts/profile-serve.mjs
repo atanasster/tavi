@@ -6,13 +6,25 @@
  * orchestration latency against a zero-delay local OpenAI-compatible stub,
  * turn-1 tool/prompt footprint, and SQLite/WAL disk size.
  *
+ * `--workload voice` runs short spoken-style turns instead, against a stub that
+ * streams a multi-sentence answer word by word. `--prefill-ms-per-token` and
+ * `--decode-ms-per-token` slow the stub to a board's speed; prefill is charged
+ * only for the tokens past the longest common prefix with the previous request,
+ * as a local server's KV cache would. The voice workload records time to the
+ * first sentence, how much of each prompt the cache would have reused, and the
+ * model calls made inside and outside turns. `--heap-snapshot` writes one heap
+ * snapshot of the idle owner and summarises it by constructor. On Linux each
+ * run also records CPU frequency and, on a Raspberry Pi, the throttle flags.
+ *
  * Usage:
  *   node scripts/profile-serve.mjs --label 00-baseline
  *   node scripts/profile-serve.mjs --label 01-tier1-low-memory --baseline 00-baseline --serve-arg=--low-memory
  *   node scripts/profile-serve.mjs --runtime bun --label 04-tier6-bun --baseline 00-baseline --serve-arg=--low-memory
+ *   node scripts/profile-serve.mjs --workload voice --prefill-ms-per-token 8 --decode-ms-per-token 60 \
+ *     --out-dir reports/physical-agent-profile --label 00-baseline-mac --serve-arg=--low-memory --tool-profile compact
  */
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -39,6 +51,21 @@ const WORKLOAD_PROMPTS = [
   "Final check: reply ok.",
 ];
 
+/** Short spoken requests: what a voice turn sends. */
+const VOICE_PROMPTS = [
+  "Hi, are you there?",
+  "What time is it?",
+  "[tool:reminders.list] Do I have any reminders?",
+  "Tell me a short fact about the moon.",
+  "[tool:todos.list] What's on my to-do list?",
+  "Thanks. How are you today?",
+  "Say that again, shorter.",
+  "What should I cook tonight?",
+];
+
+/** The stub's spoken answer: three sentences, streamed a word at a time. */
+const VOICE_REPLY = "Sure, I can help with that. Here is a short answer for you. Let me know if you want more.";
+
 function parseArgs(argv) {
   const options = {
     label: "run",
@@ -50,7 +77,12 @@ function parseArgs(argv) {
     toolProfile: undefined,
     promptPreset: undefined,
     outDir: join(root, "reports", "low-memory-profile"),
+    workload: "default",
+    prefillMsPerToken: 0,
+    decodeMsPerToken: 0,
+    heapSnapshot: false,
   };
+  const number = (value) => Math.max(0, Number.parseFloat(value ?? "0") || 0);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--label") options.label = argv[++i] ?? options.label;
@@ -60,6 +92,10 @@ function parseArgs(argv) {
     else if (arg === "--tool-profile") options.toolProfile = argv[++i];
     else if (arg === "--prompt-preset") options.promptPreset = argv[++i];
     else if (arg === "--out-dir") options.outDir = resolve(argv[++i] ?? options.outDir);
+    else if (arg === "--workload") options.workload = argv[++i] === "voice" ? "voice" : "default";
+    else if (arg === "--prefill-ms-per-token") options.prefillMsPerToken = number(argv[++i]);
+    else if (arg === "--decode-ms-per-token") options.decodeMsPerToken = number(argv[++i]);
+    else if (arg === "--heap-snapshot") options.heapSnapshot = true;
     else if (arg === "--serve-arg") options.serveArgs.push(argv[++i] ?? "");
     else if (arg.startsWith("--serve-arg=")) options.serveArgs.push(arg.slice("--serve-arg=".length));
     else if (arg === "--env") {
@@ -71,6 +107,9 @@ function parseArgs(argv) {
       const eq = pair.indexOf("=");
       if (eq > 0) options.env[pair.slice(0, eq)] = pair.slice(eq + 1);
     }
+  }
+  if (options.heapSnapshot && options.runtime !== "node") {
+    throw new Error("--heap-snapshot needs --runtime node: it uses Node's --heapsnapshot-signal");
   }
   return options;
 }
@@ -141,15 +180,33 @@ function lastMessageText(messages) {
   return "";
 }
 
-async function startStubServer() {
+/** Words of `text` as stream chunks, keeping each word's trailing space. */
+function wordChunks(text) {
+  return text.match(/\S+\s*/g) ?? [text];
+}
+
+function commonPrefixLength(a, b) {
+  const max = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < max && a.charCodeAt(i) === b.charCodeAt(i)) i += 1;
+  return i;
+}
+
+const sleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+
+async function startStubServer(options) {
   const stats = {
     requests: 0,
+    /** One entry per completion request: when, how big, and how much a prefix cache would have reused. */
+    calls: [],
     firstTurnTools: undefined,
     firstTurnToolSchemaBytes: undefined,
     firstTurnPromptBytes: undefined,
     firstTurnEstimatedTokens: undefined,
   };
   let callCounter = 0;
+  /** The previous request's tools + messages, serialised: what a single-slot KV cache holds. */
+  let cachedPrompt = "";
 
   const server = createServer(async (req, res) => {
     try {
@@ -177,6 +234,12 @@ async function startStubServer() {
         }
 
         const messages = Array.isArray(body.messages) ? body.messages : [];
+        const prompt = JSON.stringify(tools) + JSON.stringify(messages);
+        const reused = commonPrefixLength(cachedPrompt, prompt);
+        cachedPrompt = prompt;
+        const promptTokens = Math.max(1, Math.round(prompt.length / 4));
+        const cachedTokens = Math.round(reused / 4);
+        stats.calls.push({ at: performance.now(), promptTokens, cachedTokens });
         const last = messages[messages.length - 1];
         const userText = lastMessageText(messages);
         const toolNames = new Set(tools.map((t) => t?.function?.name).filter(Boolean));
@@ -195,15 +258,33 @@ async function startStubServer() {
           } else if (userText.includes("[tool:search:pdf]") && toolNames.has("tools_search")) {
             callCounter += 1;
             payload = toolCallReplyChunks(`call_${callCounter}`, "tools_search", { query: "pdf" }, estimatedTokens);
+          } else if (options.workload === "voice") {
+            payload = VOICE_REPLY;
           } else {
             payload = textReplyChunks("Acknowledged.", estimatedTokens);
           }
         } else {
-          payload = textReplyChunks("Done.", estimatedTokens);
+          payload = options.workload === "voice" ? VOICE_REPLY : textReplyChunks("Done.", estimatedTokens);
         }
 
+        // Prefill is charged only for what the cache could not reuse.
+        await sleep((promptTokens - cachedTokens) * options.prefillMsPerToken);
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-        res.end(payload);
+        if (payload === VOICE_REPLY) {
+          const words = wordChunks(VOICE_REPLY);
+          for (const word of words) {
+            await sleep(options.decodeMsPerToken);
+            res.write(
+              `data: ${JSON.stringify({ id: "chatcmpl-profile", object: "chat.completion.chunk", created: 1, model: "stub-edge", choices: [{ index: 0, delta: { role: "assistant", content: word }, finish_reason: null }] })}\n\n`,
+            );
+          }
+          res.end(
+            `data: ${JSON.stringify({ id: "chatcmpl-profile", object: "chat.completion.chunk", created: 1, model: "stub-edge", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: promptTokens, completion_tokens: words.length, total_tokens: promptTokens + words.length } })}\n\ndata: [DONE]\n\n`,
+          );
+        } else {
+          await sleep(options.decodeMsPerToken * 4);
+          res.end(payload);
+        }
         return;
       }
 
@@ -254,6 +335,65 @@ async function sampleProcess(pid) {
   }
 }
 
+/** CPU frequency and, on a Raspberry Pi, the throttle flags: a throttled run is not comparable with a cool one. */
+function thermalSample() {
+  if (process.platform !== "linux") return null;
+  let cpuMhz = null;
+  try {
+    cpuMhz = Math.round(Number(readFileSync("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "utf8").trim()) / 1000);
+  } catch {
+    // No cpufreq on this machine.
+  }
+  const throttled = spawnSync("vcgencmd", ["get_throttled"], { encoding: "utf8" });
+  return {
+    cpuMhz,
+    throttled: throttled.status === 0 ? (/throttled=(0x[0-9a-f]+)/i.exec(throttled.stdout)?.[1] ?? null) : null,
+  };
+}
+
+/** The owner's heap, by constructor: the 15 largest groups by self (shallow) size. */
+async function heapSnapshotSummary(pid, directory) {
+  const before = new Set(readdirSync(directory));
+  process.kill(pid, "SIGUSR2");
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const written = readdirSync(directory).find((name) => name.endsWith(".heapsnapshot") && !before.has(name));
+    if (written !== undefined) {
+      const path = join(directory, written);
+      // The file is complete once it parses: V8 writes it in pieces.
+      let snapshot;
+      while (snapshot === undefined && Date.now() < deadline) {
+        await sleep(500);
+        try {
+          snapshot = JSON.parse(readFileSync(path, "utf8"));
+        } catch {
+          // Still being written.
+        }
+      }
+      if (snapshot === undefined) return null;
+      const { node_fields: fields, node_types: types } = snapshot.snapshot.meta;
+      const width = fields.length;
+      const typeAt = fields.indexOf("type");
+      const nameAt = fields.indexOf("name");
+      const sizeAt = fields.indexOf("self_size");
+      const typeNames = types[typeAt];
+      const groups = new Map();
+      for (let i = 0; i < snapshot.nodes.length; i += width) {
+        const type = typeNames[snapshot.nodes[i + typeAt]];
+        const name = type === "object" || type === "native" ? snapshot.strings[snapshot.nodes[i + nameAt]] : `(${type})`;
+        groups.set(name, (groups.get(name) ?? 0) + snapshot.nodes[i + sizeAt]);
+      }
+      const top = [...groups.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([name, bytes]) => ({ name, mb: round(bytes / (1024 * 1024)) }));
+      return { file: path, top };
+    }
+    await sleep(250);
+  }
+  return null;
+}
+
 function runCli(runtime, args, env) {
   const result = spawnSync(runtime, [executable, ...args], {
     cwd: root,
@@ -286,12 +426,14 @@ function round(n, digits = 2) {
   return Math.round(n * factor) / factor;
 }
 
-async function runIteration(options, connectToOwner) {
+/** `takeSnapshot`: write the heap snapshot in this iteration, after its numbers are collected. */
+async function runIteration(options, connectToOwner, takeSnapshot) {
   const workRoot = mkdtempSync(join(tmpdir(), "tavi-profile-"));
   const dataDir = join(workRoot, "data");
   const backupDir = join(workRoot, "backup");
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const stub = await startStubServer();
+  const stub = await startStubServer(options);
+  const thermalStart = thermalSample();
   const childEnv = { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off", ...options.env };
 
   let serveProc;
@@ -310,9 +452,15 @@ async function runIteration(options, connectToOwner) {
     }
 
     const startTime = performance.now();
+    const serveEnv = takeSnapshot
+      ? {
+          ...childEnv,
+          NODE_OPTIONS: `${childEnv.NODE_OPTIONS ?? ""} --heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${options.outDir}`.trim(),
+        }
+      : childEnv;
     serveProc = spawn(options.runtime, [executable, "serve", "--data-dir", dataDir, ...options.serveArgs], {
       cwd: root,
-      env: childEnv,
+      env: serveEnv,
       stdio: ["ignore", "ignore", "pipe"],
     });
     let stderrBuf = "";
@@ -344,6 +492,7 @@ async function runIteration(options, connectToOwner) {
 
     await new Promise((r) => setTimeout(r, 150));
     const idleSample = (await sampleProcess(serveProc.pid)) ?? { rssMb: 0, threads: 0 };
+    const idleRuntime = doctorStart?.ok ? doctorStart.result?.runtime : undefined;
     let peakRssMb = idleSample.rssMb;
     let peakThreads = idleSample.threads;
     let sampling = false;
@@ -364,13 +513,20 @@ async function runIteration(options, connectToOwner) {
     }, 50);
 
     const firstDeltaLatencies = [];
+    const firstSentenceLatencies = [];
     const totalTurnLatencies = [];
+    const callsPerTurn = [];
+    const turnWindows = [];
     let taskId;
+    const prompts = options.workload === "voice" ? VOICE_PROMPTS : WORKLOAD_PROMPTS;
 
-    for (let i = 0; i < WORKLOAD_PROMPTS.length; i += 1) {
-      const prompt = WORKLOAD_PROMPTS[i];
+    for (let i = 0; i < prompts.length; i += 1) {
+      const prompt = prompts[i];
       const t0 = performance.now();
+      const callsBefore = stub.stats.calls.length;
       let firstDeltaMs;
+      let firstSentenceMs;
+      let streamed = "";
 
       await new Promise((resolveTurn, rejectTurn) => {
         let subscription;
@@ -401,8 +557,10 @@ async function runIteration(options, connectToOwner) {
             },
             {
               onEvent: (event) => {
-                if (event.kind === "text.delta" && firstDeltaMs === undefined) {
-                  firstDeltaMs = performance.now() - t0;
+                if (event.kind === "text.delta") {
+                  if (firstDeltaMs === undefined) firstDeltaMs = performance.now() - t0;
+                  streamed += typeof event.text === "string" ? event.text : "";
+                  if (firstSentenceMs === undefined && /[.!?](\s|$)/.test(streamed)) firstSentenceMs = performance.now() - t0;
                 } else if (event.kind === "task.completed") {
                   turnCompleted = true;
                   maybeResolve();
@@ -439,14 +597,25 @@ async function runIteration(options, connectToOwner) {
 
       const totalMs = performance.now() - t0;
       firstDeltaLatencies.push(firstDeltaMs ?? totalMs);
+      firstSentenceLatencies.push(firstSentenceMs ?? totalMs);
       totalTurnLatencies.push(totalMs);
+      callsPerTurn.push(stub.stats.calls.length - callsBefore);
+      turnWindows.push([t0, t0 + totalMs]);
     }
+    // Calls outside every turn's window are background work competing for the model.
+    const backgroundCalls = stub.stats.calls.filter(({ at }) => !turnWindows.some(([from, to]) => at >= from && at <= to)).length;
+    const later = stub.stats.calls.slice(1);
+    const promptTokensTotal = later.reduce((sum, call) => sum + call.promptTokens, 0);
+    const cachedTokensTotal = later.reduce((sum, call) => sum + call.cachedTokens, 0);
 
     // Exercise backup on the live owner.
     runCli("node", ["backup", "--out", backupDir, "--data-dir", dataDir], childEnv);
     const doctorEnd = await client.request("doctor", {});
     await new Promise((r) => setTimeout(r, 150));
     const settledSample = (await sampleProcess(serveProc.pid)) ?? idleSample;
+    // Last, so writing the snapshot never inflates this run's peak or latencies.
+    if (sampler !== undefined) clearInterval(sampler);
+    const heap = takeSnapshot ? await heapSnapshotSummary(serveProc.pid, options.outDir) : null;
 
     const sqliteKb = fileSizeBytes(join(dataDir, "tavi.sqlite")) / 1024;
     const walKb = fileSizeBytes(join(dataDir, "tavi.sqlite-wal")) / 1024;
@@ -460,6 +629,14 @@ async function runIteration(options, connectToOwner) {
       peakThreads,
       turnFirstDeltaP50Ms: round(percentile(firstDeltaLatencies, 50)),
       turnFirstDeltaP95Ms: round(percentile(firstDeltaLatencies, 95)),
+      turnFirstSentenceP50Ms: round(percentile(firstSentenceLatencies, 50)),
+      turnFirstSentenceP95Ms: round(percentile(firstSentenceLatencies, 95)),
+      modelCallsPerTurnP50: percentile(callsPerTurn, 50),
+      backgroundModelCalls: backgroundCalls,
+      prefixCacheReusePct: promptTokensTotal === 0 ? 0 : round((cachedTokensTotal / promptTokensTotal) * 100, 1),
+      idleHeapUsedMb: idleRuntime?.heapUsedMb ?? 0,
+      idleHeapTotalMb: idleRuntime?.heapTotalMb ?? 0,
+      idleExternalMb: idleRuntime?.externalMb ?? 0,
       turnTotalP50Ms: round(percentile(totalTurnLatencies, 50)),
       turnTotalP95Ms: round(percentile(totalTurnLatencies, 95)),
       firstTurnTools: stub.stats.firstTurnTools ?? 0,
@@ -469,6 +646,8 @@ async function runIteration(options, connectToOwner) {
       llmRequests: stub.stats.requests,
       sqliteKb: round(sqliteKb),
       walKb: round(walKb),
+      heap,
+      thermal: { start: thermalStart, end: thermalSample() },
       doctorRuntime:
         (doctorEnd?.ok ? doctorEnd.result?.runtime : undefined) ?? (doctorStart?.ok ? doctorStart.result?.runtime : undefined) ?? null,
     };
@@ -505,6 +684,14 @@ function summarize(runs) {
     "turnFirstDeltaP95Ms",
     "turnTotalP50Ms",
     "turnTotalP95Ms",
+    "turnFirstSentenceP50Ms",
+    "turnFirstSentenceP95Ms",
+    "modelCallsPerTurnP50",
+    "backgroundModelCalls",
+    "prefixCacheReusePct",
+    "idleHeapUsedMb",
+    "idleHeapTotalMb",
+    "idleExternalMb",
     "firstTurnTools",
     "firstTurnToolSchemaBytes",
     "firstTurnPromptBytes",
@@ -537,12 +724,13 @@ async function main() {
     throw new Error("Build outputs missing. Run `pnpm run build` first.");
   }
   const options = parseArgs(process.argv.slice(2));
+  mkdirSync(options.outDir, { recursive: true });
   const { connectToOwner } = await import(pathToFileURL(clientNodeEntry).href);
 
   const runs = [];
   for (let i = 0; i < options.iterations; i += 1) {
     process.stderr.write(`[profile-serve] ${options.label}: iteration ${i + 1}/${options.iterations} (${options.runtime})...\n`);
-    runs.push(await runIteration(options, connectToOwner));
+    runs.push(await runIteration(options, connectToOwner, options.heapSnapshot && i === options.iterations - 1));
   }
 
   const median = summarize(runs);
@@ -555,6 +743,9 @@ async function main() {
     env: options.env,
     toolProfile: options.toolProfile ?? "full",
     promptPreset: options.promptPreset ?? "default",
+    workload: options.workload,
+    prefillMsPerToken: options.prefillMsPerToken,
+    decodeMsPerToken: options.decodeMsPerToken,
     iterations: options.iterations,
     median,
     runs,
@@ -580,10 +771,14 @@ async function main() {
     "| :--- | :--- |",
     `| Cold start | ${formatDelta(median.coldStartMs, baseMedian?.coldStartMs, " ms")} |`,
     `| Idle RSS | ${formatDelta(median.idleRssMb, baseMedian?.idleRssMb, " MB")} |`,
+    `| Idle heap used / total / external | ${formatDelta(median.idleHeapUsedMb, baseMedian?.idleHeapUsedMb, " MB")} / ${median.idleHeapTotalMb} MB / ${formatDelta(median.idleExternalMb, baseMedian?.idleExternalMb, " MB")} |`,
     `| Peak RSS | ${formatDelta(median.peakRssMb, baseMedian?.peakRssMb, " MB")} |`,
     `| Settled RSS | ${formatDelta(median.settledRssMb, baseMedian?.settledRssMb, " MB")} |`,
     `| Threads (idle / peak) | ${median.idleThreads} / ${median.peakThreads} |`,
     `| Turn first-delta p50 / p95 | ${formatDelta(median.turnFirstDeltaP50Ms, baseMedian?.turnFirstDeltaP50Ms, " ms")} / ${formatDelta(median.turnFirstDeltaP95Ms, baseMedian?.turnFirstDeltaP95Ms, " ms")} |`,
+    `| Turn first-sentence p50 / p95 | ${formatDelta(median.turnFirstSentenceP50Ms, baseMedian?.turnFirstSentenceP50Ms, " ms")} / ${formatDelta(median.turnFirstSentenceP95Ms, baseMedian?.turnFirstSentenceP95Ms, " ms")} |`,
+    `| Model calls per turn (p50) / background calls | ${median.modelCallsPerTurnP50} / ${median.backgroundModelCalls} |`,
+    `| Prompt reused by a prefix cache | ${formatDelta(median.prefixCacheReusePct, baseMedian?.prefixCacheReusePct, "%")} |`,
     `| Turn-1 tools / est. prompt tokens | ${median.firstTurnTools} / ${formatDelta(median.firstTurnEstimatedTokens, baseMedian?.firstTurnEstimatedTokens, " tok")} |`,
     `| SQLite / WAL size | ${median.sqliteKb} KB / ${median.walKb} KB |`,
     `\nSaved: ${outPath}\n`,

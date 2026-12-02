@@ -6,9 +6,9 @@
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">Tavi 0.5.0</tspan></text>
 <text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">✓ Node 22.23.4 (needs &gt;=22.22.2)</tspan></text>
-<text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">✓ Runtime: node v22.23.4, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 253.5 MB RSS</tspan></text>
-<text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">– Database: not checked (the owner holds it)</tspan></text>
-<text x="20" y="146.0" xml:space="preserve"><tspan fill="#e6efea">✓ Migrations up to 0033_settings_center_kind</tspan></text>
-<text x="20" y="165.0" xml:space="preserve"><tspan fill="#e6efea">✓ The owner is running</tspan></text>
+<text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">✓ Runtime: node v22.23.4, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 251.8 MB RSS (heap 128 of 156.9</tspan></text>
+<text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea"> MB, external 4.6 MB)</tspan></text>
+<text x="20" y="146.0" xml:space="preserve"><tspan fill="#e6efea">– Database: not checked (the owner holds it)</tspan></text>
+<text x="20" y="165.0" xml:space="preserve"><tspan fill="#e6efea">✓ Migrations up to 0033_settings_center_kind</tspan></text>
 </g>
 </svg>
