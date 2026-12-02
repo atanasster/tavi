@@ -10,7 +10,10 @@ import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import { createAsyncRepositories } from "./repositories.js";
 import { createAsyncServices } from "./services.js";
+import { DirectChannel, type PersistenceChannel } from "./direct-channel.js";
 import { WorkerChannel, type ChannelLimits, type RequestOptions } from "./worker-channel.js";
+
+export type PersistenceMode = "worker" | "in-process";
 
 export interface OpenDatabaseOptions {
   readonly databasePath: string;
@@ -22,6 +25,8 @@ export interface OpenDatabaseOptions {
   readonly sqliteCacheKb?: number;
   /** SQLite memory-mapped I/O size in bytes (`PRAGMA mmap_size = <bytes>`). */
   readonly sqliteMmapBytes?: number;
+  /** `worker` (default): run SQLite in a worker thread; `in-process`: run directly on the main thread. */
+  readonly mode?: PersistenceMode;
   readonly limits?: ChannelLimits;
 }
 
@@ -38,7 +43,7 @@ export interface WorkerOperationCounts {
 }
 
 export class DatabaseClient {
-  readonly #channel: WorkerChannel;
+  readonly #channel: PersistenceChannel;
   #operationTotal = 0;
   readonly #operationCounts = new Map<string, number>();
   readonly #settledListeners = new Set<(operation: string, input: unknown) => void>();
@@ -55,7 +60,7 @@ export class DatabaseClient {
   readonly checkpoints: AsyncPersistencePort["checkpoints"];
   readonly services: AsyncPersistencePort["services"];
 
-  private constructor(channel: WorkerChannel, databasePath: string) {
+  private constructor(channel: PersistenceChannel, databasePath: string) {
     this.#channel = channel;
     channel.onWrote((operation) => this.#wrote(operation));
     this.failed = channel.failed;
@@ -76,8 +81,11 @@ export class DatabaseClient {
   }
 
   static async open(options: OpenDatabaseOptions): Promise<DatabaseClient> {
-    const { limits, ...workerData } = options;
-    const channel = new WorkerChannel(persistenceWorkerUrl("database-worker"), { workerData, execArgv: [] }, limits);
+    const { limits, mode, ...workerData } = options;
+    const channel: PersistenceChannel =
+      mode === "in-process"
+        ? new DirectChannel(workerData)
+        : new WorkerChannel(persistenceWorkerUrl("database-worker"), { workerData, execArgv: [] }, limits);
     await channel.ready;
     return new DatabaseClient(channel, options.inMemory === true ? ":memory:" : options.databasePath);
   }

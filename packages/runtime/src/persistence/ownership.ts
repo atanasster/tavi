@@ -40,6 +40,8 @@ export interface DataDirectoryOwner {
   readonly released: boolean;
   /** Returns a message when the lock could not be released cleanly. */
   release(): { readonly released: boolean; readonly error?: string };
+  /** Drop the SQLite lock without removing `owner.process.json` so a live predecessor cannot be replaced. */
+  abort(): void;
 }
 
 export interface AcquireOwnershipOptions {
@@ -68,6 +70,8 @@ export interface AcquireOwnershipOptions {
    * cheaper than discovering a world-readable secret file later.
    */
   readonly allowPublicDirectory?: boolean;
+  /** `worker` (default): hold the lock in a dedicated worker thread; `in-process`: hold directly on the main thread. */
+  readonly mode?: "worker" | "in-process";
 }
 
 const LOCK_FILE = "owner.lock";
@@ -134,6 +138,11 @@ export function acquireDataDirectoryOwnership(options: AcquireOwnershipOptions):
       }
       const failure = releaseQuietly(db) ?? recordFailure;
       return failure === undefined ? { released: true } : { released: false, error: failure };
+    },
+    abort(): void {
+      if (released) return;
+      released = true;
+      releaseQuietly(db);
     },
   };
 }

@@ -56,6 +56,7 @@ export async function composeTaviRuntime(options: TaviRuntimeOptions, overrides:
   let store: DatabaseClient | undefined;
   // Read before the store opens, which creates the database: whether this is the directory's first open.
   let fresh = false;
+  const memoryProfile = resolveMemoryProfile(options);
   try {
     if (needsOwnership) {
       ownership =
@@ -63,11 +64,11 @@ export async function composeTaviRuntime(options: TaviRuntimeOptions, overrides:
         (await acquireDataDirectoryOwnership({
           dataDirectory: options.dataDirectory,
           sessionId,
+          mode: memoryProfile.persistenceMode,
           ...(options.allowPublicDirectory === undefined ? {} : { allowPublicDirectory: options.allowPublicDirectory }),
         }));
     }
     fresh = needsOwnership && overrides.store === undefined && isNewDataDirectory(options.dataDirectory);
-    const memoryProfile = resolveMemoryProfile(options);
     store =
       overrides.store ??
       (await DatabaseClient.open({
@@ -139,8 +140,14 @@ function parseNonNegativeIntEnv(name: string, min: number): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= min ? parsed : undefined;
 }
 
+function parsePersistenceModeEnv(): "worker" | "in-process" | undefined {
+  const raw = process.env["TAVI_PERSISTENCE_MODE"]?.trim();
+  return raw === "worker" || raw === "in-process" ? raw : undefined;
+}
+
 export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemoryProfile {
   const lowMemory = options.lowMemory === true;
+  const persistenceMode = options.persistenceMode ?? parsePersistenceModeEnv() ?? (lowMemory ? "in-process" : "worker");
   const sqliteCacheKb =
     options.sqliteCacheKb ??
     parseNonNegativeIntEnv("TAVI_SQLITE_CACHE_KB", 64) ??
@@ -151,7 +158,7 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
   return {
     lowMemory,
-    persistenceMode: "worker",
+    persistenceMode,
     sqliteCacheKb,
     sqliteMmapBytes,
   };
@@ -162,6 +169,7 @@ function buildStoreOptions(options: TaviRuntimeOptions, profile: RuntimeMemoryPr
     return {
       databasePath: ":memory:",
       inMemory: true,
+      mode: profile.persistenceMode,
       sqliteCacheKb: profile.sqliteCacheKb,
       sqliteMmapBytes: profile.sqliteMmapBytes,
     };
@@ -169,6 +177,7 @@ function buildStoreOptions(options: TaviRuntimeOptions, profile: RuntimeMemoryPr
   return {
     databasePath: `${options.dataDirectory}/tavi.sqlite`,
     artifactsDirectory: `${options.dataDirectory}/artifacts`,
+    mode: profile.persistenceMode,
     sqliteCacheKb: profile.sqliteCacheKb,
     sqliteMmapBytes: profile.sqliteMmapBytes,
   };

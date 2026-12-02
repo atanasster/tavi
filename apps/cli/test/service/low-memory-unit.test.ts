@@ -93,11 +93,38 @@ describe("Tier 1 low-memory presets", () => {
       const fallback = resolveMemoryProfile({ ...base, lowMemory: true });
       expect(fallback.sqliteCacheKb).toBe(LOW_MEMORY_SQLITE_CACHE_KB);
       expect(fallback.sqliteMmapBytes).toBe(LOW_MEMORY_SQLITE_MMAP_BYTES);
+      expect(fallback.persistenceMode).toBe("in-process");
     } finally {
       if (prevCache === undefined) delete process.env["TAVI_SQLITE_CACHE_KB"];
       else process.env["TAVI_SQLITE_CACHE_KB"] = prevCache;
       if (prevMmap === undefined) delete process.env["TAVI_SQLITE_MMAP_BYTES"];
       else process.env["TAVI_SQLITE_MMAP_BYTES"] = prevMmap;
+    }
+  });
+
+  it("parses --persistence-mode and resolves TAVI_PERSISTENCE_MODE precedence", () => {
+    const parsed = parseServe(["--persistence-mode", "in-process"]);
+    expect(parsed.command).toBe("serve");
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.persistenceMode).toBe("in-process");
+    expect(() => parseServe(["--persistence-mode", "invalid"])).toThrow();
+
+    const prevMode = process.env["TAVI_PERSISTENCE_MODE"];
+    const base = {
+      dataDirectory: "/tmp/tavi-test",
+      workspaces: [],
+      providers: [],
+      credentials: {},
+      defaultConnectionId: "local",
+      defaultModel: "m",
+    };
+    try {
+      process.env["TAVI_PERSISTENCE_MODE"] = "in-process";
+      expect(resolveMemoryProfile(base).persistenceMode).toBe("in-process");
+      expect(resolveMemoryProfile({ ...base, persistenceMode: "worker" }).persistenceMode).toBe("worker");
+    } finally {
+      if (prevMode === undefined) delete process.env["TAVI_PERSISTENCE_MODE"];
+      else process.env["TAVI_PERSISTENCE_MODE"] = prevMode;
     }
   });
 });

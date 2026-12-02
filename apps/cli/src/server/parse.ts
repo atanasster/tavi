@@ -43,8 +43,10 @@ export interface ServeCommandOptions {
   readonly logFile?: string;
   readonly logRotateBytes?: number;
   readonly logKeep?: number;
-  /** `--low-memory`: cap SQLite page cache/mmap and reduce startup overhead for small devices. */
+  /** `--low-memory`: cap SQLite page cache/mmap, use in-process persistence, and reduce startup overhead for small devices. */
   readonly lowMemory?: boolean;
+  /** `--persistence-mode worker|in-process`: where SQLite and ownership run. */
+  readonly persistenceMode?: "worker" | "in-process";
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
   readonly retentionSweepArtifacts?: boolean;
   /**
@@ -212,8 +214,12 @@ Options:
                            hosts; their TLS alone is decrypted, with a
                            30-day CA of this owner's); repeatable. A tainted
                            chat gets none
-  --low-memory             Cap SQLite page cache (4 MiB) and disable mmap, skip
-                           startup sandbox probe, and reduce background overhead
+  --low-memory             Cap SQLite page cache (4 MiB), disable mmap, run SQLite
+                           in-process, skip startup sandbox probe, and reduce
+                           background overhead
+  --persistence-mode <worker|in-process>
+                           Where SQLite and directory ownership run (default:
+                           worker, or in-process under --low-memory)
   --sandbox-nested         Accept srt's weaker nested mode, for a container
                            that masks /proc: PID and /proc isolation are given
                            up, and every sandbox.run result says so
@@ -360,6 +366,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--log-keep",
       "--log-rotate-bytes",
       "--model",
+      "--persistence-mode",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -537,6 +544,10 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   if (taintPolicy !== undefined && !(TAINT_MODES as readonly string[]).includes(taintPolicy)) {
     throw new UsageError(`--taint-policy must be one of ${TAINT_MODES.join(", ")}, received ${JSON.stringify(taintPolicy)}`, SERVE_USAGE);
   }
+  const persistenceMode = flags.get("--persistence-mode");
+  if (persistenceMode !== undefined && persistenceMode !== "worker" && persistenceMode !== "in-process") {
+    throw new UsageError(`--persistence-mode must be worker or in-process, received ${JSON.stringify(persistenceMode)}`, SERVE_USAGE);
+  }
   const approvalExpiryRaw = flags.get("--approval-expiry");
   const approvalExpiryHours = approvalExpiryRaw === undefined ? undefined : Number(approvalExpiryRaw);
   if (
@@ -556,6 +567,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       }),
       ...(retentionSweepArtifacts ? { retentionSweepArtifacts: true } : {}),
       ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
+      ...(persistenceMode === undefined ? {} : { persistenceMode }),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

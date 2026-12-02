@@ -168,6 +168,7 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     // (skipped under `--low-memory` to keep startup fast and lean on small devices).
     sandboxWarm: options.lowMemory !== true,
     ...(options.lowMemory === true ? { lowMemory: true } : {}),
+    ...(options.persistenceMode === undefined ? {} : { persistenceMode: options.persistenceMode }),
     ...(options.evalOwner === true ? EVAL_OWNER_OFF : {}),
   };
 
