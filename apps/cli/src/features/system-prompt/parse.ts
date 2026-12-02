@@ -29,6 +29,7 @@ keeps its separate prompt.
 Actions:
   show                       Print the saved override, or the shipped default
   set --file <path>          Replace the base with this file's exact text
+  set --preset <name>        Replace the base with a shipped preset (default, compact)
   reset                      Clear the override and follow the shipped default
   preview [--agent <id>]     List the layers a new task's prompt is built from,
                              in order, with their lengths: the shipped default
@@ -38,8 +39,10 @@ Actions:
 
 Options:
   --file <path>              The prompt text, read as UTF-8 exactly as written
-                             (required for set; leading and trailing whitespace
-                             is kept, and the credential-file rules do not apply)
+                             (for set; mutually exclusive with --preset; leading
+                             and trailing whitespace is kept)
+  --preset <default|compact> Shipped prompt preset for set (compact is short and
+                             voice/edge friendly for small local models)
   --expected-revision <n>    Assert the revision this write is based on instead
                              of reading it first; a mismatch is a conflict
   --agent <id>               preview: append this agent's persona
@@ -57,6 +60,8 @@ export interface SystemPromptCommandOptions {
   readonly action: SystemPromptCliAction;
   /** `set`'s text file. */
   readonly file?: string;
+  /** `set`'s shipped preset (`default` or `compact`). */
+  readonly preset?: "default" | "compact";
   /** The revision the write is based on; read from the owner when omitted. */
   readonly expectedRevision?: number;
   /** `preview`'s agent, whose persona is appended. */
@@ -85,7 +90,7 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
   const writeOnly = ["--expected-revision"];
   const allowed: Readonly<Record<SystemPromptCliAction, readonly string[]>> = {
     show: ["--data-dir", "--format", "--workspace"],
-    set: ["--file", ...writeOnly, "--data-dir", "--format", "--workspace"],
+    set: ["--file", "--preset", ...writeOnly, "--data-dir", "--format", "--workspace"],
     reset: [...writeOnly, "--data-dir", "--format", "--workspace"],
     preview: ["--agent", "--data-dir", "--format", "--workspace"],
   };
@@ -107,7 +112,18 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
     throw new UsageError(`--format must be "text" or "json", received ${JSON.stringify(format)}`, SYSTEM_PROMPT_USAGE);
   }
   const file = flags.get("--file");
-  if (resolved === "set" && file === undefined) throw new UsageError("system-prompt set needs --file <path>", SYSTEM_PROMPT_USAGE);
+  const preset = flags.get("--preset");
+  if (preset !== undefined && preset !== "default" && preset !== "compact") {
+    throw new UsageError(`--preset must be "default" or "compact", received ${JSON.stringify(preset)}`, SYSTEM_PROMPT_USAGE);
+  }
+  if (resolved === "set") {
+    if (file === undefined && preset === undefined) {
+      throw new UsageError("system-prompt set needs --file <path> or --preset <default|compact>", SYSTEM_PROMPT_USAGE);
+    }
+    if (file !== undefined && preset !== undefined) {
+      throw new UsageError("system-prompt set accepts either --file or --preset, not both", SYSTEM_PROMPT_USAGE);
+    }
+  }
   const revisionFlag = flags.get("--expected-revision");
   let expectedRevision: number | undefined;
   if (revisionFlag !== undefined) {
@@ -131,6 +147,7 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
         agentId,
         workspaceId,
       }),
+      ...(preset === undefined ? {} : { preset }),
       format,
       ...dataDirectoryFlag(flags),
     },

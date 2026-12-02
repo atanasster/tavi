@@ -30,6 +30,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import {
   TOOL_SEARCH_ID,
   deferAttendedFamilies,
+  deferForCompactProfile,
   deferredFamilyLines,
   toolRevision,
   toolSearchDefinition,
@@ -179,6 +180,7 @@ export function createOfferScope(scope: HookScope) {
       chatMemory: once(async () => chatMemoryOf(taskId, invocation.chatMemoryMode, await task().catch(() => undefined))),
       layout: once(async () => await options.promptLayout?.(invocation.workspaceId)),
       toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, taskId)),
+      toolProfile: once(async () => await options.toolProfile?.(invocation.workspaceId)),
       offered: once(() => options.tools.listOffered(offerContextOf(invocation))),
     };
   };
@@ -238,10 +240,11 @@ export function createOfferScope(scope: HookScope) {
   ): Promise<boolean> =>
     isAttendedOrigin(await facts.origin()) &&
     (await facts.policy()).mode === "attended" &&
-    (await facts.layout()) === "v2" &&
-    // `models.toolDeferral`: a local model keeps the whole list under `auto`, which it may search badly — unless
-    // the list it would keep is past what one request may carry, where only MCP tools can give way: then it defers.
-    ((await facts.toolDeferral()) !== false || builtinsPastModelLimit());
+    ((await facts.toolProfile()) === "compact" ||
+      ((await facts.layout()) === "v2" &&
+        // `models.toolDeferral`: a local model keeps the whole list under `auto`, which it may search badly — unless
+        // the list it would keep is past what one request may carry, where only MCP tools can give way: then it defers.
+        ((await facts.toolDeferral()) !== false || builtinsPastModelLimit())));
   /** `builtinsPastModelLimit`'s answer for the registry listing it was last computed from. */
   let pastLimitOf: { readonly listed: readonly ToolDefinition[]; readonly past: boolean } | undefined;
   /**
@@ -262,10 +265,16 @@ export function createOfferScope(scope: HookScope) {
     taskId: string,
     tools: readonly ToolDefinition[],
     facts: StepFacts = stepFactsOf(invocation, taskId),
-  ) =>
+  ) => {
+    // `tools.profile: "compact"` keeps only the small everyday/voice core up front for attended chats
+    // (including local models), putting every other authorized tool behind `tools.search`.
+    if ((await facts.toolProfile()) === "compact" && isAttendedOrigin(await facts.origin()) && (await facts.policy()).mode === "attended") {
+      return deferForCompactProfile(tools);
+    }
     // On any surface — a channel's turn, a worker's, an unattended run's — a list whose tools that are not a server's
     // are past one request's limit defers the families too: only MCP tools give way when a list is fitted.
-    (await defersBuiltins(invocation, taskId, facts)) || pastModelLimit(tools) ? deferAttendedFamilies(tools) : tools;
+    return (await defersBuiltins(invocation, taskId, facts)) || pastModelLimit(tools) ? deferAttendedFamilies(tools) : tools;
+  };
   /** Whether `tools`' own tools that are not a server's, `tools.search` with them, are more than one request may list. */
   const pastModelLimit = (tools: readonly ToolDefinition[]): boolean =>
     tools.filter((tool) => !tool.id.startsWith("mcp.")).length + 1 > MAX_MODEL_TOOLS;
@@ -452,5 +461,6 @@ export interface StepFacts {
   readonly chatMemory: () => Promise<ChatMemoryState>;
   readonly layout: () => Promise<PromptLayout | undefined>;
   readonly toolDeferral: () => Promise<boolean | undefined>;
+  readonly toolProfile: () => Promise<import("@tavi/contracts").ToolProfile | undefined>;
   readonly offered: () => Promise<readonly ToolDefinition[]>;
 }

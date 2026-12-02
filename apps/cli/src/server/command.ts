@@ -169,6 +169,7 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     sandboxWarm: options.lowMemory !== true,
     ...(options.lowMemory === true ? { lowMemory: true } : {}),
     ...(options.persistenceMode === undefined ? {} : { persistenceMode: options.persistenceMode }),
+    ...(options.toolProfile === undefined ? {} : { toolProfile: options.toolProfile }),
     ...(options.evalOwner === true ? EVAL_OWNER_OFF : {}),
   };
 

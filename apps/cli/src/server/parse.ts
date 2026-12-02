@@ -47,6 +47,8 @@ export interface ServeCommandOptions {
   readonly lowMemory?: boolean;
   /** `--persistence-mode worker|in-process`: where SQLite and ownership run. */
   readonly persistenceMode?: "worker" | "in-process";
+  /** `--tool-profile full|compact`: override workspace `tools.profile` for this owner. */
+  readonly toolProfile?: "full" | "compact";
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
   readonly retentionSweepArtifacts?: boolean;
   /**
@@ -220,6 +222,10 @@ Options:
   --persistence-mode <worker|in-process>
                            Where SQLite and directory ownership run (default:
                            worker, or in-process under --low-memory)
+  --tool-profile <full|compact>
+                           Override tools.profile for every workspace on this
+                           owner (compact keeps ~10 core tools up front and
+                           defers the rest behind tools.search)
   --sandbox-nested         Accept srt's weaker nested mode, for a container
                            that masks /proc: PID and /proc isolation are given
                            up, and every sandbox.run result says so
@@ -367,6 +373,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--log-rotate-bytes",
       "--model",
       "--persistence-mode",
+      "--tool-profile",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -548,6 +555,10 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   if (persistenceMode !== undefined && persistenceMode !== "worker" && persistenceMode !== "in-process") {
     throw new UsageError(`--persistence-mode must be worker or in-process, received ${JSON.stringify(persistenceMode)}`, SERVE_USAGE);
   }
+  const toolProfile = flags.get("--tool-profile");
+  if (toolProfile !== undefined && toolProfile !== "full" && toolProfile !== "compact") {
+    throw new UsageError(`--tool-profile must be full or compact, received ${JSON.stringify(toolProfile)}`, SERVE_USAGE);
+  }
   const approvalExpiryRaw = flags.get("--approval-expiry");
   const approvalExpiryHours = approvalExpiryRaw === undefined ? undefined : Number(approvalExpiryRaw);
   if (
@@ -568,6 +579,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(retentionSweepArtifacts ? { retentionSweepArtifacts: true } : {}),
       ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
       ...(persistenceMode === undefined ? {} : { persistenceMode }),
+      ...(toolProfile === undefined ? {} : { toolProfile }),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

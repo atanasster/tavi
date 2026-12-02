@@ -118,6 +118,8 @@ export interface TaviRuntimeOptions {
   readonly lowMemory?: boolean;
   /** `--persistence-mode`: `worker` (default) runs SQLite/ownership in worker threads; `in-process` runs on the main thread. */
   readonly persistenceMode?: "worker" | "in-process";
+  /** `--tool-profile`: override `tools.profile` (`full` or `compact`) for this owner's lifetime. */
+  readonly toolProfile?: "full" | "compact";
   /** Override SQLite `PRAGMA cache_size = -<kb>`. */
   readonly sqliteCacheKb?: number;
   /** Override SQLite `PRAGMA mmap_size = <bytes>`. */

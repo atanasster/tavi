@@ -6,6 +6,7 @@ import {
   maxOutputTokensOf,
   DEFAULT_PROMPT_LAYOUT,
   toolDeferralOf,
+  toolProfileOf,
   tasksHomeOf,
   localeOf,
   DEFAULT_BROWSER_DOWNLOAD_MAX_MIB,
@@ -57,6 +58,7 @@ const CONFIG_KEY_TO_SETTING: Readonly<Record<ConfigKey, WorkspaceSettingKey>> = 
   "scheduled.monthlyTokenBudget": "scheduledMonthlyTokenBudget",
   "models.promptLayout": "promptLayout",
   "models.toolDeferral": "toolDeferral",
+  "tools.profile": "toolProfile",
   "tasks.home": "tasksHome",
   "travel.flightSearch": "travelFlightSearch",
   "travel.googleFlights": "travelGoogleFlights",
@@ -94,6 +96,7 @@ const SETTING_TO_CONFIG_KEY: Readonly<Record<WorkspaceSettingKey, ConfigKey>> = 
   scheduledMonthlyTokenBudget: "scheduled.monthlyTokenBudget",
   promptLayout: "models.promptLayout",
   toolDeferral: "models.toolDeferral",
+  toolProfile: "tools.profile",
   tasksHome: "tasks.home",
   travelFlightSearch: "travel.flightSearch",
   travelGoogleFlights: "travel.googleFlights",
@@ -218,19 +221,21 @@ function configLine(answer: WorkspaceSettingsAnswer, key: WorkspaceSettingKey): 
                                                                 )
                                                               : key === "toolDeferral"
                                                                 ? (answer.effective.toolDeferral ?? toolDeferralOf(answer.settings))
-                                                                : key === "tasksHome"
-                                                                  ? (answer.effective.tasksHome ?? tasksHomeOf(answer.settings))
-                                                                  : key === "promptLayout"
-                                                                    ? (answer.effective.promptLayout ??
-                                                                      answer.settings.promptLayout ??
-                                                                      DEFAULT_PROMPT_LAYOUT)
-                                                                    : key === "scheduledMonthlyTokenBudget"
-                                                                      ? answer.settings.scheduledMonthlyTokenBudget === undefined
-                                                                        ? "none"
-                                                                        : `${String(answer.settings.scheduledMonthlyTokenBudget)} tokens a month`
-                                                                      : answer.settings.activitySummaryModel === undefined
-                                                                        ? "the fast role when bound, else the task's own model"
-                                                                        : `${answer.settings.activitySummaryModel.connectionId}/${answer.settings.activitySummaryModel.model}`;
+                                                                : key === "toolProfile"
+                                                                  ? (answer.effective.toolProfile ?? toolProfileOf(answer.settings))
+                                                                  : key === "tasksHome"
+                                                                    ? (answer.effective.tasksHome ?? tasksHomeOf(answer.settings))
+                                                                    : key === "promptLayout"
+                                                                      ? (answer.effective.promptLayout ??
+                                                                        answer.settings.promptLayout ??
+                                                                        DEFAULT_PROMPT_LAYOUT)
+                                                                      : key === "scheduledMonthlyTokenBudget"
+                                                                        ? answer.settings.scheduledMonthlyTokenBudget === undefined
+                                                                          ? "none"
+                                                                          : `${String(answer.settings.scheduledMonthlyTokenBudget)} tokens a month`
+                                                                        : answer.settings.activitySummaryModel === undefined
+                                                                          ? "the fast role when bound, else the task's own model"
+                                                                          : `${answer.settings.activitySummaryModel.connectionId}/${answer.settings.activitySummaryModel.model}`;
   const fallback = key === "timezone" ? "(default: host zone)" : "(default)";
   return `${SETTING_TO_CONFIG_KEY[key]} = ${value} ${set ? "(set)" : fallback}\n`;
 }

@@ -310,15 +310,55 @@ export function inAttendedDeferredFamily(toolId: string): boolean {
   return deferredFamilyOf(toolId) !== undefined;
 }
 
+/**
+ * Core everyday/voice tools kept up front under `tools.profile: "compact"`.
+ * Every other authorized tool waits behind `tools.search` and can be unlocked
+ * on demand for the remainder of the epoch.
+ */
+export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
+  TOOL_SEARCH_ID,
+  "operator.ask_user",
+  "reminders.create",
+  "reminders.list",
+  "todos.add",
+  "todos.list",
+  "todos.complete",
+  "memory.search",
+  "memory.propose",
+  "web_search",
+  "web_fetch",
+]);
+
+/** `tools` with every non-core tool marked `deferred` for `tools.profile: "compact"`. */
+export function deferForCompactProfile(tools: readonly ToolDefinition[]): ToolDefinition[] {
+  return tools.map((tool) => (tool.deferred !== true && !COMPACT_CORE_TOOL_IDS.has(tool.id) ? { ...tool, deferred: true } : tool));
+}
+
 /** `tools` with the built-in families an attended chat defers (`ATTENDED_DEFERRED_FAMILIES`) marked `deferred`. */
 export function deferAttendedFamilies(tools: readonly ToolDefinition[]): ToolDefinition[] {
   return tools.map((tool) => (tool.deferred !== true && inAttendedDeferredFamily(tool.id) ? { ...tool, deferred: true } : tool));
 }
 
-/** The `tools.search` lines for the deferred built-in families `tools` offers, in `ATTENDED_DEFERRED_FAMILIES` order. */
+/** The `tools.search` lines for deferred built-in families `tools` offers (known families first, then extra compact-deferred prefixes). */
 export function deferredFamilyLines(tools: readonly ToolDefinition[]): string[] {
-  const offered = new Set(tools.flatMap((tool) => deferredFamilyOf(tool.id) ?? []));
-  return ATTENDED_DEFERRED_FAMILIES.filter((family) => offered.has(family)).map((family) => family.line);
+  const knownOffered = new Set<(typeof ATTENDED_DEFERRED_FAMILIES)[number]>();
+  const extraFamilies = new Map<string, number>();
+  for (const tool of tools) {
+    if (tool.deferred !== true || tool.id.startsWith("mcp.")) continue;
+    const known = deferredFamilyOf(tool.id);
+    if (known !== undefined) {
+      knownOffered.add(known);
+      continue;
+    }
+    const dot = tool.id.indexOf(".");
+    const family = dot > 0 ? `${tool.id.slice(0, dot)}.*` : tool.id;
+    extraFamilies.set(family, (extraFamilies.get(family) ?? 0) + 1);
+  }
+  const lines = ATTENDED_DEFERRED_FAMILIES.filter((family) => knownOffered.has(family)).map((family) => family.line);
+  for (const [family, count] of [...extraFamilies.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    lines.push(`${family}: ${count} tool${count === 1 ? "" : "s"} (search by family or task)`);
+  }
+  return lines;
 }
 
 /**

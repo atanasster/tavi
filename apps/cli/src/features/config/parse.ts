@@ -32,6 +32,7 @@ const CONFIG_KEYS = [
   "scheduled.monthlyTokenBudget",
   "models.promptLayout",
   "models.toolDeferral",
+  "tools.profile",
   "tasks.home",
   "travel.flightSearch",
   "travel.googleFlights",
@@ -145,6 +146,10 @@ Keys:
                              built-ins (routines, PDF, plugins, …) wait behind
                              tools.search under v2. auto defers them unless
                              the chat runs on a local model. Default: auto
+  tools.profile              full or compact: upfront tool set for attended
+                             chats. compact keeps ~10 core tools up front and
+                             defers everything else behind tools.search (even
+                             on local models). Default: full
   tasks.home                 tavi, or mcp:<server>: where you keep your tasks.
                              tavi is Tavi's own to-do list; mcp:<server> a task
                              app connected as an MCP server (tavi mcp add

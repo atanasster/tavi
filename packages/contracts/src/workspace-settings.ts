@@ -164,6 +164,17 @@ export type ToolDeferral = (typeof TOOL_DEFERRALS)[number];
 export const DEFAULT_TOOL_DEFERRAL: ToolDeferral = "auto";
 
 /**
+ * Which upfront tool profile an attended chat uses (`tools.profile`):
+ * `full` (the default) follows `models.toolDeferral`; `compact` keeps only a
+ * small everyday/voice core (~10 tools + `tools.search`) up front and defers
+ * every other authorized tool behind `tools.search` (including on local models).
+ */
+export const TOOL_PROFILES = ["full", "compact"] as const;
+export const ToolProfileSchema = z.enum(TOOL_PROFILES);
+export type ToolProfile = (typeof TOOL_PROFILES)[number];
+export const DEFAULT_TOOL_PROFILE: ToolProfile = "full";
+
+/**
  * Where the person keeps their tasks (`tasks.home`): `tavi`, Tavi's own
  * to-do list (`todos.*`), or `mcp:<server>`, a task app connected as an MCP
  * server (the Todoist preset, say). With a server, the system prompt sends
@@ -295,6 +306,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   promptLayout: PromptLayoutSchema.optional(),
   /** Whether attended chats defer rarely used built-ins behind `tools.search` (`ToolDeferral`). Absent: `auto`. */
   toolDeferral: ToolDeferralSchema.optional(),
+  /** Upfront tool profile (`tools.profile`): `full` (default) or `compact` (small core + `tools.search`). */
+  toolProfile: ToolProfileSchema.optional(),
   /** Where the person keeps their tasks (`TasksHome`). Absent: `tavi`. */
   tasksHome: TasksHomeSchema.optional(),
   /**
@@ -468,6 +481,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "scheduledMonthlyTokenBudget",
   "promptLayout",
   "toolDeferral",
+  "toolProfile",
   "tasksHome",
   "travelFlightSearch",
   "travelGoogleFlights",
@@ -525,6 +539,11 @@ export function promptLayoutOf(settings: WorkspaceSettings): PromptLayout {
 /** Whether attended chats defer rarely used built-ins (`models.toolDeferral`), the default filling a gap. */
 export function toolDeferralOf(settings: WorkspaceSettings): ToolDeferral {
   return settings.toolDeferral ?? DEFAULT_TOOL_DEFERRAL;
+}
+
+/** The upfront tool profile in force for `settings` (`tools.profile`), defaulting to `full`. */
+export function toolProfileOf(settings: WorkspaceSettings): ToolProfile {
+  return settings.toolProfile ?? DEFAULT_TOOL_PROFILE;
 }
 
 /** Where the person keeps their tasks (`tasks.home`), the default filling a gap. */
@@ -912,6 +931,7 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
     promptLayout: PromptLayoutSchema.optional(),
     /** Optional only so a page reads an owner from before the deferral setting; this build always sends it. */
     toolDeferral: ToolDeferralSchema.optional(),
+    toolProfile: ToolProfileSchema.optional(),
     /** Optional only so a page reads an owner from before the task home; this build always sends it. */
     tasksHome: TasksHomeSchema.optional(),
     /** Optional only so a page reads an owner from before the flight settings; this build always sends them. */
@@ -972,6 +992,7 @@ export function workspaceSettingsAnswerOf(
       maxOutputTokens: maxOutputTokensOf(record.settings),
       promptLayout: promptLayoutOf(record.settings),
       toolDeferral: toolDeferralOf(record.settings),
+      toolProfile: toolProfileOf(record.settings),
       tasksHome: tasksHomeOf(record.settings),
       travelFlightSearch: flightSearchOn(record.settings),
       travelGoogleFlights: googleFlightsOn(record.settings),

@@ -365,6 +365,12 @@ export interface WorkflowAdapterOptions {
    */
   readonly toolDeferral?: (workspaceId: string, taskId: string) => Promise<boolean>;
   /**
+   * Upfront tool profile (`tools.profile`): `compact` defers every non-core
+   * tool behind `tools.search` on attended runs (including local models).
+   * Absent: `full`.
+   */
+  readonly toolProfile?: (workspaceId: string) => Promise<import("@tavi/contracts").ToolProfile>;
+  /**
    * How many independent read-only calls of one step run at the same time
    * (`tools.parallelReads`; 1 runs each in turn), read only when a step has
    * two or more such calls in a row. Absent: `DEFAULT_PARALLEL_READS`.

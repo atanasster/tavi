@@ -394,6 +394,7 @@ export const errors = {
   "error.settings.deferral": "{value} is not a tool deferral: {deferrals}",
   "error.settings.tasksHome": "{value} is not a task home: tavi, or mcp:<server> (for example mcp:todoist)",
   "error.settings.promptLayout": "{value} is not a prompt layout: {layouts}",
+  "error.settings.toolProfile": "{value} is not a tool profile: {profiles}",
   "error.settings.keptRequests": "{value} is not a count from 0 to {max}",
   "error.settings.maxTokens": "{value} is not a number of tokens from {min} to {max}",
   "error.settings.budget": "{value} is not a number of tokens from {min} to {max}; unset it for no budget",

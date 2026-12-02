@@ -10,6 +10,7 @@ import {
   maxOutputTokensOf,
   promptLayoutOf,
   toolDeferralOf,
+  toolProfileOf,
   parallelReadsOf,
   tasksHomeOf,
   tasksHomeServer,
@@ -303,6 +304,9 @@ export function composeWorkflow(composed: AskingContext) {
           const setting = toolDeferralOf((await readMemos.workspaceSettings.get(workspaceId)).settings);
           return setting === "auto" ? !(await localChatModels.runsLocal(workspaceId, taskId)) : setting === "on";
         },
+        // `tools.profile`: `compact` keeps ~10 core tools up front and defers everything else behind `tools.search`.
+        toolProfile: async (workspaceId) =>
+          options.toolProfile ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.parallelReads`, read only for a step with independent reads to run together.
         parallelReads: async (workspaceId) => parallelReadsOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.

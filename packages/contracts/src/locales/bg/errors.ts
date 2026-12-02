@@ -407,6 +407,7 @@ export const errors = {
   "error.settings.deferral": "{value} не е начин за отлагане на инструменти: {deferrals}",
   "error.settings.tasksHome": "{value} не е място за задачите: tavi или mcp:<server> (например mcp:todoist)",
   "error.settings.promptLayout": "{value} не е подредба на инструкциите: {layouts}",
+  "error.settings.toolProfile": "{value} не е профил на инструментите: {profiles}",
   "error.settings.keptRequests": "{value} не е брой от 0 до {max}",
   "error.settings.maxTokens": "{value} не е брой токени от {min} до {max}",
   "error.settings.budget": "{value} не е брой токени от {min} до {max}; махни стойността, за да няма лимит",

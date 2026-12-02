@@ -1,0 +1,120 @@
+{
+  "label": "03-tier4-compact-tools",
+  "recordedAt": "2026-12-02T04:42:12.986Z",
+  "platform": "darwin-arm64",
+  "runtime": "node",
+  "serveArgs": [
+    "--low-memory"
+  ],
+  "env": {
+    "NODE_OPTIONS": "--max-old-space-size=192",
+    "UV_THREADPOOL_SIZE": "2"
+  },
+  "toolProfile": "compact",
+  "promptPreset": "compact",
+  "iterations": 3,
+  "median": {
+    "coldStartMs": 1556.7,
+    "idleRssMb": 262,
+    "peakRssMb": 293.95,
+    "settledRssMb": 290.48,
+    "idleThreads": 10,
+    "peakThreads": 10,
+    "turnFirstDeltaP50Ms": 47.54,
+    "turnFirstDeltaP95Ms": 103.93,
+    "turnTotalP50Ms": 47.67,
+    "turnTotalP95Ms": 103.98,
+    "firstTurnTools": 9,
+    "firstTurnToolSchemaBytes": 17739,
+    "firstTurnPromptBytes": 27197,
+    "firstTurnEstimatedTokens": 6799,
+    "sqliteKb": 2476,
+    "walKb": 4043.59
+  },
+  "runs": [
+    {
+      "coldStartMs": 1656.39,
+      "idleRssMb": 262,
+      "peakRssMb": 292.72,
+      "settledRssMb": 268.17,
+      "idleThreads": 10,
+      "peakThreads": 10,
+      "turnFirstDeltaP50Ms": 50.44,
+      "turnFirstDeltaP95Ms": 169.96,
+      "turnTotalP50Ms": 50.59,
+      "turnTotalP95Ms": 171.77,
+      "firstTurnTools": 9,
+      "firstTurnToolSchemaBytes": 17739,
+      "firstTurnPromptBytes": 27197,
+      "firstTurnEstimatedTokens": 6799,
+      "llmRequests": 25,
+      "sqliteKb": 2476,
+      "walKb": 4043.59,
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "rssMb": 261.4
+      }
+    },
+    {
+      "coldStartMs": 1528.81,
+      "idleRssMb": 261.39,
+      "peakRssMb": 296.36,
+      "settledRssMb": 296.36,
+      "idleThreads": 10,
+      "peakThreads": 10,
+      "turnFirstDeltaP50Ms": 47.54,
+      "turnFirstDeltaP95Ms": 103.93,
+      "turnTotalP50Ms": 47.67,
+      "turnTotalP95Ms": 103.98,
+      "firstTurnTools": 9,
+      "firstTurnToolSchemaBytes": 17739,
+      "firstTurnPromptBytes": 27197,
+      "firstTurnEstimatedTokens": 6799,
+      "llmRequests": 25,
+      "sqliteKb": 2476,
+      "walKb": 4043.59,
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "rssMb": 295.6
+      }
+    },
+    {
+      "coldStartMs": 1556.7,
+      "idleRssMb": 263.41,
+      "peakRssMb": 293.95,
+      "settledRssMb": 290.48,
+      "idleThreads": 10,
+      "peakThreads": 10,
+      "turnFirstDeltaP50Ms": 43.75,
+      "turnFirstDeltaP95Ms": 100.64,
+      "turnTotalP50Ms": 43.85,
+      "turnTotalP95Ms": 101.81,
+      "firstTurnTools": 9,
+      "firstTurnToolSchemaBytes": 17739,
+      "firstTurnPromptBytes": 27197,
+      "firstTurnEstimatedTokens": 6799,
+      "llmRequests": 25,
+      "sqliteKb": 2476,
+      "walKb": 4043.59,
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "rssMb": 293.2
+      }
+    }
+  ]
+}

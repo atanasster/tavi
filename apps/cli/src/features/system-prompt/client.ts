@@ -2,6 +2,7 @@ import { emitJson } from "../../cli/output.js";
 import { EXIT, refusalExit } from "../../cli/exit.js";
 import { paddedCell, terminalText } from "../../shared/terminal-text.js";
 import { TaviError, DEFAULT_WORKSPACE_ID, type SystemPromptAnswer, type SystemPromptPreview } from "@tavi/contracts";
+import { SYSTEM_PROMPT_PRESETS } from "@tavi/agent-host/system-prompt";
 import type { IpcClient, IpcClientResponse } from "@tavi/runtime";
 import { readFileSync } from "node:fs";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
@@ -64,8 +65,13 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
   let text: string | undefined;
   if (options.action === "set") {
     try {
-      if (options.file === undefined) throw new TaviError("INVALID_INPUT", "system-prompt set needs --file");
-      text = readSystemPromptFile(options.file);
+      if (options.preset !== undefined) {
+        text = SYSTEM_PROMPT_PRESETS[options.preset];
+      } else if (options.file !== undefined) {
+        text = readSystemPromptFile(options.file);
+      } else {
+        throw new TaviError("INVALID_INPUT", "system-prompt set needs --file or --preset");
+      }
     } catch (error) {
       return reportSystemPromptFailure(error);
     }

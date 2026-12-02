@@ -24,6 +24,8 @@ import {
   PromptLayoutSchema,
   TOOL_DEFERRALS,
   ToolDeferralSchema,
+  TOOL_PROFILES,
+  ToolProfileSchema,
   TasksHomeSchema,
   parseVideoKeepDays,
   parseWholeNumberIn,
@@ -728,6 +730,12 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const parsed = ToolDeferralSchema.safeParse(value.trim());
       if (!parsed.success)
         throw refused("error.settings.deferral", { value: JSON.stringify(value), deferrals: TOOL_DEFERRALS.join(", ") }, key);
+      return parsed.data;
+    }
+    case "toolProfile": {
+      const parsed = ToolProfileSchema.safeParse(value.trim());
+      if (!parsed.success)
+        throw refused("error.settings.toolProfile", { value: JSON.stringify(value), profiles: eitherOf(TOOL_PROFILES) }, key);
       return parsed.data;
     }
     case "tasksHome": {
