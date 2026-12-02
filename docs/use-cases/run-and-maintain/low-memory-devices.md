@@ -2,7 +2,7 @@
 
 Run Tavi on a 2–4 GB single-board computer or mini-PC: a short tool list and prompt for a small local model, a lean `tavi serve`, and a service unit that keeps both across restarts. About ten minutes.
 
-> **Uses:** workspace settings (`tavi config set tools.profile compact`) · the shipped prompts (`tavi system-prompt set --preset compact`) · low-memory mode (`tavi serve --low-memory`) · service units (`tavi service unit --low-memory`) · the device profile (`tavi serve --profile device`) · the health check (`tavi doctor`)
+> **Uses:** workspace settings (`tavi config set tools.profile compact`) · the shipped prompts (`tavi system-prompt set --preset compact` or `--preset voice`) · low-memory mode (`tavi serve --low-memory`) · service units (`tavi service unit --low-memory`) · the device profile (`tavi serve --profile device`) · the health check (`tavi doctor`)
 > **Before you start:** Tavi installed, with `TAVI_SKIP_CHROMIUM=1` on a board with no room for the browser ([Install Tavi](../get-started/install.md)) · a local model, if Tavi is to run without the cloud ([Run on a local model](local-models.md))
 
 ## 1. Keep fewer tools up front
@@ -16,7 +16,7 @@ A turn normally lists every tool Tavi has, about 36K tokens with its prompt: mor
 
 ## 2. Use the short system prompt
 
-Run `tavi system-prompt set --preset compact` to replace Tavi's instructions with a short, spoken-style set that suits a small model. `tavi system-prompt set --preset default` (or `tavi system-prompt reset`) goes back to the shipped default.
+Run `tavi system-prompt set --preset compact` to replace Tavi's instructions with a short set that suits a small model. `tavi system-prompt set --preset default` (or `tavi system-prompt reset`) goes back to the shipped default.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/low-memory-devices/02-use-the-short-system-prompt-dark.svg">
@@ -44,7 +44,7 @@ Run `tavi service unit --kind systemd --scope user --low-memory --out dev.tavi.s
 
 ## 5. Make it a standalone device
 
-On a board that runs its own local model and nothing else, start the owner as `tavi serve --profile device` (or set `TAVI_PROFILE=device`). It is low-memory mode with the voice tools (a few reminder and memory tools, `tools.voiceCore`, and an answer after at most one tool call), plus what keeps the one model free for the person: an Ollama model stays loaded between turns, and background model calls (heartbeat checks, routines' research, a memory review you ask for) wait until no chat has used the model for 30 seconds. It also does without the daily ideas run (`/ideas` still works), the memory host's timed jobs (the digest, the idle review, the search index backfill and the weekly tidy-up) and task summaries, samples its own health hourly, and never checks a model catalogue online. Any of these you set yourself (`--tool-profile full`, `--local-keep-alive 30m`, `--background-model-idle 0`) wins. For the service from step 4, add `--serve-arg --profile --serve-arg device` to `tavi service unit`. `tavi doctor` says the profile is on.
+On a board that runs its own local model and nothing else, start the owner as `tavi serve --profile device` (or set `TAVI_PROFILE=device`). It is low-memory mode with the voice tools (a few reminder and memory tools, `tools.voiceCore`, and an answer after at most one tool call), plus what keeps the one model free for the person: an Ollama model stays loaded between turns, and background model calls (heartbeat checks, routines' research, a memory review you ask for) wait until no chat has used the model for 30 seconds. It also does without the daily ideas run (`/ideas` still works), the memory host's timed jobs (the digest, the idle review, the search index backfill and the weekly tidy-up) and task summaries, samples its own health hourly, and never checks a model catalogue online. Any of these you set yourself (`--tool-profile full`, `--local-keep-alive 30m`, `--background-model-idle 0`) wins. For the service from step 4, add `--serve-arg --profile --serve-arg device` to `tavi service unit`. `tavi doctor` says the profile is on. If the device speaks its replies, run `tavi system-prompt set --preset voice` in place of step 2's preset: it asks for one or two plain spoken sentences, with numbers and times said as a person says them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/low-memory-devices/05-make-it-a-standalone-device-dark.svg">

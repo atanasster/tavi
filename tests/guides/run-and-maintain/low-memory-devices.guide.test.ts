@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COMPACT_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
+import { COMPACT_SYSTEM_PROMPT, VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
@@ -99,6 +99,9 @@ walkGuide("run-and-maintain/low-memory-devices", {
       expect(runtime).toMatchObject({ deviceProfile: true, lowMemory: true, persistenceMode: "in-process", toolProfile: "voice" });
       // The owner samples its own health hourly.
       expect(health?.intervalMinutes).toBe(60);
+      // A device that speaks its replies takes the voice preset in place of step 2's.
+      walk.tavi("system-prompt", "set", "--preset", "voice");
+      expect(walk.taviJson<{ custom: { text: string } | null }>("system-prompt", "show").custom?.text).toBe(VOICE_SYSTEM_PROMPT);
     },
   },
 });

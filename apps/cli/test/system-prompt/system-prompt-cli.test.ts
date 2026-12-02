@@ -1,6 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { defaultEstimateTokens } from "@tavi/agent-host/context";
+import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import type { ModelPort } from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { capture, temporaryDirectories } from "@tavi/test-support";
@@ -132,6 +134,21 @@ describe("tavi system-prompt offline", () => {
     ).toBe(EXIT.usage);
     expect(stale.err()).toMatch(/changed since it was read/);
     expect((JSON.parse((await showJson(directory)).out()) as Answer).custom?.text).toBe("two");
+  });
+
+  it("saves the shipped voice preset, a short prompt with nothing a speech voice would read out as symbols", async () => {
+    const directory = directories.create();
+    const out = capture();
+    expect(await main(["system-prompt", "set", "--preset", "voice", "--format", "json", "--data-dir", directory], { io: out.io })).toBe(
+      EXIT.ok,
+    );
+    expect((JSON.parse(out.out()) as Answer).custom?.text).toBe(VOICE_SYSTEM_PROMPT);
+    // Under 600 tokens, as the context budget estimates them, and no markdown it would ask the model for.
+    expect(defaultEstimateTokens(VOICE_SYSTEM_PROMPT)).toBeLessThan(600);
+    expect(VOICE_SYSTEM_PROMPT).not.toMatch(/[*#`|]|tools\.search/);
+    const refused = capture();
+    expect(await main(["system-prompt", "set", "--preset", "loud", "--data-dir", directory], { io: refused.io })).toBe(EXIT.usage);
+    expect(refused.err()).toContain('"default", "compact", "voice"');
   });
 
   it("clears the override with reset and keeps the revision monotonic", async () => {

@@ -2,8 +2,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { defaultEstimateTokens } from "@tavi/agent-host/context";
+import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { deferAttendedFamilies, deferredFamilyLines, toolSearchDefinitionFor, toolSearchDescriptorFor } from "@tavi/agent-host/workflow";
-import type { ToolDefinition } from "@tavi/contracts";
+import { DEFAULT_VOICE_CORE, type ToolDefinition } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -34,6 +36,11 @@ interface SchemaBudget {
   readonly v1: { readonly tools: number; readonly tokens: number };
   /** The attended families deferred behind `tools.search` (`v2`). */
   readonly v2: { readonly tools: number; readonly tokens: number };
+  /**
+   * A spoken turn under `tools.profile voice` and `--preset voice`: the shipped voice core's schemas and the voice
+   * prompt (the runtime facts come on top). `reminders.create` is two thirds of it.
+   */
+  readonly voice: { readonly tools: number; readonly tokens: number };
 }
 
 /** Headroom over the measured size before the ceiling trips: room for a one-line description fix. */
@@ -50,8 +57,22 @@ afterAll(async () => {
   directories.cleanup();
 });
 
+/** What `tools` cost the model, as `tavi doctor` counts it: each schema over the name the model is sent. */
+function schemaTokensOf(tools: readonly ToolDefinition[]): number {
+  return tools.reduce(
+    (total, tool) =>
+      total +
+      schemaTokenCount({
+        name: runtime.tools.modelNameOf(tool.id) ?? tool.id,
+        description: tool.description,
+        parameters: runtime.tools.inputJsonSchemaOf(tool.id),
+      }),
+    0,
+  );
+}
+
 describe("the tool schemas a default turn sends", () => {
-  it("stay under the committed token ceiling, with every family sent and with the attended families deferred", async () => {
+  it("stay under the committed token ceiling: every family sent, the attended families deferred, and a spoken turn", async () => {
     const offered = await runtime.tools.listOffered({
       workspaceId: "default",
       principalId: "operator",
@@ -60,16 +81,7 @@ describe("the tool schemas a default turn sends", () => {
     });
     const sent = (tools: readonly ToolDefinition[]) => {
       const shown = tools.filter((tool) => tool.deferred !== true);
-      const tokens = shown.reduce(
-        (total, tool) =>
-          total +
-          schemaTokenCount({
-            name: runtime.tools.modelNameOf(tool.id) ?? tool.id,
-            description: tool.description,
-            parameters: runtime.tools.inputJsonSchemaOf(tool.id),
-          }),
-        0,
-      );
+      const tokens = schemaTokensOf(shown);
       // A turn that holds tools back offers tools.search, which lists what waits behind it.
       if (shown.length === tools.length) return { tools: shown.length, tokens };
       const search = toolSearchDescriptorFor(toolSearchDefinitionFor(deferredFamilyLines(tools)));
@@ -78,17 +90,29 @@ describe("the tool schemas a default turn sends", () => {
         tokens: tokens + schemaTokenCount({ name: search.name, description: search.description, parameters: search.inputJsonSchema }),
       };
     };
-    const measured: SchemaBudget = { v1: sent(offered), v2: sent(deferAttendedFamilies(offered)) };
+    const core = offered.filter((tool) => DEFAULT_VOICE_CORE.includes(tool.id));
+    expect(core.map((tool) => tool.id).sort()).toEqual([...DEFAULT_VOICE_CORE].sort());
+    const measured: SchemaBudget = {
+      v1: sent(offered),
+      v2: sent(deferAttendedFamilies(offered)),
+      voice: { tools: core.length, tokens: schemaTokensOf(core) + defaultEstimateTokens(VOICE_SYSTEM_PROMPT) },
+    };
     if (process.env["TAVI_UPDATE_TOOL_SCHEMA_BUDGET"] === "1") {
       const ceiling = (size: { readonly tools: number; readonly tokens: number }) => ({
         tools: size.tools,
         tokens: Math.ceil(size.tokens * HEADROOM),
       });
-      writeFileSync(budgetPath, `${JSON.stringify({ v1: ceiling(measured.v1), v2: ceiling(measured.v2) }, null, 2)}\n`);
+      writeFileSync(
+        budgetPath,
+        `${JSON.stringify({ v1: ceiling(measured.v1), v2: ceiling(measured.v2), voice: ceiling(measured.voice) }, null, 2)}\n`,
+      );
     }
     const budget = JSON.parse(readFileSync(budgetPath, "utf8")) as SchemaBudget;
     expect(measured.v1.tokens, `v1 sends ${measured.v1.tokens} tokens of tool schemas`).toBeLessThanOrEqual(budget.v1.tokens);
     expect(measured.v2.tokens, `v2 sends ${measured.v2.tokens} tokens of tool schemas`).toBeLessThanOrEqual(budget.v2.tokens);
     expect(measured.v2.tokens).toBeLessThan(measured.v1.tokens);
+    expect(measured.voice.tokens, `a voice turn sends ${measured.voice.tokens} tokens of prompt and tool schemas`).toBeLessThanOrEqual(
+      budget.voice.tokens,
+    );
   });
 });

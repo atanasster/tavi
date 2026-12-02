@@ -33,6 +33,8 @@ NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
 
 It samples the owner's own health every hour instead of every 10 minutes. `tavi doctor` prints a "Device profile" line.
 
+A device that reads its replies aloud should also run `tavi system-prompt set --preset voice`: a prompt under 600 tokens that asks for one or two plain spoken sentences, no markdown, lists or links, and numbers and times said as a person says them. With the voice core, a spoken turn's tools and prompt come to about 2K tokens; the runtime facts every call carries (the date, the channels, what the turn may do) add about 700 more.
+
 ### One model for words and pictures
 
 A 4 GB board rarely holds a chat model and a separate vision model at once. Serve one small vision-language model instead, with its projector, from `llama-server` (`llama-server -m model.gguf --mmproj mmproj.gguf -c 16384`), connect it with `tavi setup model` (it is found on its default port, 9931) and make it the default: the same model then answers and reads the images a chat views. With `--profile device` it stays the only model the board loads.

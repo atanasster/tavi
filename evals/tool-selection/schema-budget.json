@@ -6,5 +6,9 @@
   "v2": {
     "tools": 49,
     "tokens": 16635
+  },
+  "voice": {
+    "tools": 4,
+    "tokens": 2046
   }
 }

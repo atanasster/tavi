@@ -402,7 +402,8 @@ it; a new chat starts on `tavi-default-5`.
 ```bash
 tavi system-prompt show
 tavi system-prompt set --file ./my-prompt.txt
-tavi system-prompt set --preset compact        # short, voice/edge-friendly shipped preset
+tavi system-prompt set --preset compact        # short shipped preset for small local models
+tavi system-prompt set --preset voice          # one or two spoken sentences, no markdown
 tavi system-prompt reset
 tavi system-prompt preview --agent <agent-id>
 ```
