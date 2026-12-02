@@ -9,6 +9,9 @@ import {
   truncatedPromptReason,
   type WireObservation,
 } from "./openai-stream-compat.js";
+import { isOllamaBaseUrl, withOllamaKeepAlive } from "./ollama-keep-alive.js";
+
+export { OLLAMA_KEEP_ALIVE_PATTERN } from "./ollama-keep-alive.js";
 import { openaiExplicitCacheModel, type CallCachePolicy } from "./prompt-cache.js";
 import { APICallError, type JSONSchema7 } from "@ai-sdk/provider";
 import {
@@ -192,6 +195,11 @@ export interface AiSdkModelAdapterOptions {
    * access. It is never an ambient global override.
    */
   readonly fetch?: typeof globalThis.fetch;
+  /**
+   * How long an Ollama connection (one on port 11434) keeps its model loaded after a call (Ollama's `keep_alive`:
+   * `-1`, `0`, or a number of seconds, minutes or hours). Absent, the server's own default. See `withOllamaKeepAlive`.
+   */
+  readonly localKeepAlive?: string;
   /**
    * The clock a `Retry-After` given as a date is read against, in
    * milliseconds: the workflow's, so the wait it keeps is measured on the
@@ -391,7 +399,12 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     const key = `${connection.connectionId}\u0000${connection.baseUrl}\u0000${pdfEngine ?? ""}`;
     const existing = transports.get(key);
     if (existing !== undefined) return existing;
-    const created = createOpenAiCompatibleTransport(options.fetch ?? globalThis.fetch, {
+    const base = options.fetch ?? globalThis.fetch;
+    const keepAlive =
+      options.localKeepAlive !== undefined && isOllamaBaseUrl(connection.baseUrl)
+        ? withOllamaKeepAlive(base, { baseUrl: connection.baseUrl, keepAlive: options.localKeepAlive })
+        : base;
+    const created = createOpenAiCompatibleTransport(keepAlive, {
       ...(pdfEngine === undefined ? {} : { pdfEngine }),
       videoOf: (sentinel) => videos.get(sentinel),
     });

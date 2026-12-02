@@ -125,6 +125,35 @@ describe("Tier 1 low-memory presets", () => {
     }
   });
 
+  it("parses --local-keep-alive, refuses what Ollama would not take, and falls back to TAVI_LOCAL_KEEP_ALIVE", () => {
+    const parsed = parseServe(["--local-keep-alive", "-1"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.localKeepAlive).toBe("-1");
+    expect(() => parseServe(["--local-keep-alive", "forever"])).toThrow(/--local-keep-alive must be/);
+
+    const prev = process.env["TAVI_LOCAL_KEEP_ALIVE"];
+    const base = {
+      dataDirectory: "/tmp/tavi-test",
+      workspaces: [],
+      providers: [],
+      credentials: {},
+      defaultConnectionId: "local",
+      defaultModel: "m",
+    };
+    try {
+      delete process.env["TAVI_LOCAL_KEEP_ALIVE"];
+      expect(resolveMemoryProfile(base).localKeepAlive).toBeUndefined();
+      process.env["TAVI_LOCAL_KEEP_ALIVE"] = "24h";
+      expect(resolveMemoryProfile(base).localKeepAlive).toBe("24h");
+      expect(resolveMemoryProfile({ ...base, localKeepAlive: "-1" }).localKeepAlive).toBe("-1");
+      process.env["TAVI_LOCAL_KEEP_ALIVE"] = "a day";
+      expect(resolveMemoryProfile(base).localKeepAlive).toBeUndefined();
+    } finally {
+      if (prev === undefined) delete process.env["TAVI_LOCAL_KEEP_ALIVE"];
+      else process.env["TAVI_LOCAL_KEEP_ALIVE"] = prev;
+    }
+  });
+
   it("parses --persistence-mode and resolves TAVI_PERSISTENCE_MODE precedence", () => {
     const parsed = parseServe(["--persistence-mode", "in-process"]);
     expect(parsed.command).toBe("serve");

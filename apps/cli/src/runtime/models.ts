@@ -62,6 +62,7 @@ export async function composeModels(composed: PluginsContext) {
     hybridRef,
     late,
     logger,
+    memoryProfile,
     options,
     overrides,
     ownerSession,
@@ -531,6 +532,7 @@ export async function composeModels(composed: PluginsContext) {
       ? { fixture: overrides.modelOverride }
       : {
           adapter: createAiSdkModelAdapter({
+            ...(memoryProfile.localKeepAlive === undefined ? {} : { localKeepAlive: memoryProfile.localKeepAlive }),
             connections: routingConnections,
             connection: liveConnection,
             readSecret: modelSecret,

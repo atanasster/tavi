@@ -1124,6 +1124,7 @@ tavi serve [options]
 - `--low-memory`: Cap SQLite page cache (4 MiB), disable `mmap_size`, run SQLite and directory ownership in-process, and skip the startup sandbox probe.
 - `--persistence-mode <worker|in-process>`: Where SQLite and directory ownership run (default: `worker`, or `in-process` under `--low-memory`; env `TAVI_PERSISTENCE_MODE`).
 - `--tool-profile <full|compact>`: Override workspace `tools.profile` for every workspace on this owner (`compact` keeps ~10 core tools up front and defers the rest behind `tools.search`).
+- `--local-keep-alive <-1|0|N[s|m|h]>`: How long a local Ollama model (a connection on port 11434) stays loaded after each call; `-1` keeps it loaded, so the next turn never waits for it to load. Tavi re-applies it through Ollama's own API after each call, since Ollama's OpenAI-compatible endpoint resets it. Default: Ollama's own (5 minutes). Also `TAVI_LOCAL_KEEP_ALIVE`.
 - `--windowless`: Windows only (refused elsewhere, exit `2`): run with no console window, as the logon task [`tavi service unit --kind task`](#windows-a-logon-task) does.
 - `--drain-deadline <ms>`: Graceful shutdown deadline in milliseconds on `SIGTERM`/`SIGINT`/`SIGHUP` (default: `10000`). If uncompleted tasks cannot drain before the deadline, exits non-zero (`70`).
 - `--http-allow-host <host>`: Let `http.request` reach this host (repeatable; exact or `*.suffix`). Omit to deny every host.

@@ -310,6 +310,15 @@ Under `tools.profile compact` a turn is about 7K tokens, so 8K is enough
 the stored `tools.profile` only: an owner started with `--tool-profile compact`
 (or `TAVI_TOOL_PROFILE`) still gets a 32K suggestion.
 
+Ollama also unloads a model five minutes after its last request, so the next
+turn waits for it to load again. `tavi serve --local-keep-alive -1` (or
+`TAVI_LOCAL_KEEP_ALIVE`) keeps it loaded: after each call on an Ollama
+connection, Tavi asks Ollama's own API to keep that model for the given time
+(`-1` always, or `30m`, `24h`). Ollama's OpenAI-compatible endpoint takes
+neither a keep-alive nor a context length, so the context length stays the
+server's setting above. A server started with `OLLAMA_KEEP_ALIVE=-1` needs
+neither.
+
 ### Roles
 
 | Role | Used for |
@@ -638,6 +647,7 @@ Nothing is reachable by default. The most used:
 | `TAVI_SCREEN_READER` | `1` asks setup's prompts as plain numbered lines, as `--plain` does | Ink prompts at a terminal |
 | `TAVI_SERVICE` | `1` marks an owner as a service (`tavi service unit` sets it): no setup offer, no `--dev-plugin` | unset |
 | `TAVI_PERSISTENCE_MODE` | `worker` or `in-process`: where SQLite and directory ownership run (after `--persistence-mode`) | `worker` (`in-process` under `--low-memory`) |
+| `TAVI_LOCAL_KEEP_ALIVE` | How long a local Ollama model (a connection on port 11434) stays loaded after each call, as `serve --local-keep-alive`: `-1` (always), `0`, or seconds, minutes or hours (`30m`, `24h`); another value is ignored | unset: Ollama's own (5 minutes) |
 | `TAVI_SQLITE_CACHE_KB` | SQLite page cache budget in KiB (`PRAGMA cache_size = -<kb>`, min 64) | `64000` (`4000` under `--low-memory`) |
 | `TAVI_SQLITE_MMAP_BYTES` | SQLite memory-mapped I/O window in bytes (`PRAGMA mmap_size = <bytes>`, `0` disables) | `268435456` (`0` under `--low-memory`) |
 | `TAVI_SQLITE_DRIVER` | Under Bun, set `better-sqlite3` to opt out of the built-in `bun:sqlite` adapter | `bun:sqlite` on Bun, `better-sqlite3` on Node.js |

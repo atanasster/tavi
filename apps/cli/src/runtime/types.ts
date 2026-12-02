@@ -110,6 +110,8 @@ export interface RuntimeMemoryProfile {
   readonly sqliteCacheKb: number;
   readonly sqliteMmapBytes: number;
   readonly toolProfileOverride?: "full" | "compact";
+  /** Ollama's `keep_alive` for local Ollama connections, from `--local-keep-alive` or `TAVI_LOCAL_KEEP_ALIVE`. */
+  readonly localKeepAlive?: string;
 }
 
 export interface TaviRuntimeOptions {
@@ -121,6 +123,8 @@ export interface TaviRuntimeOptions {
   readonly persistenceMode?: "worker" | "in-process";
   /** `--tool-profile`: override `tools.profile` (`full` or `compact`) for this owner's lifetime. */
   readonly toolProfile?: "full" | "compact";
+  /** `--local-keep-alive`: how long a local Ollama model stays loaded after each call. */
+  readonly localKeepAlive?: string;
   /** Override SQLite `PRAGMA cache_size = -<kb>`. */
   readonly sqliteCacheKb?: number;
   /** Override SQLite `PRAGMA mmap_size = <bytes>`. */

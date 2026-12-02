@@ -1,4 +1,5 @@
 import { admitMemoryOverride } from "../server/workspace-settings-commands.js";
+import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
 import { isNewDataDirectory, provisionCredentialKey } from "../features/credentials/store.js";
 import { prefixedId } from "@tavi/node-kit";
 import {
@@ -152,6 +153,12 @@ function parsePersistenceModeEnv(): "worker" | "in-process" | undefined {
   return raw === "worker" || raw === "in-process" ? raw : undefined;
 }
 
+/** `TAVI_LOCAL_KEEP_ALIVE`, when it is a value Ollama takes; anything else is ignored, as the other overrides are. */
+function parseLocalKeepAliveEnv(): string | undefined {
+  const raw = process.env["TAVI_LOCAL_KEEP_ALIVE"]?.trim();
+  return raw !== undefined && OLLAMA_KEEP_ALIVE_PATTERN.test(raw) ? raw : undefined;
+}
+
 function parseToolProfileEnv(): "full" | "compact" | undefined {
   const raw = process.env["TAVI_TOOL_PROFILE"]?.trim();
   return raw === "full" || raw === "compact" ? raw : undefined;
@@ -169,12 +176,14 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     parseNonNegativeIntEnv("TAVI_SQLITE_MMAP_BYTES", 0) ??
     (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
   const toolProfileOverride = options.toolProfile ?? parseToolProfileEnv();
+  const localKeepAlive = options.localKeepAlive ?? parseLocalKeepAliveEnv();
   return {
     lowMemory,
     persistenceMode,
     sqliteCacheKb,
     sqliteMmapBytes,
     ...(toolProfileOverride === undefined ? {} : { toolProfileOverride }),
+    ...(localKeepAlive === undefined ? {} : { localKeepAlive }),
   };
 }
 

@@ -1,4 +1,5 @@
 import { MESSAGING_PROFILE_TOOLS } from "../features/channels/profile.js";
+import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
 import {
   parseByteSize,
   ToolIdSchema,
@@ -49,6 +50,8 @@ export interface ServeCommandOptions {
   readonly persistenceMode?: "worker" | "in-process";
   /** `--tool-profile full|compact`: override workspace `tools.profile` for this owner. */
   readonly toolProfile?: "full" | "compact";
+  /** `--local-keep-alive <-1|0|N[s|m|h]>`: how long a local Ollama model stays loaded after each call. */
+  readonly localKeepAlive?: string;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
   readonly retentionSweepArtifacts?: boolean;
   /**
@@ -226,6 +229,10 @@ Options:
                            Override tools.profile for every workspace on this
                            owner (compact keeps ~10 core tools up front and
                            defers the rest behind tools.search)
+  --local-keep-alive <-1|0|N[s|m|h]>
+                           How long a local Ollama model stays loaded after
+                           each call (-1: always), so the next turn does not
+                           wait for it to load. Default: Ollama's own (5m)
   --sandbox-nested         Accept srt's weaker nested mode, for a container
                            that masks /proc: PID and /proc isolation are given
                            up, and every sandbox.run result says so
@@ -374,6 +381,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--model",
       "--persistence-mode",
       "--tool-profile",
+      "--local-keep-alive",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -559,6 +567,13 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   if (toolProfile !== undefined && toolProfile !== "full" && toolProfile !== "compact") {
     throw new UsageError(`--tool-profile must be full or compact, received ${JSON.stringify(toolProfile)}`, SERVE_USAGE);
   }
+  const localKeepAlive = flags.get("--local-keep-alive");
+  if (localKeepAlive !== undefined && !OLLAMA_KEEP_ALIVE_PATTERN.test(localKeepAlive)) {
+    throw new UsageError(
+      `--local-keep-alive must be -1, 0 or a whole number of seconds, minutes or hours (30m, 24h), received ${JSON.stringify(localKeepAlive)}`,
+      SERVE_USAGE,
+    );
+  }
   const approvalExpiryRaw = flags.get("--approval-expiry");
   const approvalExpiryHours = approvalExpiryRaw === undefined ? undefined : Number(approvalExpiryRaw);
   if (
@@ -580,6 +595,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
       ...(persistenceMode === undefined ? {} : { persistenceMode }),
       ...(toolProfile === undefined ? {} : { toolProfile }),
+      ...(localKeepAlive === undefined ? {} : { localKeepAlive }),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,
