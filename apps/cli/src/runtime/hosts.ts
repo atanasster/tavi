@@ -13,7 +13,7 @@ import {
 } from "@tavi/contracts";
 import { clip } from "@tavi/contracts/util";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
-import { flightToolsSilentIn } from "../features/flights/host.js";
+import { flightToolsSilentIn } from "../features/flights/ids.js";
 import { HeartbeatProviderRegistry, HeartbeatProviderStates, HeartbeatSignalRegistry } from "@tavi/agent-host/heartbeat-host";
 import { IdeasHost, IdeasProviderRegistry } from "@tavi/agent-host/ideas-host";
 import { OnboardingProviderRegistry } from "@tavi/agent-host/onboarding-host";

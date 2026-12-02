@@ -26,7 +26,7 @@ import { GUARD_MODS, GUARD_PLUGIN_ID, guardMods } from "@tavi/plugin-guard/manif
 
 import { COLLECTORS_PLUGIN_ID } from "../collectors/host.js";
 import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-host.js";
-import { FLIGHTS_PLUGIN_ID } from "../flights/host.js";
+import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
 
 /** The plugin that opens every installed channel's saved connections: core, since every channel plugin needs it. */
 export const CHANNEL_HOST_PLUGIN_ID = "tavi.channelhost";

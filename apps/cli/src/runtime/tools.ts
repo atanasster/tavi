@@ -47,15 +47,9 @@ import { registerBrowserFindTool } from "../features/browser/find.js";
 import { registerBrowserVisionTool } from "../features/browser/vision.js";
 import { BROWSER_WORKER_AGENT_ID } from "../features/agents/builtin.js";
 import { registerFindingsTools } from "../features/tools/findings.js";
-import { FLIGHTS_PLUGIN_ID, registerOwnerFlightsTools } from "../features/flights/host.js";
+import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
 import { workspaceLocales } from "../features/plugins/localized.js";
 import { utilityTarget, visionTarget } from "../features/browser/models.js";
-import {
-  DESKTOP_STOPPED_NOTICE,
-  createDesktopWorkspaces,
-  createOwnerDesktopBridge,
-  requireDesktopHelper,
-} from "../features/desktop/host.js";
 import { registerDesktopTools } from "../features/desktop/tools.js";
 import type { ChannelsContext } from "./channels.js";
 
@@ -180,6 +174,10 @@ export async function composeTools(composed: ChannelsContext) {
   // Desktop control (`tavi.desktop`, experimental, off until enabled): macOS only, one helper for the owner, a gate per
   // workspace over the apps it granted (`desktop.grantedApps`).
   if (!disabledBuiltins.has(DESKTOP_PLUGIN_ID) && process.platform === "darwin") {
+    // Loaded only when the plugin is on: a disabled plugin costs no heap.
+    const { DESKTOP_STOPPED_NOTICE, createDesktopWorkspaces, createOwnerDesktopBridge, requireDesktopHelper } = await import(
+      "../features/desktop/host.js"
+    );
     // The helper's abort hotkey stops every workspace's gate.
     const bridge = createOwnerDesktopBridge(options.dataDirectory, () => workspaces.abortAll());
     late.desktopBridge = bridge;
@@ -223,6 +221,7 @@ export async function composeTools(composed: ChannelsContext) {
   // Flight search as a domain tool, before browsing (`tavi.flights`): Kiwi.com's public MCP server, no key, and
   // Google Flights beside it — through SerpApi with the person's stored key, else Google's own page.
   if (!disabledBuiltins.has(FLIGHTS_PLUGIN_ID)) {
+    const { registerOwnerFlightsTools } = await import("../features/flights/host.js");
     // Each workspace's language, followed after each settings write: a call's approval card is said in its workspace's.
     const languages = await workspaceLocales(persistencePort.repositories.workspaceSettings, DEFAULT_WORKSPACE_ID, (listener) =>
       composed.store.onWrite(listener),

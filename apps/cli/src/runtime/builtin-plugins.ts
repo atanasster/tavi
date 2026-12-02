@@ -90,7 +90,7 @@ import {
   DESKTOP_PLUGIN_ID,
 } from "../features/plugins/catalog.js";
 import { COLLECTORS_PLUGIN_ID } from "../features/collectors/host.js";
-import { FLIGHTS_PLUGIN_ID } from "../features/flights/host.js";
+import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
 import { SITE_SKILLS_PLUGIN_ID, addBuiltinSiteSkills } from "../features/browser/site-skills-host.js";
 import { createJevProvider } from "@tavi/plugin-router";
 import { dirname } from "node:path";

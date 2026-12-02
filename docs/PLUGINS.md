@@ -89,6 +89,11 @@ A disabled non-core plugin is left out when the owner next starts; its own
 settings stay with its command (`tavi schedules`, `tavi channels`).
 Disabling `tavi.router` in a running owner also stops its routing at once, so
 no further task data is sent; the restart only unloads its code.
+`tavi.flights` and `tavi.desktop` are not even loaded while they are
+disabled: the owner imports their packages only when it composes their tools,
+so a disabled one costs no memory (about 1.4 MB of heap for flights). The
+browser, PDF and video engines stay loaded when their tools are off, since
+page rendering, reports and video ingestion use them too.
 
 ### Reference replacements
 

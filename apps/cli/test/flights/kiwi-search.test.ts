@@ -3,7 +3,8 @@ import { ToolRegistry } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { FLIGHTS_PLUGIN_ID, kiwiSearch, registerOwnerFlightsTools } from "../../src/features/flights/host.js";
+import { kiwiSearch, registerOwnerFlightsTools } from "../../src/features/flights/host.js";
+import { FLIGHTS_PLUGIN_ID } from "../../src/features/flights/ids.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 

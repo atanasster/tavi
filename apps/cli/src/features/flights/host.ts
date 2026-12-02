@@ -1,11 +1,4 @@
-import {
-  flightSearchOn,
-  mcpResultLabel,
-  SERPAPI_CREDENTIAL_REF,
-  TaviError,
-  type McpToolResult,
-  type WorkspaceSettings,
-} from "@tavi/contracts";
+import { mcpResultLabel, SERPAPI_CREDENTIAL_REF, TaviError, type McpToolResult } from "@tavi/contracts";
 import {
   FLIGHT_SEARCH_TOOL_ID,
   KIWI_MCP_URL,
@@ -14,7 +7,6 @@ import {
   type FlightsToolOptions,
 } from "@tavi/plugin-flights";
 
-export { FLIGHTS_PLUGIN_ID } from "@tavi/plugin-flights";
 /** The plugin's types its Google Flights sources are written to: this module alone names the package. */
 export type { FlightItinerary, FlightSource, FlightsSearchInput } from "@tavi/plugin-flights";
 
@@ -35,11 +27,6 @@ const KIWI_MAX_BYTES = 4 * 1024 * 1024;
 /** The handshake and the call together stay within 45 s, as one exchange always did. */
 const KIWI_CONNECT_TIMEOUT_MS = 15_000;
 const KIWI_TIMEOUT_MS = 30_000;
-
-/** The flight tools that answer nothing in a workspace with flight search off: they prove nothing to Ideas there. */
-export function flightToolsSilentIn(settings: WorkspaceSettings): ReadonlySet<string> {
-  return flightSearchOn(settings) ? new Set() : new Set([FLIGHT_SEARCH_TOOL_ID]);
-}
 
 /**
  * Kiwi's `search-flight` over Tavi's MCP client:
