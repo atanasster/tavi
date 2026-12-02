@@ -215,7 +215,7 @@ describe("Tier 1 low-memory presets", () => {
         deviceProfile: true,
         lowMemory: true,
         persistenceMode: "in-process",
-        toolProfileOverride: "compact",
+        toolProfileOverride: "voice",
         localKeepAlive: "-1",
         backgroundModelIdleMs: 30_000,
       });

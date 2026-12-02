@@ -1,3 +1,4 @@
+import type { ToolProfile } from "@tavi/contracts";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
 import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
@@ -275,7 +276,7 @@ export interface DoctorDocument {
     readonly persistenceMode: "worker" | "in-process";
     readonly sqliteCacheKb: number;
     readonly sqliteMmapBytes: number;
-    readonly toolProfile: "full" | "compact";
+    readonly toolProfile: ToolProfile;
     readonly rssMb: number;
     /** V8's share of `rssMb`: the JavaScript heap in use and reserved, and memory held outside it (buffers, native objects). */
     readonly heapUsedMb: number;

@@ -366,10 +366,13 @@ export interface WorkflowAdapterOptions {
   readonly toolDeferral?: (workspaceId: string, taskId: string) => Promise<boolean>;
   /**
    * Upfront tool profile (`tools.profile`): `compact` defers every non-core
-   * tool behind `tools.search` on attended runs (including local models).
+   * tool behind `tools.search` on attended runs (including local models);
+   * `voice` offers only `tools.voiceCore`, no `tools.search`, two steps a turn.
    * Absent: `full`.
    */
   readonly toolProfile?: (workspaceId: string) => Promise<import("@tavi/contracts").ToolProfile>;
+  /** `tools.voiceCore`: the tools a `voice` chat is offered. Absent: `DEFAULT_VOICE_CORE`. */
+  readonly voiceCore?: (workspaceId: string) => Promise<readonly string[]>;
   /**
    * How many independent read-only calls of one step run at the same time
    * (`tools.parallelReads`; 1 runs each in turn), read only when a step has

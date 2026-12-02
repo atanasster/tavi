@@ -7,6 +7,7 @@ import type { PromptMessage } from "../../tool-hooks.js";
 import type { ModelStep } from "./context.js";
 import type { RunnableConfig } from "@langchain/core/runnables";
 import type { WorkflowState, WorkflowUpdate } from "../../state.js";
+import { VOICE_MAX_STEPS } from "@tavi/contracts";
 
 /**
  * The step's start: its route's baseline, the lease and cancellation checks, the person's steers joined, and the
@@ -98,7 +99,11 @@ export async function beginModelStep(
     ...(newTurn ? { turnToolCalls: 0 } : {}),
     ...(steered.length === 0 ? {} : { turnSteers: [...current.turnSteers, ...steered.map((steer) => steer.steerId)] }),
   };
-  const taskMaxSteps = await maxStepsOf(current.runId);
+  // A spoken turn takes at most two steps: one to call a tool, one to say what it did.
+  const taskMaxSteps = Math.min(
+    await maxStepsOf(current.runId),
+    (await facts.voiceCore()) === undefined ? Number.POSITIVE_INFINITY : VOICE_MAX_STEPS,
+  );
   if (turnStepsSoFar >= taskMaxSteps) {
     return {
       early: {

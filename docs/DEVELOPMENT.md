@@ -389,7 +389,7 @@ runs: a busy machine moves them by hundreds of milliseconds.
 
 ```bash
 node scripts/profile-serve.mjs --label <name> [--baseline <name>] [--serve-arg=<flag>] \
-  [--tool-profile full|compact] [--prompt-preset default|compact] [--runtime node|bun] \
+  [--tool-profile full|compact|voice] [--prompt-preset default|compact] [--runtime node|bun] \
   [--workload default|voice] [--prefill-ms-per-token <ms>] [--decode-ms-per-token <ms>] \
   [--heap-snapshot] [--iterations <n>] [--out-dir <dir>]
 ```

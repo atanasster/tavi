@@ -387,6 +387,8 @@ export const errors = {
   "error.settings.onOff": "{value} не е on или off",
   "error.settings.homeDm":
     "{value} не е идентичност за личен разговор; използвай <connection>:<sender id>, например my-chat:123456789 (списък, разделен със запетаи), или off",
+  "error.settings.voiceCore":
+    "{value} не е списък с идентификатори на инструменти; използвай от 1 до {max}, разделени със запетая, например reminders.create,memory.search",
   "error.settings.desktopApps":
     "{value} не е приложение; използвай списък с идентификатори или имена на приложения, разделени със запетаи, например {example}, или none",
   "error.settings.thumbnailHosts": "{value} не е хост или *.домейн; използвай списък, разделен със запетаи, например {example}, или none",

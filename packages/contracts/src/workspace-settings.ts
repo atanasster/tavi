@@ -166,13 +166,27 @@ export const DEFAULT_TOOL_DEFERRAL: ToolDeferral = "auto";
 /**
  * Which upfront tool profile an attended chat uses (`tools.profile`):
  * `full` (the default) follows `models.toolDeferral`; `compact` keeps only a
- * small everyday/voice core (~10 tools + `tools.search`) up front and defers
- * every other authorized tool behind `tools.search` (including on local models).
+ * small everyday core (~10 tools + `tools.search`) up front and defers
+ * every other authorized tool behind `tools.search` (including on local models);
+ * `voice` offers only `tools.voiceCore` (1–8 tools), no `tools.search`, and two
+ * model steps a turn, and refuses any other tool: a spoken turn never waits on a
+ * tool search or a third model call.
  */
-export const TOOL_PROFILES = ["full", "compact"] as const;
+export const TOOL_PROFILES = ["full", "compact", "voice"] as const;
 export const ToolProfileSchema = z.enum(TOOL_PROFILES);
 export type ToolProfile = (typeof TOOL_PROFILES)[number];
 export const DEFAULT_TOOL_PROFILE: ToolProfile = "full";
+
+/** The tools a `voice` chat is offered when `tools.voiceCore` is unset: reminders (a timer is one) and memory. */
+export const DEFAULT_VOICE_CORE: readonly string[] = ["reminders.create", "reminders.list", "reminders.cancel", "memory.search"];
+/** A spoken reply is read aloud: its output is never more than this many tokens, a tool call's arguments included. */
+export const VOICE_MAX_OUTPUT_TOKENS = 512;
+/** The most tools `tools.voiceCore` may name: a small model on a small board reads every one, every turn. */
+export const VOICE_CORE_MAX = 8;
+/** The model steps a `voice` turn may take: one to call a tool, one to say what it did. */
+export const VOICE_MAX_STEPS = 2;
+/** A tool id as `tools.voiceCore` stores it: `family.name`, lower case. */
+const VOICE_CORE_TOOL_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u;
 
 /**
  * Where the person keeps their tasks (`tasks.home`): `tavi`, Tavi's own
@@ -306,8 +320,10 @@ export const WorkspaceSettingsSchema = z.strictObject({
   promptLayout: PromptLayoutSchema.optional(),
   /** Whether attended chats defer rarely used built-ins behind `tools.search` (`ToolDeferral`). Absent: `auto`. */
   toolDeferral: ToolDeferralSchema.optional(),
-  /** Upfront tool profile (`tools.profile`): `full` (default) or `compact` (small core + `tools.search`). */
+  /** Upfront tool profile (`tools.profile`): `full` (default), `compact` (small core + `tools.search`) or `voice`. */
   toolProfile: ToolProfileSchema.optional(),
+  /** The tools a `voice` chat is offered (`tools.voiceCore`), by id. Absent: `DEFAULT_VOICE_CORE`. */
+  voiceCore: z.array(z.string().regex(VOICE_CORE_TOOL_ID).max(128)).min(1).max(VOICE_CORE_MAX).optional(),
   /** Where the person keeps their tasks (`TasksHome`). Absent: `tavi`. */
   tasksHome: TasksHomeSchema.optional(),
   /**
@@ -482,6 +498,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "promptLayout",
   "toolDeferral",
   "toolProfile",
+  "voiceCore",
   "tasksHome",
   "travelFlightSearch",
   "travelGoogleFlights",
@@ -544,6 +561,11 @@ export function toolDeferralOf(settings: WorkspaceSettings): ToolDeferral {
 /** The upfront tool profile in force for `settings` (`tools.profile`), defaulting to `full`. */
 export function toolProfileOf(settings: WorkspaceSettings): ToolProfile {
   return settings.toolProfile ?? DEFAULT_TOOL_PROFILE;
+}
+
+/** The tools a `voice` chat is offered for `settings` (`tools.voiceCore`), defaulting to `DEFAULT_VOICE_CORE`. */
+export function voiceCoreOf(settings: WorkspaceSettings): readonly string[] {
+  return settings.voiceCore ?? DEFAULT_VOICE_CORE;
 }
 
 /** Where the person keeps their tasks (`tasks.home`), the default filling a gap. */
@@ -932,6 +954,8 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
     /** Optional only so a page reads an owner from before the deferral setting; this build always sends it. */
     toolDeferral: ToolDeferralSchema.optional(),
     toolProfile: ToolProfileSchema.optional(),
+    /** Optional only so a page reads an owner from before the voice profile; this build always sends it. */
+    voiceCore: z.array(z.string().min(1).max(128)).max(VOICE_CORE_MAX).optional(),
     /** Optional only so a page reads an owner from before the task home; this build always sends it. */
     tasksHome: TasksHomeSchema.optional(),
     /** Optional only so a page reads an owner from before the flight settings; this build always sends them. */
@@ -993,6 +1017,7 @@ export function workspaceSettingsAnswerOf(
       promptLayout: promptLayoutOf(record.settings),
       toolDeferral: toolDeferralOf(record.settings),
       toolProfile: toolProfileOf(record.settings),
+      voiceCore: [...voiceCoreOf(record.settings)],
       tasksHome: tasksHomeOf(record.settings),
       travelFlightSearch: flightSearchOn(record.settings),
       travelGoogleFlights: googleFlightsOn(record.settings),

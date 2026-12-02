@@ -1,3 +1,4 @@
+import type { ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
 import type {
   BrowserLiveSource,
@@ -112,7 +113,7 @@ export interface RuntimeMemoryProfile {
   readonly persistenceMode: "worker" | "in-process";
   readonly sqliteCacheKb: number;
   readonly sqliteMmapBytes: number;
-  readonly toolProfileOverride?: "full" | "compact";
+  readonly toolProfileOverride?: ToolProfile;
   /** Ollama's `keep_alive` for local Ollama connections, from `--local-keep-alive` or `TAVI_LOCAL_KEEP_ALIVE`. */
   readonly localKeepAlive?: string;
   /** How long a model must be idle before a background call starts on it, from `--background-model-idle` or `TAVI_BACKGROUND_MODEL_IDLE`. */
@@ -126,14 +127,14 @@ export interface TaviRuntimeOptions {
   readonly lowMemory?: boolean;
   /**
    * `--profile device`: what `lowMemory`, `toolProfile`, `localKeepAlive` and `backgroundModelIdleSeconds` default to
-   * when neither their option nor their environment variable is set — on, `compact`, `-1` and 30 s — and a slower
+   * when neither their option nor their environment variable is set — on, `voice`, `-1` and 30 s — and a slower
    * health sample with no model lifecycle sync.
    */
   readonly deviceProfile?: boolean;
   /** `--persistence-mode`: `worker` (default) runs SQLite/ownership in worker threads; `in-process` runs on the main thread. */
   readonly persistenceMode?: "worker" | "in-process";
-  /** `--tool-profile`: override `tools.profile` (`full` or `compact`) for this owner's lifetime. */
-  readonly toolProfile?: "full" | "compact";
+  /** `--tool-profile`: override `tools.profile` (`full`, `compact` or `voice`) for this owner's lifetime. */
+  readonly toolProfile?: ToolProfile;
   /** `--local-keep-alive`: how long a local Ollama model stays loaded after each call. */
   readonly localKeepAlive?: string;
   /** `--background-model-idle`: seconds a model must be idle before a background call starts on it. */

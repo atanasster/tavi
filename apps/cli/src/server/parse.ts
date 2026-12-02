@@ -1,3 +1,4 @@
+import { TOOL_PROFILES, type ToolProfile } from "@tavi/contracts";
 import { MESSAGING_PROFILE_TOOLS } from "../features/channels/profile.js";
 import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
 import {
@@ -51,8 +52,8 @@ export interface ServeCommandOptions {
   readonly lowMemory?: boolean;
   /** `--persistence-mode worker|in-process`: where SQLite and ownership run. */
   readonly persistenceMode?: "worker" | "in-process";
-  /** `--tool-profile full|compact`: override workspace `tools.profile` for this owner. */
-  readonly toolProfile?: "full" | "compact";
+  /** `--tool-profile full|compact|voice`: override workspace `tools.profile` for this owner. */
+  readonly toolProfile?: ToolProfile;
   /** `--local-keep-alive <-1|0|N[s|m|h]>`: how long a local Ollama model stays loaded after each call. */
   readonly localKeepAlive?: string;
   /** `--profile device` (or `TAVI_PROFILE=device`): the standalone small-device preset. */
@@ -232,15 +233,16 @@ Options:
   --persistence-mode <worker|in-process>
                            Where SQLite and directory ownership run (default:
                            worker, or in-process under --low-memory)
-  --tool-profile <full|compact>
+  --tool-profile <full|compact|voice>
                            Override tools.profile for every workspace on this
                            owner (compact keeps ~10 core tools up front and
-                           defers the rest behind tools.search)
+                           defers the rest behind tools.search; voice offers
+                           only tools.voiceCore)
   --local-keep-alive <-1|0|N[s|m|h]>
                            How long a local Ollama model stays loaded after
                            each call (-1: always), so the next turn does not
                            wait for it to load. Default: Ollama's own (5m)
-  --profile device         A standalone small device: --low-memory, the compact
+  --profile device         A standalone small device: --low-memory, the voice
                            tool profile, --local-keep-alive -1 and
                            --background-model-idle 30 (each unless given), and
                            no ideas, timed memory jobs (digest, idle review,
@@ -585,9 +587,10 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   if (persistenceMode !== undefined && persistenceMode !== "worker" && persistenceMode !== "in-process") {
     throw new UsageError(`--persistence-mode must be worker or in-process, received ${JSON.stringify(persistenceMode)}`, SERVE_USAGE);
   }
-  const toolProfile = flags.get("--tool-profile");
-  if (toolProfile !== undefined && toolProfile !== "full" && toolProfile !== "compact") {
-    throw new UsageError(`--tool-profile must be full or compact, received ${JSON.stringify(toolProfile)}`, SERVE_USAGE);
+  const toolProfileFlag = flags.get("--tool-profile");
+  const toolProfile: ToolProfile | undefined = TOOL_PROFILES.find((profile) => profile === toolProfileFlag);
+  if (toolProfileFlag !== undefined && toolProfile === undefined) {
+    throw new UsageError(`--tool-profile must be ${TOOL_PROFILES.join(", ")}, received ${JSON.stringify(toolProfileFlag)}`, SERVE_USAGE);
   }
   const localKeepAlive = flags.get("--local-keep-alive");
   if (localKeepAlive !== undefined && !OLLAMA_KEEP_ALIVE_PATTERN.test(localKeepAlive)) {

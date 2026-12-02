@@ -29,6 +29,9 @@ import {
   PromptLayoutSchema,
   DEFAULT_PROMPT_LAYOUT,
   parseKeptModelRequests,
+  DEFAULT_VOICE_CORE,
+  VOICE_CORE_MAX,
+  voiceCoreOf,
 } from "../src/workspace-settings.js";
 import { DEFAULT_KEPT_MODEL_REQUESTS, MAX_KEPT_MODEL_REQUESTS } from "../src/model-accounting.js";
 
@@ -51,6 +54,15 @@ describe("WorkspaceSettingsSchema", () => {
     expect(WorkspaceSettingsSchema.safeParse({ timezone: "Mars/Olympus" }).success).toBe(false);
     // A key this build does not know is refused, never kept unread.
     expect(WorkspaceSettingsSchema.safeParse({ theme: "dark" }).success).toBe(false);
+  });
+
+  it("keeps a voice core of one to eight tool ids, the default filling a gap", () => {
+    expect(voiceCoreOf({})).toEqual(DEFAULT_VOICE_CORE);
+    expect(voiceCoreOf({ voiceCore: ["reminders.create"] })).toEqual(["reminders.create"]);
+    expect(WorkspaceSettingsSchema.safeParse({ toolProfile: "voice" }).success).toBe(true);
+    for (const voiceCore of [[], ["Reminders.Create"], ["x"], Array.from({ length: VOICE_CORE_MAX + 1 }, (_, i) => `a.t${i}`)]) {
+      expect(WorkspaceSettingsSchema.safeParse({ voiceCore }).success, JSON.stringify(voiceCore)).toBe(false);
+    }
   });
 
   it("describes a workspace that never saved as revision zero with nothing set", () => {
@@ -111,6 +123,7 @@ describe("the workspace-settings command", () => {
         pdfEnabled: true,
         videoEnabled: true,
         videoKeepDays: 30,
+        voiceCore: [...DEFAULT_VOICE_CORE],
         browserSessionIdleMinutes: 30,
         browserDownloadMaxMiB: 256,
         browserVisionEngine: "generic",

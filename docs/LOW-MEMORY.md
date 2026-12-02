@@ -24,7 +24,7 @@ NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
 
 ### The device profile
 
-`tavi serve --profile device` (or `TAVI_PROFILE=device`) is the preset for a board that runs Tavi and its own local model and nothing else. It implies `--low-memory`, `--tool-profile compact`, `--local-keep-alive -1` and `--background-model-idle 30`; a flag or environment variable you set for any of them wins. On top of `--low-memory` it turns off:
+`tavi serve --profile device` (or `TAVI_PROFILE=device`) is the preset for a board that runs Tavi and its own local model and nothing else. It implies `--low-memory`, `--tool-profile voice` (only `tools.voiceCore`, no `tools.search`, two model steps a turn), `--local-keep-alive -1` and `--background-model-idle 30`; a flag or environment variable you set for any of them wins. On top of `--low-memory` it turns off:
 
 - the daily ideas run (`/ideas`, the Ideas tab and `tavi ideas refresh` still work);
 - the memory host's 60 s tick: the review digest, the idle review, the vector backfill and the weekly consolidation (`tavi memory review-now`, `reindex` and `consolidate-now` still run them on demand). Memory retrieval stays keyword-based unless you bind a local `embedding` model and run `tavi memory reindex`;

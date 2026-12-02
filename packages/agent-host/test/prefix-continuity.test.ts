@@ -758,6 +758,90 @@ describe("prefix continuity across a chat's model calls", () => {
       expect((await firstTools("v2", "cli", false)).map((tool) => tool.name)).toEqual(["notes_read", "routines_create"]);
     });
 
+    it("offers a spoken chat only its voice core, no tools.search, two steps, and refuses any other tool", async () => {
+      const reminders: DeclaredToolDefinition = { ...definition, id: "reminders.create", description: "Create a reminder" };
+      const turn = async (origin: "cli" | "schedule") => {
+        const { bodies, adapter } = harnessWith(
+          (index) =>
+            new Response(
+              sse(
+                index === 0
+                  ? [toolCallChunk({ id: "call-1", name: "reminders_create", arguments: {} }), textChunk("", "tool_calls")]
+                  : [textChunk("done", null), textChunk("", "stop")],
+              ),
+              { status: 200, headers: { "content-type": "text/event-stream" } },
+            ),
+          {
+            promptLayout: async () => "v2",
+            toolProfile: async () => "voice",
+            voiceCore: async () => ["notes.read"],
+            tools: registryWith([definition, reminders]),
+          },
+        );
+        const admitted = await adapter.admit({
+          context,
+          operationKey: `t-voice-${origin}`,
+          kind: "start",
+          prompt: "remind me in ten minutes",
+          origin,
+          ...(origin === "schedule" ? { originScheduleId: "sched-1" } : {}),
+          executionPolicy: origin === "cli" ? ATTENDED_TASK_POLICY : UNATTENDED_TASK_POLICY,
+        });
+        const tools = (body: string) =>
+          ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((tool) => tool.function.name);
+        return { admitted, bodies, tools };
+      };
+      const spoken = await turn("cli");
+      expect(spoken.admitted.outcome.status, spoken.admitted.outcome.finalText).toBe("completed");
+      expect(spoken.tools(spoken.bodies[0]!)).toEqual(["notes_read"]);
+      // Called by name though not offered: refused. The second step is the turn's last: its tools stay listed for the
+      // cache (`v2`), and the turn ends there.
+      expect(spoken.bodies[1]).toContain("A spoken chat can use only its voice tools");
+      expect(spoken.tools(spoken.bodies[1]!)).toEqual(["notes_read"]);
+      expect(spoken.bodies).toHaveLength(2);
+      // An unattended run keeps its whole list.
+      const scheduled = await turn("schedule");
+      expect(scheduled.tools(scheduled.bodies[0]!)).toEqual(["notes_read", "reminders_create"]);
+    });
+
+    it("runs a core tool on a spoken turn's first step, lists a deferred core tool, caps its output and runs nothing on its last", async () => {
+      const read = toolCallChunk({ id: "call-1", name: "notes_read", arguments: {} });
+      const { bodies, adapter } = harnessWith(
+        (index) =>
+          new Response(
+            sse(
+              index === 0
+                ? [read, textChunk("", "tool_calls")]
+                : [toolCallChunk({ id: "call-2", name: "notes_archive", arguments: {} }), textChunk("", "tool_calls")],
+            ),
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          ),
+        {
+          promptLayout: async () => "v2",
+          toolProfile: async () => "voice",
+          // `notes.archive` waits behind `tools.search` elsewhere; a spoken turn has none, so it is listed.
+          voiceCore: async () => ["notes.read", "notes.archive"],
+          tools: registryWith([definition, archive], { "notes.archive": { archived: "should not run" } }),
+        },
+      );
+      await adapter.admit({
+        context,
+        operationKey: "t-voice-run",
+        kind: "start",
+        prompt: "what is in my notes",
+        origin: "cli",
+        executionPolicy: ATTENDED_TASK_POLICY,
+      });
+      const names = (body: string) =>
+        ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((tool) => tool.function.name);
+      expect(names(bodies[0]!)).toEqual(["notes_read", "notes_archive"]);
+      expect(bodies[0]).toMatch(/"max_(completion_)?tokens":512\b/);
+      // Step one's call ran; the second, the turn's last, ran nothing.
+      expect(bodies[1]).toContain("the notes");
+      expect(bodies).toHaveLength(2);
+      expect(bodies.join("")).not.toContain("should not run");
+    });
+
     it("defers the families all the same when the whole list would be past what one request may carry", async () => {
       const routines: DeclaredToolDefinition = { ...definition, id: "routines.create", description: "Create a routine" };
       const many = Array.from({ length: 130 }, (_, index): DeclaredToolDefinition => ({ ...definition, id: `routines.t${String(index)}` }));

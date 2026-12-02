@@ -1,4 +1,4 @@
-import { type ModelPort, type ModelCallSite, MAX_MODEL_TOOLS, TaviError } from "@tavi/contracts";
+import { type ModelPort, type ModelCallSite, MAX_MODEL_TOOLS, TaviError, VOICE_MAX_OUTPUT_TOKENS } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { TOOL_SEARCH_ID, toolRevision, toolSearchDescriptorFor } from "../../../tools/tool-routing.js";
 import { jsonSchemaOf } from "../../dispatch.js";
@@ -57,7 +57,12 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   });
 
   const signal = admission?.signal ?? config?.signal ?? new AbortController().signal;
-  const outputCap = await options.maxOutputTokensFor?.(current.runId, current.invocation.workspaceId);
+  const configuredCap = await options.maxOutputTokensFor?.(current.runId, current.invocation.workspaceId);
+  // A spoken reply is read aloud: never longer than `VOICE_MAX_OUTPUT_TOKENS`.
+  const outputCap =
+    (await step.facts.voiceCore()) === undefined
+      ? configuredCap
+      : Math.min(configuredCap ?? VOICE_MAX_OUTPUT_TOKENS, VOICE_MAX_OUTPUT_TOKENS);
   // The ledger's site for this call: the adapter's own (a routine's), else the task's origin, else the call's place in its turn.
   const site: ModelCallSite = options.callSite ?? originSite(turnOrigin) ?? turnStepSite(finalStep, turnStepsSoFar);
   const cache = options.cacheFor?.(current.runId);

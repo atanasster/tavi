@@ -41,12 +41,15 @@ export const RESOLVER_KEY_HINT =
 const RESOLVER_TIMEOUT_MS = 2_000;
 /** An agent turn carries tools and a long system prompt: the context a local model must hold. */
 const LOCAL_MIN_CONTEXT = 32_768;
-/** Under `tools.profile compact` a turn carries ~10 tools and a short prompt (~7K tokens): 8K still holds it. */
+/**
+ * Under `tools.profile compact` a turn carries ~10 tools and a short prompt (~7K tokens): 8K still holds it. A `voice`
+ * turn carries fewer still.
+ */
 const LOCAL_MIN_CONTEXT_COMPACT = 8_192;
 
 /** The context a local model must hold for a workspace on `profile`. */
 export function localMinContext(profile: ToolProfile | undefined): number {
-  return profile === "compact" ? LOCAL_MIN_CONTEXT_COMPACT : LOCAL_MIN_CONTEXT;
+  return profile === "compact" || profile === "voice" ? LOCAL_MIN_CONTEXT_COMPACT : LOCAL_MIN_CONTEXT;
 }
 /** Share of the machine's memory a local model may use, leaving room for the OS and tavi. */
 const LOCAL_MEMORY_SHARE = 0.75;

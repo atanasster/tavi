@@ -1,6 +1,12 @@
 import { join } from "node:path";
 
-import { DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS, hostTimeZone, type ModelPort, type WorkspaceSettingsAnswer } from "@tavi/contracts";
+import {
+  DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS,
+  DEFAULT_VOICE_CORE,
+  hostTimeZone,
+  type ModelPort,
+  type WorkspaceSettingsAnswer,
+} from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
@@ -233,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.create,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -629,6 +635,7 @@ describe("tavi config offline", () => {
         pdfEnabled: true,
         videoEnabled: true,
         videoKeepDays: 30,
+        voiceCore: [...DEFAULT_VOICE_CORE],
         browserSessionIdleMinutes: 30,
         browserDownloadMaxMiB: 256,
         browserVisionEngine: "generic",

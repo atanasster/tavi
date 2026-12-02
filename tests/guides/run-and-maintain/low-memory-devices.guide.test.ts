@@ -96,7 +96,7 @@ walkGuide("run-and-maintain/low-memory-devices", {
       const { runtime, health } = walk.taviJson<
         DoctorRuntime & { runtime: { deviceProfile?: boolean }; health?: { intervalMinutes: number } }
       >("doctor");
-      expect(runtime).toMatchObject({ deviceProfile: true, lowMemory: true, persistenceMode: "in-process", toolProfile: "compact" });
+      expect(runtime).toMatchObject({ deviceProfile: true, lowMemory: true, persistenceMode: "in-process", toolProfile: "voice" });
       // The owner samples its own health hourly.
       expect(health?.intervalMinutes).toBe(60);
     },

@@ -16,6 +16,7 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
     expect(setParsed.command).toBe("config");
     const getParsed = parseConfig(["get", "tools.profile"]);
     expect(getParsed.command).toBe("config");
+    expect(parseConfig(["set", "tools.voiceCore", "reminders.create,memory.search"]).command).toBe("config");
   });
 
   it("accepts --tool-profile on tavi serve and rejects invalid values", () => {
@@ -23,7 +24,10 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
     expect(parsed.command).toBe("serve");
     if (parsed.command !== "serve") throw new Error("expected serve");
     expect(parsed.serve?.toolProfile).toBe("compact");
-    expect(() => parseServe(["--tool-profile", "tiny"])).toThrow();
+    const voice = parseServe(["--tool-profile", "voice"]);
+    if (voice.command !== "serve") throw new Error("expected serve");
+    expect(voice.serve?.toolProfile).toBe("voice");
+    expect(() => parseServe(["--tool-profile", "tiny"])).toThrow(/full, compact, voice/);
   });
 
   it("accepts --preset compact|default on tavi system-prompt set and rejects --file + --preset together", () => {
@@ -80,6 +84,41 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
         await configCommand({ action: "set", key: "tools.profile", value: "compact", format: "json", dataDirectory: dir }, good.io),
       ).toBe(0);
       expect((JSON.parse(good.stdout) as { effective: { toolProfile: string } }).effective.toolProfile).toBe("compact");
+
+      const voice = makeIo();
+      expect(
+        await configCommand({ action: "set", key: "tools.profile", value: "voice", format: "json", dataDirectory: dir }, voice.io),
+      ).toBe(0);
+      expect((JSON.parse(voice.stdout) as { effective: { toolProfile: string } }).effective.toolProfile).toBe("voice");
+
+      // `tools.voiceCore`: comma-separated ids, each once; not a list of ids is refused.
+      const core = makeIo();
+      expect(
+        await configCommand(
+          {
+            action: "set",
+            key: "tools.voiceCore",
+            value: "reminders.create, memory.search,reminders.create",
+            format: "json",
+            dataDirectory: dir,
+          },
+          core.io,
+        ),
+      ).toBe(0);
+      expect((JSON.parse(core.stdout) as { effective: { voiceCore: string[] } }).effective.voiceCore).toEqual([
+        "reminders.create",
+        "memory.search",
+      ]);
+      for (const bad of ["", "Reminders", "a,b,c,d,e,f,g,h,i"]) {
+        const refused = makeIo();
+        expect(
+          await configCommand({ action: "set", key: "tools.voiceCore", value: bad, format: "json", dataDirectory: dir }, refused.io),
+          bad,
+        ).not.toBe(0);
+      }
+      const shown = makeIo();
+      expect(await configCommand({ action: "get", key: "tools.voiceCore", format: "text", dataDirectory: dir }, shown.io)).toBe(0);
+      expect(shown.stdout).toContain("reminders.create,memory.search");
 
       const promptOut = makeIo();
       const code = await systemPromptCommand({ action: "set", preset: "compact", format: "json", dataDirectory: dir }, promptOut.io);

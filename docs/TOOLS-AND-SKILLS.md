@@ -147,6 +147,20 @@ tools**) decides whether an attended chat defers the families under `v2`.
 may search badly and keeps the whole list; `on` always defers; `off` never. A
 remote model's chat under `auto` defers.
 
+### `tools.profile`: compact and voice
+
+`tools.profile` overrides the above for an attended chat. `compact` lists a
+small everyday core (reminders, to-dos, memory, web search) and puts every
+other tool the chat may use behind `tools.search`, even on a local model.
+`voice` is for a spoken turn: it lists only the tools in `tools.voiceCore`
+(by default `reminders.create`, `reminders.list`, `reminders.cancel` and
+`memory.search`; at most eight), offers no `tools.search`, and gives the turn
+at most two model steps, so an answer comes after one tool call at most, and
+at most 512 output tokens a step. A tool outside the core is refused if the model
+names it anyway. `tavi serve --tool-profile` sets either for every workspace
+on that owner, and `tavi serve --profile device` starts with `voice`. Channel
+turns, workers and unattended runs keep the full list.
+
 ### The 128-tool limit and the MCP budget
 
 One model request carries at most 128 tools (`MAX_MODEL_TOOLS`). A list is

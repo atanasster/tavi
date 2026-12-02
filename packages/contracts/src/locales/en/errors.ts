@@ -376,6 +376,8 @@ export const errors = {
   "error.settings.onOff": "{value} is not on or off",
   "error.settings.homeDm":
     "{value} is not a DM identity; use <connection>:<sender id> such as my-chat:123456789 (a comma-separated list), or off",
+  "error.settings.voiceCore":
+    "{value} is not a list of tool ids; use 1 to {max} comma-separated ids such as reminders.create,memory.search",
   "error.settings.desktopApps": "{value} is not an app; use a comma-separated list of bundle ids or app names, such as {example}, or none",
   "error.settings.thumbnailHosts": "{value} is not a host or *.domain; use a comma-separated list such as {example}, or none",
   "error.settings.jsonObject": "{key} takes a JSON object, such as {example}",

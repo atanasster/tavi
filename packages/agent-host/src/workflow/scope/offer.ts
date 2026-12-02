@@ -1,5 +1,6 @@
 import type { RunnableConfig } from "@langchain/core/runnables";
 import {
+  DEFAULT_VOICE_CORE,
   MAX_MODEL_TOOLS,
   type FailoverCode,
   type ModelError,
@@ -168,10 +169,15 @@ export function createOfferScope(scope: HookScope) {
       };
     };
     const task = once(async () => await options.tasks.get(taskId));
+    const policy = once(() => executionPolicyOf(taskId, task()));
+    const origin = once(() => originOf(taskId, task()));
+    const toolProfile = once(async () => await options.toolProfile?.(invocation.workspaceId));
+    const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
     return {
       task,
-      policy: once(() => executionPolicyOf(taskId, task())),
-      origin: once(() => originOf(taskId, task())),
+      policy,
+      origin,
+      attended,
       channel: once(() => channelOf(invocation)),
       rules: once(() => rulesFor(invocation.workspaceId, invocation)),
       narrowed: once(async () => await options.toolsForTask?.(taskId)),
@@ -180,7 +186,12 @@ export function createOfferScope(scope: HookScope) {
       chatMemory: once(async () => chatMemoryOf(taskId, invocation.chatMemoryMode, await task().catch(() => undefined))),
       layout: once(async () => await options.promptLayout?.(invocation.workspaceId)),
       toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, taskId)),
-      toolProfile: once(async () => await options.toolProfile?.(invocation.workspaceId)),
+      toolProfile,
+      voiceCore: once(async () => {
+        // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
+        if ((await toolProfile()) !== "voice" || !(await attended())) return undefined;
+        return new Set((await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE);
+      }),
       offered: once(() => options.tools.listOffered(offerContextOf(invocation))),
     };
   };
@@ -266,9 +277,16 @@ export function createOfferScope(scope: HookScope) {
     tools: readonly ToolDefinition[],
     facts: StepFacts = stepFactsOf(invocation, taskId),
   ) => {
-    // `tools.profile: "compact"` keeps only the small everyday/voice core up front for attended chats
+    // `tools.profile: "voice"` offers only `tools.voiceCore`: the rest are neither listed nor searchable.
+    const voiceCore = await facts.voiceCore();
+    // A core tool is listed even when it would wait behind `tools.search` (an MCP server's in search mode): a
+    // spoken turn has no search to find it with.
+    if (voiceCore !== undefined) {
+      return tools.filter((tool) => voiceCore.has(tool.id)).map((tool) => (tool.deferred === true ? { ...tool, deferred: false } : tool));
+    }
+    // `tools.profile: "compact"` keeps only the small everyday core up front for attended chats
     // (including local models), putting every other authorized tool behind `tools.search`.
-    if ((await facts.toolProfile()) === "compact" && isAttendedOrigin(await facts.origin()) && (await facts.policy()).mode === "attended") {
+    if ((await facts.toolProfile()) === "compact" && (await facts.attended())) {
       return deferForCompactProfile(tools);
     }
     // On any surface — a channel's turn, a worker's, an unattended run's — a list whose tools that are not a server's
@@ -307,7 +325,9 @@ export function createOfferScope(scope: HookScope) {
       .filter((tool) => tool.id !== AGENTS_WAIT_TOOL_ID || policy.workerWaitsAllowed)
       .filter((tool) => options.access.missingPermissions(current.invocation, tool.requiredPermissions).length === 0)
       .filter((tool) => !hidden(tool.id));
+    // A spoken turn never searches: a found tool would cost it another model step.
     const searchable =
+      (await facts.voiceCore()) === undefined &&
       options.access.missingPermissions(current.invocation, toolSearchDefinition.requiredPermissions).length === 0 &&
       !hidden(TOOL_SEARCH_ID);
     return searchable
@@ -324,6 +344,9 @@ export function createOfferScope(scope: HookScope) {
     const narrowed = await options.toolsForTask?.(current.runId);
     if (narrowed !== undefined && name !== TOOL_SEARCH_ID && !narrowed(name)) return "This agent does not use this tool";
     if (!policyAllowsTool(await executionPolicyOf(current.runId), name)) return "This task cannot use this tool";
+    // A spoken chat's tools are its voice core: any other is refused, called by name or not.
+    const voiceCore = await stepFactsOf(current.invocation, current.runId).voiceCore();
+    if (voiceCore !== undefined && !voiceCore.has(name)) return "A spoken chat can use only its voice tools (tools.voiceCore)";
     // A memory tool withheld by the workspace's settings is refused too, not only left unoffered.
     const withheld = memoryToolWithheld(
       await memorySettingsOf(current.invocation.workspaceId),
@@ -462,5 +485,9 @@ export interface StepFacts {
   readonly layout: () => Promise<PromptLayout | undefined>;
   readonly toolDeferral: () => Promise<boolean | undefined>;
   readonly toolProfile: () => Promise<import("@tavi/contracts").ToolProfile | undefined>;
+  /** Whether the step is an attended chat's: an attended origin under an attended policy. */
+  readonly attended: () => Promise<boolean>;
+  /** `tools.voiceCore` as a set, for an attended chat under `tools.profile: "voice"`; undefined for any other task. */
+  readonly voiceCore: () => Promise<ReadonlySet<string> | undefined>;
   readonly offered: () => Promise<readonly ToolDefinition[]>;
 }

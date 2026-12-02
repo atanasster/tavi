@@ -33,6 +33,7 @@ const CONFIG_KEYS = [
   "models.promptLayout",
   "models.toolDeferral",
   "tools.profile",
+  "tools.voiceCore",
   "tasks.home",
   "travel.flightSearch",
   "travel.googleFlights",
@@ -146,10 +147,15 @@ Keys:
                              built-ins (routines, PDF, plugins, …) wait behind
                              tools.search under v2. auto defers them unless
                              the chat runs on a local model. Default: auto
-  tools.profile              full or compact: upfront tool set for attended
-                             chats. compact keeps ~10 core tools up front and
-                             defers everything else behind tools.search (even
-                             on local models). Default: full
+  tools.profile              full, compact or voice: upfront tool set for
+                             attended chats. compact keeps ~10 core tools up
+                             front and defers everything else behind
+                             tools.search (even on local models); voice offers
+                             only tools.voiceCore, no search, two model steps a
+                             turn. Default: full
+  tools.voiceCore            Comma-separated tool ids a voice chat may use (1-8).
+                             Default: reminders.create, reminders.list,
+                             reminders.cancel, memory.search, memory.propose
   tasks.home                 tavi, or mcp:<server>: where you keep your tasks.
                              tavi is Tavi's own to-do list; mcp:<server> a task
                              app connected as an MCP server (tavi mcp add

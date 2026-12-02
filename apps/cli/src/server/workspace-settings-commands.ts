@@ -42,6 +42,7 @@ import {
   parseDesktopGrantedApps,
   parseHomeDmLink,
   WorkspaceSettingsSchema,
+  VOICE_CORE_MAX,
   normalizeSandboxGrant,
   SANDBOX_DOMAINS_MAX,
   parseSettingModelTarget,
@@ -736,6 +737,21 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const parsed = ToolProfileSchema.safeParse(value.trim());
       if (!parsed.success)
         throw refused("error.settings.toolProfile", { value: JSON.stringify(value), profiles: eitherOf(TOOL_PROFILES) }, key);
+      return parsed.data;
+    }
+    case "voiceCore": {
+      // Comma-separated tool ids, each kept once in the order given.
+      const ids = [
+        ...new Set(
+          value
+            .split(",")
+            .map((entry) => entry.trim())
+            .filter((entry) => entry !== ""),
+        ),
+      ];
+      const parsed = WorkspaceSettingsSchema.shape.voiceCore.safeParse(ids);
+      if (!parsed.success || parsed.data === undefined)
+        throw refused("error.settings.voiceCore", { value: JSON.stringify(value), max: String(VOICE_CORE_MAX) }, key);
       return parsed.data;
     }
     case "tasksHome": {
