@@ -180,3 +180,30 @@ export function refusedEarly(code: TaviErrorCode, message: string, details?: Rec
 export function isRefusedEarly(error: unknown): error is TaviError {
   return error instanceof TaviError && OWN_WORDS.has(error);
 }
+
+/**
+ * A turn stopped because the person spoke over a spoken device (barge-in): the
+ * turn ends as any stopped turn does, but a side-effecting tool already
+ * running finishes and its result is recorded, where a stop from a person's
+ * button or `abort` ends it too. A read-only one is abandoned either way.
+ * `hardStop` fires when a later stop (`abort`, Stop, shutdown) ends what the
+ * barge-in let finish.
+ */
+export class BargeInStop extends TaviError {
+  readonly hardStop: AbortSignal;
+
+  constructor(hardStop: AbortSignal) {
+    super("STOPPED", TURN_STOPPED_MESSAGE, { details: { bargeIn: true } });
+    this.hardStop = hardStop;
+  }
+}
+
+/** A barge-in's abort reason, ending what it lets finish once `hardStop` fires. */
+export function bargeInStop(hardStop: AbortSignal): BargeInStop {
+  return new BargeInStop(hardStop);
+}
+
+/** Whether an abort's `reason` is `bargeInStop`'s. */
+export function isBargeIn(reason: unknown): reason is BargeInStop {
+  return reason instanceof BargeInStop;
+}

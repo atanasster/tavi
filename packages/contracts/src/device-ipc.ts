@@ -15,6 +15,16 @@ import { z } from "zod";
 
 /** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
 export const DEVICE_DIRECTORY = "device";
+/**
+ * What `device interrupt` answers: whether Home's running turn was stopped,
+ * and when it was not, why — `backchannel` and `short` tell the sidecar to
+ * keep talking, `idle` that nothing was running.
+ */
+export interface DeviceInterruptResult {
+  readonly interrupted: boolean;
+  readonly reason?: "backchannel" | "short" | "idle";
+}
+
 /** The device endpoint's discovery record (`DeviceDiscoverySchema`), mode `0640`. */
 export const DEVICE_DISCOVERY_FILE = "device.json";
 /** The device cookie, mode `0640`: readable by the folder's group, which the sidecar's user is in. */
@@ -23,6 +33,11 @@ export const DEVICE_TOKEN_FILE = "device.token";
 export const DEVICE_SOCKET_FILE = "device.sock";
 /** The commands a device connection may send. */
 export const DEVICE_COMMANDS = ["device", "unsubscribe"] as const;
+
+/** Speech this short, with no transcript yet, is a cough or a click, not someone talking over the device. */
+export const BARGE_IN_MIN_SPEECH_MS = 400;
+/** The longest partial transcript an `interrupt` carries: a backchannel is a word or two. */
+export const DEVICE_MAX_BACKCHANNEL_CHARS = 200;
 
 /** The longest utterance a device sends: a minute of speech is far less. */
 export const DEVICE_MAX_UTTERANCE_CHARS = 4_000;
@@ -40,6 +55,20 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      * connection follows the same turn instead of starting a second.
      */
     utteranceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  }),
+  /**
+   * The person spoke while the device was talking (barge-in). The owner stops
+   * Home's running turn, unless the speech was only a backchannel ("mm-hm",
+   * „аха“) or too short to be one person speaking to it: a side-effecting
+   * tool already running finishes, a read-only one is abandoned. The sidecar
+   * flushes its own speech once the turn is stopped.
+   */
+  z.strictObject({
+    action: z.literal("interrupt"),
+    /** How long the speech has lasted so far, by the sidecar's voice detection. */
+    speechMs: z.number().int().min(0).max(600_000),
+    /** What was heard of it, when the recogniser has a partial transcript yet. */
+    transcript: z.string().max(DEVICE_MAX_BACKCHANNEL_CHARS).optional(),
   }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;

@@ -48,6 +48,15 @@ The sidecar sends each final transcript as an `utterance`. The owner matches it 
 
 A turn that needs an approval waits for one, as a typed turn does. For now it is approved in the web UI; voice approvals and the confirm button come with the voice loop. Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
 
+## Talking over the device
+
+A person can talk while the device is speaking, to stop it or to say something else (barge-in). The sidecar tells the owner as soon as its voice detection hears speech during playback (`interrupt`). Not every sound stops the turn:
+
+- A backchannel says "go on" and is not an interruption: "mm-hm", "yeah", "okay", "got it" / „аха“, „да“, „добре“, „ясно“, alone or together.
+- Speech shorter than 400 ms with nothing recognised yet is a cough or a click.
+
+Anything else stops Home's running turn, as **Stop** in the web UI does, and the sidecar flushes the speech it had queued. A tool already running is not cut short if it changes something: it finishes, and its result is saved in the chat for the next turn to read, so no effect is left half made. A read-only one is abandoned, and a call the turn had not started yet never starts. **Stop** in the web UI, `tavi abort` or shutting the owner down still ends a tool a barge-in let finish. What the turn had written so far is kept in Home's history, with the turn marked stopped. Saying "stop" stops the turn the same way.
+
 ## Speaking a reply
 
 A reply is spoken while the model is still writing it. The owner cuts the streamed text into chunks and sends each to the sidecar as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`). A piece still open is sent before anything else happens, such as a tool starting or an approval being asked, so the device is never silent with words left unsaid:

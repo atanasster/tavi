@@ -271,4 +271,33 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     expect(turn.events.at(-1)?.kind).toBe("task.stopped");
     expect(retry.events.at(-1)?.kind).toBe("task.stopped");
   });
+
+  it("stops the running turn on barge-in, not on a backchannel, and keeps what it said so far", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Let me think about that. "));
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Think hard", "slow"), "slow");
+    await waitFor(() => chunksOf(turn.events).length > 0);
+    const listening = await device.request("device", { action: "interrupt", speechMs: 2_000, transcript: "mm-hm" }, "i1");
+    expect(listening.result).toEqual({ interrupted: false, reason: "backchannel" });
+    const before = turn.events.length;
+    const interrupt = await device.request("device", { action: "interrupt", speechMs: 900 }, "i2");
+    expect(interrupt.result).toEqual({ interrupted: true });
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    // The turn ends at once: nothing but its stop follows the interrupt.
+    expect(turn.events.slice(before).map((event) => event.kind)).toEqual(["task.stopped"]);
+    // What it had said is kept in Home, the turn marked stopped.
+    const repositories = handle.runtime.store.asPort().repositories;
+    const home = (turn.response.result as { taskId: string }).taskId;
+    await waitFor(async () => (await repositories.transcripts.page(home, { limit: 1 })).entries.length > 0);
+    const saved = (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn;
+    expect(saved?.outcome.status).toBe("stopped");
+    expect(saved?.items).toContainEqual({ kind: "text", text: "Let me think about that. " });
+    // Nothing is running now.
+    expect((await device.request("device", { action: "interrupt", speechMs: 900 }, "i3")).result).toEqual({
+      interrupted: false,
+      reason: "idle",
+    });
+  });
 });

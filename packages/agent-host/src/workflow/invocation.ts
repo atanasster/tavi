@@ -1,4 +1,5 @@
 import type { RunnableConfig } from "@langchain/core/runnables";
+import { throughBargeIn } from "./barge-in.js";
 import { Command, isInterrupted } from "@langchain/langgraph";
 import {
   TRUSTED_PUBLIC,
@@ -93,6 +94,7 @@ export function createRunInvocation(scope: WorkflowScope & { readonly compiled: 
     },
     invokeOptions?: WorkflowInvokeOptions,
   ): Promise<WorkflowInvocationResult> {
+    const graphSignal = throughBargeIn(invokeOptions?.signal);
     const config: RunnableConfig & { durability?: "exit" | "async" | "sync" } = {
       // The completed model response and its tool-call
       // identities must be durable BEFORE the tools node dispatches.
@@ -116,7 +118,9 @@ export function createRunInvocation(scope: WorkflowScope & { readonly compiled: 
       // review): fewer here and a turn that spends its steps on tools hits the
       // framework's limit before its own step guard, which ends it with an answer.
       recursionLimit: (options.steers === undefined ? 1 : STEERS_PER_TURN + 1) * stepCeiling * 4 + 8,
-      ...(invokeOptions?.signal === undefined ? {} : { signal: invokeOptions.signal }),
+      // Not stopped by a barge-in: the model call stops on the admission's own signal at once, but a
+      // side-effecting tool it let finish must reach the checkpoint, and the next node ends the turn stopped.
+      ...(graphSignal.signal === undefined ? {} : { signal: graphSignal.signal }),
     };
 
     /**
@@ -384,6 +388,7 @@ export function createRunInvocation(scope: WorkflowScope & { readonly compiled: 
         error: { code, message: taviError.message },
       };
     } finally {
+      graphSignal.release();
       observers.delete(input.threadId);
       admittedFolders.delete(input.threadId);
       turnBaselines.delete(input.threadId);

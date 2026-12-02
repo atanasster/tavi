@@ -215,8 +215,24 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
       });
     };
 
+    // Read afresh at each call: a stop lands while earlier calls run.
+    const stopped = (): boolean => admission?.signal?.aborted === true;
     try {
       for (const [index, call] of calls.entries()) {
+        // Stopped (a barge-in lets the graph run on to record a side-effecting call that started): a call not
+        // started yet never starts, and is answered so the model's next turn reads every call it made answered.
+        if (stopped()) {
+          await refused(call, {
+            id: `tool-${call.id}`,
+            role: "tool" as const,
+            text: "",
+            toolCallId: call.id,
+            toolName: call.name,
+            output: { error: "STOPPED", reason: "not run: the turn was stopped" },
+            isError: true,
+          });
+          continue;
+        }
         // A run of reads starts once the call before it has settled; a lone last call has nothing to run beside.
         if (index >= round.scannedUntil && calls.length - index > 1) await startEarlyRun(round, index);
         const disclosureRefusal = await toolDisclosureRefusal(current, call.name, call.input);

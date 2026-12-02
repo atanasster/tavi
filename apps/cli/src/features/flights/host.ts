@@ -1,11 +1,5 @@
 import { mcpResultLabel, SERPAPI_CREDENTIAL_REF, TaviError, type McpToolResult } from "@tavi/contracts";
-import {
-  FLIGHT_SEARCH_TOOL_ID,
-  KIWI_MCP_URL,
-  registerFlightsTools,
-  type FlightSource,
-  type FlightsToolOptions,
-} from "@tavi/plugin-flights";
+import { KIWI_MCP_URL, registerFlightsTools, type FlightSource, type FlightsToolOptions } from "@tavi/plugin-flights";
 
 /** The plugin's types its Google Flights sources are written to: this module alone names the package. */
 export type { FlightItinerary, FlightSource, FlightsSearchInput } from "@tavi/plugin-flights";

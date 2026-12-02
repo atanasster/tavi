@@ -11,7 +11,9 @@ import {
   type AgentStateData,
   type InvocationContext,
   type TaskExecutionPolicy,
+  effectiveEffect,
 } from "@tavi/contracts";
+import { throughBargeIn } from "../../barge-in.js";
 import { type CallSchema, dispatchTool, sensitiveCall } from "../../dispatch.js";
 import type { readOnlyToolOf } from "../../repeats.js";
 import { threadIdOf, executionLeaseOf } from "../../run-config.js";
@@ -113,8 +115,10 @@ async function hookEnvelopeNow(round: ToolRound): Promise<ModEnvelope | undefine
 async function dispatchHooksFor(
   round: ToolRound,
   call: { readonly id: string; readonly name: string; readonly input: unknown },
+  /** The call's own signal: a side-effecting call's hooks run on through a barge-in with it. */
+  signal: AbortSignal | undefined,
 ): Promise<DispatchHooks | undefined> {
-  const { config, current, admission, toolInvocation, redact } = round;
+  const { current, toolInvocation, redact } = round;
   const { options, verdictOf } = round.scope;
   const port = options.turnHooks;
   const definition = options.tools.get(call.name);
@@ -132,7 +136,7 @@ async function dispatchHooksFor(
     port,
     envelope: hookEnvelope,
     sensitive: sensitiveCall(definition, verdictOf(current, call)?.subjects),
-    signal: admission?.signal ?? config?.signal,
+    signal,
     maskInput: redact,
     ...(aliases === undefined ? {} : { aliases }),
   };
@@ -167,7 +171,15 @@ export async function startDirectCall(
     // The handoff's page is a tool's output like any other: masked, then shown to result hooks.
     const scrubbed = scrubToolOutput(raw, scrub && redact);
     const settled: Awaited<ReturnType<typeof resultThroughHooks>> =
-      scrub && !raisedError ? await resultThroughHooks(await dispatchHooksFor(round, call), call, call.name, scrubbed, redact) : scrubbed;
+      scrub && !raisedError
+        ? await resultThroughHooks(
+            await dispatchHooksFor(round, call, round.admission?.signal ?? round.config?.signal),
+            call,
+            call.name,
+            scrubbed,
+            redact,
+          )
+        : scrubbed;
     const { value: output, redacted } = settled;
     const isError = raisedError || settled.withheld === true;
     // Labelled as a dispatched result is: its tool's declaration, `secret` when it held a placeholder before masking,
@@ -232,57 +244,70 @@ export async function runDispatch(
 ): Promise<WorkflowMessage> {
   const { config, current, toolInvocation, redact, toolsPolicy } = round;
   const { now, operatorApproved, options, replyDisarm, roundApprover, turnLabel, turnTainted, verdictOf } = round.scope;
-  return dispatchTool(
-    options.tools,
-    options.access,
-    options.effects,
-    call,
-    // A worker spawned here starts knowing what this task knows.
-    call.name === "agents.spawn" ? { ...toolInvocation, inheritedKnownUrls: current.knownUrls } : toolInvocation,
-    {
-      taskId: current.runId,
-      // The lease carries the admission identity, so the ledger entry is tied
-      // to the admission that authorized it.
-      admissionId: executionLeaseOf(config)?.admissionId ?? "unknown",
-      steps: current.steps,
-      // The approval that authorized this call, when it required one. A call
-      // that needed no approval binds no approval reference.
-      ...(current.approvals[call.id] === undefined ? {} : { approvalId: current.approvals[call.id] }),
-      ...((await operatorApproved(current, call)) ? { operatorApproved: true } : {}),
-      ...(await (async (): Promise<{ approvedBy?: string; approvedContentHash?: string }> => {
-        const approver = await roundApprover(current, call);
-        const shown = verdictOf(current, call)?.contentHash;
-        return approver === undefined ? {} : { approvedBy: approver, ...(shown === undefined ? {} : { approvedContentHash: shown }) };
-      })()),
-      // What the gate decided by, so a handler can refuse a target that moved since.
-      ...(verdictOf(current, call)?.subjects === undefined ? {} : { assessedSubjects: verdictOf(current, call)?.subjects }),
-      // The page's host the gate decided by: a page that moved since is refused there.
-      ...((verdictOf(current, call)?.scopeHosts ?? verdictOf(current, call)?.decidedHosts) === undefined
-        ? {}
-        : { assessedHosts: verdictOf(current, call)?.scopeHosts ?? verdictOf(current, call)?.decidedHosts }),
-      ...(verdictOf(current, call)?.bindingHash === undefined ? {} : { expectedBindingHash: verdictOf(current, call)?.bindingHash }),
-      ...(verdictOf(current, call)?.ruleId === undefined ? {} : { ruleId: verdictOf(current, call)?.ruleId }),
-      // The effect the gate decided by, checkpointed with its verdict: never recomputed at dispatch.
-      ...(verdictOf(current, call)?.effect === undefined ? {} : { effect: verdictOf(current, call)?.effect }),
-      tainted: verdictOf(current, call)?.risk.tainted ?? turnTainted(current),
-      // What a handler joins into what it stores for later, an artifact.
-      contextLabel: turnLabel(current),
-      // A reply written in a tainted turn goes out with every URL the conversation does not know defanged;
-      // so does a send the handler finds is a reply (a schedule's send to its own delivery target).
-      ...(["reply", "message"].includes(options.tools.get(call.name)?.sink ?? "none") &&
-      (verdictOf(current, call)?.risk.tainted ?? turnTainted(current))
-        ? { disarmUrls: await replyDisarm(current) }
-        : {}),
-      redact,
-      now,
-      ...(await (async (): Promise<{ hooks?: DispatchHooks }> => {
-        const hooks = await dispatchHooksFor(round, call);
-        return hooks === undefined ? {} : { hooks };
-      })()),
-      executionPolicy: toolsPolicy,
-      ...(ask === undefined ? {} : { ask }),
-    },
-    signal,
-    options.artifacts,
-  );
+  // A side-effecting call that starts before a barge-in finishes through it, its result recorded: cut short, it
+  // could leave its effect half made. One not started yet sees the turn stopped, as any call does. The effect is
+  // dispatch's own: the declared one, raised by the gate's, never lowered.
+  const definition = options.tools.get(call.name);
+  const through =
+    definition !== undefined && effectiveEffect(definition.effect, verdictOf(current, call)?.effect) !== "read-only"
+      ? throughBargeIn(signal)
+      : { signal, release: () => {} };
+  const callSignal = through.signal;
+  try {
+    return await dispatchTool(
+      options.tools,
+      options.access,
+      options.effects,
+      call,
+      // A worker spawned here starts knowing what this task knows.
+      call.name === "agents.spawn" ? { ...toolInvocation, inheritedKnownUrls: current.knownUrls } : toolInvocation,
+      {
+        taskId: current.runId,
+        // The lease carries the admission identity, so the ledger entry is tied
+        // to the admission that authorized it.
+        admissionId: executionLeaseOf(config)?.admissionId ?? "unknown",
+        steps: current.steps,
+        // The approval that authorized this call, when it required one. A call
+        // that needed no approval binds no approval reference.
+        ...(current.approvals[call.id] === undefined ? {} : { approvalId: current.approvals[call.id] }),
+        ...((await operatorApproved(current, call)) ? { operatorApproved: true } : {}),
+        ...(await (async (): Promise<{ approvedBy?: string; approvedContentHash?: string }> => {
+          const approver = await roundApprover(current, call);
+          const shown = verdictOf(current, call)?.contentHash;
+          return approver === undefined ? {} : { approvedBy: approver, ...(shown === undefined ? {} : { approvedContentHash: shown }) };
+        })()),
+        // What the gate decided by, so a handler can refuse a target that moved since.
+        ...(verdictOf(current, call)?.subjects === undefined ? {} : { assessedSubjects: verdictOf(current, call)?.subjects }),
+        // The page's host the gate decided by: a page that moved since is refused there.
+        ...((verdictOf(current, call)?.scopeHosts ?? verdictOf(current, call)?.decidedHosts) === undefined
+          ? {}
+          : { assessedHosts: verdictOf(current, call)?.scopeHosts ?? verdictOf(current, call)?.decidedHosts }),
+        ...(verdictOf(current, call)?.bindingHash === undefined ? {} : { expectedBindingHash: verdictOf(current, call)?.bindingHash }),
+        ...(verdictOf(current, call)?.ruleId === undefined ? {} : { ruleId: verdictOf(current, call)?.ruleId }),
+        // The effect the gate decided by, checkpointed with its verdict: never recomputed at dispatch.
+        ...(verdictOf(current, call)?.effect === undefined ? {} : { effect: verdictOf(current, call)?.effect }),
+        tainted: verdictOf(current, call)?.risk.tainted ?? turnTainted(current),
+        // What a handler joins into what it stores for later, an artifact.
+        contextLabel: turnLabel(current),
+        // A reply written in a tainted turn goes out with every URL the conversation does not know defanged;
+        // so does a send the handler finds is a reply (a schedule's send to its own delivery target).
+        ...(["reply", "message"].includes(options.tools.get(call.name)?.sink ?? "none") &&
+        (verdictOf(current, call)?.risk.tainted ?? turnTainted(current))
+          ? { disarmUrls: await replyDisarm(current) }
+          : {}),
+        redact,
+        now,
+        ...(await (async (): Promise<{ hooks?: DispatchHooks }> => {
+          const hooks = await dispatchHooksFor(round, call, callSignal);
+          return hooks === undefined ? {} : { hooks };
+        })()),
+        executionPolicy: toolsPolicy,
+        ...(ask === undefined ? {} : { ask }),
+      },
+      callSignal,
+      options.artifacts,
+    );
+  } finally {
+    through.release();
+  }
 }

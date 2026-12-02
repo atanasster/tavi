@@ -1,6 +1,13 @@
-import type { DevicePayload, DeviceUtteranceResult, TranscriptPage, TranscriptRepositoryPort } from "@tavi/contracts";
+import type {
+  DeviceInterruptResult,
+  DevicePayload,
+  DeviceUtteranceResult,
+  TranscriptPage,
+  TranscriptRepositoryPort,
+} from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 
+import { bargeInRefusal } from "./barge-in.js";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./intents.js";
 
 /**
@@ -47,12 +54,15 @@ export interface DeviceCommandDependencies {
     readonly operationKey: string;
     readonly locale: Locale;
   }) => Promise<DeviceTurnAnswer | undefined>;
-  /** Stops Home's running turn, if one is running: "stop" said while the device speaks. */
-  readonly stopTurn: (home: string) => Promise<void>;
+  /**
+   * Stops Home's running turn as a barge-in (`bargeInStop`): a side-effecting
+   * tool already running finishes. False when none is running.
+   */
+  readonly stopTurn: (home: string) => Promise<boolean>;
 }
 
 export type DeviceAnswer =
-  | { readonly ok: true; readonly result: DeviceUtteranceResult }
+  | { readonly ok: true; readonly result: DeviceUtteranceResult | DeviceInterruptResult }
   | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
 
 /** The operation key, and an intent turn's admission id, of an utterance: one per utterance, whatever the retries. */
@@ -64,6 +74,13 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: false, error: { code: "NOT_CONFIGURED", message: "the workspace has no owner for the device to speak for" } };
   }
   const locale = await deps.localeOf(workspaceId);
+  if (input.action === "interrupt") {
+    const reason = bargeInRefusal(input, locale);
+    if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };
+    const home = await deps.homeOf(workspaceId, principalId);
+    const stopped = home !== undefined && (await deps.stopTurn(home));
+    return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
+  }
   const operationKey = deviceOperationKey(input.utteranceId);
   const intent = matchFastIntent(input.text, locale);
   if (intent === undefined) {

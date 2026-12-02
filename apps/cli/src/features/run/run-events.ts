@@ -24,6 +24,7 @@ import {
   type WorkflowInvokeOptions,
   type WorkflowPort,
   TURN_STOPPED_MESSAGE,
+  bargeInStop,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import type { RunEventBus } from "@tavi/runtime";
@@ -375,8 +376,12 @@ export interface AbortRegistry {
   release(taskId: string, controller: AbortController): void;
   signalFor(taskId: string): AbortSignal | undefined;
   has(taskId: string): boolean;
-  /** Stop the task's running admission; false when none is running. */
-  abort(taskId: string): boolean;
+  /**
+   * Stop the task's running admission; false when none is running. `bargeIn`:
+   * the person spoke over a spoken device (`bargeInStop`), so a side-effecting
+   * tool already running finishes.
+   */
+  abort(taskId: string, options?: { readonly bargeIn?: boolean }): boolean;
   /**
    * Stop every running admission — shutdown's last resort for the ones still
    * running when its drain deadline passes. Returns how many were signalled.
@@ -386,23 +391,42 @@ export interface AbortRegistry {
 
 export function createAbortRegistry(): AbortRegistry {
   const controllers = new Map<string, AbortController>();
+  /**
+   * A barge-in's hard stop, by task, kept while its admission runs on: what the
+   * barge-in let finish (a side-effecting tool) a later stop still ends.
+   */
+  const hardStops = new Map<string, { readonly controller: AbortController; readonly hard: AbortController }>();
+  const stop = (): TaviError => new TaviError("STOPPED", TURN_STOPPED_MESSAGE);
   return {
     register(taskId, controller) {
       // A task has one running admission at a time (the execution lease is
       // exclusive), so replacing is correct rather than a loss.
       controllers.set(taskId, controller);
+      hardStops.delete(taskId);
     },
     release(taskId, controller) {
       // Only if it is still the current one: a settled older admission must not
       // deregister the admission that replaced it.
       if (controllers.get(taskId) === controller) controllers.delete(taskId);
+      if (hardStops.get(taskId)?.controller === controller) hardStops.delete(taskId);
     },
     signalFor: (taskId) => controllers.get(taskId)?.signal,
     has: (taskId) => controllers.has(taskId),
-    abort(taskId) {
+    abort(taskId, options) {
       const controller = controllers.get(taskId);
-      if (controller === undefined) return false;
-      controller.abort(new TaviError("STOPPED", TURN_STOPPED_MESSAGE));
+      if (controller === undefined) {
+        // Stopped by a barge-in already, a tool still finishing: this stop ends it too.
+        const barged = options?.bargeIn === true ? undefined : hardStops.get(taskId);
+        if (barged === undefined) return false;
+        hardStops.delete(taskId);
+        barged.hard.abort(stop());
+        return true;
+      }
+      if (options?.bargeIn === true) {
+        const hard = new AbortController();
+        hardStops.set(taskId, { controller, hard });
+        controller.abort(bargeInStop(hard.signal));
+      } else controller.abort(stop());
       // Released here as well as in the admission's `finally`: an abort that
       // raced a settle would otherwise leave `abort` answering for a task that
       // is no longer running.
@@ -411,9 +435,12 @@ export function createAbortRegistry(): AbortRegistry {
     },
     abortAll(reason) {
       const running = [...controllers.values()];
+      const barged = [...hardStops.values()];
       controllers.clear();
+      hardStops.clear();
       for (const controller of running) controller.abort(reason);
-      return running.length;
+      for (const { hard } of barged) hard.abort(reason);
+      return running.length + barged.length;
     },
   };
 }

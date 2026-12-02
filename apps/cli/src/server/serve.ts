@@ -2313,10 +2313,8 @@ async function dispatchCommand(
             subscription.attach(home);
             return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
           },
-          stopTurn: async (home) => {
-            // As `abort`: the running admission's controller, so the turn ends `task.stopped`; none running is fine.
-            if (runtime.abortRegistry.signalFor(home) !== undefined) runtime.abortRegistry.abort(home);
-          },
+          // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
+          stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
         },
         value,
       );
@@ -2353,8 +2351,8 @@ async function dispatchCommand(
       if ((await repositories.tasks.get(input.taskId)) === undefined) {
         return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.taskId });
       }
-      const signal = runtime.abortRegistry.signalFor(input.taskId);
-      if (signal === undefined) {
+      // A turn a barge-in stopped while a side-effecting tool finishes is reached too: this ends the tool.
+      if (!runtime.abortRegistry.abort(input.taskId)) {
         return {
           ok: false,
           error: {
@@ -2363,7 +2361,6 @@ async function dispatchCommand(
           },
         };
       }
-      runtime.abortRegistry.abort(input.taskId);
       return { ok: true, result: { aborted: true } };
     },
     doctor: async () => {

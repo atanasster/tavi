@@ -10,6 +10,7 @@ import {
   PRIVATE_STATE_KEYS,
   TaviError,
   TURN_STOPPED_MESSAGE,
+  bargeInStop,
   type AccessPolicyPort,
   type AgentDefinition,
   type AgentDefinitionRepositoryPort,
@@ -2506,6 +2507,56 @@ describe("workflow: cancellation", () => {
     // ends as a failure instead of running to completion.
     expect(result.status).toBe("failed");
     expect(result.finalText).toBe("interrupted");
+  });
+
+  it("lets a side-effecting call finish through a barge-in, records it, and starts no call after it", async () => {
+    const controller = new AbortController();
+    const hard = new AbortController();
+    const ran: string[] = [];
+    const { adapter, model } = build({
+      approvalRequiredFor: [],
+      tools: [
+        {
+          definition: writeDefinition,
+          schema: z.object({ path: z.string() }),
+          // The person talks over the device while the write is under way.
+          handler: async () => {
+            controller.abort(bargeInStop(hard.signal));
+            await sleep(30);
+            ran.push("write");
+            return { written: true };
+          },
+        },
+        {
+          definition: echoDefinition,
+          schema: z.object({ message: z.string() }),
+          handler: async () => {
+            ran.push("echo");
+            return { echoed: true };
+          },
+        },
+      ],
+      turns: [
+        {
+          toolCalls: [
+            { id: "call-write", name: "fixture.write", input: { path: "notes.txt" } },
+            { id: "call-echo", name: "fixture.echo", input: { message: "x" } },
+          ],
+        },
+        { text: "after the stop" },
+      ],
+    });
+    const stopped = await adapter.admit(
+      { context, operationKey: "barge-1", kind: "start", prompt: "write my notes" },
+      { signal: controller.signal },
+    );
+    expect(stopped.outcome.status).toBe("stopped");
+    expect(ran).toEqual(["write"]);
+    // The next turn's model reads the write's result, and the call that never started answered as stopped.
+    await adapter.admit({ context, taskId: stopped.taskId, operationKey: "barge-2", kind: "reply", prompt: "go on" });
+    const results = (model.calls[1]?.messages ?? []).flatMap((message) => message.toolResults ?? []);
+    expect(results.find((result) => result.toolCallId === "call-write")?.output).toMatchObject({ written: true });
+    expect(results.find((result) => result.toolCallId === "call-echo")?.output).toMatchObject({ error: "STOPPED" });
   });
 
   it("does not start a model call when the admission is already aborted", async () => {
