@@ -9,6 +9,7 @@ import {
   realpathSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -1050,28 +1051,33 @@ describeRealSeatbelt("sandbox.run under real macOS Seatbelt", () => {
     expect(readFileSync(join(mine, "made.txt"), "utf8")).toBe("made\n");
     expect(readFileSync(join(project, "shared.txt"), "utf8")).toBe("shared\n");
     // srt's shared folder made by the owner first, so a write into it fails only because it is denied, not because it is missing.
+    // On hosts where `/private/tmp/claude` already exists as a non-directory placeholder file, probe writes against the path directly.
     const shared = "/private/tmp/claude";
     const sharedExisted = existsSync(shared);
-    const probe = join(shared, `tavi-w3-probe-${process.pid}`);
-    mkdirSync(probe, { recursive: true });
-    cleanups.push(() => {
-      rmSync(probe, { recursive: true, force: true });
-      // The shared folder goes only when this test made it and nothing else has used it since.
-      if (!sharedExisted) {
-        try {
-          rmdirSync(shared);
-        } catch {
-          // Another process writes there now: it stays.
+    const sharedIsFile = sharedExisted && !statSync(shared).isDirectory();
+    const probe = sharedIsFile ? undefined : join(shared, `tavi-w3-probe-${process.pid}`);
+    if (probe !== undefined) {
+      mkdirSync(probe, { recursive: true });
+      cleanups.push(() => {
+        rmSync(probe, { recursive: true, force: true });
+        // The shared folder goes only when this test made it and nothing else has used it since.
+        if (!sharedExisted) {
+          try {
+            rmdirSync(shared);
+          } catch {
+            // Another process writes there now: it stays.
+          }
         }
-      }
-    });
+      });
+    }
     mkdirSync(join(home, ".npm", "_logs"), { recursive: true });
     for (const target of [
       join(theirs, "x.txt"),
       join(data, "artifacts", "default", "x.txt"),
       join(data, "x.txt"),
-      join(probe, "private.txt"),
-      join("/tmp/claude", probe.slice(shared.length), "tmp.txt"),
+      ...(probe === undefined
+        ? [shared, "/tmp/claude"]
+        : [join(probe, "private.txt"), join("/tmp/claude", probe.slice(shared.length), "tmp.txt")]),
       join(home, ".npm", "_logs", "x.log"),
       join(devPlugin, "index.js"),
     ]) {
@@ -1080,7 +1086,7 @@ describeRealSeatbelt("sandbox.run under real macOS Seatbelt", () => {
     }
     expect(existsSync(join(theirs, "x.txt"))).toBe(false);
     expect(existsSync(join(data, "artifacts", "default", "x.txt"))).toBe(false);
-    expect(readdirSync(probe)).toEqual([]);
+    if (probe !== undefined) expect(readdirSync(probe)).toEqual([]);
     expect(existsSync(join(home, ".npm", "_logs", "x.log"))).toBe(false);
     expect(readFileSync(join(devPlugin, "index.js"), "utf8")).toBe("export default {};\n");
   });
