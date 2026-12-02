@@ -330,6 +330,32 @@ describe("tavi models suggest", () => {
     expect(listAfter.stdout()).toBe(listBefore.stdout());
   });
 
+  it("asks for the context the workspace's tools.profile needs", async () => {
+    const directory = directories.create();
+    const added = capture();
+    expect(
+      await main(["models", "add", "local", "--base-url", "http://localhost:11434/v1", "--model", "llama3.2:3b", "--data-dir", directory], {
+        io: added.io,
+      }),
+      added.stderr(),
+    ).toBe(EXIT.ok);
+    vi.stubEnv("RESOLVER_KEY", KEY);
+    vi.stubEnv("RESOLVER_URL", "https://resolver.test");
+    const minContext = async (): Promise<string | null | undefined> => {
+      clearRhumbCache();
+      const resolver = fakeResolver();
+      vi.stubGlobal("fetch", resolver.fetch);
+      const captured = capture();
+      expect(await main(["models", "suggest", "--data-dir", directory], { io: captured.io }), captured.stderr()).toBe(EXIT.ok);
+      return resolver.calls.find((call) => call.url.pathname === "/v1/resolve")?.url.searchParams.get("min_context");
+    };
+    expect(await minContext()).toBe("32768");
+
+    const set = capture();
+    expect(await main(["config", "set", "tools.profile", "compact", "--data-dir", directory], { io: set.io }), set.stderr()).toBe(EXIT.ok);
+    expect(await minContext()).toBe("8192");
+  });
+
   it("uses a key stored as the credential rhumb when RHUMB_KEY is unset", async () => {
     const directory = directories.create();
     const added = capture();

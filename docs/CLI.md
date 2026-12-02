@@ -2264,9 +2264,9 @@ tavi system-prompt <action> [options]
 - `set --file <path>`: Replace the base with the file's text. The file is read as
   UTF-8 **exactly as written** — no trimming, no credential-file rules — so a
   prompt may be multiline and may begin or end with whitespace. Max 20,000
-- `set --preset <default|compact>`: Replace the base with a shipped preset (`compact` is a short, voice/edge-friendly prompt for small local models; mutually exclusive with `--file`). `--preset default` is the same as `reset`: the workspace follows the shipped default as it is upgraded, rather than keeping a copy of today's text.
   JavaScript string code units; empty, whitespace-only and over-limit text is
   refused before saving (exit `2`).
+- `set --preset <default|compact>`: Replace the base with a shipped preset (`compact` is a short, voice/edge-friendly prompt for small local models; mutually exclusive with `--file`). `--preset default` is the same as `reset`: the workspace follows the shipped default as it is upgraded, rather than keeping a copy of today's text.
 - `reset`: Clear the override; from the next message, chats follow the shipped default again.
 - `preview [--agent <id>]`: List the layers a new task's prompt is built from, in
   the order the model receives them, with their lengths in JavaScript string code

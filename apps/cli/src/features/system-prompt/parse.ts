@@ -62,8 +62,8 @@ export interface SystemPromptCommandOptions {
   readonly action: SystemPromptCliAction;
   /** `set`'s text file. */
   readonly file?: string;
-  /** `set`'s shipped preset (`default` or `compact`). */
-  readonly preset?: "default" | "compact";
+  /** `set`'s shipped preset (`compact`; `--preset default` is parsed as `reset`). */
+  readonly preset?: "compact";
   /** The revision the write is based on; read from the owner when omitted. */
   readonly expectedRevision?: number;
   /** `preview`'s agent, whose persona is appended. */
@@ -152,7 +152,7 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
         agentId,
         workspaceId,
       }),
-      ...(preset === undefined || followsShipped ? {} : { preset }),
+      ...(preset === "compact" ? { preset } : {}),
       format,
       ...dataDirectoryFlag(flags),
     },
