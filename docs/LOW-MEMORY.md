@@ -49,6 +49,8 @@ tavi service unit --kind systemd --scope user --low-memory --out dev.tavi.serve.
 
 On macOS (`--kind launchd`), the generated plist sets `NODE_OPTIONS`, `UV_THREADPOOL_SIZE`, and `--low-memory` automatically. On Linux (`--kind systemd`), it also adds `MemoryHigh=320M` and `MemoryMax=512M`. The owner's sandboxes share that cgroup, so on a board that runs `sandbox.run` or the PDF tools often, raise them with `--memory-high 384M --memory-max 768M` (or `infinity`).
 
+Every `tavi` command keeps Node's compile cache in a per-user cache folder (`~/.cache/tavi/compile`, or `$XDG_CACHE_HOME/tavi/compile`): the code it loads is compiled once and read back at the next start, which cuts the time to load the owner by about a fifth, more on a slow board's flash than on a laptop. The folder survives a reboot, as Node's own default in `/tmp` often does not. `NODE_COMPILE_CACHE` names another folder; `NODE_DISABLE_COMPILE_CACHE=1` turns it off.
+
 In-process persistence runs each database operation on the owner's own thread: a long one (an integrity check, `VACUUM`, a large restore) holds up IPC and the scheduler until it finishes. The default worker mode keeps those off the main thread.
 
 ## 4. Optional: run under Bun

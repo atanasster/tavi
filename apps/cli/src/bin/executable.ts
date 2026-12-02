@@ -10,6 +10,9 @@
  * `node_modules/.bin/tavi` at this file and makes it executable, so without it the
  * shim fails with ENOEXEC instead of running the CLI.
  */
+import * as nodeModule from "node:module";
+
+import { compileCacheDirectory } from "../shared/compile-cache.js";
 import { MIN_NODE_VERSION } from "../shared/node-version.js";
 
 // A reader that stops early (`tavi --help | head`) closes the pipe: output with no reader left is
@@ -31,6 +34,16 @@ if (major < Number.parseInt(MIN_NODE_VERSION, 10)) {
   );
   // EXIT.unavailable, without importing the CLI to read it.
   process.exit(4);
+}
+
+// Every module the CLI loads from here on is compiled once and read back at the next start. A cache that cannot be
+// written (a read-only home) is Node's to skip: it answers with a failed status and the CLI runs uncached. Read off
+// the namespace, so a Node without the API still reaches the version check above rather than failing to link.
+const enableCompileCache = (nodeModule as { enableCompileCache?: (directory: string) => unknown }).enableCompileCache;
+try {
+  enableCompileCache?.(compileCacheDirectory());
+} catch {
+  // No home directory to put the cache in (`homedir()` throws): the CLI runs uncached.
 }
 
 const { main } = await import("../main.js");
