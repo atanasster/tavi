@@ -1,0 +1,48 @@
+{
+  "name": "@tavi/plugin-device",
+  "version": "0.5.0",
+  "private": true,
+  "license": "MIT",
+  "author": "atanasster",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atanasster/tavi.git",
+    "directory": "packages/builtin/device"
+  },
+  "homepage": "https://github.com/atanasster/tavi#readme",
+  "bugs": {
+    "url": "https://github.com/atanasster/tavi/issues"
+  },
+  "type": "module",
+  "description": "The device channel: a spoken device's turns, and the text its replies are spoken from",
+  "exports": {
+    "./speech": {
+      "development": "./src/speech.ts",
+      "types": "./dist/speech.d.mts",
+      "import": "./dist/speech.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      "./speech": {
+        "types": "./dist/speech.d.mts",
+        "import": "./dist/speech.mjs"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}

@@ -21,3 +21,19 @@ A match is a whole utterance: a wake word before it ("Tavi, …" / „Тави, 
 An answered intent is saved in the chat's history as a turn of its own, marked `purpose: "intent"`, so the chat shows what was asked and answered. A "stop" is a control, not an exchange, and is not saved. The model's own history holds only the turns it answered, so it does not read the intent turns, and memory's idle review leaves them out. A bare word ("time", „датата“) is not an intent: it may be the answer to a question the device just asked.
 
 The device channel that admits spoken turns, and with it the timer and the volume control, arrives with the voice loop; until then the intents are the matcher and its answers.
+
+## Speaking a reply
+
+A reply is spoken while the model is still writing it. The device cuts the streamed text into chunks and sends each to the speech engine as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`):
+
+- A chunk closes at the end of a sentence (`.`, `!`, `?` or `…`, then any closing quote or bracket, then a space), at the end of a line, or at a comma or semicolon once it is 60 characters long, so a long sentence does not keep the voice waiting.
+- A cut is never made inside a number (`1,234.50`), a URL, inline code or a link, nor after an abbreviation ("e.g.", "Dr.", „лв.“, „т.е.“) or an initial ("J.").
+- What a voice cannot say is left out: a fenced code block is dropped whole (indented under a list item too), markdown markers go, a link is read as its text and a URL as its site's name, and a table is read row by row, cell by cell.
+- Numbers are written out in the language Tavi speaks, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
+  - times ("15:05" is „петнадесет и пет“, "24:00" "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“), versions and addresses (`1.2.3` is "one dot two dot three");
+  - money with its cents ("$1.50" is "one dollar and fifty cents", „един долар и петдесет цента“) and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
+  - units ("21 °C", "15%", "50 km/h", „5 лв.“) and English ordinals ("22nd");
+  - a fraction's digits one by one ("3.14" is "three point one four"; in Bulgarian up to two digits are read as a number, „три цяло и двадесет и пет“).
+- In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, such as a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
+
+The voice prompt (`tavi system-prompt set --preset voice`) already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.
