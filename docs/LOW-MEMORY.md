@@ -73,6 +73,10 @@ To benchmark changes on your own hardware, run the deterministic offline profile
 node scripts/profile-serve.mjs --label local-check --serve-arg=--low-memory --tool-profile compact --prompt-preset compact
 ```
 
+### Node flags, measured
+
+`--max-old-space-size=192` stays the low-memory default. Measured with `--profile device` and `--workload voice` (a Mac, 3 runs): the owner idles at about 95 MB of JavaScript heap, so `--max-old-space-size=128` leaves it no room, and it did not become ready within 40 s. `--max-semi-space-size=1` saved 4 MB of heap but added 12 MB of RSS, so it is not set. `--optimize-for-size` is refused in `NODE_OPTIONS`: to try it on a board, add it by hand to the `node` command line in the rendered unit (`ExecStart` or `ProgramArguments`; `tavi service unit` does not write it, and rendering the unit again drops it). Keep any of these flags only when the profile above shows it saving memory and the time to the first sentence at p95 grows by no more than 5%.
+
 Add `--workload voice` with `--prefill-ms-per-token` and `--decode-ms-per-token` to see how a slower model and its prefix cache shape the time to the first spoken sentence, and `--heap-snapshot` to see what the owner's heap holds. [DEVELOPMENT.md](DEVELOPMENT.md#owner-memory-and-voice-latency-profile) lists every option; board profiles go to `reports/physical-agent-profile/`.
 
 ## Related
