@@ -117,6 +117,11 @@ export const TranscriptTurnSchema = z.strictObject({
    * before the channel was recorded.
    */
   channel: TurnChannelSchema.optional(),
+  /**
+   * `intent`: a device's fast intent answered the turn at once, with no model call (`tavi`'s `device/intents`):
+   * "what time is it", "set a timer", "louder". Absent: the model answered it.
+   */
+  purpose: z.literal("intent").optional(),
 });
 export type TranscriptTurn = z.infer<typeof TranscriptTurnSchema>;
 

@@ -227,6 +227,8 @@ export function createMemoryIdleReview(deps: MemoryIdleReviewDependencies): Memo
     );
     const since = chat.memoryOnAt;
     return entries.filter((entry) => {
+      // A device's fast intent ("what time is it") is a control, never something to remember.
+      if (entry.turn.purpose === "intent") return false;
       const at = entry.admissionId === undefined ? undefined : admittedAt.get(entry.admissionId);
       return at !== undefined && at >= since;
     });

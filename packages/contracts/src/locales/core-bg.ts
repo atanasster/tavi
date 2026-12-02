@@ -7,6 +7,7 @@ import { plugins } from "./bg/plugins.js";
 import { presets } from "./bg/presets.js";
 import { setup } from "./bg/setup.js";
 import { pages } from "./bg/pages.js";
+import { device } from "./bg/device.js";
 
 /** The `core` namespace in Bulgarian: weekdays and months are lowercase, and a day reads "вт, 29 сеп". */
 export const CORE_BG = {
@@ -17,4 +18,5 @@ export const CORE_BG = {
   ...presets,
   ...setup,
   ...pages,
+  ...device,
 } as const satisfies CatalogFor<typeof CORE_EN>;

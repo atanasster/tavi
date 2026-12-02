@@ -292,6 +292,18 @@ routine, run, delivery, schedule, reminder, plugin or worker; a run's mode and
 network reach; a tool's effect; a review state) come from the canvas's own
 catalogue. A code the canvas doesn't know yet is shown as the owner sent it.
 
+### Fast intents on a device
+
+A spoken device answers a few short commands without the model: stop, the time
+and date, a timer, the volume and "say that again"
+([DEVICE.md](DEVICE.md#fast-intents)). It matches them in the language Tavi
+speaks, with phrases of each language's own: in Bulgarian „стоп“, „спри“,
+„колко е часът“, „коя дата сме“, „пусни таймер за пет минути“, „спри таймера“,
+„по-силно“, „по-тихо“ and „кажи пак“, with „Тави“ before and „моля“ around
+them. „Тихо!“ on its own is a stop; „по-тихо“ turns the volume down. Its
+answers come from the `core` catalogue (`intent.*`), and the time and date are
+spelled from it rather than by `Intl`, so they read the same on every machine.
+
 ## How the language packs are laid out
 
 Words are kept in catalogues, one per namespace and language, typed against

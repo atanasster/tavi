@@ -5,6 +5,7 @@ import { plugins } from "./en/plugins.js";
 import { presets } from "./en/presets.js";
 import { setup } from "./en/setup.js";
 import { pages } from "./en/pages.js";
+import { device } from "./en/device.js";
 
 /**
  * The `core` namespace in English: words every surface shares (the canvas,
@@ -25,6 +26,7 @@ export const CORE_EN = {
   ...presets,
   ...setup,
   ...pages,
+  ...device,
 } as const;
 
 export type CoreKey = keyof typeof CORE_EN;
