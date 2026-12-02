@@ -9,6 +9,7 @@ export default defineConfig({
     // Attaching to a live owner alone (discovery, token, ownership probe, IPC client), without the database client.
     "owner-attach": "src/owner-attach.ts",
     "database-worker": "src/persistence/worker.ts",
+    "database-direct": "src/persistence/direct-channel.ts",
     "ownership-worker": "src/persistence/ownership-worker.ts",
   },
   format: ["esm"],

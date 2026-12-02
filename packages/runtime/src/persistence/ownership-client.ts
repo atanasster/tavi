@@ -2,11 +2,7 @@ import { z } from "zod";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { WorkerChannel } from "./worker-channel.js";
 import { persistenceWorkerUrl } from "./worker-url.js";
-import {
-  acquireDataDirectoryOwnership as acquireSyncOwnership,
-  type AcquireOwnershipOptions,
-  type DataDirectoryOwner as SyncDataDirectoryOwner,
-} from "./ownership.js";
+import type { AcquireOwnershipOptions, DataDirectoryOwner as SyncDataDirectoryOwner } from "./ownership.js";
 import { readRemoteMirror, remoteMirrorRefusal } from "./remote-mirror.js";
 
 const ownerInfoSchema = z.strictObject({ dataDirectory: z.string(), lockPath: z.string(), sessionId: z.string(), acquiredAt: z.string() });
@@ -45,6 +41,9 @@ export class AsyncDataDirectoryOwner {
     const mirror = readRemoteMirror(options.dataDirectory);
     if (mirror !== undefined) throw remoteMirrorRefusal(options.dataDirectory, mirror);
     if (mode === "in-process") {
+      const { acquireDataDirectoryOwnership: acquireSyncOwnership } = (await import(persistenceWorkerUrl("database-direct").href)) as {
+        acquireDataDirectoryOwnership: (options: AcquireOwnershipOptions) => SyncDataDirectoryOwner;
+      };
       const owner = acquireSyncOwnership({ ...input, ...(now === undefined ? {} : { now }) });
       return new AsyncDataDirectoryOwner(
         { kind: "in-process", owner },

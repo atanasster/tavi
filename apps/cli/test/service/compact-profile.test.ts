@@ -1,13 +1,14 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { temporaryDirectories } from "@tavi/test-support";
 import { COMPACT_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { configCommand } from "../../src/features/config/client.js";
 import { parseConfig } from "../../src/features/config/parse.js";
 import { systemPromptCommand } from "../../src/features/system-prompt/client.js";
 import { parseSystemPrompt } from "../../src/features/system-prompt/parse.js";
 import { parseServe } from "../../src/server/parse.js";
+
+const directories = temporaryDirectories({ prefix: "tavi-compact-preset-" });
+afterEach(() => directories.cleanup());
 
 describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
   it("accepts tools.profile in tavi config set/get", () => {
@@ -36,7 +37,7 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
   });
 
   it("validates tools.profile via configCommand and saves compact preset via systemPromptCommand", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "tavi-compact-preset-"));
+    const dir = directories.create();
     const prevKeychain = process.env["TAVI_CREDENTIAL_KEYCHAIN"];
     process.env["TAVI_CREDENTIAL_KEYCHAIN"] = "off";
     try {
@@ -82,7 +83,6 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
     } finally {
       if (prevKeychain === undefined) delete process.env["TAVI_CREDENTIAL_KEYCHAIN"];
       else process.env["TAVI_CREDENTIAL_KEYCHAIN"] = prevKeychain;
-      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

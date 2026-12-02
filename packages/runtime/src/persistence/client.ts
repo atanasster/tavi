@@ -10,8 +10,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import { createAsyncRepositories } from "./repositories.js";
 import { createAsyncServices } from "./services.js";
-import { DirectChannel, type PersistenceChannel } from "./direct-channel.js";
-import { WorkerChannel, type ChannelLimits, type RequestOptions } from "./worker-channel.js";
+import { WorkerChannel, type ChannelLimits, type PersistenceChannel, type RequestOptions } from "./worker-channel.js";
 
 export type PersistenceMode = "worker" | "in-process";
 
@@ -82,10 +81,15 @@ export class DatabaseClient {
 
   static async open(options: OpenDatabaseOptions): Promise<DatabaseClient> {
     const { limits, mode, ...workerData } = options;
-    const channel: PersistenceChannel =
-      mode === "in-process"
-        ? new DirectChannel(workerData)
-        : new WorkerChannel(persistenceWorkerUrl("database-worker"), { workerData, execArgv: [] }, limits);
+    let channel: PersistenceChannel;
+    if (mode === "in-process") {
+      const { DirectChannel } = (await import(persistenceWorkerUrl("database-direct").href)) as {
+        DirectChannel: new (options: typeof workerData) => PersistenceChannel;
+      };
+      channel = new DirectChannel(workerData);
+    } else {
+      channel = new WorkerChannel(persistenceWorkerUrl("database-worker"), { workerData, execArgv: [] }, limits);
+    }
     await channel.ready;
     return new DatabaseClient(channel, options.inMemory === true ? ":memory:" : options.databasePath);
   }

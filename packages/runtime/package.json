@@ -20,6 +20,10 @@
       "import": "./dist/database-worker.mjs",
       "default": "./dist/database-worker.mjs"
     },
+    "./database-direct": {
+      "import": "./dist/database-direct.mjs",
+      "default": "./dist/database-direct.mjs"
+    },
     "./ownership-worker": {
       "import": "./dist/ownership-worker.mjs",
       "default": "./dist/ownership-worker.mjs"
@@ -69,6 +73,10 @@
       "./database-worker": {
         "import": "./dist/database-worker.mjs",
         "default": "./dist/database-worker.mjs"
+      },
+      "./database-direct": {
+        "import": "./dist/database-direct.mjs",
+        "default": "./dist/database-direct.mjs"
       },
       "./ownership-worker": {
         "import": "./dist/ownership-worker.mjs",

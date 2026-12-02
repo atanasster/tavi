@@ -1,19 +1,9 @@
 import { TaviError } from "@tavi/contracts";
 import { createDatabaseHandler, type DatabaseHandler, type DatabaseHandlerOptions } from "./database-handler.js";
 import { restoreError, transportError, wireError } from "./protocol.js";
-import type { RequestOptions } from "./worker-channel.js";
+import type { PersistenceChannel, RequestOptions } from "./worker-channel.js";
 
-/** Common transport contract shared by `WorkerChannel` and `DirectChannel`. */
-export interface PersistenceChannel {
-  readonly ready: Promise<void>;
-  readonly failed: Promise<Error>;
-  readonly available: boolean;
-  onWrote(listener: (operation: string) => void): void;
-  request(operation: string, input: unknown, options?: RequestOptions): Promise<unknown>;
-  sequence<T>(run: (request: (operation: string, input: unknown, options?: RequestOptions) => Promise<unknown>) => Promise<T>): Promise<T>;
-  close(): Promise<void>;
-  abort(): Promise<void>;
-}
+export { acquireDataDirectoryOwnership } from "./ownership.js";
 
 /**
  * In-process persistence channel: runs SQLite operations directly on the main

@@ -26,6 +26,18 @@ export interface RequestOptions {
   readonly control?: boolean;
 }
 
+/** Common transport contract shared by `WorkerChannel` and `DirectChannel`. */
+export interface PersistenceChannel {
+  readonly ready: Promise<void>;
+  readonly failed: Promise<Error>;
+  readonly available: boolean;
+  onWrote(listener: (operation: string) => void): void;
+  request(operation: string, input: unknown, options?: RequestOptions): Promise<unknown>;
+  sequence<T>(run: (request: (operation: string, input: unknown, options?: RequestOptions) => Promise<unknown>) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+}
+
 export interface DatabaseOperationEvent {
   readonly operation: string;
   readonly phase: "started" | "settled";

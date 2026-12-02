@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TaviError } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { WorkerPayloads, type PayloadOperations } from "./payloads.js";
 import { createRoutineDispatcher } from "./routine-handlers.js";
 import { dispatchStore } from "./store-handlers.js";
@@ -11,7 +12,7 @@ import { WorkerCheckpoints } from "./checkpoints.js";
 import { createServiceHandlers, dispatchService, hasServiceOptions } from "./service-handlers.js";
 import { dispatchPluginRegistry } from "./plugin-registry-handlers.js";
 
-export const databaseHandlerOptionsSchema = z.strictObject({
+const databaseHandlerOptionsSchema = z.strictObject({
   databasePath: z.string(),
   artifactsDirectory: z.string().optional(),
   inMemory: z.boolean().optional(),
@@ -33,10 +34,12 @@ export function createDatabaseHandler(rawOptions: DatabaseHandlerOptions): Datab
   const options = databaseHandlerOptionsSchema.parse(rawOptions);
   const store = new SqliteStore({
     databasePath: options.databasePath,
-    ...(options.artifactsDirectory === undefined ? {} : { artifactsDirectory: options.artifactsDirectory }),
-    ...(options.inMemory === undefined ? {} : { inMemory: options.inMemory }),
-    ...(options.sqliteCacheKb === undefined ? {} : { sqliteCacheKb: options.sqliteCacheKb }),
-    ...(options.sqliteMmapBytes === undefined ? {} : { sqliteMmapBytes: options.sqliteMmapBytes }),
+    ...definedOnly({
+      artifactsDirectory: options.artifactsDirectory,
+      inMemory: options.inMemory,
+      sqliteCacheKb: options.sqliteCacheKb,
+      sqliteMmapBytes: options.sqliteMmapBytes,
+    }),
   });
 
   let checkpoints: WorkerCheckpoints | undefined;
