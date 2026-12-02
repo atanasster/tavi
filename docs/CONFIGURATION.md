@@ -305,6 +305,8 @@ reading far less than was sent (under one token per eight characters) fails
 with a note saying so and naming the setting to raise. On Ollama, set the
 context length in its Settings or with `OLLAMA_CONTEXT_LENGTH` (32K or more),
 or make a model of your own with `PARAMETER num_ctx 32768` in a Modelfile.
+Under `tools.profile compact` a turn is about 7K tokens, so 8K is enough
+(`PARAMETER num_ctx 8192`); `tavi models suggest` asks for that much.
 
 ### Roles
 

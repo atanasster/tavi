@@ -84,9 +84,9 @@ export class DatabaseClient {
     let channel: PersistenceChannel;
     if (mode === "in-process") {
       const { DirectChannel } = (await import(persistenceWorkerUrl("database-direct").href)) as {
-        DirectChannel: new (options: typeof workerData) => PersistenceChannel;
+        DirectChannel: new (options: typeof workerData, limits?: ChannelLimits) => PersistenceChannel;
       };
-      channel = new DirectChannel(workerData);
+      channel = new DirectChannel(workerData, limits);
     } else {
       channel = new WorkerChannel(persistenceWorkerUrl("database-worker"), { workerData, execArgv: [] }, limits);
     }

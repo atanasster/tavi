@@ -124,6 +124,16 @@ describe("suggestModels", () => {
     expect(suggestions?.catalogVersion).toBe("2026-11-01.1");
   });
 
+  it("asks for an 8K local model under tools.profile compact, and 32K under full", async () => {
+    const compact = fakeResolver();
+    await suggestModels([ollama], machine, { env: { RESOLVER_KEY: KEY }, fetch: compact.fetch, toolProfile: "compact" });
+    expect(compact.calls[0]?.url.searchParams.get("min_context")).toBe("8192");
+    clearRhumbCache();
+    const full = fakeResolver();
+    await suggestModels([ollama], machine, { env: { RESOLVER_KEY: KEY }, fetch: full.fetch, toolProfile: "full" });
+    expect(full.calls[0]?.url.searchParams.get("min_context")).toBe("32768");
+  });
+
   it("always sends max_memory_gb, and leaves out limits it could not read", async () => {
     const resolver = fakeResolver();
     await suggestModels([ollama], { memoryGb: 6 }, { env: { RESOLVER_KEY: KEY }, fetch: resolver.fetch });

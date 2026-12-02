@@ -217,8 +217,8 @@ Options:
                            30-day CA of this owner's); repeatable. A tainted
                            chat gets none
   --low-memory             Cap SQLite page cache (4 MiB), disable mmap, run SQLite
-                           in-process, skip startup sandbox probe, and reduce
-                           background overhead
+                           and directory ownership in-process, and skip the
+                           startup sandbox probe
   --persistence-mode <worker|in-process>
                            Where SQLite and directory ownership run (default:
                            worker, or in-process under --low-memory)

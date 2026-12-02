@@ -115,7 +115,7 @@ export interface RuntimeMemoryProfile {
 export interface TaviRuntimeOptions {
   readonly dataDirectory: string;
   readonly inMemory?: boolean;
-  /** `--low-memory`: cap SQLite page cache/mmap, use in-process persistence, and reduce background overhead for small devices. */
+  /** `--low-memory`: cap SQLite page cache/mmap, use in-process persistence, and skip the startup sandbox probe, for small devices. */
   readonly lowMemory?: boolean;
   /** `--persistence-mode`: `worker` (default) runs SQLite/ownership in worker threads; `in-process` runs on the main thread. */
   readonly persistenceMode?: "worker" | "in-process";

@@ -1,7 +1,7 @@
 import { TaviError } from "@tavi/contracts";
 import { createDatabaseHandler, type DatabaseHandler, type DatabaseHandlerOptions } from "./database-handler.js";
-import { restoreError, transportError, wireError } from "./protocol.js";
-import type { PersistenceChannel, RequestOptions } from "./worker-channel.js";
+import { DATABASE_LIMITS, restoreError, transportError, wireError } from "./protocol.js";
+import type { ChannelLimits, PersistenceChannel, RequestOptions } from "./worker-channel.js";
 
 export { acquireDataDirectoryOwnership } from "./ownership.js";
 
@@ -13,6 +13,9 @@ export { acquireDataDirectoryOwnership } from "./ownership.js";
  */
 export class DirectChannel implements PersistenceChannel {
   readonly #handler: DatabaseHandler;
+  readonly #limits: ChannelLimits;
+  #ordinaryCount = 0;
+  #controlCount = 0;
   readonly #failure = Promise.withResolvers<Error>();
   readonly ready: Promise<void>;
   readonly failed = this.#failure.promise;
@@ -21,7 +24,12 @@ export class DirectChannel implements PersistenceChannel {
   #sequenceActive = false;
   #onWrote: ((operation: string) => void) | undefined;
 
-  constructor(options: DatabaseHandlerOptions) {
+  constructor(options: DatabaseHandlerOptions, limits: ChannelLimits = DATABASE_LIMITS) {
+    for (const limit of [limits.requests, limits.controlRequests]) {
+      if (!Number.isSafeInteger(limit) || limit < 1)
+        throw new TaviError("INVALID_INPUT", "Database queue limits must be positive integers");
+    }
+    this.#limits = { ...limits };
     this.#handler = createDatabaseHandler(options);
     this.ready = Promise.resolve();
   }
@@ -79,16 +87,12 @@ export class DirectChannel implements PersistenceChannel {
     let stepTail: Promise<void> = Promise.resolve();
     try {
       await prior;
+      // A transfer's own steps are control requests, as the worker's are.
       return await run((operation, input, options = {}) => {
         if (this.#state === "closed") {
           return Promise.reject(transportError("Database store is not accepting work", "not-dispatched"));
         }
-        if (options.signal?.aborted) {
-          return Promise.reject(
-            new TaviError("ABORTED", "Database request cancelled before dispatch", { details: { mutationOutcome: "not-dispatched" } }),
-          );
-        }
-        const resultPromise = stepTail.then(() => this.#execute(operation, input, options));
+        const resultPromise = this.#admit(stepTail, operation, input, { ...options, control: true });
         stepTail = resultPromise.then(
           () => undefined,
           () => undefined,
@@ -106,17 +110,38 @@ export class DirectChannel implements PersistenceChannel {
     if (this.#state !== "open") {
       return Promise.reject(transportError("Database store is not accepting work", "not-dispatched"));
     }
-    if (options.signal?.aborted) {
-      return Promise.reject(
-        new TaviError("ABORTED", "Database request cancelled before dispatch", { details: { mutationOutcome: "not-dispatched" } }),
-      );
-    }
-    const resultPromise = this.#tail.then(() => this.#execute(operation, input, options));
+    const resultPromise = this.#admit(this.#tail, operation, input, options);
     this.#tail = resultPromise.then(
       () => undefined,
       () => undefined,
     );
     return resultPromise;
+  }
+
+  /**
+   * Queue one operation after `after`, bounded as `WorkerChannel` bounds its queue: past
+   * `limits.requests` (or `limits.controlRequests`) waiting operations a request is refused, not queued.
+   */
+  #admit(after: Promise<void>, operation: string, input: unknown, options: RequestOptions): Promise<unknown> {
+    if (options.signal?.aborted) {
+      return Promise.reject(
+        new TaviError("ABORTED", "Database request cancelled before dispatch", { details: { mutationOutcome: "not-dispatched" } }),
+      );
+    }
+    const control = options.control === true;
+    if ((control ? this.#controlCount : this.#ordinaryCount) >= (control ? this.#limits.controlRequests : this.#limits.requests)) {
+      return Promise.reject(
+        new TaviError("BUDGET_EXCEEDED", "Database request queue is full", { details: { mutationOutcome: "not-dispatched" } }),
+      );
+    }
+    if (control) this.#controlCount++;
+    else this.#ordinaryCount++;
+    return after
+      .then(() => this.#execute(operation, input, options))
+      .finally(() => {
+        if (control) this.#controlCount--;
+        else this.#ordinaryCount--;
+      });
   }
 
   async close(): Promise<void> {

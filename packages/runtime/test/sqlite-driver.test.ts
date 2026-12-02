@@ -135,7 +135,11 @@ describe("SQLite driver loader & bun:sqlite adapter", () => {
     const Compat = createBunSqliteConstructor(TrackingBunDatabase);
     const ro = new Compat("/tmp/fake.sqlite", { readonly: true });
     expect(instances[0]?.executed).toContain("PRAGMA query_only = ON");
+    // `better-sqlite3`'s 5 s busy wait unless the opener names its own `timeout`.
+    expect(instances[0]?.executed).toContain("PRAGMA busy_timeout = 5000");
     ro.close();
+    new Compat("/tmp/fake.sqlite", { readonly: true, timeout: 0 }).close();
+    expect(instances[instances.length - 1]?.executed).toContain("PRAGMA busy_timeout = 0");
 
     failFirstExec = true;
     const beforeCount = instances.length;

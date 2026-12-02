@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { DEFAULT_WORKSPACE_ID, RHUMB_CREDENTIAL_REF } from "@tavi/contracts";
+import { DEFAULT_WORKSPACE_ID, RHUMB_CREDENTIAL_REF, ToolProfileSchema, toolProfileOf, type ToolProfile } from "@tavi/contracts";
 import { ModelConfigService } from "@tavi/runtime";
 import { prefixedId } from "@tavi/node-kit";
 import { EXIT, reportFailure, reportRefusal } from "../../cli/exit.js";
@@ -38,8 +38,9 @@ export async function modelsSuggestCommand(
   }
   const asked: SuggestDependencies = { ...deps, key };
   const machine = deps.machine ?? machineLimits(options.dataDirectory);
-  const print = async (connections: readonly SuggestConnection[]): Promise<number> => {
-    emitJson(io, await suggestModels(connections, machine, asked));
+  // `tools.profile` decides how much context a local model must hold: 8K under compact, else 32K.
+  const print = async (connections: readonly SuggestConnection[], toolProfile: ToolProfile | undefined): Promise<number> => {
+    emitJson(io, await suggestModels(connections, machine, { ...asked, ...(toolProfile === undefined ? {} : { toolProfile }) }));
     return EXIT.ok;
   };
   try {
@@ -73,13 +74,25 @@ export async function modelsSuggestCommand(
             return suggestConnectionOf(summary, catalog);
           }),
         );
-        return print(connections);
+        const settings = await client.request(
+          "workspace-settings",
+          { action: "get", workspaceId: DEFAULT_WORKSPACE_ID },
+          prefixedId("workspace-settings"),
+          { timeoutMs: CONFIG_TIMEOUT_MS },
+        );
+        // An unread setting leaves the suggestion at the full profile's context: the larger ask is the safe one.
+        const profile = settings.ok
+          ? ToolProfileSchema.safeParse(
+              (settings.result as { readonly effective?: { readonly toolProfile?: unknown } }).effective?.toolProfile,
+            )
+          : undefined;
+        return print(connections, profile?.success === true ? profile.data : undefined);
       },
     });
     if (onOwner !== undefined) return onOwner;
-    const connections = await withStore(options.dataDirectory, async (store) => {
+    const { connections, toolProfile } = await withStore(options.dataDirectory, async (store) => {
       const service = new ModelConfigService(store.asPort());
-      return Promise.all(
+      const connections = await Promise.all(
         (await service.listConnections()).map(async (connection) =>
           suggestConnectionOf(
             { ...connection, defaultModel: connection.defaultModel ?? null },
@@ -87,8 +100,10 @@ export async function modelsSuggestCommand(
           ),
         ),
       );
+      const toolProfile = toolProfileOf((await store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings);
+      return { connections, toolProfile };
     });
-    return await print(connections);
+    return await print(connections, toolProfile);
   } catch (error) {
     return reportRefusal(error, io, "models suggest failed", { usage: ["INVALID_INPUT"], unavailable: ["NOT_FOUND"] });
   }

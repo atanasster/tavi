@@ -32,6 +32,13 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
     if (compact.command !== "system-prompt") throw new Error("expected system-prompt");
     expect(compact.systemPrompt?.preset).toBe("compact");
 
+    // The shipped default is followed, not frozen: `--preset default` is a reset.
+    const shipped = parseSystemPrompt(["set", "--preset", "default", "--expected-revision", "3"]);
+    if (shipped.command !== "system-prompt") throw new Error("expected system-prompt");
+    expect(shipped.systemPrompt?.action).toBe("reset");
+    expect(shipped.systemPrompt?.preset).toBeUndefined();
+    expect(shipped.systemPrompt?.expectedRevision).toBe(3);
+
     expect(() => parseSystemPrompt(["set", "--preset", "unknown"])).toThrow();
     expect(() => parseSystemPrompt(["set", "--file", "/tmp/p.txt", "--preset", "compact"])).toThrow();
   });

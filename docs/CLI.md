@@ -2264,7 +2264,7 @@ tavi system-prompt <action> [options]
 - `set --file <path>`: Replace the base with the file's text. The file is read as
   UTF-8 **exactly as written** — no trimming, no credential-file rules — so a
   prompt may be multiline and may begin or end with whitespace. Max 20,000
-- `set --preset <default|compact>`: Replace the base with a shipped preset (`compact` is a short, voice/edge-friendly prompt for small local models; mutually exclusive with `--file`).
+- `set --preset <default|compact>`: Replace the base with a shipped preset (`compact` is a short, voice/edge-friendly prompt for small local models; mutually exclusive with `--file`). `--preset default` is the same as `reset`: the workspace follows the shipped default as it is upgraded, rather than keeping a copy of today's text.
   JavaScript string code units; empty, whitespace-only and over-limit text is
   refused before saving (exit `2`).
 - `reset`: Clear the override; from the next message, chats follow the shipped default again.
@@ -3047,6 +3047,7 @@ tavi service <action> [options]
 - `--serve-arg <arg>`: Append an argument to the unit's `serve` invocation (repeatable, order preserved; `--dev-plugin` is refused: a service runs only approved plugins). **Pass the flags that make delivery work** — the token file, and the destination allowlist — or the unit starts `serve` with no connector and no allowlist, so the schedule fires and nothing is ever delivered.
 - `--out <path>`: Write the unit here instead of printing it.
 - `--low-memory`: Emit low-memory runtime env (`NODE_OPTIONS=--max-old-space-size=192`, `UV_THREADPOOL_SIZE=2`), append `--low-memory` to `serve`, and add systemd `MemoryHigh=320M` / `MemoryMax=512M` limits.
+- `--memory-high <size>` / `--memory-max <size>` (systemd only): the unit's `MemoryHigh=` (systemd throttles past it) and `MemoryMax=` (the owner is killed and restarted past it), as a size such as `384M` or `1G`, or `infinity`. They replace the `--low-memory` defaults, or add the limit to any systemd unit. The owner's sandboxes run in the same cgroup and count towards both.
 
 The unit sets `TAVI_SERVICE=1` in the owner's environment (launchd `EnvironmentVariables`, systemd `Environment=`; a Windows task's `serve --windowless` sets it on the owner it starts), so `serve` refuses `--dev-plugin` there.
 

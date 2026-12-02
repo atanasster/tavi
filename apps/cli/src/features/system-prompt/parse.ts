@@ -29,7 +29,8 @@ keeps its separate prompt.
 Actions:
   show                       Print the saved override, or the shipped default
   set --file <path>          Replace the base with this file's exact text
-  set --preset <name>        Replace the base with a shipped preset (default, compact)
+  set --preset <name>        Replace the base with a shipped preset: compact, or
+                             default (the same as reset)
   reset                      Clear the override and follow the shipped default
   preview [--agent <id>]     List the layers a new task's prompt is built from,
                              in order, with their lengths: the shipped default
@@ -42,7 +43,8 @@ Options:
                              (for set; mutually exclusive with --preset; leading
                              and trailing whitespace is kept)
   --preset <default|compact> Shipped prompt preset for set (compact is short and
-                             voice/edge friendly for small local models)
+                             voice/edge friendly for small local models; default
+                             clears the override and follows the shipped default)
   --expected-revision <n>    Assert the revision this write is based on instead
                              of reading it first; a mismatch is a conflict
   --agent <id>               preview: append this agent's persona
@@ -137,17 +139,20 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
   }
   const workspaceId = flags.get("--workspace");
   const agentId = flags.get("--agent");
+  // `--preset default` is the shipped default itself: a reset, so the workspace keeps following it
+  // as it is upgraded, rather than an override frozen at this build's text.
+  const followsShipped = resolved === "set" && preset === "default";
   return {
     command: "system-prompt",
     systemPrompt: {
-      action: resolved,
+      action: followsShipped ? "reset" : resolved,
       ...definedOnly({
         file,
         expectedRevision,
         agentId,
         workspaceId,
       }),
-      ...(preset === undefined ? {} : { preset }),
+      ...(preset === undefined || followsShipped ? {} : { preset }),
       format,
       ...dataDirectoryFlag(flags),
     },

@@ -1,6 +1,6 @@
 # Running Tavi on Low-Memory & Edge Devices
 
-This guide covers how to trim Tavi's daemon memory, cold startup time, and local-model prompt size so it runs comfortably on a 2–4 GB single-board computer, mini-PC, or standalone voice appliance.
+For the step-by-step how-to, with what each command prints, see [Run Tavi on a small device](use-cases/run-and-maintain/low-memory-devices.md). This page is the reference: it covers how to trim Tavi's daemon memory, cold startup time, and local-model prompt size so it runs comfortably on a 2–4 GB single-board computer, mini-PC, or standalone voice appliance.
 
 ## 1. Enable the compact tool profile and prompt preset
 
@@ -30,7 +30,9 @@ To keep the low-memory settings across reboots, pass `--low-memory` to `tavi ser
 tavi service unit --kind systemd --scope user --low-memory --out dev.tavi.serve.service
 ```
 
-On macOS (`--kind launchd`), the generated plist sets `NODE_OPTIONS`, `UV_THREADPOOL_SIZE`, and `--low-memory` automatically. On Linux (`--kind systemd`), it also adds `MemoryHigh=320M` and `MemoryMax=512M`.
+On macOS (`--kind launchd`), the generated plist sets `NODE_OPTIONS`, `UV_THREADPOOL_SIZE`, and `--low-memory` automatically. On Linux (`--kind systemd`), it also adds `MemoryHigh=320M` and `MemoryMax=512M`. The owner's sandboxes share that cgroup, so on a board that runs `sandbox.run` or the PDF tools often, raise them with `--memory-high 384M --memory-max 768M` (or `infinity`).
+
+In-process persistence runs each database operation on the owner's own thread: a long one (an integrity check, `VACUUM`, a large restore) holds up IPC and the scheduler until it finishes. The default worker mode keeps those off the main thread.
 
 ## 4. Optional: run under Bun
 
@@ -54,6 +56,7 @@ node scripts/profile-serve.mjs --label local-check --serve-arg=--low-memory --to
 
 ## Related
 
+- [Run Tavi on a small device](use-cases/run-and-maintain/low-memory-devices.md)
 - [Run on a local model](use-cases/run-and-maintain/local-models.md)
 - [OPERATIONS.md](OPERATIONS.md#running-the-owner)
 - [CONFIGURATION.md](CONFIGURATION.md#workspace-settings)

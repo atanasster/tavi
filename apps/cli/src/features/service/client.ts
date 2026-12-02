@@ -1,6 +1,6 @@
 import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { TaviError } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { renderServiceUnit, SERVICE_LOG_FILES, installStepsOf, serviceUnitFilename, type SystemdServiceOptions } from "./unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { hostname, userInfo } from "node:os";
@@ -144,7 +144,7 @@ function systemdOptionsOf(options: ServiceCommandOptions): SystemdServiceOptions
     ...(options.group === undefined ? {} : { group: options.group }),
     ...(options.allowRoot === true ? { allowRoot: true } : {}),
     writablePaths: flagValues(options.serveArgs ?? [], "--fs-root").map((path) => resolve(path)),
-    ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
+    ...definedOnly({ credentials: options.credentials, memoryHigh: options.memoryHigh, memoryMax: options.memoryMax }),
   };
 }
 

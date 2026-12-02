@@ -1,6 +1,6 @@
 import { totalmem } from "node:os";
 
-import { ModelPriceSheetSchema, type ModelPriceSheet } from "@tavi/contracts";
+import { ModelPriceSheetSchema, type ModelPriceSheet, type ToolProfile } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { freeBytesAt } from "../../shared/disk.js";
 import {
@@ -41,6 +41,13 @@ export const RESOLVER_KEY_HINT =
 const RESOLVER_TIMEOUT_MS = 2_000;
 /** An agent turn carries tools and a long system prompt: the context a local model must hold. */
 const LOCAL_MIN_CONTEXT = 32_768;
+/** Under `tools.profile compact` a turn carries ~10 tools and a short prompt (~7K tokens): 8K still holds it. */
+const LOCAL_MIN_CONTEXT_COMPACT = 8_192;
+
+/** The context a local model must hold for a workspace on `profile`. */
+export function localMinContext(profile: ToolProfile | undefined): number {
+  return profile === "compact" ? LOCAL_MIN_CONTEXT_COMPACT : LOCAL_MIN_CONTEXT;
+}
 /** Share of the machine's memory a local model may use, leaving room for the OS and tavi. */
 const LOCAL_MEMORY_SHARE = 0.75;
 
@@ -87,6 +94,8 @@ export interface SuggestDependencies {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof globalThis.fetch;
   readonly machine?: MachineLimits;
+  /** The workspace's `tools.profile`: `compact` asks for a local model that holds 8K, not 32K. */
+  readonly toolProfile?: ToolProfile;
 }
 
 /** The machine's limits: three quarters of its memory, free disk under the data directory, and unified GPU memory. */
@@ -119,7 +128,10 @@ export async function suggestModels(
   const unmapped = connections.filter((connection) => providerOf(connection) === undefined).map((connection) => connection.connectionId);
   if (unmapped.length > 0) notes.push(`not a known provider's endpoint, so not asked about: ${unmapped.join(", ")}`);
 
-  const [local, prices] = await Promise.all([suggestLocal(connections, machine, call, notes), suggestPrices(connections, call, notes)]);
+  const [local, prices] = await Promise.all([
+    suggestLocal(connections, machine, call, notes, localMinContext(deps.toolProfile)),
+    suggestPrices(connections, call, notes),
+  ]);
   return {
     catalogVersion: local.catalogVersion ?? prices.catalogVersion ?? null,
     machine,
@@ -146,6 +158,7 @@ async function suggestLocal(
   machine: MachineLimits,
   call: RhumbCall,
   notes: string[],
+  minContext: number,
 ): Promise<{ readonly suggestion?: LocalModelSuggestion; readonly catalogVersion?: string }> {
   const local = connections.filter((connection) => LOCAL_RUNTIMES.has(providerOf(connection) ?? ""));
   if (local.length === 0) {
@@ -160,7 +173,7 @@ async function suggestLocal(
       providers: runtimes.join(","),
       needs: "tools",
       optimize: "quality",
-      min_context: String(LOCAL_MIN_CONTEXT),
+      min_context: String(minContext),
       // Always sent: the resolver fits a local answer to the device only with them.
       max_memory_gb: String(machine.memoryGb),
       ...(machine.vramGb === undefined ? {} : { max_vram_gb: String(machine.vramGb) }),

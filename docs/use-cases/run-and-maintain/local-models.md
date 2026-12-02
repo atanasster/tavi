@@ -46,6 +46,7 @@ A chat that starts on a local model stays local: its replies, summaries, titles 
 ## Related
 
 - [Add a provider and pick models per role](switch-models.md)
+- [Run Tavi on a small device](low-memory-devices.md): a compact tool list and prompt for an 8K–16K local model
 - [Turn on model routing](model-routing.md)
 - [Connect your first model, OpenAI-compatible or Anthropic](../get-started/first-model.md)
 - Reference: [LOW-MEMORY.md](../../LOW-MEMORY.md), [PRIVACY.md](../../PRIVACY.md#model-calls-and-local-connections), [CONFIGURATION.md](../../CONFIGURATION.md#configuring-models-and-credentials)

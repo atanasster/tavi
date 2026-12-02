@@ -96,6 +96,10 @@ export interface SystemdServiceOptions {
   readonly credentials?: readonly { readonly name: string; readonly path: string; readonly encrypted?: boolean }[];
   /** Whether the account was named for this unit to create: the header says how. */
   readonly createUser?: boolean;
+  /** `MemoryHigh=`: systemd throttles the unit's cgroup (the owner and its sandboxes) past it. `320M` under `lowMemory`. */
+  readonly memoryHigh?: string;
+  /** `MemoryMax=`: the cgroup is killed past it, and `Restart=` starts it again. `512M` under `lowMemory`. */
+  readonly memoryMax?: string;
 }
 
 /**
@@ -343,6 +347,14 @@ function systemdWord(field: string, value: string): string {
 function renderSystemdUnit(input: RenderServiceUnitInput, args: readonly string[], logs: string | undefined): string {
   const options = input.systemd ?? {};
   const scope = options.scope ?? "system";
+  const memoryHigh = options.memoryHigh ?? (input.lowMemory === true ? "320M" : undefined);
+  const memoryMax = options.memoryMax ?? (input.lowMemory === true ? "512M" : undefined);
+  const memoryLimits = [
+    ...(memoryHigh === undefined ? [] : [`MemoryHigh=${systemdWord("MemoryHigh=", memoryHigh)}`]),
+    ...(memoryMax === undefined ? [] : [`MemoryMax=${systemdWord("MemoryMax=", memoryMax)}`]),
+  ]
+    .map((line) => `\n${line}`)
+    .join("");
   const user = options.user === undefined ? undefined : systemdWord("User=", options.user);
   const group = options.group === undefined ? undefined : systemdWord("Group=", options.group);
   const root = scope === "system" && (user === undefined || user === "root" || user === "0");
@@ -448,11 +460,9 @@ Environment=TAVI_SERVICE=1${
     input.lowMemory === true
       ? `
 Environment=NODE_OPTIONS=--max-old-space-size=192
-Environment=UV_THREADPOOL_SIZE=2
-MemoryHigh=320M
-MemoryMax=512M`
+Environment=UV_THREADPOOL_SIZE=2`
       : ""
-  }
+  }${memoryLimits}
 Restart=always
 RestartSec=5${
     logs === undefined

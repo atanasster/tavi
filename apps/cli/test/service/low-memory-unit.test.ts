@@ -48,6 +48,29 @@ describe("Tier 1 low-memory presets", () => {
     expect(unit).toContain("MemoryMax=512M");
   });
 
+  it("takes the systemd memory limits from --memory-high / --memory-max, and refuses them elsewhere", () => {
+    const parsed = parseService(["unit", "--kind", "systemd", "--low-memory", "--memory-high", "384M", "--memory-max", "1G"]);
+    if (parsed.command !== "service") throw new Error("expected service");
+    expect(parsed.service).toMatchObject({ memoryHigh: "384M", memoryMax: "1G" });
+    const base = {
+      kind: "systemd",
+      nodePath: "/usr/bin/node",
+      executablePath: "/opt/tavi/executable.mjs",
+      dataDirectory: "/var/lib/tavi",
+      label: "dev.tavi.serve",
+    } as const;
+    const tuned = renderServiceUnit({ ...base, lowMemory: true, systemd: { scope: "user", memoryHigh: "384M", memoryMax: "1G" } });
+    expect(tuned).toContain("MemoryHigh=384M\nMemoryMax=1G");
+    expect(tuned).not.toContain("320M");
+    // Without --low-memory a limit is written only when named; with neither, none.
+    expect(renderServiceUnit({ ...base, systemd: { scope: "user", memoryMax: "infinity" } })).toMatch(/^MemoryMax=infinity$/m);
+    expect(renderServiceUnit({ ...base, systemd: { scope: "user" } })).not.toMatch(/^Memory(High|Max)=/m);
+
+    expect(() => parseService(["unit", "--kind", "systemd", "--memory-high", "50%"])).toThrow(/--memory-high must be a size/);
+    expect(() => parseService(["unit", "--kind", "systemd", "--memory-max", "512M\nUser=root"])).toThrow();
+    expect(() => parseService(["unit", "--kind", "launchd", "--memory-max", "512M"])).toThrow(/systemd unit/);
+  });
+
   it("renders launchd plist with low-memory env and deduplicates --low-memory serve arg", () => {
     const unit = renderServiceUnit({
       kind: "launchd",

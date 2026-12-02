@@ -41,6 +41,26 @@ describe("in-process persistence parity", () => {
         await client.close();
       }
     });
+
+    it(`refuses a request past the queue bound instead of queueing it (${mode})`, async () => {
+      const dir = directories.create();
+      const client = await DatabaseClient.open({
+        databasePath: join(dir, "tavi.sqlite"),
+        artifactsDirectory: join(dir, "artifacts"),
+        mode,
+        limits: { requests: 2, controlRequests: 1, bytes: 1024 * 1024, controlBytes: 1024 * 1024 },
+      });
+      try {
+        const first = client.call("meta.get", { key: "a" });
+        const second = client.call("meta.get", { key: "b" });
+        await expect(client.call("meta.get", { key: "c" })).rejects.toMatchObject({ code: "BUDGET_EXCEEDED" });
+        await Promise.all([first, second]);
+        // Settled requests free their places.
+        await client.call("meta.get", { key: "d" });
+      } finally {
+        await client.close();
+      }
+    });
   }
 
   it("enforces exclusive directory ownership in in-process mode and releases cleanly", async () => {

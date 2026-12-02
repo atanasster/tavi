@@ -49,7 +49,7 @@ Options:
   --out <path>               Write the unit here instead of printing it
   --low-memory               Emit low-memory runtime env (NODE_OPTIONS,
                              UV_THREADPOOL_SIZE), --low-memory serve arg, and
-                             systemd memory limits
+                             systemd memory limits (MemoryHigh=320M, MemoryMax=512M)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
 
 systemd only (a non-root, hardened unit):
@@ -58,6 +58,11 @@ systemd only (a non-root, hardened unit):
   --group <name>             Its group
   --scope <system|user>      A system unit (default), or a \`systemctl --user\` unit
   --allow-root               Render a root unit anyway (refused otherwise)
+  --memory-high <size>       MemoryHigh= (a soft limit systemd throttles at): a
+                             size such as 384M or 1G, or infinity. Default under
+                             --low-memory: 320M; sandboxes count towards it
+  --memory-max <size>        MemoryMax= (the hard limit; past it the owner is
+                             killed and restarted). Default under --low-memory: 512M
   --credential <name=path>   A LoadCredential= line (repeatable)
   --credential-encrypted <name=path>
                              A LoadCredentialEncrypted= line, for a file
@@ -91,8 +96,15 @@ export interface ServiceCommandOptions {
   readonly scope?: SystemdScope;
   readonly allowRoot?: boolean;
   readonly lowMemory?: boolean;
+  /** systemd only: `MemoryHigh=` (default `320M` under `--low-memory`). */
+  readonly memoryHigh?: string;
+  /** systemd only: `MemoryMax=` (default `512M` under `--low-memory`). */
+  readonly memoryMax?: string;
   readonly credentials?: readonly { readonly name: string; readonly path: string; readonly encrypted?: boolean }[];
 }
+
+/** A systemd memory size: bytes with an optional K/M/G/T suffix, or `infinity`. Percentages are left out on purpose. */
+const SYSTEMD_MEMORY_SIZE = /^(?:[1-9]\d{0,12}[KMGT]?|infinity)$/;
 
 export function parseService(argv: readonly string[]): ParsedCommand {
   const [action, ...rest] = argv;
@@ -120,6 +132,8 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--scope",
       "--credential",
       "--credential-encrypted",
+      "--memory-high",
+      "--memory-max",
     ],
     switches: ["--allow-root", "--low-memory"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted"],
@@ -171,6 +185,17 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(label)) {
     throw new UsageError(`--label must match [A-Za-z0-9._-]{1,64}, received ${JSON.stringify(label)}`, SERVICE_USAGE);
   }
+  const memoryHigh = flags.get("--memory-high");
+  const memoryMax = flags.get("--memory-max");
+  for (const [name, value] of [
+    ["--memory-high", memoryHigh],
+    ["--memory-max", memoryMax],
+  ] as const) {
+    if (value === undefined) continue;
+    if (kind !== "systemd") throw new UsageError(`${name} applies to a systemd unit (--kind systemd)`, SERVICE_USAGE);
+    if (!SYSTEMD_MEMORY_SIZE.test(value))
+      throw new UsageError(`${name} must be a size such as 384M or 1G, or infinity; received ${JSON.stringify(value)}`, SERVICE_USAGE);
+  }
   const logDirectory = flags.get("--log-dir");
   const out = flags.get("--out");
   const nodePath = flags.get("--node") ?? process.execPath;
@@ -208,6 +233,8 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(scopeFlag === undefined ? {} : { scope: scopeFlag as SystemdScope }),
       ...(allowRoot ? { allowRoot } : {}),
       ...(lowMemory ? { lowMemory } : {}),
+      ...(memoryHigh === undefined ? {} : { memoryHigh }),
+      ...(memoryMax === undefined ? {} : { memoryMax }),
       ...(credentials.length === 0 ? {} : { credentials }),
     },
   };

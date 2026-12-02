@@ -39,7 +39,7 @@ export const connect = {
   "model.preset.note.anthropic":
     "A new connection speaks Anthropic's own Messages API, which caches prompts and keeps thinking across tool calls. A connection added before uses the OpenAI-compatibility layer (no prompt caching) until it is removed and added again; use Custom for a compatible gateway.",
   "model.preset.note.ollama":
-    "Runs on this computer and needs no key. A turn with Tavi's tools is about 22K tokens: set Ollama's context length (its Settings, or OLLAMA_CONTEXT_LENGTH) to 32K or more.",
+    "Runs on this computer and needs no key. A turn with Tavi's tools is about 22K tokens: set Ollama's context length (its Settings, or OLLAMA_CONTEXT_LENGTH) to 32K or more (8K or more with tools.profile compact).",
   "model.preset.note.lmstudio": "Enter a server token if you enabled authentication; otherwise no cloud key is needed.",
   "model.preset.note.custom": "Supply an OpenAI-compatible endpoint. Local servers can be configured without a cloud key.",
   "model.video.disclosure":

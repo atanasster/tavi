@@ -1,5 +1,8 @@
 import type BetterSqlite3 from "better-sqlite3";
 
+/** `better-sqlite3`'s `timeout` when an opener names none. */
+const BETTER_SQLITE3_DEFAULT_TIMEOUT_MS = 5_000;
+
 interface BunStatement {
   get(...params: unknown[]): unknown;
   all(...params: unknown[]): unknown[];
@@ -99,6 +102,10 @@ export function createBunSqliteConstructor(BunDatabase: BunDatabaseCtor): typeof
           strict: true,
         });
       }
+      // `better-sqlite3` waits `timeout` ms (5 s by default) on a busy database; `bun:sqlite` sets no
+      // busy handler and fails at once. Every opener that does not set `busy_timeout` itself relies on the wait.
+      const timeout = options?.timeout ?? BETTER_SQLITE3_DEFAULT_TIMEOUT_MS;
+      if (Number.isSafeInteger(timeout) && timeout >= 0) this.#db.exec(`PRAGMA busy_timeout = ${timeout}`);
       this.#readonly = readonly;
       this.#name = filename;
     }

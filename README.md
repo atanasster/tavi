@@ -232,6 +232,12 @@ has the details.
 there to work in it). A CI job covers it on demand ([SANDBOX](docs/SANDBOX.md#wsl2)).
 WSL1 cannot run the sandbox. On WSL2 keep the data directory on the Linux filesystem (the default `~/.local/share/tavi`): every command that opens it refuses one on a Windows drive under `/mnt`. WSL stops a distribution soon after its last terminal closes, `tavi serve` with it; `tavi doctor`, `tavi service unit` and `tavi onboard` say which `.wslconfig` settings keep it running.
 
+**Small devices.** On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
+runs SQLite in-process with a small cache, `tavi config set tools.profile compact`
+keeps a short tool list for an 8K–16K local model, and Tavi also runs under
+Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
+walks through it.
+
 ## Commands
 
 | Command | What it does |
