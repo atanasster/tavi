@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { generateCa } from "@anthropic-ai/sandbox-runtime";
+import { sandboxRuntime } from "./srt-module.js";
 
 /**
  * The CA a proxy terminates credential hosts' TLS with: one per owner
@@ -41,7 +41,7 @@ export function proxyCa(directory: string, now: number = Date.now()): ProxyCa {
     if (mintedAt === undefined || now - Number(mintedAt) > (CA_DAYS + 1) * DAY_MS)
       rmSync(join(directory, entry), { recursive: true, force: true });
   }
-  const ca = generateCa({ cn: "Tavi sandbox proxy CA", validityDays: CA_DAYS });
+  const ca = sandboxRuntime().generateCa({ cn: "Tavi sandbox proxy CA", validityDays: CA_DAYS });
   const folder = join(directory, `${String(now)}-${randomBytes(4).toString("hex")}`);
   mkdirSync(folder, { mode: 0o700 });
   writeFileSync(join(folder, "ca.crt"), ca.certPem, { mode: 0o600 });

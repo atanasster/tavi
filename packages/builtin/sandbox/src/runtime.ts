@@ -40,9 +40,10 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { signalGroup as signalChildGroup } from "@tavi/child-kit";
 import { sleep } from "@tavi/node-kit";
-import { LinuxSandboxProfileError, SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
+import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 
 import { proxyCa, type ProxyCa } from "./ca.js";
+import { sandboxRuntime } from "./srt-module.js";
 import { unsupportedPlatformFailure } from "./host.js";
 import { hostProcessPath, shellQuote, srtHelperConfig } from "./paths.js";
 import { TAVI_BWRAP, srtHelpersDirectory } from "./srt-cli.js";
@@ -972,7 +973,8 @@ function withQuietProxyAgent(nodeOptions: string | undefined): string {
 const PINNED_OFF = "the operator pinned the sandbox off (serve --sandbox-tier unavailable, or TAVI_SANDBOX=off)";
 
 export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): SandboxPort {
-  const manager = options.manager ?? SandboxManager;
+  /** srt's manager, loaded at the first call that needs it (`srt-module.ts`): a fake one in tests. */
+  const manager = (): SandboxRuntimeManager => options.manager ?? sandboxRuntime().SandboxManager;
   const spawnImpl = options.spawn ?? spawn;
   const sessions = new Map<string, SessionRecord>();
   const running = new Set<Promise<unknown>>();
@@ -1033,7 +1035,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
           detail: `no host detection is configured for ${platform}; the sandbox runs here only under tavi serve`,
           ...withMechanism,
         };
-      if (!manager.isSupportedPlatform())
+      if (!manager().isSupportedPlatform())
         return {
           available: false,
           platforms,
@@ -1136,7 +1138,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
   function followBwrap(bwrapPath: string | undefined): void {
     if (bwrapPath === configuredBwrap) return;
     configuredBwrap = bwrapPath;
-    manager.updateConfig(baseConfig(bwrapPath));
+    manager().updateConfig(baseConfig(bwrapPath));
   }
 
   function ensureInitialized(): Promise<void> {
@@ -1149,13 +1151,15 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       // runs in a host process of its own (`runNetworked`). The log monitor is macOS's: Seatbelt logs each
       // refusal. srt's Linux monitor judges writes by this base config, not a
       // run's, so it would call every allowed write a violation.
-      openAdapters.set(manager, (openAdapters.get(manager) ?? 0) + 1);
+      openAdapters.set(manager(), (openAdapters.get(manager()) ?? 0) + 1);
       configuredBwrap = bwrapPathNow();
-      initialization = manager.initialize(baseConfig(configuredBwrap), undefined, platform === "darwin").then(() => {
-        // srt's own warnings about its config, logged at start.
-        for (const warning of manager.getLinuxGlobPatternWarnings?.() ?? [])
-          warn(`srt cannot enforce ${warning} on Linux (a glob it does not expand)`);
-      });
+      initialization = manager()
+        .initialize(baseConfig(configuredBwrap), undefined, platform === "darwin")
+        .then(() => {
+          // srt's own warnings about its config, logged at start.
+          for (const warning of manager().getLinuxGlobPatternWarnings?.() ?? [])
+            warn(`srt cannot enforce ${warning} on Linux (a glob it does not expand)`);
+        });
     }
     return initialization;
   }
@@ -1193,7 +1197,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
 
   /** What the platform reported refused for a run: complete on macOS, partial on Linux. srt files them under the wrap's `commandId`. */
   function violationsFor(sessionId: string): readonly SandboxViolation[] {
-    const store = manager.getSandboxViolationStore?.();
+    const store = manager().getSandboxViolationStore?.();
     if (store === undefined) return [];
     return store.getViolationsForCommand(sessionId).flatMap((event) => {
       const violation = violationOf(event.line);
@@ -1570,10 +1574,10 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       forgetPlaceholders = recordPlaceholders(sessionId, config, policy.resources.timeoutMs);
       let argvAndEnv: { readonly argv: string[]; readonly env: NodeJS.ProcessEnv };
       try {
-        argvAndEnv = await manager.wrapWithSandboxArgv(line, undefined, config, controller.signal, command.cwd, { commandId: sessionId });
+        argvAndEnv = await manager().wrapWithSandboxArgv(line, undefined, config, controller.signal, command.cwd, { commandId: sessionId });
       } catch (error) {
         // A profile bubblewrap cannot run: what the caller passed (too long, a NUL) or what the host allows.
-        if (error instanceof LinuxSandboxProfileError) throw profileRefusal(error.code, error.message);
+        if (error instanceof sandboxRuntime().LinuxSandboxProfileError) throw profileRefusal(error.code, error.message);
         throw error;
       }
       wrapped = true;
@@ -1639,7 +1643,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       activeRuns -= 1;
       clearTimeout(timeoutHandle);
       // Once per wrap that succeeded — after exit, a spawn error or an abort — and never after a wrap that threw.
-      if (wrapped) manager.cleanupAfterCommand();
+      if (wrapped) manager().cleanupAfterCommand();
       if (groupId !== undefined) options.limits?.release(groupId);
       forgetPlaceholders?.();
       // The last run of this owner to end removes what any of its runs left (a networked one's, kept while this ran).
@@ -1697,11 +1701,11 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       await Promise.all([...running]);
       // srt's proxies and its macOS log monitor would keep the process alive past shutdown; the last adapter open resets them.
       if (initialization !== undefined) {
-        const open = (openAdapters.get(manager) ?? 1) - 1;
-        openAdapters.set(manager, open);
+        const open = (openAdapters.get(manager()) ?? 1) - 1;
+        openAdapters.set(manager(), open);
         initialization = undefined;
         if (open === 0) {
-          await manager.reset?.();
+          await manager().reset?.();
         }
       }
     },
