@@ -20,11 +20,13 @@ import { type RepeatTimer, repeatEvery } from "@tavi/agent-host/schedule-schedul
 
 /** How often the owner samples itself. */
 export const HEALTH_SAMPLE_INTERVAL_MS = 10 * 60_000;
+/** `--profile device`: an hour between samples, so the watch does not wake an idle board every ten minutes. */
+export const DEVICE_HEALTH_SAMPLE_INTERVAL_MS = 60 * 60_000;
 /** The window sustained growth is measured over. */
 const HEALTH_GROWTH_WINDOW_MS = 6 * 3_600_000;
 /** Growth beyond this factor over the window is warned about. */
 const HEALTH_GROWTH_FACTOR = 2;
-/** Samples kept: a day at one every 10 minutes. */
+/** Samples kept: a day at one every 10 minutes (six days at the device profile's hourly one). */
 const HEALTH_SAMPLE_LIMIT = 144;
 /** After the owner starts, how long its samples stay out of the window's start: lazy imports and first-use servers grow it once. */
 const HEALTH_WARMUP_MS = 3_600_000;

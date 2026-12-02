@@ -181,6 +181,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
                 })
               : ""
           }`,
+          ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
           ...(typeof scheduler["idleMs"] === "number"
             ? [
                 `✓ ${t("cli.doctor.modelScheduler", {

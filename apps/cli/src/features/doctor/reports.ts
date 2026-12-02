@@ -270,6 +270,8 @@ export interface DoctorDocument {
     readonly engine: "node" | "bun";
     readonly version: string;
     readonly lowMemory: boolean;
+    /** `serve --profile device`: present, and true, only on a device. */
+    readonly deviceProfile?: true;
     readonly persistenceMode: "worker" | "in-process";
     readonly sqliteCacheKb: number;
     readonly sqliteMmapBytes: number;
@@ -886,6 +888,7 @@ export async function buildDoctorDocument(
       engine: bunVersion === undefined ? "node" : "bun",
       version: bunVersion ?? process.version,
       lowMemory: runtime.memoryProfile.lowMemory,
+      ...(runtime.memoryProfile.deviceProfile ? { deviceProfile: true } : {}),
       persistenceMode: runtime.memoryProfile.persistenceMode,
       sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,

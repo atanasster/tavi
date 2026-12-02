@@ -12,6 +12,7 @@ import { runtimeOptionsFor } from "../cli/runtime-options.js";
 import type { ResolvedDataDirectory } from "../cli/store.js";
 import { externalMemoryProvidersOf, resetDataDirectoryAndKey, resetSummary } from "../features/maintenance/reset.js";
 import { EVAL_OWNER_OFF } from "./eval-owner.js";
+import { DEVICE_PROFILE_OFF, deviceProfileOf } from "./device-profile.js";
 import { runWindowless } from "./windowless.js";
 
 /** How long past its drain deadline a faulted owner may take to stop before it is ended with 70. */
@@ -98,6 +99,8 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     // sweep itself.
     retentionSweepArtifacts: options.retentionSweepArtifacts === true,
   };
+  // `--profile device` (or `TAVI_PROFILE=device`): what a standalone small device runs with.
+  const device = deviceProfileOf(options.profile, process.env);
   // The retention sweep runs only here: `run`/`doctor`/`prune` compose the same
   // runtime and must not delete rows just by being run.
   const retentionSweepEnabled = true;
@@ -165,13 +168,17 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     // So are task summaries: each workspace's `activitySummaries` decides whether a call is made.
     taskSummariesEnabled: true,
     // The sandbox's tier is settled at start, so the first `sandbox.run` does not wait for the probe
-    // (skipped under `--low-memory` to keep startup fast and lean on small devices).
-    sandboxWarm: options.lowMemory !== true,
+    // (skipped when the resolved memory profile is low memory, to keep startup fast and lean on small devices).
+    sandboxWarm: true,
     ...(options.lowMemory === true ? { lowMemory: true } : {}),
     ...(options.persistenceMode === undefined ? {} : { persistenceMode: options.persistenceMode }),
     ...(options.toolProfile === undefined ? {} : { toolProfile: options.toolProfile }),
     ...(options.localKeepAlive === undefined ? {} : { localKeepAlive: options.localKeepAlive }),
     ...(options.backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleSeconds: options.backgroundModelIdleSeconds }),
+    // The background work a device does without (`DEVICE_PROFILE_OFF`). What the profile turns on (low memory, the
+    // compact tool profile, keep-alive, the idle wait) is resolved with the memory profile, under the flags and
+    // environment variables that set each one.
+    ...(device ? { deviceProfile: true, ...DEVICE_PROFILE_OFF } : {}),
     ...(options.evalOwner === true ? EVAL_OWNER_OFF : {}),
   };
 

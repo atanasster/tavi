@@ -21,7 +21,10 @@ const SANDBOX_WARM_TIMEOUT_MS = 20_000;
 
 /** The sandbox and its limits, confinement, the folders' disk budget, and the sandbox tools. */
 export async function composeSandbox(composed: MemoryContext) {
-  const { late, logger, options, overrides, persistencePort, store, tools } = composed;
+  const { late, logger, memoryProfile, options, overrides, persistencePort, store, tools } = composed;
+  // Low memory however it was asked for (`--low-memory`, `TAVI_LOW_MEMORY`, `--profile device`) skips the start-up
+  // probe and sweep, to keep a small board's start fast and lean.
+  const warm = options.sandboxWarm === true && !memoryProfile.lowMemory;
   // Sandbox/browser tools: registered
   // unconditionally, on every platform — `dispatchSandboxedTool`'s own
   // `NOT_CONFIGURED`/`UNAVAILABLE` gate (never this composition root)
@@ -44,7 +47,7 @@ export async function composeSandbox(composed: MemoryContext) {
   const limits =
     overrides.limitsOverride ??
     createOwnerLimits({
-      sweep: options.sandboxWarm === true,
+      sweep: warm,
       ...(options.sandboxLimits === undefined ? {} : { defaults: { run: options.sandboxLimits } }),
     });
   const sandbox =
@@ -67,7 +70,7 @@ export async function composeSandbox(composed: MemoryContext) {
   const confinement = denyingRead(overrides.confinementOverride ?? ownerConfinement(), ownerDenyRead(options));
   // Recorded for a command run without the owner (`tavi mcp add`'s probe), which denies the same folders.
   saveOwnerReadRoots(options);
-  if (options.sandboxWarm === true) {
+  if (warm) {
     // macOS: xcrun's cache filled from here, so a sandboxed `python3` or `git` does not fail to write it on every run.
     void warmXcrunCache().catch((error: unknown) =>
       logger.warn("sandbox: xcrun's cache could not be filled", { error: errorMessage(error) }),

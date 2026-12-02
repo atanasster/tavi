@@ -4,6 +4,7 @@ import { parseService } from "../../src/features/service/parse.js";
 import { renderServiceUnit } from "../../src/features/service/unit.js";
 import { parseServe } from "../../src/server/parse.js";
 import { resolveMemoryProfile } from "../../src/runtime/composition.js";
+import { DEVICE_PROFILE_OFF, deviceProfileOf } from "../../src/server/device-profile.js";
 
 describe("Tier 1 low-memory presets", () => {
   it("parses --low-memory on serve and resolves low-memory SQLite profile", () => {
@@ -182,6 +183,54 @@ describe("Tier 1 low-memory presets", () => {
     } finally {
       if (prev === undefined) delete process.env["TAVI_BACKGROUND_MODEL_IDLE"];
       else process.env["TAVI_BACKGROUND_MODEL_IDLE"] = prev;
+    }
+  });
+
+  it("takes --profile device or TAVI_PROFILE=device, whose defaults give way to every flag and variable", () => {
+    const parsed = parseServe(["--profile", "device"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.profile).toBe("device");
+    expect(() => parseServe(["--profile", "desktop"])).toThrow(/--profile must be device/);
+    expect(deviceProfileOf(undefined, {})).toBe(false);
+    expect(deviceProfileOf(undefined, { TAVI_PROFILE: " device " })).toBe(true);
+    expect(deviceProfileOf("device", {})).toBe(true);
+    // The background work it turns off; heartbeats, reminders and the memory commands stay.
+    expect(DEVICE_PROFILE_OFF).toEqual({ ideasDailyRunEnabled: false, memoryTickEnabled: false, taskSummariesEnabled: false });
+
+    const names = ["TAVI_LOW_MEMORY", "TAVI_TOOL_PROFILE", "TAVI_LOCAL_KEEP_ALIVE", "TAVI_BACKGROUND_MODEL_IDLE"] as const;
+    const prev = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+    const base = {
+      dataDirectory: "/tmp/tavi-test",
+      workspaces: [],
+      providers: [],
+      credentials: {},
+      defaultConnectionId: "local",
+      defaultModel: "m",
+    };
+    try {
+      for (const name of names) delete process.env[name];
+      expect(resolveMemoryProfile(base)).toMatchObject({ deviceProfile: false, lowMemory: false });
+      expect(resolveMemoryProfile(base).toolProfileOverride).toBeUndefined();
+      expect(resolveMemoryProfile({ ...base, deviceProfile: true })).toMatchObject({
+        deviceProfile: true,
+        lowMemory: true,
+        persistenceMode: "in-process",
+        toolProfileOverride: "compact",
+        localKeepAlive: "-1",
+        backgroundModelIdleMs: 30_000,
+      });
+      expect(
+        resolveMemoryProfile({ ...base, deviceProfile: true, toolProfile: "full", localKeepAlive: "30m", backgroundModelIdleSeconds: 5 }),
+      ).toMatchObject({ toolProfileOverride: "full", localKeepAlive: "30m", backgroundModelIdleMs: 5_000 });
+      process.env["TAVI_LOW_MEMORY"] = "0";
+      process.env["TAVI_BACKGROUND_MODEL_IDLE"] = "0";
+      expect(resolveMemoryProfile({ ...base, deviceProfile: true })).toMatchObject({ lowMemory: false, backgroundModelIdleMs: 0 });
+    } finally {
+      for (const name of names) {
+        const value = prev[name];
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   });
 

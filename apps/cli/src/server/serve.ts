@@ -34,7 +34,7 @@ import { plainCredentialStoreWarning } from "../features/credentials/store.js";
 import { weakerSandboxServersOf } from "../features/mcp/sandbox-nudge.js";
 import { SkillService, measureFolder, SERVE_SESSION_PREFIX } from "@tavi/runtime";
 import { centerCommand } from "./center.js";
-import { createHealthWatch, type HealthWatch } from "../features/doctor/health.js";
+import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -550,7 +550,11 @@ export async function serve(
     stopping: false,
     resetRequested: false,
     shutdown: new AbortController(),
-    health: createHealthWatch({ every: runtime.every }),
+    // A device samples hourly: each sample wakes the board for a reading nobody looks at in between.
+    health: createHealthWatch({
+      every: runtime.every,
+      ...(runtime.memoryProfile.deviceProfile ? { intervalMs: DEVICE_HEALTH_SAMPLE_INTERVAL_MS } : {}),
+    }),
     busSubscriptions: new WeakMap(),
     folderPicks: new WeakMap(),
     uploads: new WeakMap(),
@@ -681,10 +685,13 @@ export async function serve(
   const server: IpcServer = bound;
 
   emitJson(io, { serving: true, sessionId: runtime.ownerSession, endpoint });
-  // Its own memory, descriptors and children every 10 minutes, in memory only, until shutdown begins.
+  // Its own memory, descriptors and children every 10 minutes (hourly on a device), in memory only, until shutdown begins.
   state.health.start(state.shutdown.signal);
   // What Rhumb says of the models in use, now and daily, with RHUMB_KEY set: one log line, never a model change.
-  startLifecycleSync(runtime.logger, (aborted) => syncRuntimeModelLifecycle(runtime, { signal: aborted }), state.shutdown.signal);
+  // Not on a device: it runs local models only, and may be offline.
+  if (!runtime.memoryProfile.deviceProfile) {
+    startLifecycleSync(runtime.logger, (aborted) => syncRuntimeModelLifecycle(runtime, { signal: aborted }), state.shutdown.signal);
+  }
 
   let resolveStopped: (outcome: ShutdownOutcome) => void = () => {};
   const stopped = new Promise<ShutdownOutcome>((resolve) => {

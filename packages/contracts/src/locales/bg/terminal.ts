@@ -845,6 +845,8 @@ export const terminal = {
   "cli.doctor.node": "Node {version} (нужна е {required})",
   "cli.doctor.runtime":
     "Среда: {engine} {version}, база {persistence}, SQLite кеш {cacheKb} KiB / mmap {mmapBytes} B, инструменти {toolProfile}, {rssMb} MB RSS",
+  "cli.doctor.deviceProfile":
+    "Профил за устройство: без идеи, фонови задачи на паметта и обобщения на задачите; здравето се отчита на час; без синхронизация на жизнения цикъл на моделите",
   "cli.doctor.modelScheduler":
     "Планировчик на модела: фоновите заявки чакат {idleSeconds} s без чат заявка; {waiting} чакат, {preempted} спрени заради чат",
   "cli.doctor.runtimeHeap": " (heap {heapUsedMb} от {heapTotalMb} MB, външна {externalMb} MB)",

@@ -2,7 +2,7 @@
 
 Run Tavi on a 2–4 GB single-board computer or mini-PC: a short tool list and prompt for a small local model, a lean `tavi serve`, and a service unit that keeps both across restarts. About ten minutes.
 
-> **Uses:** workspace settings (`tavi config set tools.profile compact`) · the shipped prompts (`tavi system-prompt set --preset compact`) · low-memory mode (`tavi serve --low-memory`) · service units (`tavi service unit --low-memory`) · the health check (`tavi doctor`)
+> **Uses:** workspace settings (`tavi config set tools.profile compact`) · the shipped prompts (`tavi system-prompt set --preset compact`) · low-memory mode (`tavi serve --low-memory`) · service units (`tavi service unit --low-memory`) · the device profile (`tavi serve --profile device`) · the health check (`tavi doctor`)
 > **Before you start:** Tavi installed, with `TAVI_SKIP_CHROMIUM=1` on a board with no room for the browser ([Install Tavi](../get-started/install.md)) · a local model, if Tavi is to run without the cloud ([Run on a local model](local-models.md))
 
 ## 1. Keep fewer tools up front
@@ -42,9 +42,18 @@ Run `tavi service unit --kind systemd --scope user --low-memory --out dev.tavi.s
   <img src="../../assets/use-cases/run-and-maintain/low-memory-devices/04-keep-it-running-as-a-service.svg" alt="tavi service unit --kind systemd --low-memory: a user unit whose ExecStart ends in serve --low-memory, with NODE_OPTIONS, UV_THREADPOOL_SIZE, MemoryHigh and MemoryMax">
 </picture>
 
+## 5. Make it a standalone device
+
+On a board that runs its own local model and nothing else, start the owner as `tavi serve --profile device` (or set `TAVI_PROFILE=device`). It is low-memory mode with the compact tools, plus what keeps the one model free for the person: an Ollama model stays loaded between turns, and background model calls (heartbeat checks, routines' research, a memory review you ask for) wait until no chat has used the model for 30 seconds. It also does without the daily ideas run (`/ideas` still works), the memory host's timed jobs (the digest, the idle review, the search index backfill and the weekly tidy-up) and task summaries, samples its own health hourly, and never checks a model catalogue online. Any of these you set yourself (`--tool-profile full`, `--local-keep-alive 30m`, `--background-model-idle 0`) wins. For the service from step 4, add `--serve-arg --profile --serve-arg device` to `tavi service unit`. `tavi doctor` says the profile is on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/low-memory-devices/05-make-it-a-standalone-device-dark.svg">
+  <img src="../../assets/use-cases/run-and-maintain/low-memory-devices/05-make-it-a-standalone-device.svg" alt="tavi doctor --format text after tavi serve --profile device: the Runtime line, the Device profile line and the model scheduler waiting 30 s">
+</picture>
+
 ## What Tavi will and won't do
 
-The compact profile changes what a chat is offered up front, not what it may do: a tool found with `tools.search` asks for the same permission and approval as before, and a local chat still never reaches a cloud model. Low-memory mode keeps the one-owner lock on the data directory, and the default `tavi serve` is unchanged without the flag. A long database job (an integrity check, reclaiming space) holds up the owner's other work while it runs in-process. Tavi also runs under Bun, with Bun's own SQLite; see [LOW-MEMORY.md](../../LOW-MEMORY.md).
+The compact profile changes what a chat is offered up front, not what it may do: a tool found with `tools.search` asks for the same permission and approval as before, and a local chat still never reaches a cloud model. Low-memory mode keeps the one-owner lock on the data directory, and the default `tavi serve` is unchanged without the flag. The device profile keeps your memory commands, reminders, schedules and heartbeats; a memory you save is still found by its words, and `tavi memory review-now` still reviews a chat when you ask. A long database job (an integrity check, reclaiming space) holds up the owner's other work while it runs in-process. Tavi also runs under Bun, with Bun's own SQLite; see [LOW-MEMORY.md](../../LOW-MEMORY.md).
 
 ## Related
 

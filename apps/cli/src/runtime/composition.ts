@@ -173,8 +173,12 @@ function parseToolProfileEnv(): "full" | "compact" | undefined {
   return raw === "full" || raw === "compact" ? raw : undefined;
 }
 
+/** `--profile device`'s `--background-model-idle`: half a minute without a chat call before background work runs. */
+const DEVICE_BACKGROUND_MODEL_IDLE_SECONDS = 30;
+
 export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemoryProfile {
-  const lowMemory = options.lowMemory ?? parseBooleanEnv("TAVI_LOW_MEMORY") ?? false;
+  const deviceProfile = options.deviceProfile === true;
+  const lowMemory = options.lowMemory ?? parseBooleanEnv("TAVI_LOW_MEMORY") ?? deviceProfile;
   const persistenceMode = options.persistenceMode ?? parsePersistenceModeEnv() ?? (lowMemory ? "in-process" : "worker");
   const sqliteCacheKb =
     options.sqliteCacheKb ??
@@ -184,10 +188,14 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     options.sqliteMmapBytes ??
     parseNonNegativeIntEnv("TAVI_SQLITE_MMAP_BYTES", 0) ??
     (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
-  const toolProfileOverride = options.toolProfile ?? parseToolProfileEnv();
-  const localKeepAlive = options.localKeepAlive ?? parseLocalKeepAliveEnv();
-  const backgroundModelIdleSeconds = options.backgroundModelIdleSeconds ?? parseBackgroundModelIdleEnv();
+  const toolProfileOverride = options.toolProfile ?? parseToolProfileEnv() ?? (deviceProfile ? "compact" : undefined);
+  const localKeepAlive = options.localKeepAlive ?? parseLocalKeepAliveEnv() ?? (deviceProfile ? "-1" : undefined);
+  const backgroundModelIdleSeconds =
+    options.backgroundModelIdleSeconds ??
+    parseBackgroundModelIdleEnv() ??
+    (deviceProfile ? DEVICE_BACKGROUND_MODEL_IDLE_SECONDS : undefined);
   return {
+    deviceProfile,
     lowMemory,
     persistenceMode,
     sqliteCacheKb,

@@ -213,6 +213,28 @@ describe("doctor's text summary", () => {
     expect(line(text, "Model scheduler")).toBe(
       "✓ Model scheduler: background calls wait for 30 s without a chat call; 1 waiting, 2 stopped for a chat",
     );
+    expect(text).not.toContain("Device profile");
+  });
+
+  it("says when the owner runs the device profile", () => {
+    const text = doctorSummary(
+      report({
+        runtime: {
+          engine: "node",
+          version: "v22.23.4",
+          lowMemory: true,
+          deviceProfile: true,
+          persistenceMode: "in-process",
+          sqliteCacheKb: 4000,
+          sqliteMmapBytes: 0,
+          toolProfile: "compact",
+          rssMb: 240,
+        },
+      }),
+    );
+    expect(line(text, "Device profile")).toBe(
+      "✓ Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync",
+    );
   });
 });
 

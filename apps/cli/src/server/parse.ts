@@ -55,6 +55,8 @@ export interface ServeCommandOptions {
   readonly toolProfile?: "full" | "compact";
   /** `--local-keep-alive <-1|0|N[s|m|h]>`: how long a local Ollama model stays loaded after each call. */
   readonly localKeepAlive?: string;
+  /** `--profile device` (or `TAVI_PROFILE=device`): the standalone small-device preset. */
+  readonly profile?: "device";
   /** `--background-model-idle <seconds>`: background model calls wait for this much idle time on their model. */
   readonly backgroundModelIdleSeconds?: number;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
@@ -238,6 +240,13 @@ Options:
                            How long a local Ollama model stays loaded after
                            each call (-1: always), so the next turn does not
                            wait for it to load. Default: Ollama's own (5m)
+  --profile device         A standalone small device: --low-memory, the compact
+                           tool profile, --local-keep-alive -1 and
+                           --background-model-idle 30 (each unless given), and
+                           no ideas, timed memory jobs (digest, idle review,
+                           vector backfill, consolidation), task summaries or
+                           model lifecycle sync; health is sampled hourly.
+                           Also TAVI_PROFILE=device
   --background-model-idle <seconds>
                            Background model calls (memory review, summaries,
                            heartbeat, ideas, routines) wait until their model
@@ -394,6 +403,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--tool-profile",
       "--local-keep-alive",
       "--background-model-idle",
+      "--profile",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -586,6 +596,10 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       SERVE_USAGE,
     );
   }
+  const profile = flags.get("--profile");
+  if (profile !== undefined && profile !== "device") {
+    throw new UsageError(`--profile must be device, received ${JSON.stringify(profile)}`, SERVE_USAGE);
+  }
   const backgroundModelIdleRaw = flags.get("--background-model-idle");
   const backgroundModelIdleSeconds = backgroundModelIdleRaw === undefined ? undefined : Number(backgroundModelIdleRaw);
   if (
@@ -620,6 +634,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(toolProfile === undefined ? {} : { toolProfile }),
       ...(localKeepAlive === undefined ? {} : { localKeepAlive }),
       ...(backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleSeconds }),
+      ...(profile === undefined ? {} : { profile }),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

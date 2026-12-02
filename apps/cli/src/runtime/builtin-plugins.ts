@@ -1132,8 +1132,10 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
             provides: [],
             requires: [],
             start: ({ scope }) => {
-              ideasHost.start();
-              scope.defer(() => ideasHost.stop());
+              if (options.ideasDailyRunEnabled !== false) {
+                ideasHost.start();
+                scope.defer(() => ideasHost.stop());
+              }
               // A reply of 1–3 to the weekly digest, on its channel: the idea it picks goes with the message.
               scope.defer(
                 turnHooks.register(

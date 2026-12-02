@@ -95,7 +95,7 @@ flowchart LR
 
 ## Part B — Configuring it
 
-**Sharing one local model.** A heartbeat check is a background call: on an owner started with `tavi serve --background-model-idle <seconds>`, it waits until the model has had no chat call for that long, and a chat that starts stops a check in flight, which is sent again once the chat is done ([CLI.md](CLI.md#tavi-serve)).
+**Sharing one local model.** A heartbeat check is a background call: on an owner started with `tavi serve --background-model-idle <seconds>`, it waits until the model has had no chat call for that long, and a chat that starts stops a check in flight, which is sent again once the chat is done ([CLI.md](CLI.md#tavi-serve)). `tavi serve --profile device` waits 30 s and keeps heartbeats on.
 
 ![The Command Center's Heartbeat section: on or off, its suggestions, how often and its hours](assets/screens/center-heartbeat.png)
 

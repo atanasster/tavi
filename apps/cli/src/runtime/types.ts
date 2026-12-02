@@ -106,6 +106,8 @@ import type { ChatGrants } from "../features/permissions/chat-grants.js";
 import type { VoiceSetup } from "../features/video/voice-setup.js";
 
 export interface RuntimeMemoryProfile {
+  /** `--profile device` (or `TAVI_PROFILE=device`): the standalone small-device preset. */
+  readonly deviceProfile: boolean;
   readonly lowMemory: boolean;
   readonly persistenceMode: "worker" | "in-process";
   readonly sqliteCacheKb: number;
@@ -122,6 +124,12 @@ export interface TaviRuntimeOptions {
   readonly inMemory?: boolean;
   /** `--low-memory`: cap SQLite page cache/mmap, use in-process persistence, and skip the startup sandbox probe, for small devices. */
   readonly lowMemory?: boolean;
+  /**
+   * `--profile device`: what `lowMemory`, `toolProfile`, `localKeepAlive` and `backgroundModelIdleSeconds` default to
+   * when neither their option nor their environment variable is set — on, `compact`, `-1` and 30 s — and a slower
+   * health sample with no model lifecycle sync.
+   */
+  readonly deviceProfile?: boolean;
   /** `--persistence-mode`: `worker` (default) runs SQLite/ownership in worker threads; `in-process` runs on the main thread. */
   readonly persistenceMode?: "worker" | "in-process";
   /** `--tool-profile`: override `tools.profile` (`full` or `compact`) for this owner's lifetime. */
@@ -332,6 +340,11 @@ export interface TaviRuntimeOptions {
    * heartbeat host is; off unless set. A refresh asked for runs either way.
    */
   readonly ideasEnabled?: boolean;
+  /**
+   * Whether the ideas host runs each workspace's daily ideas run on its own; defaults to true. False (`serve
+   * --profile device`) keeps `/ideas`, the digest's replies and a refresh asked for, with no timer.
+   */
+  readonly ideasDailyRunEnabled?: boolean;
   /**
    * Whether this composition runs the memory host, `tavi.memory`:
    * the chat commands now, its background jobs later. Set by `serve`

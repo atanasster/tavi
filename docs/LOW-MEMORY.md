@@ -22,6 +22,17 @@ NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
 
 `--low-memory` (or `TAVI_LOW_MEMORY=1`) runs SQLite and directory ownership in-process (removing two extra worker V8 isolates), caps SQLite's page cache to 4 MiB, disables SQLite `mmap_size`, and skips the startup sandbox probe. You can also tune SQLite memory individually with `TAVI_SQLITE_CACHE_KB` and `TAVI_SQLITE_MMAP_BYTES`, override the tool profile with `--tool-profile` / `TAVI_TOOL_PROFILE`, or force `--persistence-mode worker|in-process` / `TAVI_PERSISTENCE_MODE` explicitly. On Ollama, add `--local-keep-alive -1` (or `TAVI_LOCAL_KEEP_ALIVE=-1`) so the model stays loaded between turns instead of reloading after five idle minutes. With one local model, add `--background-model-idle 30` too: memory reviews, summaries, heartbeat and idea calls then wait until the model has been free of chats for 30 seconds, and a chat that starts takes the model back from one in flight.
 
+### The device profile
+
+`tavi serve --profile device` (or `TAVI_PROFILE=device`) is the preset for a board that runs Tavi and its own local model and nothing else. It implies `--low-memory`, `--tool-profile compact`, `--local-keep-alive -1` and `--background-model-idle 30`; a flag or environment variable you set for any of them wins. On top of `--low-memory` it turns off:
+
+- the daily ideas run (`/ideas`, the Ideas tab and `tavi ideas refresh` still work);
+- the memory host's 60 s tick: the review digest, the idle review, the vector backfill and the weekly consolidation (`tavi memory review-now`, `reindex` and `consolidate-now` still run them on demand). Memory retrieval stays keyword-based unless you bind a local `embedding` model and run `tavi memory reindex`;
+- generated task summaries (a finished task keeps its prompt-derived title);
+- the online model lifecycle sync.
+
+It samples the owner's own health every hour instead of every 10 minutes. `tavi doctor` prints a "Device profile" line.
+
 ## 3. Install a low-memory service unit
 
 To keep the low-memory settings across reboots, pass `--low-memory` to `tavi service unit`:

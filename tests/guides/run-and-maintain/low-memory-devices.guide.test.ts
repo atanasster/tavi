@@ -82,5 +82,23 @@ walkGuide("run-and-maintain/low-memory-devices", {
       expect(unit).toContain("MemoryHigh=320M");
       walk.unwalked("systemctl --user enable: loading a unit would start a service on this machine");
     },
+    "make-it-a-standalone-device": async (walk) => {
+      await restartOwner(walk.dataDir, ["--profile", "device"]);
+      const screen = await walk.terminal({
+        title: "tavi doctor --format text",
+        args: ["doctor", "--format", "text"],
+        cols: 160,
+        lines: 8,
+      });
+      const text = screen.join("\n");
+      expect(text).toContain("Device profile: no ideas, memory background jobs or task summaries");
+      expect(text).toContain("Model scheduler: background calls wait for 30 s without a chat call");
+      const { runtime, health } = walk.taviJson<
+        DoctorRuntime & { runtime: { deviceProfile?: boolean }; health?: { intervalMinutes: number } }
+      >("doctor");
+      expect(runtime).toMatchObject({ deviceProfile: true, lowMemory: true, persistenceMode: "in-process", toolProfile: "compact" });
+      // The owner samples its own health hourly.
+      expect(health?.intervalMinutes).toBe(60);
+    },
   },
 });
