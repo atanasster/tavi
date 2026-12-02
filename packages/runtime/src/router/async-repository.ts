@@ -85,6 +85,12 @@ export class RouterRepository implements RouterRepositoryPort {
     if (!this.authorized(args[0])) throw new TaviError("NOT_AUTHORIZED", "Router scope is not authorized");
     return this.persistence.services.router.saveContextProjection(...args);
   }
+  async saveDispatchRecords(
+    ...args: Parameters<RouterRepositoryPort["saveDispatchRecords"]>
+  ): ReturnType<RouterRepositoryPort["saveDispatchRecords"]> {
+    if (!this.authorized(args[0])) throw new TaviError("NOT_AUTHORIZED", "Router scope is not authorized");
+    return this.persistence.services.router.saveDispatchRecords(...args);
+  }
   async saveDisclosure(...args: Parameters<RouterRepositoryPort["saveDisclosure"]>): ReturnType<RouterRepositoryPort["saveDisclosure"]> {
     if (!this.authorized(args[0])) throw new TaviError("NOT_AUTHORIZED", "Router scope is not authorized");
     return this.persistence.services.router.saveDisclosure(...args);

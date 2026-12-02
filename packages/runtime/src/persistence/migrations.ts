@@ -618,7 +618,7 @@ END`,
     },
   },
   {
-    // A checkpoint stored per channel (`AsyncCheckpointSaver`'s `channelBlobs`, off unless TAVI_CHECKPOINT_BLOBS=1)
+    // A checkpoint stored per channel (`AsyncCheckpointSaver`'s `channelBlobs`: TAVI_CHECKPOINT_BLOBS, else on only under `--profile device`)
     // keeps each channel's value once per version here, and its `checkpoints` row only the versions; a read rejoins
     // them. The saver's own `checkpoints` and `writes` keep their shape. Rows go with their thread (`deleteThread`, a
     // purge) and with the last checkpoint naming them (`pruneThread`).

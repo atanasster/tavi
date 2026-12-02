@@ -309,3 +309,36 @@ it("persists immutable fenced context projections and deletes them with their ta
   f.store.handle.prepare("DELETE FROM tavi_tasks WHERE task_id=?").run("task-1");
   expect(f.store.handle.prepare("SELECT COUNT(*) AS n FROM tavi_context_projections").get()).toEqual({ n: 0 });
 });
+
+it("writes a dispatch's disclosure and projection in one transaction, neither when either is refused", () => {
+  const f = fixture();
+  const disclosure = { taskId: "task-1", attemptId: "attempt-1", tools: [{ id: "fs.read", revision: "1" }], createdAt: at };
+  const projection = {
+    taskId: "task-1",
+    attemptId: "attempt-1",
+    turnId: "turn-1",
+    configRevision: 1,
+    step: 1,
+    createdAt: at,
+    memoryCandidates: [],
+    memoryExposed: [],
+    retrievalCoverage: "complete" as const,
+    recommendedSkills: [],
+    exposedSkills: [],
+  };
+  f.repo.saveDispatchRecords(scope, f.fence, { disclosure, projection });
+  expect(f.repo.disclosure(scope, "task-1", "attempt-1")).toEqual(disclosure);
+  expect(f.repo.contextProjections(scope, "task-1")).toEqual([projection]);
+  // The same records again are a no-op; either record alone is allowed.
+  f.repo.saveDispatchRecords(scope, f.fence, { disclosure, projection });
+  f.repo.saveDispatchRecords(scope, f.fence, { projection: { ...projection, attemptId: "attempt-2" } });
+  expect(f.repo.contextProjections(scope, "task-1")).toHaveLength(2);
+  // A changed projection is refused, and the new disclosure written before it in the same call is rolled back.
+  expect(() =>
+    f.repo.saveDispatchRecords(scope, f.fence, {
+      disclosure: { ...disclosure, attemptId: "attempt-3" },
+      projection: { ...projection, recommendedSkills: [{ skillId: "x", version: "v1" }] },
+    }),
+  ).toThrow("immutable");
+  expect(f.repo.disclosure(scope, "task-1", "attempt-3")).toBeUndefined();
+});

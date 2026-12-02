@@ -11,6 +11,7 @@ import {
   ToolDisclosureSchema,
   ContextProjectionSnapshotSchema,
   type ContextProjectionSnapshot,
+  type DispatchRecords,
   TaviError,
   type RouterConfiguration,
   type RouterFence,
@@ -387,6 +388,13 @@ export class RouterRepository implements RouterRepositoryPort {
         return;
       }
       this.store.handle.prepare("INSERT INTO tavi_context_projections VALUES (?, ?, ?)").run(fence.taskId, projection.attemptId, data);
+    })();
+  }
+
+  saveDispatchRecords(scope: RouterScope, fence: RouterFence, records: DispatchRecords): void {
+    this.store.handle.transaction(() => {
+      if (records.disclosure !== undefined) this.saveDisclosure(scope, fence, records.disclosure);
+      if (records.projection !== undefined) this.saveContextProjection(scope, fence, records.projection);
     })();
   }
 

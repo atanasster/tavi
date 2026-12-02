@@ -109,6 +109,8 @@ import type { VoiceSetup } from "../features/video/voice-setup.js";
 export interface RuntimeMemoryProfile {
   /** `--profile device` (or `TAVI_PROFILE=device`): the standalone small-device preset. */
   readonly deviceProfile: boolean;
+  /** Checkpoints stored per channel (docs/ASYNC-PERSISTENCE.md): `TAVI_CHECKPOINT_BLOBS`, else on with the device profile. */
+  readonly checkpointBlobs: boolean;
   readonly lowMemory: boolean;
   readonly persistenceMode: "worker" | "in-process";
   readonly sqliteCacheKb: number;
@@ -127,7 +129,8 @@ export interface TaviRuntimeOptions {
   readonly lowMemory?: boolean;
   /**
    * `--profile device`: what `lowMemory`, `toolProfile`, `localKeepAlive` and `backgroundModelIdleSeconds` default to
-   * when neither their option nor their environment variable is set — on, `voice`, `-1` and 30 s — and a slower
+   * when neither their option nor their environment variable is set — on, `voice`, `-1` and 30 s — per-channel
+   * checkpoints unless `TAVI_CHECKPOINT_BLOBS` says otherwise, and a slower
    * health sample with no model lifecycle sync.
    */
   readonly deviceProfile?: boolean;

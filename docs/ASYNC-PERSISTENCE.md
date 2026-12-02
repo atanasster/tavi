@@ -47,7 +47,7 @@ Subscribe to Node's `tavi.database.operation` diagnostics channel for operation 
 
 `AsyncCheckpointSaver` keeps the pinned LangGraph serializer and SQLite saver format (1.0.4). It captures inputs before asynchronous serialization and orders deletion after earlier writes. Its async iterator opens a stable snapshot, including pending writes. There are at most four cursors; each expires after 30 seconds. Close/break an iterator promptly to release its read transaction and allow WAL truncation.
 
-**Per-channel checkpoints (`TAVI_CHECKPOINT_BLOBS=1`, off by default).** Set in the environment of `tavi serve`, the saver stores a checkpoint per channel:
+**Per-channel checkpoints (`TAVI_CHECKPOINT_BLOBS=1`, off by default; on under `--profile device` unless set to `0`).** Set in the environment of `tavi serve`, the saver stores a checkpoint per channel:
 
 - Each put serializes and sends only the values of channels whose version changed since the parent, into `tavi_checkpoint_blobs` (one row per thread, namespace, channel and version).
 - The `checkpoints` row keeps every version but no versioned values (its `type` is `json+blobs`). `checkpoints` and `writes` keep the pinned saver's shape.

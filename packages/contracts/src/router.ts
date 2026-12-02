@@ -377,6 +377,19 @@ interface RouterRepositoryPortDefinition {
   contextProjections(scope: RouterScope, taskId: string): readonly ContextProjectionSnapshot[];
   saveContextProjection(scope: RouterScope, fence: RouterFence, projection: ContextProjectionSnapshot): void;
   saveDisclosure(scope: RouterScope, fence: RouterFence, disclosure: ToolDisclosure): void;
+  /**
+   * What one model dispatch records before the call, in one transaction:
+   * its tool disclosure and its context projection, either absent. One
+   * write (and, through the persistence worker, one round trip) per model
+   * step instead of two, which counts on an SD card.
+   */
+  saveDispatchRecords(scope: RouterScope, fence: RouterFence, records: DispatchRecords): void;
+}
+
+/** The records `saveDispatchRecords` writes for one model dispatch. */
+export interface DispatchRecords {
+  readonly disclosure?: ToolDisclosure;
+  readonly projection?: ContextProjectionSnapshot;
 }
 
 /** Host policy for task-local routing. The workflow supplies its assembled request bound. */

@@ -1,4 +1,11 @@
-import { type ModelPort, type ModelCallSite, MAX_MODEL_TOOLS, TaviError, VOICE_MAX_OUTPUT_TOKENS } from "@tavi/contracts";
+import {
+  type ModelPort,
+  type ModelCallSite,
+  type ToolDisclosure,
+  MAX_MODEL_TOOLS,
+  TaviError,
+  VOICE_MAX_OUTPUT_TOKENS,
+} from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { TOOL_SEARCH_ID, toolRevision, toolSearchDescriptorFor } from "../../../tools/tool-routing.js";
 import { jsonSchemaOf } from "../../dispatch.js";
@@ -105,6 +112,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     if (ctx.contextIsCurrent !== undefined && !(await ctx.contextIsCurrent())) await ctx.refreshRoutedContext?.(true);
     if (ctx.contextIsCurrent !== undefined && !(await ctx.contextIsCurrent()))
       throw new TaviError("UNAVAILABLE", "Context authority or revisions changed before model dispatch; retry with fresh context");
+    let disclosure: ToolDisclosure | undefined;
     if (ctx.toolDisclosureRequired && options.routing !== undefined) {
       // Read afresh, as a guard: the baseline below, when routing turned off meanwhile, is this same read.
       const authorizedNow = await authorizedTools(current);
@@ -128,28 +136,26 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
           return { id: tool.id, name, description: tool.description, inputJsonSchema: jsonSchemaOf(options.tools, tool.id) };
         });
       }
-      if (ctx.toolDisclosureRequired) {
-        const lease = executionLeaseOf(config);
-        if (lease === undefined) throw new TaviError("UNAVAILABLE", "Tool disclosure requires a lease");
-        await options.routing.repository.saveDisclosure(
-          toolScope,
-          { taskId: current.runId, generation: lease.generation, ownerSession: options.ownerSession },
-          {
-            taskId: current.runId,
-            attemptId: ctx.attemptId,
-            tools: offeredTools.map((tool) => ({ id: tool.id, revision: toolRevision(options.tools, tool) })),
-            createdAt: now(),
-          },
-        );
-      }
+      if (ctx.toolDisclosureRequired)
+        disclosure = {
+          taskId: current.runId,
+          attemptId: ctx.attemptId,
+          tools: offeredTools.map((tool) => ({ id: tool.id, revision: toolRevision(options.tools, tool) })),
+          createdAt: now(),
+        };
     }
-    if (ctx.contextProjection !== undefined && options.routing !== undefined) {
+    const projection =
+      ctx.contextProjection === undefined
+        ? undefined
+        : { ...ctx.contextProjection, taskId: current.runId, attemptId: ctx.attemptId, createdAt: now() };
+    // The step's records go in one write: one transaction, one round trip to the persistence worker.
+    if (options.routing !== undefined && (disclosure !== undefined || projection !== undefined)) {
       const lease = executionLeaseOf(config);
-      if (lease === undefined) throw new TaviError("UNAVAILABLE", "Context projection requires a lease");
-      await options.routing.repository.saveContextProjection(
-        { workspaceId: current.invocation.workspaceId, principalId: current.invocation.principalId },
+      if (lease === undefined) throw new TaviError("UNAVAILABLE", "Tool disclosure and context projection require a lease");
+      await options.routing.repository.saveDispatchRecords(
+        toolScope,
         { taskId: current.runId, generation: lease.generation, ownerSession: options.ownerSession },
-        { ...ctx.contextProjection, taskId: current.runId, attemptId: ctx.attemptId, createdAt: now() },
+        { ...(disclosure === undefined ? {} : { disclosure }), ...(projection === undefined ? {} : { projection }) },
       );
     }
     void observeHooks(

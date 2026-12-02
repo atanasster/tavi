@@ -41,6 +41,7 @@ export const SERVICE_METHODS = methodTable<PersistenceServicesPort>()({
     "contextProjections",
     "saveContextProjection",
     "saveDisclosure",
+    "saveDispatchRecords",
   ],
   memory: [
     "propose",

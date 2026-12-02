@@ -406,6 +406,25 @@ function runCli(runtime, args, env) {
   return result.stdout;
 }
 
+/** The owner's `tavi doctor` count of database writes, when it reports one. */
+async function databaseWritesOf(client) {
+  const doctor = await client.request("doctor", {});
+  const writes = doctor?.ok ? doctor.result?.runtime?.databaseWrites : undefined;
+  return typeof writes === "number" ? writes : undefined;
+}
+
+/** Bytes the process has written to storage (`/proc/<pid>/io`, Linux only; worker threads included). */
+function writeBytesOf(pid) {
+  try {
+    const line = readFileSync(`/proc/${pid}/io`, "utf8")
+      .split("\n")
+      .find((entry) => entry.startsWith("write_bytes:"));
+    return line === undefined ? undefined : Number(line.slice("write_bytes:".length).trim());
+  } catch {
+    return undefined;
+  }
+}
+
 function fileSizeBytes(path) {
   try {
     return statSync(path).size;
@@ -520,6 +539,9 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
     let taskId;
     const prompts = options.workload === "voice" ? VOICE_PROMPTS : WORKLOAD_PROMPTS;
 
+    // Database writes over the turns (requests that changed rows) and, on Linux, the bytes the owner wrote.
+    const writesBeforeTurns = await databaseWritesOf(client);
+    const bytesBeforeTurns = writeBytesOf(serveProc.pid);
     for (let i = 0; i < prompts.length; i += 1) {
       const prompt = prompts[i];
       const t0 = performance.now();
@@ -602,6 +624,13 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
       callsPerTurn.push(stub.stats.calls.length - callsBefore);
       turnWindows.push([t0, t0 + totalMs]);
     }
+    const turnCount = Math.max(1, prompts.length);
+    const writesAfterTurns = await databaseWritesOf(client);
+    const bytesAfterTurns = writeBytesOf(serveProc.pid);
+    const databaseWritesPerTurn =
+      writesBeforeTurns === undefined || writesAfterTurns === undefined ? null : (writesAfterTurns - writesBeforeTurns) / turnCount;
+    const writtenKbPerTurn =
+      bytesBeforeTurns === undefined || bytesAfterTurns === undefined ? null : (bytesAfterTurns - bytesBeforeTurns) / 1024 / turnCount;
     // Calls outside every turn's window are background work competing for the model.
     const backgroundCalls = stub.stats.calls.filter(({ at }) => !turnWindows.some(([from, to]) => at >= from && at <= to)).length;
     const later = stub.stats.calls.slice(1);
@@ -646,6 +675,8 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
       llmRequests: stub.stats.requests,
       sqliteKb: round(sqliteKb),
       walKb: round(walKb),
+      databaseWritesPerTurn: databaseWritesPerTurn === null ? null : round(databaseWritesPerTurn, 1),
+      writtenKbPerTurn: writtenKbPerTurn === null ? null : round(writtenKbPerTurn),
       heap,
       thermal: { start: thermalStart, end: thermalSample() },
       doctorRuntime:
@@ -698,15 +729,14 @@ function summarize(runs) {
     "firstTurnEstimatedTokens",
     "sqliteKb",
     "walKb",
+    "databaseWritesPerTurn",
+    "writtenKbPerTurn",
   ];
   const median = {};
   for (const key of keys) {
-    median[key] = round(
-      percentile(
-        runs.map((r) => r[key]),
-        50,
-      ),
-    );
+    // A figure this platform cannot measure (null) stays null.
+    const values = runs.map((r) => r[key]).filter((value) => typeof value === "number");
+    median[key] = values.length === 0 ? null : round(percentile(values, 50));
   }
   return median;
 }
@@ -781,6 +811,7 @@ async function main() {
     `| Prompt reused by a prefix cache | ${formatDelta(median.prefixCacheReusePct, baseMedian?.prefixCacheReusePct, "%")} |`,
     `| Turn-1 tools / est. prompt tokens | ${median.firstTurnTools} / ${formatDelta(median.firstTurnEstimatedTokens, baseMedian?.firstTurnEstimatedTokens, " tok")} |`,
     `| SQLite / WAL size | ${median.sqliteKb} KB / ${median.walKb} KB |`,
+    `| Database writes per turn / KB written per turn (Linux) | ${formatDelta(median.databaseWritesPerTurn, baseMedian?.databaseWritesPerTurn, "")} / ${median.writtenKbPerTurn ?? "n/a"} |`,
     `\nSaved: ${outPath}\n`,
   ];
   process.stdout.write(lines.join("\n"));

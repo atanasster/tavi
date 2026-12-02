@@ -475,7 +475,7 @@ A **refused** admission (exit `4`, see [Exit Codes](#exit-codes)) ends the strea
 | `TAVI_SCREEN_READER` | `1` asks setup's prompts as plain numbered lines, as `--plain` does | Ink prompts at a terminal |
 | `TAVI_SERVICE` | `1` marks an owner run as a service (`tavi service unit` sets it): no setup offer, no `--dev-plugin` | unset |
 | `TAVI_CREDENTIAL_KEYCHAIN` | `off` keeps a new credential key out of the OS keychain: a new data directory then starts unencrypted, and `tavi credentials encrypt` writes a key file | the OS keychain where available |
-| `TAVI_CHECKPOINT_BLOBS` | `1` stores checkpoints per channel (experimental; see [ASYNC-PERSISTENCE](ASYNC-PERSISTENCE.md)) | unset: inline checkpoints |
+| `TAVI_CHECKPOINT_BLOBS` | `1` stores checkpoints per channel, `0` inline (see [ASYNC-PERSISTENCE](ASYNC-PERSISTENCE.md)) | unset: inline checkpoints, per channel under `--profile device` |
 | `TAVI_NO_REBUILD` | `1` makes `pnpm tavi` (`scripts/tavi.mjs`) skip its rebuild check | unset |
 | `TAVI_API_KEY_FILE` | Default credential file for model provider | None |
 | `TAVI_BASE_URL` | Base URL for OpenAI-compatible model endpoints | `https://api.openai.com/v1` |

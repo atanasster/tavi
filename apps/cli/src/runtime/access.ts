@@ -7,7 +7,7 @@ import type { BrowserContext } from "./browser.js";
 
 /** Skills, the access policy and the people each workspace serves, and the checkpoint saver. */
 export async function composeAccess(composed: BrowserContext) {
-  const { late, logger, options, persistencePort, store } = composed;
+  const { late, logger, memoryProfile, options, persistencePort, store } = composed;
   const skills = new SkillService(persistencePort);
   const access = new AccessPolicy(options.workspaces);
   late.access = access;
@@ -58,10 +58,8 @@ export async function composeAccess(composed: BrowserContext) {
   };
   await refreshPeople();
 
-  // TAVI_CHECKPOINT_BLOBS=1 stores checkpoints per channel (docs/ASYNC-PERSISTENCE.md); off by default.
-  const checkpointSaver = new AsyncCheckpointSaver(store.checkpoints, undefined, {
-    channelBlobs: process.env["TAVI_CHECKPOINT_BLOBS"] === "1",
-  });
+  // Checkpoints per channel (docs/ASYNC-PERSISTENCE.md): TAVI_CHECKPOINT_BLOBS, else on with the device profile only.
+  const checkpointSaver = new AsyncCheckpointSaver(store.checkpoints, undefined, { channelBlobs: memoryProfile.checkpointBlobs });
   return { access, checkpointSaver, peopleChanged, peopleKey, refreshPeople, skills, vectorWorkspaces, workerPeople };
 }
 

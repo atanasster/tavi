@@ -128,7 +128,7 @@ Optional routing separates the host governance guard from the replaceable routin
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |
 | **Contracts** | `packages/contracts/src/router.ts` (`RouterPort`, `RouterProvider`) | Schemas for router settings, feature modes (`off`, `shadow`, `active`), egress disclosures, price sheets, batched decisions, and accounting receipts. |
-| **Host Guard & Persistence** | `packages/runtime/src/router/{guard,slot,repository,async-repository}.ts` | Enforces local-connection exclusions, egress category disclosures, cost reservations, admission limits, and SQLite persistence for router settings, price sheets, receipts, and context projections. |
+| **Host Guard & Persistence** | `packages/runtime/src/router/{guard,slot,repository,async-repository}.ts` | Enforces local-connection exclusions, egress category disclosures, cost reservations, admission limits, and SQLite persistence for router settings, price sheets, receipts, and context projections. A model step's tool disclosure and context projection are saved together (`saveDispatchRecords`): one transaction and one worker round trip. |
 | **Built-in Jev Provider (`@tavi/plugin-router`)** | `packages/builtin/router/src/{index,typesafe}.ts` | Built-in `tavi.router` plugin implementing the batched Jev protocol (`jev-1.13.0`). |
 | **CLI & Offline Evaluator** | `apps/cli/src/features/router/{evaluation,owner,task-routing,client,parse}.ts`, [evals/router/README.md](../evals/router/README.md) | `tavi router` CLI (`status`, `configure`, `set-mode`, `set-provider`, `explain`, `evaluate`) and paired-outcome statistical evaluation. |
 

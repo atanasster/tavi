@@ -656,7 +656,7 @@ Nothing is reachable by default. The most used:
 | `TAVI_SQLITE_CACHE_KB` | SQLite page cache budget in KiB (`PRAGMA cache_size = -<kb>`, min 64) | `64000` (`4000` under `--low-memory`) |
 | `TAVI_SQLITE_MMAP_BYTES` | SQLite memory-mapped I/O window in bytes (`PRAGMA mmap_size = <bytes>`, `0` disables) | `268435456` (`0` under `--low-memory`) |
 | `TAVI_SQLITE_DRIVER` | Under Bun, set `better-sqlite3` to opt out of the built-in `bun:sqlite` adapter | `bun:sqlite` on Bun, `better-sqlite3` on Node.js |
-| `TAVI_CHECKPOINT_BLOBS` | `1` in `tavi serve`'s environment stores checkpoints per channel (experimental; see [ASYNC-PERSISTENCE](ASYNC-PERSISTENCE.md)) | unset: inline checkpoints |
+| `TAVI_CHECKPOINT_BLOBS` | `1` in `tavi serve`'s environment stores checkpoints per channel, `0` inline (see [ASYNC-PERSISTENCE](ASYNC-PERSISTENCE.md)) | unset: inline checkpoints, per channel under `--profile device` |
 | `TAVI_PREVIEW_CHATGPT` | `1` offers Sign in with ChatGPT in setup (a preview) | unset |
 | `TAVI_NO_REBUILD` | `1` makes `pnpm tavi` skip its rebuild check | unset |
 | `TAVI_AGENT_SIGNATURE_KEY_ID`, `TAVI_AGENT_SIGNATURE_KEY_FILE` (or `TAVI_AGENT_SIGNATURE_PRIVATE_KEY`), `TAVI_AGENT_SIGNATURE_AGENT` | Sign the browser's and `web_fetch`'s requests as your agent with an Ed25519 key (opt-in; [BROWSER.md](BROWSER.md)) | unset: requests are not signed |

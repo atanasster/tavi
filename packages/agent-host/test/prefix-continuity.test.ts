@@ -182,9 +182,10 @@ function routerSelecting(modes: Readonly<Record<string, string>>, batch = false)
   });
   const disclosures = new Map<string, Parameters<RouterRepositoryPort["saveDisclosure"]>[2]>();
   const repository = partialFake<RouterRepositoryPort>({
-    saveDisclosure: async (_scope, _fence, disclosure) => void disclosures.set(disclosure.attemptId, disclosure),
     disclosure: async (_scope, _taskId, attemptId) => disclosures.get(attemptId),
-    saveContextProjection: async () => undefined,
+    saveDispatchRecords: async (_scope, _fence, records) => {
+      if (records.disclosure !== undefined) disclosures.set(records.disclosure.attemptId, records.disclosure);
+    },
   });
   return { routing: { service, repository }, asked };
 }

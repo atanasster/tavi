@@ -142,4 +142,13 @@ describe("tavi doctor: local measurement", ATTACHED, () => {
     await owners.startOwner(turns([]), { directory });
     expect(await doctorMeasurement(directory)).toEqual(offline);
   });
+
+  it("an attached doctor counts the owner's database writes, the profiler's writes per turn", async () => {
+    const directory = owners.tempDirectory();
+    await owners.startOwner(turns([]), { directory });
+    const out = capture();
+    expect(await main(["doctor", "--data-dir", directory], { io: out.io }), out.stderr()).toBe(EXIT.ok);
+    const writes = (JSON.parse(out.stdout()) as { runtime: { databaseWrites: number } }).runtime.databaseWrites;
+    expect(Number.isInteger(writes) && writes >= 0).toBe(true);
+  });
 });

@@ -197,7 +197,13 @@ describe("Tier 1 low-memory presets", () => {
     // The background work it turns off; heartbeats, reminders and the memory commands stay.
     expect(DEVICE_PROFILE_OFF).toEqual({ ideasDailyRunEnabled: false, memoryTickEnabled: false, taskSummariesEnabled: false });
 
-    const names = ["TAVI_LOW_MEMORY", "TAVI_TOOL_PROFILE", "TAVI_LOCAL_KEEP_ALIVE", "TAVI_BACKGROUND_MODEL_IDLE"] as const;
+    const names = [
+      "TAVI_LOW_MEMORY",
+      "TAVI_TOOL_PROFILE",
+      "TAVI_LOCAL_KEEP_ALIVE",
+      "TAVI_BACKGROUND_MODEL_IDLE",
+      "TAVI_CHECKPOINT_BLOBS",
+    ] as const;
     const prev = Object.fromEntries(names.map((name) => [name, process.env[name]]));
     const base = {
       dataDirectory: "/tmp/tavi-test",
@@ -209,7 +215,7 @@ describe("Tier 1 low-memory presets", () => {
     };
     try {
       for (const name of names) delete process.env[name];
-      expect(resolveMemoryProfile(base)).toMatchObject({ deviceProfile: false, lowMemory: false });
+      expect(resolveMemoryProfile(base)).toMatchObject({ deviceProfile: false, lowMemory: false, checkpointBlobs: false });
       expect(resolveMemoryProfile(base).toolProfileOverride).toBeUndefined();
       expect(resolveMemoryProfile({ ...base, deviceProfile: true })).toMatchObject({
         deviceProfile: true,
@@ -218,13 +224,21 @@ describe("Tier 1 low-memory presets", () => {
         toolProfileOverride: "voice",
         localKeepAlive: "-1",
         backgroundModelIdleMs: 30_000,
+        checkpointBlobs: true,
       });
       expect(
         resolveMemoryProfile({ ...base, deviceProfile: true, toolProfile: "full", localKeepAlive: "30m", backgroundModelIdleSeconds: 5 }),
       ).toMatchObject({ toolProfileOverride: "full", localKeepAlive: "30m", backgroundModelIdleMs: 5_000 });
       process.env["TAVI_LOW_MEMORY"] = "0";
       process.env["TAVI_BACKGROUND_MODEL_IDLE"] = "0";
-      expect(resolveMemoryProfile({ ...base, deviceProfile: true })).toMatchObject({ lowMemory: false, backgroundModelIdleMs: 0 });
+      process.env["TAVI_CHECKPOINT_BLOBS"] = "0";
+      expect(resolveMemoryProfile({ ...base, deviceProfile: true })).toMatchObject({
+        lowMemory: false,
+        backgroundModelIdleMs: 0,
+        checkpointBlobs: false,
+      });
+      process.env["TAVI_CHECKPOINT_BLOBS"] = "1";
+      expect(resolveMemoryProfile(base).checkpointBlobs).toBe(true);
     } finally {
       for (const name of names) {
         const value = prev[name];

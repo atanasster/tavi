@@ -195,8 +195,11 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     options.backgroundModelIdleSeconds ??
     parseBackgroundModelIdleEnv() ??
     (deviceProfile ? DEVICE_BACKGROUND_MODEL_IDLE_SECONDS : undefined);
+  // Per-channel checkpoints halve the bytes a turn writes: the device's SD card or eMMC wears less.
+  const checkpointBlobs = parseBooleanEnv("TAVI_CHECKPOINT_BLOBS") ?? deviceProfile;
   return {
     deviceProfile,
+    checkpointBlobs,
     lowMemory,
     persistenceMode,
     sqliteCacheKb,

@@ -283,6 +283,11 @@ export interface DoctorDocument {
     readonly heapTotalMb: number;
     readonly externalMb: number;
     readonly arrayBuffersMb: number;
+    /**
+     * Requests that changed rows since this process opened the database (`DatabaseClient.writeCount`): the owner's
+     * count from an attached doctor, which the profiler reads as writes per turn; an offline doctor's own otherwise.
+     */
+    readonly databaseWrites: number;
     /** Ollama's `keep_alive` this owner re-applies after each call (`--local-keep-alive`), when set. */
     readonly localKeepAlive?: string;
     /** The model-call scheduler (`--background-model-idle`), when on: its settings and what it has done. */
@@ -895,6 +900,7 @@ export async function buildDoctorDocument(
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,
       toolProfile,
       ...memoryMbOf(process.memoryUsage()),
+      databaseWrites: runtime.store.writeCount,
       ...(runtime.memoryProfile.localKeepAlive === undefined ? {} : { localKeepAlive: runtime.memoryProfile.localKeepAlive }),
       ...(runtime.modelScheduler === undefined ? {} : { modelScheduler: runtime.modelScheduler.status() }),
     },

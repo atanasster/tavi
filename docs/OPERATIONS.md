@@ -337,9 +337,10 @@ ends).
 
 **Checkpoints.** Every turn deletes all but a chat's newest 20 checkpoints, and
 `tavi serve`'s six-hourly sweep returns freed space to the disk.
-`TAVI_CHECKPOINT_BLOBS=1` in `tavi serve`'s environment (off by default) stores
-each checkpoint per channel, so a step writes only the channels it changed:
-about half the checkpoint bytes in a long chat. Turning it off again reads
+`TAVI_CHECKPOINT_BLOBS=1` in `tavi serve`'s environment (off by default, on
+under `--profile device`; `0` turns it off there) stores each checkpoint per
+channel, so a step writes only the channels it changed: about half the
+checkpoint bytes in a long chat. Turning it off again reads
 what it wrote; a downgrade to a build without it is refused, as after any
 migration. See [ASYNC-PERSISTENCE.md](ASYNC-PERSISTENCE.md#checkpoints-and-ownership).
 

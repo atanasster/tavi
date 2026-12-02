@@ -403,7 +403,10 @@ table against `--baseline`. It records cold start, idle, peak and settled
 RSS, the owner's own heap split as `tavi doctor` reports it (heap used and
 reserved, and memory held outside the heap), threads, time to the first
 streamed word, model calls per turn and outside turns, the turn-1 tool list
-and prompt size, and the database and WAL size.
+and prompt size, the database and WAL size, and the database writes per turn
+(requests that changed rows, as `tavi doctor` counts them in
+`runtime.databaseWrites`) with, on Linux, the bytes the owner wrote per turn
+(`/proc/<pid>/io`).
 
 `--workload voice` sends short spoken-style requests and has the stub stream a
 three-sentence answer a word at a time, so the profile also records the time
