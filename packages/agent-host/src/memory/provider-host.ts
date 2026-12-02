@@ -52,6 +52,8 @@ export function meteredMemoryHost(input: {
   readonly newId: (prefix: string) => string;
   readonly now: () => string;
   readonly signal: AbortSignal;
+  /** The call's `onHold`: pauses the job's deadline while a scheduler holds the call. */
+  readonly onHold?: (held: boolean) => void;
   readonly attemptPrefix: string;
   readonly attemptNumber: number;
   readonly maxOutputTokens: number;
@@ -89,7 +91,14 @@ export function meteredMemoryHost(input: {
           tools: [],
         },
         // Memory text: the call keeps no copy of its request.
-        { signal: input.signal, onEvent: () => {}, context: input.context, keepRequest: false, site: input.site },
+        {
+          signal: input.signal,
+          onEvent: () => {},
+          context: input.context,
+          keepRequest: false,
+          site: input.site,
+          ...(input.onHold === undefined ? {} : { onHold: input.onHold }),
+        },
       );
       if (outcome.status !== "completed") throw new Error(outcome.error?.message ?? `${input.what} did not complete`);
       return { text: outcome.text, usage: outcome.usage };

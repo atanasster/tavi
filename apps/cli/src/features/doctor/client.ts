@@ -156,6 +156,8 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
   // The running owner's trend: its latest sample, and any measure that kept growing.
   const trendNow = recordOf(health["now"]);
   const growth = Array.isArray(health["growth"]) ? health["growth"].map(recordOf) : [];
+  // The model-call scheduler, when the owner runs one.
+  const scheduler = recordOf(runtime["modelScheduler"]);
   const fix = (how: unknown): string => `    ${t("cli.doctor.fix", { fix: String(how ?? "") })}`;
   const lines = [
     `Tavi ${String(report["buildId"] ?? "")}`,
@@ -179,6 +181,15 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
                 })
               : ""
           }`,
+          ...(typeof scheduler["idleMs"] === "number"
+            ? [
+                `✓ ${t("cli.doctor.modelScheduler", {
+                  idleSeconds: String(Math.round(scheduler["idleMs"] / 1000)),
+                  waiting: String(scheduler["waiting"] ?? 0),
+                  preempted: String(scheduler["preempted"] ?? 0),
+                })}`,
+              ]
+            : []),
         ]
       : []),
     // Windows only: the native modules fail to load without it.

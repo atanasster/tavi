@@ -12,6 +12,7 @@ import {
 import { isOllamaBaseUrl, withOllamaKeepAlive } from "./ollama-keep-alive.js";
 
 export { OLLAMA_KEEP_ALIVE_PATTERN } from "./ollama-keep-alive.js";
+export { createModelScheduler, type ModelScheduler, type ModelSchedulerStatus } from "./scheduler.js";
 import { openaiExplicitCacheModel, type CallCachePolicy } from "./prompt-cache.js";
 import { APICallError, type JSONSchema7 } from "@ai-sdk/provider";
 import {

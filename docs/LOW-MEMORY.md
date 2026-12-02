@@ -20,7 +20,7 @@ NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
   tavi serve --low-memory
 ```
 
-`--low-memory` (or `TAVI_LOW_MEMORY=1`) runs SQLite and directory ownership in-process (removing two extra worker V8 isolates), caps SQLite's page cache to 4 MiB, disables SQLite `mmap_size`, and skips the startup sandbox probe. You can also tune SQLite memory individually with `TAVI_SQLITE_CACHE_KB` and `TAVI_SQLITE_MMAP_BYTES`, override the tool profile with `--tool-profile` / `TAVI_TOOL_PROFILE`, or force `--persistence-mode worker|in-process` / `TAVI_PERSISTENCE_MODE` explicitly. On Ollama, add `--local-keep-alive -1` (or `TAVI_LOCAL_KEEP_ALIVE=-1`) so the model stays loaded between turns instead of reloading after five idle minutes.
+`--low-memory` (or `TAVI_LOW_MEMORY=1`) runs SQLite and directory ownership in-process (removing two extra worker V8 isolates), caps SQLite's page cache to 4 MiB, disables SQLite `mmap_size`, and skips the startup sandbox probe. You can also tune SQLite memory individually with `TAVI_SQLITE_CACHE_KB` and `TAVI_SQLITE_MMAP_BYTES`, override the tool profile with `--tool-profile` / `TAVI_TOOL_PROFILE`, or force `--persistence-mode worker|in-process` / `TAVI_PERSISTENCE_MODE` explicitly. On Ollama, add `--local-keep-alive -1` (or `TAVI_LOCAL_KEEP_ALIVE=-1`) so the model stays loaded between turns instead of reloading after five idle minutes. With one local model, add `--background-model-idle 30` too: memory reviews, summaries, heartbeat and idea calls then wait until the model has been free of chats for 30 seconds, and a chat that starts takes the model back from one in flight.
 
 ## 3. Install a low-memory service unit
 

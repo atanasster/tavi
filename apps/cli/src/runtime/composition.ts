@@ -1,3 +1,4 @@
+import { MAX_BACKGROUND_MODEL_IDLE_SECONDS } from "../server/parse.js";
 import { admitMemoryOverride } from "../server/workspace-settings-commands.js";
 import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
 import { isNewDataDirectory, provisionCredentialKey } from "../features/credentials/store.js";
@@ -159,6 +160,14 @@ function parseLocalKeepAliveEnv(): string | undefined {
   return raw !== undefined && OLLAMA_KEEP_ALIVE_PATTERN.test(raw) ? raw : undefined;
 }
 
+/** `TAVI_BACKGROUND_MODEL_IDLE`, in whole seconds from 0 to 3600; anything else is ignored. */
+function parseBackgroundModelIdleEnv(): number | undefined {
+  const raw = process.env["TAVI_BACKGROUND_MODEL_IDLE"]?.trim();
+  if (raw === undefined || !/^\d{1,4}$/.test(raw)) return undefined;
+  const seconds = Number(raw);
+  return seconds <= MAX_BACKGROUND_MODEL_IDLE_SECONDS ? seconds : undefined;
+}
+
 function parseToolProfileEnv(): "full" | "compact" | undefined {
   const raw = process.env["TAVI_TOOL_PROFILE"]?.trim();
   return raw === "full" || raw === "compact" ? raw : undefined;
@@ -177,6 +186,7 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
   const toolProfileOverride = options.toolProfile ?? parseToolProfileEnv();
   const localKeepAlive = options.localKeepAlive ?? parseLocalKeepAliveEnv();
+  const backgroundModelIdleSeconds = options.backgroundModelIdleSeconds ?? parseBackgroundModelIdleEnv();
   return {
     lowMemory,
     persistenceMode,
@@ -184,6 +194,7 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     sqliteMmapBytes,
     ...(toolProfileOverride === undefined ? {} : { toolProfileOverride }),
     ...(localKeepAlive === undefined ? {} : { localKeepAlive }),
+    ...(backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleMs: backgroundModelIdleSeconds * 1000 }),
   };
 }
 

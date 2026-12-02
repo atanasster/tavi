@@ -25,6 +25,7 @@ import {
 } from "./epoch-flush.js";
 import { NO_CAPTURE_DROPS, type CaptureDropCounts } from "./memory-capture.js";
 import { knownTitles, meteredMemoryHost, withinSignal } from "./provider-host.js";
+import { holdableTimeout } from "../models/scheduler.js";
 import { isSubstantiveMessage } from "../context/retrieval-query.js";
 
 /**
@@ -221,8 +222,9 @@ export async function runMemoryReview(input: MemoryReviewInput): Promise<{
     };
   const capture = input.provider.capture?.bind(input.provider);
   if (capture === undefined) throw new Error("the memory provider drafts no proposals");
-  const timeout = AbortSignal.timeout(input.timeoutMs ?? MEMORY_REVIEW_TIMEOUT_MS);
-  const signal = input.signal === undefined ? timeout : AbortSignal.any([input.signal, timeout]);
+  // The deadline leaves out any wait for an idle model (`serve --background-model-idle`).
+  const deadline = holdableTimeout(input.timeoutMs ?? MEMORY_REVIEW_TIMEOUT_MS);
+  const signal = input.signal === undefined ? deadline.signal : AbortSignal.any([input.signal, deadline.signal]);
   const host = meteredMemoryHost({
     models: input.models,
     target: input.target,
@@ -230,6 +232,7 @@ export async function runMemoryReview(input: MemoryReviewInput): Promise<{
     newId: input.newId,
     now: input.now,
     signal,
+    onHold: deadline.hold,
     attemptPrefix: MEMORY_REVIEW_ATTEMPT_PREFIX,
     attemptNumber: MEMORY_REVIEW_ATTEMPT_NUMBER,
     maxOutputTokens: MEMORY_REVIEW_MAX_OUTPUT_TOKENS,

@@ -1,3 +1,4 @@
+import type { ModelScheduler } from "@tavi/agent-host/models";
 import type {
   BrowserLiveSource,
   ChatFolder,
@@ -112,6 +113,8 @@ export interface RuntimeMemoryProfile {
   readonly toolProfileOverride?: "full" | "compact";
   /** Ollama's `keep_alive` for local Ollama connections, from `--local-keep-alive` or `TAVI_LOCAL_KEEP_ALIVE`. */
   readonly localKeepAlive?: string;
+  /** How long a model must be idle before a background call starts on it, from `--background-model-idle` or `TAVI_BACKGROUND_MODEL_IDLE`. */
+  readonly backgroundModelIdleMs?: number;
 }
 
 export interface TaviRuntimeOptions {
@@ -125,6 +128,8 @@ export interface TaviRuntimeOptions {
   readonly toolProfile?: "full" | "compact";
   /** `--local-keep-alive`: how long a local Ollama model stays loaded after each call. */
   readonly localKeepAlive?: string;
+  /** `--background-model-idle`: seconds a model must be idle before a background call starts on it. */
+  readonly backgroundModelIdleSeconds?: number;
   /** Override SQLite `PRAGMA cache_size = -<kb>`. */
   readonly sqliteCacheKb?: number;
   /** Override SQLite `PRAGMA mmap_size = <bytes>`. */
@@ -443,6 +448,8 @@ export interface TaviRuntime {
   readonly dataDirectory: string;
   /** Resolved memory and persistence profile for diagnostics (`tavi doctor`). */
   readonly memoryProfile: RuntimeMemoryProfile;
+  /** The model-call scheduler, when `--background-model-idle` turned it on: its settings and counts, for `tavi doctor`. */
+  readonly modelScheduler?: ModelScheduler;
   /** Whether and how this host confines: one answer for `sandbox.run`, MCP servers, the PDF children and `doctor`. */
   readonly sandboxHost: SandboxHostPort;
   /**

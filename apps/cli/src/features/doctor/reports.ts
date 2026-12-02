@@ -1,3 +1,4 @@
+import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
 import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
 import { modelTargetsInUse, targetSourcesOf } from "../models/targets-in-use.js";
@@ -279,6 +280,10 @@ export interface DoctorDocument {
     readonly heapTotalMb: number;
     readonly externalMb: number;
     readonly arrayBuffersMb: number;
+    /** Ollama's `keep_alive` this owner re-applies after each call (`--local-keep-alive`), when set. */
+    readonly localKeepAlive?: string;
+    /** The model-call scheduler (`--background-model-idle`), when on: its settings and what it has done. */
+    readonly modelScheduler?: ModelSchedulerStatus;
   };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
   readonly vcRuntime?: VcRuntimeReport;
@@ -886,6 +891,8 @@ export async function buildDoctorDocument(
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,
       toolProfile,
       ...memoryMbOf(process.memoryUsage()),
+      ...(runtime.memoryProfile.localKeepAlive === undefined ? {} : { localKeepAlive: runtime.memoryProfile.localKeepAlive }),
+      ...(runtime.modelScheduler === undefined ? {} : { modelScheduler: runtime.modelScheduler.status() }),
     },
     ...(vcRuntime === undefined ? {} : { vcRuntime }),
     admissionOpen: runtime.host.admissionOpen,

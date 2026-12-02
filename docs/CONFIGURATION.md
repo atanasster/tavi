@@ -648,6 +648,7 @@ Nothing is reachable by default. The most used:
 | `TAVI_SERVICE` | `1` marks an owner as a service (`tavi service unit` sets it): no setup offer, no `--dev-plugin` | unset |
 | `TAVI_PERSISTENCE_MODE` | `worker` or `in-process`: where SQLite and directory ownership run (after `--persistence-mode`) | `worker` (`in-process` under `--low-memory`) |
 | `TAVI_LOCAL_KEEP_ALIVE` | How long a local Ollama model (a connection on port 11434) stays loaded after each call, as `serve --local-keep-alive`: `-1` (always), `0`, or seconds, minutes or hours (`30m`, `24h`); another value is ignored | unset: Ollama's own (5 minutes) |
+| `TAVI_BACKGROUND_MODEL_IDLE` | Seconds (0–3600) a model must have had no chat call before a background call starts on it, as `serve --background-model-idle`; another value is ignored | unset: off |
 | `TAVI_SQLITE_CACHE_KB` | SQLite page cache budget in KiB (`PRAGMA cache_size = -<kb>`, min 64) | `64000` (`4000` under `--low-memory`) |
 | `TAVI_SQLITE_MMAP_BYTES` | SQLite memory-mapped I/O window in bytes (`PRAGMA mmap_size = <bytes>`, `0` disables) | `268435456` (`0` under `--low-memory`) |
 | `TAVI_SQLITE_DRIVER` | Under Bun, set `better-sqlite3` to opt out of the built-in `bun:sqlite` adapter | `bun:sqlite` on Bun, `better-sqlite3` on Node.js |

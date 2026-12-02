@@ -40,7 +40,7 @@ import { onboardingTurnRecorder } from "../features/onboard/verification.js";
 import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { createEmbeddingRole } from "../features/memory/embedding-role.js";
-import { createAiSdkModelAdapter, type ProviderConnection } from "@tavi/agent-host/models";
+import { createAiSdkModelAdapter, createModelScheduler, type ProviderConnection } from "@tavi/agent-host/models";
 import { join } from "node:path";
 import { MAX_VIEW_IMAGE_BYTES, unviewableImage, VIEWABLE_IMAGE_TYPES } from "../features/tools/assistant.js";
 import { attendedVideoResolver } from "../features/video/tools.js";
@@ -706,7 +706,11 @@ export async function composeModels(composed: PluginsContext) {
   });
   // What each task's generation calls came to, so a scheduled run that failed on provider weather is tried again.
   const providerFailures = new ProviderFailureLog();
-  const modelAdapter = accountedModelPort(rawModelAdapter, modelAccounting, {
+  // `--background-model-idle`: background calls wait for an idle model, and a foreground call takes it back from them.
+  // Above the ledger, so a held call is checked against its connection, and recorded, only when it is sent.
+  const modelScheduler =
+    memoryProfile.backgroundModelIdleMs === undefined ? undefined : createModelScheduler({ idleMs: memoryProfile.backgroundModelIdleMs });
+  const accountedModels = accountedModelPort(rawModelAdapter, modelAccounting, {
     ownerSession,
     now: () => clock.now(),
     resolve: resolveModelBinding,
@@ -729,6 +733,7 @@ export async function composeModels(composed: PluginsContext) {
     keptRequests: async (context) =>
       keptModelRequests(context === undefined ? {} : (await readMemos.workspaceSettings.get(context.workspaceId)).settings),
   });
+  const modelAdapter = modelScheduler?.port(accountedModels) ?? accountedModels;
   // The `embedding` role, looked up with its locality and called through the accounted port.
   const embeddings = createEmbeddingRole({
     modelConfig: store.services.modelConfig,
@@ -754,6 +759,7 @@ export async function composeModels(composed: PluginsContext) {
     liveModelTarget,
     modelAccounting,
     modelAdapter,
+    modelScheduler,
     providerFailures,
     modelConnectionLocality,
     chatIsLocal,

@@ -193,6 +193,27 @@ describe("doctor's text summary", () => {
       "✓ Runtime: node v22.23.4, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 262.1 MB RSS (heap 98.4 of 120 MB, external 21.5 MB)",
     );
   });
+
+  it("prints the model scheduler's line when the owner runs one", () => {
+    const text = doctorSummary(
+      report({
+        runtime: {
+          engine: "node",
+          version: "v22.23.4",
+          lowMemory: true,
+          persistenceMode: "in-process",
+          sqliteCacheKb: 4000,
+          sqliteMmapBytes: 0,
+          toolProfile: "compact",
+          rssMb: 262.1,
+          modelScheduler: { idleMs: 30_000, maxDeferMs: 21_600_000, waiting: 1, preempted: 2, forced: 0 },
+        },
+      }),
+    );
+    expect(line(text, "Model scheduler")).toBe(
+      "✓ Model scheduler: background calls wait for 30 s without a chat call; 1 waiting, 2 stopped for a chat",
+    );
+  });
 });
 
 describe("what tavi serve logs at start for a stranded turn", () => {

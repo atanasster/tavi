@@ -95,6 +95,8 @@ flowchart LR
 
 ## Part B — Configuring it
 
+**Sharing one local model.** A heartbeat check is a background call: on an owner started with `tavi serve --background-model-idle <seconds>`, it waits until the model has had no chat call for that long, and a chat that starts stops a check in flight, which is sent again once the chat is done ([CLI.md](CLI.md#tavi-serve)).
+
 ![The Command Center's Heartbeat section: on or off, its suggestions, how often and its hours](assets/screens/center-heartbeat.png)
 
 **The first-run offer.** Before you have saved anything for the heartbeat, while one of its built-in sources has something to watch for you (an approval waiting, a failed schedule, a held message…), one card asks once — at the top of Home, or in the Center's rail when Home is off — whether to check on things every 30 minutes between 08:00 and 22:00, with how many checks a day that is. It prefills a line per thing it can watch, which you can edit first. *Turn on* switches it on with them; *Not now* is for good, and so is any other first save — turning it on and off again does not bring the card back (turn it on later in Center → Heartbeat or with `tavi heartbeat on`).

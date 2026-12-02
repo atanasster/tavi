@@ -218,6 +218,12 @@ export type ModelPort = {
        * provider's cache routing (`session_id`, `prompt_cache_key`). Absent: the run. Sent only as a digest.
        */
       readonly cacheKey?: string;
+      /**
+       * Told `true` when a scheduler holds the call back (a background call waiting for an idle model) and `false`
+       * when it sends it, so the caller's own time limit can leave the wait out. A port that never holds a call
+       * never calls it.
+       */
+      readonly onHold?: (held: boolean) => void;
     },
   ): Promise<ModelOutcome>;
   /**

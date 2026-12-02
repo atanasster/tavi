@@ -19,6 +19,9 @@ import type { FolderRetentionOptions } from "../features/folders/parse.js";
 import { readRootProblem } from "../features/sandbox/parse.js";
 import { parentProxyProblem } from "../features/sandbox/parent-proxy.js";
 
+/** The longest `--background-model-idle` an owner takes: an hour. */
+export const MAX_BACKGROUND_MODEL_IDLE_SECONDS = 3600;
+
 /** How the video tools find and confine the person's FFmpeg (`serve --video-*`). */
 export interface VideoServeOptions {
   readonly ffmpeg?: string;
@@ -52,6 +55,8 @@ export interface ServeCommandOptions {
   readonly toolProfile?: "full" | "compact";
   /** `--local-keep-alive <-1|0|N[s|m|h]>`: how long a local Ollama model stays loaded after each call. */
   readonly localKeepAlive?: string;
+  /** `--background-model-idle <seconds>`: background model calls wait for this much idle time on their model. */
+  readonly backgroundModelIdleSeconds?: number;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
   readonly retentionSweepArtifacts?: boolean;
   /**
@@ -233,6 +238,12 @@ Options:
                            How long a local Ollama model stays loaded after
                            each call (-1: always), so the next turn does not
                            wait for it to load. Default: Ollama's own (5m)
+  --background-model-idle <seconds>
+                           Background model calls (memory review, summaries,
+                           heartbeat, ideas, routines) wait until their model
+                           has had no chat call for this long (0-3600); a chat
+                           call stops one in flight, which is sent again later.
+                           Default: off
   --sandbox-nested         Accept srt's weaker nested mode, for a container
                            that masks /proc: PID and /proc isolation are given
                            up, and every sandbox.run result says so
@@ -382,6 +393,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--persistence-mode",
       "--tool-profile",
       "--local-keep-alive",
+      "--background-model-idle",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -574,6 +586,17 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       SERVE_USAGE,
     );
   }
+  const backgroundModelIdleRaw = flags.get("--background-model-idle");
+  const backgroundModelIdleSeconds = backgroundModelIdleRaw === undefined ? undefined : Number(backgroundModelIdleRaw);
+  if (
+    backgroundModelIdleSeconds !== undefined &&
+    (!/^\d{1,4}$/.test(backgroundModelIdleRaw ?? "") || backgroundModelIdleSeconds > MAX_BACKGROUND_MODEL_IDLE_SECONDS)
+  ) {
+    throw new UsageError(
+      `--background-model-idle must be a whole number of seconds from 0 to ${MAX_BACKGROUND_MODEL_IDLE_SECONDS}`,
+      SERVE_USAGE,
+    );
+  }
   const approvalExpiryRaw = flags.get("--approval-expiry");
   const approvalExpiryHours = approvalExpiryRaw === undefined ? undefined : Number(approvalExpiryRaw);
   if (
@@ -596,6 +619,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(persistenceMode === undefined ? {} : { persistenceMode }),
       ...(toolProfile === undefined ? {} : { toolProfile }),
       ...(localKeepAlive === undefined ? {} : { localKeepAlive }),
+      ...(backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleSeconds }),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

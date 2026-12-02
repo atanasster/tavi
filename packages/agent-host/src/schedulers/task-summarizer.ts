@@ -18,6 +18,7 @@ import { isRecord, jsonObjectIn } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 
 import { type RepeatTimer, repeatEvery } from "./sweep-loop.js";
+import { holdableTimeout } from "../models/scheduler.js";
 
 /**
  * The task summarizer.
@@ -362,7 +363,8 @@ export async function summarizeTask(
     runId: work.taskId,
     caller: "task-summarizer",
   };
-  const timeout = AbortSignal.timeout(deps.timeoutMs ?? TASK_SUMMARY_TIMEOUT_MS);
+  // The deadline leaves out any wait for an idle model (`serve --background-model-idle`).
+  const deadline = holdableTimeout(deps.timeoutMs ?? TASK_SUMMARY_TIMEOUT_MS);
   let answer: string;
   try {
     const outcome = await deps.models.stream(
@@ -383,7 +385,13 @@ export async function summarizeTask(
         // Never offered tools: the answer is two strings.
         tools: [],
       },
-      { signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]), onEvent: () => {}, context, site: "summarizer" },
+      {
+        signal: signal === undefined ? deadline.signal : AbortSignal.any([signal, deadline.signal]),
+        onEvent: () => {},
+        onHold: deadline.hold,
+        context,
+        site: "summarizer",
+      },
     );
     if (signal?.aborted === true) return "deferred";
     if (outcome.status !== "completed" || outcome.toolCalls.length > 0) {

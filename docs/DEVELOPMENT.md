@@ -410,6 +410,9 @@ slowed to a small board's speed: `--prefill-ms-per-token` is charged only for
 the prompt past the longest prefix it shares with the previous request, as a
 local server's KV cache would reuse it, and the profile records how much of
 the prompt that cache reused. `--decode-ms-per-token` paces the answer.
+Model calls made between turns are counted as background calls: with
+`--serve-arg=--background-model-idle --serve-arg=<seconds>` they should move
+out of the turns' windows.
 `--heap-snapshot` (Node only) writes one snapshot of the owner at the end of
 the last iteration, after its numbers are taken, into the output folder, and
 lists the 15 largest groups by constructor and self size. On Linux each run also

@@ -171,6 +171,7 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     ...(options.persistenceMode === undefined ? {} : { persistenceMode: options.persistenceMode }),
     ...(options.toolProfile === undefined ? {} : { toolProfile: options.toolProfile }),
     ...(options.localKeepAlive === undefined ? {} : { localKeepAlive: options.localKeepAlive }),
+    ...(options.backgroundModelIdleSeconds === undefined ? {} : { backgroundModelIdleSeconds: options.backgroundModelIdleSeconds }),
     ...(options.evalOwner === true ? EVAL_OWNER_OFF : {}),
   };
 

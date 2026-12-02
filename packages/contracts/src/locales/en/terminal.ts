@@ -827,6 +827,8 @@ export const terminal = {
   "cli.doctor.node": "Node {version} (needs {required})",
   "cli.doctor.runtime":
     "Runtime: {engine} {version}, persistence {persistence}, SQLite cache {cacheKb} KiB / mmap {mmapBytes} B, tools {toolProfile}, {rssMb} MB RSS",
+  "cli.doctor.modelScheduler":
+    "Model scheduler: background calls wait for {idleSeconds} s without a chat call; {waiting} waiting, {preempted} stopped for a chat",
   "cli.doctor.runtimeHeap": " (heap {heapUsedMb} of {heapTotalMb} MB, external {externalMb} MB)",
   "cli.doctor.vcRuntime": "Visual C++ runtime",
   "cli.doctor.vcRuntimeMissing": "Visual C++ runtime: {missing} missing",

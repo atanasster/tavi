@@ -154,6 +154,37 @@ describe("Tier 1 low-memory presets", () => {
     }
   });
 
+  it("parses --background-model-idle within 0-3600 seconds, and falls back to TAVI_BACKGROUND_MODEL_IDLE", () => {
+    const parsed = parseServe(["--background-model-idle", "30"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.backgroundModelIdleSeconds).toBe(30);
+    for (const bad of ["-1", "3601", "1.5", "soon"]) {
+      expect(() => parseServe(["--background-model-idle", bad])).toThrow(/--background-model-idle must be/);
+    }
+
+    const prev = process.env["TAVI_BACKGROUND_MODEL_IDLE"];
+    const base = {
+      dataDirectory: "/tmp/tavi-test",
+      workspaces: [],
+      providers: [],
+      credentials: {},
+      defaultConnectionId: "local",
+      defaultModel: "m",
+    };
+    try {
+      delete process.env["TAVI_BACKGROUND_MODEL_IDLE"];
+      expect(resolveMemoryProfile(base).backgroundModelIdleMs).toBeUndefined();
+      process.env["TAVI_BACKGROUND_MODEL_IDLE"] = "45";
+      expect(resolveMemoryProfile(base).backgroundModelIdleMs).toBe(45_000);
+      expect(resolveMemoryProfile({ ...base, backgroundModelIdleSeconds: 0 }).backgroundModelIdleMs).toBe(0);
+      process.env["TAVI_BACKGROUND_MODEL_IDLE"] = "9999";
+      expect(resolveMemoryProfile(base).backgroundModelIdleMs).toBeUndefined();
+    } finally {
+      if (prev === undefined) delete process.env["TAVI_BACKGROUND_MODEL_IDLE"];
+      else process.env["TAVI_BACKGROUND_MODEL_IDLE"] = prev;
+    }
+  });
+
   it("parses --persistence-mode and resolves TAVI_PERSISTENCE_MODE precedence", () => {
     const parsed = parseServe(["--persistence-mode", "in-process"]);
     expect(parsed.command).toBe("serve");
