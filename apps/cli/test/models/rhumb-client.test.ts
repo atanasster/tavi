@@ -21,6 +21,7 @@ describe("the Rhumb client", () => {
   it("names providers by preset, and Gemini's ids without their models/ prefix", () => {
     expect(rhumbProviderOf("https://generativelanguage.googleapis.com/v1beta/openai")).toBe("gemini");
     expect(rhumbProviderOf("http://localhost:11434/v1")).toBe("ollama");
+    expect(rhumbProviderOf("http://localhost:9931/v1")).toBe("llama.cpp");
     expect(rhumbProviderOf("https://gateway.example/v1")).toBeUndefined();
     expect(rhumbModelId("gemini", "models/gemini-2.5-pro")).toBe("gemini-2.5-pro");
     expect(rhumbModelId("openrouter", "models/x")).toBe("models/x");

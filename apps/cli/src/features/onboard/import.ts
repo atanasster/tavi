@@ -233,6 +233,7 @@ function presetOf(baseUrl: string): string {
   if (preset !== undefined) return preset.id;
   if (/^https?:\/\/(localhost|127\.0\.0\.1):11434(\/v1)?$/u.test(url)) return "ollama";
   if (/^https?:\/\/(localhost|127\.0\.0\.1):1234(\/v1)?$/u.test(url)) return "lmstudio";
+  if (/^https?:\/\/(localhost|127\.0\.0\.1):9931(\/v1)?$/u.test(url)) return "llamacpp";
   return "custom";
 }
 
@@ -247,6 +248,9 @@ const PROVIDER_PRESET: Readonly<Record<string, string>> = {
   ollama: "ollama",
   lmstudio: "lmstudio",
   "lm-studio": "lmstudio",
+  llamacpp: "llamacpp",
+  "llama.cpp": "llamacpp",
+  "llama-cpp": "llamacpp",
 };
 
 /** A value or a `${VAR}` reference, resolved against the agent's own variables, with where it came from. */

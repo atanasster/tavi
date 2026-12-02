@@ -14,6 +14,8 @@ import {
   WORKSPACE_SETTING_KEYS,
   WorkspaceSettingsSchema,
   onboardingEnvPreset,
+  suggestRoles,
+  verifyAdviceText,
   type OnboardingFlow,
   type OnboardingStatus,
 } from "../src/index.js";
@@ -176,5 +178,23 @@ describe("where a key is made", () => {
     // Every provider that takes a key, but Custom (whatever endpoint it is), says where one is made.
     for (const each of MODEL_PROVIDER_PRESETS.filter((one) => one.requiresKey && one.id !== "custom"))
       expect(each.keysUrl, each.id).toMatch(/^https:\/\//);
+  });
+});
+
+describe("llama.cpp's server as a local preset", () => {
+  it("is keyless and local on port 9931, says how to start it, and ranks its file-named models", () => {
+    expect(MODEL_PROVIDER_PRESETS.find((preset) => preset.id === "llamacpp")).toMatchObject({
+      baseUrl: "http://localhost:9931/v1",
+      requiresKey: false,
+      localOnly: true,
+    });
+    expect(verifyAdviceText("unreachable", { preset: "llamacpp" })).toEqual({ key: "onboarding.advice.startLlamaCpp" });
+    // A gguf file name is a model id too; one that cannot call tools is not offered as the main model.
+    expect(suggestRoles("llamacpp", ["gemma-2b.gguf", "qwen3-1.7b-q4_k_m.gguf"]).main).toBe("qwen3-1.7b-q4_k_m.gguf");
+    // llama-server names a model by the path it was started with: ranked as Ollama's ids are, so the small one is fast.
+    expect(suggestRoles("llamacpp", ["../models/Qwen3-1.7B-Q4_K_M.gguf", "/srv/models/Qwen3-8B-Q4_K_M.gguf"])).toMatchObject({
+      main: "/srv/models/Qwen3-8B-Q4_K_M.gguf",
+      fast: "../models/Qwen3-1.7B-Q4_K_M.gguf",
+    });
   });
 });

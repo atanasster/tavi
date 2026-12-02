@@ -204,9 +204,14 @@ function DetectedChoices({
         ))}
       {empty.map((server) => (
         <Notice key={server.preset}>
-          {withParts(t("welcome.detected.noTools", { name: preset(server.preset)?.name ?? server.preset }), {
-            command: <code>ollama pull qwen3</code>,
-          })}
+          {/* Ollama pulls a model by name; any other server loads the model it is started with. */}
+          {server.preset === "ollama"
+            ? withParts(t("welcome.detected.noTools", { name: preset(server.preset)?.name ?? server.preset }), {
+                command: <code>ollama pull qwen3</code>,
+              })
+            : withParts(t("welcome.detected.noToolsLoaded", { name: preset(server.preset)?.name ?? server.preset }), {
+                command: <code>Qwen3</code>,
+              })}
         </Notice>
       ))}
       {detected.service === true && detected.env.length === 0 ? (

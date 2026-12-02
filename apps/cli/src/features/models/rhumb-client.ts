@@ -37,9 +37,13 @@ export function rhumbUrlOf(env: Readonly<Record<string, string | undefined>> = p
 
 /** Rhumb's provider name for an endpoint, by its preset; `undefined` for a custom endpoint. */
 export function rhumbProviderOf(baseUrl: string): string | undefined {
-  const id = presetOf(baseUrl)?.id;
+  const preset = presetOf(baseUrl)?.id;
+  const id = preset === undefined ? undefined : (RHUMB_NAMES[preset] ?? preset);
   return id !== undefined && (LOCAL_RUNTIMES.has(id) || CLOUD_PROVIDERS.has(id)) ? id : undefined;
 }
+
+/** A preset's id as Rhumb names its runtime, where the two differ. */
+const RHUMB_NAMES: Readonly<Record<string, string>> = { llamacpp: "llama.cpp" };
 
 /** A model id as Rhumb lists it: Gemini's API may prefix its own with `models/`. */
 export function rhumbModelId(provider: string, model: string): string {

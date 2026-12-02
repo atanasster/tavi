@@ -95,6 +95,7 @@ const PRESET_NOTE_KEYS = {
   anthropic: "model.preset.note.anthropic",
   ollama: "model.preset.note.ollama",
   lmstudio: "model.preset.note.lmstudio",
+  llamacpp: "model.preset.note.llamacpp",
   custom: "model.preset.note.custom",
 } as const;
 
@@ -179,6 +180,18 @@ export const MODEL_PROVIDER_PRESETS: readonly ModelProviderPreset[] = [
     note: canvasCoreEnglish("model.preset.note.lmstudio"),
   },
   {
+    // llama.cpp's own server: the leanest local runtime, and the one a small board runs. 9931 is `llama-server`'s
+    // default port since October 2026 (8080 before); an older build is added with `--base-url`.
+    id: "llamacpp",
+    name: "llama.cpp",
+    kind: "openai-compatible",
+    baseUrl: "http://localhost:9931/v1",
+    requiresKey: false,
+    localOnly: true,
+    docsUrl: "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+    note: canvasCoreEnglish("model.preset.note.llamacpp"),
+  },
+  {
     id: "custom",
     name: "Custom",
     kind: "openai-compatible",
@@ -256,7 +269,7 @@ export function presetPdfInput(baseUrl: string): PdfInput {
 
 /**
  * What a keyless local preset's credential binding holds (`ollama`,
- * `lmstudio`): discovery and the adapter resolve a stored credential, and the
+ * `lmstudio`, `llamacpp`): discovery and the adapter resolve a stored credential, and the
  * local server ignores it.
  */
 export const LOCAL_NO_KEY_CREDENTIAL = "local-no-key";

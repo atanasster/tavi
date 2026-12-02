@@ -582,7 +582,7 @@ A connection is one of two kinds
 which takes prompt-cache breakpoints and returns thinking blocks its
 compatibility layer does not; both go through the Vercel AI SDK
 (`packages/agent-host/src/models/models.ts`). Presets cover OpenRouter, OpenAI,
-Anthropic, Gemini, Ollama, LM Studio and a custom endpoint
+Anthropic, Gemini, Ollama, LM Studio, llama.cpp (`llama-server` on its default port, 9931) and a custom endpoint
 (`packages/contracts/src/models-config.ts`). Credentials are stored in the
 data directory's credential store, optionally encrypted at rest; a
 connection's endpoint and credential are read at each call, so a change needs

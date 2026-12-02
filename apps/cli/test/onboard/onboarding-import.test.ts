@@ -126,7 +126,7 @@ describe("reading another agent's files", () => {
   });
 
   it("finds Hermes's default, its named and legacy providers, and the bot in its .env", async () => {
-    const config = `model:\n  provider: openrouter\n  default: anthropic/claude-opus-4.7\nproviders:\n  my-gateway:\n    api: https://llm.internal.example.com/v1\n    api_key: sk-gateway\n    models:\n      - my-finetune-v2\ncustom_providers:\n  - name: old-box\n    base_url: http://localhost:1234/v1\n`;
+    const config = `model:\n  provider: openrouter\n  default: anthropic/claude-opus-4.7\nproviders:\n  my-gateway:\n    api: https://llm.internal.example.com/v1\n    api_key: sk-gateway\n    models:\n      - my-finetune-v2\ncustom_providers:\n  - name: old-box\n    base_url: http://localhost:1234/v1\n  - name: pi-box\n    base_url: http://127.0.0.1:9931/v1\n`;
     const found = await findImports(
       files(
         { "/opt/hermes/config.yaml": config, "/opt/hermes/.env": "OPENROUTER_API_KEY=sk-or-hermes\nTELEGRAM_BOT_TOKEN=456:hermes-bot\n" },
@@ -141,10 +141,16 @@ describe("reading another agent's files", () => {
     ).toEqual([
       ["my-gateway", "custom", "my-finetune-v2", false],
       ["old-box", "lmstudio", undefined, false],
+      ["pi-box", "llamacpp", undefined, false],
       ["openrouter", "openrouter", "anthropic/claude-opus-4.7", true],
     ]);
     expect(hermes?.finding.telegramFrom).toBe("TELEGRAM_BOT_TOKEN in /opt/hermes/.env");
     expect(hermes?.secrets.get("my-gateway")).toBe("sk-gateway");
+    // llama.cpp by any of the names agents give it.
+    for (const name of ["llamacpp", "llama.cpp", "llama-cpp"]) {
+      const local = await findImports(files({ [`${HOME}/.hermes/config.yaml`]: `model:\n  provider: ${name}\n` }));
+      expect(local[0]?.finding.connections[0]?.preset, name).toBe("llamacpp");
+    }
     const nous = await findImports(files({ [`${HOME}/.hermes/config.yaml`]: "model:\n  provider: nous\n" }));
     expect(nous[0]?.finding.connections[0]).toMatchObject({ name: "nous", problem: "nous is a sign-in Tavi does not offer" });
   });

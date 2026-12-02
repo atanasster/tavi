@@ -54,6 +54,7 @@ export const onboarding = {
   "onboarding.advice.startOllama": "Ollama isn't running: start it with `ollama serve`.",
   "onboarding.advice.startLmStudio":
     "LM Studio's server isn't running: start it in LM Studio (Developer → Start server), or with `lms server start`.",
+  "onboarding.advice.startLlamaCpp": "llama.cpp's server isn't running: start it with `llama-server -m <model.gguf>`.",
   "onboarding.advice.startLocal": "{provider} isn't running. Start it, then try again.",
   "onboarding.advice.unreachable": "Tavi couldn't reach {provider}. Check the address and your network.",
   "onboarding.advice.unreachableAt": "Tavi couldn't reach {provider} at {url}. Check the address and your network.",

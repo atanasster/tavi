@@ -69,6 +69,7 @@ const presetNamed = (id: string | undefined): ModelProviderPreset | undefined =>
 const START_LOCAL: Readonly<Record<string, CanvasCoreKey>> = {
   ollama: "onboarding.advice.startOllama",
   lmstudio: "onboarding.advice.startLmStudio",
+  llamacpp: "onboarding.advice.startLlamaCpp",
 };
 
 /** A `core` key and its parameters: a message said in whichever language the reader's surface speaks. */
@@ -346,6 +347,7 @@ const ROLE_TABLES: Readonly<Record<string, RoleTable>> = {
   },
   ollama: LOCAL_TABLE,
   lmstudio: LOCAL_TABLE,
+  llamacpp: LOCAL_TABLE,
 };
 
 /** Newest first: the higher version number in the name wins (`claude-sonnet-4.5` before `claude-sonnet-4`), then the name. */
@@ -363,6 +365,16 @@ const baseOf = (model: string): string =>
     .replace(/-(preview|exp)\b.*$/iu, "");
 
 /**
+ * A local model's id as the local role table reads it: Ollama's own (`qwen3:1.7b`), or a llama.cpp file path
+ * (`../models/Qwen3-1.7B-Q4_K_M.gguf`) as its name in that form — lower case, no folder or `.gguf`, the first size
+ * after a colon (`qwen3:1.7b-q4_k_m`).
+ */
+function localModelKey(model: string): string {
+  const name = (model.split(/[\\/]/u).pop() ?? model).toLowerCase().replace(/\.gguf$/u, "");
+  return name.includes(":") ? name : name.replace(/-(\d+(?:\.\d+)?b)(?=-|$)/u, ":$1");
+}
+
+/**
  * Newest version first; of one version, the plain alias before its snapshots, previews and
  * variants. A preview of a newer version still beats an older plain one: the older one is
  * the one a provider retires first.
@@ -374,10 +386,10 @@ const byRank = (left: string, right: string): number => {
   return pinned(left) - pinned(right) || newestFirst(left, right);
 };
 
-function ranked(table: readonly RegExp[], models: readonly string[]): string[] {
+function ranked(table: readonly RegExp[], models: readonly string[], keyOf: (model: string) => string = (model) => model): string[] {
   const out: string[] = [];
   for (const pattern of table) {
-    const matches = models.filter((model) => pattern.test(model) && !out.includes(model));
+    const matches = models.filter((model) => pattern.test(keyOf(model)) && !out.includes(model));
     out.push(...[...matches].sort(byRank));
   }
   return out;
@@ -442,10 +454,11 @@ export function suggestRoles(
     return current.length === 0 ? [...models] : current;
   };
   const table = ROLE_TABLES[preset];
-  const local = preset === "ollama" || preset === "lmstudio";
+  const local = presetNamed(preset)?.localOnly === true;
   const usable = local ? chat.filter(toolCapableFamily) : chat;
-  const mains = table === undefined ? [] : keep(ranked(table.main, usable));
-  const fasts = table === undefined ? [] : keep(ranked(table.fast, usable));
+  const keyOf = local ? localModelKey : undefined;
+  const mains = table === undefined ? [] : keep(ranked(table.main, usable, keyOf));
+  const fasts = table === undefined ? [] : keep(ranked(table.fast, usable, keyOf));
   const rest = keep((local && usable.length > 0 ? usable : chat).filter((model) => !mains.includes(model))).sort();
   const candidates = [...mains, ...rest].slice(0, 5);
   const main = candidates[0];

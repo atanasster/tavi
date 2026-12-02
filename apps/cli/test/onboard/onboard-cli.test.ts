@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import type { OnboardingStatus } from "@tavi/contracts";
+import { MODEL_PROVIDER_PRESETS, type OnboardingStatus } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
 import type { OpenAiStubRequest } from "@tavi/test-support/openai-stub";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
@@ -62,8 +62,9 @@ async function tavi(
   return { exit, out, err };
 }
 
-/** The answers that choose Custom at `baseUrl` (featured 4 + Another…, then Custom 7th), a key, then the first model. */
-const custom = (baseUrl: string, key: string) => ["5", "7", baseUrl, key, "1"];
+/** The answers that choose Custom: "Another provider…" (after the 4 featured), then the last preset, Custom. */
+const CUSTOM = String(MODEL_PROVIDER_PRESETS.length);
+const custom = (baseUrl: string, key: string) => ["5", CUSTOM, baseUrl, key, "1"];
 /** "Not now" to the steps after the model in `tavi onboard`: about you (n), where tasks live (3), keeping it running (3), a first idea (Enter). Channels need an owner offline. */
 const REST = ["n", "3", "3", ""];
 /** Enter at the first question, the language: English, the default. */
@@ -166,7 +167,7 @@ describe("tavi onboard on a fresh store", () => {
     const { baseUrl } = await stub();
     const directory = directories.create("tavi-onboard-");
     // A refused key fails discovery; another key is offered, and works.
-    const run = await tavi(["onboard", "--data-dir", directory], [LANGUAGE, "5", "7", baseUrl, "wrong", "y", KEY, "1", ...REST]);
+    const run = await tavi(["onboard", "--data-dir", directory], [LANGUAGE, "5", CUSTOM, baseUrl, "wrong", "y", KEY, "1", ...REST]);
     expect(run.exit, run.out + run.err).toBe(0);
     expect(run.out).toContain("could not list its models");
     const models = await tavi(["models", "list", "--data-dir", directory]);
@@ -207,7 +208,7 @@ describe("tavi onboard on a fresh store", () => {
     const { baseUrl } = await stub();
     const directory = directories.create("tavi-onboard-");
     // Stopped at the model choice: the connection and its key are written, nothing verified.
-    const stopped = await tavi(["onboard", "--data-dir", directory], [LANGUAGE, "5", "7", baseUrl, KEY]);
+    const stopped = await tavi(["onboard", "--data-dir", directory], [LANGUAGE, "5", CUSTOM, baseUrl, KEY]);
     expect(stopped.exit).toBe(130);
     expect(stopped.out).toContain("What was set up is kept");
     const resumed = await tavi(["onboard", "--data-dir", directory], [LANGUAGE, ...custom(baseUrl, KEY), ...REST]);

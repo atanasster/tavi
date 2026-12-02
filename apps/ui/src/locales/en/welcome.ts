@@ -45,6 +45,7 @@ export const welcome = {
   "welcome.detected.env": "Use the {variable} found in the owner's environment",
   "welcome.detected.running": { one: "{name} is running with {count} model", other: "{name} is running with {count} models" },
   "welcome.detected.noTools": "{name} is running but has no model that can use tools: {command}",
+  "welcome.detected.noToolsLoaded": "{name} is running but has no model that can use tools: load one that can, such as {command}",
   "welcome.detected.shellKeys":
     "Keys in your shell aren't visible to the service. Paste the key, or run {command} in a terminal to import it.",
 

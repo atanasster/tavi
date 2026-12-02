@@ -1032,7 +1032,7 @@ describe("connect-detected", () => {
     });
   });
 
-  it.each(["ollama", "lmstudio"] as const)("writes %s's keyless placeholder, local only", async (preset) => {
+  it.each(["ollama", "lmstudio", "llamacpp"] as const)("writes %s's keyless placeholder, local only", async (preset) => {
     const { calls, config: writes } = config();
     const { call } = await fixture({ config: writes, detection: { env: {}, fetch: running } });
     expect(await call({ action: "connect-detected", preset })).toMatchObject({ connectionId: preset });

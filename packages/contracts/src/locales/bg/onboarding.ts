@@ -59,6 +59,7 @@ export const onboarding = {
   "onboarding.advice.startOllama": "Ollama не работи: пусни го с `ollama serve`.",
   "onboarding.advice.startLmStudio":
     "Сървърът на LM Studio не работи: пусни го от LM Studio (Developer → Start server) или с `lms server start`.",
+  "onboarding.advice.startLlamaCpp": "Сървърът на llama.cpp не работи: пусни го с `llama-server -m <model.gguf>`.",
   "onboarding.advice.startLocal": "{provider} не работи. Пусни го и опитай пак.",
   "onboarding.advice.unreachable": "Не успях да се свържа с {provider}. Провери адреса и мрежата си.",
   "onboarding.advice.unreachableAt": "Не успях да се свържа с {provider} на {url}. Провери адреса и мрежата си.",

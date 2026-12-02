@@ -153,8 +153,8 @@ tavi models roles                             # what each role resolves to
 `--credential` is required unless the connection is local (a loopback or
 unix-socket base URL, or `--local-only`): a local server that takes no key gets
 a placeholder of its own, stored under the connection's id (or `<id>-2`, … when
-another connection or key has that name), as `tavi setup model` connects Ollama
-and LM Studio. One key per connection keeps two local servers from sharing a key
+another connection or key has that name), as `tavi setup model` connects Ollama,
+LM Studio and llama.cpp's `llama-server`. One key per connection keeps two local servers from sharing a key
 across addresses.
 
 Offline (no owner running), `discover` and `test` need `--credential-file
@@ -546,7 +546,7 @@ The summary is written by the workspace's `fast` role when one is bound, else
 by the same connection and model the task used. You can name another model with
 `activity.summaryModel`; neither is ever used for a task that ran on a
 local connection (a `localhost`/loopback or unix-socket endpoint, or one added
-as local-only, such as Ollama or LM Studio) when the chosen model is remote:
+as local-only, such as Ollama, LM Studio or `llama-server`) when the chosen model is remote:
 that task's own model writes its summary. The same holds for a task that used
 several connections: if any of them was local, no remote model summarizes it
 (the task is then left with its prompt's title).

@@ -41,6 +41,8 @@ export const connect = {
   "model.preset.note.ollama":
     "Runs on this computer and needs no key. A turn with Tavi's tools is about 22K tokens: set Ollama's context length (its Settings, or OLLAMA_CONTEXT_LENGTH) to 32K or more (8K or more with tools.profile compact).",
   "model.preset.note.lmstudio": "Enter a server token if you enabled authentication; otherwise no cloud key is needed.",
+  "model.preset.note.llamacpp":
+    "Runs on this computer and needs no key. Start it with `llama-server -m <model.gguf> -c 32768`: -c sets the context a turn needs (32K or more with Tavi's tools, 8K or more with tools.profile compact). It listens on port 9931; an older build on 8080 is added with Custom.",
   "model.preset.note.custom": "Supply an OpenAI-compatible endpoint. Local servers can be configured without a cloud key.",
   "model.video.disclosure":
     "With video input on, a chat that views a video sends the whole clip — every frame and its sound — to {provider} for {model}, each time it is viewed. Without it, Tavi sends at most three still images. {provider}'s own retention applies.",

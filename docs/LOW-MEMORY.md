@@ -33,6 +33,10 @@ NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
 
 It samples the owner's own health every hour instead of every 10 minutes. `tavi doctor` prints a "Device profile" line.
 
+### One model for words and pictures
+
+A 4 GB board rarely holds a chat model and a separate vision model at once. Serve one small vision-language model instead, with its projector, from `llama-server` (`llama-server -m model.gguf --mmproj mmproj.gguf -c 16384`), connect it with `tavi setup model` (it is found on its default port, 9931) and make it the default: the same model then answers and reads the images a chat views. With `--profile device` it stays the only model the board loads.
+
 ## 3. Install a low-memory service unit
 
 To keep the low-memory settings across reboots, pass `--low-memory` to `tavi service unit`:

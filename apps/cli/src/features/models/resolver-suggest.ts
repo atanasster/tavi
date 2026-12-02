@@ -162,7 +162,7 @@ async function suggestLocal(
 ): Promise<{ readonly suggestion?: LocalModelSuggestion; readonly catalogVersion?: string }> {
   const local = connections.filter((connection) => LOCAL_RUNTIMES.has(providerOf(connection) ?? ""));
   if (local.length === 0) {
-    notes.push("no local runtime is connected (ollama, lmstudio), so no local model is suggested");
+    notes.push("no local runtime is connected (ollama, lmstudio, llamacpp), so no local model is suggested");
     return {};
   }
   const runtimes = [...new Set(local.map((connection) => providerOf(connection) as string))];

@@ -49,6 +49,7 @@ export const welcome = {
   "welcome.detected.env": "Ползвай {variable} от средата на Tavi",
   "welcome.detected.running": { one: "{name} работи с {count} модел", other: "{name} работи с {count} модела" },
   "welcome.detected.noTools": "{name} работи, но няма модел, който може да ползва инструменти: {command}",
+  "welcome.detected.noToolsLoaded": "{name} работи, но няма модел, който може да ползва инструменти: зареди такъв, например {command}",
   "welcome.detected.shellKeys":
     "Услугата не вижда ключовете от терминала ти. Постави ключа или пусни {command} в терминал, за да го внесеш.",
 
