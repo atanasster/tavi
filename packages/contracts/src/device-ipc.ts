@@ -1,6 +1,8 @@
 import { z } from "zod";
 
+import type { Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
+import type { VoiceTurnTaking } from "./workspace-settings.js";
 
 /**
  * The `device` command: what a spoken device's sidecar (`tavi-device`) sends the
@@ -19,6 +21,17 @@ import { ApprovalRowIdSchema } from "./ipc-limits.js";
 export interface DeviceDecideResult {
   readonly decided: true;
   readonly approved: boolean;
+}
+
+/**
+ * What `device settings` answers: the language the device speaks and hears,
+ * and its turn-taking (`voice.followUpMs`, `voice.endpointMs`): after it has
+ * spoken it listens `followUpMs` without the wake word, and an utterance ends
+ * after `endpointMs` of silence, `questionEndpointMs` when what it said last
+ * asked a question.
+ */
+export interface DeviceSettingsResult extends VoiceTurnTaking {
+  readonly language: Locale;
 }
 
 /** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
@@ -91,6 +104,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     approved: z.boolean(),
     by: z.enum(["button", "voice"]),
   }),
+  /** How the device takes turns, in the workspace's language (`DeviceSettingsResult`): asked at start and after a reconnect. */
+  z.strictObject({ action: z.literal("settings") }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 

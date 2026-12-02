@@ -12,6 +12,17 @@ export { speakable } from "./spoken-numbers.js";
 /** A clause this long closes at its next comma or semicolon, so a long sentence does not hold the voice back. */
 export const CLAUSE_CHUNK_MIN_CHARS = 60;
 
+/**
+ * Whether a spoken piece asks something: it ends with a question mark, before
+ * any closing quote or bracket. After the device has said one, the person is
+ * answering, and the silence that ends their utterance is shorter
+ * (`VoiceTurnTaking.questionEndpointMs`).
+ */
+export function asksQuestion(chunk: string): boolean {
+  // "Really?!" and "Is it five?…" ask too.
+  return /[?？][?？!…]*["'”’»“)\]]*$/u.test(chunk.trimEnd());
+}
+
 /** An open `[` this far back is not a link after all: cuts are allowed again past it. */
 const MAX_LINK_TEXT_CHARS = 300;
 

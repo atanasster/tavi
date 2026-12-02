@@ -2537,6 +2537,11 @@ Keys:
 - `tools.parallelReads`: `1`–`32` — how many independent read-only calls of
   one model step run at the same time. Unset: 8. `1` runs every call in turn;
   results, cards and approvals keep call order either way.
+- `voice.followUpMs`: `0`–`60000` — how long a spoken device listens without
+  its wake word after it has spoken, in ms. Unset: 6000. `0` asks for the wake
+  word every time.
+- `voice.endpointMs`: `200`–`3000` — the silence that ends what you say to a
+  spoken device, in ms; 60% of it after the device asked a question. Unset: 600.
 - `memory`: JSON, the whole memory section, such as `{"enabled":false}` or
   `{"capture":"off","limits":{"evidence":4}}` (docs/MEMORY.md B.3).
   Unset: memory on, the model may suggest memory, the default limits.

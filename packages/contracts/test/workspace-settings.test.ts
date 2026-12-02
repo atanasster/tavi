@@ -5,6 +5,7 @@ import { DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS } from "../src/browser-history.js";
 import { IPC_COMMANDS, parseCommandPayload } from "../src/ipc.js";
 import { DEFAULT_TAINT_MODE, gateObservationOf, taintDoctorLine } from "../src/tool-policy.js";
 import {
+  voiceTurnTakingOf,
   taintModeOf,
   injectionDetectorModeOf,
   DEFAULT_INJECTION_DETECTOR_MODE,
@@ -129,6 +130,8 @@ describe("the workspace-settings command", () => {
         browserVisionEngine: "generic",
         redactToolResults: true,
         parallelReads: 8,
+        voiceFollowUpMs: 6000,
+        voiceEndpointMs: 600,
         memory: {
           enabled: true,
           capture: "suggest",
@@ -186,6 +189,21 @@ describe("the kept model requests setting", () => {
     for (const bad of ["-1", "1001", "2.5", "ten", "", "1e3"]) expect(parseKeptModelRequests(bad), bad).toBeUndefined();
     expect(WorkspaceSettingsSchema.safeParse({ keptModelRequests: MAX_KEPT_MODEL_REQUESTS + 1 }).success).toBe(false);
     expect(WorkspaceSettingsSchema.safeParse({ keptModelRequests: 1.5 }).success).toBe(false);
+  });
+});
+
+describe("a spoken device's turn-taking", () => {
+  it("listens 6 s after speaking and ends an utterance after 600 ms, 60% of it after a question, never under 200 ms", () => {
+    expect(voiceTurnTakingOf({})).toEqual({ followUpMs: 6_000, endpointMs: 600, questionEndpointMs: 360 });
+    expect(voiceTurnTakingOf({ voiceFollowUpMs: 0, voiceEndpointMs: 1_000 })).toEqual({
+      followUpMs: 0,
+      endpointMs: 1_000,
+      questionEndpointMs: 600,
+    });
+    expect(voiceTurnTakingOf({ voiceEndpointMs: 200 }).questionEndpointMs).toBe(200);
+    for (const bad of [{ voiceEndpointMs: 199 }, { voiceEndpointMs: 3_001 }, { voiceFollowUpMs: -1 }, { voiceFollowUpMs: 60_001 }]) {
+      expect(WorkspaceSettingsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 

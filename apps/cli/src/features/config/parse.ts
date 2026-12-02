@@ -43,6 +43,8 @@ const CONFIG_KEYS = [
   "video.keepDays",
   "tools.redactResults",
   "tools.parallelReads",
+  "voice.followUpMs",
+  "voice.endpointMs",
   "memory",
   "security.taint",
   "security.injectionDetector",
@@ -189,6 +191,12 @@ Keys:
   tools.parallelReads        How many independent read-only calls of one step
                              run at the same time (1-32); 1 runs each call in
                              turn. Results keep call order. Default: 8
+  voice.followUpMs           0-60000: how long a spoken device listens without
+                             its wake word after it has spoken, in ms; 0 asks
+                             for the wake word every time. Default: 6000
+  voice.endpointMs           200-3000: the silence that ends what you say to a
+                             spoken device, in ms; 60% of it after the device
+                             asked a question. Default: 600
   memory                     JSON: the whole memory section, such as
                              {"enabled":false}; tavi memory config changes one
                              key of it at a time. Default: memory on, the model

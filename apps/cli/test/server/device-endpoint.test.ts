@@ -196,6 +196,27 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     await expect(createIpcClient({ ...owner, token: deviceToken, maxAttempts: 1 })).rejects.toThrow();
   });
 
+  it("tells the device how to take turns, from the workspace's settings", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const device = await attachDevice(directory);
+    expect((await device.request("device", { action: "settings" }, "s1")).result).toEqual({
+      language: "en",
+      followUpMs: 6_000,
+      endpointMs: 600,
+      questionEndpointMs: 360,
+    });
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { voiceFollowUpMs: 0, voiceEndpointMs: 1_000 },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    expect((await device.request("device", { action: "settings" }, "s2")).result).toMatchObject({ followUpMs: 0, endpointMs: 1_000 });
+  });
+
   it("answers a fast intent at once, and says it again on request after a turn", async () => {
     const directory = directories.create();
     await startDevice(directory);

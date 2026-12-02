@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CLAUSE_CHUNK_MIN_CHARS, SpeechChunker, cleanMarkdown, speakable } from "../src/speech.js";
+import { CLAUSE_CHUNK_MIN_CHARS, SpeechChunker, asksQuestion, cleanMarkdown, speakable } from "../src/speech.js";
 
 /** Streams `text` into a chunker a few characters at a time, as a model would, and answers every chunk it spoke. */
 function streamed(text: string, language = "en", step = 3): string[] {
@@ -9,6 +9,20 @@ function streamed(text: string, language = "en", step = 3): string[] {
   for (let i = 0; i < text.length; i += step) chunks.push(...chunker.push(text.slice(i, i + step)));
   return [...chunks, ...chunker.end()];
 }
+
+describe("asksQuestion", () => {
+  it("is a piece that ends with a question mark, before any closing quote or bracket", () => {
+    expect(["Shall I set it?", "Ще го включа ли? ", '"Five?"', "(at five?)", "Really?!", "Is it five?…"].map(asksQuestion)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(["It is set.", "Why? Because it rang.", ""].map(asksQuestion)).toEqual([false, false, false]);
+  });
+});
 
 describe("SpeechChunker", () => {
   it("speaks each sentence as soon as it closes", () => {

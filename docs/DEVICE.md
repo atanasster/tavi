@@ -48,6 +48,15 @@ The sidecar sends each final transcript as an `utterance`. The owner matches it 
 
 A turn that needs an approval waits for one, as a typed turn does, and the device asks for it ([Approving on the device](#approving-on-the-device)). Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
 
+## Taking turns
+
+The device wakes on its wake word, hears what you say, and answers. Two settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
+
+- **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
+- **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
+
+The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in, and again after a reconnect, so a change applies from its next connection.
+
 ## Approving on the device
 
 When a spoken turn needs an approval, the device says what the call would do and lights its **confirm button**'s LED. Anyone in the room can say "yes", and so can a radio, so a voice is not proof of who agreed:

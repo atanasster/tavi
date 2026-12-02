@@ -3,6 +3,8 @@ import {
   type ApprovalRecord,
   type DeviceDecideResult,
   type DeviceInterruptResult,
+  type DeviceSettingsResult,
+  type VoiceTurnTaking,
   type DevicePayload,
   type DeviceUtteranceResult,
   type TranscriptPage,
@@ -33,6 +35,8 @@ export interface DeviceCommandDependencies {
   /** The workspace's owner: who the device speaks for. Undefined when the workspace has none. */
   readonly principalId: string | undefined;
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
+  /** The workspace's turn-taking settings (`voiceTurnTakingOf`). */
+  readonly turnTakingOf: (workspaceId: string) => Promise<VoiceTurnTaking>;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   readonly now: () => Date;
   readonly homeOf: (workspaceId: string, principalId: string) => Promise<string | undefined>;
@@ -80,7 +84,7 @@ export interface DeviceCommandDependencies {
 type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
 
 export type DeviceAnswer =
-  | { readonly ok: true; readonly result: DeviceUtteranceResult | DeviceInterruptResult | DeviceDecideResult }
+  | { readonly ok: true; readonly result: DeviceUtteranceResult | DeviceInterruptResult | DeviceDecideResult | DeviceSettingsResult }
   | DeviceRefusal;
 
 /** The operation key, and an intent turn's admission id, of an utterance: one per utterance, whatever the retries. */
@@ -92,6 +96,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: false, error: { code: "NOT_CONFIGURED", message: "the workspace has no owner for the device to speak for" } };
   }
   const locale = await deps.localeOf(workspaceId);
+  if (input.action === "settings") return { ok: true, result: { language: locale, ...(await deps.turnTakingOf(workspaceId)) } };
   if (input.action === "interrupt") {
     const reason = bargeInRefusal(input, locale);
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };

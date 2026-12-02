@@ -217,6 +217,14 @@ export const MAX_BROWSER_SESSION_IDLE_MINUTES = 1440;
 export const DEFAULT_BROWSER_DOWNLOAD_MAX_MIB = 256;
 export const MAX_BROWSER_DOWNLOAD_MAX_MIB = 4096;
 
+/** How long after a spoken device finishes speaking it still listens without its wake word (`voice.followUpMs`). */
+export const DEFAULT_VOICE_FOLLOW_UP_MS = 6_000;
+export const MAX_VOICE_FOLLOW_UP_MS = 60_000;
+/** The silence that ends an utterance on a spoken device (`voice.endpointMs`). */
+export const DEFAULT_VOICE_ENDPOINT_MS = 600;
+export const MIN_VOICE_ENDPOINT_MS = 200;
+export const MAX_VOICE_ENDPOINT_MS = 3_000;
+
 /** How many independent read-only calls of one step run at the same time by default, and the most a workspace may allow; 1 runs them one at a time. */
 export const DEFAULT_PARALLEL_READS = 8;
 export const MAX_PARALLEL_READS = 32;
@@ -396,6 +404,18 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   parallelReads: z.number().int().min(1).max(MAX_PARALLEL_READS).optional(),
   /**
+   * `voice.followUpMs`: how long a spoken device keeps listening without its
+   * wake word once it has finished speaking, in milliseconds; `0` asks for
+   * the wake word every time. Absent: `DEFAULT_VOICE_FOLLOW_UP_MS`.
+   */
+  voiceFollowUpMs: z.number().int().min(0).max(MAX_VOICE_FOLLOW_UP_MS).optional(),
+  /**
+   * `voice.endpointMs`: the silence that ends an utterance on a spoken
+   * device, in milliseconds; shorter after the device asked a question
+   * (`voiceTurnTakingOf`). Absent: `DEFAULT_VOICE_ENDPOINT_MS`.
+   */
+  voiceEndpointMs: z.number().int().min(MIN_VOICE_ENDPOINT_MS).max(MAX_VOICE_ENDPOINT_MS).optional(),
+  /**
    * The memory section: on or paused,
    * whether the model may suggest memory, and its limits. Absent: the defaults,
    * which are the behaviour from before the section. See `memory-settings.ts`.
@@ -508,6 +528,8 @@ export const WORKSPACE_SETTING_KEYS = [
   "videoKeepDays",
   "redactToolResults",
   "parallelReads",
+  "voiceFollowUpMs",
+  "voiceEndpointMs",
   "memory",
   "securityTaint",
   "securityInjectionDetector",
@@ -612,6 +634,24 @@ export function browserVisionEngineOf(settings: WorkspaceSettings): BrowserVisio
 /** The largest browser download the workspace keeps, in MiB. */
 export function browserDownloadMaxMiB(settings: WorkspaceSettings): number {
   return settings.browserDownloadMaxMiB ?? DEFAULT_BROWSER_DOWNLOAD_MAX_MIB;
+}
+
+/** A spoken device's turn-taking: how long it listens after speaking, and the silence that ends an utterance. */
+export interface VoiceTurnTaking {
+  readonly followUpMs: number;
+  readonly endpointMs: number;
+  /** After the device asked a question: an answer to one is short ("yes", "at five"), so it is waited for less. */
+  readonly questionEndpointMs: number;
+}
+
+/** `settings`' turn-taking, each value its default when unset; after a question, 60% of the silence, never under the minimum. */
+export function voiceTurnTakingOf(settings: WorkspaceSettings): VoiceTurnTaking {
+  const endpointMs = settings.voiceEndpointMs ?? DEFAULT_VOICE_ENDPOINT_MS;
+  return {
+    followUpMs: settings.voiceFollowUpMs ?? DEFAULT_VOICE_FOLLOW_UP_MS,
+    endpointMs,
+    questionEndpointMs: Math.max(MIN_VOICE_ENDPOINT_MS, Math.round(endpointMs * 0.6)),
+  };
 }
 
 /** How many independent read-only calls of one step the workspace runs at the same time (1: one at a time). */
@@ -976,6 +1016,9 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
     redactToolResults: z.boolean().optional(),
     /** Optional only so a page reads an owner from before `tools.parallelReads`; this build always sends it. */
     parallelReads: z.number().int().min(1).max(MAX_PARALLEL_READS).optional(),
+    /** A spoken device's turn-taking in force (`voiceTurnTakingOf`). Optional only so a page reads an older owner. */
+    voiceFollowUpMs: z.number().int().min(0).max(MAX_VOICE_FOLLOW_UP_MS).optional(),
+    voiceEndpointMs: z.number().int().min(MIN_VOICE_ENDPOINT_MS).max(MAX_VOICE_ENDPOINT_MS).optional(),
     /** Optional only so a page reads an owner from before the memory section; this build always sends it. */
     memory: EffectiveMemorySettingsSchema.optional(),
     /** Optional only so a page reads an owner from before `security.taint`; this build always sends it. The mode in force, an owner's `--taint-policy` included. */
@@ -1030,6 +1073,8 @@ export function workspaceSettingsAnswerOf(
       browserVisionEngine: browserVisionEngineOf(record.settings),
       redactToolResults: toolResultRedactionOn(record.settings),
       parallelReads: parallelReadsOf(record.settings),
+      voiceFollowUpMs: voiceTurnTakingOf(record.settings).followUpMs,
+      voiceEndpointMs: voiceTurnTakingOf(record.settings).endpointMs,
       memory: effectiveMemorySettings(record.settings.memory),
       securityTaint: taintModeOf(record.settings, taintPolicy),
       securityInjectionDetector: injectionDetectorModeOf(record.settings),

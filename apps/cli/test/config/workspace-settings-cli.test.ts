@@ -239,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.create,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.create,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -352,6 +352,33 @@ describe("tavi config offline", () => {
     const cleared = capture();
     expect(await main(["config", "unset", "video.keepDays", "--data-dir", directory], { io: cleared.io })).toBe(EXIT.ok);
     expect(cleared.out()).toBe("video.keepDays = 30 days (default)\n");
+  });
+
+  it("sets and clears a spoken device's turn-taking, refusing values out of range", async () => {
+    const directory = directories.create();
+    const set = capture();
+    expect(await main(["config", "set", "voice.endpointMs", "900", "--format", "json", "--data-dir", directory], { io: set.io })).toBe(
+      EXIT.ok,
+    );
+    expect(JSON.parse(set.out())).toMatchObject({ settings: { voiceEndpointMs: 900 } });
+    const shown = capture();
+    expect(await main(["config", "get", "voice.endpointMs", "--data-dir", directory], { io: shown.io })).toBe(EXIT.ok);
+    expect(shown.out()).toBe("voice.endpointMs = 900 ms (set)\n");
+    const off = capture();
+    expect(await main(["config", "set", "voice.followUpMs", "0", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
+    expect(off.out()).toBe("voice.followUpMs = 0 ms (set)\n");
+    for (const [key, bad] of [
+      ["voice.endpointMs", "199"],
+      ["voice.endpointMs", "3001"],
+      ["voice.followUpMs", "60001"],
+      ["voice.followUpMs", "-1"],
+    ] as const) {
+      const refused = capture();
+      expect(await main(["config", "set", key, bad, "--data-dir", directory], { io: refused.io }), `${key} ${bad}`).toBe(EXIT.usage);
+    }
+    const cleared = capture();
+    expect(await main(["config", "unset", "voice.endpointMs", "--data-dir", directory], { io: cleared.io })).toBe(EXIT.ok);
+    expect(cleared.out()).toBe("voice.endpointMs = 600 ms (default)\n");
   });
 
   it("sets and clears the apps desktop control may act in, and refuses a list it cannot hold", async () => {
@@ -641,6 +668,8 @@ describe("tavi config offline", () => {
         browserVisionEngine: "generic",
         redactToolResults: true,
         parallelReads: 8,
+        voiceFollowUpMs: 6000,
+        voiceEndpointMs: 600,
         memory: {
           enabled: true,
           capture: "suggest",
