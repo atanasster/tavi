@@ -149,6 +149,26 @@ describe("doctor's text summary", () => {
     // No owner, no trend.
     expect(doctorSummary(report({ health: { running: false } }))).not.toMatch(/Owner health/);
   });
+
+  it("prints the runtime profile line when runtime diagnostics are present", () => {
+    const text = doctorSummary(
+      report({
+        runtime: {
+          engine: "node",
+          version: "v22.23.4",
+          lowMemory: true,
+          persistenceMode: "in-process",
+          sqliteCacheKb: 4000,
+          sqliteMmapBytes: 0,
+          toolProfile: "compact",
+          rssMb: 262.1,
+        },
+      }),
+    );
+    expect(line(text, "Runtime")).toBe(
+      "✓ Runtime: node v22.23.4, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 262.1 MB RSS",
+    );
+  });
 });
 
 describe("what tavi serve logs at start for a stranded turn", () => {

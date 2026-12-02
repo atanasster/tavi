@@ -41,6 +41,7 @@ import {
   startOfLocalDay,
   resolveContributions,
   toolResultRedactionOn,
+  toolProfileOf,
   pdfToolsOn,
   videoToolsOn,
   type AdmissionKind,
@@ -271,6 +272,7 @@ export interface DoctorDocument {
     readonly persistenceMode: "worker" | "in-process";
     readonly sqliteCacheKb: number;
     readonly sqliteMmapBytes: number;
+    readonly toolProfile: "full" | "compact";
     readonly rssMb: number;
   };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
@@ -865,6 +867,8 @@ export async function buildDoctorDocument(
   const workspaceDefault = await repository.getWorkspaceDefault(DEFAULT_WORKSPACE_ID);
   const vcRuntime = vcRuntimeReport();
   const bunVersion = (process.versions as Record<string, string | undefined>)["bun"];
+  const defaultWorkspaceSettings = await runtime.store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID);
+  const toolProfile = runtime.memoryProfile.toolProfileOverride ?? toolProfileOf(defaultWorkspaceSettings.settings);
   return {
     buildId: runtime.host.buildId,
     node: nodeVersionReport(),
@@ -875,6 +879,7 @@ export async function buildDoctorDocument(
       persistenceMode: runtime.memoryProfile.persistenceMode,
       sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,
+      toolProfile,
       rssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
     },
     ...(vcRuntime === undefined ? {} : { vcRuntime }),

@@ -20,7 +20,7 @@ NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
   tavi serve --low-memory
 ```
 
-`--low-memory` runs SQLite and directory ownership in-process (removing two extra worker V8 isolates), caps SQLite's page cache to 4 MiB, disables SQLite `mmap_size`, and skips the startup sandbox probe. You can also tune SQLite memory individually with `TAVI_SQLITE_CACHE_KB` and `TAVI_SQLITE_MMAP_BYTES`, or force `--persistence-mode worker|in-process` explicitly.
+`--low-memory` (or `TAVI_LOW_MEMORY=1`) runs SQLite and directory ownership in-process (removing two extra worker V8 isolates), caps SQLite's page cache to 4 MiB, disables SQLite `mmap_size`, and skips the startup sandbox probe. You can also tune SQLite memory individually with `TAVI_SQLITE_CACHE_KB` and `TAVI_SQLITE_MMAP_BYTES`, override the tool profile with `--tool-profile` / `TAVI_TOOL_PROFILE`, or force `--persistence-mode worker|in-process` / `TAVI_PERSISTENCE_MODE` explicitly.
 
 ## 3. Install a low-memory service unit
 
@@ -44,7 +44,7 @@ Set `TAVI_SQLITE_DRIVER=better-sqlite3` to opt back into `better-sqlite3` under 
 
 ## 5. Verify and profile
 
-Run `tavi doctor --format json` and check the `runtime` section (`engine`, `lowMemory`, `persistenceMode`, `sqliteCacheKb`, `sqliteMmapBytes`, `rssMb`).
+Run `tavi doctor` (or `tavi doctor --format json`) and check the `runtime` section (`engine`, `lowMemory`, `persistenceMode`, `sqliteCacheKb`, `sqliteMmapBytes`, `toolProfile`, `rssMb`).
 
 To benchmark changes on your own hardware, run the deterministic offline profiler:
 

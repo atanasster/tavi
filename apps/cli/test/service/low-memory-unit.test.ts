@@ -110,6 +110,8 @@ describe("Tier 1 low-memory presets", () => {
     expect(() => parseServe(["--persistence-mode", "invalid"])).toThrow();
 
     const prevMode = process.env["TAVI_PERSISTENCE_MODE"];
+    const prevLow = process.env["TAVI_LOW_MEMORY"];
+    const prevToolProfile = process.env["TAVI_TOOL_PROFILE"];
     const base = {
       dataDirectory: "/tmp/tavi-test",
       workspaces: [],
@@ -122,9 +124,23 @@ describe("Tier 1 low-memory presets", () => {
       process.env["TAVI_PERSISTENCE_MODE"] = "in-process";
       expect(resolveMemoryProfile(base).persistenceMode).toBe("in-process");
       expect(resolveMemoryProfile({ ...base, persistenceMode: "worker" }).persistenceMode).toBe("worker");
+
+      delete process.env["TAVI_PERSISTENCE_MODE"];
+      process.env["TAVI_LOW_MEMORY"] = "1";
+      process.env["TAVI_TOOL_PROFILE"] = "compact";
+      const envLow = resolveMemoryProfile(base);
+      expect(envLow.lowMemory).toBe(true);
+      expect(envLow.persistenceMode).toBe("in-process");
+      expect(envLow.sqliteCacheKb).toBe(LOW_MEMORY_SQLITE_CACHE_KB);
+      expect(envLow.sqliteMmapBytes).toBe(LOW_MEMORY_SQLITE_MMAP_BYTES);
+      expect(envLow.toolProfileOverride).toBe("compact");
     } finally {
       if (prevMode === undefined) delete process.env["TAVI_PERSISTENCE_MODE"];
       else process.env["TAVI_PERSISTENCE_MODE"] = prevMode;
+      if (prevLow === undefined) delete process.env["TAVI_LOW_MEMORY"];
+      else process.env["TAVI_LOW_MEMORY"] = prevLow;
+      if (prevToolProfile === undefined) delete process.env["TAVI_TOOL_PROFILE"];
+      else process.env["TAVI_TOOL_PROFILE"] = prevToolProfile;
     }
   });
 });

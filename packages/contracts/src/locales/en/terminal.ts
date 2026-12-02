@@ -825,6 +825,8 @@ export const terminal = {
   "cli.heartbeat.forgot": "Forgot {ticks} log row(s), {items} item(s) and {tasks} task(s). Its settings stay.",
   "cli.doctor.fix": "fix: {fix}",
   "cli.doctor.node": "Node {version} (needs {required})",
+  "cli.doctor.runtime":
+    "Runtime: {engine} {version}, persistence {persistence}, SQLite cache {cacheKb} KiB / mmap {mmapBytes} B, tools {toolProfile}, {rssMb} MB RSS",
   "cli.doctor.vcRuntime": "Visual C++ runtime",
   "cli.doctor.vcRuntimeMissing": "Visual C++ runtime: {missing} missing",
   "cli.doctor.database": "Database: {mode} check, {problems}",

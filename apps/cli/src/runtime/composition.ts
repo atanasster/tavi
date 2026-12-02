@@ -140,13 +140,25 @@ function parseNonNegativeIntEnv(name: string, min: number): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= min ? parsed : undefined;
 }
 
+function parseBooleanEnv(name: string): boolean | undefined {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (raw === "1" || raw === "true" || raw === "yes" || raw === "on") return true;
+  if (raw === "0" || raw === "false" || raw === "no" || raw === "off") return false;
+  return undefined;
+}
+
 function parsePersistenceModeEnv(): "worker" | "in-process" | undefined {
   const raw = process.env["TAVI_PERSISTENCE_MODE"]?.trim();
   return raw === "worker" || raw === "in-process" ? raw : undefined;
 }
 
+function parseToolProfileEnv(): "full" | "compact" | undefined {
+  const raw = process.env["TAVI_TOOL_PROFILE"]?.trim();
+  return raw === "full" || raw === "compact" ? raw : undefined;
+}
+
 export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemoryProfile {
-  const lowMemory = options.lowMemory === true;
+  const lowMemory = options.lowMemory ?? parseBooleanEnv("TAVI_LOW_MEMORY") ?? false;
   const persistenceMode = options.persistenceMode ?? parsePersistenceModeEnv() ?? (lowMemory ? "in-process" : "worker");
   const sqliteCacheKb =
     options.sqliteCacheKb ??
@@ -156,11 +168,13 @@ export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemory
     options.sqliteMmapBytes ??
     parseNonNegativeIntEnv("TAVI_SQLITE_MMAP_BYTES", 0) ??
     (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
+  const toolProfileOverride = options.toolProfile ?? parseToolProfileEnv();
   return {
     lowMemory,
     persistenceMode,
     sqliteCacheKb,
     sqliteMmapBytes,
+    ...(toolProfileOverride === undefined ? {} : { toolProfileOverride }),
   };
 }
 

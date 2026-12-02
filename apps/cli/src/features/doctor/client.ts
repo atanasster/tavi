@@ -130,6 +130,7 @@ const recordOf = (value: unknown): Record<string, unknown> =>
  */
 export function doctorSummary(report: DoctorDocument, fromOwner = false, t: CoreT = coreEnglish): string {
   const node = recordOf(report["node"]);
+  const runtime = recordOf(report["runtime"]);
   const integrity = recordOf(report["integrity"]);
   const migrations = recordOf(report["migrations"]);
   const health = recordOf(report["health"]);
@@ -159,6 +160,19 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
   const lines = [
     `Tavi ${String(report["buildId"] ?? "")}`,
     `${mark(node["ok"] === true)} ${t("cli.doctor.node", { version: String(node["version"] ?? "?"), required: String(node["required"] ?? "?") })}`,
+    ...(typeof runtime["engine"] === "string" && typeof runtime["persistenceMode"] === "string"
+      ? [
+          `✓ ${t("cli.doctor.runtime", {
+            engine: runtime["engine"],
+            version: String(runtime["version"] ?? "?"),
+            persistence: runtime["persistenceMode"],
+            cacheKb: String(runtime["sqliteCacheKb"] ?? "?"),
+            mmapBytes: String(runtime["sqliteMmapBytes"] ?? "?"),
+            toolProfile: String(runtime["toolProfile"] ?? "full"),
+            rssMb: String(runtime["rssMb"] ?? "?"),
+          })}`,
+        ]
+      : []),
     // Windows only: the native modules fail to load without it.
     ...(vcRuntime["ok"] === undefined
       ? []

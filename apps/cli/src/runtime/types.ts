@@ -109,6 +109,7 @@ export interface RuntimeMemoryProfile {
   readonly persistenceMode: "worker" | "in-process";
   readonly sqliteCacheKb: number;
   readonly sqliteMmapBytes: number;
+  readonly toolProfileOverride?: "full" | "compact";
 }
 
 export interface TaviRuntimeOptions {

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@tavi/contracts";
-import { COMPACT_CORE_TOOL_IDS, deferForCompactProfile, deferredFamilyLines, discoverTools } from "../src/tools/tool-routing.js";
+import {
+  COMPACT_CORE_TOOL_IDS,
+  deferForCompactProfile,
+  deferredFamilyLines,
+  discoverTools,
+  toolSearchDefinitionFor,
+} from "../src/tools/tool-routing.js";
 import { COMPACT_SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT, SYSTEM_PROMPT_PRESETS } from "../src/prompts/system-prompt.js";
 
 const tool = (id: string, description: string): ToolDefinition => ({
@@ -70,5 +76,23 @@ describe("compact tool profile & prompt preset", () => {
     expect(SYSTEM_PROMPT_PRESETS.default).toBe(DEFAULT_SYSTEM_PROMPT);
     expect(COMPACT_SYSTEM_PROMPT.length).toBeLessThan(DEFAULT_SYSTEM_PROMPT.length / 3);
     expect(COMPACT_SYSTEM_PROMPT).toContain("tools.search");
+  });
+
+  it("keeps upfront schema token footprint under 4,500 tokens even with a 60-tool catalog", () => {
+    const largeCatalog: ToolDefinition[] = [
+      ...catalog,
+      ...Array.from({ length: 45 }, (_, index) =>
+        tool(`plugin_extra.action_${index}`, `Perform specialized plugin action number ${index} with detailed parameters`),
+      ),
+    ];
+    const profiled = deferForCompactProfile(largeCatalog);
+    const upfront = profiled.filter((t) => t.deferred !== true);
+    const deferred = profiled.filter((t) => t.deferred === true);
+    const searchTool = toolSearchDefinitionFor(deferredFamilyLines(deferred));
+    const offered = [...upfront, searchTool];
+    const estTokens = Math.ceil(JSON.stringify(offered).length / 4);
+    expect(offered.length).toBeLessThanOrEqual(COMPACT_CORE_TOOL_IDS.size + 1);
+    expect(estTokens).toBeLessThan(4_500);
+    expect(searchTool.description).toContain("plugin_extra.*");
   });
 });

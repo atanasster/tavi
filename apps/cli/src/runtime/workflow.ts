@@ -72,6 +72,7 @@ export function composeWorkflow(composed: AskingContext) {
     logger,
     mcpHost,
     memory,
+    memoryProfile,
     hybridRef,
     memoryCards,
     memoryProviders,
@@ -306,7 +307,7 @@ export function composeWorkflow(composed: AskingContext) {
         },
         // `tools.profile`: `compact` keeps ~10 core tools up front and defers everything else behind `tools.search`.
         toolProfile: async (workspaceId) =>
-          options.toolProfile ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
+          memoryProfile.toolProfileOverride ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.parallelReads`, read only for a step with independent reads to run together.
         parallelReads: async (workspaceId) => parallelReadsOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.
