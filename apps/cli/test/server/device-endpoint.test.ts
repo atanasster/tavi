@@ -1,0 +1,274 @@
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_SOCKET_FILE,
+  DEVICE_TOKEN_FILE,
+  DeviceDiscoverySchema,
+  type DeviceUtteranceResult,
+} from "@tavi/contracts";
+import type { ModelOutcome, ModelPort } from "@tavi/contracts";
+import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { createFixtureModel } from "@tavi/test-support/fakes";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
+import { deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
+import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+import { ended, requestWithSubscription } from "../support/ipc-run.js";
+
+/**
+ * A device's owner opens a second endpoint for its sidecar: a socket and a
+ * cookie of its own, in a folder the sidecar's group may read, that takes
+ * `device` and `unsubscribe` and refuses everything else.
+ */
+
+const directories = temporaryDirectories({ prefix: "tavi-device-" });
+/** What each test leaves running, undone last first: clients closed before their owner stops. */
+const running: (() => unknown)[] = [];
+
+afterEach(async () => {
+  for (const undo of running.splice(0).reverse()) await undo();
+  directories.cleanup();
+});
+
+const SUNNY = "Sure. It is sunny today, about 21 °C.";
+
+/** A device's owner on `directory` (`deviceProfile: false`: an ordinary one), serving `model`. */
+async function startDevice(
+  directory: string,
+  model: ModelPort = createFixtureModel({ turns: [{ text: SUNNY }] }),
+  deviceProfile = true,
+): Promise<ServeHandle> {
+  const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [] });
+  const silent = { stdout: () => {}, stderr: () => {}, isTty: false };
+  const handle = await serve(runtimeOptions, { dataDirectory: directory, drainDeadlineMs: 2_000 }, silent, { modelOverride: model });
+  running.push(() => handle.shutdown("test cleanup"));
+  return handle;
+}
+
+async function attachDevice(directory: string, token?: string): Promise<IpcClient> {
+  const folder = deviceDirectoryOf({ dataDirectory: directory });
+  const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
+  const client = await createIpcClient({
+    endpoint: discovery.endpoint,
+    sessionId: discovery.sessionId,
+    token: token ?? readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
+    protocolVersion: discovery.protocolVersion,
+    maxAttempts: 1,
+  });
+  running.push(() => client.close());
+  return client;
+}
+
+/** A model that says `first` and then runs until its call is aborted. */
+function speaksThenWaits(first: string): ModelPort {
+  const fixture = createFixtureModel({ turns: [{ text: first }] });
+  return {
+    ...fixture,
+    stream: async (request, options): Promise<ModelOutcome> => {
+      options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: first });
+      await new Promise<void>((resolve) => {
+        if (options.signal.aborted) resolve();
+        else options.signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      return {
+        status: "aborted",
+        attemptId: request.attemptId,
+        text: first,
+        toolCalls: [],
+        usage: {},
+        error: { code: "aborted", message: "Generation was aborted", retryable: false },
+      };
+    },
+  };
+}
+
+const utterance = (text: string, utteranceId: string) => ({ action: "utterance", text, utteranceId });
+const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] =>
+  events.flatMap((event) => (event.kind === "speech.chunk" && event.text !== undefined ? [event.text] : []));
+
+const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8);
+
+describe.skipIf(process.platform === "win32")("the device endpoint", () => {
+  it("is published group-readable beside the owner's own, and gone once the owner stops", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    expect(mode(folder)).toBe("750");
+    expect(mode(join(folder, DEVICE_SOCKET_FILE))).toBe("660");
+    expect(mode(join(folder, DEVICE_TOKEN_FILE))).toBe("640");
+    expect(mode(join(folder, DEVICE_DISCOVERY_FILE))).toBe("640");
+    // Its own cookie: not the owner's.
+    expect(readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8")).not.toBe(readToken(directory));
+    await handle.shutdown("test");
+    await handle.stopped;
+    for (const file of [DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE, DEVICE_DISCOVERY_FILE]) expect(existsSync(join(folder, file))).toBe(false);
+  });
+
+  it("is not opened by an owner without the device profile", async () => {
+    const directory = directories.create();
+    await startDevice(directory, undefined, false);
+    expect(existsSync(deviceDirectoryOf({ dataDirectory: directory }))).toBe(false);
+  });
+
+  it("takes device and unsubscribe only: settings, approvals, other chats and runs are refused", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    expect([...device.features].sort()).toEqual(["device", "unsubscribe"]);
+    const refused: [string, unknown][] = [
+      ["workspace-settings", { action: "get", workspaceId: "default" }],
+      ["approvals", { action: "list" }],
+      ["approve", { taskId: "task-probe", workspaceId: "default", verdict: "approve" }],
+      ["tasks", {}],
+      ["subscribe", { taskId: "task-probe" }],
+      ["run", { prompt: "hi", workspaceId: "default", principal: "operator", operationKey: "k", approval: "approve" }],
+      ["reply", { workspaceId: "default", conversationId: "c", text: "hi", clientMessageId: "m" }],
+      ["credentials", { action: "list" }],
+      ["shutdown", { reason: "device" }],
+    ];
+    for (const [command, payload] of refused) {
+      const answer = await device.request(command, payload, `refused-${command}`);
+      expect({ command, ok: answer.ok, code: answer.error?.code }).toEqual({ command, ok: false, code: "NOT_AUTHORIZED" });
+    }
+    // Still serving: the refusals shut nothing down.
+    expect(await findLiveOwner(directory)).toBeDefined();
+  });
+
+  it("refuses the owner's cookie, and the owner's endpoint refuses the device's", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    await expect(attachDevice(directory, readToken(directory))).rejects.toThrow();
+    const owner = await findLiveOwner(directory);
+    if (owner === undefined) throw new Error("no owner");
+    const deviceToken = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), DEVICE_TOKEN_FILE), "utf8");
+    await expect(createIpcClient({ ...owner, token: deviceToken, maxAttempts: 1 })).rejects.toThrow();
+  });
+
+  it("answers a fast intent at once, and says it again on request after a turn", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    const time = await device.request("device", { action: "utterance", text: "Tavi, what time is it?", utteranceId: "u1" }, "u1");
+    expect(time.ok).toBe(true);
+    const intent = time.result as DeviceUtteranceResult;
+    expect(intent).toMatchObject({ kind: "intent", intent: "time", effects: [] });
+    expect(intent.kind === "intent" && intent.text.startsWith("It's ")).toBe(true);
+
+    const stop = await device.request("device", { action: "utterance", text: "stop", utteranceId: "u2" }, "u2");
+    expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", effects: [{ kind: "interrupt" }] });
+  });
+
+  it("admits anything else as a turn in Home, spoken back in chunks with no raw text or tool events", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const device = await attachDevice(directory);
+    const { response, events, off } = await requestWithSubscription(
+      device,
+      "device",
+      { action: "utterance", text: "What is the weather like?", utteranceId: "w1" },
+      "w1",
+    );
+    expect(response.ok).toBe(true);
+    const turn = response.result as DeviceUtteranceResult;
+    expect(turn).toMatchObject({ kind: "turn", created: true, replay: false });
+    await waitFor(() => ended(events));
+    off();
+    const kinds = new Set(events.map((event) => event.kind));
+    expect(kinds.has("text.delta")).toBe(false);
+    expect([...kinds].some((kind) => kind.startsWith("tool."))).toBe(false);
+    expect(events.filter((event) => event.kind === "speech.chunk").map((event) => event.text)).toEqual([
+      "Sure.",
+      "It is sunny today, about twenty-one degrees Celsius.",
+    ]);
+    expect(events.at(-1)?.kind).toBe("task.completed");
+    // The turn is Home's.
+    const repositories = handle.runtime.store.asPort().repositories;
+    const home = await repositories.tasks.homeOf("default", "operator");
+    expect(turn.kind === "turn" && turn.taskId).toBe(home);
+
+    // "Say that again" reads Home's last reply.
+    await waitFor(async () => (await repositories.transcripts.page(home ?? "", { limit: 1 })).entries.length > 0);
+    const again = await device.request("device", { action: "utterance", text: "say that again", utteranceId: "w2" }, "w2");
+    expect(again.result).toMatchObject({ kind: "intent", intent: "repeat", text: "Sure. It is sunny today, about 21 °C." });
+    // The intent turn is saved in Home, after the model's.
+    const page = await repositories.transcripts.page(home ?? "", { limit: 5 });
+    expect(page.entries.at(-1)?.turn).toMatchObject({ purpose: "intent", prompt: "say that again" });
+  });
+
+  it("refuses a folder that is a link, open to others or writable by its group, and leaves no cookie after a failed start", async () => {
+    const directory = directories.create();
+    const ownership = { dataDirectory: directory, sessionId: "owner-session", released: false };
+    const open = (folder: string) =>
+      openDeviceEndpoint({
+        directory: folder,
+        dataDirectory: directory,
+        ownership,
+        sessionId: "owner-session",
+        startedAt: "2026-12-02T00:00:00.000Z",
+        onRequest: async () => ({ ok: true }),
+      });
+    for (const folderMode of [0o770, 0o755]) {
+      const folder = join(directory, `folder-${folderMode.toString(8)}`);
+      mkdirSync(folder);
+      chmodSync(folder, folderMode);
+      await expect(open(folder)).rejects.toThrow(/open to other users or writable by its group/);
+    }
+    const target = join(directory, "target");
+    mkdirSync(target, { mode: 0o750 });
+    symlinkSync(target, join(directory, "linked"));
+    await expect(open(join(directory, "linked"))).rejects.toThrow(/not a folder/);
+    // Something other than a socket where the socket goes: refused, and the fresh cookie is not left behind.
+    const blocked = join(directory, "blocked");
+    mkdirSync(blocked, { mode: 0o750 });
+    writeFileSync(join(blocked, DEVICE_SOCKET_FILE), "not a socket");
+    await expect(open(blocked)).rejects.toThrow(/not a socket/);
+    expect(readdirSync(blocked)).toEqual([DEVICE_SOCKET_FILE]);
+  });
+
+  it("speaks each turn once on its own subscription, which ends with the turn, and answers a retry of an ended one with none", async () => {
+    const directory = directories.create();
+    await startDevice(directory, createFixtureModel({ turns: [{ text: "First answer." }, { text: "Second answer." }] }));
+    const device = await attachDevice(directory);
+    const first = await requestWithSubscription(device, "device", utterance("Tell me one thing", "t1"), "t1");
+    await waitFor(() => ended(first.events));
+    const second = await requestWithSubscription(device, "device", utterance("Tell me another", "t2"), "t2");
+    await waitFor(() => ended(second.events));
+    first.off();
+    second.off();
+    expect(chunksOf(first.events)).toEqual(["First answer."]);
+    expect(chunksOf(second.events)).toEqual(["Second answer."]);
+    // The first subscription ended with its turn: the second turn was not said on it.
+    expect(first.events.filter((event) => event.kind === "run.started")).toHaveLength(1);
+    // A retry of an utterance whose turn is over finds it, with nothing more to say.
+    const retry = await device.request("device", utterance("Tell me one thing", "t1"), "t1-retry");
+    expect(retry.ok).toBe(true);
+    expect(retry.result).toEqual({
+      kind: "turn",
+      taskId: (second.response.result as { taskId: string }).taskId,
+      created: false,
+      replay: true,
+    });
+  });
+
+  it('follows a running turn on a retry, and stops it on "stop"', async () => {
+    const directory = directories.create();
+    await startDevice(directory, speaksThenWaits("Let me think about that. "));
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Think hard", "long"), "long");
+    await waitFor(() => chunksOf(turn.events).length > 0);
+    // The connection dropped and the sidecar sent it again: the same turn, followed from here.
+    const retry = await requestWithSubscription(device, "device", utterance("Think hard", "long"), "long-retry");
+    expect(retry.response.result).toMatchObject({ kind: "turn", created: false, replay: true, subscriptionId: expect.any(String) });
+    const stop = await device.request("device", utterance("stop", "halt"), "halt");
+    expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", effects: [{ kind: "interrupt" }] });
+    await waitFor(() => ended(turn.events) && ended(retry.events));
+    turn.off();
+    retry.off();
+    expect(turn.events.at(-1)?.kind).toBe("task.stopped");
+    expect(retry.events.at(-1)?.kind).toBe("task.stopped");
+  });
+});

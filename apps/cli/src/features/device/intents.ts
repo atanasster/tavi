@@ -1,4 +1,4 @@
-import { localDateTime, type TranscriptRepositoryPort, type TranscriptTurn } from "@tavi/contracts";
+import { localDateTime, type DeviceEffect, type TranscriptRepositoryPort, type TranscriptTurn } from "@tavi/contracts";
 import { INTL_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
@@ -25,13 +25,8 @@ export type FastIntent =
   | { readonly kind: "volume"; readonly step: 1 | -1 }
   | { readonly kind: "repeat" };
 
-/** What the device does about an intent, besides saying its answer. */
-export type FastIntentEffect =
-  /** Cancel the running turn, flush queued speech and stop any motion, without the model, the scheduler or a prompt. */
-  | { readonly kind: "interrupt" }
-  | { readonly kind: "volume"; readonly step: 1 | -1 }
-  | { readonly kind: "timer.set"; readonly seconds: number }
-  | { readonly kind: "timer.cancel" };
+/** What the device does about an intent, besides saying its answer (`DeviceEffect`). */
+export type FastIntentEffect = DeviceEffect;
 
 export interface FastIntentAnswer {
   readonly intent: FastIntent;

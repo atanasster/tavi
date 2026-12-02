@@ -1,0 +1,90 @@
+import { z } from "zod";
+
+/**
+ * The `device` command: what a spoken device's sidecar (`tavi-device`) sends the
+ * owner, on the device endpoint. The sidecar hears, the owner thinks: each final
+ * transcript is an `utterance`, answered at once when it is a fast intent and
+ * otherwise admitted as a turn in the person's Home, whose reply arrives as
+ * `speech.chunk` events (`docs/DEVICE.md`).
+ *
+ * The device endpoint is a socket and a cookie of its own, in a folder the
+ * sidecar's system user can read (`DEVICE_*` below), and a connection on it may
+ * send `device` and `unsubscribe`, nothing else: no settings, no approvals, no
+ * other chats.
+ */
+
+/** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
+export const DEVICE_DIRECTORY = "device";
+/** The device endpoint's discovery record (`DeviceDiscoverySchema`), mode `0640`. */
+export const DEVICE_DISCOVERY_FILE = "device.json";
+/** The device cookie, mode `0640`: readable by the folder's group, which the sidecar's user is in. */
+export const DEVICE_TOKEN_FILE = "device.token";
+/** The device socket, mode `0660`. */
+export const DEVICE_SOCKET_FILE = "device.sock";
+/** The commands a device connection may send. */
+export const DEVICE_COMMANDS = ["device", "unsubscribe"] as const;
+
+/** The longest utterance a device sends: a minute of speech is far less. */
+export const DEVICE_MAX_UTTERANCE_CHARS = 4_000;
+
+export const DevicePayloadSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("utterance"),
+    /** The final transcript, as heard. */
+    text: z
+      .string()
+      .max(DEVICE_MAX_UTTERANCE_CHARS)
+      .refine((text) => text.trim() !== "", { message: "an utterance needs words" }),
+    /**
+     * Minted by the sidecar, one per utterance: a retry after a dropped
+     * connection follows the same turn instead of starting a second.
+     */
+    utteranceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  }),
+]);
+export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
+
+/** What the device does about an answer, besides saying it. */
+export type DeviceEffect =
+  /** The owner has stopped Home's running turn: flush queued speech and stop any motion, with no model, scheduler or prompt. */
+  | { readonly kind: "interrupt" }
+  | { readonly kind: "volume"; readonly step: 1 | -1 }
+  | { readonly kind: "timer.set"; readonly seconds: number }
+  | { readonly kind: "timer.cancel" };
+
+/**
+ * What `device utterance` answers.
+ *
+ * - `intent`: a fast intent, answered at once with no model call: say `text`
+ *   (empty for "stop") and do `effects`.
+ * - `turn`: admitted as a turn in Home. Its reply arrives on `subscriptionId`
+ *   as `speech.chunk` events, each a piece to say as it comes, then the turn's
+ *   end (`task.completed`, `task.failed` or `task.stopped`), with which the
+ *   subscription ends; an approval it waits on arrives as `approval.required`.
+ *   A retried utterance (`replay`) follows its turn from where it is now, and
+ *   has no `subscriptionId` when the turn is already over.
+ */
+export type DeviceUtteranceResult =
+  | {
+      readonly kind: "intent";
+      readonly intent: string;
+      readonly text: string;
+      readonly effects: readonly DeviceEffect[];
+    }
+  | {
+      readonly kind: "turn";
+      readonly taskId: string;
+      readonly subscriptionId?: string;
+      readonly created: boolean;
+      readonly replay: boolean;
+    };
+
+/** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */
+export const DeviceDiscoverySchema = z.object({
+  protocolVersion: z.number().int().positive(),
+  sessionId: z.string().min(1).max(128),
+  endpoint: z.string().min(1).max(512),
+  pid: z.number().int().positive(),
+  startedAt: z.string().min(1).max(64),
+});
+export type DeviceDiscovery = z.infer<typeof DeviceDiscoverySchema>;

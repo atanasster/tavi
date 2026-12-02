@@ -118,7 +118,8 @@ describe("IPC v2 constants", () => {
     expect(IPC_COMMANDS).toContain("artifacts");
     expect(IPC_COMMANDS).toContain("routines");
     expect(IPC_COMMANDS).toContain("plugin-commands");
-    expect(IPC_COMMANDS).toHaveLength(45);
+    expect(IPC_COMMANDS).toContain("device");
+    expect(IPC_COMMANDS).toHaveLength(46);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {

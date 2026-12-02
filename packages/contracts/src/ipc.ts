@@ -1,3 +1,4 @@
+import { DevicePayloadSchema } from "./device-ipc.js";
 import { ChannelsPayloadSchema } from "./channels-ipc.js";
 import { UiPreferencesPayloadSchema } from "./ui-preferences.js";
 import { PluginsPayloadSchema } from "./plugin-registry.js";
@@ -391,6 +392,7 @@ export const IPC_COMMANDS = [
   "plugin-commands",
   "folder",
   "browse",
+  "device",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1296,6 +1298,7 @@ export const IpcCommandPayloadSchemas = {
   "plugin-commands": PluginCommandsPayloadSchema,
   folder: FolderPayloadSchema,
   browse: BrowsePayloadSchema,
+  device: DevicePayloadSchema,
 } as const satisfies Record<IpcCommand, z.ZodType>;
 
 /** A payload as a sender may hold it: arrays it only reads may be `readonly`. */

@@ -361,6 +361,9 @@ importers:
       '@tavi/plugin-desktop':
         specifier: workspace:*
         version: link:../../packages/builtin/desktop
+      '@tavi/plugin-device':
+        specifier: workspace:*
+        version: link:../../packages/builtin/device
       '@tavi/plugin-flights':
         specifier: workspace:*
         version: link:../../packages/builtin/flights

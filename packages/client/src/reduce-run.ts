@@ -813,6 +813,10 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
         review: undefined,
       };
 
+    case "speech.chunk":
+      // A device's subscription only: what to say, folded by the sidecar, never into a transcript.
+      return base;
+
     case "resync.required":
       // A reset, never an entry: what the stream said before it
       // cannot be trusted to be current — a round may have been decided since —

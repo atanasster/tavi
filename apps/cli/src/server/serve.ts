@@ -36,6 +36,9 @@ import { SkillService, measureFolder, SERVE_SESSION_PREFIX } from "@tavi/runtime
 import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
+import { deviceCommand } from "../features/device/owner.js";
+import { speechStream, type SpokenEvents } from "../features/device/speech-stream.js";
+import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { remindersCommand } from "../features/reminders/owner.js";
@@ -58,8 +61,8 @@ import {
 } from "../features/apps/sharing.js";
 import { routineAction, routineFromChat } from "../features/routines/actions.js";
 import type { RoutinesPayload } from "@tavi/contracts";
-import { chmodSync, lstatSync, rmSync, statSync, unlinkSync, type Stats } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, rmSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 import {
   ARTIFACT_STAGING_DIRECTORY,
@@ -82,7 +85,11 @@ import {
   approvalCallsOf,
   toolResultRedactionOn,
   type ScheduleRecord,
+  type ClientEvent,
+  DEVICE_DIRECTORY,
   type IpcCommand,
+  type IpcPayload,
+  type RunResult,
   type IpcParsedPayload,
   type SubscribeResult,
   type TaskLabelAnswer,
@@ -193,6 +200,18 @@ export interface ServeOptions {
    * it declares `@tavi/plugin-kit/memory`'s port suite (`TaviRuntimeOverrides`).
    */
   readonly memoryOverride?: TaviRuntimeOverrides["memoryOverride"];
+  /**
+   * Where a device's owner puts its device endpoint (`device-endpoint.ts`):
+   * `TAVI_DEVICE_DIR` when absent, else `<data>/device`. A sidecar running as
+   * another user needs a folder it can reach, outside a private data directory.
+   */
+  readonly deviceDirectory?: string;
+}
+
+/** The device folder `options` names, from `TAVI_DEVICE_DIR`, or `<data>/device`. */
+export function deviceDirectoryOf(options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">, env = process.env): string {
+  const named = options.deviceDirectory ?? env["TAVI_DEVICE_DIR"];
+  return named === undefined || named.trim() === "" ? join(options.dataDirectory, DEVICE_DIRECTORY) : resolve(named);
 }
 
 /**
@@ -558,6 +577,7 @@ export async function serve(
     busSubscriptions: new WeakMap(),
     folderPicks: new WeakMap(),
     uploads: new WeakMap(),
+    spokenEnded: new WeakMap(),
   };
 
   // Startup is all-or-nothing. Ownership has already been taken, so a failure
@@ -565,6 +585,8 @@ export async function serve(
   // data directory owned by a process that is about to exit, and the service
   // manager's restart would be refused forever.
   let bound: IpcServer | undefined;
+  // A spoken device's endpoint, on a device's owner only (`device-endpoint.ts`).
+  let device: DeviceEndpoint | undefined;
   // Assigned once `shutdown` exists; the request closure only runs later, after
   // the server is listening, so this cannot fire before it is set.
   let requestShutdown: (reason: string) => void = () => {};
@@ -662,6 +684,19 @@ export async function serve(
       },
       ownership,
     );
+    // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
+    if (runtime.memoryProfile.deviceProfile && !pipe) {
+      device = await openDeviceEndpoint({
+        directory: deviceDirectoryOf(options),
+        dataDirectory: options.dataDirectory,
+        ownership,
+        sessionId: runtime.ownerSession,
+        startedAt: runtime.clock.now(),
+        onRequest: async ({ command, payload, connection, requestId }) =>
+          dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
+        onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+      });
+    }
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
     // an endpoint that no longer exists. Release failures are reported but never
@@ -669,9 +704,11 @@ export async function serve(
     try {
       clearDiscovery(options.dataDirectory);
       clearToken(options.dataDirectory);
+      device?.clear();
     } catch (releaseError) {
       io.stderr(`could not remove IPC credentials: ${errorMessage(releaseError)}\n`);
     }
+    await device?.server.close().catch(() => {});
     if (bound !== undefined) {
       await bound.close().catch((closeError: unknown) => {
         io.stderr(`could not close the IPC endpoint: ${errorMessage(closeError)}\n`);
@@ -725,11 +762,13 @@ export async function serve(
         state.shutdown.abort();
         runtime.admissions.close();
         await server.closeListener();
+        await device?.server.closeListener();
         clearDiscovery(options.dataDirectory);
         // A command that now finds the directory held does not wait for this owner to answer.
         markStopping(options.dataDirectory, ownership);
         // The cookie is ephemeral: never leave it behind for a successor process.
         clearToken(options.dataDirectory);
+        device?.clear();
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
         //    `ABORTED` failure an attached client sees — rather than run on
@@ -769,8 +808,11 @@ export async function serve(
         // 4. Flush what the connections still hold, then end them — always, even
         // after a failed disposal, so no connection outlives the owner.
         try {
-          await server.drain(Math.max(remaining(), ABORT_GRACE_MS));
-          await server.close();
+          await Promise.all([
+            server.drain(Math.max(remaining(), ABORT_GRACE_MS)),
+            device?.server.drain(Math.max(remaining(), ABORT_GRACE_MS)),
+          ]);
+          await Promise.all([server.close(), device?.server.close()]);
         } catch (error) {
           io.stderr(`could not close the IPC endpoint: ${errorMessage(error)}\n`);
         }
@@ -838,6 +880,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "plugin-commands",
   "folder",
   "browse",
+  "device",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -887,6 +930,17 @@ interface DispatchState {
   readonly folderPicks: WeakMap<IpcConnection, FolderPicks>;
   /** Per connection, the attachment uploads under way: dropped, zeroed, when it closes. */
   readonly uploads: WeakMap<IpcConnection, AttachmentUploads>;
+  /** Per connection, the device turns' subscriptions whose turn is over, still held by the transport until the next. */
+  readonly spokenEnded: WeakMap<IpcConnection, Set<string>>;
+}
+
+function spokenEndedOf(state: DispatchState, connection: IpcConnection): Set<string> {
+  let ended = state.spokenEnded.get(connection);
+  if (ended === undefined) {
+    ended = new Set();
+    state.spokenEnded.set(connection, ended);
+  }
+  return ended;
 }
 
 /**
@@ -958,8 +1012,30 @@ function subscriptionsOf(state: DispatchState, connection: IpcConnection): Map<s
  * response of `requestId` is written, so they always follow it; a failed
  * response discards them and releases the subscription.
  */
-function openSubscription(runtime: TaviRuntime, state: DispatchState, connection: IpcConnection, requestId: string): ReservedSubscription {
+function openSubscription(
+  runtime: TaviRuntime,
+  state: DispatchState,
+  connection: IpcConnection,
+  requestId: string,
+  /** What a device turn's subscription sends in place of each event, and when its turn is over (`speechStream`). */
+  transform?: (event: ClientEvent) => SpokenEvents,
+): ReservedSubscription {
   const subscriptionId = prefixedId("sub");
+  // A device turn's subscription that ended with its turn: dropped from the transport now, when its frames are
+  // long written. Dropping it at the end itself could discard frames still held behind its creating response.
+  const ended = spokenEndedOf(state, connection);
+  if (transform !== undefined) {
+    for (const id of ended) connection.dropSubscription(id);
+    ended.clear();
+  }
+  // False once the connection refuses one, or the device turn is over: either way the bus side is released.
+  const send = (event: ClientEvent): boolean => {
+    if (transform === undefined) return connection.sendEvent(subscriptionId, event);
+    const spoken = transform(event);
+    const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
+    if (spoken.done) ended.add(subscriptionId);
+    return sent && !spoken.done;
+  };
   const registry = subscriptionsOf(state, connection);
   let bus: RunEventSubscription | undefined;
   // Latched, so a release that runs before the bus side exists still releases
@@ -986,7 +1062,7 @@ function openSubscription(runtime: TaviRuntime, state: DispatchState, connection
           ...(from === undefined ? {} : { from }),
           // A delivery the connection refuses means the subscription is gone.
           deliver: (event) => {
-            if (!connection.sendEvent(subscriptionId, event)) release();
+            if (!send(event)) release();
           },
         });
         bus = result.subscription;
@@ -995,12 +1071,12 @@ function openSubscription(runtime: TaviRuntime, state: DispatchState, connection
         // Replay, then the resync marker, then live events. The transport holds
         // them until the creating response is written, so they always follow it.
         for (const event of result.replayed) {
-          if (!connection.sendEvent(subscriptionId, event)) {
+          if (!send(event)) {
             release();
             break;
           }
         }
-        if (result.resync !== null && !released && !connection.sendEvent(subscriptionId, result.resync)) release();
+        if (result.resync !== null && !released && !send(result.resync)) release();
         return {
           replayed: result.replayed.length,
           resync: result.resync !== null,
@@ -1249,6 +1325,8 @@ async function dispatchCommand(
   requestId: string,
   requestShutdown: (reason: string) => void,
   state: DispatchState,
+  /** A device's turn (`device utterance`): its `run` subscription carries what to say, in this language. */
+  speech?: string,
 ): Promise<CommandAnswer> {
   // Once shutdown begins nothing new starts. A client may still release what it
   // holds, and may still `abort` — it only stops work, and during a drain it is
@@ -1636,7 +1714,14 @@ async function dispatchCommand(
           // A side chat of a local chat stays on a local model.
           localChats: runtime.localChats,
           ownerSession: runtime.ownerSession,
-          reserveSubscription: () => openSubscription(runtime, state, connection, requestId),
+          reserveSubscription: () =>
+            openSubscription(
+              runtime,
+              state,
+              connection,
+              requestId,
+              speech === undefined ? undefined : speechStream(speech, { fromStart: true }),
+            ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,
           // An `approve` run releases its review rounds as it approves its calls.
@@ -2175,6 +2260,67 @@ async function dispatchCommand(
         value,
       );
     },
+    device: async (value) => {
+      // A spoken device's utterance: a fast intent answered at once, else a turn in Home whose
+      // subscription on this connection says the reply. Admitted through `run`, as any turn is.
+      const workspaceId = state.target.workspaceId;
+      return await deviceCommand(
+        {
+          workspaceId,
+          principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          localeOf: workspaceLocaleOf(repositories.workspaceSettings),
+          zoneOf: workspaceZoneOf(repositories.workspaceSettings),
+          now: () => new Date(runtime.clock.now()),
+          homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
+          transcripts: repositories.transcripts,
+          startTurn: async (turn) => {
+            const answer = await dispatchCommand(
+              runtime,
+              "run",
+              {
+                prompt: turn.prompt,
+                workspaceId: turn.workspaceId,
+                principal: turn.principalId,
+                operationKey: turn.operationKey,
+                // A round waits for a person: on the web UI now, on the device's confirm button later.
+                approval: "client",
+                target: "home",
+              } satisfies IpcPayload<"run">,
+              connection,
+              requestId,
+              requestShutdown,
+              state,
+              turn.locale,
+            );
+            return answer.ok
+              ? { ok: true, result: answer.result as RunResult }
+              : { ok: false, error: answer.error ?? { code: "INTERNAL", message: "the turn was not admitted" } };
+          },
+          followTurn: async ({ home, operationKey, locale }) => {
+            const admission = await repositories.tasks.getAdmission(home, operationKey);
+            if (admission === undefined) return undefined;
+            const replay = { taskId: home, created: false, replay: true } as const;
+            // Over (answered, failed, refused, or waiting on a person): nothing left on its way to say.
+            if (admission.state !== "pending" && admission.state !== "claimed") return { ok: true, result: replay };
+            // Queued behind another Home turn, it is said from its start; running, from where it is now.
+            const subscription = openSubscription(
+              runtime,
+              state,
+              connection,
+              requestId,
+              speechStream(locale, { fromStart: admission.state === "pending" }),
+            );
+            subscription.attach(home);
+            return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
+          },
+          stopTurn: async (home) => {
+            // As `abort`: the running admission's controller, so the turn ends `task.stopped`; none running is fine.
+            if (runtime.abortRegistry.signalFor(home) !== undefined) runtime.abortRegistry.abort(home);
+          },
+        },
+        value,
+      );
+    },
     browse: async (value) => {
       // The canvas's attach picker: folders under the roots, each by a token issued on this connection (I-web).
       const picks = picksOf(state, connection);
@@ -2334,27 +2480,6 @@ async function dispatchCommand(
  */
 function ownerEndpoint(dataDirectory: string, platform: NodeJS.Platform = process.platform): string {
   return platform === "win32" ? newPipeEndpoint() : ipcPaths(dataDirectory).socketPath;
-}
-
-/**
- * Remove a socket file left behind by a crashed owner.
- *
- * Only a socket is removed. Anything else at the endpoint path — a regular file,
- * or a symlink the operator may not have created — is reported instead of
- * clobbered, because deleting it could destroy unrelated data.
- */
-function discardStaleSocket(endpoint: string): void {
-  let stats: Stats;
-  try {
-    stats = lstatSync(endpoint);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
-  }
-  if (stats.isSymbolicLink() || !stats.isSocket()) {
-    throw new TaviError("UNAVAILABLE", `${endpoint} exists and is not a socket; move it aside before starting the owner`);
-  }
-  unlinkSync(endpoint);
 }
 
 /** Run a promise under a deadline; `"timeout"` means the deadline expired. */

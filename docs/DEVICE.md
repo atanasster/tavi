@@ -20,11 +20,37 @@ A match is a whole utterance: a wake word before it ("Tavi, …" / „Тави, 
 
 An answered intent is saved in the chat's history as a turn of its own, marked `purpose: "intent"`, so the chat shows what was asked and answered. A "stop" is a control, not an exchange, and is not saved. The model's own history holds only the turns it answered, so it does not read the intent turns, and memory's idle review leaves them out. A bare word ("time", „датата“) is not an intent: it may be the answer to a question the device just asked.
 
-The device channel that admits spoken turns, and with it the timer and the volume control, arrives with the voice loop; until then the intents are the matcher and its answers.
+The owner answers an intent, and stops the running turn itself on a "stop". The sidecar does what the `effects` say (flush its speech, the volume, the timer), as the next sections describe.
+
+## The device endpoint
+
+A spoken device runs two processes: the owner (`tavi serve --profile device`), which thinks, and a sidecar (`tavi-device`), which listens and speaks. The sidecar runs as a system user of its own, with the microphone and the speaker and nothing else, and reaches the owner through an endpoint made for it. The owner's own endpoint stays its user's only.
+
+Under the device profile the owner opens the device endpoint in a folder of its own: `TAVI_DEVICE_DIR`, else `<data-dir>/device` ([CONFIGURATION.md](CONFIGURATION.md#environment-variables)). A data directory is private, so a sidecar under another user needs the folder outside it, such as `/run/tavi-device`. The folder holds three files, all made again at each start and removed when the owner stops:
+
+| File | Mode | What it is |
+| --- | --- | --- |
+| `device.sock` | `0660` | The socket the sidecar connects to. |
+| `device.token` | `0640` | The device's cookie: its own, never the owner's. |
+| `device.json` | `0640` | Where the socket is, and which owner bound it (`DeviceDiscoverySchema`). |
+
+The folder is made `0750` when it is missing, and the owner refuses to start on one that is someone else's, that other users can enter, or that its group can write. Who may talk to the owner is the folder's group: give it the sidecar's group (`chgrp tavi-device /run/tavi-device`) and add no one else. The owner gives its three files the folder's group, so it must be a member of that group itself.
+
+A connection on the device endpoint may send two commands, `device` and `unsubscribe`. Anything else is refused `NOT_AUTHORIZED`: no settings, no approvals, no other chats, no `run`. The commands are in [IPC.md](IPC.md#a-spoken-device). A Windows owner has no device endpoint.
+
+## A spoken turn
+
+The sidecar sends each final transcript as an `utterance`. The owner matches it against the [fast intents](#fast-intents) first, in the workspace's language:
+
+- **An intent** is answered at once, with the words to say and what to do (`effects`). It is saved in Home's history, once Home exists.
+- **Anything else** is a turn in the person's Home, as if they had typed it there, so the web UI shows it too. The answer names the turn and a subscription. On that subscription the reply arrives as `speech.chunk` events, each a piece to say as soon as it comes, never as raw text. The subscription ends with the turn's end, and a later Home turn, typed or spoken, is never said on it. A tool's input and output never reach the sidecar.
+- **"Stop"** also stops the turn the device is saying, on the owner, so no tool runs after it.
+
+A turn that needs an approval waits for one, as a typed turn does. For now it is approved in the web UI; voice approvals and the confirm button come with the voice loop. Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
 
 ## Speaking a reply
 
-A reply is spoken while the model is still writing it. The device cuts the streamed text into chunks and sends each to the speech engine as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`):
+A reply is spoken while the model is still writing it. The owner cuts the streamed text into chunks and sends each to the sidecar as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`). A piece still open is sent before anything else happens, such as a tool starting or an approval being asked, so the device is never silent with words left unsaid:
 
 - A chunk closes at the end of a sentence (`.`, `!`, `?` or `…`, then any closing quote or bracket, then a space), at the end of a line, or at a comma or semicolon once it is 60 characters long, so a long sentence does not keep the voice waiting.
 - A cut is never made inside a number (`1,234.50`), a URL, inline code or a link, nor after an abbreviation ("e.g.", "Dr.", „лв.“, „т.е.“) or an initial ("J.").

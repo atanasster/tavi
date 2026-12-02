@@ -1128,6 +1128,18 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   data directory's credential files and keys are denied to every sandboxed
   read and write.
 
+- **A device's sidecar holds less.** On a spoken device, the sidecar that
+  hears and speaks runs as a system user of its own, and reaches the owner
+  through an endpoint of its own: a socket, and a cookie its group can read,
+  in a folder the owner refuses when others can enter it or its group can
+  write it. A connection there sends what a person says and stops what it
+  started listening to (`device`, `unsubscribe`), nothing else: no settings, no
+  approvals, no other chats. What it hears from the owner is what to say and
+  how the turn stands, never a tool's input or output. A voice is not an
+  identity: whoever speaks to the device speaks as the workspace's owner, in
+  their Home, and an approval is not given by voice
+  ([DEVICE.md](DEVICE.md#the-device-endpoint)).
+
 Model connections, provider keys and their roles are in
 [CONFIGURATION.md](CONFIGURATION.md).
 

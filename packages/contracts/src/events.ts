@@ -27,6 +27,7 @@ export const CLIENT_PROTOCOL_VERSION = 8;
 export const CLIENT_EVENT_KINDS = [
   "run.started",
   "text.delta",
+  "speech.chunk",
   "tool.started",
   "tool.completed",
   "tool.failed",
@@ -172,6 +173,20 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     blockId: IdSchema,
     text: z.string().max(EVENT_TEXT_BOUNDS.text),
     ...turnTaint,
+  }),
+  /**
+   * A piece of the reply to say aloud, on a device's subscription only, in
+   * place of its `text.delta`s: cut at a sentence end (or a long clause's
+   * comma), with markdown and code left out and numbers written out in the
+   * workspace's language (`@tavi/plugin-device/speech`). It carries the
+   * envelope of the event that closed it, so several chunks may share one
+   * `sequence`. No other subscription carries it, so no client protocol bump.
+   */
+  z.object({
+    ...envelope,
+    kind: z.literal("speech.chunk"),
+    blockId: IdSchema,
+    text: z.string().max(EVENT_TEXT_BOUNDS.text),
   }),
   z.object({
     ...envelope,

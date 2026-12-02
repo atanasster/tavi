@@ -74,6 +74,7 @@ const PROBES: Record<IpcCommand, unknown> = {
   "plugin-commands": { action: "list" },
   folder: { action: "show", workspaceId: "default", taskId: "t-missing" },
   browse: { workspaceId: "default" },
+  device: { action: "utterance", text: "what time is it", utteranceId: "probe" },
 };
 
 const directories = temporaryDirectories({ prefix: "tavi-serve-" });

@@ -38,6 +38,7 @@ export * from "./errors.js";
 export * from "./events.js";
 export * from "./ids.js";
 export * from "./ipc.js";
+export * from "./device-ipc.js";
 export * from "./ipc-config.js";
 export * from "./ipc-limits.js";
 export * from "./ipc-codec.js";

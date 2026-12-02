@@ -42,6 +42,7 @@
     "@tavi/plugin-collectors": "workspace:*",
     "@tavi/plugin-defaults": "workspace:*",
     "@tavi/plugin-desktop": "workspace:*",
+    "@tavi/plugin-device": "workspace:*",
     "@tavi/plugin-flights": "workspace:*",
     "@tavi/plugin-gmail": "workspace:*",
     "@tavi/plugin-guard": "workspace:*",
