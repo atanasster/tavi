@@ -389,6 +389,7 @@ it; a new chat starts on `tavi-default-5`.
 ```bash
 tavi system-prompt show
 tavi system-prompt set --file ./my-prompt.txt
+tavi system-prompt set --preset compact        # short, voice/edge-friendly shipped preset
 tavi system-prompt reset
 tavi system-prompt preview --agent <agent-id>
 ```
@@ -464,6 +465,7 @@ tavi config unset <key>         # back to the default
 | `models.promptLayout` | `v1`, `v2` | `v2` | How a model call's prompt is laid out for prompt caching. `v2` is the cache-stable layout (see [ARCHITECTURE.md](ARCHITECTURE.md#token-and-prompt-cache-behaviour)), the default; `v1` is the layout earlier releases sent, and setting it is the rollback. Read on every model call, so a change reaches a running task's next call. |
 | `tasks.home` | `tavi`, `mcp:<server>` | `tavi` | Where you keep your tasks. `tavi`: Tavi's own to-do list (`todos.*`). `mcp:<server>`: a task app connected as an MCP server (such as `tavi mcp add todoist --preset todoist`); the system prompt then sends your to-dos there and `todos.*` keep only Tavi's own follow-ups. No sync: `tavi todos export`, or ask in a chat to move them ([AUTOMATION.md](AUTOMATION.md#to-dos)). |
 | `models.toolDeferral` | `auto`, `on`, `off` | `auto` | Whether an attended chat's rarely used built-in tools wait behind `tools.search` under `v2`. `auto` defers them unless the chat runs on a local model, which keeps the whole list; `on` always; `off` never. Whatever it says, a list past the 128 tools one request may carry defers the families. See [TOOLS-AND-SKILLS.md](TOOLS-AND-SKILLS.md#how-a-turns-tool-list-is-built). |
+| `tools.profile` | `full`, `compact` | `full` | Upfront tool set for attended chats. `compact` keeps a small everyday/voice core (~10 tools + `tools.search`) up front and defers every other authorized tool behind `tools.search` (including on `--local-only` models), cutting turn-1 prompt size for 8K–16K local models. `tavi serve --tool-profile compact` overrides it for every workspace on that owner. |
 | `browser.noThumbnailHosts` | comma-separated hosts (`*.domain` matches subdomains), `none` | common webmail and payment hosts, and `*.bank` | Hosts whose pages never get a Command Center thumbnail. Replaces the default list. |
 | `browser.sessionIdleMinutes` | whole minutes, `0`–`1440` | `30` | How long a browser session nobody is using stays open before it closes; its sign-ins stay in the profile. `0` keeps it until it is closed. |
 | `browser.downloadMaxMiB` | whole MiB, `1`–`4096` | `256` | The largest file a browser download keeps; a larger one is cancelled and refused. |
@@ -631,6 +633,10 @@ Nothing is reachable by default. The most used:
 | `TAVI_BROWSER_LINUX_CHROMIUM` | `headless-shell` runs Playwright's headless shell only in a confined Linux launch; `auto` prefers the full Chromium where it starts confined | `auto` |
 | `TAVI_SCREEN_READER` | `1` asks setup's prompts as plain numbered lines, as `--plain` does | Ink prompts at a terminal |
 | `TAVI_SERVICE` | `1` marks an owner as a service (`tavi service unit` sets it): no setup offer, no `--dev-plugin` | unset |
+| `TAVI_PERSISTENCE_MODE` | `worker` or `in-process`: where SQLite and directory ownership run (after `--persistence-mode`) | `worker` (`in-process` under `--low-memory`) |
+| `TAVI_SQLITE_CACHE_KB` | SQLite page cache budget in KiB (`PRAGMA cache_size = -<kb>`, min 64) | `64000` (`4000` under `--low-memory`) |
+| `TAVI_SQLITE_MMAP_BYTES` | SQLite memory-mapped I/O window in bytes (`PRAGMA mmap_size = <bytes>`, `0` disables) | `268435456` (`0` under `--low-memory`) |
+| `TAVI_SQLITE_DRIVER` | Under Bun, set `better-sqlite3` to opt out of the built-in `bun:sqlite` adapter | `bun:sqlite` on Bun, `better-sqlite3` on Node.js |
 | `TAVI_CHECKPOINT_BLOBS` | `1` in `tavi serve`'s environment stores checkpoints per channel (experimental; see [ASYNC-PERSISTENCE](ASYNC-PERSISTENCE.md)) | unset: inline checkpoints |
 | `TAVI_PREVIEW_CHATGPT` | `1` offers Sign in with ChatGPT in setup (a preview) | unset |
 | `TAVI_NO_REBUILD` | `1` makes `pnpm tavi` skip its rebuild check | unset |

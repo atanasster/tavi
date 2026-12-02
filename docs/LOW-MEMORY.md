@@ -1,0 +1,60 @@
+# Running Tavi on Low-Memory & Edge Devices
+
+This guide covers how to trim Tavi's daemon memory, cold startup time, and local-model prompt size so it runs comfortably on a 2–4 GB single-board computer, mini-PC, or standalone voice appliance.
+
+## 1. Enable the compact tool profile and prompt preset
+
+By default, a local model receives Tavi's full toolset (~100 tools, ~36K prompt tokens) so it does not have to search for tools. On a small device or an 8K–16K local model (such as Qwen3-4B or Llama 3.2 3B), switch to the compact profile and preset so only ~10 core everyday tools stay up front and everything else waits behind `tools.search`:
+
+```bash
+tavi config set tools.profile compact
+tavi system-prompt set --preset compact
+```
+
+## 2. Start the owner in low-memory mode
+
+Start `tavi serve` with `--low-memory` and a bounded V8 heap:
+
+```bash
+NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
+  tavi serve --low-memory
+```
+
+`--low-memory` runs SQLite and directory ownership in-process (removing two extra worker V8 isolates), caps SQLite's page cache to 4 MiB, disables SQLite `mmap_size`, and skips the startup sandbox probe. You can also tune SQLite memory individually with `TAVI_SQLITE_CACHE_KB` and `TAVI_SQLITE_MMAP_BYTES`, or force `--persistence-mode worker|in-process` explicitly.
+
+## 3. Install a low-memory service unit
+
+To keep the low-memory settings across reboots, pass `--low-memory` to `tavi service unit`:
+
+```bash
+tavi service unit --kind systemd --scope user --low-memory --out dev.tavi.serve.service
+```
+
+On macOS (`--kind launchd`), the generated plist sets `NODE_OPTIONS`, `UV_THREADPOOL_SIZE`, and `--low-memory` automatically. On Linux (`--kind systemd`), it also adds `MemoryHigh=320M` and `MemoryMax=512M`.
+
+## 4. Optional: run under Bun
+
+If you prefer not to compile native `better-sqlite3` bindings on an ARM board, Tavi runs under Bun using Bun's built-in `bun:sqlite` driver automatically:
+
+```bash
+bun ~/.tavi/app/node_modules/@tavi/cli/dist/executable.mjs serve --low-memory
+```
+
+Set `TAVI_SQLITE_DRIVER=better-sqlite3` to opt back into `better-sqlite3` under Bun.
+
+## 5. Verify and profile
+
+Run `tavi doctor --format json` and check the `runtime` section (`engine`, `lowMemory`, `persistenceMode`, `sqliteCacheKb`, `sqliteMmapBytes`, `rssMb`).
+
+To benchmark changes on your own hardware, run the deterministic offline profiler:
+
+```bash
+node scripts/profile-serve.mjs --label local-check --serve-arg=--low-memory --tool-profile compact --prompt-preset compact
+```
+
+## Related
+
+- [Run on a local model](use-cases/run-and-maintain/local-models.md)
+- [OPERATIONS.md](OPERATIONS.md#running-the-owner)
+- [CONFIGURATION.md](CONFIGURATION.md#workspace-settings)
+- [ARCHITECTURE.md](ARCHITECTURE.md#persistence)

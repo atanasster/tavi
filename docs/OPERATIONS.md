@@ -145,6 +145,22 @@ does one owing a routine's pause notice or holding a routine evaluation that
 waits for its setup. Due work a sleeping laptop missed runs within 30 seconds
 of waking.
 
+**Low-memory and edge devices.** On small Linux/macOS devices (2–4 GB SBCs,
+mini-PCs, or voice appliances), start the owner with `tavi serve --low-memory`
+(or render a service unit with `tavi service unit --low-memory`). `--low-memory`
+switches SQLite and directory ownership to `--persistence-mode in-process`
+(eliminating the two extra worker V8 isolates), caps SQLite's page cache to
+4 MiB (`TAVI_SQLITE_CACHE_KB=4000`), disables `mmap_size`
+(`TAVI_SQLITE_MMAP_BYTES=0`), and skips the startup sandbox probe. Combine with
+`NODE_OPTIONS=--max-old-space-size=192`, `UV_THREADPOOL_SIZE=2`, and
+`tavi config set tools.profile compact` (plus `tavi system-prompt set --preset compact`)
+to trim both daemon RSS (~38% lower) and turn-1 prompt tokens (~81% smaller).
+`tavi serve` can also run under Bun (`bun apps/cli/dist/executable.mjs serve --low-memory`),
+which uses Bun's built-in `bun:sqlite` driver automatically unless
+`TAVI_SQLITE_DRIVER=better-sqlite3` is set. See the step-by-step guide in
+[Running Tavi on low-memory & edge devices](LOW-MEMORY.md)
+and measure locally with `node scripts/profile-serve.mjs`.
+
 ## Using the owner from another computer
 
 Clients reach an owner through a socket in its data directory, so out of the

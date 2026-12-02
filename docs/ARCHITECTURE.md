@@ -539,11 +539,17 @@ Each feature directory co-locates its CLI flag parser (`parse.ts`), client comma
 ## Persistence
 
 All application state is one SQLite database, `tavi.sqlite`, in WAL mode,
-through `better-sqlite3`. The native handle lives only in a **database
-worker** (a Node worker thread, `packages/runtime/src/persistence/worker.ts`);
-application code holds a `DatabaseClient` and awaits named repository and
-service operations, each of which is atomic where it must be. Ownership,
-backup, restore and migrations also run in workers. See
+through `better-sqlite3` on Node.js or a compatibility adapter over `bun:sqlite`
+when running under Bun (`packages/runtime/src/persistence/sqlite-loader.ts`).
+By default, the native handle lives only in a **database worker** (a Node
+worker thread, `packages/runtime/src/persistence/worker.ts`); application code
+holds a `DatabaseClient` and awaits named repository and service operations,
+each of which is atomic where it must be. Under `--persistence-mode in-process`
+(the default when `--low-memory` is passed to `tavi serve`), `DatabaseClient`
+uses `DirectChannel` (`direct-channel.ts`) over the same shared
+`createDatabaseHandler` dispatch and `AsyncDataDirectoryOwner` holds `owner.lock`
+in-process, avoiding the two extra worker isolates on small devices. Ownership,
+backup, restore and migrations also run in workers by default. See
 [ASYNC-PERSISTENCE.md#architecture](ASYNC-PERSISTENCE.md#architecture).
 
 - **Schema.** The first migration, `0001_baseline`

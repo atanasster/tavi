@@ -48,4 +48,4 @@ A chat that starts on a local model stays local: its replies, summaries, titles 
 - [Add a provider and pick models per role](switch-models.md)
 - [Turn on model routing](model-routing.md)
 - [Connect your first model, OpenAI-compatible or Anthropic](../get-started/first-model.md)
-- Reference: [PRIVACY.md](../../PRIVACY.md#model-calls-and-local-connections), [CONFIGURATION.md](../../CONFIGURATION.md#configuring-models-and-credentials)
+- Reference: [LOW-MEMORY.md](../../LOW-MEMORY.md), [PRIVACY.md](../../PRIVACY.md#model-calls-and-local-connections), [CONFIGURATION.md](../../CONFIGURATION.md#configuring-models-and-credentials)

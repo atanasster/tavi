@@ -1121,6 +1121,9 @@ tavi serve [options]
 - `--connection <id>`: The model connection the owner's default runs on; with `--model` too, that exact target, which stored configuration never changes. Without both, the owner resolves its default as `tavi run` does — role `main`'s binding, then the workspace default — at the start of every turn. A chat with a model of its own runs that instead. With nothing configured it starts on placeholders (`default`/`default`) and refuses runs and resumes with `NOT_CONFIGURED` until a default is set.
 - `--model <id>`: The model on that connection; its default model otherwise.
 - `--api-key-file <path>`: Path to model API key file.
+- `--low-memory`: Cap SQLite page cache (4 MiB), disable `mmap_size`, run SQLite and directory ownership in-process, and skip the startup sandbox probe.
+- `--persistence-mode <worker|in-process>`: Where SQLite and directory ownership run (default: `worker`, or `in-process` under `--low-memory`; env `TAVI_PERSISTENCE_MODE`).
+- `--tool-profile <full|compact>`: Override workspace `tools.profile` for every workspace on this owner (`compact` keeps ~10 core tools up front and defers the rest behind `tools.search`).
 - `--windowless`: Windows only (refused elsewhere, exit `2`): run with no console window, as the logon task [`tavi service unit --kind task`](#windows-a-logon-task) does.
 - `--drain-deadline <ms>`: Graceful shutdown deadline in milliseconds on `SIGTERM`/`SIGINT`/`SIGHUP` (default: `10000`). If uncompleted tasks cannot drain before the deadline, exits non-zero (`70`).
 - `--http-allow-host <host>`: Let `http.request` reach this host (repeatable; exact or `*.suffix`). Omit to deny every host.
@@ -2261,6 +2264,7 @@ tavi system-prompt <action> [options]
 - `set --file <path>`: Replace the base with the file's text. The file is read as
   UTF-8 **exactly as written** — no trimming, no credential-file rules — so a
   prompt may be multiline and may begin or end with whitespace. Max 20,000
+- `set --preset <default|compact>`: Replace the base with a shipped preset (`compact` is a short, voice/edge-friendly prompt for small local models; mutually exclusive with `--file`).
   JavaScript string code units; empty, whitespace-only and over-limit text is
   refused before saving (exit `2`).
 - `reset`: Clear the override; from the next message, chats follow the shipped default again.
@@ -3042,6 +3046,7 @@ tavi service <action> [options]
 - `--log-dir <path>`: Directory for the service's stdout/stderr (created `0700` if missing). Its `tavi-serve.log` and `tavi-serve.err` are created `0600` beforehand, and an existing one is tightened to `0600`, so a log in a shared directory is never readable by other accounts.
 - `--serve-arg <arg>`: Append an argument to the unit's `serve` invocation (repeatable, order preserved; `--dev-plugin` is refused: a service runs only approved plugins). **Pass the flags that make delivery work** — the token file, and the destination allowlist — or the unit starts `serve` with no connector and no allowlist, so the schedule fires and nothing is ever delivered.
 - `--out <path>`: Write the unit here instead of printing it.
+- `--low-memory`: Emit low-memory runtime env (`NODE_OPTIONS=--max-old-space-size=192`, `UV_THREADPOOL_SIZE=2`), append `--low-memory` to `serve`, and add systemd `MemoryHigh=320M` / `MemoryMax=512M` limits.
 
 The unit sets `TAVI_SERVICE=1` in the owner's environment (launchd `EnvironmentVariables`, systemd `Environment=`; a Windows task's `serve --windowless` sets it on the owner it starts), so `serve` refuses `--dev-plugin` there.
 
