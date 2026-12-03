@@ -1,0 +1,308 @@
+import { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
+import { join } from "node:path";
+
+import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, TaviError, type DeviceSettingsResult } from "@tavi/contracts";
+import { errorMessage } from "@tavi/contracts/util";
+
+import { EXIT, reportRefusal } from "../../cli/exit.js";
+import type { CliIo } from "../../cli/io.js";
+import type { ResolvedDataDirectory } from "../../cli/store.js";
+import {
+  CLIPPING_PEAK_DBFS,
+  SAMPLE_RATE,
+  SILENT_RMS_DBFS,
+  levelOf,
+  runAudioTool,
+  samplesOf,
+  toneWav,
+  type AudioRunner,
+  type Level,
+} from "./audio.js";
+import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
+import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
+import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
+
+/** What `tavi device` reaches beyond its options; a test passes its own. */
+export interface DeviceCliHost {
+  readonly platform: NodeJS.Platform;
+  readonly audio: AudioRunner;
+  readonly fetch: ModelFetch;
+  /** Asks the owner on the device endpoint how the device takes turns, as the sidecar does. */
+  readonly askSettings: (directory: string) => Promise<DeviceSettingsResult>;
+}
+
+const defaultHost = (): DeviceCliHost => ({
+  platform: process.platform,
+  audio: runAudioTool,
+  fetch: (url) => fetch(url),
+  askSettings: askSettingsOnEndpoint,
+});
+
+export async function deviceCliCommand(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost = defaultHost(),
+): Promise<number> {
+  try {
+    switch (options.action) {
+      case "setup":
+        return await setup(options, io, host);
+      case "status":
+        return await status(options, io, host);
+      case "test-mic":
+        return await testMic(options, io, host);
+      case "test-speaker":
+        return await testSpeaker(options, io, host);
+    }
+  } catch (error) {
+    // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
+    return reportRefusal(error, io, `device ${options.action}`, {
+      usage: ["INVALID_INPUT"],
+      unavailable: ["UNAVAILABLE", "UNSUPPORTED", "NOT_AUTHORIZED"],
+    });
+  }
+}
+
+const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string): void =>
+  io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
+
+/** How the device folder stands, as the owner checks it at start (`openDeviceEndpoint`). */
+interface FolderReport {
+  readonly path: string;
+  readonly exists: boolean;
+  readonly mode?: string;
+  readonly group?: string;
+  /** Why the owner would refuse it; absent when it would not. */
+  readonly problem?: string;
+}
+
+function folderReport(path: string): FolderReport {
+  let stats: Stats;
+  try {
+    stats = lstatSync(path);
+  } catch {
+    return { path, exists: false, problem: "missing: tavi device setup --group <sidecar group> makes it" };
+  }
+  const mode = (stats.mode & 0o777).toString(8);
+  const group = groupNameOf(stats.gid);
+  const problem =
+    stats.isSymbolicLink() || !stats.isDirectory()
+      ? "not a folder"
+      : typeof process.getuid === "function" && stats.uid !== process.getuid()
+        ? "another user's: run this as the owner's user"
+        : (stats.mode & 0o027) !== 0
+          ? `open to other users or writable by its group: chmod 750 ${path}`
+          : undefined;
+  return { path, exists: true, mode, group, ...(problem === undefined ? {} : { problem }) };
+}
+
+async function setup(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  if (host.platform === "win32")
+    throw new TaviError("UNSUPPORTED", "a spoken device runs on Linux or macOS: Windows has no device endpoint");
+  // The models are the sidecar's, fetched as its account; the folder is the owner's, set up as its. With only a
+  // manifest, setup fetches models and leaves the folder alone.
+  const folderStep = options.manifest === undefined || options.group !== undefined || options.deviceDirectory !== undefined;
+  const folder = folderStep ? prepareFolder(options) : undefined;
+  const modelsDirectory = options.modelsDirectory ?? DEFAULT_MODELS_DIRECTORY;
+  const models =
+    options.manifest === undefined ? undefined : await fetchModels(modelsDirectory, readModelManifest(options.manifest), host.fetch);
+  const lines = [
+    ...(folder === undefined
+      ? []
+      : [
+          `device folder ${folder.path}: ${folder.made ? "made" : "kept"}, mode ${folder.mode ?? "?"}, group ${folder.group ?? "?"}`,
+          ...(options.group === undefined ? ["  its group is the sidecar's: pass --group <name> to set it"] : []),
+        ]),
+    ...(models === undefined
+      ? ["models: none fetched (pass --manifest <file>)"]
+      : models.map(
+          (model) =>
+            `model ${model.name}: ${model.fetched ? "fetched and checked" : "already in place"} (${join(modelsDirectory, model.file)})`,
+        )),
+  ];
+  print(
+    io,
+    options,
+    { ...(folder === undefined ? {} : { folder }), ...(models === undefined ? {} : { models, modelsDirectory }) },
+    `${lines.join("\n")}\n`,
+  );
+  return EXIT.ok;
+}
+
+/** Makes the device folder `0750`, the owner's, with the sidecar's group when one is named. */
+function prepareFolder(options: ResolvedDataDirectory<DeviceCliOptions>): FolderReport & { readonly made: boolean } {
+  const path = deviceDirectoryOf(options);
+  let made = false;
+  try {
+    lstatSync(path);
+  } catch {
+    try {
+      mkdirSync(path, { recursive: true, mode: 0o750 });
+    } catch (error) {
+      throw new TaviError("NOT_AUTHORIZED", `could not make ${path} (${errorMessage(error)}): the owner's unit makes it at each start`);
+    }
+    made = true;
+  }
+  const before = folderReport(path);
+  if (before.problem === "not a folder") throw new TaviError("INVALID_INPUT", `${path} is not a folder`);
+  if (before.problem?.startsWith("another user's") === true)
+    throw new TaviError("NOT_AUTHORIZED", `${path} is another user's: run tavi device setup as the user the owner runs as`);
+  chmodSync(path, 0o750);
+  if (options.group !== undefined) {
+    const gid = groupIdOf(options.group);
+    if (gid === undefined) throw new TaviError("INVALID_INPUT", `there is no group ${options.group}: create the sidecar's account first`);
+    try {
+      chownSync(path, -1, gid);
+    } catch (error) {
+      throw new TaviError(
+        "NOT_AUTHORIZED",
+        `${path} could not be given group ${options.group} (${errorMessage(error)}): the owner's user must be in that group (sudo usermod -aG ${options.group} "$USER", then log in again)`,
+      );
+    }
+  }
+  return { ...folderReport(path), made };
+}
+
+async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  const path = deviceDirectoryOf(options);
+  const folder = folderReport(path);
+  let endpoint: { readonly answers: boolean; readonly settings?: DeviceSettingsResult; readonly error?: string };
+  try {
+    endpoint = { answers: true, settings: await host.askSettings(path) };
+  } catch (error) {
+    endpoint = { answers: false, error: errorMessage(error) };
+  }
+  const modelsDirectory = options.modelsDirectory ?? DEFAULT_MODELS_DIRECTORY;
+  const models: { readonly name: string; readonly file: string; readonly state: ModelState }[] = [];
+  if (options.manifest !== undefined) {
+    for (const model of readModelManifest(options.manifest).models)
+      models.push({ name: model.name, file: model.file, state: await modelStateOf(modelsDirectory, model) });
+  }
+  const settings = endpoint.settings;
+  const lines = [
+    `device folder ${path}: ${folder.exists ? `mode ${folder.mode ?? "?"}, group ${folder.group ?? "?"}` : "missing"}${folder.problem === undefined || !folder.exists ? "" : ` — ${folder.problem}`}`,
+    endpoint.answers
+      ? "owner: answers on the device endpoint"
+      : `owner: does not answer on the device endpoint (${endpoint.error ?? "no answer"}); is tavi serve --profile device running?`,
+    ...(settings === undefined
+      ? []
+      : [
+          `language: ${settings.language}`,
+          `turn-taking: listens ${String(settings.followUpMs)} ms after speaking; an utterance ends after ${String(settings.endpointMs)} ms of silence (${String(settings.questionEndpointMs)} ms after a question)`,
+        ]),
+    ...models.map(
+      (model) =>
+        `model ${model.name}: ${model.state === "ok" ? "in place" : model.state === "missing" ? "missing" : "checksum does not match"}`,
+    ),
+  ];
+  print(io, options, { folder, endpoint, ...(options.manifest === undefined ? {} : { models, modelsDirectory }) }, `${lines.join("\n")}\n`);
+  const healthy = folder.exists && folder.problem === undefined && endpoint.answers && models.every((model) => model.state === "ok");
+  return healthy ? EXIT.ok : EXIT.unavailable;
+}
+
+function needsAlsa(host: DeviceCliHost, action: string): void {
+  if (host.platform !== "linux")
+    throw new TaviError(
+      "UNSUPPORTED",
+      `device ${action} uses ALSA (arecord and aplay), which a spoken device has on Linux; this is ${host.platform}`,
+    );
+}
+
+const alsaArgs = (options: DeviceCliOptions): string[] => (options.alsaDevice === undefined ? [] : ["-D", options.alsaDevice]);
+
+async function testMic(options: DeviceCliOptions, io: CliIo, host: DeviceCliHost): Promise<number> {
+  needsAlsa(host, "test-mic");
+  const seconds = options.seconds ?? DEFAULT_MIC_TEST_SECONDS;
+  if (options.format !== "json") io.stderr(`Listening for ${String(seconds)} s: say something…\n`);
+  // To stdout, so the recording stays in memory and is gone once measured.
+  const recorded = await alsaTool(host, "arecord", [
+    ...alsaArgs(options),
+    "-q",
+    "-f",
+    "S16_LE",
+    "-r",
+    String(SAMPLE_RATE),
+    "-c",
+    "1",
+    "-t",
+    "wav",
+    "-d",
+    String(seconds),
+    "-",
+  ]);
+  const samples = samplesOf(recorded);
+  if (samples === undefined || samples.length === 0) throw new TaviError("UNAVAILABLE", "arecord gave no recording");
+  const level = levelOf(samples);
+  const verdict = micVerdict(level);
+  print(
+    io,
+    options,
+    { ...jsonLevel(level), verdict },
+    `heard: peak ${dbText(level.peakDbfs)}, average ${dbText(level.rmsDbfs)} — ${verdictText[verdict]}\n`,
+  );
+  return verdict === "silent" ? EXIT.unavailable : EXIT.ok;
+}
+
+async function testSpeaker(options: DeviceCliOptions, io: CliIo, host: DeviceCliHost): Promise<number> {
+  needsAlsa(host, "test-speaker");
+  await alsaTool(host, "aplay", [...alsaArgs(options), "-q", "-"], toneWav());
+  print(
+    io,
+    options,
+    { played: true },
+    "played a one-second tone: if you heard nothing, check the speaker, its volume (alsamixer) and --alsa-device\n",
+  );
+  return EXIT.ok;
+}
+
+async function alsaTool(host: DeviceCliHost, command: string, args: readonly string[], input?: Buffer): Promise<Buffer> {
+  let result: Awaited<ReturnType<AudioRunner>>;
+  try {
+    result = await host.audio(command, args, input);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      throw new TaviError("UNAVAILABLE", `${command} is not installed: sudo apt install alsa-utils`);
+    throw error;
+  }
+  if (result.code !== 0) throw new TaviError("UNAVAILABLE", `${command} failed${result.stderr === "" ? "" : `: ${result.stderr}`}`);
+  return result.stdout;
+}
+
+type MicVerdict = "silent" | "clipping" | "ok";
+
+function micVerdict(level: Level): MicVerdict {
+  if (level.rmsDbfs < SILENT_RMS_DBFS) return "silent";
+  return level.peakDbfs >= CLIPPING_PEAK_DBFS ? "clipping" : "ok";
+}
+
+const verdictText: Record<MicVerdict, string> = {
+  silent: "nothing was heard: check the microphone, its capture level (alsamixer) and --alsa-device",
+  clipping: "it was too loud and clipped: turn the capture level down",
+  ok: "the microphone works",
+};
+
+const dbText = (db: number): string => (Number.isFinite(db) ? `${String(db)} dBFS` : "silence");
+const jsonLevel = (level: Level) => ({
+  peakDbfs: Number.isFinite(level.peakDbfs) ? level.peakDbfs : null,
+  rmsDbfs: Number.isFinite(level.rmsDbfs) ? level.rmsDbfs : null,
+});
+
+/** `device settings` on the device endpoint, with the device's own cookie, as the sidecar asks it. */
+async function askSettingsOnEndpoint(directory: string): Promise<DeviceSettingsResult> {
+  const { createIpcClient } = await import("@tavi/runtime");
+  const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(directory, DEVICE_DISCOVERY_FILE), "utf8")));
+  const client = await createIpcClient({
+    endpoint: discovery.endpoint,
+    sessionId: discovery.sessionId,
+    token: readFileSync(join(directory, DEVICE_TOKEN_FILE), "utf8"),
+    protocolVersion: discovery.protocolVersion,
+    maxAttempts: 1,
+  });
+  try {
+    const answer = await client.request("device", { action: "settings" }, "device-status");
+    if (!answer.ok) throw new TaviError("UNAVAILABLE", answer.error?.message ?? "the owner refused");
+    return answer.result as DeviceSettingsResult;
+  } finally {
+    await client.close();
+  }
+}

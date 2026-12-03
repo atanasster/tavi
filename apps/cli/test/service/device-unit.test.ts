@@ -1,0 +1,90 @@
+import { capture } from "@tavi/test-support";
+import { describe, expect, it } from "vitest";
+
+import { EXIT, main } from "../../src/main.js";
+
+/**
+ * A spoken device's two units: the owner's, which makes the device folder and
+ * joins the sidecar's group, and the sidecar's, which hears and speaks with
+ * the sound devices and no network.
+ */
+
+async function unitOf(...args: string[]): Promise<{ code: number; out: string; err: string }> {
+  const io = capture();
+  const code = await main(["service", "unit", "--kind", "systemd", "--data-dir", "/var/lib/tavi/data", ...args], { io: io.io });
+  return { code, out: io.out(), err: io.err() };
+}
+
+describe("tavi service unit for a spoken device", () => {
+  it("renders the sidecar's unit: its own account, the sound and video devices only, no network", async () => {
+    const { code, out } = await unitOf("--device");
+    expect(code).toBe(EXIT.ok);
+    for (const line of [
+      "User=tavi-device",
+      "Group=tavi-device",
+      "SupplementaryGroups=audio video",
+      "ExecStart=/usr/local/bin/tavi-device --device-dir /run/tavi-device --models /var/lib/tavi-device/models",
+      "After=dev.tavi.serve.service sound.target",
+      "PrivateNetwork=yes",
+      "RestrictAddressFamilies=AF_UNIX",
+      "DevicePolicy=closed",
+      "DeviceAllow=char-alsa rw",
+      "StateDirectory=tavi-device",
+      "ProtectSystem=strict",
+    ])
+      expect(out).toContain(line);
+    expect(out).toContain("sudo cp dev.tavi.device.service /etc/systemd/system/dev.tavi.device.service");
+  });
+
+  it("takes its paths, account and owner from flags, and refuses root and the owner's flags", async () => {
+    const custom = await unitOf(
+      "--device",
+      "--sidecar",
+      "/opt/tavi-device/bin/tavi-device",
+      "--device-dir",
+      "/run/voice",
+      "--owner-label",
+      "tavi",
+    );
+    expect(custom.out).toContain("ExecStart=/opt/tavi-device/bin/tavi-device --device-dir /run/voice");
+    expect(custom.out).toContain("Wants=tavi.service");
+    expect((await unitOf("--device", "--user", "root")).code).toBe(EXIT.usage);
+    expect((await unitOf("--device", "--serve-arg", "--low-memory")).code).toBe(EXIT.usage);
+    expect((await unitOf("--device", "--sidecar", "relative/path")).code).toBe(EXIT.usage);
+    expect((await unitOf("--sidecar", "/usr/bin/x")).code).toBe(EXIT.usage);
+    const io = capture();
+    expect(await main(["service", "unit", "--kind", "launchd", "--device"], { io: io.io })).toBe(EXIT.usage);
+  });
+
+  it("makes the owner's device folder before each start, joins its group, and starts serve with the device profile", async () => {
+    const { code, out } = await unitOf("--user", "tavi", "--device-dir", "/run/tavi-device");
+    expect(code).toBe(EXIT.ok);
+    expect(out).toContain("SupplementaryGroups=tavi-device");
+    expect(out).toContain("ExecStartPre=+/usr/bin/install -d -o tavi -g tavi-device -m 0750 /run/tavi-device");
+    expect(out).toContain("Environment=TAVI_DEVICE_DIR=/run/tavi-device");
+    expect(out).toMatch(/ReadWritePaths=[^\n]*\/run\/tavi-device/);
+    expect(out).toMatch(/ExecStart=[^\n]* "serve" "--data-dir" "\/var\/lib\/tavi\/data" "--profile" "device"\n/);
+    // A profile the operator named is theirs.
+    const named = await unitOf("--user", "tavi", "--device-dir", "/run/tavi-device", "--serve-arg=--profile", "--serve-arg=default");
+    expect(named.out).not.toContain('"--profile" "device"');
+    // A user unit, or one with no account of its own, has no one to make the folder for.
+    expect((await unitOf("--scope", "user", "--device-dir", "/run/tavi-device")).code).toBe(EXIT.usage);
+    expect((await unitOf("--allow-root", "--user", "root", "--device-dir", "/run/tavi-device")).code).toBe(EXIT.usage);
+    // Root makes the folder the owner's at each start: never a system folder, a home, the data directory, or what systemd expands.
+    for (const folder of [
+      "/run",
+      "/var/lib",
+      "/run/../var/lib/tavi",
+      "/home/pi/device",
+      "/var/lib/tavi/data/device",
+      "/var/lib/tavi",
+      "/run/tavi-%n",
+      "/run/$HOME",
+    ]) {
+      expect((await unitOf("--user", "tavi", "--device-dir", folder)).code, folder).toBe(EXIT.usage);
+      expect((await unitOf("--device", "--device-dir", folder)).code, `--device ${folder}`).toBe(
+        folder.startsWith("/var/lib/tavi") && !folder.includes("..") ? EXIT.ok : EXIT.usage,
+      );
+    }
+  });
+});

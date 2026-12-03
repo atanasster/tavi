@@ -11,6 +11,7 @@ import * as browser from "../../src/features/browser/parse.js";
 import * as channels from "../../src/features/channels/parse.js";
 import * as config from "../../src/features/config/parse.js";
 import * as credentials from "../../src/features/credentials/parse.js";
+import * as device from "../../src/features/device/parse.js";
 import * as heartbeat from "../../src/features/heartbeat/parse.js";
 import * as ideas from "../../src/features/ideas/parse.js";
 import * as inbox from "../../src/features/inbox/parse.js";
@@ -49,6 +50,7 @@ export const usages: readonly [string, string][] = Object.entries({
   ...channels,
   ...config,
   ...credentials,
+  ...device,
   ...heartbeat,
   ...ideas,
   ...inbox,

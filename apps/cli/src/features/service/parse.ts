@@ -6,6 +6,7 @@ import {
   type ServiceUnitKind,
   type SystemdScope,
 } from "./unit.js";
+import { DEFAULT_DEVICE_SIDECAR_LABEL, DEFAULT_DEVICE_SIDECAR_PATH } from "./device-unit.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
@@ -68,7 +69,23 @@ systemd only (a non-root, hardened unit):
                              A LoadCredentialEncrypted= line, for a file
                              \`systemd-creds encrypt\` wrote (repeatable): the
                              credential key's home is tavi-credential-key
+  --device-dir <path>        A spoken device's owner: make this folder before each
+                             start for its device endpoint (0750, given
+                             --device-group), put the owner in that group, and
+                             start serve with --profile device
+  --device-group <name>      The sidecar's group (default: tavi-device)
   -h, --help                 Show this help
+
+A spoken device's sidecar (systemd, system scope):
+  --device                   Render the sidecar's unit (tavi-device) instead:
+                             its own account with the sound and video devices
+                             only, no network, its models in /var/lib/tavi-device
+  --sidecar <path>           The sidecar binary (default: /usr/local/bin/tavi-device)
+                             With --device, --label defaults to dev.tavi.device,
+                             --user to tavi-device and --device-dir to
+                             /run/tavi-device; --owner-label names the owner's
+                             unit (default: dev.tavi.serve)
+  --owner-label <id>         The owner's unit the sidecar starts after
 
 Every --fs-root among the --serve-arg flags becomes a ReadWritePaths= entry.
 
@@ -101,6 +118,11 @@ export interface ServiceCommandOptions {
   /** systemd only: `MemoryMax=` (default `512M` under `--low-memory`). */
   readonly memoryMax?: string;
   readonly credentials?: readonly { readonly name: string; readonly path: string; readonly encrypted?: boolean }[];
+  /** A spoken device's owner: the device folder and the sidecar's group. */
+  readonly deviceDirectory?: string;
+  readonly deviceGroup?: string;
+  /** `--device`: render the sidecar's unit, from `sidecarPath`, started after `ownerLabel`. */
+  readonly device?: { readonly sidecarPath: string; readonly ownerLabel: string };
 }
 
 /** A systemd memory size: bytes with an optional K/M/G/T suffix, or `infinity`. Percentages are left out on purpose. */
@@ -134,8 +156,12 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--credential-encrypted",
       "--memory-high",
       "--memory-max",
+      "--device-dir",
+      "--device-group",
+      "--sidecar",
+      "--owner-label",
     ],
-    switches: ["--allow-root", "--low-memory"],
+    switches: ["--allow-root", "--low-memory", "--device"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -196,6 +222,41 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     if (!SYSTEMD_MEMORY_SIZE.test(value))
       throw new UsageError(`${name} must be a size such as 384M or 1G, or infinity; received ${JSON.stringify(value)}`, SERVICE_USAGE);
   }
+  const device = args.switches.has("--device");
+  const deviceDirectory = flags.get("--device-dir");
+  const deviceGroup = flags.get("--device-group");
+  const sidecar = flags.get("--sidecar");
+  const ownerLabel = flags.get("--owner-label");
+  if (deviceGroup !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/.test(deviceGroup))
+    throw new UsageError("--device-group must be a group name ([A-Za-z0-9_.-], at most 32)", SERVICE_USAGE);
+  if (ownerLabel !== undefined && !/^[A-Za-z0-9._-]{1,64}$/.test(ownerLabel))
+    throw new UsageError("--owner-label must match [A-Za-z0-9._-]{1,64}", SERVICE_USAGE);
+  for (const [name, value] of [
+    ["--device-dir", deviceDirectory],
+    ["--sidecar", sidecar],
+  ] as const)
+    if (value !== undefined && (!value.startsWith("/") || hasUnsafeUnitChar(value) || /\s/.test(value)))
+      throw new UsageError(`${name} must be an absolute path with no whitespace`, SERVICE_USAGE);
+  if ((device || deviceDirectory !== undefined || deviceGroup !== undefined) && kind !== "systemd")
+    throw new UsageError("a spoken device's units are systemd units (--kind systemd)", SERVICE_USAGE);
+  if (!device && (sidecar !== undefined || ownerLabel !== undefined))
+    throw new UsageError("--sidecar and --owner-label are for the sidecar's unit (--device)", SERVICE_USAGE);
+  if (device) {
+    const ownerOnly = [
+      ["--serve-arg", serveArgs.length > 0],
+      ["--log-dir", flags.has("--log-dir")],
+      ["--low-memory", lowMemory],
+      ["--allow-root", allowRoot],
+      ["--scope", scopeFlag !== undefined],
+      ["--credential", credentials.length > 0],
+      ["--memory-high", memoryHigh !== undefined],
+      ["--memory-max", memoryMax !== undefined],
+      ["--node", flags.has("--node")],
+      ["--executable", flags.has("--executable")],
+    ].find(([, given]) => given === true);
+    if (ownerOnly !== undefined)
+      throw new UsageError(`${String(ownerOnly[0])} is for the owner's unit, not the sidecar's (--device)`, SERVICE_USAGE);
+  }
   const logDirectory = flags.get("--log-dir");
   const out = flags.get("--out");
   const nodePath = flags.get("--node") ?? process.execPath;
@@ -220,7 +281,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     service: {
       action: "unit",
       kind,
-      label,
+      label: device && flags.get("--label") === undefined ? DEFAULT_DEVICE_SIDECAR_LABEL : label,
       nodePath,
       // Resolved in `serviceCommand`, where the CLI's own location is known.
       executablePath: executablePath ?? "",
@@ -236,6 +297,11 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(memoryHigh === undefined ? {} : { memoryHigh }),
       ...(memoryMax === undefined ? {} : { memoryMax }),
       ...(credentials.length === 0 ? {} : { credentials }),
+      ...(deviceDirectory === undefined ? {} : { deviceDirectory }),
+      ...(deviceGroup === undefined ? {} : { deviceGroup }),
+      ...(device
+        ? { device: { sidecarPath: sidecar ?? DEFAULT_DEVICE_SIDECAR_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
+        : {}),
     },
   };
 }

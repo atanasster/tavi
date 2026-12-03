@@ -2,6 +2,16 @@
 
 Tavi can run as a standalone device: a small board that runs the owner and its own local model, which a person talks to rather than types to. Setting up the board itself (`tavi serve --profile device`, the voice tool profile and the voice prompt) is covered in [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile). This page covers what a spoken device adds on top of that.
 
+## Setting up a device
+
+On the board, as root once, then as the owner's user:
+
+1. Create the sidecar's account, which the unit's header names: `sudo useradd --system --no-create-home --shell /usr/sbin/nologin --user-group --groups audio,video tavi-device`. Put the owner's user in its group: `sudo usermod -aG tavi-device tavi`.
+2. Render and install both units ([CLI.md](CLI.md#a-spoken-device)): `tavi service unit --user tavi --device-dir /run/tavi-device` for the owner, and `tavi service unit --device` for the sidecar. The owner's unit makes `/run/tavi-device` before each start, `0750`, with the sidecar's group.
+3. Fetch the speech models as the sidecar's account, into its state folder: `sudo install -d -o tavi-device -g tavi-device -m 0750 /var/lib/tavi-device`, then `sudo -u tavi-device tavi device setup --manifest models.json`. Each one is kept only when its checksum matches the manifest. With only `--manifest`, setup leaves the device folder alone.
+4. Check the hardware: `tavi device test-mic` says how loud the microphone heard you, and `tavi device test-speaker` plays a tone.
+5. `tavi device status --device-dir /run/tavi-device` says whether the folder is right, whether the owner answers on the device endpoint, how the device takes turns and, with `--manifest`, whether every model is in place. The folder is the unit's: from a shell, name it (or set `TAVI_DEVICE_DIR`), or the command looks in `<data-dir>/device`.
+
 ## Fast intents
 
 A few things a person says to a device are common, and simple enough that waiting for a small model to answer them would be the slowest part of the reply. Tavi matches these before a spoken turn is admitted and answers them at once, with no model call (`apps/cli/src/features/device/intents.ts`):

@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import { TaviError } from "@tavi/contracts";
 
 /**
@@ -100,6 +102,56 @@ export interface SystemdServiceOptions {
   readonly memoryHigh?: string;
   /** `MemoryMax=`: the cgroup is killed past it, and `Restart=` starts it again. `512M` under `lowMemory`. */
   readonly memoryMax?: string;
+  /**
+   * A spoken device's owner: the device folder its endpoint lives in, made
+   * before each start (`0750`, the owner's, given the sidecar's group), and
+   * that group, which the owner joins (`SupplementaryGroups=`) so it may give
+   * its files the folder's group. System units only.
+   */
+  readonly device?: { readonly directory: string; readonly group: string };
+}
+
+/** Folders a device folder may never be: root makes it, owned by the owner, before each start. */
+const SYSTEM_FOLDERS = new Set([
+  "/run",
+  "/var",
+  "/var/lib",
+  "/var/run",
+  "/tmp",
+  "/home",
+  "/root",
+  "/etc",
+  "/usr",
+  "/opt",
+  "/srv",
+  "/boot",
+  "/dev",
+  "/proc",
+  "/sys",
+  "/mnt",
+  "/media",
+]);
+
+/**
+ * Why `path` cannot be a spoken device's folder, or undefined when it can be:
+ * root makes it the owner's before each start (`install -d -o`), so it must
+ * be a folder of its own — absolute and already normal (no `..`), below a
+ * system folder rather than one, nowhere near the data directory, outside a
+ * home (the sidecar's unit hides `/home`), and plain text to systemd (no
+ * whitespace, `%` or `$`, which it would expand).
+ */
+export function deviceFolderProblem(path: string, dataDirectory?: string): string | undefined {
+  if (!path.startsWith("/") || posix.normalize(path) !== path || path.endsWith("/"))
+    return `the device folder must be an absolute, normal path (no .. or trailing /), received ${JSON.stringify(path)}`;
+  if (hasUnsafeUnitChar(path) || /[\s%$]/.test(path)) return "the device folder must have no whitespace, %, $ or control characters";
+  if (path.split("/").length < 3 || SYSTEM_FOLDERS.has(path))
+    return `the device folder must be a folder of its own, such as /run/tavi-device, not ${path}`;
+  if (path.startsWith("/home/") || path.startsWith("/root/"))
+    return "the device folder must be outside a home folder: the sidecar's unit cannot see /home";
+  const within = (inner: string, outer: string): boolean => inner === outer || inner.startsWith(`${outer}/`);
+  if (dataDirectory !== undefined && (within(path, dataDirectory) || within(dataDirectory, path)))
+    return "the device folder must be apart from the data directory: its group is the sidecar's";
+  return undefined;
 }
 
 /**
@@ -365,7 +417,22 @@ function renderSystemdUnit(input: RenderServiceUnitInput, args: readonly string[
     );
   }
   // A system unit's filesystem is read-only but for these (`ProtectSystem=strict`): its log directory among them.
-  const writable = [input.dataDirectory, ...(options.writablePaths ?? []), ...(scope === "system" && logs !== undefined ? [logs] : [])];
+  const device = options.device;
+  if (device !== undefined && (scope !== "system" || user === undefined || root))
+    throw new TaviError(
+      "INVALID_INPUT",
+      "--device-dir is for a system unit with its own --user: the device folder is made for that account before each start",
+    );
+  if (device !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/.test(device.group))
+    throw new TaviError("INVALID_INPUT", "--device-group must be a group name");
+  const deviceProblem = device === undefined ? undefined : deviceFolderProblem(device.directory, input.dataDirectory);
+  if (deviceProblem !== undefined) throw new TaviError("INVALID_INPUT", deviceProblem);
+  const writable = [
+    input.dataDirectory,
+    ...(options.writablePaths ?? []),
+    ...(scope === "system" && logs !== undefined ? [logs] : []),
+    ...(device === undefined ? [] : [device.directory]),
+  ];
   // One word each: a space-separated list cannot carry a path with whitespace unambiguously.
   for (const path of writable)
     if (hasUnsafeUnitChar(path) || /\s/.test(path))
@@ -455,7 +522,15 @@ After=network-online.target
 
 [Service]
 Type=simple
-${scope === "system" && user !== undefined && !root ? `User=${user}\n` : ""}${scope === "system" && group !== undefined ? `Group=${group}\n` : ""}ExecStart=${systemdEscape([input.nodePath, input.executablePath, ...args])}
+${scope === "system" && user !== undefined && !root ? `User=${user}\n` : ""}${scope === "system" && group !== undefined ? `Group=${group}\n` : ""}${
+  device === undefined || user === undefined
+    ? ""
+    : `SupplementaryGroups=${device.group}
+# The device folder, made before each start as the owner's and the sidecar's group's (+: as root).
+ExecStartPre=+/usr/bin/install -d -o ${user} -g ${device.group} -m 0750 ${systemdPathEscape(device.directory)}
+Environment=TAVI_DEVICE_DIR=${systemdPathEscape(device.directory)}
+`
+}ExecStart=${systemdEscape([input.nodePath, input.executablePath, ...args])}
 Environment=TAVI_SERVICE=1${
     input.lowMemory === true
       ? `

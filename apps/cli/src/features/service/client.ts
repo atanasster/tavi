@@ -1,6 +1,7 @@
 import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { TaviError } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { DEFAULT_DEVICE_ACCOUNT, DEFAULT_DEVICE_DIRECTORY, renderDeviceSidecarUnit } from "./device-unit.js";
 import { renderServiceUnit, SERVICE_LOG_FILES, installStepsOf, serviceUnitFilename, type SystemdServiceOptions } from "./unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { hostname, userInfo } from "node:os";
@@ -145,7 +146,48 @@ function systemdOptionsOf(options: ServiceCommandOptions): SystemdServiceOptions
     ...(options.allowRoot === true ? { allowRoot: true } : {}),
     writablePaths: flagValues(options.serveArgs ?? [], "--fs-root").map((path) => resolve(path)),
     ...definedOnly({ credentials: options.credentials, memoryHigh: options.memoryHigh, memoryMax: options.memoryMax }),
+    ...(options.deviceDirectory === undefined && options.deviceGroup === undefined
+      ? {}
+      : {
+          device: {
+            directory: options.deviceDirectory ?? DEFAULT_DEVICE_DIRECTORY,
+            group: options.deviceGroup ?? DEFAULT_DEVICE_ACCOUNT,
+          },
+        }),
   };
+}
+
+/** A spoken device's owner runs `serve --profile device`: added unless its `--serve-arg`s name a profile. */
+function serveArgsOf(options: ServiceCommandOptions): readonly string[] | undefined {
+  const args = options.serveArgs ?? [];
+  const device = options.deviceDirectory !== undefined || options.deviceGroup !== undefined;
+  if (!device || hasFlag(args, "--profile")) return options.serveArgs;
+  return [...args, "--profile", "device"];
+}
+
+/** `tavi service unit --device`: the sidecar's unit, printed or written as the owner's is. */
+function deviceSidecarUnit(options: ServiceCommandOptions, device: NonNullable<ServiceCommandOptions["device"]>, io: CliIo): number {
+  const unit = renderDeviceSidecarUnit({
+    label: options.label,
+    ownerLabel: device.ownerLabel,
+    sidecarPath: device.sidecarPath,
+    deviceDirectory: options.deviceDirectory ?? DEFAULT_DEVICE_DIRECTORY,
+    user: options.user ?? DEFAULT_DEVICE_ACCOUNT,
+    group: options.deviceGroup ?? options.group ?? DEFAULT_DEVICE_ACCOUNT,
+  });
+  if (options.out !== undefined) {
+    writeFileSync(options.out, unit, { mode: 0o644 });
+    io.stdout(`${options.out}\n`);
+    return EXIT.ok;
+  }
+  io.stdout(unit);
+  io.stderr(
+    `\nReview the unit above, save it as ${serviceUnitFilename("systemd", options.label)}, then install it:\n` +
+      `${installStepsOf(unit)
+        .map((command) => `  ${command}`)
+        .join("\n")}\n`,
+  );
+  return EXIT.ok;
 }
 
 /** Whether a `serve` argument list names `flag`, in either the spaced or `=` form. */
@@ -166,6 +208,7 @@ export async function serviceCommand(
   host: ServiceHost = thisHost(),
 ): Promise<number> {
   try {
+    if (options.device !== undefined) return deviceSidecarUnit(options, options.device, io);
     // `process.argv[1]` is the entry point the operator actually ran, which is
     // what a service must re-run; falling back to it rather than to a hardcoded
     // path keeps a globally-installed `tavi` working.
@@ -229,7 +272,7 @@ export async function serviceCommand(
       dataDirectory: resolve(options.dataDirectory),
       label: options.label,
       ...(logDirectory === undefined ? {} : { logDirectory }),
-      ...(options.serveArgs === undefined ? {} : { serveArgs: options.serveArgs }),
+      ...definedOnly({ serveArgs: serveArgsOf(options) }),
       ...(options.lowMemory === true ? { lowMemory: true } : {}),
       ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
       ...(options.kind === "task" && host.windowsUser !== undefined ? { windowsUser: host.windowsUser } : {}),

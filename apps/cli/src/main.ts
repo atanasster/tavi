@@ -393,6 +393,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return serviceCommand(resolveCommand(parsed.service), io);
     }
+    case "device": {
+      const { deviceCliCommand } = await import("./features/device/client.js");
+      if (parsed.device === undefined) {
+        io.stderr("device requires an action\n");
+        return EXIT.usage;
+      }
+      return await deviceCliCommand(resolveCommand(parsed.device), io);
+    }
     case "sandbox": {
       const { sandboxCommand } = await import("./features/sandbox/client.js");
       if (parsed.sandbox === undefined) {

@@ -36,6 +36,7 @@ import { SkillService, measureFolder, SERVE_SESSION_PREFIX } from "@tavi/runtime
 import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
+import { deviceDirectoryOf } from "../features/device/folder.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -62,7 +63,7 @@ import {
 import { routineAction, routineFromChat } from "../features/routines/actions.js";
 import type { RoutinesPayload } from "@tavi/contracts";
 import { chmodSync, rmSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import {
   ARTIFACT_STAGING_DIRECTORY,
@@ -86,7 +87,6 @@ import {
   toolResultRedactionOn,
   type ScheduleRecord,
   type ClientEvent,
-  DEVICE_DIRECTORY,
   isVoiceApprovableCall,
   voiceTurnTakingOf,
   type IpcCommand,
@@ -211,10 +211,7 @@ export interface ServeOptions {
 }
 
 /** The device folder `options` names, from `TAVI_DEVICE_DIR`, or `<data>/device`. */
-export function deviceDirectoryOf(options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">, env = process.env): string {
-  const named = options.deviceDirectory ?? env["TAVI_DEVICE_DIR"];
-  return named === undefined || named.trim() === "" ? join(options.dataDirectory, DEVICE_DIRECTORY) : resolve(named);
-}
+export { deviceDirectoryOf };
 
 /**
  * What a test may substitute in an owner — never passed by `tavi serve`.

@@ -60,6 +60,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi apps`](#tavi-apps)
   - [`tavi sandbox`](#tavi-sandbox)
   - [`tavi service`](#tavi-service)
+  - [`tavi device`](#tavi-device)
   - [`tavi remote`](#tavi-remote)
   - [`tavi prune`](#tavi-prune)
   - [`tavi inbox`](#tavi-inbox)
@@ -113,6 +114,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi heartbeat` | Turn the heartbeat on or off, tune it, check now, read its log ([HEARTBEAT.md](HEARTBEAT.md)) |
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
+| `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
 | `tavi memory` / `skills` | Memory and skills (`tavi memory proposals`, `approve`, `reject` review what the agent proposed; `tavi memory config` pauses memory, turns suggestions or the digest off, tidy-up suggestions on, and sets its limits; [MEMORY.md](MEMORY.md)) |
@@ -3070,6 +3072,21 @@ The unit sets `TAVI_SERVICE=1` in the owner's environment (launchd `EnvironmentV
 - The unit's header says how to create the default `tavi` account (`useradd --system --home-dir /var/lib/tavi`) and to give it the data directory; that home is writable (`ReadWritePaths=-/var/lib/tavi`). A writable path holding whitespace is refused.
 - The system unit sets `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK` (inherited by every sandbox, closing `AF_ALG` and the other families), `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` with `ReadWritePaths=` the data directory, the `--log-dir` and every `--fs-root` among the `--serve-arg` flags, `Delegate=memory pids cpu` with `DelegateSubgroup=owner` (resource limits; on systemd older than 254 `serve` moves itself into `owner/`), `ProtectHome=read-only` unless one of those is under `/home`, `ProtectKernelModules=yes`, `RestrictSUIDSGID=yes`, `LockPersonality=yes`, `SystemCallArchitectures=native` and `RuntimeDirectory=tavi` (0700). It never sets `RestrictNamespaces=`, `PrivateUsers=`, `MemoryDenyWriteExecute=`, `ProtectControlGroups=yes` or `SystemCallFilter=`, which break bubblewrap or V8; a comment in the unit says why for each.
 
+#### A spoken device
+
+A spoken device runs two units: the owner's and its sidecar's (`tavi-device`), both systemd system units ([DEVICE.md](DEVICE.md#setting-up-a-device)).
+
+- `--device-dir <path>` (the owner's unit): the folder its device endpoint lives in, a folder of its own such as `/run/tavi-device`: absolute and normal (no `..`), not a system folder (`/run`, `/var/lib`, …), outside `/home` and `/root`, apart from the data directory, and with no whitespace, `%` or `$`; anything else is refused. The unit makes it before each start (`ExecStartPre=+/usr/bin/install -d -o <user> -g <group> -m 0750 <path>`), sets `TAVI_DEVICE_DIR` to it, adds it to `ReadWritePaths=`, joins the sidecar's group (`SupplementaryGroups=`) and starts `serve --profile device` unless a `--serve-arg` names a `--profile`. It needs a system unit with an account of its own (`--user`); `--scope user` and a root unit are refused.
+- `--device-group <name>`: the sidecar's group, which the folder is given (default: `tavi-device`).
+- `--device`: render the sidecar's unit instead (default label `dev.tavi.device`). It runs as `--user` (default `tavi-device`, never root), in its group and in `audio` and `video`, started after the owner's unit (`--owner-label`, default `dev.tavi.serve`) and wanting it. It has no network (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`: the owner is a Unix socket away), the sound and video devices only (`DevicePolicy=closed`, `DeviceAllow=char-alsa rw`, `char-video4linux rw`), and nothing writable but its state folder `/var/lib/tavi-device`, where its models are. The header says how to create the account. The owner's flags (`--serve-arg`, `--log-dir`, `--low-memory`, `--scope`, `--credential`, the memory limits, `--node`, `--executable`) are refused with it.
+- `--sidecar <path>`: the sidecar binary (default `/usr/local/bin/tavi-device`), started with `--device-dir <path> --models /var/lib/tavi-device/models`.
+- `--owner-label <id>`: the owner's unit the sidecar starts after.
+
+```bash
+tavi service unit --user tavi --device-dir /run/tavi-device --out dev.tavi.serve.service
+tavi service unit --device --out dev.tavi.device.service
+```
+
 #### Windows: a logon task
 
 `--kind task` renders a Task Scheduler task (`<label>.xml`) that starts `serve` when your account logs on, as your account with its least privilege (never elevated), with no time limit (Task Scheduler retries a start that fails, a minute later). A console program started at logon gets a window, so the task runs `serve --windowless`, which lets the window go and starts the owner again with none (as a service: `TAVI_SERVICE=1`), in a Job Object that ends with it; an owner that exits with an error is started again 5 seconds later; a clean stop ends the task, and so does a refusal (a usage error, `serve` unavailable here, or another owner holding the data directory), which a restart would only repeat. `--log-dir` is refused: the owner logs to its own log file (`tavi logs`). Write it with `--out` (printed, it is only for review): the file is then UTF-16, as `schtasks /Create /TN dev.tavi.serve /XML dev.tavi.serve.xml` reads it. Where a policy forbids your account to create tasks, a shortcut to the same command in the Startup folder (`shell:startup`) starts it at logon, without the restart. **Do not install it yet:** `tavi serve` itself is not yet available on native Windows (see the README), so the task would only start a refused owner at each logon. Run the owner under WSL2 until then; the task is for when `serve` runs on Windows.
@@ -3083,6 +3100,33 @@ logs in and the brief silently never runs. For a headless machine, render a
 **LaunchDaemon** instead (or use the systemd unit on Linux) and check that
 `launchctl print`/`systemctl status` shows it running after a reboot. The unit is
 generated, never installed or reboot-tested, so that check is the operator's.
+
+---
+
+### `tavi device`
+
+Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user.
+
+```bash
+tavi device <action> [options]
+```
+
+#### Actions
+- `setup`: Make the device folder (`--device-dir`, else `TAVI_DEVICE_DIR`, else `<data-dir>/device`) `0750`, the owner's, and with `--group <name>` give it the sidecar's group (the owner's user must be in that group, or it is refused). With `--manifest <file>` it fetches each model the manifest lists into `--models` (default `/var/lib/tavi-device/models`) over https, streamed to disk and hashed as it comes (at most 2 GiB each, 30 minutes each), and keeps it only when its SHA-256 is the manifest's; one already in place with that checksum is not fetched again, a mismatch or an oversized model is refused (exit `2`) with nothing kept, and a failed download is exit `4`. With only `--manifest` (no `--group` or `--device-dir`) it fetches the models and leaves the folder alone, so it can run as the sidecar's account, which owns the models folder (`sudo -u tavi-device tavi device setup --manifest models.json`). Tavi ships no model URLs: the manifest is a release's or yours, `{"models":[{"name","url","sha256","file"}]}`, each `file` a plain name of its own.
+- `test-mic`: Record `--seconds` (1–30, default 3) through ALSA's `arecord` (16 kHz mono) into memory, never to disk, and say its peak and average level: under −60 dBFS average is silence (exit `4`); a peak at −0.5 dBFS or above clips, which it says, with exit `0`.
+- `test-speaker`: Play a one-second tone through `aplay`.
+- `status`: The device folder (its mode and group, and why the owner would refuse it), whether the owner answers on the device endpoint with the device's cookie, the language and turn-taking it gives the sidecar, and with `--manifest` whether each model is in place. Exit `0` when all is well, `4` otherwise.
+
+#### Options
+- `--device-dir <path>`: The device folder.
+- `--group <name>` (`setup`): The sidecar's group.
+- `--manifest <file>`, `--models <path>` (`setup`, `status`): The model list and where the models are kept.
+- `--seconds <n>` (`test-mic`): How long to listen.
+- `--alsa-device <name>` (`test-mic`, `test-speaker`): The ALSA device, such as `plughw:1,0`.
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
+
+`test-mic` and `test-speaker` need Linux and `alsa-utils` (refused elsewhere, exit `4`).
 
 ---
 

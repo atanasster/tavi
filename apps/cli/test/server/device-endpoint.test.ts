@@ -10,11 +10,13 @@ import {
 } from "@tavi/contracts";
 import type { ApprovalRecord, ClientEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { EXIT } from "../../src/cli/exit.js";
+import { deviceCliCommand } from "../../src/features/device/client.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
@@ -215,6 +217,11 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
       now: "2026-12-02T00:00:00.000Z",
     });
     expect((await device.request("device", { action: "settings" }, "s2")).result).toMatchObject({ followUpMs: 0, endpointMs: 1_000 });
+    // `tavi device status` asks the same, with the device's own cookie.
+    const status = capture();
+    expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
+    expect(status.out()).toContain("owner: answers on the device endpoint");
+    expect(status.out()).toContain("listens 0 ms after speaking");
   });
 
   it("answers a fast intent at once, and says it again on request after a turn", async () => {

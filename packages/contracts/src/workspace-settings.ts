@@ -1017,8 +1017,8 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
     /** Optional only so a page reads an owner from before `tools.parallelReads`; this build always sends it. */
     parallelReads: z.number().int().min(1).max(MAX_PARALLEL_READS).optional(),
     /** A spoken device's turn-taking in force (`voiceTurnTakingOf`). Optional only so a page reads an older owner. */
-    voiceFollowUpMs: z.number().int().min(0).max(MAX_VOICE_FOLLOW_UP_MS).optional(),
-    voiceEndpointMs: z.number().int().min(MIN_VOICE_ENDPOINT_MS).max(MAX_VOICE_ENDPOINT_MS).optional(),
+    voiceFollowUpMs: WorkspaceSettingsSchema.shape.voiceFollowUpMs,
+    voiceEndpointMs: WorkspaceSettingsSchema.shape.voiceEndpointMs,
     /** Optional only so a page reads an owner from before the memory section; this build always sends it. */
     memory: EffectiveMemorySettingsSchema.optional(),
     /** Optional only so a page reads an owner from before `security.taint`; this build always sends it. The mode in force, an owner's `--taint-policy` included. */

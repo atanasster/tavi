@@ -1,0 +1,244 @@
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { DeviceSettingsResult } from "@tavi/contracts";
+import { capture, temporaryDirectories } from "@tavi/test-support";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { EXIT } from "../../../src/cli/exit.js";
+import { parseArgs } from "../../../src/cli/parse.js";
+import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
+import { deviceCliCommand, type DeviceCliHost } from "../../../src/features/device/client.js";
+import { groupIdOf } from "../../../src/features/device/folder.js";
+import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
+
+const directories = temporaryDirectories({ prefix: "tavi-device-cli-" });
+afterEach(() => directories.cleanup());
+
+const SETTINGS: DeviceSettingsResult = { language: "en", followUpMs: 6_000, endpointMs: 600, questionEndpointMs: 360 };
+
+/** A Linux device whose tools and owner the test plays. */
+function hostWith(
+  overrides: Partial<DeviceCliHost> = {},
+): DeviceCliHost & { readonly calls: { command: string; args: readonly string[]; input?: Buffer }[] } {
+  const calls: { command: string; args: readonly string[]; input?: Buffer }[] = [];
+  const audio: AudioRunner = async (command, args, input) => {
+    calls.push({ command, args, ...(input === undefined ? {} : { input }) });
+    return { code: 0, stdout: command === "arecord" ? toneWav(300, 0.5) : Buffer.alloc(0), stderr: "" };
+  };
+  return {
+    platform: "linux",
+    audio,
+    fetch: async () => new Response("never fetched", { status: 500 }),
+    askSettings: async () => SETTINGS,
+    ...overrides,
+    calls,
+  };
+}
+
+const optionsOf = (argv: string[], dataDirectory: string) => {
+  const parsed = parseArgs(["device", ...argv]);
+  if (parsed.device === undefined) throw new Error(`not a device command: ${argv.join(" ")}`);
+  return { ...(parsed.device as DeviceCliOptions), dataDirectory };
+};
+
+const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8);
+
+describe("tavi device", () => {
+  it("parses its actions and refuses what each does not take", () => {
+    expect(parseArgs(["device", "test-mic", "--seconds", "5", "--alsa-device", "plughw:1,0"]).device).toEqual({
+      action: "test-mic",
+      seconds: 5,
+      alsaDevice: "plughw:1,0",
+    });
+    for (const bad of [
+      ["device"],
+      ["device", "dance"],
+      ["device", "test-mic", "--seconds", "0"],
+      ["device", "test-mic", "--seconds", "31"],
+      ["device", "test-mic", "--manifest", "m.json"],
+      ["device", "setup", "--group", "bad group"],
+      ["device", "test-speaker", "--alsa-device", "hw;rm -rf"],
+    ])
+      expect(() => parseArgs(bad), bad.join(" ")).toThrow();
+  });
+
+  it("sets up the device folder 0750, and fetches only models whose checksum matches", async () => {
+    const data = directories.create();
+    const folder = join(data, "device");
+    const models = join(data, "models");
+    const good = Buffer.from("a speech model");
+    const manifest = join(data, "manifest.json");
+    const entry = (file: string, body: Buffer) => ({
+      name: file,
+      url: `https://models.example/${file}`,
+      sha256: createHash("sha256").update(body).digest("hex"),
+      file,
+    });
+    writeFileSync(manifest, JSON.stringify({ models: [entry("kws.onnx", good)] }));
+    const served = new Map([["https://models.example/kws.onnx", good]]);
+    const host = hostWith({ fetch: async (url) => new Response(served.get(url) ?? "", { status: served.has(url) ? 200 : 404 }) });
+    const io = capture();
+    const code = await deviceCliCommand(
+      optionsOf(["setup", "--device-dir", folder, "--manifest", manifest, "--models", models, "--format", "json"], data),
+      io.io,
+      host,
+    );
+    expect(code, io.err()).toBe(EXIT.ok);
+    expect(mode(folder)).toBe("750");
+    expect(readFileSync(join(models, "kws.onnx"))).toEqual(good);
+    expect(JSON.parse(io.out()).models).toEqual([{ name: "kws.onnx", file: "kws.onnx", fetched: true }]);
+
+    // A second run keeps what is in place; a body that is not what the manifest says is refused, nothing kept.
+    served.set("https://models.example/asr.onnx", Buffer.from("tampered"));
+    writeFileSync(manifest, JSON.stringify({ models: [entry("kws.onnx", good), entry("asr.onnx", Buffer.from("the real one"))] }));
+    const again = capture();
+    expect(
+      await deviceCliCommand(
+        optionsOf(["setup", "--device-dir", folder, "--manifest", manifest, "--models", models], data),
+        again.io,
+        host,
+      ),
+    ).toBe(EXIT.usage);
+    expect(again.err()).toContain("SHA-256");
+    expect(readdirSync(models)).toEqual(["kws.onnx"]);
+  });
+
+  it("refuses a group that does not exist, and a manifest that fetches over http or writes outside its folder", async () => {
+    const data = directories.create();
+    const io = capture();
+    expect(
+      await deviceCliCommand(optionsOf(["setup", "--device-dir", join(data, "d"), "--group", "no-such-group-x"], data), io.io, hostWith()),
+    ).toBe(EXIT.usage);
+    for (const model of [
+      { name: "m", url: "http://models.example/m", sha256: "a".repeat(64), file: "m" },
+      { name: "m", url: "https://models.example/m", sha256: "a".repeat(64), file: "../m" },
+    ]) {
+      const manifest = join(data, "bad.json");
+      writeFileSync(manifest, JSON.stringify({ models: [model] }));
+      const refused = capture();
+      expect(
+        await deviceCliCommand(
+          optionsOf(["setup", "--device-dir", join(data, "d"), "--manifest", manifest, "--models", join(data, "m")], data),
+          refused.io,
+          hostWith(),
+        ),
+      ).toBe(EXIT.usage);
+    }
+    expect(existsSync(join(data, "m"))).toBe(false);
+  });
+
+  it("fetches models only as their folder's account, refuses a failed download and two models in one file", async () => {
+    const data = directories.create();
+    const manifest = join(data, "manifest.json");
+    const model = { name: "asr", url: "https://models.example/asr", sha256: "a".repeat(64), file: "asr.onnx" };
+    // Only a manifest: the folder is left alone, so the sidecar's account can run it.
+    writeFileSync(manifest, JSON.stringify({ models: [model] }));
+    const offline = hostWith({
+      fetch: async () => {
+        throw new Error("getaddrinfo ENOTFOUND");
+      },
+    });
+    const failed = capture();
+    expect(
+      await deviceCliCommand(optionsOf(["setup", "--manifest", manifest, "--models", join(data, "m")], data), failed.io, offline),
+    ).toBe(EXIT.unavailable);
+    expect(existsSync(join(data, "device"))).toBe(false);
+    expect(readdirSync(join(data, "m"))).toEqual([]);
+    writeFileSync(manifest, JSON.stringify({ models: [model, { ...model, name: "again" }] }));
+    const twice = capture();
+    expect(await deviceCliCommand(optionsOf(["setup", "--manifest", manifest], data), twice.io, hostWith())).toBe(EXIT.usage);
+  });
+
+  it("reads TAVI_DEVICE_DIR, and says why the owner would refuse a folder open to others", async () => {
+    const data = directories.create();
+    const folder = join(data, "open");
+    mkdirSync(folder, { mode: 0o755 });
+    chmodSync(folder, 0o755);
+    const previous = process.env["TAVI_DEVICE_DIR"];
+    process.env["TAVI_DEVICE_DIR"] = folder;
+    try {
+      const io = capture();
+      expect(await deviceCliCommand(optionsOf(["status"], data), io.io, hostWith())).toBe(EXIT.unavailable);
+      expect(io.out()).toContain(`device folder ${folder}: mode 755`);
+      expect(io.out()).toContain("chmod 750");
+    } finally {
+      if (previous === undefined) delete process.env["TAVI_DEVICE_DIR"];
+      else process.env["TAVI_DEVICE_DIR"] = previous;
+    }
+  });
+
+  it("reads a WAV whose data chunk claims more than it holds, as arecord writes to a pipe, and an odd chunk before it", () => {
+    const wav = wavOf(new Int16Array([1_000, -2_000, 3_000]));
+    wav.writeUInt32LE(0xffffffff, 40);
+    expect(Array.from(samplesOf(wav) ?? [])).toEqual([1_000, -2_000, 3_000]);
+    const odd = Buffer.concat([wav.subarray(0, 36), Buffer.from("LIST"), Buffer.from([3, 0, 0, 0, 1, 2, 3, 0]), wav.subarray(36)]);
+    expect(Array.from(samplesOf(odd) ?? [])).toEqual([1_000, -2_000, 3_000]);
+    expect(samplesOf(Buffer.from("not a wav"))).toBeUndefined();
+  });
+
+  it("reads a group's id from the group file", () => {
+    const data = directories.create();
+    const file = join(data, "group");
+    writeFileSync(file, "root:x:0:\naudio:x:29:pi\ntavi-device:x:998:tavi\n");
+    expect(groupIdOf("tavi-device", file)).toBe(998);
+    expect(groupIdOf("29", file)).toBe(29);
+    expect(groupIdOf("nobody-here", file)).toBeUndefined();
+  });
+
+  it("says how the device stands: its folder, whether the owner answers, and how it takes turns", async () => {
+    const data = directories.create();
+    const folder = join(data, "device");
+    mkdirSync(folder, { mode: 0o750 });
+    const io = capture();
+    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, hostWith())).toBe(EXIT.ok);
+    expect(io.out()).toContain("owner: answers on the device endpoint");
+    expect(io.out()).toContain("listens 6000 ms after speaking; an utterance ends after 600 ms of silence (360 ms after a question)");
+    const down = capture();
+    const unanswered = hostWith({
+      askSettings: async () => {
+        throw new Error("ENOENT device.json");
+      },
+    });
+    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), down.io, unanswered)).toBe(
+      EXIT.unavailable,
+    );
+    expect(JSON.parse(down.out()).endpoint).toMatchObject({ answers: false });
+  });
+
+  it("hears the microphone in memory and says how loud, and plays a tone, with ALSA on Linux only", async () => {
+    const host = hostWith();
+    const heard = capture();
+    expect(await deviceCliCommand(optionsOf(["test-mic", "--seconds", "1", "--alsa-device", "plughw:1,0"], "/x"), heard.io, host)).toBe(
+      EXIT.ok,
+    );
+    expect(heard.out()).toContain("the microphone works");
+    // To stdout ("-"), never a file.
+    expect(host.calls[0]).toMatchObject({ command: "arecord", args: expect.arrayContaining(["-D", "plughw:1,0", "-d", "1", "-"]) });
+
+    const silent = hostWith({ audio: async () => ({ code: 0, stdout: wavOf(new Int16Array(16_000)), stderr: "" }) });
+    const quiet = capture();
+    expect(await deviceCliCommand(optionsOf(["test-mic"], "/x"), quiet.io, silent)).toBe(EXIT.unavailable);
+    expect(quiet.out()).toContain("nothing was heard");
+
+    const played = capture();
+    expect(await deviceCliCommand(optionsOf(["test-speaker"], "/x"), played.io, host)).toBe(EXIT.ok);
+    const tone = host.calls.at(-1)?.input;
+    expect(host.calls.at(-1)?.command).toBe("aplay");
+    expect(tone === undefined ? undefined : levelOf(samplesOf(tone) ?? new Int16Array()).peakDbfs).toBeLessThan(-9);
+
+    const mac = capture();
+    expect(await deviceCliCommand(optionsOf(["test-speaker"], "/x"), mac.io, hostWith({ platform: "darwin" }))).toBe(EXIT.unavailable);
+    expect(mac.err()).toContain("ALSA");
+
+    const missing = capture();
+    const noTools = hostWith({
+      audio: async () => {
+        throw Object.assign(new Error("spawn arecord ENOENT"), { code: "ENOENT" });
+      },
+    });
+    expect(await deviceCliCommand(optionsOf(["test-mic"], "/x"), missing.io, noTools)).toBe(EXIT.unavailable);
+    expect(missing.err()).toContain("apt install alsa-utils");
+  });
+});
