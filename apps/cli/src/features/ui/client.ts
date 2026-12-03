@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import { createInterface } from "node:readline";
 
 import { readOwner } from "@tavi/client/node";
@@ -8,6 +9,7 @@ import { openerShowsUrl, openUrl, privacyProblem } from "@tavi/node-kit";
 import { builtCanvasDirectory } from "../../canvas-directory.js";
 import { startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
 import { deviceProfileOf } from "../../server/device-profile.js";
+import { DEVICE_UI_IDLE_EXIT_MINUTES } from "./parse.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 
 /** `tavi ui`'s options, the data directory resolved. */
@@ -19,10 +21,9 @@ export interface UiCommandOptions {
   readonly port?: number;
   /** Stop once no tab has been open this many minutes; under `TAVI_PROFILE=device`, 15 when unset. */
   readonly idleExitMinutes?: number;
+  /** `tavi device ui --listen`: an address of this machine to serve on, for a phone on the same network. */
+  readonly lanAddress?: string;
 }
-
-/** How long `tavi ui` waits with no tab open on a device (`TAVI_PROFILE=device`) before it stops. */
-export const DEVICE_UI_IDLE_EXIT_MINUTES = 15;
 
 export interface UiCommandIo {
   readonly stdout: (chunk: string) => void;
@@ -44,6 +45,8 @@ export interface UiCommandHooks {
   readonly staticDirectory?: string;
   /** The environment the device profile is read from: `process.env` by default. */
   readonly env?: NodeJS.ProcessEnv;
+  /** This machine's network addresses (`os.networkInterfaces`): what `lanAddress` must be one of. */
+  readonly localAddresses?: () => readonly string[];
   /** How often the idle exit looks for open tabs (every 30 s by default), and its clock. */
   readonly idleCheckMs?: number;
   readonly now?: () => number;
@@ -85,6 +88,15 @@ export async function runUi(
     return exit.unavailable;
   }
 
+  const { lanAddress } = options;
+  if (lanAddress !== undefined) {
+    // One address this machine has, never "every address": the page's one origin is that address.
+    if (!(hooks.localAddresses ?? networkAddresses)().includes(lanAddress)) {
+      io.stderr(`tavi ui: ${lanAddress} is not an address of this machine; \`ip -brief address\` lists them\n`);
+      return exit.unavailable;
+    }
+    io.stderr(LAN_NOTE);
+  }
   const staticDirectory = hooks.staticDirectory ?? builtCanvasDirectory();
   const port = options.port;
   let bridge: UiBridge;
@@ -93,6 +105,7 @@ export async function runUi(
       dataDirectory: options.dataDirectory,
       ...(staticDirectory === undefined ? {} : { staticDirectory }),
       ...(port === undefined ? {} : { port }),
+      ...(lanAddress === undefined ? {} : { lanAddress }),
       log: (line) => io.stderr(`${line}\n`),
     });
   } catch (error) {
@@ -171,6 +184,17 @@ function idleExit(bridge: UiBridge, idleMs: number, checkMs: number, now: () => 
 }
 
 export { builtCanvasDirectory };
+
+/** This machine's own addresses, on every interface. */
+function networkAddresses(): readonly string[] {
+  return Object.values(networkInterfaces()).flatMap((entries) => (entries ?? []).map((entry) => entry.address));
+}
+
+/** Said before the page is served on the network (`tavi device ui --listen`). */
+export const LAN_NOTE =
+  "The page is served over plain HTTP on your network: anyone who can watch its traffic can read the page, and take its " +
+  "sign-in link, cookie and secret to use the page as you, approvals included. On a network you do not fully trust, leave " +
+  "--listen out and forward the port over SSH (ssh -L) instead.\n";
 
 /** Said after a link is opened by an opener whose command line held it, which other users can list. */
 export const SHARED_HOST_NOTE =

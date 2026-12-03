@@ -4,6 +4,7 @@ import { restartNote, SETTINGS_BOUNDS } from "./common.js";
 import type { ConnectionSummary } from "./models-api.js";
 import { credentialActions } from "./credentials-api.js";
 import { ask, mapOutcome, type Outcome, type SettingsClient } from "../../lib/ipc.js";
+import { randomId } from "../../lib/random-id.js";
 
 /** What a key over the owner's bound is refused with, before the owner is asked. */
 const keyTooLong = (): string => translateNow("settings.setup.keyTooLong");
@@ -47,7 +48,7 @@ export async function addModelConnection(client: SettingsClient, form: Connectio
   const problem = connectionProblem(form);
   if (problem) return { ok: false, message: problem };
   const baseReference = `${form.connectionId}.apiKey`;
-  const reference = `${baseReference}.${crypto.randomUUID()}`;
+  const reference = `${baseReference}.${randomId()}`;
   const [connections, credentials] = await Promise.all([
     modelRequest<readonly ConnectionSummary[]>(client, { action: "list" }),
     credentialActions.list(client),

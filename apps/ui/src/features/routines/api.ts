@@ -16,6 +16,8 @@ import { formatElapsed } from "../../lib/time.js";
 import { translateNow } from "../../lib/i18n.js";
 import { ask, mapOutcome, withList, type Outcome, type SettingsClient } from "../../lib/ipc.js";
 import type { UiKey } from "../../locales/en.js";
+import { randomId } from "../../lib/random-id.js";
+import { sha256Hex } from "../../lib/sha256.js";
 
 const RUN_MODE_LABELS = {
   production: "routines.mode.production",
@@ -200,8 +202,8 @@ export function weekEffort(totals: RoutineRunEffortTotals): string {
   ].join(" · ");
 }
 
-/** An idempotency key for one create, run or resend; a page without `randomUUID` (not a secure context) makes do with time and chance. */
-export const operationKey = (): string => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+/** An idempotency key for one create, run or resend. */
+export const operationKey = (): string => randomId();
 
 export const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
@@ -270,9 +272,7 @@ export async function readArtifact(
   );
   if (!last.ok) throw new Error(last.message);
   if (bytes === undefined || filled !== bytes.length) throw new Error(translateNow("routines.api.incomplete"));
-  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  const digest = await sha256Hex(bytes);
   if (digest !== last.value.hash) throw new Error(translateNow("routines.api.checksum"));
   return { bytes, type: last.value.contentType };
 }

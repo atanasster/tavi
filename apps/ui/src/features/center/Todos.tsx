@@ -10,6 +10,7 @@ import { useWorkspace } from "../shell/Workspace.js";
 import { addTodo, listTodos, setTodoStatus } from "./reminders-api.js";
 import { dayTime, shortDay } from "../../lib/time.js";
 import { translateNow, useT } from "../../lib/i18n.js";
+import { randomId } from "../../lib/random-id.js";
 
 /**
  * To-dos in Schedule: the workspace's open to-dos (the same list a chat adds
@@ -56,7 +57,7 @@ export function Todos({ revision }: { readonly revision: number }) {
     event.preventDefault();
     const words = text.trim();
     if (words === "") return;
-    const operationKey = `canvas:${crypto.randomUUID()}`;
+    const operationKey = `canvas:${randomId()}`;
     if (await run(() => addTodo(client, workspaceId, { text: words, operationKey }))) setText("");
   };
 

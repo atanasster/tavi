@@ -17,6 +17,7 @@ import { setLocale, storedLocale } from "./lib/i18n.js";
 import { readStoredJson, writeStoredJson } from "./lib/storage.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
 import "./styles/index.css";
+import { randomId } from "./lib/random-id.js";
 
 /**
  * The canvas acts in workspace `default` as principal `operator`, as `tavi
@@ -91,7 +92,7 @@ if (root !== null) {
                 store={createCanvasStore(client, {
                   workspaceId: WORKSPACE,
                   principal: PRINCIPAL,
-                  mintKey: () => `ui-${crypto.randomUUID()}`,
+                  mintKey: () => `ui-${randomId()}`,
                   memory,
                 })}
                 client={client}

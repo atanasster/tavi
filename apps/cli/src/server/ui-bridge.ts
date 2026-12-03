@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { isIPv6 } from "node:net";
 import type { Duplex } from "node:stream";
 import { extname, join, relative, sep } from "node:path";
 
@@ -58,7 +59,9 @@ export { UI_CLOSE } from "@tavi/contracts";
  * Hardened as a listener, because a browser is a confused deputy for every
  * site it visits:
  * - bound to `127.0.0.1` and asserted so before a URL is printed; one origin,
- *   `http://127.0.0.1:<port>`, a navigation to `localhost` redirected to it;
+ *   `http://127.0.0.1:<port>`, a navigation to `localhost` redirected to it
+ *   (`tavi device ui --listen <address>`: that one address of this machine instead,
+ *   its origin the only one, for a phone on the same network);
  * - three request classes, each with its own check — *bootstrap* (the page,
  *   its assets and its routes: `Host`, and `Sec-Fetch-Site` when present;
  *   a route is what a deep link or a refresh on one asks for),
@@ -157,10 +160,15 @@ export interface UiBridgeOptions {
    * this says.
    */
   readonly listenAddress?: string;
+  /**
+   * An address of this machine on its network (`tavi device ui --listen`): bound and asserted in place of
+   * `127.0.0.1`, and its origin the one origin. Every check stays: the one-time link, the session cookie and its secret.
+   */
+  readonly lanAddress?: string;
 }
 
 export interface UiBridge {
-  /** `http://127.0.0.1:<port>`: the one origin. */
+  /** `http://127.0.0.1:<port>`, or the `lanAddress`'s: the one origin. */
   readonly origin: string;
   readonly port: number;
   /** A fresh one-time token, as the link a browser opens: `<origin>/#<token>`. */
@@ -269,21 +277,22 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(options.port ?? 0, options.listenAddress ?? "127.0.0.1", () => {
+    server.listen(options.port ?? 0, options.lanAddress ?? options.listenAddress ?? "127.0.0.1", () => {
       server.off("error", reject);
       resolve();
     });
   });
   const address = server.address();
   // `listen` on a name can bind dual-stack; nothing is printed or opened until
-  // the bound address is the loopback literal.
-  if (address === null || typeof address === "string" || address.address !== "127.0.0.1") {
+  // the bound address is the loopback literal (or the one network address asked for).
+  const expected = options.lanAddress ?? "127.0.0.1";
+  if (address === null || typeof address === "string" || address.address !== expected) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw new Error(`tavi ui bound ${JSON.stringify(address)}, not 127.0.0.1`);
+    throw new Error(`tavi ui bound ${JSON.stringify(address)}, not ${expected}`);
   }
   const port = address.port;
-  const origin = `http://127.0.0.1:${port}`;
-  const host = `127.0.0.1:${port}`;
+  const host = `${isIPv6(expected) ? `[${expected}]` : expected}:${port}`;
+  const origin = `http://${host}`;
   const cookieName = `${UI_SESSION_COOKIE}_${port}`;
   // UI plugins' documents and files.
   const pluginUi = createPluginUiRoute({
@@ -385,7 +394,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     const requestHost = request.headers.host;
     if (requestHost !== host) {
       // One canonical origin: a navigation to `localhost` is sent to it, fragment kept by the browser.
-      if (requestHost === `localhost:${port}` && request.method === "GET" && isShell(request, path)) {
+      if (options.lanAddress === undefined && requestHost === `localhost:${port}` && request.method === "GET" && isShell(request, path)) {
         response.writeHead(308, { location: `${origin}${request.url ?? "/"}`, "cache-control": "no-store" });
         response.end();
         return;
@@ -443,8 +452,13 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     return path !== "/" && !files.has(path) && isDocument(request);
   }
 
-  /** A browser's top-level document load (`Sec-Fetch-*`), not a subresource. */
+  /**
+   * A browser's top-level document load (`Sec-Fetch-*`), not a subresource. A browser sends no `Sec-Fetch-*` to a
+   * page served over plain HTTP on the network (`lanAddress`): there a load that asks for HTML is one.
+   */
   function isDocument(request: IncomingMessage): boolean {
+    if (options.lanAddress !== undefined && request.headers["sec-fetch-mode"] === undefined)
+      return request.method === "GET" && (request.headers.accept ?? "").includes("text/html");
     return request.headers["sec-fetch-mode"] === "navigate" && request.headers["sec-fetch-dest"] === "document";
   }
 

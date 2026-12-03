@@ -243,7 +243,8 @@ something you talk to, on its own local model: a sidecar program hears and
 speaks (not shipped with Tavi yet), and the owner answers a spoken turn a sentence at a time while the model still
 writes, stops when you talk over it, and takes a spoken "yes" only for what a
 voice may approve, with a confirm button for the rest. `tavi device simulate`
-tries the whole conversation with no hardware. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
+tries the whole conversation with no hardware, and `tavi device ui` opens its
+web UI for setup and approvals, over SSH or on the local network. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees and greet whoever comes in, and
 its pictures go only to a model on a local connection:

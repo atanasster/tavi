@@ -1004,7 +1004,9 @@ process and a client of the owner: one IPC connection carries every tab.
   `recover` and `doctor` are refused by the bridge.
 - **The listener.** It binds the loopback literal and nothing else; a
   page navigation to `localhost` is redirected to `127.0.0.1`, and any other
-  request to it refused. Every request is checked by its
+  request to it refused. Under `tavi device ui --listen` it binds that one
+  address of the device instead, and a request to any other name, `localhost`
+  included, is refused. Every request is checked by its
   class: the page, its assets and its routes need the right `Host` (and are not
   served to another site); the token exchange also needs the page's exact
   `Origin`; the API and the WebSocket need the cookie **and** the secret as
@@ -3121,6 +3123,7 @@ tavi device <action> [options]
 - `test-speaker`: Play a one-second tone through `aplay`.
 - `status`: The device folder (its mode and group, and why the owner would refuse it), whether the owner answers on the device endpoint with the device's cookie, the language and turn-taking it gives the sidecar, and with `--manifest` whether each model is in place, missing, of another checksum, or not readable by this user (the models folder is the sidecar's account's: run it as that account, or as a user in its group). Exit `0` when all is well, `4` otherwise.
 - `simulate <wav>...`: Talk to the owner as the sidecar would, with no microphone, speaker or speech models ([DEVICE.md](DEVICE.md#trying-it-without-hardware)). Each WAV (16 kHz mono, at most 50) is heard by the transcript beside it (`hello.wav` is heard as the text of `hello.txt`) and sent as an utterance, one after the other. A `sensor:<event>` among them (`sensor:person.appeared`, `sensor:person.left`, `sensor:gesture.wave`, `sensor:mute.on`, `sensor:mute.off`) is sent in its place as what the device's camera or mute switch reported, and the output says what it started. With `--camera <picture>` (a JPEG or PNG, at most 512 KiB) the simulated device has a camera that answers each `camera.look` with that picture, and the output says how many it took. The device's speech is written to `--out` as WAVs (`00-start.wav`, then one `NN-reply.wav` per utterance, a tone for each piece said) with `transcript.txt`, what was heard (`>`) and said (`<`). Exit `4` when no owner answers or a turn failed.
+- `ui`: The web UI for setup and approvals: `tavi ui --print-url --idle-exit 15`. It prints the one-time sign-in link and stops once no tab has been open for 15 minutes. It serves on `127.0.0.1`: from a phone or laptop, forward the port over SSH (`ssh -L 8790:127.0.0.1:8790 tavi@board`, with `--port 8790`) and open the link with the port forwarded. `--listen <address>` serves it on one address of the device instead, for a phone on the same network: it is refused unless the device has that address, so are an unspecified address (`0.0.0.0`, `::`), a link-local one and a host name. The page's one origin is then that address, and the sign-in link, its cookie and its secret are checked as on `127.0.0.1`, but over plain HTTP: anyone who can watch the network can read the page and take the link, cookie and secret to use it as you, approvals included, which it says on stderr ([WEB-UI.md](WEB-UI.md#on-a-device)).
 - `simulate-controller`: Stand in for the device's actuator controller on a socket (`--listen`) until stopped (Ctrl-C), with the real one's rules: it answers `hello` with protocol 1 and its limits (pan ±90°, tilt ±30°, turn ±180°, move ±100 cm), refuses a frame whose checksum fails or of another version, holds a goal past its limits at the limit, and stops when no frame has come for a second. It prints each goal and how it ended. Point an owner at it with `tavi serve --motion-controller <socket>` ([DEVICE.md](DEVICE.md#moving)).
 
 #### Options
@@ -3133,6 +3136,8 @@ tavi device <action> [options]
 - `--approve <button|voice|no>` (`simulate`): How an approval is answered: the confirm button; a spoken yes, which approves only a `voiceApprovable` call, and for any other the device asks for the button and it is declined; or no (the default).
 - `--camera <picture>` (`simulate`): The picture the simulated camera takes.
 - `--listen <socket>` (`simulate-controller`): The socket the simulated controller listens on. Required.
+- `--listen <address>` (`ui`): One IP address of the device to serve the web UI on, instead of `127.0.0.1`.
+- `--port <n>` (`ui`): The web UI's port (default: any free one).
 - `--block-after-cm <n>` (`simulate-controller`): A move longer than `n` centimetres (1–999) is blocked halfway, as something in the way would.
 - `--interrupt-after <n>` (`simulate`): Once a reply has said `n` pieces, speak the next WAV over it (barge-in). It stops the turn unless it is a backchannel.
 - `--format <text|json>`: Output format.

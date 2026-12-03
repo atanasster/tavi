@@ -17,7 +17,7 @@ import {
   type ModelPort,
 } from "@tavi/contracts";
 import { readOwner, type ClientResponse, type Connection, type OrphanResponse, type RequestOptions } from "@tavi/client/node";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
@@ -41,7 +41,7 @@ import {
   type UiBridge,
   type UiBridgeOptions,
 } from "../../src/server/ui-bridge.js";
-import { SHARED_HOST_NOTE, builtCanvasDirectory, runUi } from "../../src/features/ui/client.js";
+import { LAN_NOTE, SHARED_HOST_NOTE, builtCanvasDirectory, runUi } from "../../src/features/ui/client.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
 /**
@@ -751,6 +751,39 @@ describe("tavi ui: limits and misbehaving tabs", () => {
     );
   });
 
+  it("serves one network address of the machine in its place when asked (tavi device ui --listen), that address its one origin", async (ctx) => {
+    // `::1`: an address other than 127.0.0.1 that every test machine has, as a network address would be.
+    const bridge = await bridgeFor(directories.create(), { lanAddress: "::1" }).catch((error: unknown) => {
+      if (error instanceof Error && /EADDRNOTAVAIL|EAFNOSUPPORT/.test(error.message)) ctx.skip();
+      throw error;
+    });
+    expect(bridge.origin).toBe(`http://[::1]:${bridge.port}`);
+    const send = (host: string, path = "/", headers: Record<string, string> = {}, method = "GET") =>
+      new Promise<number>((resolve, reject) => {
+        const request = httpRequest(
+          { host: "::1", port: bridge.port, method, path, headers: { host, ...headers }, setHost: false },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode ?? 0);
+          },
+        );
+        request.on("error", reject);
+        request.end(method === "POST" ? JSON.stringify({ token: "x" }) : undefined);
+      });
+    const host = `[::1]:${bridge.port}`;
+    expect(await send(host)).toBe(200);
+    // No other name reaches it, `localhost` included: the one origin is the address.
+    expect(await send(`localhost:${bridge.port}`)).toBe(403);
+    expect(await send(`127.0.0.1:${bridge.port}`)).toBe(403);
+    // A browser sends no Sec-Fetch-* to a plain-HTTP network page: a refresh on a route, asking for HTML, still loads it.
+    expect(await send(host, "/settings/models", { accept: "text/html,application/xhtml+xml" })).toBe(200);
+    expect(await send(host, "/settings/models", { accept: "*/*" })).toBe(404);
+    // The token exchange is taken from that origin only.
+    const exchange = { origin: `http://127.0.0.1:${bridge.port}`, "content-type": "application/json" };
+    expect(await send(host, UI_SESSION_PATH, exchange, "POST")).toBe(403);
+    expect(bridge.mintLink()).toMatch(/^http:\/\/\[::1\]:\d+\/#/);
+  });
+
   it("lets another site link to the page but not load it or its assets", async () => {
     const canvas = directories.create();
     writeFileSync(join(canvas, "index.html"), "<!doctype html>");
@@ -1329,6 +1362,56 @@ describe("tavi ui (the command)", () => {
     clock += 60_000;
     expect(await running).toBe(EXIT.ok);
     expect(errors.join("")).toContain("tavi ui stopped: no tab was open for 15 minutes.");
+  });
+
+  it("serves the network only on an address of this machine, and says the page is then plain HTTP on it", async () => {
+    const directory = directories.create();
+    await startOwner(directory);
+    const errors: string[] = [];
+    const code = await runUi(
+      { dataDirectory: directory, printUrl: true, lanAddress: "10.0.0.9" },
+      { stdout: () => undefined, stderr: (chunk) => errors.push(chunk) },
+      { ok: EXIT.ok, unavailable: EXIT.unavailable },
+      { localAddresses: () => ["127.0.0.1", "192.168.1.20"] },
+    );
+    expect(code).toBe(EXIT.unavailable);
+    expect(errors.join("")).toContain("10.0.0.9 is not an address of this machine");
+    expect(errors.join("")).not.toContain(LAN_NOTE);
+
+    // On one it has, the link is printed for that address, after the note.
+    const out: string[] = [];
+    const served: string[] = [];
+    let stop = (): void => undefined;
+    const running = runUi(
+      { dataDirectory: directory, printUrl: true, lanAddress: "::1" },
+      { stdout: (chunk) => out.push(chunk), stderr: (chunk) => served.push(chunk) },
+      { ok: EXIT.ok, unavailable: EXIT.unavailable },
+      {
+        localAddresses: () => ["127.0.0.1", "::1"],
+        staticDirectory: directories.create(),
+        stopped: new Promise<void>((resolve) => (stop = resolve)),
+      },
+    );
+    await vi.waitFor(() => expect(out.join("")).toMatch(/http:\/\/\[::1\]:\d+\/#/));
+    expect(served.join("")).toContain(LAN_NOTE);
+    stop();
+    expect(await running).toBe(EXIT.ok);
+  });
+
+  it("parses tavi device ui as tavi ui --print-url --idle-exit 15, with --listen for one address of the device", () => {
+    expect(parseArgs(["device", "ui"])).toEqual({ command: "ui", ui: { printUrl: true, idleExitMinutes: 15 } });
+    expect(parseArgs(["device", "ui", "--listen", "192.168.1.20", "--port", "8123", "--data-dir", "/srv/tavi"])).toEqual({
+      command: "ui",
+      ui: { printUrl: true, idleExitMinutes: 15, port: 8123, lanAddress: "192.168.1.20", dataDirectory: "/srv/tavi" },
+    });
+    expect(parseArgs(["device", "ui", "--listen", "127.0.0.1"])).toEqual({ command: "ui", ui: { printUrl: true, idleExitMinutes: 15 } });
+    // An IPv6 address as the system writes it, so it is found among the device's own.
+    expect(parseArgs(["device", "ui", "--listen", "FD00:0:0:0:0:0:0:20"])).toMatchObject({ ui: { lanAddress: "fd00::20" } });
+    for (const listen of ["0.0.0.0", "::", "0:0:0:0:0:0:0:0", "device.local", "192.168.1", "169.254.1.2", "fe80::1", "fe80::1%eth0"]) {
+      expect(() => parseArgs(["device", "ui", "--listen", listen]), listen).toThrow(/one IP address of this device/);
+    }
+    expect(() => parseArgs(["device", "ui", "--port", "70000"])).toThrow(/port number/);
+    expect(() => parseArgs(["device", "ui", "--idle-exit", "5"])).toThrow(/does not accept/);
   });
 
   it("is refused with exit 4 when no owner serves the data directory", async () => {

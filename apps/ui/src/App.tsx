@@ -53,6 +53,7 @@ import { setLocale, useLocale, useT } from "./lib/i18n.js";
 import type { SettingsClient } from "./lib/ipc.js";
 import { Failure } from "./ui/Parts.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
+import { randomId } from "./lib/random-id.js";
 
 /**
  * The shell's primary routes and the views inside Settings. The
@@ -180,7 +181,7 @@ export function App({
   );
   // A chat's connect card: *Continue* is the person's message in the chat on screen.
   const uploadAttachment = useCallback(
-    (file: UploadAttachment) => uploadFile(client, workspaceId, file, `up-${crypto.randomUUID().replaceAll("-", "")}`),
+    (file: UploadAttachment) => uploadFile(client, workspaceId, file, `up-${randomId()}`),
     [client, workspaceId],
   );
   const { features, centered, scheduleOnly, sections, section, offersReminders, offersIdeas, offersOnboarding } = useOwnerFeatures(

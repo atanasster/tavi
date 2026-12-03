@@ -28,6 +28,27 @@ approvals there, started when you need it rather than at boot, and it gives
 its memory back to the voice loop once you close the tab
 ([LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile)).
 
+### On a device
+
+`tavi device ui` is `tavi ui --print-url --idle-exit 15`, for a board with no
+screen: it prints the sign-in link. The canvas still listens on `127.0.0.1`
+only, so from a phone or laptop forward its port over SSH and open the link
+there:
+
+```bash
+tavi device ui --port 8790                     # on the board
+ssh -L 8790:127.0.0.1:8790 tavi@board          # on the laptop, then open the link
+```
+
+`tavi device ui --listen 192.168.1.20` serves it on that one address of the
+board instead, for a phone on the same network. It is refused unless the board
+has that address, and never on `0.0.0.0`, `::` or a link-local address: the
+page's one origin is that address, and the one-time link, the cookie and the
+secret are checked as on `127.0.0.1`. But the page is plain HTTP: anyone who
+can watch the network can read it, and take the link, the cookie and the
+secret to use the page as you, approvals included; `tavi device ui` says so
+when it starts. On a network you do not fully trust, use SSH.
+
 To open the link, `tavi ui` hands it to your system's opener. On macOS that is
 `osascript`, which reads the link on stdin, so it is never on a command line.
 On Linux it is `xdg-open`, whose command line other accounts on the same
@@ -47,7 +68,8 @@ match.
 
 ### Security
 
-- The canvas binds `127.0.0.1` only. To use an owner on another computer,
+- The canvas binds `127.0.0.1` only, unless `tavi device ui --listen` names
+  one address of a device ([On a device](#on-a-device)). To use an owner on another computer,
   run `tavi remote connect` and `tavi ui --data-dir ~/.tavi-remote/<host>` on
   this one ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)).
 - The link's token, in the URL's fragment, works once, within a minute, and is

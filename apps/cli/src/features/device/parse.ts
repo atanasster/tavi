@@ -1,14 +1,19 @@
+import { isIP } from "node:net";
+
 import { SENSOR_EVENTS } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
+import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
 import { sensorOf } from "./sensors.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller`: a spoken device's own checks, run on the device. */
-const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate", "simulate-controller"] as const;
-export type DeviceAction = (typeof DEVICE_ACTIONS)[number];
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|ui`: a spoken device's own checks, run on the device. */
+const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate", "simulate-controller", "ui"] as const;
+type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
+/** The actions `tavi device` runs itself: `ui` is `tavi ui`'s. */
+export type DeviceAction = Exclude<DeviceActionName, "ui">;
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
 export const DEFAULT_MIC_TEST_SECONDS = 3;
@@ -46,6 +51,11 @@ Actions:
                              socket, until stopped (Ctrl-C): tavi serve
                              --motion-controller <socket> moves it, and it says
                              each goal and how it ended
+  ui                         The web UI for setup and approvals, as tavi ui
+                             --print-url --idle-exit 15: it prints the sign-in
+                             link and stops once no tab has been open for 15
+                             minutes. On 127.0.0.1: from a phone or laptop,
+                             forward the port over SSH (ssh -L)
 
 Options:
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
@@ -68,6 +78,9 @@ Options:
   --camera <picture>         (simulate) A JPEG or PNG the device's camera "sees":
                              what camera.look is answered with
   --listen <socket>          (simulate-controller) The socket to listen on
+  --listen <address>         (ui) Serve on this address of the device, for a
+                             phone on the same network, instead of 127.0.0.1
+  --port <n>                 (ui) Listen on this port (default: any free one)
   --block-after-cm <n>       (simulate-controller) Block a move longer than n cm
                              halfway, as something in the way would
   --format <text|json>       Output format (default: text)
@@ -100,6 +113,42 @@ export interface DeviceCliOptions {
   readonly dataDirectory?: string;
 }
 
+/**
+ * `tavi device ui`: `tavi ui --print-url --idle-exit 15`, on 127.0.0.1 unless `--listen` names one address of
+ * the device (checked against its interfaces when it starts). An unspecified address is refused: the page's one
+ * origin is the address it is served on.
+ */
+function deviceUi(flags: ReadonlyMap<string, string>): ParsedCommand {
+  const listen = listenAddressOf(flags.get("--listen"));
+  const port = flags.get("--port");
+  if (port !== undefined && (!/^\d{1,5}$/.test(port) || Number(port) > 65_535))
+    throw new UsageError("--port must be a port number", DEVICE_USAGE);
+  return {
+    command: "ui",
+    ui: {
+      printUrl: true,
+      idleExitMinutes: DEVICE_UI_IDLE_EXIT_MINUTES,
+      ...(port === undefined ? {} : { port: Number(port) }),
+      ...(listen === undefined || listen === "127.0.0.1" ? {} : { lanAddress: listen }),
+      ...dataDirectoryFlag(flags),
+    },
+  };
+}
+
+/**
+ * `--listen`'s address as the system writes it (an IPv6 one lower-case and compressed), so it is compared with the
+ * device's own; an unspecified or link-local one is refused, as no phone could open it.
+ */
+function listenAddressOf(listen: string | undefined): string | undefined {
+  if (listen === undefined) return undefined;
+  const refused = new UsageError("--listen must be one IP address of this device, such as 192.168.1.20", DEVICE_USAGE);
+  const family = isIP(listen);
+  if (family === 0 || listen.includes("%")) throw refused;
+  const address = family === 6 ? new URL(`http://[${listen}]/`).hostname.slice(1, -1) : listen;
+  if (address === "0.0.0.0" || address === "::" || address.startsWith("169.254.") || /^fe[89ab][0-9a-f]:/.test(address)) throw refused;
+  return address;
+}
+
 /** An account or group name, as `useradd` takes one. */
 const ACCOUNT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/;
 /** An ALSA device name: `default`, `plughw:1,0`, `hw:CARD=Device,DEV=0`. */
@@ -111,17 +160,18 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (action === undefined) throw new UsageError(`device needs an action; expected one of ${DEVICE_ACTIONS.join(", ")}`, DEVICE_USAGE);
   if (!(DEVICE_ACTIONS as readonly string[]).includes(action))
     throw new UsageError(`Unknown device action ${JSON.stringify(action)}; expected ${DEVICE_ACTIONS.join(", ")}`, DEVICE_USAGE);
-  const valued: Record<DeviceAction, readonly string[]> = {
+  const valued: Record<DeviceActionName, readonly string[]> = {
     setup: ["--device-dir", "--group", "--manifest", "--models", "--format", "--data-dir"],
     status: ["--device-dir", "--manifest", "--models", "--format", "--data-dir"],
     "test-mic": ["--seconds", "--alsa-device", "--format"],
     "test-speaker": ["--alsa-device", "--format"],
     simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--format", "--data-dir"],
     "simulate-controller": ["--listen", "--block-after-cm"],
+    ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
     usage: DEVICE_USAGE,
-    valued: [...valued[action as DeviceAction]],
+    valued: [...valued[action as DeviceActionName]],
     switches: [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
@@ -135,6 +185,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals } = args;
+  if (action === "ui") return deviceUi(flags);
   const format = flags.get("--format");
   if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", DEVICE_USAGE);
   const group = flags.get("--group");

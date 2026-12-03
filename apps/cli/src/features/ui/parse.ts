@@ -2,11 +2,16 @@ import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
+/** How long `tavi ui` waits with no tab open on a device (`TAVI_PROFILE=device`, `tavi device ui`) before it stops. */
+export const DEVICE_UI_IDLE_EXIT_MINUTES = 15;
+
 export interface UiCommandParsed {
   readonly printUrl: boolean;
   readonly port?: number;
   /** `--idle-exit <minutes>`: stop once no tab has been open this long. */
   readonly idleExitMinutes?: number;
+  /** `tavi device ui --listen <address>`: an address of this machine on its network, served in place of 127.0.0.1. */
+  readonly lanAddress?: string;
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
   readonly dataDirectory?: string;
 }
