@@ -63,7 +63,7 @@ fresh install, with the model's waits sped up.
   from meal plans to job searches.
 - **Languages.** English or Bulgarian for the whole workspace: the canvas, the
   terminal, chat apps, the agent's replies and plugins follow the language you
-  choose ([LANGUAGES](docs/LANGUAGES.md)).
+  choose ([LANGUAGES](docs/LANGUAGES.md), [Use Tavi in Bulgarian](docs/use-cases/run-and-maintain/use-tavi-in-bulgarian.md)).
 
 The [how-to guides](docs/use-cases/README.md) show each of these one task at a
 time, with the real screens.
