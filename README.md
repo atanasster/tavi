@@ -240,10 +240,17 @@ walks through it.
 
 **Physical agent.** A small board with a microphone and a speaker becomes
 something you talk to, on its own local model: a sidecar program hears and
-speaks (not shipped with Tavi yet), and the owner answers a spoken turn a sentence at a time while the model still
-writes, stops when you talk over it, and takes a spoken "yes" only for what a
-voice may approve, with a confirm button for the rest. `tavi device simulate`
-tries the whole conversation with no hardware, and `tavi device ui` opens its
+speaks (not shipped with Tavi yet), and the owner answers a spoken turn a
+sentence at a time while the model still writes, stops when you talk over it
+(a "mm-hm" only pauses it, and the model remembers only what you heard), and
+takes a spoken "yes" only for what a voice may approve, with a confirm button
+for the rest. It answers in the language you speak, English or Bulgarian, says
+a short filler such as "One moment." while a slow tool runs, says so when a
+turn fails or it did not catch what you said, and stays muted across a
+restart. Turning on `voice.shortFirstChunk`, and for English
+`voice.speculativePrefill`, with `tavi config set` makes it start speaking
+sooner. `tavi device simulate` tries the whole conversation with no hardware
+(`--script` adds timing and talking over it), and `tavi device ui` opens its
 web UI for setup and approvals, over SSH or on the local network. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees and greet whoever comes in, and
