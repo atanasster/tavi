@@ -14,9 +14,12 @@ import { temporaryDirectories } from "@tavi/test-support";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 
-/** What a turn under the attended policy is offered: every offered tool but those only a task's allowlist may name (`heartbeat.report`). */
-const offeredToATurn = (tools: readonly { readonly id: string }[]): string[] =>
-  tools.map((tool) => tool.id).filter((id) => !ALLOWLIST_ONLY_TOOL_IDS.includes(id));
+/**
+ * What a typed turn under the attended policy is offered: every offered tool but those only a task's allowlist may name
+ * (`heartbeat.report`) and those only a spoken chat uses (`reminders.spoken`).
+ */
+const offeredToATurn = (tools: readonly { readonly id: string; readonly voiceOnly?: boolean | undefined }[]): string[] =>
+  tools.filter((tool) => tool.voiceOnly !== true && !ALLOWLIST_ONLY_TOOL_IDS.includes(tool.id)).map((tool) => tool.id);
 const scope = { workspaceId: "default", principalId: "operator" };
 const cleanup: (() => Promise<void>)[] = [];
 const directories = temporaryDirectories({ prefix: "tavi-router-tools-" });
