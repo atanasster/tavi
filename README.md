@@ -239,6 +239,14 @@ with `tavi system-prompt set --preset voice` suits a board that speaks its
 replies, and Tavi also runs under Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
 walks through it.
 
+**Physical agent.** A small board with a microphone and a speaker becomes
+something you talk to, on its own local model: a sidecar program hears and
+speaks (not shipped with Tavi yet), and the owner answers a spoken turn a sentence at a time while the model still
+writes, stops when you talk over it, and takes a spoken "yes" only for what a
+voice may approve, with a confirm button for the rest. `tavi device simulate`
+tries the whole conversation with no hardware. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
+walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest.
+
 ## Commands
 
 | Command | What it does |

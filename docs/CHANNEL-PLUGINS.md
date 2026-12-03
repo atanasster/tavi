@@ -8,6 +8,8 @@ A channel plugin adds a way to talk to the agent: a chat app, a mailbox, SMS. On
 
 What a built-in channel does beyond that is a reviewed grant for a plugin: mailbox tools, the OAuth client a provider's apps share, and a pairing deep link come from its descriptor and the operator's choices (see `app` below), and its accounts never start *Public*. A built-in channel's plugin (`tavi.telegram`, `tavi.mailgun`, `tavi.gmail`) can be disabled so yours takes its provider id.
 
+A device that hears and speaks is not built as a channel plugin. It reaches the owner on the device endpoint as the person's own voice in Home, not as a contact on a service, so allowed people, pairing and `messaging.send_to` do not apply to it. The connector conformance run (`packages/channel-kit/src/conformance.ts`) therefore does not cover it; the device endpoint's own tests do ([DEVICE.md](DEVICE.md)).
+
 This guide builds one step by step. The main example is a **WhatsApp Cloud API** plugin, which receives webhooks and authenticates with secret fields. [Part 2](#part-2-a-gmail-style-channel-oauth-and-polling) then shows what changes for a **Gmail-style** channel, which signs in with OAuth and polls for new mail.
 
 Both examples are real code you can read alongside this guide:

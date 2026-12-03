@@ -564,6 +564,32 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     );
   });
 
+  it("says why a simulated turn failed, and exits 4", async () => {
+    const directory = directories.create();
+    const fixture = createFixtureModel({ turns: [{ text: "never said" }] });
+    const down: ModelPort = {
+      ...fixture,
+      stream: async (request): Promise<ModelOutcome> => ({
+        status: "failed",
+        attemptId: request.attemptId,
+        text: "",
+        toolCalls: [],
+        usage: {},
+        error: { code: "provider_error", message: "the model server is down", retryable: false },
+      }),
+    };
+    await startDevice(directory, down);
+    const io = capture();
+    const options = {
+      action: "simulate",
+      utterances: spokenWavs(directory, ["Say hello"]),
+      outDirectory: join(directory, "out"),
+      dataDirectory: directory,
+    } as const;
+    expect(await deviceCliCommand(options, io.io)).toBe(EXIT.unavailable);
+    expect(io.out()).toMatch(/01 heard "Say hello": a turn that failed\n {3}\w+: [^\n]+/);
+  });
+
   it("hears every file before it talks to the owner, and only 16 kHz mono WAVs with their words beside them", async () => {
     const directory = directories.create();
     await startDevice(directory);

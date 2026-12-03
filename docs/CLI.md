@@ -3074,7 +3074,7 @@ The unit sets `TAVI_SERVICE=1` in the owner's environment (launchd `EnvironmentV
 
 #### A spoken device
 
-A spoken device runs two units: the owner's and its sidecar's (`tavi-device`), both systemd system units ([DEVICE.md](DEVICE.md#setting-up-a-device)).
+A spoken device runs two units: the owner's and its sidecar's (`tavi-device`), both systemd system units ([DEVICE.md](DEVICE.md#setting-up-a-device)). With `--device`, `--device-dir` or `--device-group`, `--kind` defaults to `systemd` on any host, so a laptop renders the board's units.
 
 - `--device-dir <path>` (the owner's unit): the folder its device endpoint lives in, a folder of its own such as `/run/tavi-device`: absolute and normal (no `..`), not a system folder (`/run`, `/var/lib`, …), outside `/home` and `/root`, apart from the data directory, and with no whitespace, `%` or `$`; anything else is refused. The unit makes it before each start (`ExecStartPre=+/usr/bin/install -d -o <user> -g <group> -m 0750 <path>`), sets `TAVI_DEVICE_DIR` to it, adds it to `ReadWritePaths=`, joins the sidecar's group (`SupplementaryGroups=`) and starts `serve --profile device` unless a `--serve-arg` names a `--profile`. It needs a system unit with an account of its own (`--user`); `--scope user` and a root unit are refused.
 - `--device-group <name>`: the sidecar's group, which the folder is given (default: `tavi-device`).

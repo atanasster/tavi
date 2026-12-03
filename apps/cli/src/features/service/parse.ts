@@ -199,9 +199,17 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     throw new UsageError(`--kind must be one of ${SERVICE_UNIT_KINDS.join(", ")}`, SERVICE_USAGE);
   }
   // Defaulting to this host's own init system is a convenience, not a guess: the
-  // unit is printed for review either way, and `--kind` always wins.
+  // unit is printed for review either way, and `--kind` always wins. A spoken
+  // device's units are systemd's wherever they are rendered: the board runs Linux.
+  const deviceUnits = args.switches.has("--device") || flags.has("--device-dir") || flags.has("--device-group");
   const kind = (kindFlag ??
-    (process.platform === "darwin" ? "launchd" : process.platform === "win32" ? "task" : "systemd")) as ServiceUnitKind;
+    (deviceUnits
+      ? "systemd"
+      : process.platform === "darwin"
+        ? "launchd"
+        : process.platform === "win32"
+          ? "task"
+          : "systemd")) as ServiceUnitKind;
   const label = flags.get("--label") ?? DEFAULT_SERVICE_LABEL;
   // The label becomes a filename, an XML comment and INI directives, so it is
   // restricted to characters that are inert in all three — a newline in it

@@ -2,6 +2,8 @@
 
 Tavi can run as a standalone device: a small board that runs the owner and its own local model, which a person talks to rather than types to. Setting up the board itself (`tavi serve --profile device`, the voice tool profile and the voice prompt) is covered in [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile). This page covers what a spoken device adds on top of that.
 
+A spoken device's hearing and voice (wake word, speech to text, the voice itself) belong to its **sidecar**, `tavi-device`: a separate program, not shipped with Tavi yet. Everything on Tavi's side is here: the device endpoint it talks to, its service unit, its setup and checks, and `tavi device simulate`, which stands in for it ([Trying it without hardware](#trying-it-without-hardware)).
+
 ## Setting up a device
 
 On the board, as root once, then as the owner's user:

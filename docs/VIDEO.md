@@ -94,6 +94,12 @@ is said. A long recording is read in five-minute parts, as a video is.
   them is asked about before anything acts on it. No speaker is identified.
 - It is turned on and off with the video tools (`video.enabled`).
 
+This is not how a spoken device hears you. A voice message is a file the
+model reads with a tool, after it arrives. A [spoken device](DEVICE.md) hears
+live: its sidecar (a separate program, not shipped with Tavi yet) turns speech
+into text as you talk, and each utterance reaches the owner as a turn's words,
+with no file and no tool call.
+
 Setup's **Voice messages** step does it for you (Welcome, Home's setup
 checklist, or `tavi setup voice` with `tavi serve` running). It shows which of
 FFmpeg, whisper.cpp and a speech model are here, and on your yes the owner:

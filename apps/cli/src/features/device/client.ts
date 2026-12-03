@@ -336,6 +336,7 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
       : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
   return [
     `${String(index).padStart(2, "0")} heard "${turn.heard}": ${how}`,
+    ...(turn.failure === undefined ? [] : [`   ${turn.failure.code}: ${turn.failure.message}`]),
     ...turn.spoken.map((chunk) => `   said "${chunk}"`),
     ...(turn.bargeIn === undefined
       ? []

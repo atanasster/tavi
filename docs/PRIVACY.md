@@ -130,6 +130,18 @@ stays in the file's free space until that space is reused or reclaimed (the
 retention sweep's `VACUUM`), backups you made, a `tavi.sqlite.pre-restore-*`
 copy, and whatever the disk itself keeps of overwritten blocks.
 
+## A spoken device
+
+On a [spoken device](DEVICE.md), the microphone belongs to its sidecar (a
+separate program, not shipped with Tavi yet). Its unit, from `tavi service
+unit --device`, runs it as an account of its own with no network and no
+devices but sound and video. The owner never reaches the microphone and
+never receives audio: the device endpoint takes the words of each utterance,
+which are kept as your Home chat's messages, as typed ones are. `tavi device
+test-mic` hears into memory and keeps nothing. `tavi device simulate` writes
+the device's replies, as tones, to the folder you name, with
+`transcript.txt`, the words it heard and said.
+
 ## Architecture
 
 Network egress controls, local-model isolation, and link disarming are enforced across `@tavi/runtime`, `@tavi/channel-kit`, `@tavi/plugin-sandbox`, `@tavi/plugin-browser`, and `@tavi/cli`:

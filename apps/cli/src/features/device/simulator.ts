@@ -9,6 +9,7 @@ import {
   type DeviceSettingsResult,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
 
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
@@ -95,6 +96,8 @@ export interface SimulatedTurn {
   readonly spoken: readonly string[];
   readonly effects?: readonly string[];
   readonly ended?: "completed" | "failed" | "stopped";
+  /** Why the turn failed, as the owner said. */
+  readonly failure?: { readonly code: string; readonly message: string };
   /** Speech said over the reply: whether it stopped the turn, and when not, why. */
   readonly bargeIn?: { readonly heard: string } & DeviceInterruptResult;
   readonly approvals: readonly { readonly tool: string; readonly approved: boolean; readonly by: "button" | "voice" }[];
@@ -186,8 +189,10 @@ export async function simulateDevice(
       let bargeIn: SimulatedTurn["bargeIn"];
       let flushed = false;
       let ended: SimulatedTurn["ended"];
+      let failure: SimulatedTurn["failure"];
       while (ended === undefined && events.subscriptionId !== undefined) {
         const event = await events.next();
+        if (event.kind === "task.failed") failure = { code: event.errorCode, message: event.message };
         if (event.kind in TERMINAL) ended = TERMINAL[event.kind as keyof typeof TERMINAL];
         else if (event.kind === "speech.chunk" && !flushed) {
           spoken.push(event.text);
@@ -213,8 +218,7 @@ export async function simulateDevice(
         from,
         kind: "turn",
         spoken,
-        ...(ended === undefined ? {} : { ended }),
-        ...(bargeIn === undefined ? {} : { bargeIn }),
+        ...definedOnly({ ended, failure, bargeIn }),
         approvals,
         ...outputOf(record(replyName(index), audio)),
       });

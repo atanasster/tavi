@@ -2,6 +2,8 @@
 
 A channel is a messaging service the agent is reached on and sends through: Telegram, Gmail, email through Mailgun, Discord (a plugin built in this repository) and any channel a plugin adds. Channels are configured in Settings → Channels, or with `tavi channels` from a terminal (see [CLI.md](CLI.md#tavi-channels)). The people who may chat through them are set in Settings → Allowed people, or with `tavi bindings`.
 
+A [spoken device](DEVICE.md) is not a channel: its sidecar talks to the owner on a device endpoint of its own, and each utterance is a turn in your Home chat, not a message from someone on a service.
+
 This page is for anyone who sets up or runs a channel. It starts with a [quick start](#quick-start), then covers how a message becomes a task, approvals, pairing, group rooms, each channel's setup, and what removing a connection deletes. To add a channel of your own, see [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md).
 
 ## Quick start

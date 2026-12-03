@@ -54,6 +54,10 @@ describe("tavi service unit for a spoken device", () => {
     expect((await unitOf("--sidecar", "/usr/bin/x")).code).toBe(EXIT.usage);
     const io = capture();
     expect(await main(["service", "unit", "--kind", "launchd", "--device"], { io: io.io })).toBe(EXIT.usage);
+    // Rendered on a laptop for the board, it is a systemd unit without --kind.
+    const anywhere = capture();
+    expect(await main(["service", "unit", "--device"], { io: anywhere.io })).toBe(EXIT.ok);
+    expect(anywhere.out()).toContain("[Service]");
   });
 
   it("makes the owner's device folder before each start, joins its group, and starts serve with the device profile", async () => {
