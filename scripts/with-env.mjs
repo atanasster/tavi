@@ -7,7 +7,7 @@
 // through a shell.
 import { spawnSync } from "node:child_process";
 
-import { pnpmCommand } from "./pnpm-command.mjs";
+import { startingPnpm } from "./pnpm-command.mjs";
 
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
@@ -22,7 +22,7 @@ for (const assignment of assignments) {
   }
   env[assignment.slice(0, at)] = assignment.slice(at + 1);
 }
-const pnpm = pnpmCommand(process.env.npm_execpath);
+const pnpm = startingPnpm();
 if (command !== "pnpm" || pnpm === undefined) {
   process.stderr.write("usage: with-env.mjs NAME=value ... -- pnpm <args>, run from a pnpm script\n");
   process.exit(2);

@@ -13,7 +13,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { pnpmCommand } from "./pnpm-command.mjs";
+import { startingPnpm } from "./pnpm-command.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** The `pnpm-workspace.yaml` package folders, as vitest.config.ts reads them. */
@@ -36,7 +36,7 @@ function workspaces() {
   return found;
 }
 
-const pnpm = pnpmCommand(process.env.npm_execpath);
+const pnpm = startingPnpm();
 if (pnpm === undefined) {
   process.stderr.write("coverage: run it as `pnpm test:coverage`\n");
   process.exit(2);
