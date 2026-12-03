@@ -847,6 +847,19 @@ export const terminal = {
     "Среда: {engine} {version}, база {persistence}, SQLite кеш {cacheKb} KiB / mmap {mmapBytes} B, инструменти {toolProfile}, {rssMb} MB RSS",
   "cli.doctor.deviceProfile":
     "Профил за устройство: без идеи, фонови задачи на паметта и обобщения на задачите; здравето се отчита на час; без синхронизация на жизнения цикъл на моделите",
+  "cli.doctor.board.clockSynced": "Часовник: синхронизиран",
+  "cli.doctor.board.clockNotSynced":
+    "Часовник: не е синхронизиран, затова напомнянията и рутините може да се задействат в грешно време (платка без часовник за реално време има нужда от мрежа при стартиране: timedatectl)",
+  "cli.doctor.board.powerOk": "Захранване: без понижено напрежение от стартирането насам",
+  "cli.doctor.board.powerNow": "Захранване: в момента понижено напрежение; използвайте захранването, предвидено за платката",
+  "cli.doctor.board.powerSinceBoot":
+    "Захранване: понижено напрежение от стартирането насам; използвайте захранването, предвидено за платката",
+  "cli.doctor.board.cpuOk": "Процесор: не е ограничаван от стартирането насам",
+  "cli.doctor.board.cpuNow": "Процесор: в момента {states}; проверете охлаждането и захранването на платката",
+  "cli.doctor.board.cpuSinceBoot": "Процесор: {states} от стартирането насам; проверете охлаждането и захранването на платката",
+  "cli.doctor.board.frequencyCapped": "с ограничена честота",
+  "cli.doctor.board.throttled": "ограничен",
+  "cli.doctor.board.softTemperatureLimit": "близо до температурната граница",
   "cli.doctor.modelScheduler":
     "Планировчик на модела: фоновите заявки чакат {idleSeconds} s без чат заявка; {waiting} чакат, {preempted} спрени заради чат",
   "cli.doctor.runtimeHeap": " (heap {heapUsedMb} от {heapTotalMb} MB, външна {externalMb} MB)",

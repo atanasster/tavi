@@ -31,6 +31,10 @@ describe("tavi service unit for a spoken device", () => {
       "DeviceAllow=char-alsa rw",
       "StateDirectory=tavi-device",
       "ProtectSystem=strict",
+      // The audio path is killed last and may run its audio thread in real time.
+      "OOMScoreAdjust=-900",
+      "LimitRTPRIO=20",
+      "CPUWeight=500",
     ])
       expect(out).toContain(line);
     expect(out).toContain("sudo cp dev.tavi.device.service /etc/systemd/system/dev.tavi.device.service");
@@ -66,11 +70,17 @@ describe("tavi service unit for a spoken device", () => {
     expect(out).toContain("SupplementaryGroups=tavi-device");
     expect(out).toContain("ExecStartPre=+/usr/bin/install -d -o tavi -g tavi-device -m 0750 /run/tavi-device");
     expect(out).toContain("Environment=TAVI_DEVICE_DIR=/run/tavi-device");
+    // Killed after the detector, the web UI and the model server, before the sidecar.
+    expect(out).toContain("OOMScoreAdjust=-500");
+    expect(out).toContain("CPUWeight=200");
     expect(out).toMatch(/ReadWritePaths=[^\n]*\/run\/tavi-device/);
     expect(out).toMatch(/ExecStart=[^\n]* "serve" "--data-dir" "\/var\/lib\/tavi\/data" "--profile" "device"\n/);
     // A profile the operator named is theirs.
     const named = await unitOf("--user", "tavi", "--device-dir", "/run/tavi-device", "--serve-arg=--profile", "--serve-arg=default");
     expect(named.out).not.toContain('"--profile" "device"');
+    // An owner that is not a device's keeps the kernel's and the scheduler's defaults.
+    const plain = await unitOf("--user", "tavi");
+    expect(plain.out).not.toMatch(/OOMScoreAdjust|CPUWeight/);
     // A user unit, or one with no account of its own, has no one to make the folder for.
     expect((await unitOf("--scope", "user", "--device-dir", "/run/tavi-device")).code).toBe(EXIT.usage);
     expect((await unitOf("--allow-root", "--user", "root", "--device-dir", "/run/tavi-device")).code).toBe(EXIT.usage);

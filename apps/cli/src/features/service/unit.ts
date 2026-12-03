@@ -537,7 +537,15 @@ Environment=TAVI_SERVICE=1${
 Environment=NODE_OPTIONS=--max-old-space-size=192
 Environment=UV_THREADPOOL_SIZE=2`
       : ""
-  }${memoryLimits}
+  }${memoryLimits}${
+    device === undefined
+      ? ""
+      : `
+# Under memory pressure the kernel kills the vision detector, the web UI and the model server before the owner (and
+# what it starts, which shares its score), and the sidecar last of all; the owner gets more CPU than background work.
+OOMScoreAdjust=-500
+CPUWeight=200`
+  }
 Restart=always
 RestartSec=5${
     logs === undefined

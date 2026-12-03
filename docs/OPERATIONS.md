@@ -22,6 +22,7 @@ tavi reset --yes                               # delete all data, as if tavi had
 
 - [The data directory](#the-data-directory)
 - [Running the owner](#running-the-owner)
+- [Running on a board](#running-on-a-board)
 - [Using the owner from another computer](#using-the-owner-from-another-computer)
 - [A schedule's webhook](#a-schedules-webhook)
 - [Logs](#logs)
@@ -165,6 +166,18 @@ when you need setup or an approval, and with `TAVI_PROFILE=device` in its
 environment it stops once no tab has been open for 15 minutes
 (`--idle-exit`).
 
+## Running on a board
+
+A board that runs Tavi as a device ([DEVICE.md](DEVICE.md), [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile)) runs for months with nobody at a terminal. What keeps it working:
+
+- **Priorities and kill order.** The owner's unit for a device (`tavi service unit --user tavi --device-dir /run/tavi-device`) sets `OOMScoreAdjust=-500` and `CPUWeight=200`; the sidecar's (`tavi service unit --device`) sets `OOMScoreAdjust=-900`, `CPUWeight=500` and `LimitRTPRIO=20`, so its audio thread may run in real time without root. Under memory pressure the kernel then kills a vision detector, `tavi ui` and the model server first, the owner after them and the sidecar last: a device that stops thinking can still say so. What the owner starts (a sandbox, an MCP server, the browser, the PDF and video tools) shares its score, so it outlasts the model server too; on a board, keep those off or few. Leave your model server's own unit at the default score, and give it `Restart=always`.
+- **Swap.** A 4 GB board with a model loaded has little room left: compressed swap in memory (`zram`, for example the `zram-tools` or `systemd-zram-generator` package, sized at half the memory) absorbs a peak without writing to the SD card. Avoid swap on the card itself.
+- **The clock.** Reminders, routines and "what time is it" read the system clock, and a board with no real-time clock boots at the last time it saved until NTP answers. Install `fake-hwclock` (so it boots no earlier than it shut down), or fit an RTC module. The owner does not wait for the clock, so a board with no network still starts; `tavi doctor` warns while the clock is not synchronised.
+- **Power and heat.** A Raspberry Pi on too weak a supply resets under load, and one that runs hot slows its CPU. `tavi doctor` reads the firmware's `get_throttled` (its file under `/sys`, else `vcgencmd get_throttled`, which needs the `video` group) and warns on a **Power** line about under-voltage, and on a **CPU** line about a capped frequency, throttling or the temperature limit, now or since boot. Use the board's own supply, and a heatsink or a fan.
+- **Boot order.** The owner starts after the network is up; the sidecar after the owner and the sound system. A device with no network still starts: its local model, the clock from `fake-hwclock` and everything stored on the board need none.
+- **Storage.** The device profile writes checkpoints per channel, and the retention sweep keeps the database small ([Keeping storage small](#keeping-storage-small)). Prefer eMMC or an SSD to an SD card, and keep the data directory on it.
+- **Updates.** A device updates when you choose: copy the release to it and follow [Upgrading](#upgrading); its speech models are fetched again only with `tavi device setup --manifest`, which keeps each model only when its checksum matches.
+
 ## Using the owner from another computer
 
 Clients reach an owner through a socket in its data directory, so out of the
@@ -298,6 +311,7 @@ Sections worth knowing:
 | :--- | :--- |
 | `node` | The Node.js version answering, the supported floor and whether it is met. |
 | `integrity` | SQLite's verdict on the database: `mode` (`quick`, or `full` with `--deep`), `ok` and `problems`; `checked: false` from a running owner. |
+| `runtime.board` | Under the device profile on Linux: `clockSynced` (from `timedatectl`) and, on a Raspberry Pi, `power.now` and `power.sinceBoot` (from the firmware's `get_throttled`: `under-voltage`, `frequency-capped`, `throttled`, `soft-temperature-limit`). The text report warns about under-voltage on its Power line and about the rest on its CPU line. |
 | `health` | The running owner's resident memory, open file descriptors (open handles on Windows) and child processes, sampled every 10 minutes and kept in memory for a day: `now`, `windowStart` (6 hours back) and `growth`, each that more than doubled over 6 hours and stayed there, with a `warning`. The Command Center's Activity view shows the same warning. Offline: `running: false`. |
 | `sandbox`, `sandbox.limits` | Whether the shell sandbox works, what it cannot enforce on this platform, and how its limits are applied. |
 | `browser`, `browserSessions` | How the browser is bounded; how many sessions are open or inactive. |

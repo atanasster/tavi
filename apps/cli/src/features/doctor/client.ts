@@ -121,6 +121,36 @@ function printDoctor(io: CliIo, report: DoctorDocument, fromOwner: boolean, t: C
 const recordOf = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
+/** Under the device profile on Linux: the board's clock and, on a Raspberry Pi, its power supply and CPU. */
+function boardLines(board: Record<string, unknown>, t: CoreT): string[] {
+  const lines: string[] = [];
+  if (board["clockSynced"] === true) lines.push(`✓ ${t("cli.doctor.board.clockSynced")}`);
+  if (board["clockSynced"] === false) lines.push(`– ${t("cli.doctor.board.clockNotSynced")}`);
+  const power = recordOf(board["power"]);
+  if (power["now"] === undefined) return lines;
+  const states = (key: string): string[] => (Array.isArray(power[key]) ? power[key].map(String) : []);
+  const now = states("now");
+  const sinceBoot = states("sinceBoot");
+  // Under-voltage is the supply; a capped, throttled or hot CPU is mostly heat.
+  if (now.includes("under-voltage")) lines.push(`– ${t("cli.doctor.board.powerNow")}`);
+  else if (sinceBoot.includes("under-voltage")) lines.push(`– ${t("cli.doctor.board.powerSinceBoot")}`);
+  else lines.push(`✓ ${t("cli.doctor.board.powerOk")}`);
+  const words: Readonly<Record<string, string>> = {
+    "frequency-capped": t("cli.doctor.board.frequencyCapped"),
+    throttled: t("cli.doctor.board.throttled"),
+    "soft-temperature-limit": t("cli.doctor.board.softTemperatureLimit"),
+  };
+  const cpu = (list: readonly string[]): string =>
+    list
+      .filter((state) => state !== "under-voltage")
+      .map((state) => words[state] ?? state)
+      .join(", ");
+  if (cpu(now) !== "") lines.push(`– ${t("cli.doctor.board.cpuNow", { states: cpu(now) })}`);
+  else if (cpu(sinceBoot) !== "") lines.push(`– ${t("cli.doctor.board.cpuSinceBoot", { states: cpu(sinceBoot) })}`);
+  else lines.push(`✓ ${t("cli.doctor.board.cpuOk")}`);
+  return lines;
+}
+
 /**
  * `tavi doctor --format text`: a line per check a person reads first — Node,
  * the database, migrations, the owner, models, onboarding, the sandbox and its
@@ -182,6 +212,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
               : ""
           }`,
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
+          ...boardLines(recordOf(runtime["board"]), t),
           ...(typeof scheduler["idleMs"] === "number"
             ? [
                 `✓ ${t("cli.doctor.modelScheduler", {

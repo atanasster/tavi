@@ -829,6 +829,18 @@ export const terminal = {
     "Runtime: {engine} {version}, persistence {persistence}, SQLite cache {cacheKb} KiB / mmap {mmapBytes} B, tools {toolProfile}, {rssMb} MB RSS",
   "cli.doctor.deviceProfile":
     "Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync",
+  "cli.doctor.board.clockSynced": "Clock: synchronised",
+  "cli.doctor.board.clockNotSynced":
+    "Clock: not synchronised, so reminders and routines may fire at the wrong time (a board with no real-time clock needs the network at boot: timedatectl)",
+  "cli.doctor.board.powerOk": "Power: no under-voltage since boot",
+  "cli.doctor.board.powerNow": "Power: under-voltage now; use the board's own power supply",
+  "cli.doctor.board.powerSinceBoot": "Power: under-voltage since boot; use the board's own power supply",
+  "cli.doctor.board.cpuOk": "CPU: not slowed since boot",
+  "cli.doctor.board.cpuNow": "CPU: {states} now; check the board's cooling and power supply",
+  "cli.doctor.board.cpuSinceBoot": "CPU: {states} since boot; check the board's cooling and power supply",
+  "cli.doctor.board.frequencyCapped": "frequency capped",
+  "cli.doctor.board.throttled": "throttled",
+  "cli.doctor.board.softTemperatureLimit": "near its temperature limit",
   "cli.doctor.modelScheduler":
     "Model scheduler: background calls wait for {idleSeconds} s without a chat call; {waiting} waiting, {preempted} stopped for a chat",
   "cli.doctor.runtimeHeap": " (heap {heapUsedMb} of {heapTotalMb} MB, external {externalMb} MB)",

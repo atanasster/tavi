@@ -13,6 +13,7 @@ On the board, as root once, then as the owner's user:
 3. Fetch the speech models as the sidecar's account, into its state folder: `sudo install -d -o tavi-device -g tavi-device -m 0750 /var/lib/tavi-device`, then `sudo -u tavi-device tavi device setup --manifest models.json`. Each one is kept only when its checksum matches the manifest. With only `--manifest`, setup leaves the device folder alone.
 4. Check the hardware: `tavi device test-mic` says how loud the microphone heard you, and `tavi device test-speaker` plays a tone.
 5. `tavi device status --device-dir /run/tavi-device` says whether the folder is right, whether the owner answers on the device endpoint, how the device takes turns and, with `--manifest`, whether every model is in place. The folder is the unit's: from a shell, name it (or set `TAVI_DEVICE_DIR`), or the command looks in `<data-dir>/device`.
+6. `tavi doctor` checks the board itself: whether its clock is synchronised and, on a Raspberry Pi, whether its power supply has been too weak or its CPU slowed since boot. [OPERATIONS.md](OPERATIONS.md#running-on-a-board) covers what keeps a board running for months: the units' priorities, swap, the clock, storage and updates.
 
 ## Fast intents
 

@@ -304,6 +304,20 @@ them. „Тихо!“ on its own is a stop; „по-тихо“ turns the volume
 answers come from the `core` catalogue (`intent.*`), and the time and date are
 spelled from it rather than by `Intl`, so they read the same on every machine.
 
+### What a device speaks in each language
+
+What a spoken device covers on Tavi's side, by language:
+
+| | English | Bulgarian |
+| :--- | :--- | :--- |
+| Fast intents ([DEVICE.md](DEVICE.md#fast-intents)) | yes | yes |
+| Numbers, dates, times, money and units said in words before the voice reads them | yes | yes |
+| Turn-taking words, the approval prompt and what the device says on its own | yes | yes |
+| `tavi doctor`'s board checks | yes | yes |
+| The voice system prompt (`--preset voice`) | yes | in English; the model answers in the language it is spoken to |
+
+Hearing and the voice itself are the sidecar's ([DEVICE.md](DEVICE.md)): the speech-to-text model, the wake word and the text-to-speech voice each come in the languages their maker trained, and `tavi device setup --manifest` fetches the ones the manifest names. Pick a speech-to-text model that knows every language the device will hear, and a voice for the language Tavi speaks.
+
 ## How the language packs are laid out
 
 Words are kept in catalogues, one per namespace and language, typed against

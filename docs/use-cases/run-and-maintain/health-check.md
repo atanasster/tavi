@@ -7,7 +7,7 @@ See at a glance whether Tavi is healthy, check its database in depth, stop a tur
 
 ## 1. Run the health check
 
-Run `tavi doctor --format text`. Each line is one check, ticked when it's fine and crossed when it needs you: Node, the database, the owner, models, setup, the sandbox, video, web search and free disk space, and any turn a crash left stranded. While `tavi serve` runs, the owner answers for itself; it also watches its own memory, open files and child processes, shown on the **Owner health** line and crossed if any of them keeps growing (`tavi doctor --format json` has the samples under `health`).
+Run `tavi doctor --format text`. Each line is one check, ticked when it's fine and crossed when it needs you: Node, the database, the owner, models, setup, the sandbox, video, web search and free disk space, and any turn a crash left stranded. While `tavi serve` runs, the owner answers for itself; it also watches its own memory, open files and child processes, shown on the **Owner health** line and crossed if any of them keeps growing (`tavi doctor --format json` has the samples under `health`). On a Linux board started with `--profile device`, it also checks the **Clock** and, on a Raspberry Pi, the **Power** supply and the **CPU** ([Talk to Tavi on a small device](talk-on-a-small-device.md)).
 
 <!-- cover -->
 <picture>

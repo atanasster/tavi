@@ -71,6 +71,11 @@ ExecStart=${sidecar} --device-dir ${folder} --models /var/lib/tavi-device/models
 Environment=TAVI_DEVICE_DIR=${folder}
 Restart=always
 RestartSec=2
+# The audio path is the last thing the kernel kills under memory pressure, and runs first: the sidecar may give
+# its audio thread real-time priority (SCHED_FIFO, at most 20) without being root.
+OOMScoreAdjust=-900
+CPUWeight=500
+LimitRTPRIO=20
 # Its models live here; nothing else is writable.
 StateDirectory=tavi-device
 StateDirectoryMode=0750
