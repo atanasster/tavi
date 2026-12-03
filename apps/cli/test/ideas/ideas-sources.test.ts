@@ -1,4 +1,4 @@
-import { trustedLabel, untrustedLabel, type MemoryServicePort } from "@tavi/contracts";
+import { trustedLabel, untrustedLabel, type MemoryServicePort, type ModelPort } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -229,6 +229,25 @@ describe("ideas sources", () => {
       turn({ workspaceId: "default", runId: "irun-1" }, { system: "", user: "hi", maxOutputTokens: 100 }, new AbortController().signal),
     ).rejects.toThrow(/fast model/);
     expect(called).toBe(0);
+  });
+
+  it("runs a provider's turn at the ideas site, with the run's onHold", async () => {
+    const seen: Parameters<ModelPort["stream"]>[1][] = [];
+    const turn = ideasModelTurn({
+      principalOf: () => "operator",
+      fastTarget: async () => ({ connectionId: "local", model: "small" }),
+      models: { stream: async (_request, options) => (seen.push(options), { status: "completed", text: "{}", usage: {} }) as never },
+      newId: () => "a1",
+      now: () => NOW,
+    });
+    const onHold = (_held: boolean): void => undefined;
+    await turn(
+      { workspaceId: "default", runId: "irun-1" },
+      { system: "", user: "hi", maxOutputTokens: 100 },
+      new AbortController().signal,
+      onHold,
+    );
+    expect(seen[0]).toMatchObject({ site: "ideas", onHold });
   });
 
   it("gives only the person's own chats with a real title: no prompt line, messaging, run, worker or Home, no private or memory-off chat", () => {

@@ -437,6 +437,7 @@ export function createHeartbeatTurnRunner(
           onToolEvent: (event) => {
             if (event.phase === "failed" && event.message?.includes(WITHHELD_BY_PLUGIN) === true) withheld = true;
           },
+          ...(request.onHold === undefined ? {} : { onHold: request.onHold }),
         },
       );
       taskId ??= admission.taskId;

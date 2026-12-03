@@ -6,7 +6,7 @@
  * timed jobs (the digest, the idle review, the vector backfill, consolidation) and generated task
  * summaries. The memory commands, heartbeats, reminders and schedules stay on.
  *
- * What the profile turns on — `--low-memory`, the compact tool profile,
+ * What the profile turns on — `--low-memory`, the voice tool profile,
  * `--local-keep-alive -1`, `--background-model-idle 30` — is resolved with the
  * memory profile (`resolveMemoryProfile`), under any flag or environment
  * variable that sets one of them.

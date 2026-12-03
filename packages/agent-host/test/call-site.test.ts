@@ -12,6 +12,7 @@ import {
   type ModelRequest,
   type TaskOrigin,
   type ToolRegistryPort,
+  type WorkflowInvokeOptions,
 } from "@tavi/contracts";
 import {
   createInMemoryApprovalRepository,
@@ -50,6 +51,7 @@ async function sitesOf(
   extra: Record<string, unknown> = {},
   observe?: (options: Parameters<ModelPort["stream"]>[1]) => void,
   endless = false,
+  invoke?: WorkflowInvokeOptions,
 ): Promise<(ModelCallSite | undefined)[]> {
   const sites: (ModelCallSite | undefined)[] = [];
   const registry: ToolRegistryPort = {
@@ -109,14 +111,17 @@ async function sitesOf(
     now: () => "2026-01-01T00:00:00.000Z",
     ...extra,
   } as Parameters<typeof createWorkflowAdapter>[0]);
-  const result = await adapter.admit({
-    context,
-    operationKey: `op-${origin}`,
-    kind: "start",
-    prompt: "search",
-    origin,
-    executionPolicy: origin === "heartbeat" ? HEARTBEAT_TASK_POLICY : ATTENDED_TASK_POLICY,
-  });
+  const result = await adapter.admit(
+    {
+      context,
+      operationKey: `op-${origin}`,
+      kind: "start",
+      prompt: "search",
+      origin,
+      executionPolicy: origin === "heartbeat" ? HEARTBEAT_TASK_POLICY : ATTENDED_TASK_POLICY,
+    },
+    invoke,
+  );
   expect(result.outcome.status).toBe("completed");
   return sites;
 }
@@ -151,6 +156,13 @@ describe("a model call's ledger site", () => {
       ["1h", "heartbeat:p"],
       ["1h", "heartbeat:p"],
     ]);
+  });
+
+  it("passes the admission's onHold with each call, so an unattended run's deadline pauses while the scheduler holds it", async () => {
+    const onHold = (_held: boolean): void => undefined;
+    const seen: unknown[] = [];
+    await sitesOf("heartbeat", {}, (options) => seen.push(options.onHold), false, { onHold });
+    expect(seen).toEqual([onHold, onHold]);
   });
 
   it("is the adapter's own when it names one, whatever the origin and step", async () => {

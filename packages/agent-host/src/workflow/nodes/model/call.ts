@@ -73,7 +73,13 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   // The ledger's site for this call: the adapter's own (a routine's), else the task's origin, else the call's place in its turn.
   const site: ModelCallSite = options.callSite ?? originSite(turnOrigin) ?? turnStepSite(finalStep, turnStepsSoFar);
   const cache = options.cacheFor?.(current.runId);
-  let dispatch: ModelDispatch = { signal, outputCap, site, cache };
+  let dispatch: ModelDispatch = {
+    signal,
+    outputCap,
+    site,
+    cache,
+    ...(admission?.onHold === undefined ? {} : { onHold: admission.onHold }),
+  };
 
   // The conversation is tainted at this call — untrusted data read in this turn or any before it, or this
   // turn's notices block: the saved turn is marked, and automatic capture and auto-approve leave it out.

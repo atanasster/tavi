@@ -302,6 +302,12 @@ export interface WorkflowInvokeOptions {
   readonly onHeldChannel?: (channel: TurnChannel) => void;
   readonly signal?: AbortSignal;
   /**
+   * A background model call of this admission starts (`true`) and stops
+   * (`false`) waiting on the model scheduler: an unattended run's own
+   * deadline pauses while it is held (`holdableTimeout`).
+   */
+  readonly onHold?: (held: boolean) => void;
+  /**
    * Execution lease for this admission.
    *
    * Nodes re-check it before a side effect, so a delayed invocation that lost

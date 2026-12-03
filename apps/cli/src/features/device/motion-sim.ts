@@ -4,6 +4,7 @@ import {
   decodeMotionLine,
   encodeMotionFrame,
   MOTION_HEARTBEAT_TIMEOUT_MS,
+  motionChecksum,
   motionLineReader,
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
@@ -27,6 +28,8 @@ import type { GoalRequest } from "./motion.js";
  */
 export interface SimulatedController {
   readonly socketPath: string;
+  /** Restart as a controller does whose USB line stays open: what it was doing stops, and it says hello unasked. */
+  restart(): void;
   close(): Promise<void>;
 }
 
@@ -37,8 +40,10 @@ export interface SimulatedControllerOptions {
   readonly msPer?: number;
   /** A move longer than this many centimetres is blocked halfway, as by something in the way. */
   readonly blockAfterCm?: number;
-  /** Answers hello with this version: how a controller of another version is tried. */
+  /** Speaks this protocol version, in every frame it writes: how a controller of another version is tried. */
   readonly version?: number;
+  /** Names this version in its hello alone, its frames still the owner's version. */
+  readonly helloVersion?: number;
   readonly heartbeatTimeoutMs?: number;
   readonly log?: (line: string) => void;
 }
@@ -70,6 +75,18 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? MOTION_HEARTBEAT_TIMEOUT_MS;
   const log = options.log ?? (() => {});
   const sockets = new Set<Socket>();
+  const restarts = new Set<() => void>();
+  const helloFrame: ControllerMotionFrame = {
+    type: "hello",
+    version: options.helloVersion ?? options.version ?? MOTION_PROTOCOL_VERSION,
+    limits,
+  };
+  // A frame of another protocol version: the same body under that version's header, and its checksum.
+  const framed = (line: string): string => {
+    if (options.version === undefined || options.version === MOTION_PROTOCOL_VERSION) return line;
+    const body = `${String(options.version)}${line.slice(line.indexOf(" "), line.lastIndexOf("*"))}`;
+    return `${body}*${motionChecksum(body)}`;
+  };
 
   const serve = (socket: Socket) => {
     sockets.add(socket);
@@ -79,7 +96,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     let silence: ReturnType<typeof setTimeout> | undefined;
     const send = (frame: ControllerMotionFrame) => {
       seq += 1;
-      if (!socket.destroyed) socket.write(`${encodeMotionFrame(seq, frame)}\n`);
+      if (!socket.destroyed) socket.write(`${framed(encodeMotionFrame(seq, frame))}\n`);
     };
     const end = (outcome: MotionOutcome, why?: string) => {
       if (running === undefined) return;
@@ -114,12 +131,22 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         const { frame } = decoded;
         if (frame.type === "hello") {
           log("the owner said hello");
-          send({ type: "hello", version: options.version ?? MOTION_PROTOCOL_VERSION, limits });
+          send(helloFrame);
         } else if (frame.type === "goal") start(frame.goal);
         else if (frame.type === "stop") end("stopped", "told to stop");
       }),
     );
+    const restart = () => {
+      // What it was doing is forgotten, not reported: a controller that restarted knows of no goal.
+      if (running !== undefined) clearTimeout(running.timer);
+      running = undefined;
+      seq = 0;
+      log("restarted");
+      send(helloFrame);
+    };
+    restarts.add(restart);
     socket.on("close", () => {
+      restarts.delete(restart);
       sockets.delete(socket);
       if (silence !== undefined) clearTimeout(silence);
       end("stopped", "the owner went away");
@@ -136,6 +163,9 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   });
   return {
     socketPath: options.socketPath,
+    restart: () => {
+      for (const restart of restarts) restart();
+    },
     close: async () => {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));

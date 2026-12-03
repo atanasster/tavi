@@ -188,6 +188,18 @@ describe("tavi device", () => {
     ).toBe(EXIT.unavailable);
     expect(existsSync(join(data, "device"))).toBe(false);
     expect(readdirSync(join(data, "m"))).toEqual([]);
+    // A folder whose parent is not there and cannot be made: setup says to make the parent once, as root.
+    const blocked = join(data, "not-a-folder");
+    writeFileSync(blocked, "");
+    const unmade = capture();
+    expect(
+      await deviceCliCommand(
+        optionsOf(["setup", "--manifest", manifest, "--models", join(blocked, "lib", "models")], data),
+        unmade.io,
+        hostWith(),
+      ),
+    ).toBe(EXIT.unavailable);
+    expect(unmade.err()).toContain(`sudo install -d -o tavi-device -g tavi-device -m 0750 ${join(blocked, "lib")}`);
     writeFileSync(manifest, JSON.stringify({ models: [model, { ...model, name: "again" }] }));
     const twice = capture();
     expect(await deviceCliCommand(optionsOf(["setup", "--manifest", manifest], data), twice.io, hostWith())).toBe(EXIT.usage);

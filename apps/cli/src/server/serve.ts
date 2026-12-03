@@ -2380,7 +2380,38 @@ async function dispatchCommand(
             const admission = await repositories.tasks.getAdmission(home, operationKey);
             if (admission === undefined) return undefined;
             const replay = { taskId: home, created: false, replay: true } as const;
-            // Over (answered, failed, refused, or waiting on a person): nothing left on its way to say.
+            if (admission.state === "committed") {
+              // Waiting on a person: the device is asked again, from Home's replayed events, and says the reply.
+              const waitingOn = new Set(
+                (await repositories.approvals.listForTask(home))
+                  .filter((row) => row.admissionId === admission.admissionId && row.state === "pending")
+                  .map((row) => row.approvalId),
+              );
+              if (waitingOn.size > 0) {
+                const options = spokenOptions(runtime, state, false);
+                let askedAgain = false;
+                const subscription = openSubscription(
+                  runtime,
+                  state,
+                  connection,
+                  requestId,
+                  speechStream(locale, {
+                    ...options,
+                    waitingOn,
+                    asked: (approvalId) => {
+                      askedAgain = true;
+                      options.asked(approvalId);
+                    },
+                  }),
+                );
+                subscription.attach(home, "beginning");
+                // Home's events no longer hold the request (the owner restarted, or they were let go): it is asked
+                // on the web UI, and the subscription, which would never start, is not kept.
+                if (askedAgain) return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
+                subscription.release();
+              }
+            }
+            // Over (answered, failed or refused): nothing left on its way to say.
             if (admission.state !== "pending" && admission.state !== "claimed") return { ok: true, result: replay };
             // Queued behind another Home turn, it is said from its start; running, from where it is now.
             const subscription = openSubscription(

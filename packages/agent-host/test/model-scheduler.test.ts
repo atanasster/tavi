@@ -237,4 +237,22 @@ describe("holdableTimeout", () => {
     expect(deadline.signal.aborted).toBe(true);
     expect((deadline.signal.reason as Error).name).toBe("TimeoutError");
   });
+
+  it("stays paused until every call held under it is let go, and never aborts once cleared", async () => {
+    const deadline = holdableTimeout(40);
+    deadline.hold(true);
+    deadline.hold(true);
+    deadline.hold(false);
+    await delay(80);
+    expect(deadline.signal.aborted).toBe(false);
+    deadline.hold(false);
+    await delay(80);
+    expect(deadline.signal.aborted).toBe(true);
+    const cleared = holdableTimeout(20);
+    cleared.clear();
+    cleared.hold(true);
+    cleared.hold(false);
+    await delay(60);
+    expect(cleared.signal.aborted).toBe(false);
+  });
 });

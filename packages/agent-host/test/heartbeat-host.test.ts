@@ -1490,6 +1490,32 @@ describe("the heartbeat's model turns", () => {
     }
   });
 
+  it("does not count the time a turn's model call waits on the scheduler against the tick's time", async () => {
+    const runner = turnRunner();
+    // The call is held behind a chat for longer than the tick may run, then answers.
+    const held = async (request: HeartbeatTurnRequest): Promise<HeartbeatTurnResult> => {
+      request.onHold?.(true);
+      await sleep(1_300);
+      request.onHold?.(false);
+      return await runner.runTurn(request);
+    };
+    const { host, memory, providers, stop } = setup(heartbeat(), { runTurn: held });
+    const turning = turningProvider([{}]);
+    providers.install("tavi.heartbeatagent", {
+      provider: turning.provider,
+      kind: "builtin",
+      receives: ["instructions", "signals", "ledger", "memory"],
+      usesTurns: true,
+      maxTickSeconds: 1,
+    });
+    try {
+      await host.sweep();
+      expect(memory.ticks.at(-1)).toMatchObject({ outcome: "reported", taskId: "task-1" });
+    } finally {
+      stop();
+    }
+  });
+
   it("tells a turn its provider was handed memory only when the tick found some", async () => {
     for (const [records, shown] of [
       [[{ recordId: "m1", revisionId: "m1-r1", kind: "fact" as const, text: "ACME pays late" }], true],

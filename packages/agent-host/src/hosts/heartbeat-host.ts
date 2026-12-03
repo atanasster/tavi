@@ -1,3 +1,4 @@
+import { holdableTimeout } from "../models/scheduler.js";
 import {
   HEARTBEAT_LIMITS,
   heartbeatTickLooked,
@@ -726,13 +727,15 @@ export function startHeartbeatHost(
       }),
     );
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The tick's time does not run while one of its turns' model calls waits on the scheduler for a chat to finish.
+    const timer = holdableTimeout(entry.maxTickSeconds * 1000);
     let stopWatching = (): void => undefined;
     const deadline = new Promise<"timeout" | "withdrawn">((resolve) => {
-      timer = setTimeout(() => {
+      const timedOut = (): void => {
         controller.abort(new Error("the heartbeat tick ran past its time"));
         resolve("timeout");
-      }, entry.maxTickSeconds * 1000);
+      };
+      timer.signal.addEventListener("abort", timedOut, { once: true });
       // Its plugin stopped (disabled, withdrawn, reloaded): the tick stops with it, without waiting on the provider.
       const withdrawn = (): void => {
         controller.abort(new Error("the heartbeat provider stopped"));
@@ -755,6 +758,7 @@ export function startHeartbeatHost(
       recent,
       budget: tickBudget(left),
       signal: controller.signal,
+      onHold: timer.hold,
     });
     try {
       const raced = await Promise.race([body, deadline]);
@@ -963,7 +967,7 @@ export function startHeartbeatHost(
       if (told.length > 0 && deps.delivery !== undefined) track(deliverHeartbeatItems(deps.delivery, state, told, deps.log));
       return recorded;
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      timer.clear();
       stopWatching();
       // The check is over, however it ended: a provider still holding `host` can no longer run a turn or publish.
       controller.abort(new Error("the heartbeat tick ended"));

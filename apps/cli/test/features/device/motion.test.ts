@@ -104,8 +104,14 @@ describe("the motion link", () => {
   });
 
   it("refuses a controller of another version, one that is not there, and goals once it went away", async () => {
+    // A controller of protocol 2 frames every line as 2: its hello is refused before it is read.
     const other = await controller({ version: 2 });
-    await expect(link(other.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("protocol 2, not 1");
+    await expect(link(other.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
+      "speaks another protocol version",
+    );
+    // One that frames its lines as 1 and names 2 in its hello.
+    const named = await controller({ helloVersion: 2 });
+    await expect(link(named.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("protocol 2, not 1");
     await expect(link(join(directories.create(), "none.sock")).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
       "cannot be reached",
     );
@@ -116,6 +122,17 @@ describe("the motion link", () => {
     await simulated.close();
     await expect(pending).rejects.toThrow("went away");
     expect(motion.stop()).toBe(false);
+  });
+
+  it("fails the goal in flight when the controller restarts on an open line, and says hello again for the next", async () => {
+    const simulated = await controller({ msPer: 1000 });
+    const motion = link(simulated.socketPath);
+    const pending = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000 });
+    await waitFor(() => simulated.said.includes("turn 90°"));
+    simulated.restart();
+    await expect(pending).rejects.toThrow("the motion controller restarted");
+    await expect(motion.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(simulated.said.filter((line) => line === "the owner said hello")).toHaveLength(2);
   });
 
   it("never sends a goal stopped while the line was still opening, and refuses goals once closed", async () => {

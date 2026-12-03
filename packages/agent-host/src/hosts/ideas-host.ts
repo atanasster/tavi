@@ -1,3 +1,4 @@
+import { holdableTimeout } from "../models/scheduler.js";
 import {
   IDEA_FRESH_AFTER_SETUP_MS,
   IDEA_ACCEPTANCE_WINDOW_MS,
@@ -142,6 +143,8 @@ export interface IdeasHostDependencies {
     scope: { readonly workspaceId: string; readonly runId: string },
     input: IdeasTurnInput,
     signal: AbortSignal,
+    /** The run's deadline pauses while the call waits on the model scheduler (`holdableTimeout`). */
+    onHold?: (held: boolean) => void,
   ) => Promise<{ readonly text: string; readonly tokens: number }>;
   /**
    * An idea's first step run ahead of time: an unattended,
@@ -515,7 +518,13 @@ export async function completeIdeasRun(deps: IdeasHostDependencies, workspaceId:
     }
     // The deadline, and the plugin's own lifetime, abort the request; each listener is removed when the run ends.
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error(`the ideas provider took longer than ${entry.maxRunSeconds}s`)), deadlineMs);
+    // The run's time does not count a turn's wait on the scheduler for a chat to finish.
+    const timer = holdableTimeout(deadlineMs);
+    timer.signal.addEventListener(
+      "abort",
+      () => controller.abort(new Error(`the ideas provider took longer than ${entry.maxRunSeconds}s`)),
+      { once: true },
+    );
     const lifetimeStopped = (): void =>
       controller.abort(entry.signal?.reason instanceof Error ? entry.signal.reason : new IdeasProviderError("transport"));
     if (entry.signal?.aborted === true) lifetimeStopped();
@@ -531,6 +540,7 @@ export async function completeIdeasRun(deps: IdeasHostDependencies, workspaceId:
         ? turnHost(deps.turn, spentToday, { workspaceId, runId }, settings.dailyTokens, controller.signal, {
             spent: () => tokens,
             add: (spent) => (tokens += spent),
+            hold: timer.hold,
           })
         : undefined;
     const request: IdeasGenerateRequest = Object.freeze({
@@ -542,7 +552,7 @@ export async function completeIdeasRun(deps: IdeasHostDependencies, workspaceId:
     try {
       answer = await untilAborted(async () => await entry.provider.generate(request), controller.signal);
     } finally {
-      clearTimeout(timer);
+      timer.clear();
       entry.signal?.removeEventListener("abort", lifetimeStopped);
       // What a turn stopped with the provider spent is recorded with the run, not lost when it ends after it.
       if (controller.signal.aborted) await turns?.settled(IDEA_TURN_SETTLE_MS);
@@ -630,7 +640,7 @@ function turnHost(
   scope: { readonly workspaceId: string; readonly runId: string },
   dailyTokens: number,
   signal: AbortSignal,
-  run: { readonly spent: () => number; readonly add: (tokens: number) => void },
+  run: { readonly spent: () => number; readonly add: (tokens: number) => void; readonly hold?: (held: boolean) => void },
 ): { readonly host: NonNullable<IdeasGenerateRequest["host"]>; readonly settled: (withinMs: number) => Promise<void> } {
   let turns = 0;
   /** The longest answers of the turns under way: held against the day until each ends, so turns asked at once cannot all fit. */
@@ -679,7 +689,7 @@ function turnHost(
           throw Object.assign(new IdeasProviderError("budget"), { message: "today's ideas budget is spent" });
         // Awaited as it is, not raced against the signal: the host's own turn hears the signal, and what a failed
         // or stopped turn spent still counts against the day (it throws with `tokens`).
-        const pending = turn(scope, { system, user, maxOutputTokens }, signal);
+        const pending = turn(scope, { system, user, maxOutputTokens }, signal, run.hold);
         inFlight.add(pending);
         try {
           answer = await pending;

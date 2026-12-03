@@ -21,6 +21,7 @@ import { deviceCliCommand } from "../../src/features/device/client.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
+import { modelStateOf } from "../../src/features/device/models.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -167,6 +168,20 @@ const utterance = (text: string, utteranceId: string) => ({ action: "utterance",
 const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] =>
   events.flatMap((event) => (event.kind === "speech.chunk" && event.text !== undefined ? [event.text] : []));
 
+/** A device whose "Open the door" turn waits on the button, its first connection gone as a sidecar's that reconnects. */
+async function doorAwaitingApproval() {
+  const directory = directories.create();
+  const handle = await startDevice(directory, callsInTurn(["house.door"], "Door open."), true, ["mutating"]);
+  registerHouseTool(handle, "house.door", false);
+  await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.door"] });
+  const first = await attachDevice(directory);
+  const door = await requestWithSubscription(first, "device", utterance("Open the door", "d1"), "d1");
+  await waitFor(() => approvalIn(door.events) !== undefined);
+  door.off();
+  await first.close();
+  return { directory, handle, door };
+}
+
 const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8);
 
 describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
@@ -308,6 +323,22 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // The intent turn is saved in Home, after the model's.
     const page = await repositories.transcripts.page(home ?? "", { limit: 5 });
     expect(page.entries.at(-1)?.turn).toMatchObject({ purpose: "intent", prompt: "say that again" });
+  });
+
+  it("tells a model this user cannot read from one that is missing", async () => {
+    // The sidecar's models folder is its account's, 0750: another user not in its group cannot look in.
+    const models = join(directories.create(), "models");
+    mkdirSync(models);
+    writeFileSync(join(models, "asr.onnx"), "weights");
+    const model = { name: "asr", url: "https://models.example/asr", sha256: "a".repeat(64), file: "asr.onnx" };
+    chmodSync(models, 0o000);
+    try {
+      expect(await modelStateOf(models, model)).toBe("unreadable");
+    } finally {
+      chmodSync(models, 0o750);
+    }
+    expect(await modelStateOf(models, { ...model, file: "kws.onnx" })).toBe("missing");
+    expect(await modelStateOf(models, model)).toBe("mismatch");
   });
 
   it("refuses a folder that is a link, open to others or writable by its group, and leaves no cookie after a failed start", async () => {
@@ -483,6 +514,38 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const first = pair[0]?.kind === "approval.required" ? pair[0].approvalId : "";
     expect((await decide(first, true, "button", "b3")).error?.code).toBe("INVALID_INPUT");
     expect((await repositories.approvals.get(first))?.state).toBe("pending");
+  });
+
+  it("asks again on a retry while the turn waits on an approval, and says the reply once it is pressed", async () => {
+    const { directory, door } = await doorAwaitingApproval();
+    const approvalId = approvalIn(door.events)?.approvalId ?? "";
+    // The sidecar reconnected and sent the utterance again: it is asked the same request, on this connection.
+    const device = await attachDevice(directory);
+    const retry = await requestWithSubscription(device, "device", utterance("Open the door", "d1"), "d1-retry");
+    expect(retry.response.result).toMatchObject({ kind: "turn", created: false, replay: true, subscriptionId: expect.any(String) });
+    await waitFor(() => approvalIn(retry.events) !== undefined);
+    expect(approvalIn(retry.events)).toMatchObject({ approvalId, toolName: "house.door", input: null });
+    // Nothing said before the request: the earlier events are not said again.
+    expect(chunksOf(retry.events)).toEqual([]);
+    const pressed = await device.request("device", { action: "decide", approvalId, approved: true, by: "button" }, "b1");
+    expect(pressed.ok, JSON.stringify(pressed.error)).toBe(true);
+    await waitFor(() => ended(retry.events));
+    retry.off();
+    expect(chunksOf(retry.events)).toEqual(["Door open."]);
+  });
+
+  it("answers a retry with no subscription when Home's events no longer hold the request it waits on", async () => {
+    const { directory, handle, door } = await doorAwaitingApproval();
+    // What Home's ring held is let go: the request can no longer be replayed to the device.
+    handle.runtime.runEventBus.dropRetained((door.response.result as { taskId: string }).taskId);
+    const device = await attachDevice(directory);
+    const retry = await device.request("device", utterance("Open the door", "d1"), "d1-retry");
+    expect(retry.result).toEqual({
+      kind: "turn",
+      taskId: (door.response.result as { taskId: string }).taskId,
+      created: false,
+      replay: true,
+    });
   });
 
   it("runs the simulated sidecar: WAVs heard, replies written as WAVs, a fast intent, and approvals by voice and phrase", async () => {

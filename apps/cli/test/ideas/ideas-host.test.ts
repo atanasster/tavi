@@ -547,6 +547,29 @@ describe("the ideas host", () => {
     expect(await deps.repositories.ideas.spentSince("default", "2026-10-18T21:00:00.000Z")).toMatchObject({ tokens: 700 });
   });
 
+  it("does not count the time a turn waits on the scheduler against the run's deadline", async () => {
+    const { deps, plugin } = await fixture({
+      settings: { provider: "acme.ideas" },
+      // Held behind a chat for longer than the run may take, then answered.
+      turn: async (_scope, _input, _signal, onHold) => {
+        onHold?.(true);
+        await delay(1_300);
+        onHold?.(false);
+        return { text: '{"ideas":[]}', tokens: 10 };
+      },
+    });
+    plugin(
+      async (request) => {
+        await request.host?.runTurn({ system: "s", user: "u" });
+        return { ideas: [] };
+      },
+      undefined,
+      1,
+      true,
+    );
+    expect(await runIdeas(deps, "default", "refresh")).toMatchObject({ outcome: "generated", tokens: 10 });
+  });
+
   it("refuses a turn past the day's budget or the run's turns, and the provider writes without it", async () => {
     let calls = 0;
     const { deps, plugin } = await fixture({

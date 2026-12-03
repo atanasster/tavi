@@ -44,6 +44,13 @@ export interface SpeechStreamOptions {
    * utterance).
    */
   readonly fromStart: boolean;
+  /**
+   * Joining a turn that waits on these approvals (a retried utterance, its
+   * first connection gone): say nothing until one of them is asked again, as
+   * the subscription replays Home's events, so the device learns the request
+   * its button answers and says the reply once it is decided.
+   */
+  readonly waitingOn?: ReadonlySet<string>;
   /** Whether this call may be approved by voice (`isVoiceApprovableCall`): its approval says so. */
   readonly voiceApprovable: (toolName: string, input: unknown) => boolean;
   /** An approval was sent to the device: the only ones `device decide` may answer. */
@@ -90,7 +97,8 @@ function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): Appr
  * a later Home turn is never said on an earlier utterance's subscription.
  */
 export function speechStream(language: string, options: SpeechStreamOptions): (event: ClientEvent) => SpokenEvents {
-  let started = !options.fromStart;
+  const waitingOn = options.waitingOn;
+  let started = !options.fromStart && waitingOn === undefined;
   let open: { readonly blockId: string; readonly chunker: SpeechChunker } | undefined;
   const chunks = (event: ClientEvent, blockId: string, texts: readonly string[]): SpeechChunkEvent[] =>
     texts.map((text) => ({
@@ -112,7 +120,10 @@ export function speechStream(language: string, options: SpeechStreamOptions): (e
   };
   const nothing: SpokenEvents = { events: [], done: false };
   return (event) => {
-    if (!started) {
+    if (!started && waitingOn !== undefined) {
+      if (event.kind !== "approval.required" || !waitingOn.has(event.approvalId)) return nothing;
+      started = true;
+    } else if (!started) {
       // A chat's first turn opens with `run.started`; a later one in the same chat with an attempt that replaces
       // the last turn's, its output kept. A discarded one is a failover inside a turn, never a turn's start.
       if (event.kind !== "run.started" && !(event.kind === "attempt.replaced" && event.discarded !== true)) return nothing;

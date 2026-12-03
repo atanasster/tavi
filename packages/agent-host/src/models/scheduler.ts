@@ -122,14 +122,21 @@ export interface ModelScheduler {
 }
 
 /**
- * A deadline of `ms` that does not run while its call is held: pass `signal` as (part of) the call's signal and
- * `hold` as its `onHold`. Without a scheduler `hold` is never called, and it is a plain timeout.
+ * A deadline of `ms` that does not run while a call is held: pass `signal` as (part of) the call's signal and
+ * `hold` as its `onHold`. Without a scheduler `hold` is never called, and it is a plain timeout. Holds are
+ * counted, so calls made together under one deadline pause it until none of them is held.
  */
-export function holdableTimeout(ms: number): { readonly signal: AbortSignal; readonly hold: (held: boolean) => void } {
+export function holdableTimeout(ms: number): {
+  readonly signal: AbortSignal;
+  readonly hold: (held: boolean) => void;
+  /** The work ended first: the deadline is let go, and never aborts. */
+  readonly clear: () => void;
+} {
   const controller = new AbortController();
   let remaining = ms;
   let startedAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let holds = 0;
   const run = (): void => {
     startedAt = Date.now();
     timer = setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), remaining);
@@ -139,13 +146,19 @@ export function holdableTimeout(ms: number): { readonly signal: AbortSignal; rea
   run();
   return {
     signal: controller.signal,
+    clear: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      holds = Number.POSITIVE_INFINITY;
+    },
     hold: (held) => {
+      holds = Math.max(0, holds + (held ? 1 : -1));
       if (controller.signal.aborted) return;
       if (held && timer !== undefined) {
         clearTimeout(timer);
         timer = undefined;
         remaining = Math.max(0, remaining - (Date.now() - startedAt));
-      } else if (!held && timer === undefined) {
+      } else if (!held && holds === 0 && timer === undefined) {
         run();
       }
     },

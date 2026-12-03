@@ -169,8 +169,13 @@ export function createMotionLink(path: string): MotionLink {
         return;
       }
       const { frame } = decoded;
-      if (frame.type === "hello") hello?.(frame);
-      else if (frame.type === "status") {
+      if (frame.type === "hello") {
+        // Unasked, on a line already open: the controller restarted with the line kept, so what it was doing
+        // is gone. Fail every goal waiting and let the next one say hello again and take its limits.
+        if (hello === undefined) {
+          if (connected?.line === line) drop(new TaviError("UNAVAILABLE", "the motion controller restarted"));
+        } else hello(frame);
+      } else if (frame.type === "status") {
         waiting.get(frame.goalId)?.(frame.outcome);
         waiting.delete(frame.goalId);
       } else if (frame.seq !== undefined && sentGoals.has(frame.seq)) {

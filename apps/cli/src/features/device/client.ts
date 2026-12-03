@@ -208,15 +208,19 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
           `language: ${settings.language}`,
           `turn-taking: listens ${String(settings.followUpMs)} ms after speaking; an utterance ends after ${String(settings.endpointMs)} ms of silence (${String(settings.questionEndpointMs)} ms after a question)`,
         ]),
-    ...models.map(
-      (model) =>
-        `model ${model.name}: ${model.state === "ok" ? "in place" : model.state === "missing" ? "missing" : "checksum does not match"}`,
-    ),
+    ...models.map((model) => `model ${model.name}: ${MODEL_STATE_LINES[model.state]}`),
   ];
   print(io, options, { folder, endpoint, ...(options.manifest === undefined ? {} : { models, modelsDirectory }) }, `${lines.join("\n")}\n`);
   const healthy = folder.exists && folder.problem === undefined && endpoint.answers && models.every((model) => model.state === "ok");
   return healthy ? EXIT.ok : EXIT.unavailable;
 }
+
+const MODEL_STATE_LINES: Readonly<Record<ModelState, string>> = {
+  ok: "in place",
+  missing: "missing",
+  mismatch: "checksum does not match",
+  unreadable: "not readable by this user: the folder is the sidecar's account's (run as it, or add this user to its group)",
+};
 
 function needsAlsa(host: DeviceCliHost, action: string): void {
   if (host.platform !== "linux")

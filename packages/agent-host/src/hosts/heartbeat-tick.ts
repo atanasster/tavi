@@ -63,6 +63,8 @@ export interface HeartbeatTickBodyInput {
   /** What is left of today's budget, and the reservation every model call makes first. */
   readonly budget: HeartbeatTickBudget;
   readonly signal: AbortSignal;
+  /** Pauses the tick's deadline while a turn's model call is held (`holdableTimeout`); absent, nothing pauses it. */
+  readonly onHold?: (held: boolean) => void;
 }
 
 /** A model call's cost: tokens, and dollars when the model is priced. */
@@ -124,6 +126,8 @@ export interface HeartbeatTurnRequest {
   /** The tick's budget: the turn reserves its worst case before it runs, and spends what it used. */
   readonly budget: HeartbeatTickBudget;
   readonly signal: AbortSignal;
+  /** The tick's deadline pauses while the turn's model call waits on the scheduler (`holdableTimeout`). */
+  readonly onHold?: (held: boolean) => void;
 }
 
 /** What a turn left: the items it reported (validated again by the host), its task, its usage, and whether a tool result was withheld. */
@@ -224,6 +228,7 @@ export function askProvider(
           tickKey: `heartbeat:${state.workspaceId}:${state.principalId}:${wake.scheduledAt}:${wake.reason}`,
           budget: input.budget,
           signal,
+          ...(input.onHold === undefined ? {} : { onHold: input.onHold }),
         });
         turns.push(result);
         if (!result.completed) throw new HeartbeatProviderError("transport");

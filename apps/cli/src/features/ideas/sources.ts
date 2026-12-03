@@ -281,7 +281,7 @@ export function ideasModelTurn(deps: {
   readonly newId: () => string;
   readonly now: () => string;
 }): NonNullable<IdeasHostDependencies["turn"]> {
-  return async ({ workspaceId, runId }, input, signal) => {
+  return async ({ workspaceId, runId }, input, signal, onHold) => {
     const principalId = deps.principalOf(workspaceId);
     const target = await deps.fastTarget(workspaceId);
     if (principalId === undefined || target === undefined)
@@ -303,7 +303,14 @@ export function ideasModelTurn(deps: {
         ],
         tools: [],
       },
-      { signal, onEvent: () => {}, context: { workspaceId, principalId, runId, caller: "ideas" }, keepRequest: false, site: "ideas" },
+      {
+        signal,
+        onEvent: () => {},
+        context: { workspaceId, principalId, runId, caller: "ideas" },
+        keepRequest: false,
+        site: "ideas",
+        ...(onHold === undefined ? {} : { onHold }),
+      },
     );
     const usage = outcome.usage;
     const tokens = usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);

@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  accessSync,
   closeSync,
+  constants,
   createReadStream,
   existsSync,
   mkdirSync,
@@ -82,13 +84,36 @@ export async function sha256Of(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-/** How a model stands in the folder: in place and checked, missing, or present with another checksum. */
-export type ModelState = "ok" | "missing" | "mismatch";
+/**
+ * How a model stands in the folder: in place and checked, missing, present
+ * with another checksum, or not readable by this user (the folder is the
+ * sidecar's account's, `0750`, and this user is not in its group).
+ */
+export type ModelState = "ok" | "missing" | "mismatch" | "unreadable";
 
 export async function modelStateOf(directory: string, model: ModelEntry): Promise<ModelState> {
   const path = join(directory, model.file);
-  if (!existsSync(path)) return "missing";
+  try {
+    accessSync(path, constants.R_OK);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+    if (code === "EACCES" || code === "EPERM") return "unreadable";
+    throw error;
+  }
   return statSync(path).isFile() && (await sha256Of(path)) === model.sha256 ? "ok" : "mismatch";
+}
+
+/**
+ * What to do about a models folder that could not be made: a parent that is
+ * not there yet (`/var/lib/tavi-device` before the sidecar's unit first ran)
+ * is made once as root; one that is there belongs to another account.
+ */
+function modelsFolderHint(directory: string): string {
+  const parent = dirname(directory);
+  return existsSync(parent)
+    ? `run setup as the account that owns ${parent}, such as sudo -u tavi-device`
+    : `make its parent once: sudo install -d -o tavi-device -g tavi-device -m 0750 ${parent}`;
 }
 
 /** Fetches `url`'s body; a test passes its own. */
@@ -114,7 +139,7 @@ export async function fetchModels(
   } catch (error) {
     throw new TaviError(
       "NOT_AUTHORIZED",
-      `could not make the models folder ${directory} (${errorMessage(error)}): run setup as the account that owns it, such as sudo -u tavi-device`,
+      `could not make the models folder ${directory} (${errorMessage(error)}): ${modelsFolderHint(directory)}`,
     );
   }
   const done: { name: string; file: string; fetched: boolean }[] = [];

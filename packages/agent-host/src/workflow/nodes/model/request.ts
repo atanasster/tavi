@@ -18,6 +18,8 @@ export interface ModelDispatch {
   readonly signal: AbortSignal;
   readonly outputCap: number | undefined;
   readonly site: ModelCallSite;
+  /** The admission's `onHold`: told while the scheduler holds this call. */
+  readonly onHold?: (held: boolean) => void;
   readonly cache: ReturnType<NonNullable<WorkflowScope["options"]["cacheFor"]>> | undefined;
 }
 
@@ -121,7 +123,7 @@ export function callModel(
   attempt: string,
 ) {
   const { step } = ctx;
-  const { signal, outputCap, site, cache } = dispatch;
+  const { signal, outputCap, site, cache, onHold } = dispatch;
   const { config, authorizedModels, current, layout, turnStepsSoFar } = step;
   const { observers } = step.scope;
   return authorizedModels.stream(
@@ -146,6 +148,7 @@ export function callModel(
       // aborts this controller and the in-flight generation must observe it.
       signal,
       site,
+      ...(onHold === undefined ? {} : { onHold }),
       ...(cache?.ttl === undefined ? {} : { cacheTtl: cache.ttl }),
       ...(cache?.key === undefined ? {} : { cacheKey: cache.key }),
       // Transport events are forwarded to the admission's observer rather than
