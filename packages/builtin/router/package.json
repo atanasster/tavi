@@ -50,7 +50,11 @@
         "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs"
       },
-      "./package.json": "./package.json"
+      "./package.json": "./package.json",
+      "./manifest": {
+        "types": "./dist/manifest.d.mts",
+        "import": "./dist/manifest.mjs"
+      }
     }
   }
 }

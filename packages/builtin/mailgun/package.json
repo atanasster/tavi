@@ -79,7 +79,11 @@
         "types": "./dist/webhook.d.mts",
         "import": "./dist/webhook.mjs"
       },
-      "./package.json": "./package.json"
+      "./package.json": "./package.json",
+      "./descriptor": {
+        "types": "./dist/descriptor.d.mts",
+        "import": "./dist/descriptor.mjs"
+      }
     }
   }
 }

@@ -69,6 +69,10 @@
       "./channel": {
         "types": "./dist/channel.d.mts",
         "import": "./dist/channel.mjs"
+      },
+      "./descriptor": {
+        "types": "./dist/descriptor.d.mts",
+        "import": "./dist/descriptor.mjs"
       }
     }
   }

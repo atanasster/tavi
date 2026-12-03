@@ -61,7 +61,11 @@
         "types": "./dist/connector.d.mts",
         "import": "./dist/connector.mjs"
       },
-      "./package.json": "./package.json"
+      "./package.json": "./package.json",
+      "./descriptor": {
+        "types": "./dist/descriptor.d.mts",
+        "import": "./dist/descriptor.mjs"
+      }
     }
   }
 }
