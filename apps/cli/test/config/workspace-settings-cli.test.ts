@@ -384,9 +384,9 @@ describe("tavi config offline", () => {
   it("sets and clears what a device's sensor events ask Home, one line of plain text", async () => {
     const directory = directories.create();
     const set = capture();
-    expect(await main(["config", "set", "sensor.onArrive", "Greet whoever came in, briefly.", "--data-dir", directory], { io: set.io })).toBe(
-      EXIT.ok,
-    );
+    expect(
+      await main(["config", "set", "sensor.onArrive", "Greet whoever came in, briefly.", "--data-dir", directory], { io: set.io }),
+    ).toBe(EXIT.ok);
     expect(set.out()).toBe("sensor.onArrive = Greet whoever came in, briefly. (set)\n");
     for (const bad of ["two\nlines", "x".repeat(501)]) {
       const refused = capture();

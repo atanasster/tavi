@@ -7,6 +7,9 @@ import {
   type DevicePhrases,
   type DeviceSettingsResult,
   type DeviceSensorResult,
+  type DeviceFrameResult,
+  type DeviceWatchResult,
+  DEVICE_MAX_FRAME_BYTES,
   type SensorTurnEvent,
   type VoiceTurnTaking,
   type DevicePayload,
@@ -18,6 +21,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal } from "./barge-in.js";
+import { isFrameOf, type DeviceCamera } from "./camera.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./intents.js";
 
@@ -78,6 +82,9 @@ export interface DeviceCommandDependencies {
   readonly sensorPromptOf: (workspaceId: string, event: SensorTurnEvent) => Promise<string | undefined>;
   /** The device's mute switch, and when each sensor event last started a turn. */
   readonly sensors: SensorState;
+  /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
+  readonly watchCamera: () => DeviceWatchResult;
+  readonly camera: DeviceCamera;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
   /** Whether the call may be approved by voice (`isVoiceApprovableCall`). */
@@ -98,7 +105,14 @@ type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: stri
 export type DeviceAnswer =
   | {
       readonly ok: true;
-      readonly result: DeviceUtteranceResult | DeviceInterruptResult | DeviceDecideResult | DeviceSettingsResult | DeviceSensorResult;
+      readonly result:
+        | DeviceUtteranceResult
+        | DeviceInterruptResult
+        | DeviceDecideResult
+        | DeviceSettingsResult
+        | DeviceSensorResult
+        | DeviceWatchResult
+        | DeviceFrameResult;
     }
   | DeviceRefusal;
 
@@ -122,6 +136,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
+  if (input.action === "watch") return { ok: true, result: deps.watchCamera() };
+  if (input.action === "frame") return frameFromDevice(deps.camera, input);
   const operationKey = deviceOperationKey(input.utteranceId);
   const intent = matchFastIntent(input.text, locale);
   if (intent === undefined) {
@@ -200,6 +216,17 @@ function turnAnswer(answer: DeviceTurnAnswer): DeviceAnswer {
   if (!answer.ok) return answer;
   const { taskId, subscriptionId, created, replay } = answer.result;
   return { ok: true, result: { kind: "turn", taskId, ...(subscriptionId === undefined ? {} : { subscriptionId }), created, replay } };
+}
+
+/** A frame the sidecar took: handed to the `camera.look` waiting on it, when it is the image it says it is. */
+function frameFromDevice(camera: DeviceCamera, input: Extract<DevicePayload, { action: "frame" }>): DeviceAnswer {
+  const data = new Uint8Array(Buffer.from(input.data, "base64"));
+  if (data.length === 0 || data.length > DEVICE_MAX_FRAME_BYTES || !isFrameOf(input.mediaType, data))
+    return {
+      ok: false,
+      error: { code: "INVALID_INPUT", message: `a frame is a ${input.mediaType} of at most ${String(DEVICE_MAX_FRAME_BYTES)} bytes` },
+    };
+  return { ok: true, result: { accepted: camera.deliver(input.captureId, { mediaType: input.mediaType, data }) } };
 }
 
 /** The phrases the device says on its own, in `locale` (`phrase.*`, and `intent.timerDone`). */

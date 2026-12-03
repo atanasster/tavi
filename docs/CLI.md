@@ -3116,7 +3116,7 @@ tavi device <action> [options]
 - `test-mic`: Record `--seconds` (1–30, default 3) through ALSA's `arecord` (16 kHz mono) into memory, never to disk, and say its peak and average level: under −60 dBFS average is silence (exit `4`); a peak at −0.5 dBFS or above clips, which it says, with exit `0`.
 - `test-speaker`: Play a one-second tone through `aplay`.
 - `status`: The device folder (its mode and group, and why the owner would refuse it), whether the owner answers on the device endpoint with the device's cookie, the language and turn-taking it gives the sidecar, and with `--manifest` whether each model is in place. Exit `0` when all is well, `4` otherwise.
-- `simulate <wav>...`: Talk to the owner as the sidecar would, with no microphone, speaker or speech models ([DEVICE.md](DEVICE.md#trying-it-without-hardware)). Each WAV (16 kHz mono, at most 50) is heard by the transcript beside it (`hello.wav` is heard as the text of `hello.txt`) and sent as an utterance, one after the other. A `sensor:<event>` among them (`sensor:person.appeared`, `sensor:person.left`, `sensor:gesture.wave`, `sensor:mute.on`, `sensor:mute.off`) is sent in its place as what the device's camera or mute switch reported, and the output says what it started. The device's speech is written to `--out` as WAVs (`00-start.wav`, then one `NN-reply.wav` per utterance, a tone for each piece said) with `transcript.txt`, what was heard (`>`) and said (`<`). Exit `4` when no owner answers or a turn failed.
+- `simulate <wav>...`: Talk to the owner as the sidecar would, with no microphone, speaker or speech models ([DEVICE.md](DEVICE.md#trying-it-without-hardware)). Each WAV (16 kHz mono, at most 50) is heard by the transcript beside it (`hello.wav` is heard as the text of `hello.txt`) and sent as an utterance, one after the other. A `sensor:<event>` among them (`sensor:person.appeared`, `sensor:person.left`, `sensor:gesture.wave`, `sensor:mute.on`, `sensor:mute.off`) is sent in its place as what the device's camera or mute switch reported, and the output says what it started. With `--camera <picture>` (a JPEG or PNG, at most 512 KiB) the simulated device has a camera that answers each `camera.look` with that picture, and the output says how many it took. The device's speech is written to `--out` as WAVs (`00-start.wav`, then one `NN-reply.wav` per utterance, a tone for each piece said) with `transcript.txt`, what was heard (`>`) and said (`<`). Exit `4` when no owner answers or a turn failed.
 
 #### Options
 - `--device-dir <path>`: The device folder.
@@ -3126,6 +3126,7 @@ tavi device <action> [options]
 - `--alsa-device <name>` (`test-mic`, `test-speaker`): The ALSA device, such as `plughw:1,0`.
 - `--out <path>` (`simulate`): Where the device's speech is written. Required.
 - `--approve <button|voice|no>` (`simulate`): How an approval is answered: the confirm button; a spoken yes, which approves only a `voiceApprovable` call, and for any other the device asks for the button and it is declined; or no (the default).
+- `--camera <picture>` (`simulate`): The picture the simulated camera takes.
 - `--interrupt-after <n>` (`simulate`): Once a reply has said `n` pieces, speak the next WAV over it (barge-in). It stops the turn unless it is a backchannel.
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.

@@ -19,8 +19,9 @@ import { EXIT } from "../../src/cli/exit.js";
 import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
+import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
-import { deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
+import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 import { ended, requestWithSubscription } from "../support/ipc-run.js";
 
@@ -645,6 +646,105 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     const again = await device.request("device", arrive, "a1-again");
     expect(again.result).toMatchObject({ kind: "turn", replay: true, taskId: (first.response.result as { taskId: string }).taskId });
     expect((again.result as { subscriptionId?: string }).subscriptionId).toBeDefined();
+  });
+
+  it("looks through the simulated camera: the frame is shown by reference, kept in memory, never in the database", async () => {
+    const directory = directories.create();
+    const said = "I can see a cup on the table.";
+    let calls = 0;
+    let seen = "";
+    const fixture = createFixtureModel({ turns: [{ text: said }] });
+    const looks: ModelPort = {
+      ...fixture,
+      stream: async (request, options): Promise<ModelOutcome> => {
+        calls += 1;
+        if (calls === 1)
+          return {
+            status: "completed",
+            attemptId: request.attemptId,
+            text: "",
+            toolCalls: [{ id: "call-look", name: "camera.look", input: {} }],
+            finishReason: "tool-calls",
+            usage: {},
+          };
+        seen = JSON.stringify(request);
+        options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: said });
+        return { status: "completed", attemptId: request.attemptId, text: said, toolCalls: [], usage: {} };
+      },
+    };
+    const handle = await startDevice(directory, looks);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { voiceCore: ["camera.look"] },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    // A JPEG with a marker the database must never hold.
+    const marker = "TAVI-CAMERA-FRAME-MARKER";
+    const picture = join(directory, "table.jpg");
+    writeFileSync(picture, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from(marker), Buffer.from([0xff, 0xd9])]));
+    const io = capture();
+    const options = {
+      action: "simulate",
+      utterances: spokenWavs(directory, ["What do you see"]),
+      outDirectory: join(directory, "out"),
+      camera: picture,
+      format: "json",
+      dataDirectory: directory,
+    } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    const run = JSON.parse(io.out()) as SimulatedRun;
+    expect(run.looks).toBe(1);
+    expect(run.turns[0]).toMatchObject({ ended: "completed", spoken: [said] });
+    // The model is shown the frame by reference; the frame itself is in memory.
+    const reference = /camera-frame:[0-9a-f-]{36}/.exec(seen)?.[0] ?? "";
+    expect(Buffer.from(cameraFrameOf(reference)?.data ?? []).toString("latin1")).toContain(marker);
+    await handle.shutdown("test");
+    for (const file of readdirSync(directory).filter((name) => name.startsWith("tavi.sqlite")))
+      expect(readFileSync(join(directory, file)).includes(marker), file).toBe(false);
+  });
+
+  it("refuses a look while the mute switch is on, and with no camera watching", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const device = await attachDevice(directory);
+    const look = async () => await handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
+    await expect(look()).rejects.toThrow("no camera is attached");
+    await device.request("device", { action: "watch" }, "watch");
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    await expect(look()).rejects.toThrow("mute switch is on");
+    // A frame no look waits for is not taken, and one that is not the image it says is refused.
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+    const stray = await device.request("device", { action: "frame", captureId: "nobody", mediaType: "image/jpeg", data: jpeg }, "f1");
+    expect(stray.result).toEqual({ accepted: false });
+    const png = await device.request("device", { action: "frame", captureId: "nobody", mediaType: "image/png", data: jpeg }, "f2");
+    expect(png.error?.code).toBe("INVALID_INPUT");
+  });
+
+  it("gives the camera to the latest watch, and takes it back when that connection closes", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const first = await attachDevice(directory);
+    const second = await attachDevice(directory);
+    const asked: string[] = [];
+    second.onEvent(({ event }) => {
+      if (event.kind === "camera.capture") asked.push(event.captureId);
+    });
+    await first.request("device", { action: "watch" }, "w1");
+    // A repeated watch on one connection replaces its subscription.
+    await first.request("device", { action: "watch" }, "w2");
+    await second.request("device", { action: "watch" }, "w3");
+    const look = handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
+    await waitFor(() => asked.length === 1);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+    const frame = await second.request("device", { action: "frame", captureId: asked[0] ?? "", mediaType: "image/jpeg", data: jpeg }, "f");
+    expect(frame.result).toEqual({ accepted: true });
+    await expect(look).resolves.toMatchObject({ taviMedia: { mediaType: "image/jpeg" } });
+    await second.close();
+    await waitFor(() => !deviceCameraOf(handle.runtime).attached);
+    await expect(handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never)).rejects.toThrow("no camera is attached");
   });
 
   it("says why a simulated turn failed, and exits 4", async () => {

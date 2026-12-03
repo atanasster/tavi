@@ -61,6 +61,8 @@ Options:
                              approve), or no (default: no)
   --interrupt-after <n>      (simulate) Speak the next WAV over a reply once it
                              has said n chunks (barge-in)
+  --camera <picture>         (simulate) A JPEG or PNG the device's camera "sees":
+                             what camera.look is answered with
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -81,6 +83,8 @@ export interface DeviceCliOptions {
   readonly outDirectory?: string;
   readonly approve?: (typeof APPROVALS)[number];
   readonly interruptAfter?: number;
+  /** (simulate) The picture the simulated camera sees. */
+  readonly camera?: string;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -101,7 +105,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     status: ["--device-dir", "--manifest", "--models", "--format", "--data-dir"],
     "test-mic": ["--seconds", "--alsa-device", "--format"],
     "test-speaker": ["--alsa-device", "--format"],
-    simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--format", "--data-dir"],
+    simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--format", "--data-dir"],
   };
   const args = parseFlags(rest, {
     usage: DEVICE_USAGE,
@@ -155,6 +159,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         outDirectory,
         approve: approve as (typeof APPROVALS)[number] | undefined,
         interruptAfter: interruptFlag === undefined ? undefined : Number(interruptFlag),
+        camera: flags.get("--camera"),
         format: format as "text" | "json" | undefined,
       }),
       ...dataDirectoryFlag(flags),

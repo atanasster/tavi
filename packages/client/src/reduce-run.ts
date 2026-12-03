@@ -814,7 +814,8 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
       };
 
     case "speech.chunk":
-      // A device's subscription only: what to say, folded by the sidecar, never into a transcript.
+    case "camera.capture":
+      // A device's subscriptions only: what to say, or a frame to take, for the sidecar; never a transcript's.
       return base;
 
     case "resync.required":

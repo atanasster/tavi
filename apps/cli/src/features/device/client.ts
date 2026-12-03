@@ -2,7 +2,7 @@ import { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, type Stats } 
 import { join } from "node:path";
 
 import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, TaviError, type DeviceSettingsResult } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
 
 import { EXIT, reportRefusal } from "../../cli/exit.js";
@@ -312,7 +312,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
       utterances: options.utterances ?? [],
       outDirectory,
       ...(options.approve === undefined ? {} : { approve: options.approve }),
-      ...(options.interruptAfter === undefined ? {} : { interruptAfter: options.interruptAfter }),
+      ...definedOnly({ interruptAfter: options.interruptAfter, camera: options.camera }),
     });
     print(
       io,
@@ -321,6 +321,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
       [
         `the device speaks ${run.settings.language}; it said "${run.settings.phrases.startingUp}"`,
         ...run.turns.flatMap((turn, index) => simulatedTurnLines(turn, index + 1)),
+        ...(run.looks === undefined ? [] : [`the camera took ${String(run.looks)} picture${run.looks === 1 ? "" : "s"}`]),
         `its speech is in ${outDirectory}, and what was heard and said in ${join(outDirectory, "transcript.txt")}`,
       ].join("\n") + "\n",
     );

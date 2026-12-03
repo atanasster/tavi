@@ -1,3 +1,4 @@
+import { cameraFrameOf } from "../features/device/camera.js";
 import { providerCredentialRevision } from "../features/models/credential-revision.js";
 import { z } from "zod";
 import { ownerRequestSigner } from "../features/browser/host.js";
@@ -29,6 +30,7 @@ import {
   TaviError,
   type InvocationContext,
   type ModelPort,
+  CAMERA_FRAME_PREFIX,
   PDF_LIMITS,
   isModelVisibleArtifact,
   type ModelTarget,
@@ -541,6 +543,8 @@ export async function composeModels(composed: PluginsContext) {
             // `artifacts.view_image`'s reference, resolved for the model that reads
             // it: an approved image, never more than the tool itself allows.
             resolveMedia: async (artifactId) => {
+              // A device camera's frame, from memory: the adapter shows it to a local model only (`CAMERA_FRAME_PREFIX`).
+              if (artifactId.startsWith(CAMERA_FRAME_PREFIX)) return cameraFrameOf(artifactId);
               const artifact = await store.getArtifact(artifactId);
               if (
                 artifact === undefined ||

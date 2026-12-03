@@ -1624,6 +1624,43 @@ describe("an image only for a model that reads one", () => {
     }
   });
 
+  it("shows a device camera's frame only to a model on this machine", async () => {
+    const frame = "camera-frame:00000000-0000-4000-8000-000000000001";
+    const looked: ModelMessage[] = [
+      viewed[0] as ModelMessage,
+      { ...(viewed[1] as ModelMessage), toolCalls: [{ id: "c1", name: "camera.look", input: {} }] },
+      {
+        ...(viewed[2] as ModelMessage),
+        toolResults: [
+          {
+            toolCallId: "c1",
+            toolName: "camera.look",
+            isError: false,
+            output: { taviMedia: { artifactId: frame, mediaType: "image/jpeg" } },
+          },
+        ],
+      },
+    ];
+    for (const [baseUrl, shown] of [
+      ["http://127.0.0.1:11434/v1", true],
+      ["https://fixture.invalid/v1", false],
+    ] as const) {
+      const resolveMedia = vi.fn(() => ({ mediaType: "image/jpeg", data: new Uint8Array([0xff, 0xd8, 0xff]) }));
+      const adapter = createAiSdkModelAdapter({
+        connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl, credentialRef: "fixture.apiKey" }],
+        readSecret: async () => "key",
+        resolveMedia,
+        supportsImages: () => true,
+        fetch: fakeFetch(async () => new Response("{}", { status: 400 })),
+      });
+      await adapter.stream(request({ model: "my-vision-model", messages: looked }), {
+        signal: new AbortController().signal,
+        onEvent: () => {},
+      });
+      expect(resolveMedia.mock.calls.length > 0, baseUrl).toBe(shown);
+    }
+  });
+
   it("sends the image as an image the model sees, after the tool result, never as base64 text inside it", async () => {
     const bodies: string[] = [];
     const adapter = createAiSdkModelAdapter({

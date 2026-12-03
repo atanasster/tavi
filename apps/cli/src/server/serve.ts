@@ -38,6 +38,8 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { createSensorState, type SensorState } from "../features/device/sensors.js";
+import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
+import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -91,6 +93,7 @@ import {
   isVoiceApprovableCall,
   voiceTurnTakingOf,
   SENSOR_PROMPT_SETTINGS,
+  CLIENT_PROTOCOL_VERSION,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -698,6 +701,9 @@ export async function serve(
           dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
       });
+      // A device's camera, through its sidecar: a frame for a local vision model, never kept.
+      if (!runtime.tools.has(CAMERA_LOOK_TOOL_ID))
+        registerCameraTool(runtime.tools, { camera: deviceCameraOf(runtime), muted: () => sensorStateOf(runtime).muted });
     }
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
@@ -1304,6 +1310,19 @@ function voiceApprovableOn(runtime: TaviRuntime): (toolId: string, input: unknow
 
 /** The approvals said on device subscriptions are kept until decided; past this many, the oldest are forgotten. */
 const DEVICE_ASKED_MAX = 256;
+
+/** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
+const cameraWatchOf = new WeakMap<object, string>();
+
+/** Each owner's device camera, reached through whichever sidecar connection watches it (`device watch`). */
+const deviceCameras = new WeakMap<object, DeviceCamera>();
+export function deviceCameraOf(runtime: object): DeviceCamera {
+  const known = deviceCameras.get(runtime);
+  if (known !== undefined) return known;
+  const made = createDeviceCamera();
+  deviceCameras.set(runtime, made);
+  return made;
+}
 
 /** Each owner's device sensors, kept while it runs (`SensorState`): every connection of the device shares them. */
 const sensorStates = new WeakMap<object, SensorState>();
@@ -2365,6 +2384,39 @@ async function dispatchCommand(
           sensorPromptOf: async (workspace, event) =>
             (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
           sensors: sensorStateOf(runtime),
+          camera: deviceCameraOf(runtime),
+          // The camera is this connection's from now on, until it closes or another watch takes it.
+          watchCamera: () => {
+            const camera = deviceCameraOf(runtime);
+            const subscriptionId = prefixedId("sub");
+            let sequence = 0;
+            const ask: CaptureRequest = (captureId) => {
+              sequence += 1;
+              return connection.sendEvent(subscriptionId, {
+                protocolVersion: CLIENT_PROTOCOL_VERSION,
+                epoch: "camera",
+                sequence,
+                runId: "camera",
+                attemptId: "camera",
+                at: runtime.clock.now(),
+                kind: "camera.capture",
+                captureId,
+                maxEdge: CAMERA_FRAME_MAX_EDGE,
+              });
+            };
+            const release = () => {
+              if (camera.requestIs(ask)) camera.attach(undefined);
+            };
+            // A connection watches once: a repeated watch replaces its earlier subscription rather than holding both.
+            const earlier = cameraWatchOf.get(connection);
+            if (earlier !== undefined) connection.dropSubscription(earlier);
+            connection.createSubscription({ subscriptionId, requestId, onDropped: release });
+            cameraWatchOf.set(connection, subscriptionId);
+            // A closed connection drops its subscriptions without `onDropped`: it lets go of the camera here.
+            connection.onClose(release);
+            camera.attach(ask);
+            return { subscriptionId };
+          },
           approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
           voiceApprovable: voiceApprovableOn(runtime),
           asked: (approvalId) => state.deviceAsked.has(approvalId),

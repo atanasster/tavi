@@ -104,6 +104,19 @@ export type DeviceSensorResult =
   | { readonly kind: "ignored"; readonly reason: "no-rule" | "debounced" | "rate-limited" | "busy" | "muted" }
   | Extract<DeviceUtteranceResult, { kind: "turn" }>;
 
+/** The largest frame a device sends (`device frame`), in bytes: a small vision model's 768-pixel JPEG is far less, and it fits one IPC frame. */
+export const DEVICE_MAX_FRAME_BYTES = 512 * 1024;
+
+/** What `device watch` answers: the subscription `camera.capture` events arrive on. */
+export interface DeviceWatchResult {
+  readonly subscriptionId: string;
+}
+
+/** What `device frame` answers: whether a `camera.look` was waiting for it. */
+export interface DeviceFrameResult {
+  readonly accepted: boolean;
+}
+
 export const DevicePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("utterance"),
@@ -147,6 +160,23 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   }),
   /** How the device takes turns, in the workspace's language (`DeviceSettingsResult`): asked at start and after a reconnect. */
   z.strictObject({ action: z.literal("settings") }),
+  /**
+   * The sidecar holds a camera: the owner may ask it for a frame. Answered
+   * with a subscription that carries a `camera.capture` event each time
+   * `camera.look` runs, for as long as the connection lasts; a second watch
+   * takes the camera over from the first.
+   */
+  z.strictObject({ action: z.literal("watch") }),
+  /** The frame a `camera.capture` asked for: a JPEG or PNG, base64, at most `DEVICE_MAX_FRAME_BYTES`. */
+  z.strictObject({
+    action: z.literal("frame"),
+    captureId: z.string().min(1).max(128),
+    mediaType: z.enum(["image/jpeg", "image/png"]),
+    data: z
+      .string()
+      .max(Math.ceil(DEVICE_MAX_FRAME_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  }),
   /** A sensor saw something (`SENSOR_EVENTS`), debounced by the sidecar; the owner decides what it starts (`DeviceSensorResult`). */
   z.strictObject({
     action: z.literal("sensor"),

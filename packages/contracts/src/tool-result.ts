@@ -34,6 +34,13 @@ import { normalizeUrl } from "./known-url.js";
 export const TOOL_MEDIA_KEY = "taviMedia";
 
 /**
+ * A media reference to a frame a device's camera took (`camera.look`): held
+ * in the owner's memory, never in the store, and shown to a model only on a
+ * local connection. Any other connection is told the image was not shown.
+ */
+export const CAMERA_FRAME_PREFIX = "camera-frame:";
+
+/**
  * The key a handler sets `true` in its result when this one result is
  * untrusted though its tool is not (`untrustedOutput` is per tool): `fs.read`
  * of a file a web page supplied, in the chat's `downloads/`. The dispatcher

@@ -140,7 +140,11 @@ never receives audio: the device endpoint takes the words of each utterance,
 which are kept as your Home chat's messages, as typed ones are. `tavi device
 test-mic` hears into memory and keeps nothing. `tavi device simulate` writes
 the device's replies, as tones, to the folder you name, with
-`transcript.txt`, the words it heard and said.
+`transcript.txt`, the words it heard and said. The device's camera reports
+only that someone arrived, left or waved, and takes a picture only when Home
+calls `camera.look` and the mute switch is off. That picture is kept in the
+owner's memory, ten minutes at most, never written to disk, and shown only
+to a model on this machine.
 
 ## Architecture
 

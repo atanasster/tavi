@@ -28,6 +28,7 @@ export const CLIENT_EVENT_KINDS = [
   "run.started",
   "text.delta",
   "speech.chunk",
+  "camera.capture",
   "tool.started",
   "tool.completed",
   "tool.failed",
@@ -187,6 +188,18 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("speech.chunk"),
     blockId: IdSchema,
     text: z.string().max(EVENT_TEXT_BOUNDS.text),
+  }),
+  /**
+   * Take one frame, on a device's camera subscription only (`device watch`):
+   * `camera.look` asked for it. The sidecar answers with `device frame`
+   * naming `captureId`, the frame shrunk to at most `maxEdge` pixels on its
+   * longer side. No other subscription carries it, so no client protocol bump.
+   */
+  z.object({
+    ...envelope,
+    kind: z.literal("camera.capture"),
+    captureId: IdSchema,
+    maxEdge: z.number().int().min(64).max(4096),
   }),
   z.object({
     ...envelope,

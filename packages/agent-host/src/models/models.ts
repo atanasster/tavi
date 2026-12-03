@@ -50,6 +50,7 @@ import {
   type ModelRequest,
   type ModelUsage,
   TaviError,
+  CAMERA_FRAME_PREFIX,
   TOOL_MEDIA_KEY,
   scrubCredentialText,
   systemText,
@@ -78,7 +79,7 @@ import {
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
-import { isLocalEndpoint } from "../schedulers/task-summarizer.js";
+import { connectionLocality, isLocalEndpoint } from "../schedulers/task-summarizer.js";
 
 /** The one tool whose result may put an image in front of the model. */
 const VIEW_IMAGE_TOOL_ID = "artifacts.view_image";
@@ -94,6 +95,7 @@ const IMAGE_TOOL_IDS: ReadonlySet<string> = new Set([
   "browser.navigate",
   "browser.observe",
   "browser.vision_act",
+  "camera.look",
   "computer",
   "pdf.render",
   "pdf.fill",
@@ -109,6 +111,12 @@ const IMAGE_TOOL_IDS: ReadonlySet<string> = new Set([
  * `pdfInput` takes one. Its page images stand for it anywhere else.
  */
 const DOCUMENT_TOOL_IDS: ReadonlySet<string> = new Set(["pdf.view"]);
+/** `resolve`, except a device camera's frame (`CAMERA_FRAME_PREFIX`) for a connection off this machine: it is told the image was not shown. */
+function localFramesOnly(resolve: AiSdkModelAdapterOptions["resolveMedia"], local: boolean): AiSdkModelAdapterOptions["resolveMedia"] {
+  if (resolve === undefined || local) return resolve;
+  return (artifactId) => (artifactId.startsWith(CAMERA_FRAME_PREFIX) ? undefined : resolve(artifactId));
+}
+
 /** The tools whose result names a whole video (`TOOL_VIDEO_KEY`). */
 const VIDEO_TOOL_IDS: ReadonlySet<string> = new Set(["video.view"]);
 /**
@@ -651,7 +659,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
         messages: await toSdkMessages(
           native ? nativeBreakpoints(request.messages, cachePolicy) : request.messages,
           idToProviderName,
-          readsImages ? options.resolveMedia : undefined,
+          readsImages ? localFramesOnly(options.resolveMedia, connectionLocality(connection) === "local") : undefined,
           connection.pdfInput === "openai-file" && (readsImages || presetOf(connection.baseUrl)?.id === "openrouter")
             ? options.resolveDocument
             : undefined,

@@ -7,12 +7,15 @@ import {
   type ClientEvent,
   type DeviceInterruptResult,
   type DeviceSensorResult,
+  type DeviceWatchResult,
+  DEVICE_MAX_FRAME_BYTES,
   type DeviceSettingsResult,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
 
+import { isFrameOf, type CameraFrame } from "./camera.js";
 import { sensorOf } from "./sensors.js";
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
 
@@ -91,6 +94,8 @@ export interface SimulatorOptions {
   readonly interruptAfter?: number;
   /** How long to wait for the owner's next event before giving up. */
   readonly eventTimeoutMs?: number;
+  /** A JPEG or PNG the simulated camera "sees": with it, the device watches, and each `camera.look` is answered with it. */
+  readonly camera?: string;
 }
 
 export interface SimulatedTurn {
@@ -117,6 +122,8 @@ export interface SimulatedTurn {
 export interface SimulatedRun {
   readonly settings: DeviceSettingsResult;
   readonly turns: readonly SimulatedTurn[];
+  /** How many frames the simulated camera was asked for; absent with no camera. */
+  readonly looks?: number;
 }
 
 const DEFAULT_EVENT_TIMEOUT_MS = 60_000;
@@ -157,7 +164,19 @@ export async function simulateDevice(
     return path;
   };
 
+  const picture = options.camera === undefined ? undefined : cameraPictureOf(options.camera);
   const settings = await ask<DeviceSettingsResult>({ action: "settings" });
+  let looks = 0;
+  let stopWatching = (): void => {};
+  if (picture !== undefined) {
+    const watch = await ask<DeviceWatchResult>({ action: "watch" });
+    stopWatching = client.onEvent((frame) => {
+      if (frame.subscriptionId !== watch.subscriptionId || frame.event.kind !== "camera.capture") return;
+      looks += 1;
+      log.push("* the camera took a picture");
+      void ask({ action: "frame", captureId: frame.event.captureId, ...picture }).catch(() => {});
+    });
+  }
   const start: Int16Array[] = [];
   await say(start, settings.phrases.startingUp);
   record("00-start.wav", start);
@@ -251,8 +270,9 @@ export async function simulateDevice(
       off();
     }
   }
+  stopWatching();
   writeFileSync(join(options.outDirectory, "transcript.txt"), `${log.join("\n")}\n`);
-  return { settings, turns };
+  return { settings, turns, ...(picture === undefined ? {} : { looks }) };
 }
 
 /**
@@ -270,6 +290,15 @@ async function approve(
   if (how === "voice" && event.voiceApprovable === true) return { approved: true, by: "voice" };
   if (how === "voice") await say(settings.phrases.confirmOnDevice);
   return { approved: false, by: "voice" };
+}
+
+/** The picture the simulated camera answers with: a JPEG or a PNG, within what a device may send. */
+function cameraPictureOf(path: string): { readonly mediaType: CameraFrame["mediaType"]; readonly data: string } {
+  const data = readFileSync(path);
+  const mediaType = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
+  if (data.length > DEVICE_MAX_FRAME_BYTES || !isFrameOf(mediaType, data))
+    throw new TaviError("INVALID_INPUT", `${path} is not a JPEG or PNG of at most ${String(DEVICE_MAX_FRAME_BYTES)} bytes`);
+  return { mediaType, data: data.toString("base64") };
 }
 
 const replyName = (index: number): string => `${String(index).padStart(2, "0")}-reply.wav`;

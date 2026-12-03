@@ -26,6 +26,7 @@ const IDENTITY_FIELDS = new Set([
   "threadId",
   "workspaceId",
   "blockId",
+  "captureId",
   "callId",
   "approvalId",
   "supersededAttemptId",

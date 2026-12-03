@@ -100,6 +100,10 @@ tavi config set sensor.onArrive "Greet whoever came in, in one short sentence."
 
 The owner keeps these counts in memory only: a restart forgets them, and the sidecar reports its switch again when it reconnects. A sensor's turn is kept in Home's history, as any turn is, and goes with it. Try it with `tavi device simulate sensor:person.appeared --out speech`.
 
+### Looking through the camera
+
+When you ask "what do you see?", Home can call `camera.look`: the owner asks the sidecar for one picture (shrunk to 768 pixels on its longer side) and shows it to the model. Add it to the tools a spoken turn is offered (`tools.voiceCore`, at most eight): `tavi config set tools.voiceCore reminders.create,reminders.list,reminders.cancel,memory.search,camera.look`. The picture is kept in the owner's memory only, ten minutes at most and four at a time, and never written to the database or a file: Home's history keeps only that the tool ran. It is shown only to a model on this machine (a local connection); a model anywhere else is told the image was not shown. While the mute switch is on, the camera is off too and the tool is refused, as it is when no sidecar is watching or none answers within five seconds. The sidecar takes a picture only when asked. Try it with `tavi device simulate what.wav --out speech --camera table.jpg`, where the simulated camera answers each look with `table.jpg`.
+
 ## Taking turns
 
 The device wakes on its wake word, hears what you say, and answers. Two settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
