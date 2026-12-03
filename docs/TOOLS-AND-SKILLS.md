@@ -154,11 +154,15 @@ remote model's chat under `auto` defers.
 small everyday core (reminders, to-dos, memory, web search) and puts every
 other tool the chat may use behind `tools.search`, even on a local model.
 `voice` is for a spoken turn: it lists only the tools in `tools.voiceCore`
-(by default `reminders.create`, `reminders.list`, `reminders.cancel` and
-`memory.search`; at most eight), offers no `tools.search`, and gives the turn
-at most two model steps, so an answer comes after one tool call at most, and
-at most 512 output tokens a step. A tool outside the core is refused if the model
-names it anyway. `tavi serve --tool-profile` sets either for every workspace
+(by default `reminders.spoken`, `reminders.list`, `reminders.cancel` and
+`memory.search`; at most eight), offers no `tools.search`, and gives the turn at most two model
+steps, so an answer comes after one tool call at most, and at most 512 output
+tokens a step. A tool outside the core is refused if the model names it anyway.
+`reminders.spoken` sets a reminder in a form a small model reads cheaply: once
+at a time, or daily. Only a voice core is offered it; every other chat gets
+`reminders.create` in full. The runtime facts of a spoken turn are short too:
+the step note, the reply language, that a refused call is final, and that
+memory can be out of date, plus the guidance of any tool the core adds. `tavi serve --tool-profile` sets either for every workspace
 on that owner, and `tavi serve --profile device` starts with `voice`. Channel
 turns, workers and unattended runs keep the full list.
 

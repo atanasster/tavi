@@ -184,6 +184,8 @@ export class ToolRegistry implements ToolRegistryPort {
         promptGuidance: origin === "built-in" ? registration.promptGuidance : undefined,
         // A built-in's word that a "yes" on a spoken device may approve it; a plugin's tool is approved with the button.
         voiceApprovable: origin === "built-in" ? registration.voiceApprovable : undefined,
+        // A built-in's compact spoken form; a plugin's tool is offered wherever it is allowed.
+        voiceOnly: origin === "built-in" ? registration.voiceOnly : undefined,
       }),
     });
     if (!parsed.success) {
@@ -266,6 +268,7 @@ export class ToolRegistry implements ToolRegistryPort {
         promptGuidance: parsed.data.promptGuidance,
         proves: parsed.data.proves,
         voiceApprovable: parsed.data.voiceApprovable,
+        voiceOnly: parsed.data.voiceOnly,
         assess: registration.assess,
         checkSources: registration.checkSources,
         resolveBinding: registration.resolveBinding,
@@ -335,6 +338,7 @@ export class ToolRegistry implements ToolRegistryPort {
           outputPrincipal,
           promptGuidance,
           proves,
+          voiceOnly,
         }) => ({
           id,
           version,
@@ -355,6 +359,7 @@ export class ToolRegistry implements ToolRegistryPort {
             outputPrincipal,
             promptGuidance,
             proves: proves === undefined ? undefined : [...proves],
+            voiceOnly,
           }),
         }),
       )

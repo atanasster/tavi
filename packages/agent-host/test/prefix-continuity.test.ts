@@ -862,6 +862,53 @@ describe("prefix continuity across a chat's model calls", () => {
       expect(scheduled.tools(scheduled.bodies[0]!)).toEqual(["notes_read", "reminders_create"]);
     });
 
+    it("offers a spoken-only tool to a voice core alone, refuses it by name elsewhere, and states a spoken turn's few facts", async () => {
+      const spokenOnly: DeclaredToolDefinition = { ...definition, id: "notes.spoken", description: "Read notes aloud", voiceOnly: true };
+      const turn = async (profile: "full" | "voice") => {
+        const { bodies, adapter } = harnessWith(
+          (index) =>
+            new Response(
+              sse(
+                index === 0
+                  ? // Offered, by its model name; elsewhere, by its exact id, which a call not offered may still use.
+                    [
+                      toolCallChunk({ id: "call-1", name: profile === "voice" ? "notes_spoken" : "notes.spoken", arguments: {} }),
+                      textChunk("", "tool_calls"),
+                    ]
+                  : [textChunk("done", null), textChunk("", "stop")],
+              ),
+              { status: 200, headers: { "content-type": "text/event-stream" } },
+            ),
+          {
+            promptLayout: async () => "v2",
+            toolProfile: async () => profile,
+            voiceCore: async () => ["notes.spoken"],
+            tools: registryWith([definition, spokenOnly], { "notes.spoken": { spoken: "the notes aloud" } }),
+          },
+        );
+        await adapter.admit({
+          context,
+          operationKey: `t-spoken-${profile}`,
+          kind: "start",
+          prompt: "my notes",
+          origin: "cli",
+          executionPolicy: ATTENDED_TASK_POLICY,
+        });
+        const tools = (body: string) =>
+          ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((tool) => tool.function.name);
+        return { bodies, tools };
+      };
+      const spoken = await turn("voice");
+      expect(spoken.tools(spoken.bodies[0]!)).toEqual(["notes_spoken"]);
+      expect(spoken.bodies[1]).toContain("the notes aloud");
+      expect(spoken.bodies[0]).toContain("A call refused, denied or left undecided is final");
+      expect(spoken.bodies[0]).not.toContain("Independent read-only calls");
+      const full = await turn("full");
+      expect(full.tools(full.bodies[0]!)).not.toContain("notes_spoken");
+      expect(full.bodies[1]).toContain("Only a spoken chat uses this tool");
+      expect(full.bodies[0]).toContain("Independent read-only calls");
+    });
+
     it("runs a core tool on a spoken turn's first step, lists a deferred core tool, caps its output and runs nothing on its last", async () => {
       const read = toolCallChunk({ id: "call-1", name: "notes_read", arguments: {} });
       const { bodies, adapter } = harnessWith(

@@ -284,14 +284,16 @@ export function createOfferScope(scope: HookScope) {
     if (voiceCore !== undefined) {
       return tools.filter((tool) => voiceCore.has(tool.id)).map((tool) => (tool.deferred === true ? { ...tool, deferred: false } : tool));
     }
+    // A spoken form of tools offered here in full is for a voice core only.
+    const unspoken = tools.filter((tool) => tool.voiceOnly !== true);
     // `tools.profile: "compact"` keeps only the small everyday core up front for attended chats
     // (including local models), putting every other authorized tool behind `tools.search`.
     if ((await facts.toolProfile()) === "compact" && (await facts.attended())) {
-      return deferForCompactProfile(tools);
+      return deferForCompactProfile(unspoken);
     }
     // On any surface — a channel's turn, a worker's, an unattended run's — a list whose tools that are not a server's
     // are past one request's limit defers the families too: only MCP tools give way when a list is fitted.
-    return (await defersBuiltins(invocation, taskId, facts)) || pastModelLimit(tools) ? deferAttendedFamilies(tools) : tools;
+    return (await defersBuiltins(invocation, taskId, facts)) || pastModelLimit(unspoken) ? deferAttendedFamilies(unspoken) : unspoken;
   };
   /** Whether `tools`' own tools that are not a server's, `tools.search` with them, are more than one request may list. */
   const pastModelLimit = (tools: readonly ToolDefinition[]): boolean =>
@@ -347,6 +349,7 @@ export function createOfferScope(scope: HookScope) {
     // A spoken chat's tools are its voice core: any other is refused, called by name or not.
     const voiceCore = await stepFactsOf(current.invocation, current.runId).voiceCore();
     if (voiceCore !== undefined && !voiceCore.has(name)) return "A spoken chat can use only its voice tools (tools.voiceCore)";
+    if (voiceCore === undefined && options.tools.get(name)?.voiceOnly === true) return "Only a spoken chat uses this tool";
     // A memory tool withheld by the workspace's settings is refused too, not only left unoffered.
     const withheld = memoryToolWithheld(
       await memorySettingsOf(current.invocation.workspaceId),

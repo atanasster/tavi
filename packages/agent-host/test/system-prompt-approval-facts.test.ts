@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderRuntimeFacts } from "../src/prompts/system-prompt.js";
+import { MEMORY_PROPOSE_GUIDANCE, renderRuntimeFacts } from "../src/prompts/system-prompt.js";
 
 /** The finality of a refusal and the ask_user options instruction. */
 describe("runtime facts about approvals", () => {
@@ -39,5 +39,31 @@ describe("runtime facts about approvals", () => {
     expect(facts).toContain(
       "Say why you ask in `context`; name the option you suggest in `recommended`, and the one to go with if nobody answers in `defaultOption`.",
     );
+  });
+
+  it("keeps a spoken turn to its few facts, yet keeps the guidance a tool its voice core adds brings", () => {
+    const spoken = {
+      ...base,
+      policy: attended,
+      approvalRequiredFor: ["mutating"],
+      toolsOffered: true,
+      askUserOffered: false,
+      spoken: true,
+    } as const;
+    const plain = renderRuntimeFacts(spoken);
+    expect(plain).toContain("A call refused, denied or left undecided is final");
+    expect(plain).not.toContain("Independent read-only calls");
+    expect(plain).not.toContain("ask for a decision by default");
+    const added = renderRuntimeFacts({
+      ...spoken,
+      memoryProposeOffered: true,
+      pdfOffered: true,
+      toolGuidance: ["Use notes.read before the browser."],
+      tasksHomeServer: "todoist",
+    });
+    expect(added).toContain(MEMORY_PROPOSE_GUIDANCE);
+    expect(added).toContain("Text it returns under `hidden` was hidden from a reader");
+    expect(added).toContain("- Use notes.read before the browser.");
+    expect(added).toContain("todoist");
   });
 });

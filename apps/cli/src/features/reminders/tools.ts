@@ -160,6 +160,19 @@ const operations = {
   }),
 } as const;
 
+/**
+ * `reminders.spoken`, a spoken chat's way to set a reminder: once at a time, or daily. A small model on a small
+ * board reads it every turn, so it carries a fraction of `create`'s schema; listing and cancelling stay their own.
+ */
+const spoken = z.strictObject({
+  text: z.string().min(1).max(500).describe("What to say when it fires"),
+  at: z.string().regex(DATE_TIME).optional().describe("Once: local date and time, 2026-10-05T10:00"),
+  daily: time.optional().describe("Every day instead"),
+  operationKey,
+});
+const SPOKEN_DESCRIPTION =
+  "Set a reminder: text and `at` or `daily`. Read times against the local time in the facts; say the answer's readBack.";
+
 const LIMITS = `Times must be in the future and at most ${Math.round(REMINDER_MAX_AHEAD_DAYS / 365)} years ahead; a repeat fires at most ${REMINDER_MAX_TIMES_PER_DAY} times a day; a workspace holds at most ${REMINDER_MAX_ACTIVE_PER_WORKSPACE} active reminders.`;
 const DESCRIPTIONS: Readonly<Record<keyof typeof operations, string>> = {
   create:
@@ -342,6 +355,13 @@ const ASSESSORS: Readonly<Partial<Record<keyof typeof operations, Assessor>>> = 
   },
 };
 
+/** A `reminders.spoken` call as `reminders.create` takes it, or `INVALID_INPUT` without exactly one of `at` and `daily`. */
+function spokenCreate({ text, at, daily, operationKey: key }: z.infer<typeof spoken>): z.infer<typeof operations.create> {
+  if (at !== undefined && daily === undefined) return { text, when: { kind: "once", at }, operationKey: key };
+  if (daily !== undefined && at === undefined) return { text, when: { kind: "repeat", times: [daily] }, operationKey: key };
+  throw new TaviError("INVALID_INPUT", "reminders.spoken: give one of at or daily");
+}
+
 export function registerReminderTools(registry: ToolRegistry, deps: ReminderToolDependencies): void {
   const reminders = deps.repositories.reminders;
   const handlers: {
@@ -475,6 +495,33 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
       },
     });
   }
+  registry.register({
+    id: "reminders.spoken",
+    sink: "persist",
+    version: "1.0.0",
+    description: SPOKEN_DESCRIPTION,
+    effect: "mutating",
+    voiceOnly: true,
+    voiceApprovable: true,
+    requiredPermissions: ["tools.invoke"],
+    inputSchema: spoken,
+    // No `prompt`, so a spoken reminder never starts a task: it asks no more than `create` without one.
+    assess: (input, context) => {
+      const t = cardWords(context);
+      const parsed = spoken.safeParse(input);
+      return assessment(
+        parsed.success ? t("approval.card.reminder.create", { text: parsed.data.text }) : t("approval.card.reminder.createAny"),
+        false,
+        [],
+      );
+    },
+    handler: async ({ input, context, signal, contextLabel }) => {
+      if (signal.aborted) throw new TaviError("CANCELLED", "reminders.spoken was cancelled");
+      const parsed = spoken.safeParse(input);
+      if (!parsed.success) throw new TaviError("INVALID_INPUT", `reminders.spoken: ${zodIssues(parsed.error, "input").join("; ")}`);
+      return handlers.create(spokenCreate(parsed.data), context, contextLabel);
+    },
+  });
 }
 
 /** Calls the handler for `name` with its own input type, which a loop over the names cannot state. */

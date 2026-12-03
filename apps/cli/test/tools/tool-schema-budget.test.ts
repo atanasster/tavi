@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defaultEstimateTokens } from "@tavi/agent-host/context";
-import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
+import { VOICE_SYSTEM_PROMPT, sampleRuntimeFacts } from "@tavi/agent-host/system-prompt";
 import { deferAttendedFamilies, deferredFamilyLines, toolSearchDefinitionFor, toolSearchDescriptorFor } from "@tavi/agent-host/workflow";
 import { DEFAULT_VOICE_CORE, type ToolDefinition } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
@@ -37,14 +37,17 @@ interface SchemaBudget {
   /** The attended families deferred behind `tools.search` (`v2`). */
   readonly v2: { readonly tools: number; readonly tokens: number };
   /**
-   * A spoken turn under `tools.profile voice` and `--preset voice`: the shipped voice core's schemas and the voice
-   * prompt (the runtime facts come on top). `reminders.create` is two thirds of it.
+   * A spoken turn under `tools.profile voice` and `--preset voice`: the shipped voice core's schemas, the voice
+   * prompt and a spoken turn's runtime and step facts — everything but the person's words and the context block.
    */
   readonly voice: { readonly tools: number; readonly tokens: number };
 }
 
 /** Headroom over the measured size before the ceiling trips: room for a one-line description fix. */
 const HEADROOM = 1.02;
+
+/** What a spoken turn may send besides the person's words, whatever the committed ceiling says: a small board's budget. */
+const VOICE_TURN_MAX_TOKENS = 1_500;
 
 beforeAll(async () => {
   runtime = await composeTaviRuntime(fixtureRuntimeOptions(directories.create("tavi-tool-budget-"), { scheduleSweepEnabled: false }), {
@@ -92,10 +95,16 @@ describe("the tool schemas a default turn sends", () => {
     };
     const core = offered.filter((tool) => DEFAULT_VOICE_CORE.includes(tool.id));
     expect(core.map((tool) => tool.id).sort()).toEqual([...DEFAULT_VOICE_CORE].sort());
+    // A spoken form is offered to a voice core only.
+    const everyday = offered.filter((tool) => tool.voiceOnly !== true);
+    const spokenFacts = sampleRuntimeFacts({ now: "2026-12-03T09:30:00.000Z", timezone: "Europe/Sofia" }, undefined, true);
     const measured: SchemaBudget = {
-      v1: sent(offered),
-      v2: sent(deferAttendedFamilies(offered)),
-      voice: { tools: core.length, tokens: schemaTokensOf(core) + defaultEstimateTokens(VOICE_SYSTEM_PROMPT) },
+      v1: sent(everyday),
+      v2: sent(deferAttendedFamilies(everyday)),
+      voice: {
+        tools: core.length,
+        tokens: schemaTokensOf(core) + defaultEstimateTokens(VOICE_SYSTEM_PROMPT) + defaultEstimateTokens(spokenFacts),
+      },
     };
     if (process.env["TAVI_UPDATE_TOOL_SCHEMA_BUDGET"] === "1") {
       const ceiling = (size: { readonly tools: number; readonly tokens: number }) => ({
@@ -114,5 +123,6 @@ describe("the tool schemas a default turn sends", () => {
     expect(measured.voice.tokens, `a voice turn sends ${measured.voice.tokens} tokens of prompt and tool schemas`).toBeLessThanOrEqual(
       budget.voice.tokens,
     );
+    expect(measured.voice.tokens).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
   });
 });

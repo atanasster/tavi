@@ -189,8 +189,11 @@ export const ToolProfileSchema = z.enum(TOOL_PROFILES);
 export type ToolProfile = (typeof TOOL_PROFILES)[number];
 export const DEFAULT_TOOL_PROFILE: ToolProfile = "full";
 
-/** The tools a `voice` chat is offered when `tools.voiceCore` is unset: reminders (a timer is one) and memory. */
-export const DEFAULT_VOICE_CORE: readonly string[] = ["reminders.create", "reminders.list", "reminders.cancel", "memory.search"];
+/**
+ * The tools a `voice` chat is offered when `tools.voiceCore` is unset: reminders (a timer is one), set through
+ * their compact spoken form, and memory.
+ */
+export const DEFAULT_VOICE_CORE: readonly string[] = ["reminders.spoken", "reminders.list", "reminders.cancel", "memory.search"];
 /** A spoken reply is read aloud: its output is never more than this many tokens, a tool call's arguments included. */
 export const VOICE_MAX_OUTPUT_TOKENS = 512;
 /** The most tools `tools.voiceCore` may name: a small model on a small board reads every one, every turn. */

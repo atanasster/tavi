@@ -175,6 +175,11 @@ export const ToolDefinitionSchema = z.object({
    * destructive, reaches out, or moves anything. Absent means the button.
    */
   voiceApprovable: z.boolean().optional(),
+  /**
+   * Offered only to a spoken chat whose voice core names it (`tools.voiceCore`): a
+   * compact form of tools every other chat is offered in full. A built-in's declaration only.
+   */
+  voiceOnly: z.boolean().optional(),
 });
 export type ToolDefinition = z.infer<typeof ToolDefinitionSchema>;
 

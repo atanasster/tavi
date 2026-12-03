@@ -159,8 +159,8 @@ Keys:
                              only tools.voiceCore, no search, two model steps a
                              turn. Default: full
   tools.voiceCore            Comma-separated tool ids a voice chat may use (1-8).
-                             Default: reminders.create, reminders.list,
-                             reminders.cancel, memory.search, memory.propose
+                             Default: reminders.spoken, reminders.list,
+                             reminders.cancel, memory.search
   tasks.home                 tavi, or mcp:<server>: where you keep your tasks.
                              tavi is Tavi's own to-do list; mcp:<server> a task
                              app connected as an MCP server (tavi mcp add

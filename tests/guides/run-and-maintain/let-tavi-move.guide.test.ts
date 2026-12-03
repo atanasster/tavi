@@ -54,7 +54,7 @@ walkGuide("run-and-maintain/let-tavi-move", {
         "config",
         "set",
         "tools.voiceCore",
-        "reminders.create,reminders.list,reminders.cancel,memory.search,motion.look_at,motion.turn,motion.move,motion.stop",
+        "reminders.spoken,reminders.list,reminders.cancel,memory.search,motion.look_at,motion.turn,motion.move,motion.stop",
       );
       const screen = await walk.terminal({
         title: "tavi device simulate turn.wav --approve button",

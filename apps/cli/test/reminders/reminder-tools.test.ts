@@ -268,6 +268,39 @@ describe("reminders.create", () => {
   });
 });
 
+describe("reminders.spoken", () => {
+  it("sets a once-only or a daily reminder as create would, refuses neither or both times, and asks no more than create", async () => {
+    const { call, context, registry, store } = await fixture();
+    try {
+      const alice = context("alice", "t-chat");
+      expect(await call("spoken", { text: "Call mum", at: "2026-10-05T10:00", operationKey: "mum" }, alice)).toMatchObject({
+        text: "Call mum",
+        created: true,
+        readBack: expect.stringContaining("Mon 5 Oct 10:00 Europe/Berlin"),
+      });
+      expect(await call("spoken", { text: "Pills", daily: "08:30", operationKey: "pills" }, alice)).toMatchObject({
+        text: "Pills",
+        created: true,
+      });
+      const listed = (await call("list", {}, alice)) as { reminders: { text: string }[] };
+      expect(listed.reminders.map((reminder) => reminder.text).sort()).toEqual(["Call mum", "Pills"]);
+      for (const times of [{ at: "2026-10-05T10:00", daily: "08:30" }, {}]) {
+        await expect(call("spoken", { text: "Odd", operationKey: "odd", ...times }, alice)).rejects.toMatchObject({
+          code: "INVALID_INPUT",
+        });
+      }
+      const tool = registry.get("reminders.spoken");
+      expect(tool).toMatchObject({ voiceOnly: true, voiceApprovable: true, sink: "persist" });
+      const card = tool?.assess?.({ text: "Pills", daily: "08:30", operationKey: "p" }, assessContext);
+      expect(card).toMatchObject({ display: { title: "Remind: Pills" } });
+      expect(card?.askWhenTainted).toBeUndefined();
+      expect(tool?.assess?.({}, { ...assessContext, locale: "bg" })?.display.title).toBe("Създай напомняне");
+    } finally {
+      await store.close();
+    }
+  });
+});
+
 describe("a reminder made or changed under taint", () => {
   it("keeps the creating call's label, a text-only one too; a clean call stores none; a change under taint joins its own", async () => {
     const { call, context, repositories, store } = await fixture();
