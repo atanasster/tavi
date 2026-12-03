@@ -7,6 +7,7 @@ import {
   type DevicePartialResult,
   type DeviceSettingsResult,
   type DeviceSensorResult,
+  type DeviceSensorStatus,
   type DeviceSpokenResult,
   type DeviceTimingResult,
   type DeviceFrameResult,
@@ -14,8 +15,13 @@ import {
   DEVICE_MAX_FRAME_BYTES,
   SENSOR_EVENT_KINDS,
   SENSOR_KIND_EVENTS,
+  inSensorQuietHours,
+  isSafetyKind,
   isSensorKind,
+  quietHoursApplyTo,
   sensorDataProblem,
+  sensorLimitsOf,
+  type SensorQuietHours,
   type SensorTurnEvent,
   type VoiceTurnTaking,
   type DevicePayload,
@@ -60,6 +66,10 @@ export interface DeviceCommandDependencies {
   readonly schedulerStatus?: () => NonNullable<DeviceSettingsResult["scheduler"]> | undefined;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   readonly now: () => Date;
+  /** The owner's monotonic clock, in milliseconds (`performance.now()`): what sensor debounce and caps are counted on. */
+  readonly monotonicMs: () => number;
+  /** The workspace's sensor rules: the quiet hours in force (`sensorQuietHoursOf`), and per-kind debounce and caps. */
+  readonly sensorRulesOf: (workspaceId: string) => Promise<SensorRules>;
   readonly homeOf: (workspaceId: string, principalId: string) => Promise<string | undefined>;
   readonly transcripts: Pick<TranscriptRepositoryPort, "append"> & {
     readonly page: (taskId: string, options: { readonly limit: number }) => TranscriptPage | Promise<TranscriptPage>;
@@ -136,6 +146,13 @@ export interface DeviceCommandDependencies {
   }) => Promise<{ readonly ok: true } | DeviceRefusal>;
 }
 
+/** A workspace's sensor rules, as the owner reads them for an observation. */
+export interface SensorRules {
+  readonly quietHours: SensorQuietHours | undefined;
+  readonly debounceMs?: Readonly<Record<string, number>>;
+  readonly turnsPerHour?: Readonly<Record<string, number>>;
+}
+
 type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
 
 export type DeviceAnswer =
@@ -176,6 +193,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         fillers: deviceFillers(),
         resumeWithinMs: BARGE_IN_RESUME_MAX_MS,
         ...(scheduler === undefined ? {} : { scheduler }),
+        sensors: await sensorStatus(deps),
       },
     };
   }
@@ -270,6 +288,17 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
 }
 
+/** What `tavi device status` shows of the sensors: each source's counts, the quiet hours in force, the sidecar's kinds. */
+async function sensorStatus(deps: DeviceCommandDependencies): Promise<DeviceSensorStatus> {
+  const { quietHours } = await deps.sensorRulesOf(deps.workspaceId);
+  const capabilities = deps.sensors.capabilities;
+  return {
+    sources: deps.sensors.sources(),
+    ...(quietHours === undefined ? {} : { quietHours }),
+    ...(capabilities === undefined ? {} : { capabilities }),
+  };
+}
+
 /** A fast intent in `first`, else in `then`, and the language it matched in. */
 function matchedIntent(text: string, first: Locale, then: Locale): { readonly intent: FastIntent; readonly locale: Locale } | undefined {
   for (const locale of first === then ? [first] : [first, then]) {
@@ -315,14 +344,20 @@ async function sensorOnDevice(
   input: Extract<DevicePayload, { action: "sensor" }>,
 ): Promise<DeviceAnswer> {
   const { workspaceId, sensors } = deps;
+  const source = input.source === undefined ? "device" : `device:${input.source}`;
   const ignored = (reason: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"]): DeviceAnswer => ({
     ok: true,
     result: { kind: "ignored", reason },
   });
+  const nowMs = deps.monotonicMs();
   const kind = input.event === undefined ? (input.kind ?? "") : SENSOR_EVENT_KINDS[input.event];
+  // A source sending more than the owner takes in a second: dropped before anything reads it. The mute switch and
+  // an alarm are never dropped, so a flood can neither keep a muted device listening nor hide smoke.
+  const exempt = kind === "mute.on" || kind === "mute.off" || isSafetyKind(kind);
+  if (!sensors.admit(source, nowMs, deps.now().toISOString(), exempt)) return ignored("flooded");
   // A kind the owner does not know, or data its kind does not carry: counted, and nothing starts.
   if (!isSensorKind(kind) || sensorDataProblem(kind, input.data) !== undefined) {
-    sensors.unknownKinds += 1;
+    sensors.count(source, "unknown");
     return ignored("unknown-kind");
   }
   if (kind === "mute.on" || kind === "mute.off") {
@@ -343,15 +378,24 @@ async function sensorOnDevice(
   if (sensors.muted) return ignored("muted");
   const instruction = await deps.sensorPromptOf(workspaceId, event);
   if (instruction === undefined) return ignored("no-rule");
+  const rules = await deps.sensorRulesOf(workspaceId);
+  // Quiet hours are read on the workspace's wall clock: only a safety kind passes them.
+  if (quietHoursApplyTo(kind) && inSensorQuietHours(rules.quietHours, deps.now(), await deps.zoneOf(workspaceId))) {
+    sensors.count(source, "quiet");
+    return ignored("quiet-hours");
+  }
   if (home !== undefined && deps.homeBusy(home)) return ignored("busy");
-  const nowMs = deps.now().getTime();
-  const refusal = sensors.refusal(event, nowMs);
-  if (refusal !== undefined) return ignored(refusal);
+  const refusal = sensors.refusal(kind, nowMs, sensorLimitsOf(kind, rules.debounceMs, rules.turnsPerHour));
+  if (refusal !== undefined) {
+    sensors.count(source, refusal === "debounced" ? "debounced" : "rateLimited");
+    return ignored(refusal);
+  }
   const prompt = `${coreIn(locale)(`sensor.${event}`)} ${instruction}`;
   const answer = await deps.startTurn({ prompt, workspaceId, principalId, operationKey, locale });
   // Counted once it started: a turn Home refused leaves the next event free to try.
   if (answer.ok) {
-    sensors.started(event, nowMs);
+    sensors.started(kind, nowMs);
+    sensors.count(source, "started");
     sensors.lastTurn = { home: answer.result.taskId, operationKey };
   }
   return turnAnswer(answer);

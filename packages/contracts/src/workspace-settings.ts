@@ -1,3 +1,4 @@
+import { SensorDebounceSchema, SensorQuietHoursSchema, SensorTurnsPerHourSchema } from "./sensor-rules.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
 import type { SensorTurnEvent } from "./device-ipc.js";
@@ -463,6 +464,16 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorOnLeave: SensorPromptSchema.optional(),
   sensorOnWave: SensorPromptSchema.optional(),
   /**
+   * `sensor.quietHours`: when a sensor's observation starts nothing but a safety kind's, in the workspace's zone
+   * (`22:00`–`08:00`), or `off`. Absent: the hours outside the heartbeat's active hours when a heartbeat is on,
+   * else `DEFAULT_SENSOR_QUIET_HOURS` (`sensorQuietHoursOf`).
+   */
+  sensorQuietHours: SensorQuietHoursSchema.optional(),
+  /** `sensor.debounceMs`: the least time between two turns one kind starts, per kind. Absent: `SENSOR_DEBOUNCE_MS` each. */
+  sensorDebounceMs: SensorDebounceSchema.optional(),
+  /** `sensor.turnsPerHour`: the most turns one kind starts in an hour, per kind. Absent: `SENSOR_TURNS_PER_HOUR` each. */
+  sensorTurnsPerHour: SensorTurnsPerHourSchema.optional(),
+  /**
    * The memory section: on or paused,
    * whether the model may suggest memory, and its limits. Absent: the defaults,
    * which are the behaviour from before the section. See `memory-settings.ts`.
@@ -583,6 +594,9 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",
+  "sensorQuietHours",
+  "sensorDebounceMs",
+  "sensorTurnsPerHour",
   "memory",
   "securityTaint",
   "securityInjectionDetector",

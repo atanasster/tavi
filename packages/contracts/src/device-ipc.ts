@@ -54,6 +54,34 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
     readonly preempted: number;
     readonly forced: number;
   };
+  /** What the device's sensors have sent, per source, and the quiet hours in force. For `tavi device status`; a sidecar ignores it. */
+  readonly sensors?: DeviceSensorStatus;
+}
+
+/**
+ * How one sensor source's observations went since the owner started: received, and of those, how many started
+ * something, and how many were held back by each rule. `lastSeen` is when the last one arrived (ISO).
+ */
+export interface SensorSourceCounts {
+  readonly source: string;
+  readonly received: number;
+  readonly started: number;
+  readonly debounced: number;
+  readonly rateLimited: number;
+  readonly quiet: number;
+  readonly notWanted: number;
+  readonly flooded: number;
+  readonly unknown: number;
+  readonly lastSeen?: string;
+}
+
+/** What `tavi device status` and `tavi doctor` show of a device's sensors. */
+export interface DeviceSensorStatus {
+  readonly sources: readonly SensorSourceCounts[];
+  /** The quiet hours in force (`sensorQuietHoursOf`); absent when there are none. */
+  readonly quietHours?: { readonly start: string; readonly end: string };
+  /** The kinds the sidecar said it can report, when it said. */
+  readonly capabilities?: readonly string[];
 }
 
 /**

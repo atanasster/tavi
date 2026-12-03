@@ -254,7 +254,9 @@ sooner. `tavi device simulate` tries the whole conversation with no hardware
 details, such as `{"sensor": "audio.direction", "data": {"azimuthDeg": 45}}`), and `tavi device ui` opens its
 web UI for setup and approvals, over SSH or on the local network. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
-camera, it can look when you ask what it sees and greet whoever comes in, and
+camera, it can look when you ask what it sees and greet whoever comes in
+(never in its quiet hours, `sensor.quietHours`, which follow your heartbeat's
+hours or default to 22:00–08:00), and
 its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
 it turns, drives and points its camera when you ask: each move waits for its

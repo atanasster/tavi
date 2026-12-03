@@ -8,6 +8,7 @@ import {
   MOTION_PROTOCOL_VERSION,
   TaviError,
   type DeviceSettingsResult,
+  type DeviceSensorStatus,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
@@ -227,6 +228,7 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
       : [
           `model scheduler: background calls wait ${String(settings.scheduler.idleMs / 1000)} s after a chat; ${String(settings.scheduler.waiting)} waiting, ${String(settings.scheduler.preempted)} taken back by a chat, ${String(settings.scheduler.forced)} run past their longest wait`,
         ]),
+    ...(settings?.sensors === undefined ? [] : sensorLines(settings.sensors, board.clockSynced)),
     ...(board.clockSynced === undefined ? [] : [`clock: ${board.clockSynced ? "synchronised" : "not synchronised"}`]),
     ...(board.power === undefined
       ? []
@@ -242,6 +244,24 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
   );
   const healthy = folder.exists && folder.problem === undefined && endpoint.answers && models.every((model) => model.state === "ok");
   return healthy ? EXIT.ok : EXIT.unavailable;
+}
+
+/** What the device's sensors sent, per source, and the quiet hours, as `tavi device status` prints them. */
+export function sensorLines(sensors: DeviceSensorStatus, clockSynced: boolean | undefined): readonly string[] {
+  const quiet =
+    sensors.quietHours === undefined
+      ? "sensors: no quiet hours"
+      : `sensors: quiet ${sensors.quietHours.start}-${sensors.quietHours.end}${clockSynced === false ? " (the clock is not synchronised, so these hours may be off)" : ""}`;
+  return [
+    quiet,
+    ...(sensors.capabilities === undefined ? [] : [`  the sidecar reports: ${sensors.capabilities.join(", ") || "nothing"}`]),
+    ...(sensors.sources.length === 0
+      ? ["  nothing received yet"]
+      : sensors.sources.map(
+          (counts) =>
+            `  ${counts.source}: ${String(counts.received)} received, ${String(counts.started)} started; held back: ${String(counts.debounced)} too soon, ${String(counts.rateLimited)} too often, ${String(counts.quiet)} quiet hours, ${String(counts.notWanted)} not wanted, ${String(counts.flooded)} flooded, ${String(counts.unknown)} unknown${counts.lastSeen === undefined ? "" : `; last ${counts.lastSeen}`}`,
+        )),
+  ];
 }
 
 /** A stage's p50 and p95 as `tavi device status` prints them, over the turns the owner logged. */

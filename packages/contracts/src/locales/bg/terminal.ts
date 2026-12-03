@@ -847,6 +847,9 @@ export const terminal = {
     "Среда: {engine} {version}, база {persistence}, SQLite кеш {cacheKb} KiB / mmap {mmapBytes} B, инструменти {toolProfile}, {rssMb} MB RSS",
   "cli.doctor.deviceProfile":
     "Профил за устройство: без идеи, фонови задачи на паметта и обобщения на задачите; здравето се отчита на час; без синхронизация на жизнения цикъл на моделите",
+  "cli.doctor.sensorSource":
+    "Сензор {source}: {received} получени, {started} започнати, {held} задържани от правило, {flooded} в излишък, {unknown} от непознат вид",
+  "cli.doctor.sensorQuietHoursClock": "Тихите часове на сензорите следват часовника, който не е синхронизиран, затова може да са неточни",
   "cli.doctor.board.clockSynced": "Часовник: синхронизиран",
   "cli.doctor.board.clockNotSynced":
     "Часовник: не е синхронизиран, затова напомнянията и рутините може да се задействат в грешно време (платка без часовник за реално време има нужда от мрежа при стартиране: timedatectl)",

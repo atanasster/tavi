@@ -372,6 +372,9 @@ export const errors = {
     "{identity} is not a sender id on a chat channel's connection this data directory knows; use <connection>:<sender id> such as my-chat:123456789, with a connection saved in Settings or one the person has messaged",
   "error.settings.timezone": "{value} is not an IANA time zone; use a name such as Europe/Berlin or America/New_York",
   "error.settings.sensorPrompt": 'a sensor instruction is one line of up to {max} characters, such as "Greet whoever came in, briefly"',
+  "error.settings.sensorQuietHours": "{value} is not quiet hours: give HH:MM-HH:MM, such as 22:00-08:00, or off",
+  "error.settings.sensorLimits":
+    "{value} is not a list of kind=number, such as presence.entered=120000, each a sensor kind and a whole number up to {max}, or none",
   "error.settings.operatorName": 'operator.name takes one line of up to {max} characters, such as "Robin"',
   "error.settings.locale": "{value} is not a language Tavi speaks; use one of {locales}",
   "error.settings.onOff": "{value} is not on or off",

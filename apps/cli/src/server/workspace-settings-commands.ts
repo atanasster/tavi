@@ -77,6 +77,12 @@ import {
   textRef,
   type TextRef,
   type TextRefParams,
+  MAX_SENSOR_DEBOUNCE_MS,
+  MAX_SENSOR_TURNS_PER_HOUR,
+  SensorDebounceSchema,
+  SensorTurnsPerHourSchema,
+  parseSensorKindNumbers,
+  parseSensorQuietHours,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
@@ -598,6 +604,19 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const prompt = SensorPromptSchema.safeParse(value);
       if (!prompt.success) throw refused("error.settings.sensorPrompt", { max: String(SENSOR_PROMPT_MAX) }, key);
       return prompt.data;
+    }
+    case "sensorQuietHours": {
+      const hours = parseSensorQuietHours(value);
+      if (hours === undefined) throw refused("error.settings.sensorQuietHours", { value: JSON.stringify(value) }, key);
+      return hours;
+    }
+    case "sensorDebounceMs":
+    case "sensorTurnsPerHour": {
+      const [schema, max] =
+        key === "sensorDebounceMs" ? [SensorDebounceSchema, MAX_SENSOR_DEBOUNCE_MS] : [SensorTurnsPerHourSchema, MAX_SENSOR_TURNS_PER_HOUR];
+      const limits = parseSensorKindNumbers(value, schema);
+      if (limits === undefined) throw refused("error.settings.sensorLimits", { value: JSON.stringify(value), max: String(max) }, key);
+      return limits;
     }
     case "operatorName": {
       const name = OperatorNameSchema.safeParse(value);

@@ -40,6 +40,7 @@ export * from "./ids.js";
 export * from "./ipc.js";
 export * from "./device-ipc.js";
 export * from "./sensor-kinds.js";
+export * from "./sensor-rules.js";
 export * from "./voice-fillers.js";
 export * from "./motion-protocol.js";
 export * from "./ipc-config.js";

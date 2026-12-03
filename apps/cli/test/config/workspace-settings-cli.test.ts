@@ -239,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nvoice.shortFirstChunk = off (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nvoice.shortFirstChunk = off (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nsensor.quietHours = default (default)\nsensor.debounceMs = default (default)\nsensor.turnsPerHour = default (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -410,6 +410,31 @@ describe("tavi config offline", () => {
     const cleared = capture();
     expect(await main(["config", "unset", "sensor.onArrive", "--data-dir", directory], { io: cleared.io })).toBe(EXIT.ok);
     expect(cleared.out()).toBe("sensor.onArrive = unset (default)\n");
+  });
+
+  it("sets sensor quiet hours and per-kind limits, and refuses what is neither", async () => {
+    const directory = directories.create();
+    const run = async (...args: string[]) => {
+      const io = capture();
+      const code = await main([...args, "--data-dir", directory], { io: io.io });
+      return { code, out: io.out(), err: io.err() };
+    };
+    const first = await run("config", "set", "sensor.quietHours", "23:00-07:30");
+    expect(first.out).toBe("sensor.quietHours = 23:00-07:30 (set)\n");
+    expect((await run("config", "set", "sensor.quietHours", "off")).out).toBe("sensor.quietHours = off (set)\n");
+    const badHours = await run("config", "set", "sensor.quietHours", "late");
+    expect(badHours.code).toBe(EXIT.usage);
+    expect(badHours.err).toContain("is not quiet hours");
+    expect((await run("config", "set", "sensor.debounceMs", "presence.entered=120000,gesture.wave=30000")).out).toBe(
+      "sensor.debounceMs = presence.entered=120000,gesture.wave=30000 (set)\n",
+    );
+    expect((await run("config", "set", "sensor.turnsPerHour", "gesture.wave=3")).out).toBe("sensor.turnsPerHour = gesture.wave=3 (set)\n");
+    for (const bad of ["radar.blip=3", "gesture.wave=61", "gesture.wave"]) {
+      const refused = await run("config", "set", "sensor.turnsPerHour", bad);
+      expect(refused.code, bad).toBe(EXIT.usage);
+      expect(refused.err, bad).toContain("is not a list of kind=number");
+    }
+    expect((await run("config", "unset", "sensor.quietHours")).out).toBe("sensor.quietHours = default (default)\n");
   });
 
   it("sets and clears the apps desktop control may act in, and refuses a list it cannot hold", async () => {

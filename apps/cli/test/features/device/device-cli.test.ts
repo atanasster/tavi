@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EXIT } from "../../../src/cli/exit.js";
 import { parseArgs } from "../../../src/cli/parse.js";
 import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
-import { deviceCliCommand, type DeviceCliHost } from "../../../src/features/device/client.js";
+import { deviceCliCommand, sensorLines, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
 import { deviceFillers, devicePhrasesIn } from "../../../src/features/device/fillers.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
@@ -342,5 +342,25 @@ describe("tavi device", () => {
     });
     expect(await deviceCliCommand(optionsOf(["test-mic"], "/x"), missing.io, noTools)).toBe(EXIT.unavailable);
     expect(missing.err()).toContain("apt install alsa-utils");
+  });
+});
+
+describe("tavi device status's sensor lines", () => {
+  it("say each source's counts and the quiet hours, and warn when the clock is not synchronised", () => {
+    const counts = { received: 4, started: 1, debounced: 1, rateLimited: 0, quiet: 1, notWanted: 0, flooded: 0, unknown: 1 };
+    const lines = sensorLines(
+      {
+        quietHours: { start: "22:00", end: "08:00" },
+        capabilities: ["presence.entered"],
+        sources: [{ source: "device:cam0", ...counts, lastSeen: "2026-12-03T10:00:00.000Z" }],
+      },
+      false,
+    );
+    expect(lines).toEqual([
+      "sensors: quiet 22:00-08:00 (the clock is not synchronised, so these hours may be off)",
+      "  the sidecar reports: presence.entered",
+      "  device:cam0: 4 received, 1 started; held back: 1 too soon, 0 too often, 1 quiet hours, 0 not wanted, 0 flooded, 1 unknown; last 2026-12-03T10:00:00.000Z",
+    ]);
+    expect(sensorLines({ sources: [] }, true)).toEqual(["sensors: no quiet hours", "  nothing received yet"]);
   });
 });

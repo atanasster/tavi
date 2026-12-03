@@ -7,6 +7,7 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
   type DeviceUtteranceResult,
+  defaultHeartbeatConfig,
 } from "@tavi/contracts";
 import type { ApprovalRecord, ClientEvent, ModelEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
@@ -89,7 +90,8 @@ async function setSettings(
 ): Promise<void> {
   await repositories.workspaceSettings.set({
     workspaceId: "default",
-    settings,
+    // The tests run at any hour: sensor quiet hours are off unless a test sets its own.
+    settings: { sensorQuietHours: "off", ...settings },
     expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
     actor: "operator",
     now: "2026-12-02T00:00:00.000Z",
@@ -287,6 +289,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       },
       resumeWithinMs: 2_000,
       scheduler: { idleMs: 30_000, maxDeferMs: 21_600_000, waiting: 0, preempted: 0, forced: 0 },
+      // No heartbeat is on and the workspace set none: ten at night to eight.
+      sensors: { sources: [], quietHours: { start: "22:00", end: "08:00" } },
     });
     const repositories = handle.runtime.store.asPort().repositories;
     await setSettings(repositories, { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" });
@@ -1274,6 +1278,78 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const refused = capture();
     expect(await deviceCliCommand(options, refused.io)).not.toBe(EXIT.ok);
     expect(refused.err()).toContain("a sensor's");
+  });
+
+  it("starts no sensor turn in quiet hours, counts it, and shows the counts in tavi device status", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    // Quiet from an hour ago to an hour from now, on the workspace's wall clock, whenever the test runs.
+    const hour = new Date().getUTCHours();
+    const at = (offset: number): string => `${String((hour + offset + 24) % 24).padStart(2, "0")}:00`;
+    await setSettings(handle.runtime.store.asPort().repositories, {
+      timezone: "UTC",
+      sensorOnArrive: "Greet them.",
+      sensorQuietHours: { start: at(-1), end: at(1) },
+    });
+    const device = await attachDevice(directory);
+    const arrived = await device.request("device", { action: "sensor", event: "person.appeared", eventId: "q1", source: "cam0" }, "q1");
+    expect(arrived.result).toEqual({ kind: "ignored", reason: "quiet-hours" });
+    const settings = (await device.request("device", { action: "settings", capabilities: { kinds: ["presence.entered"] } }, "s1")).result;
+    expect(settings).toMatchObject({
+      sensors: {
+        quietHours: { start: at(-1), end: at(1) },
+        capabilities: ["presence.entered"],
+        sources: [{ source: "device:cam0", received: 1, started: 0, quiet: 1 }],
+      },
+    });
+  });
+
+  it("takes its quiet hours from the heartbeat's active hours when the heartbeat is on", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const repositories = handle.runtime.store.asPort().repositories;
+    // No setting of its own: the workspace's quiet hours come from its heartbeat.
+    const now = new Date(handle.runtime.clock.now()).toISOString();
+    const save = async (enabled: boolean, expectedRevision: number) =>
+      await repositories.heartbeats.save({
+        workspaceId: "default",
+        principalId: "operator",
+        expectedRevision,
+        author: "test",
+        now,
+        nextTickAt: now,
+        config: { ...defaultHeartbeatConfig(), enabled, activeHours: { start: "09:00", end: "18:30" } },
+      });
+    await save(false, 0);
+    const device = await attachDevice(directory);
+    // Off, it gives no hours: the default stands.
+    expect((await device.request("device", { action: "settings" }, "s1")).result).toMatchObject({
+      sensors: { quietHours: { start: "22:00", end: "08:00" } },
+    });
+    await save(true, 1);
+    expect((await device.request("device", { action: "settings" }, "s2")).result).toMatchObject({
+      sensors: { quietHours: { start: "18:30", end: "09:00" } },
+    });
+  });
+
+  it("never drops the mute switch for a flood, so a muted device stays muted", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    for (let index = 0; index < 60; index += 1)
+      await device.request(
+        "device",
+        { action: "sensor", kind: "audio.direction", data: { azimuthDeg: 0 }, eventId: `d${String(index)}` },
+        `d${String(index)}`,
+      );
+    const flooded = await device.request(
+      "device",
+      { action: "sensor", kind: "attention.facing", data: { facing: true }, eventId: "f1" },
+      "f1",
+    );
+    expect(flooded.result).toEqual({ kind: "ignored", reason: "flooded" });
+    const muted = await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    expect(muted.result).toEqual({ kind: "noted", muted: true });
   });
 
   it("starts no sensor turn while Home is in one", async () => {

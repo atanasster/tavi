@@ -121,6 +121,23 @@ function printDoctor(io: CliIo, report: DoctorDocument, fromOwner: boolean, t: C
 const recordOf = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
+/** Under the device profile: each sensor source's counts, and a warning that quiet hours follow an unsynchronised clock. */
+function sensorDoctorLines(sources: unknown, clockNotSynced: boolean, t: CoreT): string[] {
+  const lines = (Array.isArray(sources) ? sources : []).map((entry) => {
+    const counts = recordOf(entry);
+    const number = (key: string): string => String(typeof counts[key] === "number" ? counts[key] : 0);
+    return `✓ ${t("cli.doctor.sensorSource", {
+      source: String(counts["source"] ?? "?"),
+      received: number("received"),
+      started: number("started"),
+      held: String(["debounced", "rateLimited", "quiet", "notWanted"].reduce((sum, key) => sum + Number(number(key)), 0)),
+      flooded: number("flooded"),
+      unknown: number("unknown"),
+    })}`;
+  });
+  return clockNotSynced ? [...lines, `– ${t("cli.doctor.sensorQuietHoursClock")}`] : lines;
+}
+
 /** Under the device profile on Linux: the board's clock and, on a Raspberry Pi, its power supply and CPU. */
 function boardLines(board: Record<string, unknown>, t: CoreT): string[] {
   const lines: string[] = [];
@@ -213,6 +230,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           }`,
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
           ...boardLines(recordOf(runtime["board"]), t),
+          ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...(typeof scheduler["idleMs"] === "number"
             ? [
                 `✓ ${t("cli.doctor.modelScheduler", {

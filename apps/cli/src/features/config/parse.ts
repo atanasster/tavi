@@ -51,6 +51,9 @@ const CONFIG_KEYS = [
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
+  "sensor.quietHours",
+  "sensor.debounceMs",
+  "sensor.turnsPerHour",
   "memory",
   "security.taint",
   "security.injectionDetector",
@@ -221,6 +224,18 @@ Keys:
   sensor.onWave              such as "Greet whoever came in, briefly". Default:
                              unset (the event starts no turn; config unset
                              clears it)
+  sensor.quietHours          HH:MM-HH:MM or off: when a device's sensors start
+                             nothing but a smoke, CO or water alarm, in the
+                             workspace's time zone. Default: the hours outside
+                             the heartbeat's active hours when it is on, else
+                             22:00-08:00
+  sensor.debounceMs          kind=ms,...: the least time between two turns one
+                             sensor kind starts, such as
+                             presence.entered=120000; none clears it.
+                             Default: 60000 for each kind
+  sensor.turnsPerHour        kind=n,...: the most turns one sensor kind starts
+                             in an hour, such as gesture.wave=3; none clears
+                             it. Default: 6 for each kind
   memory                     JSON: the whole memory section, such as
                              {"enabled":false}; tavi memory config changes one
                              key of it at a time. Default: memory on, the model

@@ -37,7 +37,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { createSensorState, readMuted, saveMuted, type SensorState } from "../features/device/sensors.js";
+import { readMuted, saveMuted, sensorStateOf } from "../features/device/sensors.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink } from "../features/device/motion.js";
@@ -104,6 +104,7 @@ import {
   STILL_WORKING_AFTER_MS,
   type DeviceFillerName,
   voiceTurnTakingOf,
+  sensorQuietHoursOf,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
   type IpcCommand,
@@ -1421,16 +1422,6 @@ export function deviceCameraOf(runtime: object): DeviceCamera {
   return made;
 }
 
-/** Each owner's device sensors, kept while it runs (`SensorState`): every connection of the device shares them. */
-const sensorStates = new WeakMap<object, SensorState>();
-function sensorStateOf(runtime: object): SensorState {
-  const known = sensorStates.get(runtime);
-  if (known !== undefined) return known;
-  const made = createSensorState();
-  sensorStates.set(runtime, made);
-  return made;
-}
-
 /** A device turn's speech stream, its stages logged when the owner keeps a log (`state.deviceStages`). */
 function timedTurn(state: DispatchState, transform: SpeechTransform, operationKey: string): SpeechTransform {
   const record = state.deviceStages;
@@ -2460,6 +2451,24 @@ async function dispatchCommand(
           schedulerStatus: () => runtime.modelScheduler?.status(),
           zoneOf: workspaceZoneOf(repositories.workspaceSettings),
           now: () => new Date(runtime.clock.now()),
+          monotonicMs: () => performance.now(),
+          sensorRulesOf: async (workspace) => {
+            const { settings } = await repositories.workspaceSettings.get(workspace);
+            // With no quiet hours of its own, a workspace's are the hours its owner's heartbeat is not active.
+            const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+            const heartbeat =
+              settings.sensorQuietHours === undefined && principal !== undefined
+                ? await repositories.heartbeats.get(workspace, principal)
+                : undefined;
+            return {
+              quietHours: sensorQuietHoursOf(
+                settings.sensorQuietHours,
+                heartbeat?.config.enabled === true ? heartbeat.config.activeHours : undefined,
+              ),
+              ...(settings.sensorDebounceMs === undefined ? {} : { debounceMs: settings.sensorDebounceMs }),
+              ...(settings.sensorTurnsPerHour === undefined ? {} : { turnsPerHour: settings.sensorTurnsPerHour }),
+            };
+          },
           homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
           transcripts: repositories.transcripts,
           startTurn: async (turn) => {
