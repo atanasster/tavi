@@ -1,0 +1,201 @@
+import { SENSOR_FLOOD_BURST, SENSOR_FLOOD_PER_SECOND, type SensorObservation } from "@tavi/contracts";
+import { describe, expect, it } from "vitest";
+
+import {
+  ABSENCE_BEFORE_AWAY_MS,
+  MAX_COUNTED_SOURCES,
+  createSensorHub,
+  createSensorIngress,
+  createWorldState,
+  type StampedObservation,
+} from "../src/index.js";
+
+const AT = "2026-12-03T10:00:00.000Z";
+
+function clock(start = 1_000) {
+  let now = start;
+  return { monotonicMs: () => now, advance: (ms: number) => (now += ms), set: (ms: number) => (now = ms) };
+}
+
+let ids = 0;
+const observation = (kind: string, more: Partial<SensorObservation> = {}): SensorObservation => ({
+  eventId: `e${String((ids += 1))}`,
+  source: "device:cam0",
+  kind,
+  trust: "device",
+  ...more,
+});
+
+describe("the sensor ingress", () => {
+  it("stamps arrival on the owner's clock, and when it was seen from the sender's age", () => {
+    const time = clock(50_000);
+    const ingress = createSensorIngress(time);
+    const accepted = ingress.accept(observation("presence.entered", { ageMs: 300 }), AT);
+    expect(accepted).toMatchObject({ ok: true, observation: { arrivedMs: 50_000, observedMs: 49_700 } });
+  });
+
+  it("refuses an unknown kind or data its kind does not carry, and counts it", () => {
+    const ingress = createSensorIngress(clock());
+    expect(ingress.accept(observation("radar.blip"), AT)).toEqual({ ok: false, reason: "unknown-kind" });
+    expect(ingress.accept(observation("audio.direction", { data: { azimuthDeg: "left" } }), AT)).toEqual({
+      ok: false,
+      reason: "unknown-kind",
+    });
+    expect(ingress.sources()).toEqual([expect.objectContaining({ source: "device:cam0", received: 2, unknown: 2, lastSeen: AT })]);
+  });
+
+  it("drops what a source floods, refills at its sustained rate, and never drops the mute switch or an alarm", () => {
+    const time = clock();
+    const ingress = createSensorIngress(time);
+    const accepted = (kind: string, source = "device:cam0") => ingress.accept(observation(kind, { source, data: { facing: true } }), AT).ok;
+    let taken = 0;
+    for (let index = 0; index < SENSOR_FLOOD_BURST + 10; index += 1) if (accepted("attention.facing")) taken += 1;
+    expect(taken).toBe(SENSOR_FLOOD_BURST);
+    expect(ingress.accept(observation("mute.on"), AT).ok).toBe(true);
+    expect(ingress.accept(observation("safety.smoke"), AT).ok).toBe(true);
+    // Another source has an allowance of its own.
+    expect(accepted("attention.facing", "device:array")).toBe(true);
+    time.advance(1_000);
+    taken = 0;
+    for (let index = 0; index < SENSOR_FLOOD_PER_SECOND + 5; index += 1) if (accepted("attention.facing")) taken += 1;
+    expect(taken).toBe(SENSOR_FLOOD_PER_SECOND);
+    ingress.count("device:cam0", "started");
+    expect(ingress.sources()[0]).toMatchObject({ flooded: 15, started: 1 });
+  });
+
+  it("counts a bounded number of sources apart", () => {
+    const ingress = createSensorIngress(clock());
+    for (let index = 0; index < MAX_COUNTED_SOURCES + 6; index += 1)
+      ingress.accept(observation("gesture.wave", { source: `s${String(index)}` }), AT);
+    const sources = ingress.sources();
+    expect(sources).toHaveLength(MAX_COUNTED_SOURCES + 1);
+    expect(sources.at(-1)).toMatchObject({ source: "other", received: 6 });
+  });
+});
+
+describe("the world state", () => {
+  const stamped = (time: { monotonicMs: () => number }, kind: string, more: Partial<SensorObservation> = {}): StampedObservation => ({
+    ...observation(kind, more),
+    arrivedMs: time.monotonicMs(),
+    observedMs: time.monotonicMs() - (more.ageMs ?? 0),
+  });
+
+  it("starts empty: presence unknown, nothing known of attention or the room", () => {
+    const world = createWorldState(clock());
+    expect(world.snapshot()).toEqual({
+      presence: { state: "unknown" },
+      attention: {},
+      ambient: { readings: {}, open: [], alarms: [] },
+      device: {},
+      sources: { live: [], stale: [] },
+    });
+  });
+
+  it("is present on arrival, with a count when one is given, and away only after a while gone", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "presence.entered", { data: { count: 2 } }));
+    expect(world.presence()).toEqual({ state: "present", count: 2, sinceMs: 1_000 });
+    time.advance(5_000);
+    world.observe(stamped(time, "presence.left"));
+    // A doorway flicker: still present.
+    time.advance(ABSENCE_BEFORE_AWAY_MS - 1);
+    expect(world.presence().state).toBe("present");
+    time.advance(1);
+    expect(world.presence()).toEqual({ state: "away", sinceMs: 6_000 + ABSENCE_BEFORE_AWAY_MS });
+    // Back before anyone noticed.
+    world.observe(stamped(time, "presence.entered"));
+    expect(world.presence()).toMatchObject({ state: "present" });
+  });
+
+  it("is present since the arrival, however late it is first read", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "presence.entered", { ageMs: 200 }));
+    time.advance(30_000);
+    expect(world.presence()).toEqual({ state: "present", sinceMs: 800 });
+  });
+
+  it("is present while any live source says so, and unknown once every presence source is stale", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.expect("device:cam0", 10_000);
+    world.observe(stamped(time, "presence.entered"));
+    world.observe(stamped(time, "presence.left", { source: "ha:binary_sensor.hall" }));
+    expect(world.presence().state).toBe("present");
+    time.advance(20_001);
+    // The camera went quiet for twice its interval: only the hall sensor, which saw someone leave, is left.
+    expect(world.presence().state).toBe("away");
+    expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.hall"], stale: ["device:cam0"] });
+  });
+
+  it("knows speaking and when the person last spoke from the owner's own facts", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.note({ kind: "speaking", speaking: true });
+    expect(world.attention()).toEqual({ speaking: true });
+    world.note({ kind: "spoke" });
+    expect(world.attention()).toEqual({ speaking: false, lastSpokeMs: 1_000 });
+    time.advance(100);
+    world.note({ kind: "bargeIn" });
+    expect(world.attention()).toMatchObject({ speaking: true, lastBargeInMs: 1_100 });
+  });
+
+  it("reads facing, a call, focus and idle time, each true only for a while", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "attention.facing", { data: { facing: true } }));
+    world.observe(stamped(time, "os.mic", { source: "os", data: { inUse: true } }));
+    world.observe(stamped(time, "os.focus", { source: "os", data: { on: true } }));
+    world.observe(stamped(time, "os.idle", { source: "os", data: { seconds: 300 } }));
+    expect(world.attention()).toEqual({ facing: true, micInUse: true, busy: true, idle: "idle" });
+    time.advance(10_001);
+    // Facing lasts ten seconds unless the source says otherwise; the rest longer.
+    expect(world.attention()).toEqual({ micInUse: true, busy: true, idle: "idle" });
+  });
+
+  it("keeps the room's readings, an open door, an alarm, and the device's power", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "env.reading", { source: "ha:sensor.desk", data: { quantity: "temperatureC", value: 21.4 } }));
+    world.observe(stamped(time, "env.reading", { source: "ha:sensor.desk", data: { quantity: "humidityPct", value: 40 } }));
+    world.observe(stamped(time, "contact.opened", { source: "ha:binary_sensor.door" }));
+    world.observe(stamped(time, "safety.smoke", { source: "ha:binary_sensor.smoke" }));
+    world.observe(stamped(time, "os.power", { source: "os", data: { batteryPct: 12, onBattery: true } }));
+    world.observe(stamped(time, "mute.on"));
+    world.note({ kind: "cameraAttached", attached: true });
+    expect(world.ambient()).toEqual({
+      readings: { temperatureC: 21.4, humidityPct: 40 },
+      open: ["ha:binary_sensor.door"],
+      alarms: ["safety.smoke"],
+    });
+    expect(world.device()).toEqual({ muted: true, cameraAttached: true, batteryPct: 12, onBattery: true });
+    world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.door" }));
+    expect(world.ambient().open).toEqual([]);
+  });
+
+  it("lets an alarm that is not said again end", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "safety.smoke", { source: "ha:binary_sensor.smoke" }));
+    expect(world.ambient().alarms).toEqual(["safety.smoke"]);
+    time.advance(10 * 60_000);
+    expect(world.ambient().alarms).toEqual([]);
+  });
+
+  it("holds a bounded number of values", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    for (let index = 0; index < 600; index += 1)
+      world.observe(stamped(time, "env.reading", { source: `ha:s${String(index)}`, data: { quantity: "temperatureC", value: index } }));
+    // The newest reading wins, and the oldest sources' values are gone.
+    expect(world.ambient().readings).toEqual({ temperatureC: 599 });
+  });
+
+  it("comes together as one hub per owner", () => {
+    const hub = createSensorHub(clock());
+    const accepted = hub.ingress.accept(observation("presence.entered"), AT);
+    if (accepted.ok) hub.world.observe(accepted.observation);
+    expect(hub.world.presence().state).toBe("present");
+  });
+});

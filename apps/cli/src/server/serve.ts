@@ -37,7 +37,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { readMuted, saveMuted, sensorStateOf } from "../features/device/sensors.js";
+import { monotonicMs, readMuted, saveMuted, sensorHubOf, sensorStateOf } from "../features/device/sensors.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink } from "../features/device/motion.js";
@@ -721,6 +721,8 @@ export async function serve(
       });
       // Muted before the restart: still muted, until the sidecar says the switch is off.
       sensorStateOf(runtime).muted = readMuted(deviceDirectoryOf(options));
+      // The device's sensors are its owner's: the hub is loaded now, and starts knowing whether the switch is on.
+      (await sensorHubOf(runtime)).world.note({ kind: "muted", muted: sensorStateOf(runtime).muted });
       // One save at a time, in order: a switch flipped quickly leaves the file as it was last set.
       let savingMute: Promise<void> = Promise.resolve();
       state.saveMuted = async (muted) => {
@@ -2451,7 +2453,7 @@ async function dispatchCommand(
           schedulerStatus: () => runtime.modelScheduler?.status(),
           zoneOf: workspaceZoneOf(repositories.workspaceSettings),
           now: () => new Date(runtime.clock.now()),
-          monotonicMs: () => performance.now(),
+          monotonicMs,
           sensorRulesOf: async (workspace) => {
             const { settings } = await repositories.workspaceSettings.get(workspace);
             // With no quiet hours of its own, a workspace's are the hours its owner's heartbeat is not active.
@@ -2576,6 +2578,7 @@ async function dispatchCommand(
           sensorPromptOf: async (workspace, event) =>
             (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
           sensors: sensorStateOf(runtime),
+          sensorHub: async () => await sensorHubOf(runtime),
           ...(state.saveMuted === undefined ? {} : { saveMuted: state.saveMuted }),
           camera: deviceCameraOf(runtime),
           // The camera is this connection's from now on, until it closes or another watch takes it.

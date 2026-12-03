@@ -24,6 +24,7 @@ import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/
 import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
 import { modelStateOf } from "../../src/features/device/models.js";
+import { loadedSensorHub } from "../../src/features/device/sensors.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -1350,6 +1351,31 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(flooded.result).toEqual({ kind: "ignored", reason: "flooded" });
     const muted = await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
     expect(muted.result).toEqual({ kind: "noted", muted: true });
+  });
+
+  it("tells the world state what it hears: someone speaking, when they last spoke, a barge-in, and presence", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Let me think about that. "));
+    const device = await attachDevice(directory);
+    const world = () => loadedSensorHub(handle.runtime)?.world;
+    // The device profile loads the hub at start, knowing the switch is off.
+    expect(world()?.snapshot()).toMatchObject({ presence: { state: "unknown" }, attention: {}, device: { muted: false } });
+    await device.request("device", { action: "partial", utteranceId: "u1", text: "Think", stable: false }, "p1");
+    expect(world()?.attention()).toMatchObject({ speaking: true });
+    const turn = await requestWithSubscription(device, "device", utterance("Think hard", "u1"), "u1");
+    expect(world()?.attention()).toMatchObject({ speaking: false, lastSpokeMs: expect.any(Number) });
+    await waitFor(() => chunksOf(turn.events).length > 0);
+    await device.request("device", { action: "interrupt", speechMs: 900, transcript: "wait, stop" }, "i1");
+    expect(world()?.attention()).toMatchObject({ speaking: true, lastBargeInMs: expect.any(Number) });
+    turn.off();
+    await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1", data: { count: 2 } }, "a1");
+    expect(world()?.presence()).toMatchObject({ state: "present", count: 2 });
+    // Muted, nothing heard is noted.
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    const before = world()?.attention().lastBargeInMs;
+    await device.request("device", { action: "interrupt", speechMs: 900, transcript: "hello" }, "i2");
+    expect(world()?.attention().lastBargeInMs).toBe(before);
+    expect(world()?.device()).toMatchObject({ muted: true });
   });
 
   it("starts no sensor turn while Home is in one", async () => {

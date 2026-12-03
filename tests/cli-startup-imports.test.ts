@@ -27,6 +27,7 @@ const HEAVY = [
   "@tavi/plugin-pdf",
   "@tavi/plugin-video",
   "@tavi/plugin-sandbox",
+  "@tavi/sensors",
   "rolldown",
 ];
 /** The host allowlist language alone: a pure module with no runtime behind it, which the CLI's flag check needs. */
@@ -113,5 +114,14 @@ describe("CLI start-up imports", () => {
       expect(text, `${file} defines the database client`).not.toMatch(/\bDatabaseClient = class\b|\bclass DatabaseClient\b/u);
       expect(text, `${file} defines the SQLite loader`).not.toMatch(/\bfunction loadBetterSqlite3\b/u);
     }
+  });
+
+  // A spoken device's sensors: the ingress and the world state are loaded when a device or a sensor source first
+  // needs them, never by an owner with neither.
+  it("loads @tavi/sensors only by import(), never statically", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const statically = chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/sensors"));
+    expect(statically).toEqual([]);
+    expect(chunks.some((file) => importedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/sensors"))).toBe(true);
   });
 });

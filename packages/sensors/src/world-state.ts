@@ -1,0 +1,317 @@
+import type { StampedObservation } from "./ingress.js";
+
+/**
+ * What the owner knows of the room and the person, from what its sensors and its own conversation tell it: the last
+ * value of each thing each source reports, each true for a while, and four slices built from them. It is memory
+ * only and starts empty: nothing about who was where is written down, and after a restart everything is unknown.
+ *
+ * Every time is the owner's monotonic clock. A source that stops reporting goes stale after twice its expected
+ * interval and drops out of the slices; a value past its time to live drops out on its own.
+ */
+
+/** Present, away, or unknown: after a restart, and whenever no live source reports presence. Unknown is never away. */
+export type PresenceState = "present" | "away" | "unknown";
+
+export interface PresenceSlice {
+  readonly state: PresenceState;
+  /** How many are there, when a source can tell. */
+  readonly count?: number;
+  /** Since when, on the owner's monotonic clock: when the state last changed. */
+  readonly sinceMs?: number;
+}
+
+/** How recently the person used the computer, from `os.idle`: under a minute, under ten minutes, or longer. */
+export type IdleBucket = "active" | "idle" | "away";
+
+export interface AttentionSlice {
+  /** Someone is speaking to the device now (a partial transcript, an utterance, speech over its reply). */
+  readonly speaking?: boolean;
+  /** Someone faces the device (`attention.facing`). */
+  readonly facing?: boolean;
+  /** Another program uses the microphone (`os.mic`): a call. */
+  readonly micInUse?: boolean;
+  /** Do Not Disturb, a Focus mode, or a meeting (`os.focus`, `os.meeting`). */
+  readonly busy?: boolean;
+  readonly idle?: IdleBucket;
+  /** When the person last spoke to Tavi, on the owner's monotonic clock. */
+  readonly lastSpokeMs?: number;
+  /** When the person last talked over the device, on the owner's monotonic clock. */
+  readonly lastBargeInMs?: number;
+}
+
+export interface AmbientSlice {
+  /** The latest reading of each quantity (`env.reading`), from any live source. */
+  readonly readings: Readonly<Record<string, number>>;
+  /** The last sound a classifier named (`audio.event`), while it is fresh. */
+  readonly sound?: string;
+  /** Where the last voice came from (`audio.direction`), while it is fresh. */
+  readonly azimuthDeg?: number;
+  /** A door or window open (`contact.opened`), by source. */
+  readonly open: readonly string[];
+  /** Alarms sounding (`safety.*`), by kind. */
+  readonly alarms: readonly string[];
+}
+
+export interface DeviceSlice {
+  readonly muted?: boolean;
+  readonly cameraAttached?: boolean;
+  readonly controllerAttached?: boolean;
+  readonly batteryPct?: number;
+  readonly onBattery?: boolean;
+  readonly throttled?: boolean;
+}
+
+export interface WorldSnapshot {
+  readonly presence: PresenceSlice;
+  readonly attention: AttentionSlice;
+  readonly ambient: AmbientSlice;
+  readonly device: DeviceSlice;
+  /** The sources reporting now, and those gone stale. */
+  readonly sources: { readonly live: readonly string[]; readonly stale: readonly string[] };
+}
+
+/** What the owner itself knows and writes in: the person speaking, a barge-in, the mute switch, what is attached. */
+export type OwnerFact =
+  | { readonly kind: "speaking"; readonly speaking: boolean }
+  | { readonly kind: "spoke" }
+  | { readonly kind: "bargeIn" }
+  | { readonly kind: "muted"; readonly muted: boolean }
+  | { readonly kind: "cameraAttached"; readonly attached: boolean }
+  | { readonly kind: "controllerAttached"; readonly attached: boolean };
+
+export interface WorldState {
+  /** An observation that passed the ingress. */
+  observe(observation: StampedObservation): void;
+  /** Something the owner knows itself. */
+  note(fact: OwnerFact): void;
+  /** A source's expected interval between reports: it goes stale after twice that with nothing from it. */
+  expect(source: string, intervalMs: number): void;
+  presence(): PresenceSlice;
+  attention(): AttentionSlice;
+  ambient(): AmbientSlice;
+  device(): DeviceSlice;
+  snapshot(): WorldSnapshot;
+}
+
+/** How long presence must be gone before it is away: a doorway flicker is one visit. */
+export const ABSENCE_BEFORE_AWAY_MS = 20_000;
+/** How long "speaking" holds after the last word heard, when nothing ends it sooner. */
+export const SPEAKING_HOLDS_MS = 5_000;
+/** The most values kept: past it the oldest goes, so no source can grow the owner. */
+export const MAX_WORLD_ENTRIES = 512;
+/** The most sources whose last report is remembered: past it the one heard from longest ago is forgotten. */
+export const MAX_WORLD_SOURCES = 256;
+
+/** How long a kind's value stays true when its observation does not say (`ttlMs`); absent here, until replaced. */
+const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
+  "attention.facing": 10_000,
+  "audio.event": 60_000,
+  "audio.direction": 5_000,
+  "env.reading": 30 * 60_000,
+  "os.idle": 120_000,
+  "os.mic": 120_000,
+  "os.power": 10 * 60_000,
+  "motion.pickup": 10_000,
+  "button.pressed": 10_000,
+  // An alarm holds while its source keeps saying so: one that is not said again is over.
+  "safety.smoke": 10 * 60_000,
+  "safety.co": 10 * 60_000,
+  "safety.water": 10 * 60_000,
+};
+
+/** What a kind's value is kept under for its source: the pairs that replace each other share one key. */
+function keyOf(observation: StampedObservation): string {
+  const { kind, data } = observation;
+  if (kind === "presence.entered" || kind === "presence.left") return "presence";
+  if (kind === "contact.opened" || kind === "contact.closed") return "contact";
+  if (kind === "mute.on" || kind === "mute.off") return "mute";
+  if (kind === "env.reading") return `env.${String(data?.["quantity"] ?? "")}`;
+  return kind;
+}
+
+interface Entry {
+  readonly source: string;
+  readonly key: string;
+  readonly observation: StampedObservation;
+  /** Until when it holds, on the owner's monotonic clock; undefined: until replaced or its source goes stale. */
+  readonly untilMs: number | undefined;
+}
+
+export function createWorldState(options: { readonly monotonicMs: () => number }): WorldState {
+  const entries = new Map<string, Entry>();
+  const intervals = new Map<string, number>();
+  const lastSeen = new Map<string, number>();
+  const facts: {
+    speakingUntilMs?: number;
+    lastSpokeMs?: number;
+    lastBargeInMs?: number;
+    muted?: boolean;
+    cameraAttached?: boolean;
+    controllerAttached?: boolean;
+  } = {};
+  /** The presence state as last derived, so `sinceMs` says when it changed and absence is counted from the leaving. */
+  let presence: { readonly state: PresenceState; readonly sinceMs?: number } = { state: "unknown" };
+
+  const stale = (source: string, nowMs: number): boolean => {
+    const interval = intervals.get(source);
+    const seen = lastSeen.get(source);
+    return interval !== undefined && seen !== undefined && nowMs - seen > 2 * interval;
+  };
+  const live = (nowMs: number): Entry[] =>
+    [...entries.values()].filter((entry) => (entry.untilMs === undefined || nowMs < entry.untilMs) && !stale(entry.source, nowMs));
+  const latest = (nowMs: number, key: string): Entry | undefined =>
+    live(nowMs)
+      .filter((entry) => entry.key === key)
+      .sort((a, b) => a.observation.observedMs - b.observation.observedMs)
+      .at(-1);
+  const dataOf = (entry: Entry | undefined, name: string): unknown => entry?.observation.data?.[name];
+
+  const derivePresence = (nowMs: number): PresenceSlice => {
+    const reports = live(nowMs).filter((entry) => entry.key === "presence");
+    const present = reports.filter((entry) => {
+      const reported = dataOf(entry, "count");
+      return typeof reported === "number" ? reported > 0 : entry.observation.kind === "presence.entered";
+    });
+    const counts = present.map((entry) => dataOf(entry, "count")).filter((value): value is number => typeof value === "number");
+    let next: PresenceState;
+    let sinceMs = nowMs;
+    if (reports.length === 0) next = "unknown";
+    else if (present.length > 0) {
+      next = "present";
+      // Present since the earliest arrival still standing, not since someone first asked.
+      sinceMs = Math.min(...present.map((entry) => entry.observation.observedMs));
+    } else {
+      // Everyone left: away only once nobody came back for a while, so a doorway flicker is one visit.
+      const leftMs = Math.max(...reports.map((entry) => entry.observation.observedMs));
+      next = nowMs - leftMs >= ABSENCE_BEFORE_AWAY_MS ? "away" : presence.state;
+      sinceMs = leftMs + ABSENCE_BEFORE_AWAY_MS;
+    }
+    if (next !== presence.state) presence = next === "unknown" ? { state: next } : { state: next, sinceMs };
+    const count = next === "present" && counts.length > 0 ? Math.max(...counts) : undefined;
+    return {
+      state: presence.state,
+      ...(count === undefined ? {} : { count }),
+      ...(presence.sinceMs === undefined ? {} : { sinceMs: presence.sinceMs }),
+    };
+  };
+
+  const world: WorldState = {
+    observe(observation) {
+      const source = observation.source;
+      // Most recently heard last, so the one forgotten past the bound is the one heard from longest ago.
+      lastSeen.delete(source);
+      lastSeen.set(source, observation.arrivedMs);
+      if (lastSeen.size > MAX_WORLD_SOURCES) {
+        const quietest = lastSeen.keys().next().value;
+        if (quietest !== undefined) lastSeen.delete(quietest);
+      }
+      const key = keyOf(observation);
+      const ttl = observation.ttlMs ?? DEFAULT_TTL_MS[observation.kind];
+      const id = `${source}\u0000${key}`;
+      entries.delete(id);
+      entries.set(id, { source, key, observation, untilMs: ttl === undefined ? undefined : observation.observedMs + ttl });
+      if (entries.size > MAX_WORLD_ENTRIES) {
+        const oldest = entries.keys().next().value;
+        if (oldest !== undefined) entries.delete(oldest);
+      }
+      if (observation.kind === "mute.on" || observation.kind === "mute.off") facts.muted = observation.kind === "mute.on";
+      // Presence is followed as it changes, so a change no one read in between is still seen as one.
+      if (key === "presence") derivePresence(observation.arrivedMs);
+    },
+    note(fact) {
+      const nowMs = options.monotonicMs();
+      switch (fact.kind) {
+        case "speaking":
+          facts.speakingUntilMs = fact.speaking ? nowMs + SPEAKING_HOLDS_MS : nowMs;
+          break;
+        case "spoke":
+          facts.lastSpokeMs = nowMs;
+          facts.speakingUntilMs = nowMs;
+          break;
+        case "bargeIn":
+          facts.lastBargeInMs = nowMs;
+          facts.speakingUntilMs = nowMs + SPEAKING_HOLDS_MS;
+          break;
+        case "muted":
+          facts.muted = fact.muted;
+          break;
+        case "cameraAttached":
+          facts.cameraAttached = fact.attached;
+          break;
+        case "controllerAttached":
+          facts.controllerAttached = fact.attached;
+          break;
+      }
+    },
+    expect(source, intervalMs) {
+      intervals.set(source, intervalMs);
+    },
+    presence: () => derivePresence(options.monotonicMs()),
+    attention() {
+      const nowMs = options.monotonicMs();
+      const facing = dataOf(latest(nowMs, "attention.facing"), "facing");
+      const mic = dataOf(latest(nowMs, "os.mic"), "inUse");
+      const focus = dataOf(latest(nowMs, "os.focus"), "on");
+      const meeting = dataOf(latest(nowMs, "os.meeting"), "on");
+      const idleSeconds = dataOf(latest(nowMs, "os.idle"), "seconds");
+      const busy = focus === true || meeting === true ? true : focus === false || meeting === false ? false : undefined;
+      return {
+        ...(facts.speakingUntilMs === undefined ? {} : { speaking: nowMs < facts.speakingUntilMs }),
+        ...(typeof facing === "boolean" ? { facing } : {}),
+        ...(typeof mic === "boolean" ? { micInUse: mic } : {}),
+        ...(busy === undefined ? {} : { busy }),
+        ...(typeof idleSeconds === "number" ? { idle: idleSeconds < 60 ? "active" : idleSeconds < 600 ? "idle" : "away" } : {}),
+        ...(facts.lastSpokeMs === undefined ? {} : { lastSpokeMs: facts.lastSpokeMs }),
+        ...(facts.lastBargeInMs === undefined ? {} : { lastBargeInMs: facts.lastBargeInMs }),
+      };
+    },
+    ambient() {
+      const nowMs = options.monotonicMs();
+      const current = live(nowMs);
+      const readings: Record<string, number> = {};
+      for (const entry of current
+        .filter((each) => each.observation.kind === "env.reading")
+        .sort((a, b) => a.observation.observedMs - b.observation.observedMs)) {
+        const quantity = dataOf(entry, "quantity");
+        const value = dataOf(entry, "value");
+        if (typeof quantity === "string" && typeof value === "number") readings[quantity] = value;
+      }
+      const sound = dataOf(latest(nowMs, "audio.event"), "label");
+      const azimuth = dataOf(latest(nowMs, "audio.direction"), "azimuthDeg");
+      return {
+        readings,
+        ...(typeof sound === "string" ? { sound } : {}),
+        ...(typeof azimuth === "number" ? { azimuthDeg: azimuth } : {}),
+        open: current.filter((entry) => entry.observation.kind === "contact.opened").map((entry) => entry.source),
+        alarms: [...new Set(current.filter((entry) => entry.key.startsWith("safety.")).map((entry) => entry.key))],
+      };
+    },
+    device() {
+      const nowMs = options.monotonicMs();
+      const power = latest(nowMs, "os.power");
+      const battery = dataOf(power, "batteryPct");
+      const onBattery = dataOf(power, "onBattery");
+      const throttled = dataOf(power, "throttled");
+      return {
+        ...(facts.muted === undefined ? {} : { muted: facts.muted }),
+        ...(facts.cameraAttached === undefined ? {} : { cameraAttached: facts.cameraAttached }),
+        ...(facts.controllerAttached === undefined ? {} : { controllerAttached: facts.controllerAttached }),
+        ...(typeof battery === "number" ? { batteryPct: battery } : {}),
+        ...(typeof onBattery === "boolean" ? { onBattery } : {}),
+        ...(typeof throttled === "boolean" ? { throttled } : {}),
+      };
+    },
+    snapshot() {
+      const nowMs = options.monotonicMs();
+      const sources = [...lastSeen.keys()];
+      return {
+        presence: world.presence(),
+        attention: world.attention(),
+        ambient: world.ambient(),
+        device: world.device(),
+        sources: { live: sources.filter((source) => !stale(source, nowMs)), stale: sources.filter((source) => stale(source, nowMs)) },
+      };
+    },
+  };
+  return world;
+}

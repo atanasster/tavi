@@ -16,10 +16,7 @@ import {
   SENSOR_EVENT_KINDS,
   SENSOR_KIND_EVENTS,
   inSensorQuietHours,
-  isSafetyKind,
-  isSensorKind,
   quietHoursApplyTo,
-  sensorDataProblem,
   sensorLimitsOf,
   type SensorQuietHours,
   type SensorTurnEvent,
@@ -31,6 +28,7 @@ import {
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
+import { definedOnly } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
@@ -38,6 +36,7 @@ import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
+import type { SensorHub } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 
 /**
@@ -128,6 +127,8 @@ export interface DeviceCommandDependencies {
   readonly logStages?: (line: DeviceTurnStages | DeviceEngineLine) => void;
   /** The device's mute switch, and when each sensor event last started a turn. */
   readonly sensors: SensorState;
+  /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
+  readonly sensorHub: () => Promise<SensorHub>;
   /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
   readonly watchCamera: () => DeviceWatchResult;
   readonly camera: DeviceCamera;
@@ -147,7 +148,7 @@ export interface DeviceCommandDependencies {
 }
 
 /** A workspace's sensor rules, as the owner reads them for an observation. */
-export interface SensorRules {
+interface SensorRules {
   readonly quietHours: SensorQuietHours | undefined;
   readonly debounceMs?: Readonly<Record<string, number>>;
   readonly turnsPerHour?: Readonly<Record<string, number>>;
@@ -208,7 +209,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       deps.logStages?.({ at: deps.now().toISOString(), key: deviceOperationKey(utteranceId), engine: true, ...measured });
     return { ok: true, result: { recorded: deps.logStages !== undefined } };
   }
-  if (input.action === "partial") return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
+  if (input.action === "partial") {
+    // Someone is speaking to the device: the world state knows it before their words are final.
+    if (!deps.sensors.muted && input.text.trim() !== "") (await deps.sensorHub()).world.note({ kind: "speaking", speaking: true });
+    return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
+  }
   if (input.action === "interrupt") {
     // The transcript's own language first, then the workspace's: "mm-hm" is a backchannel whichever was heard.
     const reason = bargeInRefusal(input, input.lang ?? locale) ?? (input.lang === undefined ? undefined : bargeInRefusal(input, locale));
@@ -219,6 +224,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (home !== undefined)
       await cutReply(deps, home, heard?.taskId === home ? { chunkIndex: heard.chunkIndex, chars: heard.chars } : undefined);
     const stopped = home !== undefined && (await deps.stopTurn(home));
+    // The person talked over the device: a barge-in when it stopped a turn, else only someone speaking. Muted, nothing.
+    if (!deps.sensors.muted) (await deps.sensorHub()).world.note(stopped ? { kind: "bargeIn" } : { kind: "speaking", speaking: true });
     // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
     if (stopped) deps.stopMotion();
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
@@ -230,6 +237,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
   const operationKey = deviceOperationKey(input.utteranceId);
+  // The person spoke to Tavi, and has finished speaking.
+  (await deps.sensorHub()).world.note({ kind: "spoke" });
   // Heard in a language of its own: intents matched in it first, and answered in the language they matched in.
   const heardIn = input.lang ?? locale;
   // No word in it ("…", "?"): nothing to ask Home, and nothing saved. The device says it did not catch that.
@@ -293,7 +302,7 @@ async function sensorStatus(deps: DeviceCommandDependencies): Promise<DeviceSens
   const { quietHours } = await deps.sensorRulesOf(deps.workspaceId);
   const capabilities = deps.sensors.capabilities;
   return {
-    sources: deps.sensors.sources(),
+    sources: (await deps.sensorHub()).ingress.sources(),
     ...(quietHours === undefined ? {} : { quietHours }),
     ...(capabilities === undefined ? {} : { capabilities }),
   };
@@ -344,6 +353,7 @@ async function sensorOnDevice(
   input: Extract<DevicePayload, { action: "sensor" }>,
 ): Promise<DeviceAnswer> {
   const { workspaceId, sensors } = deps;
+  const { ingress, world } = await deps.sensorHub();
   const source = input.source === undefined ? "device" : `device:${input.source}`;
   const ignored = (reason: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"]): DeviceAnswer => ({
     ok: true,
@@ -351,15 +361,19 @@ async function sensorOnDevice(
   });
   const nowMs = deps.monotonicMs();
   const kind = input.event === undefined ? (input.kind ?? "") : SENSOR_EVENT_KINDS[input.event];
-  // A source sending more than the owner takes in a second: dropped before anything reads it. The mute switch and
-  // an alarm are never dropped, so a flood can neither keep a muted device listening nor hide smoke.
-  const exempt = kind === "mute.on" || kind === "mute.off" || isSafetyKind(kind);
-  if (!sensors.admit(source, nowMs, deps.now().toISOString(), exempt)) return ignored("flooded");
-  // A kind the owner does not know, or data its kind does not carry: counted, and nothing starts.
-  if (!isSensorKind(kind) || sensorDataProblem(kind, input.data) !== undefined) {
-    sensors.count(source, "unknown");
-    return ignored("unknown-kind");
-  }
+  // Counted, limited (never the mute switch or an alarm), checked against the registry and stamped on arrival.
+  const accepted = ingress.accept(
+    {
+      eventId: input.eventId,
+      source,
+      kind,
+      trust: "device",
+      ...definedOnly({ ageMs: input.ageMs, confidence: input.confidence, ttlMs: input.ttlMs, data: input.data }),
+    },
+    deps.now().toISOString(),
+  );
+  if (!accepted.ok) return ignored(accepted.reason);
+  world.observe(accepted.observation);
   if (kind === "mute.on" || kind === "mute.off") {
     sensors.muted = kind === "mute.on";
     await deps.saveMuted?.(sensors.muted);
@@ -381,13 +395,13 @@ async function sensorOnDevice(
   const rules = await deps.sensorRulesOf(workspaceId);
   // Quiet hours are read on the workspace's wall clock: only a safety kind passes them.
   if (quietHoursApplyTo(kind) && inSensorQuietHours(rules.quietHours, deps.now(), await deps.zoneOf(workspaceId))) {
-    sensors.count(source, "quiet");
+    ingress.count(source, "quiet");
     return ignored("quiet-hours");
   }
   if (home !== undefined && deps.homeBusy(home)) return ignored("busy");
   const refusal = sensors.refusal(kind, nowMs, sensorLimitsOf(kind, rules.debounceMs, rules.turnsPerHour));
   if (refusal !== undefined) {
-    sensors.count(source, refusal === "debounced" ? "debounced" : "rateLimited");
+    ingress.count(source, refusal === "debounced" ? "debounced" : "rateLimited");
     return ignored(refusal);
   }
   const prompt = `${coreIn(locale)(`sensor.${event}`)} ${instruction}`;
@@ -395,7 +409,7 @@ async function sensorOnDevice(
   // Counted once it started: a turn Home refused leaves the next event free to try.
   if (answer.ok) {
     sensors.started(kind, nowMs);
-    sensors.count(source, "started");
+    ingress.count(source, "started");
     sensors.lastTurn = { home: answer.result.taskId, operationKey };
   }
   return turnAnswer(answer);
