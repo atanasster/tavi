@@ -41,7 +41,7 @@ with the [README](../README.md) to install and run Tavi, then
 | [Tavi на български](bg/README.md) | An introduction to Tavi in Bulgarian: installing, choosing the language, what is in Bulgarian |
 | [OPERATIONS](OPERATIONS.md) | The data directory, running the owner as a service, doctor, backups and storage |
 | [LOW-MEMORY](LOW-MEMORY.md) | Running Tavi on 2–4 GB SBCs and edge devices: `--low-memory`, `in-process` SQLite, `compact` tools, and Bun |
-| [DEVICE](DEVICE.md) | Tavi as a standalone spoken device: the fast intents it answers without a model, in English and Bulgarian |
+| [DEVICE](DEVICE.md) | Tavi as a standalone spoken device: setting up a board, the fast intents it answers without a model, the device endpoint, taking turns and approving on the device, what its camera sees and how it moves |
 | [WINDOWS](WINDOWS.md) | Tavi on Windows: WSL2, and what native Windows does and refuses so far |
 | [SECURITY-MODEL](SECURITY-MODEL.md) | How a tool call is decided, approvals, untrusted content and the taint gate |
 | [SANDBOX](SANDBOX.md) | The OS confinement of shell commands, plugins, PDFs and videos |
