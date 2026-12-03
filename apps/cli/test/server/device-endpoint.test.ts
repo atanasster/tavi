@@ -8,7 +8,7 @@ import {
   DeviceDiscoverySchema,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
-import type { ApprovalRecord, ClientEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
+import type { ApprovalRecord, ClientEvent, ModelEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -101,21 +101,28 @@ function speaksThenWaits(first: string): ModelPort {
   const fixture = createFixtureModel({ turns: [{ text: first }] });
   return {
     ...fixture,
-    stream: async (request, options): Promise<ModelOutcome> => {
-      options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: first });
-      await new Promise<void>((resolve) => {
-        if (options.signal.aborted) resolve();
-        else options.signal.addEventListener("abort", () => resolve(), { once: true });
-      });
-      return {
-        status: "aborted",
-        attemptId: request.attemptId,
-        text: first,
-        toolCalls: [],
-        usage: {},
-        error: { code: "aborted", message: "Generation was aborted", retryable: false },
-      };
-    },
+    stream: async (request, options): Promise<ModelOutcome> => await saysUntilAborted(request.attemptId, options, first),
+  };
+}
+
+/** Says `text` and runs until the call is aborted, then answers as the aborted call that wrote it. */
+async function saysUntilAborted(
+  attemptId: string,
+  options: { readonly signal: AbortSignal; readonly onEvent: (event: ModelEvent) => void },
+  text: string,
+): Promise<ModelOutcome> {
+  options.onEvent({ type: "text.delta", attemptId, blockId: "block-1", text });
+  await new Promise<void>((resolve) => {
+    if (options.signal.aborted) resolve();
+    else options.signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+  return {
+    status: "aborted",
+    attemptId,
+    text,
+    toolCalls: [],
+    usage: {},
+    error: { code: "aborted", message: "Generation was aborted", retryable: false },
   };
 }
 
@@ -627,7 +634,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       requiredPermissions: ["tools.invoke"],
       inputSchema: z.object({ room: z.string() }),
       handler: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 1_200));
+        await delay(1_200);
         return { sky: "clear" };
       },
     });
@@ -661,7 +668,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       voiceFiller: "lookingItUp",
       inputSchema: z.object({ room: z.string() }),
       handler: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 1_200));
+        await delay(1_200);
         return { found: true };
       },
     });
@@ -779,19 +786,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
           return { status: "completed", attemptId: request.attemptId, text: "Fine.", toolCalls: [], usage: {} };
         }
         // Says two sentences, then goes on writing until the turn is stopped.
-        options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: first });
-        await new Promise<void>((resolve) => {
-          if (options.signal.aborted) resolve();
-          else options.signal.addEventListener("abort", () => resolve(), { once: true });
-        });
-        return {
-          status: "aborted",
-          attemptId: request.attemptId,
-          text: first,
-          toolCalls: [],
-          usage: {},
-          error: { code: "aborted", message: "Generation was aborted", retryable: false },
-        };
+        return await saysUntilAborted(request.attemptId, options, first);
       },
     };
     const handle = await startDevice(directory, model);

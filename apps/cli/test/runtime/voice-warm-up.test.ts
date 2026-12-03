@@ -4,7 +4,7 @@ type ModelStreamOptions = Parameters<ModelPort["stream"]>[1];
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { temporaryDirectories } from "@tavi/test-support";
+import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -171,7 +171,7 @@ describe("a prefill from a partial transcript", () => {
     await recorded.stream(request, { ...opts, context: { ...context, runId: "scheduled" }, site: "final-step" });
     await recorded.stream(request, { ...opts, site: "warm-up" });
     await recorded.stream(request, { ...opts, site: "compaction" });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await delay(0);
     expect(replies.last).toBeUndefined();
     await recorded.stream(request, { ...opts, site: "chat-step1" });
     await expect.poll(() => replies.last?.text).toBe("Sunny.");

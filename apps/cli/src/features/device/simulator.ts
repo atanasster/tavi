@@ -14,7 +14,7 @@ import {
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
-import { definedOnly } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { z } from "zod";
 import type { IpcClient } from "@tavi/runtime";
 
@@ -123,10 +123,7 @@ export function readSimulatorScript(path: string, isUtterance: (name: string) =>
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new TaviError(
-      "INVALID_INPUT",
-      `${path} is not a JSON simulation script: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new TaviError("INVALID_INPUT", `${path} is not a JSON simulation script: ${errorMessage(error)}`);
   }
   const parsed = z.array(SimulatedStepSchema).min(1).max(MAX_SCRIPT_STEPS).safeParse(raw);
   if (!parsed.success)

@@ -2,7 +2,7 @@ import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ClientEvent } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
 import type { SpeechTransform, SpokenEvents } from "./speech-stream.js";
 
@@ -77,9 +77,7 @@ export function timedSpeech(
       const end = spoken.events.at(-1)?.kind ?? event.kind;
       record({
         at: new Date(admitted).toISOString(),
-        ...(key === undefined ? {} : { key }),
-        ...(firstSpeechMs === undefined ? {} : { firstSpeechMs }),
-        ...(firstFillerMs === undefined ? {} : { firstFillerMs }),
+        ...definedOnly({ key, firstSpeechMs, firstFillerMs }),
         doneMs: now() - admitted,
         end,
       });
@@ -230,12 +228,6 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   const flush = measured("flushMs");
   return {
     turns: turns.length,
-    ...(firstSpeech === undefined ? {} : { firstSpeech }),
-    ...(firstFiller === undefined ? {} : { firstFiller }),
-    ...(endpoint === undefined ? {} : { endpoint }),
-    ...(done === undefined ? {} : { done }),
-    ...(firstAudio === undefined ? {} : { firstAudio }),
-    ...(stt === undefined ? {} : { stt }),
-    ...(flush === undefined ? {} : { flush }),
+    ...definedOnly({ firstSpeech, firstFiller, endpoint, done, firstAudio, stt, flush }),
   };
 }
