@@ -57,11 +57,11 @@ import type { ModelConfigPort as ModelConfigService } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { FireOutcome } from "@tavi/agent-host/schedule-scheduler";
 import {
-  DEFAULT_SYSTEM_PROMPT,
-  SHIPPED_SYSTEM_PROMPT_VERSION,
   composeSystemPromptLayers,
   sampleRuntimeFacts,
   snapshotBase,
+  shippedSystemPrompt,
+  type ShippedSystemPrompt,
 } from "@tavi/agent-host/system-prompt";
 import { defaultEstimateTokens } from "@tavi/agent-host/context";
 
@@ -240,6 +240,8 @@ export interface ConfigDependencies {
    * effect somewhere it did not.
    */
   readonly explicitSystemPrompt?: boolean;
+  /** The base a chat runs under with none of its workspace's own (`shippedSystemPrompt`); absent, the chat's default. */
+  readonly shippedSystemPrompt?: ShippedSystemPrompt;
   /** The context budget a preview measures a chat's fixed prompt against; absent, no budget is said. */
   readonly contextBudgetTokens?: (workspaceId: string) => Promise<number>;
   readonly now: () => Date;
@@ -1252,6 +1254,7 @@ export function systemPromptCommand(
         new Date(deps.now()).toISOString(),
         input.taskId,
         deps.contextBudgetTokens === undefined ? undefined : await deps.contextBudgetTokens(workspaceId),
+        deps.shippedSystemPrompt,
       );
     }
     // The actor records which local front end asked — never a payload-supplied
@@ -1278,7 +1281,12 @@ export function systemPromptCommand(
 
 /** Build the editor's answer from the persisted row, failing loudly on a row this build cannot describe. */
 async function systemPromptAnswer(deps: ConfigDependencies, workspaceId: string): Promise<SystemPromptAnswer> {
-  return await systemPromptAnswerFor(deps.repositories.systemPrompts, workspaceId, deps.explicitSystemPrompt === true);
+  return await systemPromptAnswerFor(
+    deps.repositories.systemPrompts,
+    workspaceId,
+    deps.explicitSystemPrompt === true,
+    deps.shippedSystemPrompt,
+  );
 }
 
 /**
@@ -1291,6 +1299,7 @@ export async function systemPromptAnswerFor(
   systemPrompts: SystemPromptRepositoryPort,
   workspaceId: string,
   explicitAdapterShadowing: boolean,
+  shippedPrompt: ShippedSystemPrompt = shippedSystemPrompt(false),
 ): Promise<SystemPromptAnswer> {
   const record = await systemPrompts.get(workspaceId);
   const custom = record.text === null ? null : customPromptOf(record, workspaceId);
@@ -1298,10 +1307,10 @@ export async function systemPromptAnswerFor(
     workspaceId,
     revision: record.revision,
     custom,
-    shipped: { text: DEFAULT_SYSTEM_PROMPT, templateVersion: SHIPPED_SYSTEM_PROMPT_VERSION },
+    shipped: { text: shippedPrompt.text, templateVersion: shippedPrompt.version },
     effective:
       record.text === null
-        ? { text: DEFAULT_SYSTEM_PROMPT, source: "builtin", revision: null, templateVersion: SHIPPED_SYSTEM_PROMPT_VERSION }
+        ? { text: shippedPrompt.text, source: "builtin", revision: null, templateVersion: shippedPrompt.version }
         : { text: record.text, source: "workspace", revision: record.revision, templateVersion: null },
     appliesTo: "next-message",
     explicitAdapterShadowing,
@@ -1331,6 +1340,7 @@ export async function systemPromptPreviewFor(
   now: string,
   taskId?: string,
   budgetTokens?: number,
+  shippedPrompt: ShippedSystemPrompt = shippedSystemPrompt(false),
 ): Promise<SystemPromptPreview> {
   const record = await repositories.systemPrompts.get(workspaceId);
   // A stored override is described through the same check `get` makes, so a
@@ -1373,9 +1383,9 @@ export async function systemPromptPreviewFor(
         : keptTemplate !== undefined
           ? snapshotBase(keptTemplate)
           : custom === null
-            ? { text: DEFAULT_SYSTEM_PROMPT, source: "shipped", templateVersion: SHIPPED_SYSTEM_PROMPT_VERSION }
+            ? { text: shippedPrompt.text, source: "shipped", templateVersion: shippedPrompt.version }
             : { text: custom.text, source: "workspace", revision: custom.revision },
-    shipped: { text: DEFAULT_SYSTEM_PROMPT, templateVersion: SHIPPED_SYSTEM_PROMPT_VERSION },
+    shipped: { text: shippedPrompt.text, templateVersion: shippedPrompt.version },
     ...(persona === undefined ? {} : { persona }),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
     factsSample,
@@ -1386,9 +1396,9 @@ export async function systemPromptPreviewFor(
     workspaceId,
     ...(agentId === undefined ? {} : { agentId }),
     layers: [...composed.layers],
-    shippedLength: DEFAULT_SYSTEM_PROMPT.length,
+    shippedLength: shippedPrompt.text.length,
     overridden: own !== undefined ? own.source === "explicit" : custom !== null,
-    baseText: (own ?? keptTemplate)?.text ?? (custom === null ? DEFAULT_SYSTEM_PROMPT : custom.text),
+    baseText: (own ?? keptTemplate)?.text ?? (custom === null ? shippedPrompt.text : custom.text),
     ...definedOnly({
       personaText: composed.personaText,
       taskId,

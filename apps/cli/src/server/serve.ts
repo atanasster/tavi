@@ -42,6 +42,7 @@ import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../f
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink } from "../features/device/motion.js";
 import { registerMotionTools } from "../features/device/motion-tools.js";
+import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -167,6 +168,7 @@ import {
   strandedAdmissions,
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
+import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
 import { freeBytesAt } from "../shared/disk.js";
 import { refusalFrom, refuseKeyed, type IpcRefusal } from "../shared/ipc-decisions.js";
@@ -715,6 +717,11 @@ export async function serve(
       motionLinks.set(runtime, link);
       registerMotionTools(runtime.tools, link);
     }
+    // A spoken chat may look through a watched camera, and stop the motors, unless the workspace lists its own tools.
+    setAttachedDeviceTools(runtime.tools, () => [
+      ...(deviceCameraOf(runtime).attached ? [CAMERA_LOOK_TOOL_ID] : []),
+      ...(motionLinks.has(runtime) ? ["motion.stop"] : []),
+    ]);
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
     // an endpoint that no longer exists. Release failures are reported but never
@@ -1251,6 +1258,7 @@ function configDependencies(
     readSecret: runtime.readSecret,
     modelCredential: runtime.modelCredential,
     explicitSystemPrompt: runtime.systemPromptExplicit,
+    ...(runtime.memoryProfile.deviceProfile ? { shippedSystemPrompt: shippedSystemPrompt(true) } : {}),
     contextBudgetTokens: runtime.contextBudgetTokens,
     knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
     actsIn: (workspaceId, principalId) => runtime.access.actsIn(workspaceId, principalId),

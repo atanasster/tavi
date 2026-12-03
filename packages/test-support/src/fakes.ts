@@ -60,6 +60,7 @@ import {
   CONTEXT_MESSAGE_END,
   CONTEXT_MESSAGE_HEAD,
   CONTEXT_MESSAGE_PREFIX,
+  keepsShippedTemplate,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -388,9 +389,8 @@ export function createInMemoryTaskRepository(
     ) {
       return latest === undefined ? undefined : list.length;
     }
-    // As the store does: a chat on a shipped template keeps it when another is shipped.
-    if (current.source === "builtin" && fresh.source === "builtin" && current.templateVersion !== fresh.templateVersion)
-      return latest === undefined ? undefined : list.length;
+    // As the store does: a chat on a shipped template keeps it when a newer release of it is shipped.
+    if (keepsShippedTemplate(current, fresh)) return latest === undefined ? undefined : list.length;
     pins.set(task.taskId, [...list, boundSnapshotOrThrow(fresh, task.taskId, task.workspaceId)]);
     return list.length + 1;
   };

@@ -12,7 +12,7 @@ const PORT = 8088;
 const MODEL_ID = "gemma3-4b";
 const BASE_URL = `http://127.0.0.1:${PORT}/v1`;
 const STAND_IN =
-  "the vision model is the walks' made-up model server on 127.0.0.1, named as Gemma 3 4B: it calls the first tool it is offered (camera.look, the first of tools.voiceCore by name) once and says \"ok\", so the walk shows Tavi's side of a look, the picture taken, not a real model's description; that only a local connection is shown the picture is the model adapter's tests'";
+  "the vision model is the walks' made-up model server on 127.0.0.1, named as Gemma 3 4B: it calls the first tool it is offered (camera.look, the first by name of the tools a spoken turn is offered while the camera is watched) once and says \"ok\", so the walk shows Tavi's side of a look, the picture taken, not a real model's description; that only a local connection is shown the picture is the model adapter's tests'";
 
 /** Where the reader's files are: a temporary folder, shown as theirs. */
 const directories = temporaryDirectories();
@@ -47,7 +47,6 @@ walkGuide("run-and-maintain/give-tavi-a-camera", {
       walk.unwalked(STAND_IN);
     },
     "ask-what-it-sees": async (walk) => {
-      walk.tavi("config", "set", "tools.voiceCore", "reminders.create,reminders.list,reminders.cancel,memory.search,camera.look");
       const screen = await walk.terminal({
         title: "tavi device simulate what.wav --camera table.jpg",
         args: ["device", "simulate", said("what", "What do you see"), "--out", speech, "--camera", picture()],

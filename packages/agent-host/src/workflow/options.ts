@@ -1,3 +1,4 @@
+import type { ShippedSystemPrompt } from "../prompts/system-prompt.js";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 import type { EpochFlushProvider } from "../memory/epoch-flush.js";
 import type {
@@ -325,6 +326,12 @@ export interface WorkflowAdapterOptions {
    * a workspace edit can never displace a routine's pinned instructions.
    */
   readonly systemPrompt?: string;
+  /**
+   * The shipped base a chat runs under when neither an explicit prompt nor
+   * the workspace's own is set (`shippedSystemPrompt`): the voice preset on a
+   * device's owner. Absent: the chat's default.
+   */
+  readonly shippedSystemPrompt?: ShippedSystemPrompt;
   /**
    * The workspace's persisted system-prompt override.
    *

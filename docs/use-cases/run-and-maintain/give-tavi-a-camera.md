@@ -2,7 +2,7 @@
 
 Let a spoken device see: answer "what do you see?" by looking through its camera, greet whoever comes in, and go quiet when you flip its mute switch. What it sees stays with you: a picture is shown only to a model on a local connection and never saved. Try it all on your computer with a picture file standing in for the camera. About ten minutes.
 
-> **Uses:** a local vision model (a `--local-only` connection) · the camera tool (`camera.look`, in `tools.voiceCore`) · sensor instructions (`sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`) · the simulated camera (`tavi device simulate what.wav --out speech --camera table.jpg`)
+> **Uses:** a local vision model (a `--local-only` connection) · the camera tool (`camera.look`, offered while the camera is watched) · sensor instructions (`sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`) · the simulated camera (`tavi device simulate what.wav --out speech --camera table.jpg`)
 > **Before you start:** [Talk to Tavi on a small device](talk-on-a-small-device.md), with `tavi serve --profile device` running; a local server that runs a vision model, such as llama.cpp's `llama-server` with a Gemma 3 4B model and its projector (`--mmproj`), set up as in [Run on a local model](local-models.md)
 
 ## 1. Use a model that sees
@@ -17,7 +17,7 @@ The camera's pictures are shown only to a model on a local connection: one at 12
 
 ## 2. Ask what it sees
 
-A spoken turn is offered only a few tools, the ones in `tools.voiceCore`. Add the camera to them: `tavi config set tools.voiceCore reminders.create,reminders.list,reminders.cancel,memory.search,camera.look`. Then make a WAV of the question, as in the device guide (`what.wav`, with "What do you see" in `what.txt`), and run `tavi device simulate what.wav --out speech --camera table.jpg`. The simulated device has a camera that answers each look with `table.jpg`, any JPEG or PNG of up to 512 KiB. Home looks, and the device says what the model saw. The output counts the pictures the camera took.
+A spoken turn is offered only a few tools, and `camera.look` joins them while the device watches its camera; a workspace that lists its own (`tools.voiceCore`) adds it there. Make a WAV of the question, as in the device guide (`what.wav`, with "What do you see" in `what.txt`), and run `tavi device simulate what.wav --out speech --camera table.jpg`. The simulated device has a camera that answers each look with `table.jpg`, any JPEG or PNG of up to 512 KiB. Home looks, and the device says what the model saw. The output counts the pictures the camera took.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/give-tavi-a-camera/02-ask-what-it-sees-dark.svg">

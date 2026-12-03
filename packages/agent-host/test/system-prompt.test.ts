@@ -7,6 +7,8 @@ import {
   tasksHomeGuidance,
   HEARTBEAT_SYSTEM_PROMPT,
   HEARTBEAT_SYSTEM_PROMPT_VERSION,
+  VOICE_SYSTEM_PROMPT,
+  VOICE_SYSTEM_PROMPT_VERSION,
   DEFAULT_SYSTEM_PROMPT,
   SYSTEM_PROMPT_TEMPLATES,
   systemPromptTemplate,
@@ -671,8 +673,10 @@ describe("the versioned template registry", () => {
       "tavi-default-4",
       "tavi-default-5",
       "tavi-default-2-heartbeat",
+      "tavi-voice-1",
     ]);
     expect(systemPromptTemplate(HEARTBEAT_SYSTEM_PROMPT_VERSION)?.text).toBe(HEARTBEAT_SYSTEM_PROMPT);
+    expect(systemPromptTemplate(VOICE_SYSTEM_PROMPT_VERSION)?.text).toBe(VOICE_SYSTEM_PROMPT);
     expect(SHIPPED_SYSTEM_PROMPT_VERSION).toBe("tavi-default-5");
     // tavi-default-5 is tavi-default-4 with the one sentence on LaTeX.
     const plainSums =

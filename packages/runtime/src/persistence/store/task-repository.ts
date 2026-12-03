@@ -20,6 +20,7 @@ import {
   DEFAULT_TASK_POLICY,
   type BoundTaskPromptSnapshot,
   type TaskPromptSnapshotRecord,
+  keepsShippedTemplate,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { deleteIdeasCiting } from "../ideas-repository.js";
@@ -357,7 +358,8 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
     if (fresh === undefined || !REPINNED_PROMPT_SOURCES.has(fresh.source)) return latest?.pin;
     if (sameBoundSnapshot(latest?.snapshot ?? own, fresh)) return latest?.pin;
     // A chat on a shipped template keeps it when a release ships a newer one: its system text, and a provider's
-    // cache of it, stay as they were. A new chat starts on the new one; a workspace base still moves every chat.
+    // cache of it, stay as they were. A new chat starts on the new one; a workspace base, or a shipped base of
+    // another kind (a device's voice preset), still moves every chat.
     if (keepsShippedTemplate(latest?.snapshot ?? own, fresh)) return latest?.pin;
     const bound = assertBoundTaskPromptSnapshot(fresh, task.taskId, task.workspaceId);
     const pin = (latest?.pin ?? 0) + 1;
@@ -550,12 +552,4 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
     ) as TaskRow | undefined;
     return row === undefined ? undefined : toTaskRecord(row);
   }
-}
-
-/** Whether a chat pinned to one shipped template keeps it rather than moving to another (`#pinnedPrompt`). */
-function keepsShippedTemplate(
-  current: { readonly source: string; readonly templateVersion: string | null },
-  fresh: { readonly source: string; readonly templateVersion: string | null },
-): boolean {
-  return current.source === "builtin" && fresh.source === "builtin" && current.templateVersion !== fresh.templateVersion;
 }

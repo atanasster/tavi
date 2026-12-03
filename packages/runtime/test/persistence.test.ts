@@ -1527,6 +1527,18 @@ describe("task prompt snapshots", () => {
       text: "second template",
       templateVersion: "v2",
     });
+    // A shipped base of another kind (a device owner's voice preset) moves the chat, as a workspace base does.
+    const voiced = tasks.admit(
+      request("op-ship-5", {
+        taskId: first.task.taskId,
+        kind: "reply",
+        initializeSnapshot: (task) => ({ ...bound(task.taskId, "spoken template"), templateVersion: "tavi-voice-1" }),
+      }),
+    );
+    expect(tasks.getPromptSnapshot(first.task.taskId, voiced.admission.admissionId)).toMatchObject({
+      text: "spoken template",
+      templateVersion: "tavi-voice-1",
+    });
     store.close();
   });
 

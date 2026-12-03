@@ -115,7 +115,7 @@ The owner keeps these counts in memory only: a restart forgets them, and the sid
 
 ### Looking through the camera
 
-When you ask "what do you see?", Home can call `camera.look`: the owner asks the sidecar for one picture (shrunk to 768 pixels on its longer side) and shows it to the model. Add it to the tools a spoken turn is offered (`tools.voiceCore`, at most eight): `tavi config set tools.voiceCore reminders.create,reminders.list,reminders.cancel,memory.search,camera.look`. The picture is kept in the owner's memory only, ten minutes at most and four at a time, and never written to the database or a file: Home's history keeps only that the tool ran. It is shown only to a model on a local connection (at 127.0.0.1 or `localhost`, or marked `--local-only`); a model anywhere else is told the image was not shown. While the mute switch is on, the camera is off too and the tool is refused, as it is when no sidecar is watching or none answers within five seconds. The sidecar takes a picture only when asked. Try it with `tavi device simulate what.wav --out speech --camera table.jpg`, where the simulated camera answers each look with `table.jpg`. [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) walks through it.
+When you ask "what do you see?", Home can call `camera.look`: the owner asks the sidecar for one picture (shrunk to 768 pixels on its longer side) and shows it to the model. A spoken turn is offered it while a sidecar watches the camera. A workspace that lists its own tools (`tools.voiceCore`, at most eight) is offered those alone: add `camera.look` to them. The picture is kept in the owner's memory only, ten minutes at most and four at a time, and never written to the database or a file: Home's history keeps only that the tool ran. It is shown only to a model on a local connection (at 127.0.0.1 or `localhost`, or marked `--local-only`); a model anywhere else is told the image was not shown. While the mute switch is on, the camera is off too and the tool is refused, as it is when no sidecar is watching or none answers within five seconds. The sidecar takes a picture only when asked. Try it with `tavi device simulate what.wav --out speech --camera table.jpg`, where the simulated camera answers each look with `table.jpg`. [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) walks through it.
 
 ## Moving
 
@@ -128,7 +128,7 @@ A device with motors moves through a small **actuator controller**, a microcontr
 | `motion.move` | Drive forward or back, `distanceCm`; it stops when something is in the way |
 | `motion.stop` | Stop every motor now |
 
-Each goal ends `done`, `blocked` (something was in the way), `limit` (it went as far as the controller allows) or `stopped`, and Home is told which. One that takes longer than 30 seconds is stopped. Add the tools a spoken turn should have to `tools.voiceCore`.
+Each goal ends `done`, `blocked` (something was in the way), `limit` (it went as far as the controller allows) or `stopped`, and Home is told which. One that takes longer than 30 seconds is stopped. A spoken turn is offered `motion.stop` once a controller is set; add the tools that move to `tools.voiceCore` (with `motion.stop` among them) for it to have those too.
 
 **Every move is asked about.** A move is a `mutating` call, so it waits for an approval unless a rule allows it, and a spoken "yes" never approves one: anyone in the room can say "yes", so a move needs the device's confirm button or the web UI. To let the device look around without asking, add a rule for that tool alone: `tavi permissions add --tool motion.look_at --decision allow`. `motion.stop` needs no approval (a shipped rule).
 
@@ -183,4 +183,4 @@ A reply is spoken while the model is still writing it. The owner cuts the stream
   - a fraction's digits one by one ("3.14" is "three point one four"; in Bulgarian up to two digits are read as a number, „три цяло и двадесет и пет“).
 - In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, such as a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
 
-The voice prompt (`tavi system-prompt set --preset voice`) already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.
+The voice prompt, which the device profile answers under, already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.

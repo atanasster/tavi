@@ -1,3 +1,5 @@
+import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
+import { effectiveVoiceCore } from "../features/device/voice-tools.js";
 import { chatCaptureProviderOf } from "../features/memory/providers.js";
 import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import { forgetChatHistory, forgetMemoryTaught } from "../features/tasks/history-owner.js";
@@ -11,7 +13,6 @@ import {
   promptLayoutOf,
   toolDeferralOf,
   toolProfileOf,
-  voiceCoreOf,
   parallelReadsOf,
   tasksHomeOf,
   tasksHomeServer,
@@ -228,6 +229,8 @@ export function composeWorkflow(composed: AskingContext) {
         model: options.defaultModel,
         ...(options.modelFallback === undefined || options.modelFallback.length === 0 ? {} : { fallback: options.modelFallback }),
         ...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
+        // A device's owner reads every reply aloud: with no base of the workspace's own, the voice preset.
+        ...(memoryProfile.deviceProfile ? { shippedSystemPrompt: shippedSystemPrompt(true) } : {}),
         // The editable workspace base. Consulted only when this adapter was built *without* an
         // explicit `systemPrompt`, so the routine adapters — built by spreading
         // these options and then setting their own pinned prompt — keep it
@@ -310,8 +313,8 @@ export function composeWorkflow(composed: AskingContext) {
         // `voice` offers only `tools.voiceCore`.
         toolProfile: async (workspaceId) =>
           memoryProfile.toolProfileOverride ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
-        // `tools.voiceCore`: the tools a `voice` chat is offered.
-        voiceCore: async (workspaceId) => voiceCoreOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
+        // `tools.voiceCore`: the tools a `voice` chat is offered; unset, with those of the device's camera and motors.
+        voiceCore: async (workspaceId) => effectiveVoiceCore((await readMemos.workspaceSettings.get(workspaceId)).settings, tools),
         // `tools.parallelReads`, read only for a step with independent reads to run together.
         parallelReads: async (workspaceId) => parallelReadsOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.

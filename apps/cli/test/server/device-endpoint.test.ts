@@ -12,6 +12,7 @@ import type { ApprovalRecord, ClientEvent, ModelOutcome, ModelPort, ToolEffect }
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
+import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -548,6 +549,37 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
   });
 
+  it("speaks under the voice preset unless the workspace has a base of its own", async () => {
+    const directory = directories.create();
+    const systems: string[] = [];
+    const fixture = createFixtureModel({ turns: [{ text: "One." }, { text: "Two." }] });
+    const handle = await startDevice(directory, {
+      ...fixture,
+      stream: async (request, options) => {
+        systems.push(request.messages.find((message) => message.role === "system")?.text ?? "");
+        return await fixture.stream(request, options);
+      },
+    });
+    const device = await attachDevice(directory);
+    const first = await requestWithSubscription(device, "device", utterance("Hello", "h1"), "h1");
+    await waitFor(() => ended(first.events));
+    first.off();
+    expect(systems[0]).toContain(VOICE_SYSTEM_PROMPT);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.systemPrompts.set({
+      workspaceId: "default",
+      text: "You are the house's own voice.",
+      expectedRevision: 0,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const second = await requestWithSubscription(device, "device", utterance("Hello again", "h2"), "h2");
+    await waitFor(() => ended(second.events));
+    second.off();
+    expect(systems.at(-1)).toContain("You are the house's own voice.");
+    expect(systems.at(-1)).not.toContain(VOICE_SYSTEM_PROMPT);
+  });
+
   it("runs the simulated sidecar: WAVs heard, replies written as WAVs, a fast intent, and approvals by voice and phrase", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory, callsInTurn(["house.door", "house.lamp"], "Done."), true, ["mutating"]);
@@ -821,6 +853,37 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await second.close();
     await waitFor(() => !deviceCameraOf(handle.runtime).attached);
     await expect(handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never)).rejects.toThrow("no camera is attached");
+  });
+
+  it("offers a spoken turn motion.stop once a controller is set, unless the workspace lists its own tools", async () => {
+    const directory = directories.create();
+    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
+    running.push(() => controller.close());
+    const offered: string[][] = [];
+    const fixture = createFixtureModel({ turns: [{ text: "Ready." }, { text: "Ready." }] });
+    const handle = await startDevice(
+      directory,
+      {
+        ...fixture,
+        stream: async (request, options) => {
+          offered.push(request.tools.map((tool) => tool.id));
+          return await fixture.stream(request, options);
+        },
+      },
+      true,
+      [],
+      controller.socketPath,
+    );
+    const device = await attachDevice(directory);
+    const first = await requestWithSubscription(device, "device", utterance("Are you there", "m1"), "m1");
+    await waitFor(() => ended(first.events));
+    first.off();
+    expect(offered[0]).toContain("motion.stop");
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["reminders.list"] });
+    const second = await requestWithSubscription(device, "device", utterance("And now", "m2"), "m2");
+    await waitFor(() => ended(second.events));
+    second.off();
+    expect(offered.at(-1)).not.toContain("motion.stop");
   });
 
   it("moves through the controller only on the button, never on a spoken yes", async () => {

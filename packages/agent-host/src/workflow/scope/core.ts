@@ -90,7 +90,7 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
   const maxToolCalls = options.maxToolCalls ?? MAX_WORKFLOW_TOOL_CALLS;
   const promptPolicy = {
     ...(options.systemPrompt === undefined ? {} : { explicitPrompt: options.systemPrompt }),
-    builtin: { text: DEFAULT_SYSTEM_PROMPT, version: SHIPPED_SYSTEM_PROMPT_VERSION },
+    builtin: options.shippedSystemPrompt ?? { text: DEFAULT_SYSTEM_PROMPT, version: SHIPPED_SYSTEM_PROMPT_VERSION },
   };
   /**
    * A heartbeat check's, under `models.promptLayout` `v2`: the compact shipped base in place of the chat's. A

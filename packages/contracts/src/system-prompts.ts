@@ -486,3 +486,24 @@ export const SystemPromptPreviewSchema = z.strictObject({
   budget: z.strictObject({ fixedTokens: z.number().int().nonnegative(), maxTokens: z.number().int().positive() }).optional(),
 });
 export type SystemPromptPreview = z.infer<typeof SystemPromptPreviewSchema>;
+
+/** A shipped template's family: its version without the release number (`tavi-default-5` → `tavi-default-`). */
+const templateFamily = (version: string | null): string | null => (version === null ? null : version.replace(/\d+$/, ""));
+
+/**
+ * Whether a chat pinned to one shipped template keeps it rather than moving
+ * to `fresh`: a newer release of the same template leaves the chat (and a
+ * provider's cache of its text) as it was, while a shipped base of another
+ * kind, such as the voice preset a device's owner ships, moves it.
+ */
+export function keepsShippedTemplate(
+  current: { readonly source: string; readonly templateVersion: string | null },
+  fresh: { readonly source: string; readonly templateVersion: string | null },
+): boolean {
+  return (
+    current.source === "builtin" &&
+    fresh.source === "builtin" &&
+    current.templateVersion !== fresh.templateVersion &&
+    templateFamily(current.templateVersion) === templateFamily(fresh.templateVersion)
+  );
+}

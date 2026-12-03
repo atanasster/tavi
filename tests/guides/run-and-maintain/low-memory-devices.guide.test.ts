@@ -99,9 +99,12 @@ walkGuide("run-and-maintain/low-memory-devices", {
       expect(runtime).toMatchObject({ deviceProfile: true, lowMemory: true, persistenceMode: "in-process", toolProfile: "voice" });
       // The owner samples its own health hourly.
       expect(health?.intervalMinutes).toBe(60);
-      // A device that speaks its replies takes the voice preset in place of step 2's.
-      walk.tavi("system-prompt", "set", "--preset", "voice");
-      expect(walk.taviJson<{ custom: { text: string } | null }>("system-prompt", "show").custom?.text).toBe(VOICE_SYSTEM_PROMPT);
+      // The device answers under the voice prompt, step 2's preset given up for it.
+      walk.tavi("system-prompt", "reset");
+      expect(walk.taviJson<{ effective: { text: string; source: string } }>("system-prompt", "show").effective).toMatchObject({
+        text: VOICE_SYSTEM_PROMPT,
+        source: "builtin",
+      });
     },
   },
 });
