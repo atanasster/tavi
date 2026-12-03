@@ -156,6 +156,16 @@ const SpokenPositionShape = {
     .optional(),
 };
 
+/**
+ * What `device partial` answers: whether the words so far are only a backchannel ("mm-hm", „аха“), so an
+ * interruption they belong to will not stop the turn, and whether the model began reading the prompt they
+ * would make (`voice.speculativePrefill`).
+ */
+export interface DevicePartialResult {
+  readonly backchannel: boolean;
+  readonly prefilling: boolean;
+}
+
 /** What `device spoken` answers: whether the owner knows that turn and chunk (false: it is not the device's current turn). */
 export interface DeviceSpokenResult {
   readonly recorded: boolean;
@@ -180,6 +190,24 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      * first, and the reply is spoken in it until the reply's own script says
      * otherwise. Absent: the workspace's language.
      */
+    lang: z.enum(SUPPORTED_LOCALES).optional(),
+  }),
+  /**
+   * What the recogniser has heard of an utterance so far, before it ends:
+   * `stable` once the words are unlikely to change. It never starts a turn
+   * (`DevicePartialResult`): the owner answers whether the words are only a
+   * backchannel, before the interruption they belong to asks, and on a stable
+   * one may start the model reading the prompt it would make, so the turn the
+   * final `utterance` starts finds it cached. Sent only by a recogniser that
+   * streams partials.
+   */
+  z.strictObject({
+    action: z.literal("partial"),
+    /** The utterance's id, as its final `utterance` will carry it. */
+    utteranceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    text: z.string().max(DEVICE_MAX_UTTERANCE_CHARS),
+    stable: z.boolean(),
+    /** The language the recogniser hears it in, when it knows: its backchannels are matched first. */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
   }),
   /**

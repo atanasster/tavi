@@ -11,7 +11,8 @@ import type { ModelCallSite, ModelEvent, ModelOutcome, ModelPort } from "@tavi/c
  * - **interactive**: a chat's own steps, and anything with no site;
  * - **turn-internal**: work a turn does for itself or waits on (a fold's
  *   summary and its epoch flush, a page extraction, an image read, the
- *   injection classifier, a sub-agent the chat started) — never delayed;
+ *   injection classifier, a sub-agent the chat started, a spoken turn's
+ *   prompt read ahead from a partial transcript) — never delayed;
  * - **background**: heartbeat ticks, ideas, routines' research, memory
  *   review, consolidation and task summaries.
  *
@@ -48,6 +49,8 @@ const TURN_INTERNAL_SITES: ReadonlySet<ModelCallSite> = new Set([
   "classifier",
   // A sub-agent the person's chat started, often while the chat goes on.
   "worker",
+  // The prompt of the turn the person is still speaking: the turn reuses what it read.
+  "prefill",
 ]);
 const BACKGROUND_SITES: ReadonlySet<ModelCallSite> = new Set([
   "heartbeat",

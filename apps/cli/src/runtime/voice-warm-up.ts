@@ -8,6 +8,7 @@ import {
   systemText,
   type InvocationContext,
   type ModelPort,
+  type ModelRequest,
   type ModelToolDescriptor,
   type ModelTarget,
 } from "@tavi/contracts";
@@ -38,17 +39,31 @@ const VoicePrefixSchema = z.object({
   tools: z.array(ModelToolDescriptorSchema),
 });
 
+/** The call a spoken turn's reply was written by (one that asked for no tool), and the reply: what the next turn's first call repeats. */
+export interface SpokenReplyCall {
+  readonly request: ModelRequest;
+  readonly context: InvocationContext;
+  readonly text: string;
+}
+
+/** Where the recorder keeps the last spoken reply's call, in memory: a restart forgets it, and the first turn after has none. */
+export interface SpokenReplyHolder {
+  last: SpokenReplyCall | undefined;
+}
+
 /**
  * `models`, recording each spoken turn's first call (`chat-step1`) as the next warm-up's prefix: written to
  * `directory` when it changed, one write at a time, a failure only reported. A first call is a spoken turn's when
  * `isSpoken` says so of its context (Home's, on a device owner): a schedule's run or a channel's turn opens with
- * other tools, which no spoken turn shares. It is decided beside the call, which never waits for it.
+ * other tools, which no spoken turn shares. It is decided beside the call, which never waits for it. With
+ * `replies`, the call that wrote a spoken turn's reply is kept there too (`speculativePrefill`).
  */
 export function recordingVoicePrefix<Port extends Pick<ModelPort, "stream">>(
   models: Port,
   directory: string,
   isSpoken: (context: InvocationContext) => Promise<boolean>,
   onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,
+  replies?: SpokenReplyHolder,
 ): Port {
   const path = join(directory, VOICE_PREFIX_FILE);
   let last = "";
@@ -82,8 +97,79 @@ export function recordingVoicePrefix<Port extends Pick<ModelPort, "stream">>(
           },
           (error: unknown) => onDiagnostic?.("the voice warm-up prefix could not be saved", { error: errorMessage(error) }),
         );
-      return await models.stream(request, options);
+      const outcome = await models.stream(request, options);
+      // The reply: a turn's own step that completed asking for no tool. A fold's summary, a warm-up or a prefill,
+      // made under Home's context too, is not one.
+      if (
+        replies !== undefined &&
+        context !== undefined &&
+        (options.site === "chat-step1" || options.site === "chat-stepN" || options.site === "final-step") &&
+        outcome.status === "completed" &&
+        outcome.toolCalls.length === 0
+      )
+        void isSpoken(context).then(
+          (spoken) => {
+            if (spoken) replies.last = { request, context, text: outcome.text };
+          },
+          () => {},
+        );
+      return outcome;
     },
+  };
+}
+
+/**
+ * Prompt evaluation started on a partial transcript (`device partial`), so the turn the final transcript starts
+ * finds most of its prompt in the model server's cache: the last spoken reply's call, the reply, and the words
+ * heard so far as the next question. One at a time, never held by the model scheduler (`prefill`): the person is
+ * speaking now, and a turn sent behind it on a one-slot server reuses what it read. Its one-token answer is
+ * dropped. Answers whether one was started: not when no spoken reply is known yet in `workspaceId`, or one is
+ * still running.
+ */
+export function speculativePrefill(deps: {
+  readonly models: Pick<ModelPort, "stream">;
+  readonly replies: SpokenReplyHolder;
+  readonly now: () => string;
+  readonly newId: () => string;
+  /** Ends a prefill still running: the owner is shutting down. */
+  readonly signal: AbortSignal;
+  readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
+}): (workspaceId: string, text: string) => boolean {
+  let running = false;
+  return (workspaceId, text) => {
+    const last = deps.replies.last;
+    if (running || deps.signal.aborted || last === undefined || last.context.workspaceId !== workspaceId) return false;
+    running = true;
+    const attemptId = `prefill-${deps.newId()}`;
+    const at = deps.now();
+    const { request } = last;
+    void deps.models
+      .stream(
+        {
+          ...request,
+          runId: attemptId,
+          attemptId,
+          attemptNumber: 1,
+          maxOutputTokens: 1,
+          messages: [
+            // A step's own facts are sent once, with its call: the next turn's history no longer carries them.
+            ...request.messages.map(({ trailer: _trailer, ...message }) => message),
+            { id: `${attemptId}-assistant`, role: "assistant", text: last.text, createdAt: at },
+            { id: `${attemptId}-user`, role: "user", text, createdAt: at },
+          ],
+        },
+        {
+          signal: deps.signal,
+          onEvent: () => {},
+          context: { workspaceId, principalId: last.context.principalId, runId: attemptId, caller: "voice-prefill" },
+          site: "prefill",
+        },
+      )
+      .catch((error: unknown) => deps.onDiagnostic?.("the speculative prefill call failed", { error: errorMessage(error) }))
+      .finally(() => {
+        running = false;
+      });
+    return true;
   };
 }
 

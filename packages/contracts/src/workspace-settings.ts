@@ -441,6 +441,12 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceSessionIdleMs: z.number().int().min(0).max(MAX_VOICE_SESSION_IDLE_MS).optional(),
   /**
+   * `voice.speculativePrefill`: whether a spoken device's partial transcript
+   * (`device partial`) starts the model's prompt evaluation before the person
+   * has finished, so the turn finds it cached. Absent: off.
+   */
+  voiceSpeculativePrefill: z.boolean().optional(),
+  /**
    * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
    * when a spoken device's camera sees someone arrive, leave, or wave
    * (`SENSOR_PROMPT_SETTINGS`), such as "Greet whoever came in, in one short
@@ -565,6 +571,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceFollowUpMs",
   "voiceEndpointMs",
   "voiceSessionIdleMs",
+  "voiceSpeculativePrefill",
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",
@@ -698,6 +705,11 @@ export function voiceTurnTakingOf(settings: WorkspaceSettings): VoiceTurnTaking 
     endpointMs,
     questionEndpointMs: Math.max(MIN_VOICE_ENDPOINT_MS, Math.round(endpointMs * 0.6)),
   };
+}
+
+/** Whether a spoken device's partial transcripts start the model's prompt evaluation early (default off). */
+export function speculativePrefillOn(settings: WorkspaceSettings): boolean {
+  return settings.voiceSpeculativePrefill === true;
 }
 
 /** How many independent read-only calls of one step the workspace runs at the same time (1: one at a time). */

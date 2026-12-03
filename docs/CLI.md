@@ -2550,6 +2550,10 @@ Keys:
 - `voice.sessionIdleMs`: `0`–`86400000` — under `tavi serve --profile device`
   only: once a spoken device's Home has been idle this long, in ms, it is folded
   in the background so the next turn starts short. Unset: 600000. `0` never.
+- `voice.speculativePrefill`: `on` or `off` — under `tavi serve --profile device`
+  only: a spoken device's stable partial transcript starts the model reading
+  the prompt before you have finished speaking, so the reply starts sooner.
+  Unset: off.
 - `memory`: JSON, the whole memory section, such as `{"enabled":false}` or
   `{"capture":"off","limits":{"evidence":4}}` (docs/MEMORY.md B.3).
   Unset: memory on, the model may suggest memory, the default limits.

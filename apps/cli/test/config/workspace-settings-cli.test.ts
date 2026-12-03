@@ -239,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -373,12 +373,16 @@ describe("tavi config offline", () => {
     const never = capture();
     expect(await main(["config", "set", "voice.sessionIdleMs", "0", "--data-dir", directory], { io: never.io })).toBe(EXIT.ok);
     expect(never.out()).toBe("voice.sessionIdleMs = off (set)\n");
+    const prefill = capture();
+    expect(await main(["config", "set", "voice.speculativePrefill", "on", "--data-dir", directory], { io: prefill.io })).toBe(EXIT.ok);
+    expect(prefill.out()).toBe("voice.speculativePrefill = on (set)\n");
     for (const [key, bad] of [
       ["voice.sessionIdleMs", "86400001"],
       ["voice.endpointMs", "199"],
       ["voice.endpointMs", "3001"],
       ["voice.followUpMs", "60001"],
       ["voice.followUpMs", "-1"],
+      ["voice.speculativePrefill", "maybe"],
     ] as const) {
       const refused = capture();
       expect(await main(["config", "set", key, bad, "--data-dir", directory], { io: refused.io }), `${key} ${bad}`).toBe(EXIT.usage);

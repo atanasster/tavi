@@ -5,6 +5,7 @@ import {
   type ApprovalRecord,
   type DeviceDecideResult,
   type DeviceInterruptResult,
+  type DevicePartialResult,
   type DevicePhrases,
   type DeviceSettingsResult,
   type DeviceSensorResult,
@@ -22,7 +23,7 @@ import {
 import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 
-import { bargeInRefusal } from "./barge-in.js";
+import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
@@ -101,6 +102,11 @@ export interface DeviceCommandDependencies {
   readonly spokenReplies: Pick<SpokenReplies, "played" | "cut">;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
+  /**
+   * Starts the model reading the prompt a partial transcript would make in `workspaceId`, when the workspace
+   * allows it (`voice.speculativePrefill`) and one is not already running: whether it started.
+   */
+  readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
   /** The device's mute switch, and when each sensor event last started a turn. */
   readonly sensors: SensorState;
   /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
@@ -133,6 +139,7 @@ export type DeviceAnswer =
         | DeviceSettingsResult
         | DeviceSensorResult
         | DeviceSpokenResult
+        | DevicePartialResult
         | DeviceWatchResult
         | DeviceFrameResult;
     }
@@ -164,6 +171,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     const { taskId, chunkIndex, chars, done } = input;
     return { ok: true, result: { recorded: deps.spokenReplies.played(taskId, { chunkIndex, chars, done }) } };
   }
+  if (input.action === "partial") return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
   if (input.action === "interrupt") {
     // The transcript's own language first, then the workspace's: "mm-hm" is a backchannel whichever was heard.
     const reason = bargeInRefusal(input, input.lang ?? locale) ?? (input.lang === undefined ? undefined : bargeInRefusal(input, locale));
@@ -233,6 +241,27 @@ function matchedIntent(text: string, first: Locale, then: Locale): { readonly in
     if (intent !== undefined) return { intent, locale };
   }
   return undefined;
+}
+
+/**
+ * Words heard so far of an utterance: whether they are only a backchannel, and on stable ones, a prefill of the
+ * prompt they would make. Not for a backchannel or a fast intent, which never reach the model, nor while Home's
+ * turn runs: speech over it is an interruption, and the reply the prefill would repeat is not written yet.
+ */
+async function partialOnDevice(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  locale: Locale,
+  input: Extract<DevicePayload, { action: "partial" }>,
+): Promise<DevicePartialResult> {
+  const text = input.text.trim();
+  const heardIn = input.lang ?? locale;
+  const backchannel = isBackchannel(text, heardIn) || (heardIn !== locale && isBackchannel(text, locale));
+  if (!input.stable || text === "" || backchannel || matchedIntent(text, heardIn, locale) !== undefined)
+    return { backchannel, prefilling: false };
+  const home = await deps.homeOf(deps.workspaceId, principalId);
+  if (home !== undefined && deps.homeBusy(home)) return { backchannel, prefilling: false };
+  return { backchannel, prefilling: await deps.prefill(deps.workspaceId, text) };
 }
 
 /**

@@ -66,6 +66,7 @@ describe("model call scheduler", () => {
     expect(priorityOfSite(undefined)).toBe("interactive");
     expect(priorityOfSite("compaction")).toBe("turn-internal");
     expect(priorityOfSite("vision")).toBe("turn-internal");
+    expect(priorityOfSite("prefill")).toBe("turn-internal");
     expect(priorityOfSite("memory-review")).toBe("background");
     expect(priorityOfSite("heartbeat")).toBe("background");
     // Awaited by the turn, or the person's own delegated work.

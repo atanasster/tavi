@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { VOICE_PREFIX_FILE, readVoicePrefix, recordingVoicePrefix, warmVoicePrompt } from "../../src/runtime/voice-warm-up.js";
+import {
+  VOICE_PREFIX_FILE,
+  readVoicePrefix,
+  recordingVoicePrefix,
+  speculativePrefill,
+  warmVoicePrompt,
+  type SpokenReplyHolder,
+} from "../../src/runtime/voice-warm-up.js";
 
 /** A model port that records each call and answers it as `status`. */
 function recording(status: "completed" | "failed" = "completed") {
@@ -130,5 +137,99 @@ describe("the prefix a spoken turn opens with", () => {
     expect(warm.calls[0]?.request.tools).toEqual([]);
     expect(warm.calls[0]?.request.messages[0]?.text).toBe("You are Tavi, spoken.");
     expect(readFileSync(join(directory, VOICE_PREFIX_FILE), "utf8")).toBe("{not json");
+  });
+});
+
+describe("a prefill from a partial transcript", () => {
+  const directories = temporaryDirectories({ prefix: "tavi-voice-prefill-" });
+  afterEach(() => directories.cleanup());
+  const context = { workspaceId: "default", principalId: "operator", runId: "home", caller: "turn" } as const;
+  const request = {
+    connectionId: "local",
+    model: "qwen3-4b",
+    runId: "home",
+    attemptId: "a2",
+    attemptNumber: 1,
+    messages: [
+      { id: "s", role: "system", text: "You are Tavi, spoken.", createdAt: base.now() },
+      { id: "u", role: "user", text: "what's the weather", trailer: "Step facts: 10:00", createdAt: base.now() },
+    ],
+    tools: [],
+  } as unknown as ModelRequest;
+
+  it("repeats the last spoken reply's call with the reply and the words so far, one at a time, in its workspace only", async () => {
+    const replies: SpokenReplyHolder = { last: undefined };
+    const said = {
+      stream: async (_request: ModelRequest, _options: ModelStreamOptions) =>
+        ({ status: "completed", text: "Sunny.", toolCalls: [] }) as unknown as ModelOutcome,
+    };
+    const recorded = recordingVoicePrefix(said, directories.create(), async (called) => called.runId === "home", undefined, replies);
+    const opts = { signal: new AbortController().signal, onEvent: () => {}, context };
+    // Another task's reply, and a warm-up's or a fold's summary made in Home, are not a spoken reply.
+    await recorded.stream(request, { ...opts, context: { ...context, runId: "scheduled" }, site: "final-step" });
+    await recorded.stream(request, { ...opts, site: "warm-up" });
+    await recorded.stream(request, { ...opts, site: "compaction" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(replies.last).toBeUndefined();
+    await recorded.stream(request, { ...opts, site: "chat-step1" });
+    await expect.poll(() => replies.last?.text).toBe("Sunny.");
+
+    let release = (): void => {};
+    const calls: { readonly request: ModelRequest; readonly options: ModelStreamOptions }[] = [];
+    const prefill = speculativePrefill({
+      models: {
+        stream: async (sent, options) => {
+          calls.push({ request: sent, options });
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return { status: "completed", toolCalls: [] } as unknown as ModelOutcome;
+        },
+      },
+      replies,
+      now: base.now,
+      newId: () => "p1",
+      signal: new AbortController().signal,
+    });
+    expect(prefill("elsewhere", "and tomorrow")).toBe(false);
+    expect(prefill("default", "and tomorrow")).toBe(true);
+    // One at a time: a second partial while the first is read is not sent.
+    expect(prefill("default", "and tomorrow in Sofia")).toBe(false);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.options.site).toBe("prefill");
+    expect(calls[0]?.options.context).toEqual({
+      workspaceId: "default",
+      principalId: "operator",
+      runId: "prefill-p1",
+      caller: "voice-prefill",
+    });
+    expect(calls[0]?.request).toMatchObject({ maxOutputTokens: 1, attemptId: "prefill-p1" });
+    expect(calls[0]?.request.messages.map(({ role, text, trailer }) => ({ role, text, trailer }))).toEqual([
+      { role: "system", text: "You are Tavi, spoken.", trailer: undefined },
+      // The step's own facts are not in the next turn's history.
+      { role: "user", text: "what's the weather", trailer: undefined },
+      { role: "assistant", text: "Sunny.", trailer: undefined },
+      { role: "user", text: "and tomorrow", trailer: undefined },
+    ]);
+    release();
+    await expect.poll(() => prefill("default", "and tomorrow in Sofia")).toBe(true);
+  });
+});
+
+describe("a prefill once the owner is shutting down", () => {
+  it("is not sent", () => {
+    const stop = new AbortController();
+    stop.abort();
+    const { calls, models } = recording();
+    const replies: SpokenReplyHolder = {
+      last: {
+        request: { messages: [] } as unknown as ModelRequest,
+        context: { workspaceId: "default", principalId: "operator", runId: "home", caller: "turn" },
+        text: "Sunny.",
+      },
+    };
+    const prefill = speculativePrefill({ models, replies, now: base.now, newId: () => "p1", signal: stop.signal });
+    expect(prefill("default", "and tomorrow")).toBe(false);
+    expect(calls).toEqual([]);
   });
 });

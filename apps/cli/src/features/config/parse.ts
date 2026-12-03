@@ -46,6 +46,7 @@ const CONFIG_KEYS = [
   "voice.followUpMs",
   "voice.endpointMs",
   "voice.sessionIdleMs",
+  "voice.speculativePrefill",
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
@@ -206,6 +207,10 @@ Keys:
                              background so the next turn starts short; 0 never.
                              Only under tavi serve --profile device.
                              Default: 600000
+  voice.speculativePrefill   on or off: a spoken device's partial transcript
+                             starts the model reading the prompt before you
+                             have finished speaking, so the reply starts
+                             sooner. Default: off
   sensor.onArrive            What Home is asked when a spoken device's camera
   sensor.onLeave             sees someone arrive, leave or wave: one line,
   sensor.onWave              such as "Greet whoever came in, briefly". Default:

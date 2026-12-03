@@ -229,6 +229,8 @@ export const MODEL_CALL_SITES = [
   "idle-fold",
   // A device owner's one call at start that reads the voice prompt into the local model (`serve --profile device`).
   "warm-up",
+  // A spoken device's partial transcript, read into the local model before the person has finished (`device partial`).
+  "prefill",
   "extract",
   "extract-repair",
   "find",

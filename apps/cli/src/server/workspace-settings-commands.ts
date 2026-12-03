@@ -617,7 +617,8 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     case "skillSuggestions":
     case "pdfEnabled":
     case "videoEnabled":
-    case "redactToolResults": {
+    case "redactToolResults":
+    case "voiceSpeculativePrefill": {
       const on = parseOnOff(value);
       if (on === undefined) throw refused("error.settings.onOff", { value: JSON.stringify(value) }, key);
       return on;

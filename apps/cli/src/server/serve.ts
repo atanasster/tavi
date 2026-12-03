@@ -97,6 +97,7 @@ import {
   type ClientEvent,
   isVoiceApprovableCall,
   voiceSessionIdleMsOf,
+  speculativePrefillOn,
   voiceTurnTakingOf,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
@@ -2498,6 +2499,8 @@ async function dispatchCommand(
             const admission = await repositories.tasks.getAdmission(home, operationKey);
             if (admission !== undefined) await repositories.transcripts.markHeard(home, admission.admissionId, chars);
           },
+          prefill: async (workspace, text) =>
+            speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) && runtime.voicePrefill(workspace, text),
           homeBusy: (home) => runtime.abortRegistry.has(home),
           stopTurnOf: async (home, operationKey) => {
             // The running turn's controller, read before and after the admission: unchanged, it is that admission's.

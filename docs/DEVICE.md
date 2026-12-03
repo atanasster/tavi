@@ -67,11 +67,12 @@ A turn that needs an approval waits for one, as a typed turn does, and the devic
 
 ## Taking turns
 
-The device wakes on its wake word, hears what you say, and answers. Three settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
+The device wakes on its wake word, hears what you say, and answers. Four settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
 
 - **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
 - **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
 - **`voice.sessionIdleMs`** (default 10 minutes, under `--profile device`): once Home has been quiet this long, its conversation is folded into a summary in the background, so the next thing you say starts on a short context and the small model answers faster. The fold is made while no turn runs, and a turn that starts while it is being made cancels it and keeps the conversation as it was. The next turn picks it up with nothing to wait for, and the memory the fold may suggest is drafted behind that turn, at background priority. `0` turns it off.
+- **`voice.speculativePrefill`** (default off, under `--profile device`): a recogniser that streams words as you speak sends them (`partial`). Once the words so far are stable, the owner starts the model reading the prompt they would make: the last reply's call, that reply, and your words. The model server keeps what it read, so when you finish and the turn starts, most of its prompt is already done. It is one call at a time, never while a turn runs, and never for a backchannel or a [fast intent](#fast-intents), which need no model. With a recogniser that gives no partials, as for Bulgarian, it does nothing.
 
 The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in and [what it says on its own](#what-the-device-says-on-its-own), and again after a reconnect, so a change applies from its next connection.
 
@@ -81,6 +82,8 @@ A person can talk while the device is speaking, to stop it or to say something e
 
 - A backchannel says "go on" and is not an interruption: "mm-hm", "yeah", "okay", "got it" / „аха“, „да“, „добре“, „ясно“, alone or together.
 - Speech shorter than 400 ms with nothing recognised yet is a cough or a click.
+
+A recogniser that streams partial words (`partial`) learns sooner: the owner answers each partial with whether its words so far are only a backchannel, so the sidecar can go on before it asks.
 
 On a backchannel or a short sound the device goes on from the very sample it paused at, so "mm-hm" costs a pause, not the sentence. It never holds the pause longer than two seconds (`resumeWithinMs` in `device settings`): with no verdict by then, it goes on, and a verdict that comes later and stops the turn, or says `idle`, still flushes what is left. When the owner answers that nothing was running (`idle`), the reply was already written and the person spoke real words over it: the device flushes it.
 

@@ -498,6 +498,90 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     ]);
   });
 
+  it("answers a partial transcript's backchannel at once, and reads ahead on a stable one only when the workspace allows it", async () => {
+    const directory = directories.create();
+    const model = createFixtureModel({ turns: [{ text: SUNNY }] });
+    const calls: { readonly site: string | undefined; readonly messages: readonly { readonly role: string; readonly text: string }[] }[] =
+      [];
+    const recording: ModelPort = {
+      ...model,
+      stream: (request, options) => {
+        calls.push({ site: options.site, messages: request.messages.map(({ role, text }) => ({ role, text })) });
+        return model.stream(request, options);
+      },
+    };
+    const handle = await startDevice(directory, recording);
+    const device = await attachDevice(directory);
+    const partial = (text: string, stable: boolean, utteranceId = "p1") => ({ action: "partial", utteranceId, text, stable });
+    // A backchannel says so before the interruption asks, in the language heard or the workspace's.
+    expect((await device.request("device", partial("mm-hm", false), "b1")).result).toEqual({ backchannel: true, prefilling: false });
+    expect((await device.request("device", { ...partial("аха", true), lang: "bg" }, "b2")).result).toEqual({
+      backchannel: true,
+      prefilling: false,
+    });
+    // Nothing to read ahead of before a spoken reply, nor while the workspace keeps it off (the default).
+    const repositories = handle.runtime.store.asPort().repositories;
+    await setSettings(repositories, { voiceSpeculativePrefill: true });
+    expect((await device.request("device", partial("Tell me the weather", true, "p0"), "n1")).result).toEqual({
+      backchannel: false,
+      prefilling: false,
+    });
+    await setSettings(repositories, { voiceSpeculativePrefill: false });
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "w1"), "w1");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const repeated = partial("And what about tomorrow", true, "p2");
+    expect((await device.request("device", repeated, "r1")).result).toEqual({ backchannel: false, prefilling: false });
+    await setSettings(repositories, { voiceSpeculativePrefill: true });
+    // Words still changing, and a fast intent, never reach the model.
+    expect((await device.request("device", partial("And what about tomorrow", false, "p2"), "r2")).result).toEqual({
+      backchannel: false,
+      prefilling: false,
+    });
+    expect((await device.request("device", partial("what time is it", true, "p3"), "r3")).result).toEqual({
+      backchannel: false,
+      prefilling: false,
+    });
+    // A stable one: the last reply's call, the reply, and the words so far.
+    const before = calls.length;
+    expect((await device.request("device", repeated, "r4")).result).toEqual({ backchannel: false, prefilling: true });
+    await waitFor(() => calls.length === before + 1);
+    const prefill = calls.at(-1);
+    expect(prefill?.site).toBe("prefill");
+    expect(prefill?.messages.slice(-3)).toEqual([
+      { role: "user", text: expect.stringContaining("What is the weather like?") },
+      { role: "assistant", text: SUNNY },
+      { role: "user", text: "And what about tomorrow" },
+    ]);
+  });
+
+  it("reads nothing ahead while Home's turn is running", async () => {
+    const directory = directories.create();
+    const waits = speaksThenWaits("Let me think about that. ");
+    let calls = 0;
+    const model: ModelPort = {
+      ...waits,
+      stream: async (request, options): Promise<ModelOutcome> => {
+        calls += 1;
+        if (calls > 1) return await waits.stream(request, options);
+        options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: SUNNY });
+        return { status: "completed", attemptId: request.attemptId, text: SUNNY, toolCalls: [], usage: {} };
+      },
+    };
+    const handle = await startDevice(directory, model);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceSpeculativePrefill: true });
+    const device = await attachDevice(directory);
+    const first = await requestWithSubscription(device, "device", utterance("What is the weather like?", "w1"), "w1");
+    await waitFor(() => ended(first.events));
+    first.off();
+    const second = await requestWithSubscription(device, "device", utterance("And what should I wear?", "w2"), "w2");
+    await waitFor(() => chunksOf(second.events).length > 0);
+    const partial = { action: "partial", utteranceId: "p1", text: "Actually never mind", stable: true };
+    expect((await device.request("device", partial, "r1")).result).toEqual({ backchannel: false, prefilling: false });
+    expect(calls).toBe(2);
+    second.off();
+  });
+
   it("keeps in the reply's context only what the person heard before talking over it, and repeats only that", async () => {
     const directory = directories.create();
     const model = createFixtureModel({ turns: [{ text: SUNNY }, { text: "Fine." }] });

@@ -105,7 +105,7 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  * v8 is a spoken device's: `speech.chunk` carries its `chunkIndex`, and the
  * `device` command gains `spoken` (what the device played) and an
  * `interrupt`'s `heard`, so the owner keeps in a reply's context only what the
- * person heard. A sidecar written for v7 would never report it, so it is
+ * person heard, and `partial` (the words heard so far of an utterance). A sidecar written for v7 would never report it, so it is
  * refused at the handshake rather than half followed.
  *
  * v7 gives `run` a `folder` and a `clientCwd`: an older owner would strip
