@@ -155,6 +155,13 @@ describe("Tier 1 low-memory presets", () => {
     }
   });
 
+  it("takes --motion-controller, the device's actuator controller", () => {
+    const parsed = parseServe(["--motion-controller", "/dev/ttyACM0"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.motionController).toBe("/dev/ttyACM0");
+    expect(() => parseServe(["--motion-controller", ""])).toThrow(/needs a path/);
+  });
+
   it("parses --background-model-idle within 0-3600 seconds, and falls back to TAVI_BACKGROUND_MODEL_IDLE", () => {
     const parsed = parseServe(["--background-model-idle", "30"]);
     if (parsed.command !== "serve") throw new Error("expected serve");

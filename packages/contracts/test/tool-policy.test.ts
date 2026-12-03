@@ -296,6 +296,18 @@ describe("evaluateGate", () => {
     expect(verdict([rule({ ruleId: "allow-act", toolPattern: "browser.act", decision: "allow" })]).decision).toBe("ask");
   });
 
+  it("stops a device's motors unasked, and asks about every move unless a rule allows it", () => {
+    const verdict = (toolId: string, rules: GateEvaluationInput["rules"] = SHIPPED_TOOL_RULES) =>
+      evaluateGate({ ...base, toolId, effect: "mutating", assessment: assessment([]), rules });
+    expect(verdict("motion.stop")).toMatchObject({ decision: "allow", ruleId: "shipped-motion-stop" });
+    expect(verdict("motion.move").decision).toBe("ask");
+    const looks = [...SHIPPED_TOOL_RULES, rule({ ruleId: "look-around", toolPattern: "motion.look_at", decision: "allow" })];
+    expect(verdict("motion.look_at", looks)).toMatchObject({ decision: "allow", ruleId: "look-around" });
+    expect(verdict("motion.turn", looks).decision).toBe("ask");
+    // A deny on every motion tool holds for the stop tool too: a spoken "stop" never needs it.
+    expect(verdict("motion.stop", [...SHIPPED_TOOL_RULES, rule({ ruleId: "still", toolPattern: "motion.*", decision: "deny" })]).decision).toBe("deny");
+  });
+
   it("asks about acting by sight, and an Enter that submits, whatever allows the browser", () => {
     const rules = [...SHIPPED_TOOL_RULES, rule({ ruleId: "browser-always", toolPattern: "browser.*", decision: "allow" })];
     const grants = [

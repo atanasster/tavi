@@ -1143,6 +1143,16 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   (`isVoiceApprovableCall`); anything else needs the device's
   confirm button, which answers exactly the request it lit up for, or the web
   UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
+- **A device's motors move only on an approval, and stop without one.**
+  The motion tools (`motion.*`) ask for high-level goals, and the device's
+  actuator controller keeps them within its own limits. Each move is a
+  `mutating` call, asked about unless a rule allows it, and never approved
+  by voice, whatever it declares (`MOTION_TOOL_PREFIX`). `motion.stop` is
+  allowed by a shipped rule, and a spoken "stop" stops the motors without
+  the model, a tool or an approval, so stopping never waits on any of them.
+  The controller stops on its own when the owner's heartbeat stops, and its
+  emergency stop cuts the motors' power in hardware
+  ([DEVICE.md](DEVICE.md#moving)).
 
 Model connections, provider keys and their roles are in
 [CONFIGURATION.md](CONFIGURATION.md).

@@ -716,6 +716,9 @@ export type ToolPolicyRepositoryPort = AsyncRepository<ToolPolicyRepositoryPortD
  * - `browser.vision_act` asks every time:
  *   it matches `browser.*`, but acting by sight it can press anything on the
  *   page, so allowing "the browser" never allows it.
+ * - `motion.stop` needs no approval: stopping a device's motors is never the
+ *   step to wait on. The other motion tools are asked about, as any mutating
+ *   call is, and voice never approves them (`MOTION_TOOL_PREFIX`).
  */
 export const SHIPPED_TOOL_RULES: readonly ToolRule[] = [
   {
@@ -762,6 +765,17 @@ export const SHIPPED_TOOL_RULES: readonly ToolRule[] = [
     createdVia: "config",
     createdAt: "2026-10-08T00:00:00.000Z",
     note: "Acting in the browser by sight is asked about each time, even when the browser is allowed",
+  },
+  {
+    ruleId: "shipped-motion-stop",
+    workspaceId: "*",
+    toolPattern: "motion.stop",
+    decision: "allow",
+    source: "shipped",
+    createdBy: "tavi",
+    createdVia: "config",
+    createdAt: "2026-12-02T00:00:00.000Z",
+    note: "Stopping a device's motors needs no approval",
   },
   ...(["submit", "upload", "download"] as const).map(
     (kind): ToolRule => ({
@@ -866,6 +880,7 @@ const RULE_NOTE_KEYS: readonly CanvasCoreKey[] = [
   "permissions.note.messagingSend",
   "permissions.note.askUser",
   "permissions.note.browserVision",
+  "permissions.note.motionStop",
   "permissions.note.browserSubmit",
   "permissions.note.browserUpload",
   "permissions.note.browserDownload",

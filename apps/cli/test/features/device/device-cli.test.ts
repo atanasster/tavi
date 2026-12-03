@@ -68,6 +68,11 @@ describe("tavi device", () => {
     expect(parseArgs(["device", "simulate", "what.wav", "--out", "o", "--camera", "table.jpg"]).device).toMatchObject({
       camera: "table.jpg",
     });
+    expect(parseArgs(["device", "simulate-controller", "--listen", "m.sock", "--block-after-cm", "20"]).device).toEqual({
+      action: "simulate-controller",
+      listen: "m.sock",
+      blockAfterCm: 20,
+    });
     expect(
       parseArgs(["device", "simulate", "a.wav", "b.WAV", "--out", "o", "--approve", "button", "--interrupt-after", "2"]).device,
     ).toEqual({
@@ -93,6 +98,9 @@ describe("tavi device", () => {
       ["device", "simulate", "a.wav", "--out", "o", "--interrupt-after", "0"],
       ["device", "simulate", "a.wav", "--out", "o", "--camera"],
       ["device", "status", "--camera", "table.jpg"],
+      ["device", "simulate-controller"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--block-after-cm", "0"],
+      ["device", "simulate-controller", "--listen", "m.sock", "x.wav"],
       ["device", "status", "a.wav"],
     ])
       expect(() => parseArgs(bad), bad.join(" ")).toThrow();

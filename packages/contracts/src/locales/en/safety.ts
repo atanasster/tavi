@@ -58,6 +58,7 @@ export const safety = {
   "permissions.note.messagingSend": "Replies go only to the conversation the task came from",
   "permissions.note.askUser": "Asking the operator needs no approval of its own",
   "permissions.note.browserVision": "Acting in the browser by sight is asked about each time, even when the browser is allowed",
+  "permissions.note.motionStop": "Stopping a device's motors needs no approval",
   "permissions.note.browserSubmit": "A browser submit is asked about each time, even when the browser is allowed",
   "permissions.note.browserUpload": "A browser upload is asked about each time, even when the browser is allowed",
   "permissions.note.browserDownload": "A browser download is asked about each time, even when the browser is allowed",

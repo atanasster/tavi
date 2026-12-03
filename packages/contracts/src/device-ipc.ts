@@ -189,7 +189,7 @@ export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 
 /** What the device does about an answer, besides saying it. */
 export type DeviceEffect =
-  /** The owner has stopped Home's running turn: flush queued speech and stop any motion, with no model, scheduler or prompt. */
+  /** The owner has stopped Home's running turn and told the motion controller to stop: flush queued speech, with no model, scheduler or prompt. */
   | { readonly kind: "interrupt" }
   | { readonly kind: "volume"; readonly step: 1 | -1 }
   | { readonly kind: "timer.set"; readonly seconds: number }

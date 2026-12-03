@@ -34,7 +34,7 @@ Choose **Revoke** beside it, or run `tavi permissions revoke <grant-id>`. The ch
 
 ## 5. Add a rule of your own
 
-To be asked before every browser step, run `tavi permissions add --tool 'browser.*' --decision ask --note "Ask before every browser step"`. Deny and ask rules win over allow rules, so this holds even after you allow the browser on a card. `tavi permissions rm <rule-id>` takes it away again.
+To be asked before every browser step, run `tavi permissions add --tool 'browser.*' --decision ask --note "Ask before every browser step"`. Deny and ask rules win over allow rules, so this holds even after you allow the browser on a card. `tavi permissions rm <rule-id>` takes it away again. A rule can also loosen one tool alone: on a [device that moves](let-tavi-move.md), `tavi permissions add --tool motion.look_at --decision allow --note "Look around without asking"` lets it point its camera unasked, while turning and driving still wait for its button.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/saved-permissions/05-add-a-rule-of-your-own-dark.svg">

@@ -20,6 +20,8 @@ import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
+import { startSimulatedController } from "../../src/features/device/motion-sim.js";
+import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
@@ -48,10 +50,16 @@ async function startDevice(
   model: ModelPort = createFixtureModel({ turns: [{ text: SUNNY }] }),
   deviceProfile = true,
   gated: readonly ToolEffect[] = [],
+  motionController?: string,
 ): Promise<ServeHandle> {
   const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [...gated] });
   const silent = { stdout: () => {}, stderr: () => {}, isTty: false };
-  const handle = await serve(runtimeOptions, { dataDirectory: directory, drainDeadlineMs: 2_000 }, silent, { modelOverride: model });
+  const handle = await serve(
+    runtimeOptions,
+    { dataDirectory: directory, drainDeadlineMs: 2_000, ...(motionController === undefined ? {} : { motionController }) },
+    silent,
+    { modelOverride: model },
+  );
   running.push(() => handle.shutdown("test cleanup"));
   return handle;
 }
@@ -94,7 +102,7 @@ function speaksThenWaits(first: string): ModelPort {
 }
 
 /** A model that calls `tools` in turn (several at once where an entry lists them), each followed by `said` once its results are in. */
-function callsInTurn(tools: readonly (string | readonly string[])[], said: string): ModelPort {
+function callsInTurn(tools: readonly (string | readonly string[])[], said: string, input: unknown = { room: "hall" }): ModelPort {
   let calls = 0;
   return {
     ...createFixtureModel({ turns: [{ text: said }] }),
@@ -112,7 +120,7 @@ function callsInTurn(tools: readonly (string | readonly string[])[], said: strin
         toolCalls: (typeof tool === "string" ? [tool] : tool).map((name, index) => ({
           id: `call-${calls}-${index}`,
           name,
-          input: { room: "hall" },
+          input,
         })),
         finishReason: "tool-calls",
         usage: {},
@@ -745,6 +753,66 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     await second.close();
     await waitFor(() => !deviceCameraOf(handle.runtime).attached);
     await expect(handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never)).rejects.toThrow("no camera is attached");
+  });
+
+  it("moves through the controller only on the button, never on a spoken yes", async () => {
+    const directory = directories.create();
+    const said: string[] = [];
+    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock"), log: (line) => said.push(line) });
+    running.push(() => controller.close());
+    const handle = await startDevice(
+      directory,
+      callsInTurn(["motion.turn", "motion.turn"], "Done.", { degrees: -90 }),
+      true,
+      ["mutating"],
+      controller.socketPath,
+    );
+    expect(MOTION_TOOL_IDS.every((id) => handle.runtime.tools.has(id))).toBe(true);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { voiceCore: ["motion.turn", "motion.stop"] },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const simulateWith = async (approve: "voice" | "button") => {
+      const io = capture();
+      const options = {
+        action: "simulate",
+        utterances: spokenWavs(directory, ["Turn to your left"]),
+        outDirectory: join(directory, `out-${approve}`),
+        approve,
+        format: "json",
+        dataDirectory: directory,
+      } as const;
+      expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+      return (JSON.parse(io.out()) as SimulatedRun).turns[0]?.approvals;
+    };
+    // A spoken "yes" never moves the device: it asks for the button, which nobody pressed.
+    expect(await simulateWith("voice")).toEqual([{ tool: "motion.turn", approved: false, by: "voice" }]);
+    expect(said).toEqual([]);
+    expect(await simulateWith("button")).toEqual([{ tool: "motion.turn", approved: true, by: "button" }]);
+    expect(said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done"]);
+  });
+
+  it("stops the motors on a spoken stop, with no model and no approval", async () => {
+    const directory = directories.create();
+    const said: string[] = [];
+    const controller = await startSimulatedController({
+      socketPath: join(directory, "motion.sock"),
+      msPer: 1000,
+      log: (line) => said.push(line),
+    });
+    running.push(() => controller.close());
+    const handle = await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
+    const device = await attachDevice(directory);
+    const moving = handle.runtime.tools.get("motion.move")?.handler({ input: { distanceCm: 50 } } as never);
+    await waitFor(() => said.includes("move 50 cm"));
+    const stop = await device.request("device", { action: "utterance", text: "Stop", utteranceId: "u-stop" }, "u-stop");
+    expect(stop.result).toMatchObject({ kind: "intent", intent: "stop" });
+    await expect(moving).resolves.toMatchObject({ outcome: "stopped" });
+    expect(said.at(-1)).toBe("move 50 cm: stopped (told to stop)");
   });
 
   it("says why a simulated turn failed, and exits 4", async () => {

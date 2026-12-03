@@ -58,6 +58,8 @@ export interface ServeCommandOptions {
   readonly localKeepAlive?: string;
   /** `--profile device` (or `TAVI_PROFILE=device`): the standalone small-device preset. */
   readonly profile?: "device";
+  /** `--motion-controller <path>`: the device's actuator controller (a USB serial device, or the simulated controller's socket); its motion tools are offered. */
+  readonly motionController?: string;
   /** `--background-model-idle <seconds>`: background model calls wait for this much idle time on their model. */
   readonly backgroundModelIdleSeconds?: number;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
@@ -249,6 +251,12 @@ Options:
                            vector backfill, consolidation), task summaries or
                            model lifecycle sync; health is sampled hourly.
                            Also TAVI_PROFILE=device
+  --motion-controller <path>
+                           The device's actuator controller: a USB serial
+                           device such as /dev/ttyACM0, or the socket of
+                           tavi device simulate-controller. Offers the
+                           motion tools (motion.look_at, motion.turn,
+                           motion.move, motion.stop)
   --background-model-idle <seconds>
                            Background model calls (memory review, summaries,
                            heartbeat, ideas, routines) wait until their model
@@ -406,6 +414,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--local-keep-alive",
       "--background-model-idle",
       "--profile",
+      "--motion-controller",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -603,6 +612,8 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   if (profile !== undefined && profile !== "device") {
     throw new UsageError(`--profile must be device, received ${JSON.stringify(profile)}`, SERVE_USAGE);
   }
+  const motionController = flags.get("--motion-controller");
+  if (motionController === "") throw new UsageError("--motion-controller needs a path", SERVE_USAGE);
   const backgroundModelIdleRaw = flags.get("--background-model-idle");
   const backgroundModelIdleSeconds = backgroundModelIdleRaw === undefined ? undefined : Number(backgroundModelIdleRaw);
   if (
@@ -634,7 +645,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(retentionSweepArtifacts ? { retentionSweepArtifacts: true } : {}),
       ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
       // `as const`: each flag's checked values, not widened back to `string`.
-      ...definedOnly({ persistenceMode, toolProfile, localKeepAlive, backgroundModelIdleSeconds, profile } as const),
+      ...definedOnly({ persistenceMode, toolProfile, localKeepAlive, backgroundModelIdleSeconds, profile, motionController } as const),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

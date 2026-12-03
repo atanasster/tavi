@@ -1,7 +1,14 @@
 import { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
-import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, TaviError, type DeviceSettingsResult } from "@tavi/contracts";
+import {
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_TOKEN_FILE,
+  DeviceDiscoverySchema,
+  MOTION_PROTOCOL_VERSION,
+  TaviError,
+  type DeviceSettingsResult,
+} from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
 
@@ -22,6 +29,7 @@ import {
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
+import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
 import { SENSOR_PREFIX } from "./sensors.js";
 import { simulateDevice, type SimulatedTurn } from "./simulator.js";
 
@@ -61,6 +69,8 @@ export async function deviceCliCommand(
         return await testSpeaker(options, io, host);
       case "simulate":
         return await simulate(options, io, host);
+      case "simulate-controller":
+        return await simulateController(options, io);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -378,4 +388,25 @@ async function askSettingsOnEndpoint(directory: string): Promise<DeviceSettingsR
   } finally {
     await client.close();
   }
+}
+
+/** Stands in for the actuator controller until a signal stops it, saying each goal and how it ended. */
+async function simulateController(options: DeviceCliOptions, io: CliIo): Promise<number> {
+  const socketPath = resolve(options.listen ?? "");
+  const limits = SIMULATED_LIMITS;
+  const controller = await startSimulatedController({
+    socketPath,
+    ...(options.blockAfterCm === undefined ? {} : { blockAfterCm: options.blockAfterCm }),
+    log: (line) => io.stdout(`${line}\n`),
+  });
+  io.stdout(
+    `a simulated controller listens on ${socketPath}: protocol ${String(MOTION_PROTOCOL_VERSION)}, ` +
+      `pan ±${String(limits.panDeg)}°, tilt ±${String(limits.tiltDeg)}°, turn ±${String(limits.turnDeg)}°, move ±${String(limits.moveCm)} cm\n`,
+  );
+  await new Promise<void>((done) => {
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => done());
+  });
+  await controller.close();
+  io.stdout("the controller stopped\n");
+  return EXIT.ok;
 }

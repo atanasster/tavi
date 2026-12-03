@@ -113,6 +113,13 @@ describe("speakable", () => {
     expect(speakable("22 000 души", "bg")).toBe("двадесет и две хиляди души");
   });
 
+  it("reads an angle and a distance a device that moves says, in either language", () => {
+    expect(speakable("I turned 90° to the left, then 1° more, and moved 30 cm.", "en")).toBe(
+      "I turned ninety degrees to the left, then one degree more, and moved thirty centimeters.",
+    );
+    expect(speakable("Обърнах се на 90° и минах 21 см.", "bg")).toBe("Обърнах се на деветдесет градуса и минах двадесет и един сантиметър.");
+  });
+
   it("leaves another language's numbers to its TTS engine", () => {
     expect(speakable("Es ist 15:05 und 21 °C.", "de")).toBe("Es ist 15:05 und 21 °C.");
   });

@@ -104,6 +104,29 @@ The owner keeps these counts in memory only: a restart forgets them, and the sid
 
 When you ask "what do you see?", Home can call `camera.look`: the owner asks the sidecar for one picture (shrunk to 768 pixels on its longer side) and shows it to the model. Add it to the tools a spoken turn is offered (`tools.voiceCore`, at most eight): `tavi config set tools.voiceCore reminders.create,reminders.list,reminders.cancel,memory.search,camera.look`. The picture is kept in the owner's memory only, ten minutes at most and four at a time, and never written to the database or a file: Home's history keeps only that the tool ran. It is shown only to a model on a local connection (at 127.0.0.1 or `localhost`, or marked `--local-only`); a model anywhere else is told the image was not shown. While the mute switch is on, the camera is off too and the tool is refused, as it is when no sidecar is watching or none answers within five seconds. The sidecar takes a picture only when asked. Try it with `tavi device simulate what.wav --out speech --camera table.jpg`, where the simulated camera answers each look with `table.jpg`. [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) walks through it.
 
+## Moving
+
+A device with motors moves through a small **actuator controller**, a microcontroller such as an ESP32 or an RP2040 on the board's USB, which runs the motor loops and keeps them within its own joint and speed limits. Tavi never drives a motor itself: it asks for a goal, and the controller says how it ended. Start the owner with the controller's device, `tavi serve --profile device --motion-controller /dev/ttyACM0`, and Home is offered four tools:
+
+| Tool | What it asks for |
+|---|---|
+| `motion.look_at` | Point the head or camera: `panDeg` left (negative) or right, `tiltDeg` down (negative) or up |
+| `motion.turn` | Turn on the spot, `degrees` left (negative) or right |
+| `motion.move` | Drive forward or back, `distanceCm`; it stops when something is in the way |
+| `motion.stop` | Stop every motor now |
+
+Each goal ends `done`, `blocked` (something was in the way), `limit` (it went as far as the controller allows) or `stopped`, and Home is told which. One that takes longer than 30 seconds is stopped. Add the tools a spoken turn should have to `tools.voiceCore`.
+
+**Every move is asked about.** A move is a `mutating` call, so it waits for an approval unless a rule allows it, and a spoken "yes" never approves one: anyone in the room can say "yes", so a move needs the device's confirm button or the web UI. To let the device look around without asking, add a rule for that tool alone: `tavi permissions add --tool motion.look_at --decision allow`. `motion.stop` needs no approval (a shipped rule).
+
+**Stopping never waits.** Saying "stop" (or any of the [stop words](#fast-intents)) stops the motors at once, with no model, tool or approval in the way, and so does talking over the device while a turn that is moving it runs. When the owner shuts down it stops them first.
+
+**The controller stops on its own.** The owner sends it a heartbeat five times a second; when none comes for a second, because the owner hung, crashed or was killed, the controller stops every motor. Its emergency stop button cuts the motors' power in hardware, with no software in the way: wire it so, and test it with the owner killed (`kill -9`).
+
+**The line.** The owner and the controller speak a line protocol over USB serial (a microcontroller's native USB, so the baud rate does not matter): each frame is one line, `<version> <seq> <type> <json>*<crc>`, checked with a CRC-16/CCITT-FALSE, and a frame that fails its checksum, or of another protocol version, is refused rather than half-read. The owner sends `hello`, `beat`, `goal` and `stop`; the controller answers `hello` with its version and limits, `status` as each goal ends, and `error` for a refused frame. When the controller refuses a frame the owner cannot name (its checksum failed, so its number is unknown), the owner sends `stop` again and fails every goal still waiting, since the frame may have been a stop. A stop that comes while the line is still opening means the goal waiting for it is never sent. `motion-protocol.ts` in `@tavi/contracts` defines it, for the controller's firmware to follow; the firmware itself is not shipped with Tavi. On a board, the owner's user needs the serial device's group (`sudo usermod -aG dialout tavi`), and its unit the flag: `tavi service unit --user tavi --device-dir /run/tavi-device --serve-arg=--motion-controller --serve-arg=/dev/ttyACM0`.
+
+Try it with no hardware: `tavi device simulate-controller --listen motion.sock` stands in for the controller (pan ±90°, tilt ±30°, turn ±180°, move ±100 cm, and with `--block-after-cm` a move longer than that is blocked halfway) and says each goal and how it ended, and `tavi serve --profile device --motion-controller motion.sock` moves it. [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md) walks through it.
+
 ## Taking turns
 
 The device wakes on its wake word, hears what you say, and answers. Two settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
@@ -143,7 +166,7 @@ A reply is spoken while the model is still writing it. The owner cuts the stream
 - Numbers are written out in the language Tavi speaks, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
   - times ("15:05" is „петнадесет и пет“, "24:00" "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“), versions and addresses (`1.2.3` is "one dot two dot three");
   - money with its cents ("$1.50" is "one dollar and fifty cents", „един долар и петдесет цента“) and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
-  - units ("21 °C", "15%", "50 km/h", „5 лв.“) and English ordinals ("22nd");
+  - units ("21 °C", "15%", "50 km/h", "90°", "30 cm", „5 лв.“) and English ordinals ("22nd");
   - a fraction's digits one by one ("3.14" is "three point one four"; in Bulgarian up to two digits are read as a number, „три цяло и двадесет и пет“).
 - In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, such as a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
 

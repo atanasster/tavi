@@ -6,8 +6,8 @@ import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 import { sensorOf } from "./sensors.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate`: a spoken device's own checks, run on the device. */
-const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate"] as const;
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller`: a spoken device's own checks, run on the device. */
+const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate", "simulate-controller"] as const;
 export type DeviceAction = (typeof DEVICE_ACTIONS)[number];
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
@@ -42,6 +42,10 @@ Actions:
                              sensor:person.left, sensor:gesture.wave,
                              sensor:mute.on, sensor:mute.off) is what the
                              device's camera or mute switch reports, in its place
+  simulate-controller        Stand in for the device's actuator controller on a
+                             socket, until stopped (Ctrl-C): tavi serve
+                             --motion-controller <socket> moves it, and it says
+                             each goal and how it ended
 
 Options:
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
@@ -63,6 +67,9 @@ Options:
                              has said n chunks (barge-in)
   --camera <picture>         (simulate) A JPEG or PNG the device's camera "sees":
                              what camera.look is answered with
+  --listen <socket>          (simulate-controller) The socket to listen on
+  --block-after-cm <n>       (simulate-controller) Block a move longer than n cm
+                             halfway, as something in the way would
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -85,6 +92,10 @@ export interface DeviceCliOptions {
   readonly interruptAfter?: number;
   /** (simulate) The picture the simulated camera sees. */
   readonly camera?: string;
+  /** (simulate-controller) The socket it listens on. */
+  readonly listen?: string;
+  /** (simulate-controller) A move longer than this is blocked halfway. */
+  readonly blockAfterCm?: number;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -106,6 +117,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "test-mic": ["--seconds", "--alsa-device", "--format"],
     "test-speaker": ["--alsa-device", "--format"],
     simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--format", "--data-dir"],
+    "simulate-controller": ["--listen", "--block-after-cm"],
   };
   const args = parseFlags(rest, {
     usage: DEVICE_USAGE,
@@ -141,6 +153,12 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const interruptFlag = flags.get("--interrupt-after");
   if (interruptFlag !== undefined && !/^[1-9]\d{0,2}$/.test(interruptFlag))
     throw new UsageError("--interrupt-after must be a whole number of chunks from 1 to 999", DEVICE_USAGE);
+  const listen = flags.get("--listen");
+  if (action === "simulate-controller" && (listen === undefined || listen === ""))
+    throw new UsageError("device simulate-controller needs --listen <socket>", DEVICE_USAGE);
+  const blockFlag = flags.get("--block-after-cm");
+  if (blockFlag !== undefined && !/^[1-9]\d{0,2}$/.test(blockFlag))
+    throw new UsageError("--block-after-cm must be a whole number of centimetres from 1 to 999", DEVICE_USAGE);
   const outDirectory = flags.get("--out");
   if (action === "simulate" && (positionals.length === 0 || outDirectory === undefined))
     throw new UsageError("device simulate needs WAV files and --out <path>", DEVICE_USAGE);
@@ -160,6 +178,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         approve: approve as (typeof APPROVALS)[number] | undefined,
         interruptAfter: interruptFlag === undefined ? undefined : Number(interruptFlag),
         camera: flags.get("--camera"),
+        listen,
+        blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         format: format as "text" | "json" | undefined,
       }),
       ...dataDirectoryFlag(flags),

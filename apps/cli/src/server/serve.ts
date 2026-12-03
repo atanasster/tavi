@@ -40,6 +40,8 @@ import { deviceDirectoryOf } from "../features/device/folder.js";
 import { createSensorState, type SensorState } from "../features/device/sensors.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
+import { createMotionLink, type MotionLink } from "../features/device/motion.js";
+import { registerMotionTools } from "../features/device/motion-tools.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -213,6 +215,8 @@ export interface ServeOptions {
    * another user needs a folder it can reach, outside a private data directory.
    */
   readonly deviceDirectory?: string;
+  /** The device's actuator controller (`--motion-controller`): a USB serial device or a socket. Its motion tools are offered only with it. */
+  readonly motionController?: string;
 }
 
 /** The device folder `options` names, from `TAVI_DEVICE_DIR`, or `<data>/device`. */
@@ -705,6 +709,12 @@ export async function serve(
       if (!runtime.tools.has(CAMERA_LOOK_TOOL_ID))
         registerCameraTool(runtime.tools, { camera: deviceCameraOf(runtime), muted: () => sensorStateOf(runtime).muted });
     }
+    // A device's motors, through its actuator controller: connected when a motion tool first needs it.
+    if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
+      const link = createMotionLink(options.motionController);
+      motionLinks.set(runtime, link);
+      registerMotionTools(runtime.tools, link);
+    }
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
     // an endpoint that no longer exists. Release failures are reported but never
@@ -777,6 +787,8 @@ export async function serve(
         // The cookie is ephemeral: never leave it behind for a successor process.
         clearToken(options.dataDirectory);
         device?.clear();
+        // The motors stop before anything else winds down, and no turn still draining moves them again.
+        motionLinks.get(runtime)?.close();
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
         //    `ABORTED` failure an attached client sees — rather than run on
@@ -1310,6 +1322,9 @@ function voiceApprovableOn(runtime: TaviRuntime): (toolId: string, input: unknow
 
 /** The approvals said on device subscriptions are kept until decided; past this many, the oldest are forgotten. */
 const DEVICE_ASKED_MAX = 256;
+
+/** Each owner's line to its actuator controller (`--motion-controller`), so "stop" reaches it without the model. */
+const motionLinks = new WeakMap<object, MotionLink>();
 
 /** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
 const cameraWatchOf = new WeakMap<object, string>();
@@ -2380,6 +2395,7 @@ async function dispatchCommand(
           },
           // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
+          stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
           homeBusy: (home) => runtime.abortRegistry.has(home),
           sensorPromptOf: async (workspace, event) =>
             (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],

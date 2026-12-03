@@ -1,0 +1,186 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { join } from "node:path";
+
+import { encodeMotionFrame, motionChecksum } from "@tavi/contracts";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createMotionLink, type MotionLink } from "../../../src/features/device/motion.js";
+import {
+  SIMULATED_LIMITS,
+  startSimulatedController,
+  type SimulatedController,
+  type SimulatedControllerOptions,
+} from "../../../src/features/device/motion-sim.js";
+
+const directories = temporaryDirectories();
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  directories.cleanup();
+});
+
+/** A simulated controller on a fresh socket, and what it said. */
+async function controller(options: Partial<SimulatedControllerOptions> = {}): Promise<SimulatedController & { readonly said: string[] }> {
+  const said: string[] = [];
+  const started = await startSimulatedController({
+    socketPath: join(directories.create(), "c.sock"),
+    log: (line) => said.push(line),
+    ...options,
+  });
+  cleanups.push(() => started.close());
+  return { ...started, said };
+}
+
+function link(path: string): MotionLink {
+  const made = createMotionLink(path);
+  cleanups.push(() => made.close());
+  return made;
+}
+
+/** A raw line to the controller: what it answers to each line written. */
+async function raw(path: string) {
+  const socket = createConnection(path);
+  await new Promise<void>((resolve) => socket.once("connect", resolve));
+  cleanups.push(() => void socket.destroy());
+  const heard: string[] = [];
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => heard.push(...chunk.split("\n").filter((line) => line !== "")));
+  return { heard, write: (line: string) => socket.write(`${line}\n`) };
+}
+
+describe("the motion link", () => {
+  it("says hello, sends a goal and answers with how it ended", async () => {
+    const simulated = await controller();
+    const motion = link(simulated.socketPath);
+    await expect(motion.goal({ goal: "turn", degrees: -90 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(motion.limits).toEqual({ panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 });
+    await expect(motion.goal({ goal: "look_at", panDeg: 120, tiltDeg: 0 }, { timeoutMs: 5000 })).resolves.toBe("limit");
+    expect(simulated.said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done", "look at 120°, 0°", "look at 120°, 0°: limit"]);
+  });
+
+  it("reports a move blocked on the way", async () => {
+    const simulated = await controller({ blockAfterCm: 20 });
+    await expect(link(simulated.socketPath).goal({ goal: "move", distanceCm: 50 }, { timeoutMs: 5000 })).resolves.toBe("blocked");
+  });
+
+  it("stops a goal when told, when its turn is stopped, and when it takes too long", async () => {
+    const simulated = await controller({ msPer: 1000 });
+    const motion = link(simulated.socketPath);
+    const told = motion.goal({ goal: "move", distanceCm: 30 }, { timeoutMs: 60_000 });
+    await waitFor(() => simulated.said.includes("move 30 cm"));
+    expect(motion.stop()).toBe(true);
+    await expect(told).resolves.toBe("stopped");
+    const turn = new AbortController();
+    const aborted = motion.goal({ goal: "turn", degrees: 45 }, { timeoutMs: 60_000, signal: turn.signal });
+    await waitFor(() => simulated.said.includes("turn 45°"));
+    turn.abort();
+    await expect(aborted).resolves.toBe("stopped");
+    await expect(motion.goal({ goal: "turn", degrees: 45 }, { timeoutMs: 100 })).rejects.toThrow("did not finish within 100 ms");
+    await waitFor(() => simulated.said.at(-1) === "turn 45°: stopped (told to stop)");
+  });
+
+  it("stops the motors when the owner falls silent", async () => {
+    const simulated = await controller({ msPer: 1000, heartbeatTimeoutMs: 150 });
+    const line = await raw(simulated.socketPath);
+    line.write(encodeMotionFrame(1, { type: "hello" }));
+    line.write(encodeMotionFrame(2, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }));
+    await waitFor(() => line.heard.some((heard) => heard.includes("status")));
+    expect(line.heard.at(-1)).toContain('"outcome":"stopped"');
+    expect(simulated.said.at(-1)).toBe("turn 90°: stopped (no heartbeat for 150 ms)");
+  });
+
+  it("refuses a frame whose checksum fails or that is of another version, and moves nothing", async () => {
+    const simulated = await controller();
+    const line = await raw(simulated.socketPath);
+    line.write(encodeMotionFrame(1, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }).replace("90", "91"));
+    const other = "2 2 stop {}";
+    line.write(`${other}*${motionChecksum(other)}`);
+    await waitFor(() => line.heard.length === 2);
+    expect(line.heard[0]).toContain('"error":"checksum"');
+    expect(line.heard[1]).toContain('"error":"version"');
+    expect(simulated.said).toEqual(["refused a frame (checksum)", "refused a frame (version)"]);
+  });
+
+  it("refuses a controller of another version, one that is not there, and goals once it went away", async () => {
+    const other = await controller({ version: 2 });
+    await expect(link(other.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("protocol 2, not 1");
+    await expect(link(join(directories.create(), "none.sock")).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
+      "cannot be reached",
+    );
+    const simulated = await controller({ msPer: 1000 });
+    const motion = link(simulated.socketPath);
+    const pending = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000 });
+    await waitFor(() => simulated.said.includes("turn 90°"));
+    await simulated.close();
+    await expect(pending).rejects.toThrow("went away");
+    expect(motion.stop()).toBe(false);
+  });
+
+  it("never sends a goal stopped while the line was still opening, and refuses goals once closed", async () => {
+    // A controller slow to say hello: the stop comes before it does.
+    const path = join(directories.create(), "slow.sock");
+    const heard: string[] = [];
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk: string) => {
+        heard.push(...chunk.split("\n").filter((line) => line !== ""));
+        if (chunk.includes(" hello "))
+          setTimeout(() => socket.write(`${encodeMotionFrame(1, { type: "hello", version: 1, limits: SIMULATED_LIMITS })}\n`), 200);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const motion = link(path);
+    const moving = motion.goal({ goal: "move", distanceCm: 50 }, { timeoutMs: 5000 });
+    await waitFor(() => heard.length > 0);
+    expect(motion.stop()).toBe(false);
+    await expect(moving).resolves.toBe("stopped");
+    expect(heard.some((line) => line.includes(" goal "))).toBe(false);
+    const turn = new AbortController();
+    turn.abort();
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000, signal: turn.signal })).resolves.toBe("stopped");
+    motion.close();
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("the owner is closing");
+  });
+
+  it("stops again and fails what waits when the controller refuses a frame it cannot name", async () => {
+    const path = join(directories.create(), "picky.sock");
+    const heard: string[] = [];
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk: string) => {
+        const lines = chunk.split("\n").filter((line) => line !== "");
+        heard.push(...lines);
+        for (const line of lines) {
+          if (line.includes(" hello ")) socket.write(`${encodeMotionFrame(1, { type: "hello", version: 1, limits: SIMULATED_LIMITS })}\n`);
+          if (line.includes(" goal ")) socket.write(`${encodeMotionFrame(2, { type: "error", error: "checksum" })}\n`);
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await expect(link(path).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("refused a frame (checksum)");
+    await waitFor(() => heard.some((line) => line.includes(" stop ")));
+  });
+
+  it("connects again to a controller that came back", async () => {
+    const socketPath = join(directories.create(), "c.sock");
+    const first = await startSimulatedController({ socketPath });
+    const motion = link(socketPath);
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    await first.close();
+    await waitFor(() => motion.limits === undefined);
+    const again = await controller({ socketPath });
+    await expect(motion.goal({ goal: "turn", degrees: 20 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(again.said).toContain("turn 20°: done");
+  });
+
+  it("refuses to listen where something other than a socket is", async () => {
+    const file = join(directories.create(), "notes.txt");
+    writeFileSync(file, "keep me");
+    await expect(startSimulatedController({ socketPath: file })).rejects.toThrow("is not a socket");
+    expect(readFileSync(file, "utf8")).toBe("keep me");
+  });
+});

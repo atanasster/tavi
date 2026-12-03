@@ -248,7 +248,10 @@ tries the whole conversation with no hardware. [Talk to Tavi on a small device](
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees and greet whoever comes in, and
 its pictures go only to a model on a local connection:
-[Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md).
+[Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
+it turns, drives and points its camera when you ask: each move waits for its
+button, and "stop" stops everything at once without the model:
+[Let Tavi move](docs/use-cases/run-and-maintain/let-tavi-move.md).
 
 ## Commands
 

@@ -76,6 +76,12 @@ export interface DeviceCommandDependencies {
    * tool already running finishes. False when none is running.
    */
   readonly stopTurn: (home: string) => Promise<boolean>;
+  /**
+   * Tells the device's actuator controller to stop every motor, with no
+   * model, tool or approval in the way. False when there is no controller,
+   * or none connected (which has then stopped on its own).
+   */
+  readonly stopMotion: () => boolean;
   /** Whether Home has a turn running now. */
   readonly homeBusy: (home: string) => boolean;
   /** What the workspace asks Home when `event` happens (`sensor.on*`); undefined: nothing. */
@@ -132,6 +138,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };
     const home = await deps.homeOf(workspaceId, principalId);
     const stopped = home !== undefined && (await deps.stopTurn(home));
+    // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
+    if (stopped) deps.stopMotion();
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
@@ -150,8 +158,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return turnAnswer(answer);
   }
   const home = await deps.homeOf(workspaceId, principalId);
-  // "Stop" ends the turn the device is saying, on the owner: the sidecar flushes its speech and stops any motion.
-  if (intent.kind === "stop" && home !== undefined) await deps.stopTurn(home);
+  // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
+  if (intent.kind === "stop") {
+    deps.stopMotion();
+    if (home !== undefined) await deps.stopTurn(home);
+  }
   const now = deps.now();
   const answer = answerFastIntent(intent, {
     locale,

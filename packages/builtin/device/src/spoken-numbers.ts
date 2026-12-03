@@ -230,9 +230,12 @@ const EN: Language = {
     [/%/, { gender: "n", one: "percent", many: "percent" }],
     [/°\s?C/, { gender: "n", one: "degree Celsius", many: "degrees Celsius" }],
     [/°\s?F/, { gender: "n", one: "degree Fahrenheit", many: "degrees Fahrenheit" }],
+    // An angle: what a device that moves says it turned.
+    [/°/, { gender: "n", one: "degree", many: "degrees" }],
     [/km\/h/, { gender: "n", one: "kilometer per hour", many: "kilometers per hour" }],
     [/km/, { gender: "n", one: "kilometer", many: "kilometers" }],
     [/kg/, { gender: "n", one: "kilogram", many: "kilograms" }],
+    [/cm/, { gender: "n", one: "centimeter", many: "centimeters" }],
   ],
   currencies: {
     $: { gender: "n", one: "dollar", many: "dollars", minor: { gender: "n", one: "cent", many: "cents" } },
@@ -356,9 +359,11 @@ const BG: Language = {
   units: [
     [/%/, { gender: "m", one: "процент", many: "процента" }],
     [/°\s?C/, { gender: "m", one: "градус по Целзий", many: "градуса по Целзий" }],
+    [/°/, { gender: "m", one: "градус", many: "градуса" }],
     [/км\/ч|km\/h/, { gender: "m", one: "километър в час", many: "километра в час" }],
     [/км|km/, { gender: "m", one: "километър", many: "километра" }],
     [/кг|kg/, { gender: "m", one: "килограм", many: "килограма" }],
+    [/см|cm/, { gender: "m", one: "сантиметър", many: "сантиметра" }],
     [/лв\.?/, { gender: "m", one: "лев", many: "лева" }],
   ],
   currencies: {
