@@ -774,6 +774,7 @@ export async function composeModels(composed: PluginsContext) {
     chatIsLocal,
     chatsAreLocal,
     chatRunsLocal,
+    defaultChain,
     forgetLocality,
     localChatModels,
     modelSecret,

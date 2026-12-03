@@ -40,6 +40,8 @@ export function startSweepLoop<T>(options: {
   readonly run: (stopping: () => boolean) => Promise<T>;
   readonly onSwept?: (result: T) => void;
   readonly onError: (error: unknown) => void;
+  /** While it answers true no sweep runs (a device's clock not to be trusted yet); the next tick asks again. */
+  readonly held?: () => Promise<boolean>;
 }): SweepLoop<T> {
   let stopped = false;
   let running: Promise<T | undefined> | undefined;
@@ -47,25 +49,23 @@ export function startSweepLoop<T>(options: {
   const sweep = (): Promise<T | undefined> => {
     if (running !== undefined) return running;
     if (stopped) return Promise.resolve(undefined);
-    running = options
-      .run(stopping)
-      .then(
-        (result) => {
-          try {
-            options.onSwept?.(result);
-          } catch (error) {
-            options.onError(error);
-          }
-          return result;
-        },
-        (error: unknown) => {
+    running = (async (): Promise<T | undefined> => {
+      try {
+        if ((await options.held?.()) === true) return undefined;
+        const result = await options.run(stopping);
+        try {
+          options.onSwept?.(result);
+        } catch (error) {
           options.onError(error);
-          return undefined;
-        },
-      )
-      .finally(() => {
+        }
+        return result;
+      } catch (error) {
+        options.onError(error);
+        return undefined;
+      } finally {
         running = undefined;
-      });
+      }
+    })();
     return running;
   };
   const stopTicks = (options.every ?? repeatEvery)(() => {

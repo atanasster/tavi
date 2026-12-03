@@ -1,4 +1,5 @@
 import {
+  AFTER_UNIT_NAME,
   DEFAULT_SERVICE_LABEL,
   SERVICE_UNIT_KINDS,
   SYSTEMD_SCOPES,
@@ -74,6 +75,9 @@ systemd only (a non-root, hardened unit):
                              --device-group), put the owner in that group, and
                              start serve with --profile device
   --device-group <name>      The sidecar's group (default: tavi-device)
+  --after-unit <unit>        Start after this unit and want it (After=, Wants=),
+                             such as your model server's llama-server.service
+                             (repeatable, systemd)
   -h, --help                 Show this help
 
 A spoken device's sidecar (systemd, system scope):
@@ -121,6 +125,8 @@ export interface ServiceCommandOptions {
   /** A spoken device's owner: the device folder and the sidecar's group. */
   readonly deviceDirectory?: string;
   readonly deviceGroup?: string;
+  /** systemd only: units the owner starts after and wants (`--after-unit`). */
+  readonly afterUnits?: readonly string[];
   /** `--device`: render the sidecar's unit, from `sidecarPath`, started after `ownerLabel`. */
   readonly device?: { readonly sidecarPath: string; readonly ownerLabel: string };
 }
@@ -158,11 +164,12 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--memory-max",
       "--device-dir",
       "--device-group",
+      "--after-unit",
       "--sidecar",
       "--owner-label",
     ],
     switches: ["--allow-root", "--low-memory", "--device"],
-    lists: ["--serve-arg", "--credential", "--credential-encrypted"],
+    lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
     // verbatim from the next token, past the guard that is sound for
@@ -237,6 +244,15 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   const ownerLabel = flags.get("--owner-label");
   if (deviceGroup !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/.test(deviceGroup))
     throw new UsageError("--device-group must be a group name ([A-Za-z0-9_.-], at most 32)", SERVICE_USAGE);
+  const afterUnits = args.lists.get("--after-unit") ?? [];
+  for (const unit of afterUnits)
+    if (!AFTER_UNIT_NAME.test(unit))
+      throw new UsageError(
+        `--after-unit must be a unit name, such as llama-server.service; received ${JSON.stringify(unit)}`,
+        SERVICE_USAGE,
+      );
+  if (afterUnits.length > 0 && kind !== "systemd")
+    throw new UsageError("--after-unit applies to a systemd unit (--kind systemd)", SERVICE_USAGE);
   if (ownerLabel !== undefined && !/^[A-Za-z0-9._-]{1,64}$/.test(ownerLabel))
     throw new UsageError("--owner-label must match [A-Za-z0-9._-]{1,64}", SERVICE_USAGE);
   for (const [name, value] of [
@@ -261,6 +277,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ["--memory-max", memoryMax !== undefined],
       ["--node", flags.has("--node")],
       ["--executable", flags.has("--executable")],
+      ["--after-unit", afterUnits.length > 0],
     ].find(([, given]) => given === true);
     if (ownerOnly !== undefined)
       throw new UsageError(`${String(ownerOnly[0])} is for the owner's unit, not the sidecar's (--device)`, SERVICE_USAGE);
@@ -307,6 +324,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(credentials.length === 0 ? {} : { credentials }),
       ...(deviceDirectory === undefined ? {} : { deviceDirectory }),
       ...(deviceGroup === undefined ? {} : { deviceGroup }),
+      ...(afterUnits.length === 0 ? {} : { afterUnits }),
       ...(device
         ? { device: { sidecarPath: sidecar ?? DEFAULT_DEVICE_SIDECAR_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
         : {}),

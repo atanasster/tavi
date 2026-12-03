@@ -109,7 +109,12 @@ export interface SystemdServiceOptions {
    * its files the folder's group. System units only.
    */
   readonly device?: { readonly directory: string; readonly group: string };
+  /** Units the owner starts after and wants (`After=`, `Wants=`): a local model server's, so the first turn finds it. */
+  readonly afterUnits?: readonly string[];
 }
+
+/** A unit name `--after-unit` takes: a plain name of a service, socket, target or mount. */
+export const AFTER_UNIT_NAME = /^[A-Za-z0-9:_.@-]{1,200}\.(?:service|socket|target|mount)$/;
 
 /**
  * Whether `serve` runs with `--profile device`, which implies `--low-memory`:
@@ -524,13 +529,27 @@ function renderSystemdUnit(input: RenderServiceUnitInput, args: readonly string[
           "RuntimeDirectory=tavi",
           "RuntimeDirectoryMode=0700",
         ];
+  const afterUnits = options.afterUnits ?? [];
+  for (const unit of afterUnits)
+    if (!AFTER_UNIT_NAME.test(unit)) throw new TaviError("INVALID_INPUT", `--after-unit must be a unit name, such as llama-server.service`);
+  // A device's owner says when it is ready, and pings a watchdog: one stuck for 30 s is restarted.
+  const notify = runsAsDevice(args);
   return `${header}
 [Unit]
 Description=Tavi agent runtime (serve, with its scheduler)
-After=network-online.target
+After=${["network-online.target", ...afterUnits].join(" ")}${afterUnits.length === 0 ? "" : `\nWants=${afterUnits.join(" ")}`}
 
 [Service]
-Type=simple
+${
+  notify
+    ? `# The owner says READY=1 once it serves and WATCHDOG=1 every 15 s, through systemd-notify (hence NotifyAccess=all).
+Type=notify
+NotifyAccess=all
+WatchdogSec=30
+# READY=1 comes after the database check and migrations: room for a slow first start on an SD card.
+TimeoutStartSec=5min`
+    : "Type=simple"
+}
 ${scope === "system" && user !== undefined && !root ? `User=${user}\n` : ""}${scope === "system" && group !== undefined ? `Group=${group}\n` : ""}${
   device === undefined || user === undefined
     ? ""

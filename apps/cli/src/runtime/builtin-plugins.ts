@@ -111,6 +111,10 @@ import { writeGate } from "../shared/write-gate.js";
 import { DUE_SWEEP_FALLBACK_MS, MEMORY_IDLE_TICK_MS, TASK_SUMMARY_FALLBACK_MS } from "./wakeups.js";
 import { memoryReachOf } from "./chat-scope.js";
 import type { ConversationsContext } from "./conversations.js";
+import { warmVoicePrompt } from "./voice-warm-up.js";
+import { createClockHold } from "./clock-hold.js";
+import { clockSynced } from "../features/doctor/board.js";
+import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 
 /** How many private chats one retention sweep forgets at most; the next sweep takes the rest. */
 const PRIVATE_CHATS_PER_SWEEP = 100;
@@ -183,6 +187,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     memorySettings,
     messaging,
     modelAccounting,
+    defaultChain,
     modelAdapter,
     modelConnectionLocality,
     onboardingProviders,
@@ -215,6 +220,23 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     vectorWorkspaces,
     workflow,
   } = composed;
+  /**
+   * A device's reminders and schedules, held while its clock is not synchronised and reads earlier than the newest
+   * chat the owner stored: a board with no real-time clock boots at a past time until NTP answers.
+   */
+  const clockHold = composed.memoryProfile.deviceProfile
+    ? createClockHold({
+        synced: () => clockSynced(),
+        // The newest chats' last changes: written by the clock as it was when they were.
+        newestStored: async () =>
+          (await persistencePort.repositories.tasks.list(20))
+            .map((task) => task.updatedAt)
+            .sort()
+            .at(-1),
+        now: () => Date.parse(clock.now()),
+        onDiagnostic: (message, fields) => logger.warn(message, fields),
+      })
+    : undefined;
   /** The `tavi.providers` scope built-in search instances belong to, while it runs. */
   let builtinSearchScope: ResourceScope | undefined;
   /**
@@ -819,6 +841,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
             start: ({ dependencies, scope }) => {
               const log = dependencies.get(LoggerService);
               const handle = startReminderScheduler({
+                ...(clockHold === undefined ? {} : { held: clockHold.held }),
                 reminders: persistencePort.repositories.reminders,
                 delivery: createReminderDelivery({
                   ...reminderTargets,
@@ -844,6 +867,43 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
               // Awaited on shutdown, so a delivery in flight records its outcome before the store closes.
               scope.defer(() => handle.stop());
               scope.defer(duePlanner.register("reminders", { sweep: handle.sweep }));
+              return {};
+            },
+          },
+        ] satisfies readonly PluginDefinition[])
+      : []),
+    ...(composed.memoryProfile.deviceProfile && options.voiceWarmUpEnabled === true && hasModelTransport
+      ? ([
+          {
+            // A device's model loaded, and the voice prompt in its cache, before the first thing said after a boot.
+            id: "tavi.voicewarmup",
+            version: "0.0.0",
+            provides: [],
+            requires: [LoggerService],
+            start: ({ dependencies, scope }) => {
+              const log = dependencies.get(LoggerService);
+              const stop = new AbortController();
+              scope.defer(() => stop.abort());
+              // Home's workspace: the owner's first.
+              const workspace = options.workspaces[0];
+              if (workspace === undefined) return {};
+              const { workspaceId, principalId } = workspace;
+              void warmVoicePrompt(
+                {
+                  models: modelAdapter,
+                  target: async () => (await defaultChain(workspaceId))[0],
+                  systemPrompt: async () =>
+                    (await persistencePort.repositories.systemPrompts.get(workspaceId)).text ?? shippedSystemPrompt(true).text,
+                  workspaceId,
+                  principalId,
+                  now: () => clock.now(),
+                  newId: () => randomUUID(),
+                  onDiagnostic: (message, fields) => log.warn(message, fields),
+                },
+                stop.signal,
+              ).then((result) => {
+                if (result === "warmed") log.info("the voice prompt is loaded into the model");
+              });
               return {};
             },
           },
@@ -1061,6 +1121,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
               if (options.scheduleSweepEnabled === false || scheduleDependencies === undefined) return {};
               const handle: ScheduleSchedulerHandle = startScheduleScheduler({
                 ...scheduleDependencies,
+                ...(clockHold === undefined ? {} : { held: clockHold.held }),
                 // The planner sweeps when a fire falls due; this timer is only the fallback.
                 intervalMs: options.scheduleSweepIntervalMs ?? DUE_SWEEP_FALLBACK_MS,
                 ...(options.scheduleSweepIntervalMs === undefined ? { every: duePlanner.every } : {}),

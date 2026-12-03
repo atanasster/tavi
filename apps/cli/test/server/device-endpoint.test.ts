@@ -855,6 +855,28 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await expect(handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never)).rejects.toThrow("no camera is attached");
   });
 
+  it("loads the model and the voice prompt with one background call at start (serve's voiceWarmUpEnabled)", async () => {
+    const directory = directories.create();
+    const model = createFixtureModel({ turns: [{ text: "" }] });
+    const calls: { readonly site: string | undefined; readonly system: string | undefined }[] = [];
+    const recording: ModelPort = {
+      ...model,
+      stream: (request, options) => {
+        calls.push({ site: options.site, system: request.messages[0]?.text });
+        return model.stream(request, options);
+      },
+    };
+    const handle = await serve(
+      fixtureRuntimeOptions(directory, { deviceProfile: true, voiceWarmUpEnabled: true }),
+      { dataDirectory: directory, drainDeadlineMs: 2_000 },
+      { stdout: () => {}, stderr: () => {}, isTty: false },
+      { modelOverride: recording },
+    );
+    running.push(() => handle.shutdown("test cleanup"));
+    await waitFor(() => calls.length === 1);
+    expect(calls).toEqual([{ site: "warm-up", system: VOICE_SYSTEM_PROMPT }]);
+  });
+
   it("offers a spoken turn motion.stop once a controller is set, unless the workspace lists its own tools", async () => {
     const directory = directories.create();
     const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });

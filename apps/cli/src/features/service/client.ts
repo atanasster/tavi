@@ -152,7 +152,12 @@ function systemdOptionsOf(options: ServiceCommandOptions): SystemdServiceOptions
     ...(options.group === undefined ? {} : { group: options.group }),
     ...(options.allowRoot === true ? { allowRoot: true } : {}),
     writablePaths: flagValues(options.serveArgs ?? [], "--fs-root").map((path) => resolve(path)),
-    ...definedOnly({ credentials: options.credentials, memoryHigh: options.memoryHigh, memoryMax: options.memoryMax }),
+    ...definedOnly({
+      credentials: options.credentials,
+      memoryHigh: options.memoryHigh,
+      memoryMax: options.memoryMax,
+      afterUnits: options.afterUnits,
+    }),
     ...(options.deviceDirectory === undefined && options.deviceGroup === undefined
       ? {}
       : {

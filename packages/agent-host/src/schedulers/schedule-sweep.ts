@@ -155,6 +155,8 @@ export interface StartScheduleSchedulerOptions extends ScheduleSchedulerDependen
    * since each would be claimed and then refused.
    */
   readonly stopping?: () => boolean;
+  /** While it answers true no schedule fires: a device's clock behind what it last saw (`startSweepLoop`'s `held`). */
+  readonly held?: () => Promise<boolean>;
 }
 
 /**
@@ -176,6 +178,7 @@ export function startScheduleScheduler(options: StartScheduleSchedulerOptions): 
   const loop = startSweepLoop({
     intervalMs: options.intervalMs,
     ...(options.every === undefined ? {} : { every: options.every }),
+    ...(options.held === undefined ? {} : { held: options.held }),
     run: async (stopped) => {
       const stopping = (): boolean => stopped() || options.stopping?.() === true;
       if (!reconciled) {

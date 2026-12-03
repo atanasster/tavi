@@ -109,4 +109,19 @@ describe("tavi service unit for a spoken device", () => {
       );
     }
   });
+
+  it("has a device's owner say when it is ready and ping a watchdog, and start after the model server it names", async () => {
+    const device = await unitOf("--user", "tavi", "--device-dir", "/run/tavi-device", "--after-unit", "llama-server.service");
+    expect(device.code).toBe(EXIT.ok);
+    for (const line of ["Type=notify", "NotifyAccess=all", "WatchdogSec=30", "TimeoutStartSec=5min"]) expect(device.out).toContain(line);
+    expect(device.out).toContain("After=network-online.target llama-server.service\nWants=llama-server.service");
+    // Any other owner stays a simple unit: nothing in it would say it is ready.
+    const plain = await unitOf("--user", "tavi");
+    expect(plain.out).toContain("Type=simple");
+    expect(plain.out).not.toContain("WatchdogSec");
+    expect(plain.out).toContain("After=network-online.target\n");
+    expect((await unitOf("--user", "tavi", "--after-unit", "llama server")).code).toBe(EXIT.usage);
+    expect((await unitOf("--user", "tavi", "--after-unit", "x.service\nExecStartPre=/bin/sh")).code).toBe(EXIT.usage);
+    expect((await unitOf("--device", "--after-unit", "llama-server.service")).code).toBe(EXIT.usage);
+  });
 });

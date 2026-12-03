@@ -70,6 +70,16 @@ export function parseThrottled(output: string): BoardHealth["power"] | undefined
   };
 }
 
+/** Whether the system clock is synchronised (`timedatectl`'s `NTPSynchronized`); undefined off Linux or when it cannot say. */
+export async function clockSynced(
+  platform: NodeJS.Platform = process.platform,
+  run: BoardCommand = runCommand,
+): Promise<boolean | undefined> {
+  if (platform !== "linux") return undefined;
+  const synced = (await run("timedatectl", ["show", "--property=NTPSynchronized", "--value"]))?.trim();
+  return synced === "yes" ? true : synced === "no" ? false : undefined;
+}
+
 /** The board's health, or nothing off Linux. */
 export async function boardHealth(
   platform: NodeJS.Platform = process.platform,
@@ -77,14 +87,13 @@ export async function boardHealth(
   throttledFile: ThrottledFile = readThrottledFile,
 ): Promise<BoardHealth> {
   if (platform !== "linux") return {};
-  const [clock, throttled] = await Promise.all([
-    run("timedatectl", ["show", "--property=NTPSynchronized", "--value"]),
+  const [synced, throttled] = await Promise.all([
+    clockSynced(platform, run),
     throttledFile().then((value) => value ?? run("vcgencmd", ["get_throttled"])),
   ]);
-  const synced = clock?.trim();
   const power = throttled === undefined ? undefined : parseThrottled(throttled);
   return {
-    ...(synced === "yes" || synced === "no" ? { clockSynced: synced === "yes" } : {}),
+    ...(synced === undefined ? {} : { clockSynced: synced }),
     ...(power === undefined ? {} : { power }),
   };
 }

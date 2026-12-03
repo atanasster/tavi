@@ -163,6 +163,8 @@ export interface StartReminderSchedulerOptions extends ReminderSchedulerDependen
   /** What runs the interval; absent, `setInterval`. */
   readonly every?: RepeatTimer;
   readonly onSwept?: (result: SweepRemindersResult) => void;
+  /** While it answers true no reminder fires: a device's clock behind what it last saw (`startSweepLoop`'s `held`). */
+  readonly held?: () => Promise<boolean>;
 }
 
 /**
@@ -175,6 +177,7 @@ export function startReminderScheduler(options: StartReminderSchedulerOptions): 
   return startSweepLoop({
     intervalMs: options.intervalMs,
     ...(options.every === undefined ? {} : { every: options.every }),
+    ...(options.held === undefined ? {} : { held: options.held }),
     run: (stopping) => sweepReminders(options, REMINDER_SWEEP_LIMIT, stopping),
     onSwept: (result) => options.onSwept?.(result),
     onError: (error) => options.log({ level: "error", message: "reminder sweep failed", detail: { error } }),

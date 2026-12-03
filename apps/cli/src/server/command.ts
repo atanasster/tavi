@@ -167,6 +167,8 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
     ...(options.taintPolicy === undefined ? {} : { taintPolicy: options.taintPolicy }),
     // So are task summaries: each workspace's `activitySummaries` decides whether a call is made.
     taskSummariesEnabled: true,
+    // Under the device profile only: one call at start loads the model and the voice prompt.
+    voiceWarmUpEnabled: true,
     // The sandbox's tier is settled at start, so the first `sandbox.run` does not wait for the probe
     // (skipped when the resolved memory profile is low memory, to keep startup fast and lean on small devices).
     sandboxWarm: true,

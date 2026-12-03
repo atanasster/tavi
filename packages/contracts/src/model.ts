@@ -227,6 +227,8 @@ export const MODEL_CALL_SITES = [
   "summarizer",
   // A spoken Home chat's fold, prepared while it is idle (`voice.sessionIdleMs`).
   "idle-fold",
+  // A device owner's one call at start that reads the voice prompt into the local model (`serve --profile device`).
+  "warm-up",
   "extract",
   "extract-repair",
   "find",

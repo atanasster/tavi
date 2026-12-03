@@ -171,6 +171,7 @@ import {
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
+import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
 import { freeBytesAt } from "../shared/disk.js";
 import { refusalFrom, refuseKeyed, type IpcRefusal } from "../shared/ipc-decisions.js";
@@ -751,6 +752,8 @@ export async function serve(
   const server: IpcServer = bound;
 
   emitJson(io, { serving: true, sessionId: runtime.ownerSession, endpoint });
+  // Under a device's notify unit: READY=1 now, then WATCHDOG=1 at half its watchdog interval.
+  startSystemdNotify({ env: process.env, onDiagnostic: (message, fields) => runtime.logger.warn(message, fields) }, state.shutdown.signal);
   // Its own memory, descriptors and children every 10 minutes (hourly on a device), in memory only, until shutdown begins.
   state.health.start(state.shutdown.signal);
   // What Rhumb says of the models in use, now and daily, with RHUMB_KEY set: one log line, never a model change.

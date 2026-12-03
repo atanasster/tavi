@@ -394,6 +394,11 @@ export interface TaviRuntimeOptions {
    */
   readonly taskSummariesEnabled?: boolean;
   /**
+   * Whether a device's owner (`deviceProfile`) makes its one warm-up call at start, loading the model and the
+   * voice prompt; off unless set. Set by `serve` only: a one-shot command or a test owner makes no call unasked.
+   */
+  readonly voiceWarmUpEnabled?: boolean;
+  /**
    * Settle the sandbox's tier at start: the host's facts
    * and its live probe, awaited up to `SANDBOX_WARM_TIMEOUT_MS` and logged.
    * `serve` sets it; a short command probes only when it needs the answer.
