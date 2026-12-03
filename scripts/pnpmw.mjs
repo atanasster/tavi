@@ -4,13 +4,14 @@
 // `process.execPath scripts/pnpmw.mjs <pnpm args>`.
 //
 // pnpm is corepack's cached copy of the pinned version when there is one, else
-// the pnpm that started this process (`npm_execpath`), else `pnpm` on PATH.
+// the pnpm that started this process (`npm_execpath`, when that is pnpm and
+// not npm), else `pnpm` on PATH.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { pnpmCommand, pnpmOnPath } from "./pnpm-command.mjs";
+import { pnpmCommand, pnpmOnPath, startingPnpm } from "./pnpm-command.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const env = {
@@ -21,8 +22,7 @@ const env = {
 };
 // The version the workspace pins (`packageManager`), as corepack caches it.
 const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).packageManager.split("@")[1];
-const pnpm =
-  pnpmCommand(join(env.COREPACK_HOME, "v1", "pnpm", version, "bin", "pnpm.mjs")) ?? pnpmCommand(process.env.npm_execpath) ?? pnpmOnPath();
+const pnpm = pnpmCommand(join(env.COREPACK_HOME, "v1", "pnpm", version, "bin", "pnpm.mjs")) ?? startingPnpm() ?? pnpmOnPath();
 if (pnpm === undefined) {
   process.stderr.write("pnpmw: no pnpm to run: install it (npm install -g pnpm), or run this through pnpm\n");
   process.exit(1);

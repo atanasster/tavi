@@ -3,12 +3,22 @@
 // JavaScript entry (run by this Node). A `.cmd` shim on PATH is never used:
 // Node will not spawn one without a shell.
 import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 
 /** `[command, leadingArgs]` for the pnpm at `entry`, or undefined when there is none. */
 export function pnpmCommand(entry) {
   if (entry === undefined || entry === "" || !existsSync(entry)) return undefined;
   return /\.[cm]?js$/.test(entry) ? [process.execPath, [entry]] : [entry, []];
+}
+
+/**
+ * The pnpm that started this process, from `npm_execpath`, or undefined when
+ * that is not pnpm: run under npm or npx it is npm's `npm-cli.js`, which would
+ * read pnpm's arguments (`--filter <dir> pack`) as npm's.
+ */
+export function startingPnpm(execpath = process.env.npm_execpath) {
+  if (execpath === undefined || !/^pnpm(\.[cm]?js|\.exe)?$/i.test(basename(execpath))) return undefined;
+  return pnpmCommand(execpath);
 }
 
 /**
