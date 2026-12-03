@@ -31,9 +31,14 @@ describe("what the person heard of a spoken reply", () => {
     expect(cut?.operationKey).toBe("device:u1");
     expect(replies.heardChars("home", "device:u1")).toBe(cut?.chars);
     expect(replies.heardChars("home", "device:other")).toBeUndefined();
+    // Read in place, as a prefill does, before the next admission takes it.
+    const [messageId, text] = [...(cut?.messages ?? new Map<string, string>())][0] ?? ["", ""];
+    expect(replies.heardText("home", messageId)).toBe(text);
+    expect(replies.heardText("home", "assistant-none")).toBeUndefined();
     // Taken once, by the next admission.
     expect(replies.takeCorrection("home")).toBe(cut?.messages);
     expect(replies.takeCorrection("home")).toBeUndefined();
+    expect(replies.heardText("home", messageId)).toBeUndefined();
   });
 
   it("stands where the device last said it was, the furthest report winning, when the interrupt says nothing", () => {

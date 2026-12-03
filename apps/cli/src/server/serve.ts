@@ -2553,7 +2553,8 @@ async function dispatchCommand(
             if (admission !== undefined) await repositories.transcripts.markHeard(home, admission.admissionId, chars);
           },
           prefill: async (workspace, text) =>
-            speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) && runtime.voicePrefill(workspace, text),
+            speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) &&
+            runtime.voicePrefill(workspace, text, (taskId, messageId) => runtime.spokenReplies.heardText(taskId, messageId)),
           homeBusy: (home) => runtime.abortRegistry.has(home),
           stopTurnOf: async (home, operationKey) => {
             // The running turn's controller, read before and after the admission: unchanged, it is that admission's.

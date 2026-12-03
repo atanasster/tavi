@@ -447,6 +447,7 @@ function adapterFor(
       | "messagingTurns"
       | "systemPrompt"
       | "maxOutputTokensFor"
+      | "heardCorrection"
     >
   >,
 ) {
@@ -501,6 +502,47 @@ function adapterOptionsFor(model: ModelPort, memory: MemoryServicePort): Paramet
     now: () => "2026-10-04T00:00:00.000Z",
   };
 }
+
+describe("a spoken reply the person talked over", () => {
+  it("is read by the next turn as heard, written over in place, and only an assistant message named is changed", async () => {
+    const model = chattyModel();
+    const corrections = new Map<string, ReadonlyMap<string, string>>();
+    const taken: string[] = [];
+    const adapter = adapterFor(model, {
+      heardCorrection: (taskId) => {
+        taken.push(taskId);
+        const correction = corrections.get(taskId);
+        corrections.delete(taskId);
+        return correction;
+      },
+    });
+    const first = await adapter.admit({ context, operationKey: "turn-0", kind: "start", prompt: "turn 0" }, {});
+    expect(first.outcome.status).toBe("completed");
+    const reply = `assistant-${model.calls.at(-1)?.attemptId ?? ""}`;
+    const firstRequest = `user-${first.taskId}`;
+    corrections.set(
+      first.taskId,
+      new Map([
+        [reply, "o…"],
+        // Neither a person's message nor one the conversation does not hold is written over.
+        [model.calls[0]?.messages.find((message) => message.role === "user")?.id ?? firstRequest, "never said"],
+        ["assistant-missing", "nothing"],
+      ]),
+    );
+    const next = await adapter.admit({ context, taskId: first.taskId, operationKey: "turn-1", kind: "reply", prompt: "turn 1" }, {});
+    expect(next.outcome.status).toBe("completed");
+    const read = model.calls.at(-2)?.messages ?? [];
+    const assistant = read.filter((message) => message.role === "assistant" && message.text !== "");
+    expect(assistant.map((message) => [message.id, message.text])).toEqual([[reply, "o…"]]);
+    expect(read.some((message) => message.text.includes("never said") || message.text === "nothing")).toBe(false);
+    // Taken by the admission that read it: the turn after reads the message as it was left.
+    expect(corrections.size).toBe(0);
+    expect(taken.every((taskId) => taskId === first.taskId)).toBe(true);
+    await adapter.admit({ context, taskId: first.taskId, operationKey: "turn-2", kind: "reply", prompt: "turn 2" }, {});
+    const later = model.calls.at(-2)?.messages.filter((message) => message.id === reply) ?? [];
+    expect(later.map((message) => message.text)).toEqual(["o…"]);
+  });
+});
 
 describe("a long chat rolls over instead of ending", () => {
   it("takes every turn of a chat far longer than its bound, each request valid, the history bounded", async () => {

@@ -153,6 +153,8 @@ describe("a prefill from a partial transcript", () => {
     messages: [
       { id: "s", role: "system", text: "You are Tavi, spoken.", createdAt: base.now() },
       { id: "u", role: "user", text: "what's the weather", trailer: "Step facts: 10:00", createdAt: base.now() },
+      // The reply's first step, before its tool's result.
+      { id: "assistant-a1", role: "assistant", text: "Let me check the forecast.", createdAt: base.now() },
     ],
     tools: [],
   } as unknown as ModelRequest;
@@ -208,11 +210,29 @@ describe("a prefill from a partial transcript", () => {
       { role: "system", text: "You are Tavi, spoken.", trailer: undefined },
       // The step's own facts are not in the next turn's history.
       { role: "user", text: "what's the weather", trailer: undefined },
+      { role: "assistant", text: "Let me check the forecast.", trailer: undefined },
       { role: "assistant", text: "Sunny.", trailer: undefined },
       { role: "user", text: "and tomorrow", trailer: undefined },
     ]);
     release();
     await expect.poll(() => prefill("default", "and tomorrow in Sofia")).toBe(true);
+    release();
+    // Talked over, the reply is read as it was heard, as the next turn will read it.
+    const asked: string[] = [];
+    const heard = (taskId: string, messageId: string): string | undefined => {
+      asked.push(`${taskId} ${messageId}`);
+      return messageId === "assistant-a1" ? "Let me check…" : messageId === "assistant-a2" ? "" : undefined;
+    };
+    await expect.poll(() => prefill("default", "and tomorrow", heard)).toBe(true);
+    // Each of the reply's messages, as the next turn rewrites them by id: cut in the first, the second never heard.
+    expect(
+      calls
+        .at(-1)
+        ?.request.messages.filter((message) => message.role === "assistant")
+        .map((message) => message.text),
+    ).toEqual(["Let me check…", ""]);
+    expect(asked).toEqual(["home assistant-a1", "home assistant-a2"]);
+    release();
   });
 });
 

@@ -124,7 +124,7 @@ export function recordingVoicePrefix<Port extends Pick<ModelPort, "stream">>(
  * heard so far as the next question. One at a time, never held by the model scheduler (`prefill`): the person is
  * speaking now, and a turn sent behind it on a one-slot server reuses what it read. Its one-token answer is
  * dropped. Answers whether one was started: not when no spoken reply is known yet in `workspaceId`, or one is
- * still running.
+ * still running. `heard` gives the reply as the person heard it when they talked over it, as the next turn reads it.
  */
 export function speculativePrefill(deps: {
   readonly models: Pick<ModelPort, "stream">;
@@ -134,9 +134,9 @@ export function speculativePrefill(deps: {
   /** Ends a prefill still running: the owner is shutting down. */
   readonly signal: AbortSignal;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
-}): (workspaceId: string, text: string) => boolean {
+}): (workspaceId: string, text: string, heard?: (taskId: string, messageId: string) => string | undefined) => boolean {
   let running = false;
-  return (workspaceId, text) => {
+  return (workspaceId, text, heard) => {
     const last = deps.replies.last;
     if (running || deps.signal.aborted || last === undefined || last.context.workspaceId !== workspaceId) return false;
     running = true;
@@ -153,8 +153,16 @@ export function speculativePrefill(deps: {
           maxOutputTokens: 1,
           messages: [
             // A step's own facts are sent once, with its call: the next turn's history no longer carries them.
-            ...request.messages.map(({ trailer: _trailer, ...message }) => message),
-            { id: `${attemptId}-assistant`, role: "assistant", text: last.text, createdAt: at },
+            // A reply talked over is read as heard, each of its messages, as the next turn rewrites them by id.
+            ...request.messages.map(({ trailer: _trailer, ...message }) =>
+              message.role === "assistant" ? { ...message, text: heard?.(last.context.runId, message.id) ?? message.text } : message,
+            ),
+            {
+              id: `${attemptId}-assistant`,
+              role: "assistant",
+              text: heard?.(last.context.runId, `assistant-${request.attemptId}`) ?? last.text,
+              createdAt: at,
+            },
             { id: `${attemptId}-user`, role: "user", text, createdAt: at },
           ],
         },

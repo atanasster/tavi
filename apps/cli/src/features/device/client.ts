@@ -251,8 +251,10 @@ function stageLines(stages: ReturnType<typeof stageSummary>): readonly string[] 
     stage === undefined ? [] : [`  ${name}: p50 ${String(stage.p50)} ms, p95 ${String(stage.p95)} ms`];
   return [
     `spoken turns (the last ${String(stages.turns)}):`,
+    ...of("silence that ended the utterance (device)", stages.endpoint),
     ...of("end of speech to first audio (device)", stages.firstAudio),
     ...of("transcript after end of speech (device)", stages.stt),
+    ...of("to the first filler", stages.firstFiller),
     ...of("to the first word said", stages.firstSpeech),
     ...of("to the end", stages.done),
     ...of("silent after being talked over (device)", stages.flush),

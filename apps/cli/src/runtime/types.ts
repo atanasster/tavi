@@ -691,7 +691,7 @@ export interface TaviRuntime {
    * Starts prompt evaluation on a partial transcript in `workspaceId` (`device partial`), the last spoken reply's
    * call and the words heard so far, so the turn the final transcript starts finds it cached. Whether one started.
    */
-  readonly voicePrefill: (workspaceId: string, text: string) => boolean;
+  readonly voicePrefill: (workspaceId: string, text: string, heard?: (taskId: string, messageId: string) => string | undefined) => boolean;
   /** Admissions in flight through the decorator, so shutdown can drain them. */
   readonly admissions: AdmissionTracker;
   /**

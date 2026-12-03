@@ -63,6 +63,15 @@ describe("ToolRegistry", () => {
     expect(registry.get("acme.echo")?.voiceApprovable).toBeUndefined();
   });
 
+  it("keeps a built-in's filler for a spoken device, and never a plugin's", () => {
+    const registry = new ToolRegistry();
+    const { sink: _sink, ...unstated } = baseDefinition;
+    registry.register({ ...baseDefinition, voiceFiller: "lookingItUp", handler: async () => ({}) });
+    registry.registerExternal({ ...unstated, id: "acme.echo", voiceFiller: "lookingItUp", handler: async () => ({}) });
+    expect(registry.get("fixture.echo")?.voiceFiller).toBe("lookingItUp");
+    expect(registry.get("acme.echo")?.voiceFiller).toBeUndefined();
+  });
+
   it("registers batches atomically and withdraws only the owned registrations", () => {
     const registry = new ToolRegistry();
     const first = { ...baseDefinition, handler: async () => ({ ok: true }) };

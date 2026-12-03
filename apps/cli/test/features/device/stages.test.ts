@@ -125,8 +125,14 @@ describe("a spoken turn's stages", () => {
       turns: 2,
       firstSpeech: { p50: 900, p95: 900 },
       done: { p50: 3_000, p95: 3_000 },
+      endpoint: { p50: 400, p95: 400 },
       firstAudio: { p50: 300, p95: 1_300 },
       stt: { p50: 130, p95: 130 },
+    });
+    // A filler's time is its own line.
+    expect(stageSummary([{ at, firstSpeechMs: 2_000, firstFillerMs: 800, doneMs: 2_000, end: "task.completed" }]).firstFiller).toEqual({
+      p50: 800,
+      p95: 800,
     });
   });
 

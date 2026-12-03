@@ -42,6 +42,20 @@ const turn = (prompt: string): TranscriptTurn => ({
 });
 
 describe("a chat's saved history", () => {
+  it("marks a saved turn as heard to a place, again to a later one, and says when no such turn is saved", () => {
+    const transcripts = fixture().asPort().repositories.transcripts;
+    transcripts.append({ taskId: "task-1", admissionId: "adm-1", turn: turn("weather"), createdAt: AT });
+    expect(transcripts.markHeard("task-1", "adm-2", 5)).toBe(false);
+    expect(transcripts.markHeard("task-2", "adm-1", 5)).toBe(false);
+    expect(transcripts.markHeard("task-1", "adm-1", 7.6)).toBe(true);
+    const marked = transcripts.page("task-1", { limit: 1 }).entries[0]?.turn;
+    expect(marked?.heard).toEqual({ chars: 7 });
+    // The whole text stays: the mark says where it was cut.
+    expect(marked?.items[0]).toEqual({ kind: "text", text: "answer to weather" });
+    expect(transcripts.markHeard("task-1", "adm-1", -3)).toBe(true);
+    expect(transcripts.page("task-1", { limit: 1 }).entries[0]?.turn.heard).toEqual({ chars: 0 });
+  });
+
   it("appends a turn per admission, idempotently, and pages back oldest first", () => {
     const transcripts = fixture().asPort().repositories.transcripts;
     for (let index = 1; index <= 5; index += 1)

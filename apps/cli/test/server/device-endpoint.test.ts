@@ -603,6 +603,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
     expect(status.out()).toContain("spoken turns (the last 2):");
     expect(status.out()).toContain("transcript after end of speech (device): p50 90 ms, p95 90 ms");
+    expect(status.out()).toContain("silence that ended the utterance (device): p50 600 ms, p95 600 ms");
     expect(status.out()).toContain("silent after being talked over (device): p50 120 ms, p95 120 ms");
     // The fast intent's few milliseconds stay out of a turn's end.
     const lines = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8")
@@ -645,6 +646,53 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(() => existsSync(stagesPath) && readFileSync(stagesPath, "utf8").endsWith("\n"));
     const stages = JSON.parse(readFileSync(stagesPath, "utf8").split("\n")[0] ?? "") as Record<string, number>;
     expect(stages["firstFillerMs"]).toBeLessThan(stages["firstSpeechMs"] ?? 0);
+  });
+
+  it("says the filler a built-in tool declares, rather than the generic one", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, callsInTurn(["house.lookup"], "Found it."));
+    handle.runtime.tools.register({
+      id: "house.lookup",
+      version: "1.0.0",
+      description: "Looks a thing up",
+      effect: "read-only",
+      sink: "none",
+      requiredPermissions: ["tools.invoke"],
+      voiceFiller: "lookingItUp",
+      inputSchema: z.object({ room: z.string() }),
+      handler: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_200));
+        return { found: true };
+      },
+    });
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.lookup"] });
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Look it up", "f2"), "f2");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const fillers = turn.events.flatMap((event) =>
+      event.kind === "speech.chunk" && event.filler !== undefined ? [[event.text, event.filler]] : [],
+    );
+    expect(fillers).toEqual([["Let me look that up.", "lookingItUp"]]);
+  });
+
+  it("cuts a spoken reply's first chunk at a short clause once the workspace turns voice.shortFirstChunk on", async () => {
+    const directory = directories.create();
+    const reply = "Sure thing, the weather today is sunny, with a light breeze in the afternoon and clear skies tonight.";
+    const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: reply }, { text: reply }] }));
+    const device = await attachDevice(directory);
+    const chunksOf = async (utteranceId: string): Promise<string[]> => {
+      const turn = await requestWithSubscription(device, "device", utterance("How is the weather?", utteranceId), utteranceId);
+      await waitFor(() => ended(turn.events));
+      turn.off();
+      return turn.events.flatMap((event) => (event.kind === "speech.chunk" ? [event.text] : []));
+    };
+    expect(await chunksOf("s1")).toEqual([reply]);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceShortFirstChunk: true });
+    expect(await chunksOf("s2")).toEqual([
+      "Sure thing, the weather today is sunny,",
+      "with a light breeze in the afternoon and clear skies tonight.",
+    ]);
   });
 
   it("reads nothing ahead while Home's turn is running", async () => {
@@ -715,6 +763,57 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       ?.messages.filter((message) => message.role === "assistant")
       .map((message) => message.text);
     expect(assistant).toEqual(["Sure. It…"]);
+  });
+
+  it("cuts a reply still being written where the person talked over it, in the history and in the next turn's context", async () => {
+    const directory = directories.create();
+    const first = "Sure. It is sunny today. ";
+    const read: string[][] = [];
+    const fixture = createFixtureModel({ turns: [{ text: "Fine." }] });
+    const model: ModelPort = {
+      ...fixture,
+      stream: async (request, options): Promise<ModelOutcome> => {
+        read.push(request.messages.filter((message) => message.role === "assistant").map((message) => message.text));
+        if (read.length > 1) {
+          options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: "Fine." });
+          return { status: "completed", attemptId: request.attemptId, text: "Fine.", toolCalls: [], usage: {} };
+        }
+        // Says two sentences, then goes on writing until the turn is stopped.
+        options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: first });
+        await new Promise<void>((resolve) => {
+          if (options.signal.aborted) resolve();
+          else options.signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        return {
+          status: "aborted",
+          attemptId: request.attemptId,
+          text: first,
+          toolCalls: [],
+          usage: {},
+          error: { code: "aborted", message: "Generation was aborted", retryable: false },
+        };
+      },
+    };
+    const handle = await startDevice(directory, model);
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "r1"), "r1");
+    await waitFor(() => turn.events.filter((event) => event.kind === "speech.chunk").length === 2);
+    const home = (turn.response.result as { taskId: string }).taskId;
+    const interrupt = await device.request(
+      "device",
+      { action: "interrupt", speechMs: 900, transcript: "Wait", heard: { taskId: home, chunkIndex: 1, chars: 6 } },
+      "r2",
+    );
+    expect(interrupt.result).toEqual({ interrupted: true });
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const repositories = handle.runtime.store.asPort().repositories;
+    await waitFor(async () => (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn.heard !== undefined);
+    expect((await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn.heard?.chars).toBe("Sure. It is".length);
+    const next = await requestWithSubscription(device, "device", utterance("And tomorrow?", "r3"), "r3");
+    await waitFor(() => ended(next.events));
+    next.off();
+    expect(read.at(-1)).toEqual(["Sure. It is…"]);
   });
 
   it("approves by voice only what is voiceApprovable, and by the button exactly the request it lit up for", async () => {

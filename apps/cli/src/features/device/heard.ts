@@ -58,6 +58,8 @@ export interface SpokenReplies {
   cut(taskId: string, at?: SpokenPosition): (HeardCut & { readonly operationKey: string }) | undefined;
   /** The cut messages' heard texts, once: what the next admission in `taskId` writes over them. */
   takeCorrection(taskId: string): ReadonlyMap<string, string> | undefined;
+  /** The heard text of message `messageId` the next admission in `taskId` will write, left in place. */
+  heardText(taskId: string, messageId: string): string | undefined;
   /** Lets go of `taskId`'s turn: one joined partway, whose start was not seen, stands whole. */
   forget(taskId: string): void;
   /** How many characters of the turn `operationKey` admitted were heard, when it was cut. */
@@ -172,6 +174,9 @@ export function createSpokenReplies(): SpokenReplies {
       const correction = corrections.get(taskId);
       corrections.delete(taskId);
       return correction;
+    },
+    heardText(taskId, messageId) {
+      return corrections.get(taskId)?.get(messageId);
     },
     heardChars(taskId, operationKey) {
       const cut = turns.get(taskId)?.cut;

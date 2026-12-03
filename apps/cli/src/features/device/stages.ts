@@ -207,6 +207,8 @@ export function percentile(values: readonly number[], share: number): number | u
 export function stageSummary(turns: readonly DeviceTurnStages[]): {
   readonly turns: number;
   readonly firstSpeech?: { readonly p50: number; readonly p95: number };
+  readonly firstFiller?: { readonly p50: number; readonly p95: number };
+  readonly endpoint?: { readonly p50: number; readonly p95: number };
   readonly done?: { readonly p50: number; readonly p95: number };
   readonly firstAudio?: { readonly p50: number; readonly p95: number };
   readonly stt?: { readonly p50: number; readonly p95: number };
@@ -221,12 +223,16 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   const firstSpeech = of(turns.flatMap((turn) => (turn.firstSpeechMs === undefined ? [] : [turn.firstSpeechMs])));
   // A fast intent's answer takes milliseconds: a turn's end is a model turn's.
   const done = of(turns.flatMap((turn) => (turn.intent === true ? [] : [turn.doneMs])));
+  const firstFiller = of(turns.flatMap((turn) => (turn.firstFillerMs === undefined ? [] : [turn.firstFillerMs])));
+  const endpoint = measured("endpointMs");
   const firstAudio = measured("firstAudioMs");
   const stt = measured("sttMs");
   const flush = measured("flushMs");
   return {
     turns: turns.length,
     ...(firstSpeech === undefined ? {} : { firstSpeech }),
+    ...(firstFiller === undefined ? {} : { firstFiller }),
+    ...(endpoint === undefined ? {} : { endpoint }),
     ...(done === undefined ? {} : { done }),
     ...(firstAudio === undefined ? {} : { firstAudio }),
     ...(stt === undefined ? {} : { stt }),

@@ -186,6 +186,8 @@ export class ToolRegistry implements ToolRegistryPort {
         voiceApprovable: origin === "built-in" ? registration.voiceApprovable : undefined,
         // A built-in's compact spoken form; a plugin's tool is offered wherever it is allowed.
         voiceOnly: origin === "built-in" ? registration.voiceOnly : undefined,
+        // A built-in's filler while a call runs long on a spoken device; a plugin's tool gets the generic pool.
+        voiceFiller: origin === "built-in" ? registration.voiceFiller : undefined,
       }),
     });
     if (!parsed.success) {
@@ -269,6 +271,7 @@ export class ToolRegistry implements ToolRegistryPort {
         proves: parsed.data.proves,
         voiceApprovable: parsed.data.voiceApprovable,
         voiceOnly: parsed.data.voiceOnly,
+        voiceFiller: parsed.data.voiceFiller,
         assess: registration.assess,
         checkSources: registration.checkSources,
         resolveBinding: registration.resolveBinding,
