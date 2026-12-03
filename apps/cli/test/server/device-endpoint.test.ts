@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import {
   DEVICE_DISCOVERY_FILE,
@@ -904,6 +904,153 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       ended: "stopped",
       bargeIn: { heard: "Wait, never mind", interrupted: true },
     });
+  });
+
+  it("is talked over mid-chunk, by a script: falls silent there, and reports how far it got", async () => {
+    const directory = directories.create();
+    await startDevice(directory, speaksThenWaits("Let me think about that for a while. "));
+    const device = await attachDevice(directory);
+    const [think, stop] = spokenWavs(directory, ["Think hard", "Wait, never mind"]) as [string, string];
+    const run = await simulateDevice(device, {
+      utterances: [{ say: think, over: { say: stop, chunk: 0, chars: 9 } }],
+      outDirectory: join(directory, "out"),
+    });
+    expect(run.turns[0]).toMatchObject({
+      spoken: ["Let me th"],
+      ended: "stopped",
+      bargeIn: { heard: "Wait, never mind", at: { chunkIndex: 0, chars: 9 }, interrupted: true },
+      reports: [{ chunkIndex: 0, chars: 9, done: false, recorded: true }],
+    });
+    expect(readFileSync(join(directory, "out", "transcript.txt"), "utf8")).toContain(
+      "< Let me th\n~ paused at chunk 0, character 9\n> (over the reply) Wait, never mind\n",
+    );
+  });
+
+  it("pauses at a backchannel mid-chunk and resumes from the very character, by a script", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    const [ask, mmhm] = spokenWavs(directory, ["Tell me about today", "mm-hm"]) as [string, string];
+    const run = await simulateDevice(device, {
+      utterances: [{ say: ask, over: { say: mmhm, chunk: 1, chars: 6, speechMs: 300 } }],
+      outDirectory: join(directory, "out"),
+    });
+    expect(run.turns[0]).toMatchObject({
+      spoken: ["Sure.", "It is sunny today, about twenty-one degrees Celsius."],
+      ended: "completed",
+      bargeIn: { heard: "mm-hm", at: { chunkIndex: 1, chars: 6 }, interrupted: false },
+      reports: [
+        { chunkIndex: 0, done: true, recorded: true },
+        { chunkIndex: 1, done: true, recorded: true },
+      ],
+    });
+    expect(readFileSync(join(directory, "out", "transcript.txt"), "utf8")).toContain(
+      "< It is\n~ paused at chunk 1, character 6\n> (over the reply) mm-hm\n~ resumed\n< sunny today, about twenty-one degrees Celsius.\n",
+    );
+  });
+
+  it("reports what it said after the turn ended, last first, and the owner still records it; then switches language", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    const [ask, time, chas] = spokenWavs(directory, ["Tell me about today", "What time is it", "Колко е часът"]) as [
+      string,
+      string,
+      string,
+    ];
+    const run = await simulateDevice(device, {
+      utterances: [
+        { say: ask, spoken: "late", timing: { endpointMs: 400, sttMs: 120, firstAudioMs: 900 } },
+        { say: time, timing: { endpointMs: 350 } },
+        { say: chas, lang: "bg" },
+      ],
+      outDirectory: join(directory, "out"),
+    });
+    expect(run.turns[0]).toMatchObject({
+      ended: "completed",
+      reportedLate: true,
+      reports: [
+        { chunkIndex: 1, done: true, recorded: true },
+        { chunkIndex: 0, done: true, recorded: true },
+      ],
+      timed: true,
+    });
+    expect(run.turns[1]).toMatchObject({ kind: "intent", intent: "time", languages: ["en"], timed: true });
+    expect(run.turns[2]).toMatchObject({ kind: "intent", intent: "time", languages: ["bg"] });
+    expect(run.turns[2]?.timed).toBeUndefined();
+  });
+
+  it("says when a scripted overlap was never reached, sends no reports when told not to, and times each utterance under its own id", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    const [ask, mmhm, stop, time] = spokenWavs(directory, ["Tell me about today", "mm-hm", "Wait, stop", "What time is it"]) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const run = await simulateDevice(device, {
+      utterances: [
+        { say: ask, over: { say: mmhm, chunk: 5 }, spoken: "none" },
+        { say: time, over: { say: mmhm, chunk: 0 } },
+      ],
+      outDirectory: join(directory, "out"),
+    });
+    expect(run.turns[0]).toMatchObject({ ended: "completed", overMissed: true });
+    expect(run.turns[0]?.reports).toBeUndefined();
+    expect(run.turns[1]).toMatchObject({ kind: "intent", overMissed: true });
+    // --interrupt-after takes the second step over the first reply: the third step is the second utterance sent.
+    const interrupted = await simulateDevice(device, {
+      utterances: [{ say: ask }, { say: stop }, { say: time, timing: { endpointMs: 410 } }],
+      outDirectory: join(directory, "out2"),
+      interruptAfter: 1,
+    });
+    expect(interrupted.turns[0]?.bargeIn).toMatchObject({ heard: "Wait, stop" });
+    expect(interrupted.turns[1]).toMatchObject({ kind: "intent", timed: true });
+    // The timing is filed under the utterance the owner was sent: its line is appended once the report is in.
+    const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    const engineLines = (): string[] =>
+      existsSync(stagesPath)
+        ? readFileSync(stagesPath, "utf8")
+            .split("\n")
+            .filter((line) => line.includes('"engine":true') && line.includes('"endpointMs":410'))
+        : [];
+    await waitFor(() => engineLines().length > 0);
+    expect(engineLines()[0]).toMatch(/-u2"/);
+  });
+
+  it("runs a script from the command line, its WAVs beside it, and refuses one that does not parse", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const [ask, mmhm] = spokenWavs(directory, ["Tell me about today", "mm-hm"]) as [string, string];
+    const script = join(directory, "script.json");
+    writeFileSync(script, JSON.stringify([{ say: basename(ask), over: { say: basename(mmhm), chunk: 1, chars: 6 }, spoken: "late" }]));
+    const io = capture();
+    const options = { action: "simulate", script, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    expect(io.out()).toContain(
+      [
+        '01 heard "Tell me about today": a turn that completed',
+        '   said "Sure."',
+        '   said "It is sunny today, about twenty-one degrees Celsius."',
+        '   "mm-hm" over the reply (paused at chunk 1, character 6): resumed (backchannel)',
+        "   reported after the turn chunk 1, chunk 0",
+      ].join("\n"),
+    );
+    for (const bad of [
+      "not json",
+      "[]",
+      JSON.stringify([{ say: "x.mp3" }]),
+      JSON.stringify([{ say: "sensor:person.appeared", lang: "bg" }]),
+      JSON.stringify([{ say: basename(ask), over: { say: "sensor:mute.on", chunk: 0 } }]),
+      JSON.stringify([{ say: basename(ask), spoken: "never" }]),
+    ]) {
+      writeFileSync(script, bad);
+      const refused = capture();
+      expect(await deviceCliCommand(options, refused.io), bad).not.toBe(EXIT.ok);
+      expect(refused.err(), bad).toContain("script.json");
+    }
   });
 
   it("approves with the simulated button, and keeps talking over a backchannel, as its text output says", async () => {

@@ -75,6 +75,14 @@ Options:
                              approve), or no (default: no)
   --interrupt-after <n>      (simulate) Speak the next WAV over a reply once it
                              has said n chunks (barge-in)
+  --script <file.json>       (simulate) A script in place of the WAV files: a
+                             JSON array of steps, each {"say": WAV or
+                             sensor:<event>} with, optionally, "lang" (the
+                             language it was heard in), "over" ({"say": WAV,
+                             "chunk": n, "chars": n, "speechMs": n}: speech
+                             over the reply, mid-chunk), "spoken" (now, late or none: when the
+                             device reports how far it got) and "timing" (the
+                             engine's endpointMs, sttMs, firstAudioMs, flushMs)
   --camera <picture>         (simulate) A JPEG or PNG the device's camera "sees":
                              what camera.look is answered with
   --listen <socket>          (simulate-controller) The socket to listen on
@@ -100,6 +108,8 @@ export interface DeviceCliOptions {
   readonly alsaDevice?: string;
   /** (simulate) The WAV files, in order. */
   readonly utterances?: readonly string[];
+  /** (simulate) A script of steps (`readSimulatorScript`), in place of `utterances`. */
+  readonly script?: string;
   readonly outDirectory?: string;
   readonly approve?: (typeof APPROVALS)[number];
   readonly interruptAfter?: number;
@@ -164,7 +174,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     status: ["--device-dir", "--manifest", "--models", "--format", "--data-dir"],
     "test-mic": ["--seconds", "--alsa-device", "--format"],
     "test-speaker": ["--alsa-device", "--format"],
-    simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--format", "--data-dir"],
+    simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--script", "--format", "--data-dir"],
     "simulate-controller": ["--listen", "--block-after-cm"],
     ui: ["--listen", "--port", "--data-dir"],
   };
@@ -210,8 +220,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (blockFlag !== undefined && !/^[1-9]\d{0,2}$/.test(blockFlag))
     throw new UsageError("--block-after-cm must be a whole number of centimetres from 1 to 999", DEVICE_USAGE);
   const outDirectory = flags.get("--out");
-  if (action === "simulate" && (positionals.length === 0 || outDirectory === undefined))
-    throw new UsageError("device simulate needs WAV files and --out <path>", DEVICE_USAGE);
+  const script = flags.get("--script");
+  if (action === "simulate" && ((positionals.length === 0) === (script === undefined) || outDirectory === undefined))
+    throw new UsageError("device simulate needs WAV files or --script <file.json>, not both, and --out <path>", DEVICE_USAGE);
   return {
     command: "device",
     device: {
@@ -228,6 +239,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         approve: approve as (typeof APPROVALS)[number] | undefined,
         interruptAfter: interruptFlag === undefined ? undefined : Number(interruptFlag),
         camera: flags.get("--camera"),
+        script,
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         format: format as "text" | "json" | undefined,

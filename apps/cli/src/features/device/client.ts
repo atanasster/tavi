@@ -32,8 +32,8 @@ import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
-import { SENSOR_PREFIX } from "./sensors.js";
-import { simulateDevice, type SimulatedTurn } from "./simulator.js";
+import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
+import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
 
 /** What `tavi device` reaches beyond its options; a test passes its own. */
 export interface DeviceCliHost {
@@ -356,6 +356,11 @@ const jsonLevel = (level: Level) => ({
 /** `simulate`: the sidecar's side of the loop, with fake engines, against the owner that answers in the device folder. */
 async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
   const outDirectory = options.outDirectory ?? "";
+  // Read before the owner is asked anything: a script that does not parse leaves nothing half done.
+  const utterances =
+    options.script === undefined
+      ? (options.utterances ?? [])
+      : readSimulatorScript(options.script, (name) => /\.wav$/i.test(name) || sensorOf(name) !== undefined);
   let client: IpcClient;
   try {
     client = await host.connect(deviceDirectoryOf(options));
@@ -367,7 +372,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
   }
   try {
     const run = await simulateDevice(client, {
-      utterances: options.utterances ?? [],
+      utterances,
       outDirectory,
       ...(options.approve === undefined ? {} : { approve: options.approve }),
       ...definedOnly({ interruptAfter: options.interruptAfter, camera: options.camera }),
@@ -404,11 +409,29 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
     `${String(index).padStart(2, "0")} ${turn.from.startsWith(SENSOR_PREFIX) ? `sensed ${turn.heard}` : `heard "${turn.heard}"`}: ${how}`,
     ...(turn.failure === undefined ? [] : [`   ${turn.failure.code}: ${turn.failure.message}`]),
     ...turn.spoken.map((chunk) => `   said "${chunk}"`),
+    ...(turn.languages === undefined || turn.languages.length < 2 ? [] : [`   spoke ${turn.languages.join(", then ")}`]),
     ...(turn.bargeIn === undefined
       ? []
       : [
-          `   "${turn.bargeIn.heard}" over the reply: ${turn.bargeIn.interrupted ? "stopped it" : `kept talking (${turn.bargeIn.reason ?? "not stopped"})`}`,
+          `   "${turn.bargeIn.heard}" over the reply${
+            turn.bargeIn.at === undefined
+              ? ""
+              : ` (paused at chunk ${String(turn.bargeIn.at.chunkIndex)}, character ${String(turn.bargeIn.at.chars)})`
+          }: ${turn.bargeIn.interrupted ? "stopped it" : `${turn.bargeIn.at === undefined ? "kept talking" : "resumed"} (${turn.bargeIn.reason ?? "not stopped"})`}`,
         ]),
+    // Reports are told when they say something: sent late, or one stopped partway or not recorded.
+    ...(turn.reports === undefined || (turn.reportedLate !== true && turn.reports.every((report) => report.done && report.recorded))
+      ? []
+      : [
+          `   reported${turn.reportedLate === true ? " after the turn" : ""} ${turn.reports
+            .map(
+              (report) =>
+                `chunk ${String(report.chunkIndex)}${report.done ? "" : ` to character ${String(report.chars ?? 0)}`}${report.recorded ? "" : " (not recorded)"}`,
+            )
+            .join(", ")}`,
+        ]),
+    ...(turn.timed === undefined ? [] : [`   its timings ${turn.timed ? "were recorded" : "were not recorded"}`]),
+    ...(turn.overMissed === true ? ["   the speech scripted over the reply was never said: the reply had no such chunk"] : []),
     ...turn.approvals.map(
       (approval) =>
         `   ${approval.tool}: ${approval.approved ? "approved" : "declined"} by ${approval.by === "button" ? "the button" : "voice"}`,

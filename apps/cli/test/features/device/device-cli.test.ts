@@ -71,6 +71,12 @@ describe("tavi device", () => {
     expect(parseArgs(["device", "simulate", "what.wav", "--out", "o", "--camera", "table.jpg"]).device).toMatchObject({
       camera: "table.jpg",
     });
+    expect(parseArgs(["device", "simulate", "--script", "s.json", "--out", "o"]).device).toEqual({
+      action: "simulate",
+      utterances: [],
+      script: "s.json",
+      outDirectory: "o",
+    });
     expect(parseArgs(["device", "simulate-controller", "--listen", "m.sock", "--block-after-cm", "20"]).device).toEqual({
       action: "simulate-controller",
       listen: "m.sock",
@@ -100,6 +106,9 @@ describe("tavi device", () => {
       ["device", "simulate", "a.wav", "--out", "o", "--approve", "maybe"],
       ["device", "simulate", "a.wav", "--out", "o", "--interrupt-after", "0"],
       ["device", "simulate", "a.wav", "--out", "o", "--camera"],
+      ["device", "simulate", "a.wav", "--script", "s.json", "--out", "o"],
+      ["device", "simulate", "--script", "s.json"],
+      ["device", "status", "--script", "s.json"],
       ["device", "status", "--camera", "table.jpg"],
       ["device", "simulate-controller"],
       ["device", "simulate-controller", "--listen", "m.sock", "--block-after-cm", "0"],

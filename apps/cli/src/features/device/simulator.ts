@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 import {
   TaviError,
@@ -10,9 +10,12 @@ import {
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
   type DeviceSettingsResult,
+  type DeviceSpokenResult,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
+import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
+import { z } from "zod";
 import type { IpcClient } from "@tavi/runtime";
 
 import { isFrameOf, type CameraFrame } from "./camera.js";
@@ -77,13 +80,90 @@ function isSidecarFormat(wav: Buffer): boolean {
 /** How an approval the device is asked is answered: the confirm button, a spoken yes, or a spoken no. */
 type SimulatedApproval = "button" | "voice" | "no";
 
+const ENGINE_MS = z.number().int().nonnegative().max(600_000);
+
+/**
+ * One step of a simulation script (`tavi device simulate --script`): what is said, a WAV or a `sensor:<event>`,
+ * and how the device behaves around it.
+ */
+const SimulatedStepSchema = z.strictObject({
+  say: z.string().min(1),
+  /** The language the recogniser heard it in (`utterance`'s `lang`): a switch from the workspace's own. */
+  lang: z.enum(SUPPORTED_LOCALES).optional(),
+  /**
+   * Speech heard over the reply: the WAV, the reply chunk (`speech.chunk`'s `chunkIndex`) it starts in, and how
+   * many of that chunk's characters were said by then. The device pauses there and asks; on a backchannel it
+   * resumes from that very character, else it falls silent.
+   */
+  over: z
+    .strictObject({
+      say: z.string().min(1),
+      chunk: z.number().int().nonnegative().max(999),
+      chars: z.number().int().nonnegative().max(10_000).optional(),
+      /** How long the speech has lasted when the device asks (default: the WAV's length). */
+      speechMs: ENGINE_MS.optional(),
+    })
+    .optional(),
+  /** When the device reports how far it said the reply (`device spoken`): as each chunk ends (default), after the turn ended, or never. */
+  spoken: z.enum(["now", "late", "none"]).optional(),
+  /** What the engine measured of the turn (`device timing`), reported once the turn is done. */
+  timing: z.strictObject({ endpointMs: ENGINE_MS, sttMs: ENGINE_MS, firstAudioMs: ENGINE_MS, flushMs: ENGINE_MS }).partial().optional(),
+});
+export type SimulatedStep = z.infer<typeof SimulatedStepSchema>;
+
+/** The most steps one script takes, as the most WAV files the command line does. */
+const MAX_SCRIPT_STEPS = 50;
+
+/**
+ * A simulation script: a JSON array of steps (`SimulatedStep`). Its WAVs are found beside it unless their paths are
+ * absolute. `isUtterance` says whether a name is a WAV or a sensor event, as the command line checks them.
+ */
+export function readSimulatorScript(path: string, isUtterance: (name: string) => boolean): readonly SimulatedStep[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new TaviError(
+      "INVALID_INPUT",
+      `${path} is not a JSON simulation script: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const parsed = z.array(SimulatedStepSchema).min(1).max(MAX_SCRIPT_STEPS).safeParse(raw);
+  if (!parsed.success)
+    throw new TaviError(
+      "INVALID_INPUT",
+      `${path}: ${parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`,
+    );
+  const beside = (name: string): string => (sensorOf(name) !== undefined || isAbsolute(name) ? name : join(dirname(path), name));
+  return parsed.data.map((step, index) => {
+    if (!isUtterance(step.say))
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${path}: step ${String(index + 1)} says ${JSON.stringify(step.say)}, not a WAV or a sensor event`,
+      );
+    const sensor = sensorOf(step.say) !== undefined;
+    if (sensor && (step.over !== undefined || step.lang !== undefined || step.timing !== undefined || step.spoken !== undefined))
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${path}: step ${String(index + 1)} is a sensor event, which takes no lang, over, spoken or timing`,
+      );
+    if (step.over !== undefined && (sensorOf(step.over.say) !== undefined || !isUtterance(step.over.say)))
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${path}: step ${String(index + 1)} is said over by ${JSON.stringify(step.over.say)}, not a WAV`,
+      );
+    return { ...step, say: beside(step.say), ...(step.over === undefined ? {} : { over: { ...step.over, say: beside(step.over.say) } }) };
+  });
+}
+
 export interface SimulatorOptions {
   /**
    * WAV files, said one after another, each once the device has finished with
    * the one before; a `sensor:<event>` entry (`sensor:person.appeared`) is that
-   * sensor event, in its place.
+   * sensor event, in its place. A step (`readSimulatorScript`) says one with its language, speech over its
+   * reply, when its `spoken` reports go and its engine timings.
    */
-  readonly utterances: readonly string[];
+  readonly utterances: readonly (string | SimulatedStep)[];
   /** Where the device's speech is written: `00-start.wav`, then one `NN-reply.wav` per utterance, and `transcript.txt`. */
   readonly outDirectory: string;
   readonly approve?: SimulatedApproval;
@@ -109,14 +189,35 @@ export interface SimulatedTurn {
   readonly ignored?: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"];
   readonly muted?: boolean;
   readonly intent?: string;
-  /** The chunks the device said, in order; none after a barge-in stopped it. */
+  /** The chunks the device said, in order; none after a barge-in stopped it, and of the chunk it stopped in, what it said. */
   readonly spoken: readonly string[];
+  /** The languages the device said the turn in, in order, each once: an intent's, or its reply chunks'. */
+  readonly languages?: readonly Locale[];
+  /** The `spoken` reports the device sent, and whether the owner recorded each. */
+  readonly reports?: readonly {
+    readonly chunkIndex: number;
+    readonly chars?: number;
+    readonly done: boolean;
+    readonly recorded: boolean;
+  }[];
+  /** The reports were sent after the turn ended (the step's `spoken: "late"`). */
+  readonly reportedLate?: boolean;
+  /** Whether the owner recorded the engine's timings (`device timing`), when the step had some. */
+  readonly timed?: boolean;
+  /** The step's speech over the reply (`over`) was never said: the reply had no such chunk, or there was no reply. */
+  readonly overMissed?: boolean;
   readonly effects?: readonly string[];
   readonly ended?: "completed" | "failed" | "stopped";
   /** Why the turn failed, as the owner said. */
   readonly failure?: { readonly code: string; readonly message: string };
-  /** Speech said over the reply: whether it stopped the turn, and when not, why. */
-  readonly bargeIn?: { readonly heard: string } & DeviceInterruptResult;
+  /**
+   * Speech said over the reply: whether it stopped the turn, and when not, why. A scripted one (`over`) names where
+   * the device paused: the chunk and how many of its characters it had said.
+   */
+  readonly bargeIn?: {
+    readonly heard: string;
+    readonly at?: { readonly chunkIndex: number; readonly chars: number };
+  } & DeviceInterruptResult;
   readonly approvals: readonly { readonly tool: string; readonly approved: boolean; readonly by: "button" | "voice" }[];
   /** The WAV the device's speech for this utterance was written to; absent when it said nothing. */
   readonly output?: string;
@@ -139,8 +240,9 @@ export async function simulateDevice(
   engines: SpeechEngines = fakeSpeechEngines,
 ): Promise<SimulatedRun> {
   // Every file is heard before the owner is: one that cannot be leaves nothing half done on it.
+  const steps: readonly SimulatedStep[] = options.utterances.map((step) => (typeof step === "string" ? { say: step } : step));
   const heardFiles = new Map<string, { readonly text: string; readonly ms: number }>();
-  for (const path of options.utterances)
+  for (const path of steps.flatMap((step) => [step.say, ...(step.over === undefined ? [] : [step.over.say])]))
     if (sensorOf(path) === undefined && !heardFiles.has(path)) heardFiles.set(path, await engines.hear(path));
   const hear = (path: string) => heardFiles.get(path) as { readonly text: string; readonly ms: number };
   mkdirSync(options.outDirectory, { recursive: true });
@@ -167,6 +269,11 @@ export async function simulateDevice(
     return path;
   };
 
+  /** The engine's timings of the utterance `utteranceId` said, once its turn is done: whether the owner recorded them. */
+  const reportTiming = async (step: SimulatedStep, utteranceId: string): Promise<boolean | undefined> => {
+    if (step.timing === undefined) return undefined;
+    return (await ask<{ readonly recorded: boolean }>({ action: "timing", utteranceId, ...step.timing })).recorded;
+  };
   const picture = options.camera === undefined ? undefined : cameraPictureOf(options.camera);
   const settings = await ask<DeviceSettingsResult>({ action: "settings" });
   let looks = 0;
@@ -185,14 +292,16 @@ export async function simulateDevice(
   record("00-start.wav", start);
 
   const turns: SimulatedTurn[] = [];
-  const queue = [...options.utterances];
+  const queue = [...steps];
   for (let index = 1; queue.length > 0; index += 1) {
-    const from = queue.shift() as string;
+    const step = queue.shift() as SimulatedStep;
+    const from = step.say;
     const sensor = sensorOf(from);
     // A sensor event is "heard" as its name: what the device saw, not what anyone said.
     const heard = sensor === undefined ? hear(from) : { text: sensor, ms: 0 };
     log.push(sensor === undefined ? `> ${heard.text}` : `* ${sensor}`);
     const audio: Int16Array[] = [];
+    const utteranceId = `sim-${run}-u${String(index)}`;
     const events = new EventQueue(options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS);
     const off = client.onEvent((frame) => {
       if (frame.subscriptionId !== undefined && frame.subscriptionId === events.subscriptionId) events.push(frame.event);
@@ -200,7 +309,7 @@ export async function simulateDevice(
     try {
       const answer = await ask<DeviceUtteranceResult | DeviceSensorResult>(
         sensor === undefined
-          ? { action: "utterance", text: heard.text, utteranceId: `sim-${run}-u${String(index)}` }
+          ? { action: "utterance", text: heard.text, utteranceId, ...(step.lang === undefined ? {} : { lang: step.lang }) }
           : { action: "sensor", event: sensor, eventId: `sim-${run}-s${String(index)}` },
         (result) => {
           events.subscriptionId = (result as { subscriptionId?: string } | undefined)?.subscriptionId;
@@ -231,19 +340,36 @@ export async function simulateDevice(
       }
       if (answer.kind === "intent") {
         if (answer.text !== "") await say(audio, answer.text);
+        const timed = await reportTiming(step, utteranceId);
         turns.push({
           heard: heard.text,
           from,
           kind: "intent",
           intent: answer.intent,
           spoken: answer.text === "" ? [] : [answer.text],
+          ...(answer.text === "" ? {} : { languages: [answer.lang] }),
+          ...(step.over === undefined ? {} : { overMissed: true }),
           effects: answer.effects.map((effect) => effect.kind),
           approvals: [],
+          ...definedOnly({ timed }),
           ...outputOf(record(replyName(index), audio)),
         });
         continue;
       }
+      const taskId = answer.taskId;
       const spoken: string[] = [];
+      const languages: Locale[] = [];
+      const reports: { chunkIndex: number; chars?: number; done: boolean; recorded: boolean }[] = [];
+      const held: { chunkIndex: number; chars?: number; done: boolean }[] = [];
+      const report = async (position: { chunkIndex: number; chars?: number; done: boolean }): Promise<void> => {
+        if (step.spoken === "none") return;
+        if (step.spoken === "late") {
+          held.push(position);
+          return;
+        }
+        const result = await ask<DeviceSpokenResult>({ action: "spoken", taskId, ...position });
+        reports.push({ ...position, recorded: result.recorded });
+      };
       const approvals: { tool: string; approved: boolean; by: "button" | "voice" }[] = [];
       let bargeIn: SimulatedTurn["bargeIn"];
       let flushed = false;
@@ -254,12 +380,47 @@ export async function simulateDevice(
         if (event.kind === "task.failed") failure = { code: event.errorCode, message: event.message };
         if (event.kind in TERMINAL) ended = TERMINAL[event.kind as keyof typeof TERMINAL];
         else if (event.kind === "speech.chunk" && !flushed) {
+          // A filler or a phrase is the device's own: never part of the reply, nor reported as said.
+          const ofReply = event.filler === undefined && event.phrase === undefined;
+          if (ofReply && !languages.includes(event.lang)) languages.push(event.lang);
+          const overlap = step.over;
+          if (ofReply && bargeIn === undefined && overlap !== undefined && event.chunkIndex === overlap.chunk) {
+            // Paused mid-chunk: what was said of it so far, then the device asks whether it was talked over.
+            const chars = Math.min(overlap.chars ?? 0, event.text.length);
+            const before = event.text.slice(0, chars).trimEnd();
+            if (before !== "") await say(audio, before);
+            const speech = hear(overlap.say);
+            log.push(`~ paused at chunk ${String(event.chunkIndex)}, character ${String(chars)}`);
+            log.push(`> (over the reply) ${speech.text}`);
+            const result = await ask<DeviceInterruptResult>({
+              action: "interrupt",
+              speechMs: overlap.speechMs ?? speech.ms,
+              transcript: speech.text,
+              heard: { taskId, chunkIndex: event.chunkIndex, chars },
+              ...(step.lang === undefined ? {} : { lang: step.lang }),
+            });
+            bargeIn = { heard: speech.text, at: { chunkIndex: event.chunkIndex, chars }, ...result };
+            flushed = result.interrupted || result.reason === "idle";
+            if (flushed) {
+              if (before !== "") spoken.push(before);
+              await report({ chunkIndex: event.chunkIndex, chars, done: false });
+            } else {
+              // A backchannel or a cough: on from the very character it paused at.
+              log.push("~ resumed");
+              const after = event.text.slice(chars).trimStart();
+              if (after !== "") await say(audio, after);
+              spoken.push(event.text);
+              await report({ chunkIndex: event.chunkIndex, done: true });
+            }
+            continue;
+          }
           spoken.push(event.text);
           await say(audio, event.text);
+          if (ofReply) await report({ chunkIndex: event.chunkIndex, done: true });
           const over = queue[0];
-          if (bargeIn === undefined && over !== undefined && sensorOf(over) === undefined && spoken.length === options.interruptAfter) {
+          if (bargeIn === undefined && over !== undefined && sensorOf(over.say) === undefined && spoken.length === options.interruptAfter) {
             queue.shift();
-            const speech = hear(over);
+            const speech = hear(over.say);
             log.push(`> (over the reply) ${speech.text}`);
             const result = await ask<DeviceInterruptResult>({ action: "interrupt", speechMs: speech.ms, transcript: speech.text });
             bargeIn = { heard: speech.text, ...result };
@@ -272,12 +433,22 @@ export async function simulateDevice(
           approvals.push({ tool: event.toolName, ...answer });
         }
       }
+      // Late: the reports arrive after the turn ended, the last first.
+      for (const position of held.reverse()) {
+        const result = await ask<DeviceSpokenResult>({ action: "spoken", taskId, ...position });
+        reports.push({ ...position, recorded: result.recorded });
+      }
+      const timed = await reportTiming(step, utteranceId);
       turns.push({
         heard: heard.text,
         from,
         kind: "turn",
         spoken,
-        ...definedOnly({ ended, failure, bargeIn }),
+        ...(languages.length === 0 ? {} : { languages }),
+        ...(reports.length === 0 ? {} : { reports }),
+        ...(step.spoken === "late" ? { reportedLate: true } : {}),
+        ...(step.over !== undefined && bargeIn?.at === undefined ? { overMissed: true } : {}),
+        ...definedOnly({ ended, failure, bargeIn, timed }),
         approvals,
         ...outputOf(record(replyName(index), audio)),
       });

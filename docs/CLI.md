@@ -3151,6 +3151,7 @@ tavi device <action> [options]
 - `--port <n>` (`ui`): The web UI's port (default: any free one).
 - `--block-after-cm <n>` (`simulate-controller`): A move longer than `n` centimetres (1–999) is blocked halfway, as something in the way would.
 - `--interrupt-after <n>` (`simulate`): Once a reply has said `n` pieces, speak the next WAV over it (barge-in). It stops the turn unless it is a backchannel.
+- `--script <file.json>` (`simulate`): A JSON array of steps in place of the WAV files (not both). Each step is `{"say": WAV or sensor:<event>}`, with, optionally, `lang` (the language it was heard in), `over` (`{"say": WAV, "chunk": n, "chars": n, "speechMs": n}`: speech over the reply, mid-chunk), `spoken` (`now`, `late` or `none`: when the device reports how far it got) and `timing` (`endpointMs`, `sttMs`, `firstAudioMs`, `flushMs`). WAV paths are taken beside the script. At most 50 steps. See [DEVICE.md](DEVICE.md#trying-it-without-hardware).
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 

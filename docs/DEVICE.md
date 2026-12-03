@@ -36,7 +36,26 @@ On the board, as root once, then as the owner's user:
 tavi device simulate time.wav door.wav --out speech --approve voice
 ```
 
-It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop.
+It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop. As each reply chunk ends, it reports how far it got (`device spoken`), as the sidecar does.
+
+A script tries what a list of WAVs cannot: timing and overlap. `tavi device simulate --script script.json --out speech` takes a JSON array of steps in place of the WAVs, which are found beside the script:
+
+```json
+[
+  { "say": "story.wav", "over": { "say": "mmhm.wav", "chunk": 1, "chars": 6 } },
+  { "say": "story.wav", "over": { "say": "stop.wav", "chunk": 0, "chars": 12 } },
+  { "say": "weather.wav", "spoken": "late", "timing": { "endpointMs": 400, "sttMs": 120, "firstAudioMs": 900 } },
+  { "say": "chas.wav", "lang": "bg" }
+]
+```
+
+- `say`: a WAV, or a `sensor:<event>`.
+- `over`: speech heard over the reply, `chars` characters into reply chunk `chunk`. The device pauses there and sends an `interrupt` with that place as `heard`. On a backchannel or speech too short it resumes from the very character it paused at; otherwise it falls silent and reports the chunk as said to that character. `speechMs` sets how long the speech had lasted (default: the WAV's length).
+- `spoken`: when the device reports how far it said the reply: `now`, as each chunk ends (the default); `late`, after the turn has ended, the last report first; or `none`.
+- `timing`: what the engine measured of the turn (`endpointMs`, `sttMs`, `firstAudioMs`, `flushMs`), sent as a `timing` report once the turn is done, for `tavi device status`.
+- `lang`: the language the recogniser heard it in, sent as the utterance's `lang`. Fast intents are matched in it first.
+
+`transcript.txt` marks a pause (`~ paused at chunk 1, character 6`) and a resume (`~ resumed`). The output says where each barge-in paused, lists the reports when they were late, stopped partway or not recorded, and says when a step's `over` was never said because the reply had no such chunk (or there was no reply: a fast intent). A fast intent sends no `spoken` reports.
 
 ## The device endpoint
 
