@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/connector.ts", "src/tools.ts", "src/channel.ts"],
+  entry: ["src/descriptor.ts", "src/connector.ts", "src/tools.ts", "src/channel.ts"],
   format: ["esm"],
   platform: "node",
   dts: true,

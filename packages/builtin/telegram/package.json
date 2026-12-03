@@ -25,6 +25,11 @@
       "development": "./src/connector.ts",
       "types": "./dist/connector.d.mts",
       "import": "./dist/connector.mjs"
+    },
+    "./descriptor": {
+      "development": "./src/descriptor.ts",
+      "types": "./dist/descriptor.d.mts",
+      "import": "./dist/descriptor.mjs"
     }
   },
   "files": [

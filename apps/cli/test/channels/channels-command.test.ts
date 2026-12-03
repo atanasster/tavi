@@ -28,7 +28,10 @@ import {
   setSharedClientBindings,
   unregisterChannelDescriptor,
   registerEnabledBuiltinChannels,
+  registerBuiltinChannelKits,
+  calendarKitOf,
 } from "../../src/features/channels/catalog.js";
+import { BUILTIN_CHANNELS } from "../../src/features/plugins/catalog.js";
 import { channelPresentationOf } from "../../src/features/apps/builtin.js";
 import { oauthClientOf, sharedProviderOf } from "../../src/features/channels/oauth.js";
 import { createLocalCredentialStore, encryptCredentialDirectory, listCredentialRefs } from "../../src/features/credentials/store.js";
@@ -846,6 +849,21 @@ describe("the channels command", () => {
       setSharedClientBindings(new Map());
     }
     expect(mailboxKitOf("acme-mail")).toBeUndefined();
+  });
+
+  it("grants a built-in's mailbox and calendar from its shipped descriptor, and holds its kits only while its plugin runs", async () => {
+    const gmail = BUILTIN_CHANNELS.find((channel) => channel.descriptor.providerId === "gmail");
+    if (gmail === undefined) throw new Error("no built-in Gmail channel");
+    // Its plugin has not started: the grants stand, with no code loaded to serve them.
+    expect(channelGrantsOf("gmail")).toMatchObject({ mailbox: true, calendar: true, verified: "built-in" });
+    expect(mailboxKitOf("gmail")).toBeUndefined();
+    const code = await gmail.load();
+    const withdraw = registerBuiltinChannelKits("gmail", code);
+    expect(mailboxKitOf("gmail")).toBe(code.mailbox);
+    expect(calendarKitOf("gmail")).toBe(code.calendar);
+    withdraw();
+    expect(mailboxKitOf("gmail")).toBeUndefined();
+    expect(calendarKitOf("gmail")).toBeUndefined();
   });
 
   it("leaves the provider's grant with another app signed in with it, and names that app", async () => {

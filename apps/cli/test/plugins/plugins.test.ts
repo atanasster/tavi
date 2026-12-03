@@ -779,10 +779,9 @@ describe("the builtin channels", () => {
         return undefined;
       },
     };
-    expect(BUILTIN_CHANNELS.map((channel) => channel.connector(host).providerId)).toEqual(
-      BUILTIN_CHANNELS.map((channel) => channel.descriptor.providerId),
-    );
-    const telegram = BUILTIN_CHANNELS.find((channel) => channel.descriptor.providerId === "telegram");
+    const codes = await Promise.all(BUILTIN_CHANNELS.map((channel) => channel.load()));
+    expect(codes.map((code) => code.connector(host).providerId)).toEqual(BUILTIN_CHANNELS.map((channel) => channel.descriptor.providerId));
+    const telegram = codes[BUILTIN_CHANNELS.findIndex((channel) => channel.descriptor.providerId === "telegram")];
     const instance = telegram?.connector(host).createConnection({
       connection: {
         connectionId: "c",

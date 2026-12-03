@@ -80,7 +80,7 @@ import { MemoryProvidersService, chatCaptureProviderOf } from "../features/memor
 import { createHeartbeatTurnRunner } from "../features/heartbeat/turns.js";
 import { chooseRoleTarget, connectionLocality, startTaskSummarizer } from "@tavi/agent-host/task-summarizer";
 import { createReminderDelivery } from "../features/reminders/delivery.js";
-import { GUARD_MODS, GUARD_PLUGIN_ID, guardCheck } from "@tavi/plugin-guard";
+import { GUARD_MODS, GUARD_PLUGIN_ID } from "@tavi/plugin-guard/manifest";
 import {
   BUILTIN_CHANNELS,
   CHANNEL_HOST_PLUGIN_ID,
@@ -92,7 +92,6 @@ import {
 import { COLLECTORS_PLUGIN_ID } from "../features/collectors/host.js";
 import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
 import { SITE_SKILLS_PLUGIN_ID, addBuiltinSiteSkills } from "../features/browser/site-skills-host.js";
-import { createJevProvider } from "@tavi/plugin-router";
 import { dirname } from "node:path";
 import { WEB_SEARCH_ENDPOINTS, createWebSearchAdapter } from "../features/search/web-search.js";
 import { sweepVideoRetention } from "../features/video/retention.js";
@@ -391,7 +390,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       version: "0.0.0",
       provides: [],
       requires: [LoggerService],
-      start: ({ scope }) => {
+      start: async ({ scope }) => {
+        const { createJevProvider } = await import("@tavi/plugin-router");
         const unbind = routerProviders.bind(
           JEV_PROVIDER_ID,
           createJevProvider({
@@ -693,7 +693,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       version: "0.0.0",
       provides: [],
       requires: [],
-      start: ({ scope }) => {
+      start: async ({ scope }) => {
+        const { guardCheck } = await import("@tavi/plugin-guard");
         const withdraw = turnHooks.register(GUARD_PLUGIN_ID, GUARD_MODS.hooks, "tool.check", undefined, guardCheck);
         late.liveBuiltinWithdrawals.set(GUARD_PLUGIN_ID, withdraw);
         scope.defer(() => {
@@ -1709,8 +1710,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
         version: "0.0.0",
         provides: [builtinChannelService(channel.pluginId)],
         requires: [],
-        start: ({ scope }) => {
-          const withdraw = installBuiltinChannel(channel);
+        start: async ({ scope }) => {
+          const withdraw = await installBuiltinChannel(channel);
           scope.defer(withdraw);
           return { [builtinChannelService(channel.pluginId).id]: true };
         },

@@ -30,6 +30,11 @@
       "development": "./src/channel.ts",
       "types": "./dist/channel.d.mts",
       "import": "./dist/channel.mjs"
+    },
+    "./descriptor": {
+      "development": "./src/descriptor.ts",
+      "types": "./dist/descriptor.d.mts",
+      "import": "./dist/descriptor.mjs"
     }
   },
   "files": [

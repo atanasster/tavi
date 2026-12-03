@@ -1,6 +1,6 @@
 import { execFileSync, spawn, type ChildProcessByStdio } from "node:child_process";
 import { createRequire } from "node:module";
-import { chmodSync, existsSync, lstatSync, statSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -352,4 +352,80 @@ describe("the built executable", () => {
     expect(stderr).not.toContain("EPIPE");
     expect(code).toBe(0);
   }, 30_000);
+});
+
+/**
+ * A plugin the owner loads only while it is on is reached only by an `await import()` once its plugin starts. The
+ * owner is started with each such plugin disabled, under a resolve hook that records every module it loads, and their
+ * code is held out of what it loaded: only a channel's descriptor or a plugin's manifest, which the catalog lists them
+ * by, may load.
+ */
+const LAZY_PLUGINS = [
+  { id: "tavi.telegram", folder: "telegram", light: ["descriptor"] },
+  { id: "tavi.mailgun", folder: "mailgun", light: ["descriptor"] },
+  { id: "tavi.gmail", folder: "gmail", light: ["descriptor"] },
+  { id: "tavi.router", folder: "router", light: ["manifest"] },
+  { id: "tavi.guard", folder: "guard", light: ["manifest"] },
+  { id: "tavi.flights", folder: "flights", light: [] },
+  { id: "tavi.desktop", folder: "desktop", light: [] },
+] as const;
+
+/** Records each module's URL as it resolves, and writes them to `TAVI_TEST_LOADS` when the process exits. */
+const RECORD_LOADS = `data:text/javascript,${encodeURIComponent(`
+import { registerHooks } from "node:module";
+import { writeFileSync } from "node:fs";
+const loaded = new Set();
+registerHooks({ resolve(specifier, context, next) { const resolved = next(specifier, context); loaded.add(resolved.url); return resolved; } });
+process.on("exit", () => writeFileSync(process.env.TAVI_TEST_LOADS, [...loaded].join("\\n")));
+`)}`;
+
+/** The modules `tavi <args>` loaded, by URL: once it exits, or once it serves and is stopped. */
+async function loadsOf(args: readonly string[], serves = false): Promise<readonly string[]> {
+  const loads = join(directories.create(), "loads.txt");
+  const launcher = track(
+    spawn(process.execPath, ["--import", RECORD_LOADS, executable, ...args], {
+      stdio: ["ignore", "pipe", "pipe"],
+      cwd: repositoryRoot,
+      env: { ...process.env, TAVI_TEST_LOADS: loads },
+    }),
+  );
+  if (serves) {
+    await waitForServing(launcher, 60_000);
+    launcher.child.kill("SIGTERM");
+  }
+  const { code } = await launcher.exited;
+  if (code !== 0) throw new Error(`tavi ${args.join(" ")} exited ${String(code)}: ${launcher.stderr()}`);
+  return readFileSync(loads, "utf8").split("\n");
+}
+
+/** The modules of the built-in package in `folder` among `loads`, by name (`descriptor`, `connector`, a chunk's). */
+const modulesOf = (loads: readonly string[], folder: string): string[] =>
+  loads
+    .filter((url) => url.includes(`/packages/builtin/${folder}/`))
+    .map((url) => (url.split("/").at(-1) ?? "").replace(/\.[cm]?[jt]s$/u, ""));
+
+describe.skipIf(posixOnly)("acceptance: the owner's lazy plugins", () => {
+  it("load no code of their own at start-up while disabled: only what the catalog lists them by", async () => {
+    const directory = directories.create();
+    // The guard and desktop control are off until enabled.
+    for (const plugin of LAZY_PLUGINS.filter((candidate) => candidate.id !== "tavi.guard" && candidate.id !== "tavi.desktop"))
+      await loadsOf(["plugins", "disable", plugin.id, "--data-dir", directory]);
+    const loads = await loadsOf(["serve", "--data-dir", directory], true);
+    // The hook saw the owner: the test is not passing by recording nothing.
+    expect(loads.some((url) => url.endsWith("/apps/cli/dist/executable.mjs"))).toBe(true);
+    for (const plugin of LAZY_PLUGINS) {
+      const light: readonly string[] = plugin.light;
+      expect(
+        modulesOf(loads, plugin.folder).filter((name) => !light.includes(name)),
+        plugin.id,
+      ).toEqual([]);
+    }
+    expect(modulesOf(loads, "gmail")).toContain("descriptor");
+  }, 120_000);
+
+  it("load a channel's code, and the router's, once their plugins are on", async () => {
+    const loads = await loadsOf(["serve", "--data-dir", directories.create()], true);
+    expect(modulesOf(loads, "gmail")).toContain("channel");
+    expect(modulesOf(loads, "router")).toContain("index");
+  }, 120_000);
 });

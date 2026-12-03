@@ -1,7 +1,8 @@
 import { TaviError } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { GOOGLE_CALENDAR_LIST_MAX, GOOGLE_CALENDAR_SCOPES, GoogleCalendar } from "../src/calendar.js";
+import { GOOGLE_CALENDAR_LIST_MAX, GoogleCalendar } from "../src/calendar.js";
+import { GOOGLE_CALENDAR_SCOPES } from "../src/descriptor.js";
 import { GMAIL_CHANNEL_DESCRIPTOR } from "../src/connector.js";
 
 /** One Google account's calendar: what the owner's calendar tools call, over Calendar API v3. */

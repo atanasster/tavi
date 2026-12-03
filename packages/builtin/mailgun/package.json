@@ -35,6 +35,11 @@
       "development": "./src/webhook.ts",
       "types": "./dist/webhook.d.mts",
       "import": "./dist/webhook.mjs"
+    },
+    "./descriptor": {
+      "development": "./src/descriptor.ts",
+      "types": "./dist/descriptor.d.mts",
+      "import": "./dist/descriptor.mjs"
     }
   },
   "files": [

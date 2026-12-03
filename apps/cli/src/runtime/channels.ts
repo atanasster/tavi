@@ -23,7 +23,7 @@ import {
   type ChannelView,
   createMessagingService,
 } from "@tavi/runtime";
-import { BUILTIN_CHANNELS, type BuiltinChannel } from "../features/plugins/catalog.js";
+import { BUILTIN_CHANNELS, type BuiltinChannel, type BuiltinChannelCode } from "../features/plugins/catalog.js";
 import {
   CHANNELS_INGRESS_TRUSTED_PROXIES_SETTING,
   CHANNELS_SHARED_CLIENTS_SETTING,
@@ -33,6 +33,7 @@ import {
   parseTrustedProxies,
   recordedConnectionProviders,
   registerBuiltinChannelDescriptor,
+  registerBuiltinChannelKits,
   registerChannelDescriptor,
   setSharedClientBindings,
   unregisterChannelDescriptor,
@@ -244,12 +245,25 @@ export async function composeChannels(composed: OauthContext) {
    * A built-in channel, as its plugin (`tavi.telegram`, …) starts: through the same installation a channel plugin's
    * goes through, with builtin trust. The function returned withdraws it, and its descriptor.
    */
-  const installBuiltinChannel = (channel: BuiltinChannel): (() => Promise<void>) => {
-    const withdraw = installChannel(channel.descriptor, channel.connector(channelServices([channel.descriptor.providerId])), "builtin");
-    return async () => {
-      await withdraw();
+  const installBuiltinChannel = async (channel: BuiltinChannel): Promise<() => Promise<void>> => {
+    const releaseDescriptor = (): void => {
       builtinDescriptors.get(channel.pluginId)?.();
       builtinDescriptors.delete(channel.pluginId);
+    };
+    let code: BuiltinChannelCode;
+    try {
+      code = await channel.load();
+    } catch (error) {
+      // Its code would not load: the channel is not installed, so its descriptor (and the grants it carries) leaves too.
+      releaseDescriptor();
+      throw error;
+    }
+    const withdraw = installChannel(channel.descriptor, code.connector(channelServices([channel.descriptor.providerId])), "builtin");
+    const withdrawKits = registerBuiltinChannelKits(channel.descriptor.providerId, code);
+    return async () => {
+      withdrawKits();
+      await withdraw();
+      releaseDescriptor();
     };
   };
   // Every messaging connection this owner opens, saved in Settings → Channels,

@@ -29,10 +29,14 @@ import {
   registerChannelDescriptor,
   unregisterChannelDescriptor,
   registerEnabledBuiltinChannels,
+  registerBuiltinChannelKits,
 } from "../../src/features/channels/catalog.js";
+import { BUILTIN_CHANNELS } from "../../src/features/plugins/catalog.js";
 
-// No owner runs here: the built-in channels are registered as an owner whose channel plugins are all enabled would.
+// No owner runs here: the built-in channels are registered as an owner whose channel plugins are all enabled would,
+// with the code each loads as its plugin starts.
 registerEnabledBuiltinChannels(() => true);
+for (const channel of BUILTIN_CHANNELS) registerBuiltinChannelKits(channel.descriptor.providerId, await channel.load());
 
 const directories = temporaryDirectories();
 afterEach(() => directories.cleanup());

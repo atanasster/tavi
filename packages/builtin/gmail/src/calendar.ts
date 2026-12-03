@@ -21,12 +21,6 @@ const API = "https://www.googleapis.com/calendar/v3";
 const REQUEST_TIMEOUT_MS = 30_000;
 /** The most events one list or search returns. */
 export const GOOGLE_CALENDAR_LIST_MAX = 50;
-/** The scopes the calendar asks for: its list, free or busy, and events. Never the whole `calendar` (sharing, settings). */
-export const GOOGLE_CALENDAR_SCOPES = [
-  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-  "https://www.googleapis.com/auth/calendar.events.freebusy",
-  "https://www.googleapis.com/auth/calendar.events",
-] as const;
 
 export interface GoogleCalendarOptions {
   readonly accessToken: () => Promise<string>;

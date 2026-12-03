@@ -16,10 +16,10 @@ import {
 import { coreEnglish, type CoreKey, type CoreT } from "@tavi/contracts/locales/core";
 import { CORE_EN } from "@tavi/contracts/locales/core-en";
 import { BROWSER_VIEW_MANIFEST } from "@tavi/plugin-browser-view/manifest";
-import { gmailChannel } from "@tavi/plugin-gmail/channel";
-import { mailgunChannel } from "@tavi/plugin-mailgun/channel";
-import { JEV_ROUTER } from "@tavi/plugin-router";
-import { telegramChannel } from "@tavi/plugin-telegram/channel";
+import { GMAIL_CHANNEL_DESCRIPTOR, gmailChannelDescriptor } from "@tavi/plugin-gmail/descriptor";
+import { MAILGUN_CHANNEL_DESCRIPTOR, mailgunChannelDescriptor } from "@tavi/plugin-mailgun/descriptor";
+import { JEV_ROUTER } from "@tavi/plugin-router/manifest";
+import { TELEGRAM_CHANNEL_DESCRIPTOR, telegramChannelDescriptor } from "@tavi/plugin-telegram/descriptor";
 import { hashPluginDirectory } from "@tavi/runtime";
 
 import { GUARD_MODS, GUARD_PLUGIN_ID, guardMods } from "@tavi/plugin-guard/manifest";
@@ -141,17 +141,22 @@ export function builtinChannelDescriptorIn(providerId: string, t: CoreT): Channe
   return channel?.descriptorIn?.(t);
 }
 
-/** A channel this build ships: its descriptor, its connector made for an owner, and the mailbox its accounts' tools use, if its app is one. */
+/** A built-in channel's code: its connector made for an owner, and the mailbox and calendar its accounts' tools use, if its app has them. */
+export interface BuiltinChannelCode {
+  /** Its connector, made with the services every channel gets, builtin or a plugin's (`ChannelHostServices`). */
+  readonly connector: (host: ChannelHostServices<typeof globalThis.fetch>) => MessagingConnectorDefinition;
+  readonly mailbox?: ChannelMailboxKit<typeof globalThis.fetch>;
+  readonly calendar?: ChannelCalendarKit<typeof globalThis.fetch>;
+}
+
+/** A channel this build ships: its descriptor, and its code, loaded only when its plugin starts. */
 export interface BuiltinChannel {
   /** The built-in plugin that installs it: disabled, the channel is not installed and its provider id is free. */
   readonly pluginId: string;
   readonly descriptor: ChannelDescriptor;
   /** Its descriptor in a language's words, for a person's screens (channel setup, Connected apps). */
   readonly descriptorIn?: (t: CoreT) => ChannelDescriptor;
-  /** Its connector, made with the services every channel gets, builtin or a plugin's (`ChannelHostServices`). */
-  readonly connector: (host: ChannelHostServices<typeof globalThis.fetch>) => MessagingConnectorDefinition;
-  readonly mailbox?: ChannelMailboxKit<typeof globalThis.fetch>;
-  readonly calendar?: ChannelCalendarKit<typeof globalThis.fetch>;
+  readonly load: () => Promise<BuiltinChannelCode>;
 }
 
 /**
@@ -161,9 +166,24 @@ export interface BuiltinChannel {
  * reads the ones installed.
  */
 export const BUILTIN_CHANNELS: readonly BuiltinChannel[] = [
-  { pluginId: "tavi.telegram", ...telegramChannel },
-  { pluginId: "tavi.mailgun", ...mailgunChannel },
-  { pluginId: "tavi.gmail", ...gmailChannel },
+  {
+    pluginId: "tavi.telegram",
+    descriptor: TELEGRAM_CHANNEL_DESCRIPTOR,
+    descriptorIn: telegramChannelDescriptor,
+    load: async () => (await import("@tavi/plugin-telegram/channel")).telegramChannel,
+  },
+  {
+    pluginId: "tavi.mailgun",
+    descriptor: MAILGUN_CHANNEL_DESCRIPTOR,
+    descriptorIn: mailgunChannelDescriptor,
+    load: async () => (await import("@tavi/plugin-mailgun/channel")).mailgunChannel,
+  },
+  {
+    pluginId: "tavi.gmail",
+    descriptor: GMAIL_CHANNEL_DESCRIPTOR,
+    descriptorIn: gmailChannelDescriptor,
+    load: async () => (await import("@tavi/plugin-gmail/channel")).gmailChannel,
+  },
 ];
 
 export const BUILTIN_CHANNEL_DESCRIPTORS: readonly ChannelDescriptor[] = BUILTIN_CHANNELS.map((channel) => channel.descriptor);

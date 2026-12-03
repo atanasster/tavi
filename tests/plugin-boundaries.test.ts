@@ -199,18 +199,23 @@ const COMPOSITION: readonly CompositionOwner[] = [
   // A spoken reply is cut into sentences where the device's speech stream is made.
   { packages: ["@tavi/plugin-device"], owners: { "features/device/speech-stream.ts": ["./speech"] } },
   // The channels and the browser view are what the catalog ships; composition takes them from its BUILTIN_CHANNELS.
+  // A channel's descriptor is read at once; its code only when its plugin starts.
   {
-    packages: ["@tavi/plugin-telegram", "@tavi/plugin-mailgun", "@tavi/plugin-gmail", "@tavi/plugin-browser-view"],
-    owners: { "features/plugins/catalog.ts": "any" },
+    packages: ["@tavi/plugin-telegram", "@tavi/plugin-mailgun", "@tavi/plugin-gmail"],
+    owners: { "features/plugins/catalog.ts": ["./descriptor", "./channel"] },
   },
+  { packages: ["@tavi/plugin-browser-view"], owners: { "features/plugins/catalog.ts": ["./manifest"] } },
   // The default providers and the router are started by the built-in plugins; the catalog names the router and
   // hands the offline setup the built-in flow.
   {
     packages: ["@tavi/plugin-defaults"],
     owners: { "runtime/builtin-plugins.ts": "any", "features/plugins/catalog.ts": ["./onboarding"] },
   },
-  { packages: ["@tavi/plugin-router"], owners: { "runtime/builtin-plugins.ts": "any", "features/plugins/catalog.ts": ["."] } },
-  { packages: ["@tavi/plugin-guard"], owners: { "runtime/builtin-plugins.ts": ["."], "features/plugins/catalog.ts": ["./manifest"] } },
+  { packages: ["@tavi/plugin-router"], owners: { "runtime/builtin-plugins.ts": ["."], "features/plugins/catalog.ts": ["./manifest"] } },
+  {
+    packages: ["@tavi/plugin-guard"],
+    owners: { "runtime/builtin-plugins.ts": [".", "./manifest"], "features/plugins/catalog.ts": ["./manifest"] },
+  },
   { packages: ["@tavi/plugin-types"], owners: { "features/plugins/external.ts": ["."] } },
 ];
 

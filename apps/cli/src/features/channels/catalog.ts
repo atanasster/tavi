@@ -1,6 +1,6 @@
 import { TaviError, type ChannelCalendarKit, type ChannelDescriptor, type ChannelMailboxKit, type PersistencePort } from "@tavi/contracts";
 
-import { BUILTIN_CHANNELS } from "../plugins/catalog.js";
+import { BUILTIN_CHANNELS, type BuiltinChannelCode } from "../plugins/catalog.js";
 
 /**
  * The channels this owner knows: every registered
@@ -26,6 +26,8 @@ const registeringVersions = new Map<string, string>();
 
 /** The mailbox a plugin's channel ships, by provider id: kept only for one whose reviewed descriptor declares `app.mailbox`. */
 const pluginMailboxes = new Map<string, ChannelMailboxKit<typeof globalThis.fetch>>();
+/** The code of each built-in channel whose plugin started: the mailbox and calendar it ships. */
+const builtinKits = new Map<string, BuiltinChannelCode>();
 
 /**
  * Registers a plugin's channel, with the mailbox it ships; refused while another, a built-in or a plugin, holds
@@ -43,6 +45,17 @@ export function registerChannelDescriptor(
   if (pluginId !== undefined) registeringPlugins.set(descriptor.providerId, pluginId);
   if (pluginId !== undefined && version !== undefined) registeringVersions.set(descriptor.providerId, version);
   if (mailbox !== undefined && descriptor.app?.mailbox === true) pluginMailboxes.set(descriptor.providerId, mailbox);
+}
+
+/**
+ * The mailbox and calendar a built-in channel's code ships, once its plugin started and loaded it; the function
+ * returned withdraws them.
+ */
+export function registerBuiltinChannelKits(providerId: string, code: BuiltinChannelCode): () => void {
+  builtinKits.set(providerId, code);
+  return () => {
+    if (builtinKits.get(providerId) === code) builtinKits.delete(providerId);
+  };
 }
 
 /** Withdraws a channel a plugin registered (it stopped). A built-in channel leaves only through its own withdrawal. */
@@ -226,8 +239,8 @@ export function channelGrantsOf(providerId: string | undefined): ChannelGrants |
   if (isBuiltinChannel(providerId))
     return {
       ...(app?.provider === undefined ? {} : { provider: app.provider }),
-      mailbox: app?.mailbox === true && mailboxKitOf(providerId) !== undefined,
-      calendar: app?.calendar === true && calendarKitOf(providerId) !== undefined,
+      mailbox: app?.mailbox === true,
+      calendar: app?.calendar === true,
       ...(app?.dataClass === undefined ? {} : { dataClass: app.dataClass }),
       verified: "built-in",
     };
@@ -247,17 +260,15 @@ export function channelGrantsOf(providerId: string | undefined): ChannelGrants |
   };
 }
 
-/** The mailbox a registered channel ships: a built-in's from this build, a plugin's as it registered it. */
+/** The mailbox a registered channel ships: a built-in's while its plugin runs (its code loaded), a plugin's as it registered it. */
 export function mailboxKitOf(providerId: string): ChannelMailboxKit<typeof globalThis.fetch> | undefined {
-  if (isBuiltinChannel(providerId)) return BUILTIN_CHANNELS.find((channel) => channel.descriptor.providerId === providerId)?.mailbox;
+  if (isBuiltinChannel(providerId)) return builtinKits.get(providerId)?.mailbox;
   return channelDescriptorOf(providerId)?.app?.mailbox === true ? pluginMailboxes.get(providerId) : undefined;
 }
 
 /** The calendar a built-in channel ships for its accounts: a plugin's channel ships none. */
 export function calendarKitOf(providerId: string): ChannelCalendarKit<typeof globalThis.fetch> | undefined {
-  return isBuiltinChannel(providerId)
-    ? BUILTIN_CHANNELS.find((channel) => channel.descriptor.providerId === providerId)?.calendar
-    : undefined;
+  return isBuiltinChannel(providerId) ? builtinKits.get(providerId)?.calendar : undefined;
 }
 
 /** Every channel this owner can configure, in the order registered. */

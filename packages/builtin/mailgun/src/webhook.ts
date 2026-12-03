@@ -17,9 +17,6 @@ import { DEFAULT_TOLERANCE_SECONDS, toInboundEvent, verifyMailgunSignature, type
  * ahead, plus a minute of slack.
  */
 
-/** The largest inbound POST taken: a real email's text parts, headers and attachments, with room to spare. */
-export const DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024;
-
 const REPLAY_TTL_MS = (2 * DEFAULT_TOLERANCE_SECONDS + 60) * 1000;
 
 type SignedFields = MailgunInboundFields & { readonly timestamp?: string; readonly token?: string; readonly signature?: string };
