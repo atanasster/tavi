@@ -447,6 +447,13 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceSpeculativePrefill: z.boolean().optional(),
   /**
+   * `voice.shortFirstChunk`: whether a spoken reply's first chunk closes at
+   * its first comma or semicolon once it is short (`SHORT_FIRST_CLAUSE_CHARS`
+   * in `@tavi/plugin-device/speech`), so the device starts speaking sooner.
+   * Absent: off.
+   */
+  voiceShortFirstChunk: z.boolean().optional(),
+  /**
    * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
    * when a spoken device's camera sees someone arrive, leave, or wave
    * (`SENSOR_PROMPT_SETTINGS`), such as "Greet whoever came in, in one short
@@ -572,6 +579,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceEndpointMs",
   "voiceSessionIdleMs",
   "voiceSpeculativePrefill",
+  "voiceShortFirstChunk",
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",
@@ -710,6 +718,11 @@ export function voiceTurnTakingOf(settings: WorkspaceSettings): VoiceTurnTaking 
 /** Whether a spoken device's partial transcripts start the model's prompt evaluation early (default off). */
 export function speculativePrefillOn(settings: WorkspaceSettings): boolean {
   return settings.voiceSpeculativePrefill === true;
+}
+
+/** Whether a spoken reply's first chunk is cut short at its first clause (default off). */
+export function shortFirstChunkOn(settings: WorkspaceSettings): boolean {
+  return settings.voiceShortFirstChunk === true;
 }
 
 /** How many independent read-only calls of one step the workspace runs at the same time (1: one at a time). */

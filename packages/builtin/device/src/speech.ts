@@ -13,6 +13,12 @@ export { speakable } from "./spoken-numbers.js";
 export const CLAUSE_CHUNK_MIN_CHARS = 60;
 
 /**
+ * The first chunk's clause length with a short first chunk (`firstClauseMinChars`, `voice.shortFirstChunk`): the
+ * first synthesis is a second or two of audio rather than five, so the reply starts sooner.
+ */
+export const SHORT_FIRST_CLAUSE_CHARS = 20;
+
+/**
  * Whether a spoken piece asks something: it ends with a question mark, before
  * any closing quote or bracket. After the device has said one, the person is
  * answering, and the silence that ends their utterance is shorter
@@ -108,6 +114,10 @@ export class SpeechChunker {
   /** The language a chunk is said in: the reply's, by script, when `detect` is on; else the one it was made with. */
   #language: string;
   readonly #detect: boolean;
+  /** The clause length the first chunk closes at a comma or semicolon from; `CLAUSE_CHUNK_MIN_CHARS` after it. */
+  readonly #firstClauseMinChars: number;
+  /** Whether a chunk was emitted yet. */
+  #emittedAny = false;
   /** The current line, raw: what has not been spoken of it yet. */
   #line = "";
   /** Whether nothing of the current line has been spoken yet: its leading list or heading marker is still there. */
@@ -120,11 +130,13 @@ export class SpeechChunker {
   /**
    * `language` is what numbers are read in; with `detect`, each chunk is read in the language its own script says
    * (`scriptLanguage`), so a Bulgarian reply in an English workspace is read as Bulgarian, and a chunk with no
-   * letters in the language of the one before it.
+   * letters in the language of the one before it. With `firstClauseMinChars`, the first chunk closes at a comma or
+   * semicolon once it is that long (`SHORT_FIRST_CLAUSE_CHARS`), the rest at `CLAUSE_CHUNK_MIN_CHARS`.
    */
-  constructor(language: string, options: { readonly detect?: boolean } = {}) {
+  constructor(language: string, options: { readonly detect?: boolean; readonly firstClauseMinChars?: number } = {}) {
     this.#language = language;
     this.#detect = options.detect === true;
+    this.#firstClauseMinChars = options.firstClauseMinChars ?? CLAUSE_CHUNK_MIN_CHARS;
   }
 
   push(delta: string): string[] {
@@ -220,7 +232,8 @@ export class SpeechChunker {
         if (char === "." && isAbbreviation(line.slice(0, i + 1))) continue;
         return end;
       }
-      if (/[,;]/.test(char) && /\s/.test(line[i + 1] ?? "") && i + 1 >= CLAUSE_CHUNK_MIN_CHARS) return i + 1;
+      const clauseMin = this.#emittedAny ? CLAUSE_CHUNK_MIN_CHARS : this.#firstClauseMinChars;
+      if (/[,;]/.test(char) && /\s/.test(line[i + 1] ?? "") && i + 1 >= clauseMin) return i + 1;
     }
     return 0;
   }
@@ -232,7 +245,10 @@ export class SpeechChunker {
     const clean = cleanMarkdown(raw, lineStart);
     if (this.#detect) this.#language = scriptLanguage(clean) ?? this.#language;
     const spoken = speakable(clean, this.#language);
-    if (/[\p{L}\p{N}]/u.test(spoken)) chunks.push({ text: spoken, end: this.#consumed + raw.length, language: this.#language });
+    if (/[\p{L}\p{N}]/u.test(spoken)) {
+      chunks.push({ text: spoken, end: this.#consumed + raw.length, language: this.#language });
+      this.#emittedAny = true;
+    }
   }
 }
 

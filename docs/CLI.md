@@ -2554,6 +2554,9 @@ Keys:
   only: a spoken device's stable partial transcript starts the model reading
   the prompt before you have finished speaking, so the reply starts sooner.
   Unset: off.
+- `voice.shortFirstChunk`: `on` or `off` — a spoken reply's first piece is cut
+  at its first comma or semicolon once it is 20 characters long, so the device
+  starts speaking sooner. Unset: off.
 - `memory`: JSON, the whole memory section, such as `{"enabled":false}` or
   `{"capture":"off","limits":{"evidence":4}}` (docs/MEMORY.md B.3).
   Unset: memory on, the model may suggest memory, the default limits.
@@ -3093,6 +3096,8 @@ A spoken device runs two units: the owner's and its sidecar's (`tavi-device`), b
 - `--device`: render the sidecar's unit instead (default label `dev.tavi.device`). It runs as `--user` (default `tavi-device`, never root), in its group and in `audio` and `video`, started after the owner's unit (`--owner-label`, default `dev.tavi.serve`) and wanting it. It has no network (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`: the owner is a Unix socket away), the sound and video devices only (`DevicePolicy=closed`, `DeviceAllow=char-alsa rw`, `char-video4linux rw`), and nothing writable but its state folder `/var/lib/tavi-device`, where its models are. The header says how to create the account. The owner's flags (`--serve-arg`, `--log-dir`, `--low-memory`, `--scope`, `--credential`, the memory limits, `--node`, `--executable`) are refused with it.
 - `--sidecar <path>`: the sidecar binary (default `/usr/local/bin/tavi-device`), started with `--device-dir <path> --models /var/lib/tavi-device/models`.
 - `--owner-label <id>`: the owner's unit the sidecar starts after.
+- `--gpio`: also give the sidecar the GPIO chip, for a button or an LED: the unit adds `DeviceAllow=char-gpiochip rw`, and its header prints the udev rule that makes `/dev/gpiochip*` the sidecar's group's.
+- `--usb-array <vendor:product>`: also give the sidecar a microphone array's USB control interface, by the USB ids `lsusb` shows (four hex digits each): the unit adds `DeviceAllow=char-usb_device rw`, and its header prints the udev rule that makes that one USB device the sidecar's group's. Other USB devices stay root's.
 
 ```bash
 tavi service unit --user tavi --device-dir /run/tavi-device --out dev.tavi.serve.service

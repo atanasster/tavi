@@ -99,6 +99,7 @@ import {
   isVoiceApprovableCall,
   voiceSessionIdleMsOf,
   speculativePrefillOn,
+  shortFirstChunkOn,
   FILLER_DELAY_MS,
   STILL_WORKING_AFTER_MS,
   type DeviceFillerName,
@@ -1440,9 +1441,16 @@ function timedTurn(state: DispatchState, transform: SpeechTransform, operationKe
  * The options of a device turn's speech stream, its approvals recorded as asked and its chunks noted as the turn
  * `operationKey` admitted (`spokenReplies`), when it is known.
  */
-function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: boolean, operationKey?: string): SpeechStreamOptions {
+function spokenOptions(
+  runtime: TaviRuntime,
+  state: DispatchState,
+  fromStart: boolean,
+  shortFirstChunk: boolean,
+  operationKey?: string,
+): SpeechStreamOptions {
   return {
     fromStart,
+    shortFirstChunk,
     ...(operationKey === undefined ? {} : { spoken: (taskId: string) => runtime.spokenReplies.begin(taskId, operationKey) }),
     voiceApprovable: voiceApprovableOn(runtime),
     filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime), stillWorkingMs: STILL_WORKING_AFTER_MS },
@@ -1872,6 +1880,8 @@ async function dispatchCommand(
       return { ok: true, result: { unsubscribed: bus !== undefined } };
     },
     run: async (value) => {
+      // A device turn's first words cut short, when its workspace asks (`voice.shortFirstChunk`).
+      const shortFirst = speech !== undefined && shortFirstChunkOn((await repositories.workspaceSettings.get(value.workspaceId)).settings);
       // Answered once the task is admitted; the turn arrives on the
       // subscription `run` opens on this connection.
       return await startRun(
@@ -1893,7 +1903,11 @@ async function dispatchCommand(
               requestId,
               speech === undefined
                 ? undefined
-                : timedTurn(state, speechStream(speech, spokenOptions(runtime, state, true, value.operationKey)), value.operationKey),
+                : timedTurn(
+                    state,
+                    speechStream(speech, spokenOptions(runtime, state, true, shortFirst, value.operationKey)),
+                    value.operationKey,
+                  ),
             ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,
@@ -2474,6 +2488,7 @@ async function dispatchCommand(
           followTurn: async ({ home, operationKey, locale }) => {
             const admission = await repositories.tasks.getAdmission(home, operationKey);
             if (admission === undefined) return undefined;
+            const shortFirst = shortFirstChunkOn((await repositories.workspaceSettings.get(workspaceId)).settings);
             const replay = { taskId: home, created: false, replay: true } as const;
             if (admission.state === "committed") {
               // Waiting on a person: the device is asked again, from Home's replayed events, and says the reply.
@@ -2485,7 +2500,7 @@ async function dispatchCommand(
               if (waitingOn.size > 0) {
                 // Joined partway: what the person heard of it cannot be known, so the reply stands whole.
                 runtime.spokenReplies.forget(home);
-                const options = spokenOptions(runtime, state, false);
+                const options = spokenOptions(runtime, state, false, shortFirst);
                 let askedAgain = false;
                 const subscription = openSubscription(
                   runtime,
@@ -2519,7 +2534,10 @@ async function dispatchCommand(
               state,
               connection,
               requestId,
-              speechStream(locale, queued ? spokenOptions(runtime, state, true, operationKey) : spokenOptions(runtime, state, false)),
+              speechStream(
+                locale,
+                queued ? spokenOptions(runtime, state, true, shortFirst, operationKey) : spokenOptions(runtime, state, false, shortFirst),
+              ),
             );
             subscription.attach(home);
             return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };

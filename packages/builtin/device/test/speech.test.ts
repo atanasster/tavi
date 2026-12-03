@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { CLAUSE_CHUNK_MIN_CHARS, SpeechChunker, asksQuestion, cleanMarkdown, scriptLanguage, speakable } from "../src/speech.js";
+import {
+  CLAUSE_CHUNK_MIN_CHARS,
+  SHORT_FIRST_CLAUSE_CHARS,
+  SpeechChunker,
+  asksQuestion,
+  cleanMarkdown,
+  scriptLanguage,
+  speakable,
+} from "../src/speech.js";
 
 /** Streams `text` into a chunker a few characters at a time, as a model would, and answers every chunk it spoke. */
 function streamed(text: string, language = "en", step = 3): string[] {
@@ -79,6 +87,35 @@ describe("SpeechChunker", () => {
     expect(chunks).toHaveLength(2);
     expect(chunks[0]?.endsWith("then more,")).toBe(true);
     expect(streamed("Yes, sure. Bye.")).toEqual(["Yes, sure.", "Bye."]);
+  });
+
+  it("with a short first chunk, closes the first clause at a comma once it is short, and the rest as before", () => {
+    const text = "Sure thing, the weather today is sunny, with a light breeze in the afternoon and clear skies, then rain.";
+    const short = new SpeechChunker("en", { firstClauseMinChars: SHORT_FIRST_CLAUSE_CHARS });
+    expect([...short.push(text), ...short.end()]).toEqual([
+      // "Sure thing," is under 20 characters: the first clause runs to the next comma.
+      "Sure thing, the weather today is sunny,",
+      "with a light breeze in the afternoon and clear skies, then rain.",
+    ]);
+    const usual = new SpeechChunker("en");
+    expect([...usual.push(text), ...usual.end()]).toEqual([
+      "Sure thing, the weather today is sunny, with a light breeze in the afternoon and clear skies,",
+      "then rain.",
+    ]);
+    // Streamed a few characters at a time, as the model writes it, the cuts are the same.
+    const piecewise = new SpeechChunker("en", { firstClauseMinChars: SHORT_FIRST_CLAUSE_CHARS });
+    const pieces: string[] = [];
+    for (let at = 0; at < text.length; at += 3) pieces.push(...piecewise.push(text.slice(at, at + 3)));
+    expect([...pieces, ...piecewise.end()]).toEqual([
+      "Sure thing, the weather today is sunny,",
+      "with a light breeze in the afternoon and clear skies, then rain.",
+    ]);
+    // A first line with nothing to say is dropped, and the first chunk said is still the short one.
+    const ruled = new SpeechChunker("en", { firstClauseMinChars: SHORT_FIRST_CLAUSE_CHARS });
+    expect([...ruled.push(`---\n${text}`), ...ruled.end()]).toEqual([
+      "Sure thing, the weather today is sunny,",
+      "with a light breeze in the afternoon and clear skies, then rain.",
+    ]);
   });
 
   it("never cuts inside a number, a URL, inline code or a link", () => {

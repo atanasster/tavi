@@ -47,6 +47,7 @@ const CONFIG_KEYS = [
   "voice.endpointMs",
   "voice.sessionIdleMs",
   "voice.speculativePrefill",
+  "voice.shortFirstChunk",
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
@@ -210,6 +211,10 @@ Keys:
   voice.speculativePrefill   on or off: a spoken device's partial transcript
                              starts the model reading the prompt before you
                              have finished speaking, so the reply starts
+                             sooner. Default: off
+  voice.shortFirstChunk      on or off: a spoken reply's first piece is cut at
+                             its first comma or semicolon once it is 20
+                             characters long, so the device starts speaking
                              sooner. Default: off
   sensor.onArrive            What Home is asked when a spoken device's camera
   sensor.onLeave             sees someone arrive, leave or wave: one line,

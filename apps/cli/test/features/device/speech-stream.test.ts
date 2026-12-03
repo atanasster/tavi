@@ -123,6 +123,28 @@ describe("speechStream", () => {
   });
 });
 
+describe("a short first chunk", () => {
+  it("cuts only the turn's first chunk at a short clause, when asked", () => {
+    const text = "Sure thing, the weather today is sunny, with a light breeze in the afternoon and clear skies, then rain. ";
+    const turn = (shortFirstChunk: boolean) => {
+      const stream = speechStream("en", { fromStart: false, voiceApprovable: () => false, asked: () => {}, shortFirstChunk });
+      return [
+        ...said(stream(delta(text))),
+        ...said(stream(delta(text, "b2"))),
+        ...said(stream(event({ ...ids, kind: "task.completed", finalText: "" }))),
+      ];
+    };
+    expect(turn(true).slice(0, 4)).toEqual([
+      "b1:Sure thing, the weather today is sunny,",
+      "b1:with a light breeze in the afternoon and clear skies, then rain.",
+      // A later block keeps the usual length.
+      "b2:Sure thing, the weather today is sunny, with a light breeze in the afternoon and clear skies,",
+      "b2:then rain.",
+    ]);
+    expect(turn(false)[0]).toBe("b1:Sure thing, the weather today is sunny, with a light breeze in the afternoon and clear skies,");
+  });
+});
+
 describe("a filler while a tool runs", () => {
   afterEach(() => vi.useRealTimers());
   const tool = (callId: string, toolName = "web_search"): ClientEvent =>

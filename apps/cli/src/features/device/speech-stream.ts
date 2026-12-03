@@ -1,6 +1,6 @@
 import type { ClientEvent, DeviceFillerName, DevicePhraseName } from "@tavi/contracts";
 import { isLocale, type Locale } from "@tavi/contracts/i18n";
-import { SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
+import { SHORT_FIRST_CLAUSE_CHARS, SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
 
 import { deviceFillersIn, devicePhrasesIn } from "./fillers.js";
 import type { SpokenTurn } from "./heard.js";
@@ -75,6 +75,8 @@ export interface SpeechStreamOptions {
   readonly asked: (approvalId: string) => void;
   /** Where the turn's chunks are noted, so what the person heard of it is known (`SpokenReplies.begin`), given its task. */
   readonly spoken?: (taskId: string) => SpokenTurn;
+  /** The reply's first chunk closes at its first clause once it is `SHORT_FIRST_CLAUSE_CHARS` long (`voice.shortFirstChunk`). */
+  readonly shortFirstChunk?: boolean;
   /**
    * Fillers (`voice-fillers.ts`): once a tool has run `delayMs` with nothing said yet in the turn, the filler
    * `choose` picks for it is said, once a turn. Absent: none.
@@ -261,7 +263,11 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
         attemptId: event.attemptId,
         base: written.get(event.attemptId) ?? 0,
         // Each chunk read in its own script's language: a reply may answer in another than the one it was asked in.
-        chunker: new SpeechChunker(language, { detect: true }),
+        chunker: new SpeechChunker(language, {
+          detect: true,
+          // The turn's first words said sooner: its first block cut at a short clause.
+          ...(options.shortFirstChunk === true && replyChunks === 0 ? { firstClauseMinChars: SHORT_FIRST_CLAUSE_CHARS } : {}),
+        }),
       };
       // Carriage returns dropped once, here, so the chunker's offsets and the noted text agree.
       const text = event.text.replace(/\r/g, "");
