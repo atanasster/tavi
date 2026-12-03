@@ -10,6 +10,7 @@ import {
   type DeviceSettingsResult,
   type DeviceSensorResult,
   type DeviceSpokenResult,
+  type DeviceTimingResult,
   type DeviceFrameResult,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
@@ -25,6 +26,7 @@ import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import { deviceFillers } from "./fillers.js";
+import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
@@ -108,6 +110,8 @@ export interface DeviceCommandDependencies {
    * allows it (`voice.speculativePrefill`) and one is not already running: whether it started.
    */
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
+  /** The owner's log of spoken turns' stages (`stages.jsonl`), when it keeps one: fast intents and the device's own timings. */
+  readonly logStages?: (line: DeviceTurnStages | DeviceEngineLine) => void;
   /** The device's mute switch, and when each sensor event last started a turn. */
   readonly sensors: SensorState;
   /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
@@ -141,6 +145,7 @@ export type DeviceAnswer =
         | DeviceSensorResult
         | DeviceSpokenResult
         | DevicePartialResult
+        | DeviceTimingResult
         | DeviceWatchResult
         | DeviceFrameResult;
     }
@@ -172,6 +177,13 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "spoken") {
     const { taskId, chunkIndex, chars, done } = input;
     return { ok: true, result: { recorded: deps.spokenReplies.played(taskId, { chunkIndex, chars, done }) } };
+  }
+  if (input.action === "timing") {
+    const { action: _action, utteranceId, ...measured } = input;
+    // A report that measured nothing writes no line.
+    if (Object.values(measured).some((value) => value !== undefined))
+      deps.logStages?.({ at: deps.now().toISOString(), key: deviceOperationKey(utteranceId), engine: true, ...measured });
+    return { ok: true, result: { recorded: deps.logStages !== undefined } };
   }
   if (input.action === "partial") return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
   if (input.action === "interrupt") {
@@ -207,6 +219,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return turnAnswer(answer);
   }
   const { intent } = matched;
+  const asked = deps.now();
   const home = await deps.homeOf(workspaceId, principalId);
   // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
   if (intent.kind === "stop") {
@@ -233,6 +246,14 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       createdAt: now.toISOString(),
     });
   }
+  // Timed too, so the device's own timings of it have a line to join.
+  deps.logStages?.({
+    at: asked.toISOString(),
+    key: operationKey,
+    intent: true,
+    doneMs: deps.now().getTime() - asked.getTime(),
+    end: "intent",
+  });
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
 }
 

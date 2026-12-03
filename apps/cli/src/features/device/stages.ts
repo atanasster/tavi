@@ -8,15 +8,35 @@ import type { SpeechTransform, SpokenEvents } from "./speech-stream.js";
 
 /**
  * How long a spoken turn took to its first piece of speech and to its end, kept for `tavi device status`: one line
- * a turn in `<device folder>/stages.jsonl`, the newest 50. Timings only: never what was said or heard.
+ * a turn in `<device folder>/stages.jsonl`, the newest 50. A fast intent has a line of its own, and what the device
+ * measured of a turn (`device timing`) a line beside it, under the same key, merged as it is read. Timings only:
+ * never what was said or heard.
  */
 export const DEVICE_STAGES_FILE = "stages.jsonl";
 export const DEVICE_STAGES_KEPT = 50;
 
-/** One spoken turn's stages, in milliseconds from its admission. */
-export interface DeviceTurnStages {
+/** What the device measured of a turn, on its own clock (`device timing`), in milliseconds. */
+export interface DeviceEngineStages {
+  /** From the last voiced sound to the utterance's end (the endpointing wait). */
+  readonly endpointMs?: number | undefined;
+  /** From the utterance's end to its final transcript. */
+  readonly sttMs?: number | undefined;
+  /** From the utterance's end to the first audio played of the answer itself, not a filler: the wait the person hears. */
+  readonly firstAudioMs?: number | undefined;
+  /** From hearing the person talk over the device to its speech falling silent. */
+  readonly flushMs?: number | undefined;
+}
+
+const ENGINE_STAGES = ["endpointMs", "sttMs", "firstAudioMs", "flushMs"] as const satisfies readonly (keyof DeviceEngineStages)[];
+
+/** One spoken turn's stages, in milliseconds from its admission, and the device's own. */
+export interface DeviceTurnStages extends DeviceEngineStages {
   /** When the turn was admitted, as an ISO time. */
   readonly at: string;
+  /** The turn's operation key (`device:<utteranceId>`), which the device's own timings are matched by. */
+  readonly key?: string;
+  /** A fast intent, answered with no model: `doneMs` is how long the answer took. Absent: a turn in Home. */
+  readonly intent?: true;
   /** To the first `speech.chunk` of the reply, a filler not counted; absent when the turn said nothing. */
   readonly firstSpeechMs?: number;
   /** To the filler said while a tool ran (`speech.chunk`'s `filler`), when one was. */
@@ -34,6 +54,7 @@ export interface DeviceTurnStages {
 export function timedSpeech(
   transform: SpeechTransform,
   record: (stages: DeviceTurnStages) => void,
+  key?: string,
   now: () => number = Date.now,
 ): SpeechTransform {
   const admitted = now();
@@ -56,6 +77,7 @@ export function timedSpeech(
       const end = spoken.events.at(-1)?.kind ?? event.kind;
       record({
         at: new Date(admitted).toISOString(),
+        ...(key === undefined ? {} : { key }),
         ...(firstSpeechMs === undefined ? {} : { firstSpeechMs }),
         ...(firstFillerMs === undefined ? {} : { firstFillerMs }),
         doneMs: now() - admitted,
@@ -83,16 +105,20 @@ export function timedSpeech(
 export function deviceStagesLog(
   directory: string,
   onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,
-): (stages: DeviceTurnStages) => void {
+): (stages: DeviceTurnStages | DeviceEngineLine) => void {
   const path = join(directory, DEVICE_STAGES_FILE);
   let writing: Promise<void> = Promise.resolve();
   return (stages) => {
     writing = writing
       .then(async () => {
         await appendFile(path, `${JSON.stringify(stages)}\n`, { mode: 0o600 });
-        const lines = (await readFile(path, "utf8")).split("\n").filter((line) => line !== "");
-        if (lines.length < DEVICE_STAGES_KEPT * 2) return;
-        await writeFile(`${path}.tmp`, `${lines.slice(-DEVICE_STAGES_KEPT).join("\n")}\n`, { mode: 0o600 });
+        const text = await readFile(path, "utf8");
+        if (text.split("\n").filter((line) => line !== "").length < DEVICE_STAGES_KEPT * 2) return;
+        // Cut back by turns: each kept turn with the device's timings folded in, and the device's timings of a
+        // turn still running, whose own line is not written yet.
+        const { turns, pending } = parsedStages(text);
+        const kept = [...turns.slice(-DEVICE_STAGES_KEPT), ...pending.slice(-PENDING_ENGINE_KEPT)];
+        await writeFile(`${path}.tmp`, `${kept.map((line) => JSON.stringify(line)).join("\n")}\n`, { mode: 0o600 });
         await rename(`${path}.tmp`, path);
       })
       .catch((error: unknown) => onDiagnostic?.("the device's turn stages could not be written", { error: errorMessage(error) }));
@@ -108,24 +134,66 @@ export async function readDeviceStages(directory: string): Promise<readonly Devi
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
     throw error;
   });
+  return parsedStages(text).turns.slice(-DEVICE_STAGES_KEPT);
+}
+
+/** The device's timings of turns whose own line is not in the log yet, kept by a cut back: the newest this many. */
+const PENDING_ENGINE_KEPT = 10;
+
+/** The log's turns, each with the device's timings of it joined, whatever their order; and timings of turns not in it. */
+function parsedStages(text: string): { readonly turns: readonly DeviceTurnStages[]; readonly pending: readonly DeviceEngineLine[] } {
   const turns: DeviceTurnStages[] = [];
+  const engine = new Map<string, DeviceEngineLine>();
   for (const line of text.split("\n")) {
     if (line === "") continue;
     try {
-      const parsed = JSON.parse(line) as Partial<DeviceTurnStages>;
-      if (typeof parsed.at === "string" && typeof parsed.doneMs === "number" && typeof parsed.end === "string")
+      const parsed = JSON.parse(line) as Partial<DeviceTurnStages & DeviceEngineLine>;
+      const measured = engineStagesOf(parsed);
+      if (parsed.engine === true && typeof parsed.key === "string" && typeof parsed.at === "string")
+        engine.set(parsed.key, { ...engine.get(parsed.key), ...measured, at: parsed.at, key: parsed.key, engine: true });
+      else if (typeof parsed.at === "string" && typeof parsed.doneMs === "number" && typeof parsed.end === "string")
         turns.push({
           at: parsed.at,
           doneMs: parsed.doneMs,
           end: parsed.end,
+          ...(typeof parsed.key === "string" ? { key: parsed.key } : {}),
+          ...(parsed.intent === true ? { intent: true } : {}),
           ...(typeof parsed.firstSpeechMs === "number" ? { firstSpeechMs: parsed.firstSpeechMs } : {}),
           ...(typeof parsed.firstFillerMs === "number" ? { firstFillerMs: parsed.firstFillerMs } : {}),
+          // Folded in by an earlier cut back.
+          ...measured,
         });
     } catch {
       // A line cut short by a power loss: the rest still count.
     }
   }
-  return turns.slice(-DEVICE_STAGES_KEPT);
+  const keys = new Set(turns.flatMap((turn) => (turn.key === undefined ? [] : [turn.key])));
+  return {
+    turns: turns.map((turn) => {
+      const line = turn.key === undefined ? undefined : engine.get(turn.key);
+      if (line === undefined) return turn;
+      const { at: _at, key: _key, engine: _engine, ...measured } = line;
+      return { ...turn, ...measured };
+    }),
+    pending: [...engine.values()].filter((line) => !keys.has(line.key)),
+  };
+}
+
+/** A line of the device's own timings of a turn (`device timing`), merged into the turn's as the log is read. */
+export interface DeviceEngineLine extends DeviceEngineStages {
+  readonly at: string;
+  readonly key: string;
+  readonly engine: true;
+}
+
+/** The device's timings in `parsed`, those that are whole numbers. */
+function engineStagesOf(parsed: Partial<DeviceEngineStages>): DeviceEngineStages {
+  return Object.fromEntries(
+    ENGINE_STAGES.flatMap((name) => {
+      const value = parsed[name];
+      return typeof value === "number" && Number.isInteger(value) && value >= 0 ? [[name, value]] : [];
+    }),
+  );
 }
 
 /** The value below which `share` (0–1) of `values` fall, nearest-rank; undefined for none. */
@@ -140,13 +208,28 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   readonly turns: number;
   readonly firstSpeech?: { readonly p50: number; readonly p95: number };
   readonly done?: { readonly p50: number; readonly p95: number };
+  readonly firstAudio?: { readonly p50: number; readonly p95: number };
+  readonly stt?: { readonly p50: number; readonly p95: number };
+  readonly flush?: { readonly p50: number; readonly p95: number };
 } {
   const of = (values: readonly number[]) => {
     const p50 = percentile(values, 0.5);
     const p95 = percentile(values, 0.95);
     return p50 === undefined || p95 === undefined ? undefined : { p50, p95 };
   };
+  const measured = (name: keyof DeviceEngineStages) => of(turns.flatMap((turn) => (turn[name] === undefined ? [] : [turn[name]])));
   const firstSpeech = of(turns.flatMap((turn) => (turn.firstSpeechMs === undefined ? [] : [turn.firstSpeechMs])));
-  const done = of(turns.map((turn) => turn.doneMs));
-  return { turns: turns.length, ...(firstSpeech === undefined ? {} : { firstSpeech }), ...(done === undefined ? {} : { done }) };
+  // A fast intent's answer takes milliseconds: a turn's end is a model turn's.
+  const done = of(turns.flatMap((turn) => (turn.intent === true ? [] : [turn.doneMs])));
+  const firstAudio = measured("firstAudioMs");
+  const stt = measured("sttMs");
+  const flush = measured("flushMs");
+  return {
+    turns: turns.length,
+    ...(firstSpeech === undefined ? {} : { firstSpeech }),
+    ...(done === undefined ? {} : { done }),
+    ...(firstAudio === undefined ? {} : { firstAudio }),
+    ...(stt === undefined ? {} : { stt }),
+    ...(flush === undefined ? {} : { flush }),
+  };
 }

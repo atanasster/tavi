@@ -336,7 +336,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
     await waitFor(() => existsSync(stagesPath));
     const stages = JSON.parse(readFileSync(stagesPath, "utf8").trim()) as Record<string, unknown>;
-    expect(Object.keys(stages).sort()).toEqual(["at", "doneMs", "end", "firstSpeechMs"]);
+    expect(Object.keys(stages).sort()).toEqual(["at", "doneMs", "end", "firstSpeechMs", "key"]);
+    expect(stages["key"]).toBe("device:w1");
     expect(stages["end"]).toBe("task.completed");
     // The turn is Home's.
     const repositories = handle.runtime.store.asPort().repositories;
@@ -557,6 +558,49 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       { role: "assistant", text: SUNNY },
       { role: "user", text: "And what about tomorrow" },
     ]);
+  });
+
+  it("logs the device's own timings beside the owner's, fast intents too, and tavi device status sums them up", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    await device.request("device", utterance("what time is it", "t1"), "t1");
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "t2"), "t2");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    for (const [utteranceId, firstAudioMs] of [
+      ["t1", 250],
+      ["t2", 1_400],
+    ] as const) {
+      const timing = await device.request(
+        "device",
+        { action: "timing", utteranceId, endpointMs: 600, sttMs: 90, firstAudioMs },
+        `m-${utteranceId}`,
+      );
+      expect(timing.result).toEqual({ recorded: true });
+    }
+    await device.request("device", { action: "timing", utteranceId: "t2", flushMs: 120 }, "m-flush");
+    // One that measured nothing writes no line.
+    expect((await device.request("device", { action: "timing", utteranceId: "t3" }, "m-empty")).result).toEqual({ recorded: true });
+    const status = capture();
+    await waitFor(async () => {
+      expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
+      return (
+        status.out().includes("end of speech to first audio (device): p50 250 ms, p95 1400 ms") &&
+        status.out().includes("silent after being talked over (device): p50 120 ms, p95 120 ms")
+      );
+    });
+    expect(status.out()).toContain("spoken turns (the last 2):");
+    expect(status.out()).toContain("transcript after end of speech (device): p50 90 ms, p95 90 ms");
+    expect(status.out()).toContain("silent after being talked over (device): p50 120 ms, p95 120 ms");
+    // The fast intent's few milliseconds stay out of a turn's end.
+    const lines = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8")
+      .trim()
+      .split("\n");
+    const turnLine = lines.find((line) => line.includes('"device:t2"') && line.includes("doneMs")) ?? "{}";
+    const turnEnd = (JSON.parse(turnLine) as { doneMs: number }).doneMs;
+    expect(status.out()).toContain(`to the end: p50 ${String(turnEnd)} ms, p95 ${String(turnEnd)} ms`);
+    expect(lines.some((line) => line.includes('"device:t3"'))).toBe(false);
   });
 
   it("says a filler while a tool runs long, before the reply, and times it apart", async () => {

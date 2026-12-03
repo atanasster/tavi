@@ -47,7 +47,7 @@ import { startHomeIdleFold } from "../features/device/idle-fold.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpeechTransform, type SpokenEvents } from "../features/device/speech-stream.js";
 import { fillerChooser } from "../features/device/fillers.js";
-import { deviceStagesLog, timedSpeech, type DeviceTurnStages } from "../features/device/stages.js";
+import { deviceStagesLog, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -930,7 +930,7 @@ interface DispatchState {
   /** Set once shutdown begins: no new command is started after it. */
   stopping: boolean;
   /** A device owner's log of its spoken turns' stages (`stages.jsonl` in the device folder), set once it opens. */
-  deviceStages?: (stages: DeviceTurnStages) => void;
+  deviceStages?: (stages: DeviceTurnStages | DeviceEngineLine) => void;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -1418,9 +1418,9 @@ function sensorStateOf(runtime: object): SensorState {
 }
 
 /** A device turn's speech stream, its stages logged when the owner keeps a log (`state.deviceStages`). */
-function timedTurn(state: DispatchState, transform: SpeechTransform): SpeechTransform {
+function timedTurn(state: DispatchState, transform: SpeechTransform, operationKey: string): SpeechTransform {
   const record = state.deviceStages;
-  return record === undefined ? transform : timedSpeech(transform, record);
+  return record === undefined ? transform : timedSpeech(transform, record, operationKey);
 }
 
 /**
@@ -1880,7 +1880,7 @@ async function dispatchCommand(
               requestId,
               speech === undefined
                 ? undefined
-                : timedTurn(state, speechStream(speech, spokenOptions(runtime, state, true, value.operationKey))),
+                : timedTurn(state, speechStream(speech, spokenOptions(runtime, state, true, value.operationKey)), value.operationKey),
             ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,
@@ -2515,6 +2515,7 @@ async function dispatchCommand(
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
           stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
           spokenReplies: runtime.spokenReplies,
+          ...(state.deviceStages === undefined ? {} : { logStages: state.deviceStages }),
           markHeard: async (home, operationKey, chars) => {
             // Saved already (a reply said after its turn ended); a turn still running is marked as it is saved.
             const admission = await repositories.tasks.getAdmission(home, operationKey);

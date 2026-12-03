@@ -34,6 +34,7 @@ describe("a spoken turn's stages", () => {
     const timed = timedSpeech(
       (input) => spoken[input.kind] ?? { events: [], done: false },
       (stages) => void recorded.push(stages),
+      undefined,
       () => clock,
     );
     clock = 1_300;
@@ -67,6 +68,7 @@ describe("a spoken turn's stages", () => {
     const timed = timedSpeech(
       transform,
       (stages) => void recorded.push(stages),
+      undefined,
       () => clock,
     );
     const forwarded: SpokenEvents[] = [];
@@ -100,6 +102,55 @@ describe("a spoken turn's stages", () => {
     });
     expect(percentile([], 0.5)).toBeUndefined();
     expect(await readDeviceStages(directories.create())).toEqual([]);
+  });
+
+  it("join the device's own timings to their turn, before or after its line, and fast intents count but for a turn's end", async () => {
+    const directory = directories.create();
+    const record = deviceStagesLog(directory);
+    const at = "2026-12-03T10:00:00.000Z";
+    record({ at, key: "device:u1", engine: true, endpointMs: 400, sttMs: 120 });
+    record({ at, key: "device:u1", firstSpeechMs: 900, doneMs: 3_000, end: "task.completed" });
+    record({ at, key: "device:u1", engine: true, firstAudioMs: 1_300, sttMs: 130 });
+    record({ at, key: "device:u2", intent: true, doneMs: 4, end: "intent" });
+    record({ at, key: "device:u2", engine: true, firstAudioMs: 300 });
+    // A report for a turn the log never had stays out.
+    record({ at, key: "device:gone", engine: true, firstAudioMs: 9_999 });
+    await waitFor(async () => (await readDeviceStages(directory)).at(-1)?.firstAudioMs === 300);
+    const turns = await readDeviceStages(directory);
+    expect(turns).toEqual([
+      { at, key: "device:u1", firstSpeechMs: 900, doneMs: 3_000, end: "task.completed", endpointMs: 400, sttMs: 130, firstAudioMs: 1_300 },
+      { at, key: "device:u2", intent: true, doneMs: 4, end: "intent", firstAudioMs: 300 },
+    ]);
+    expect(stageSummary(turns)).toEqual({
+      turns: 2,
+      firstSpeech: { p50: 900, p95: 900 },
+      done: { p50: 3_000, p95: 3_000 },
+      firstAudio: { p50: 300, p95: 1_300 },
+      stt: { p50: 130, p95: 130 },
+    });
+  });
+
+  it("are cut back by turns, the device's timings folded into the turns kept, and those of a turn still running kept", async () => {
+    const directory = directories.create();
+    const record = deviceStagesLog(directory);
+    const total = DEVICE_STAGES_KEPT + 10;
+    for (let turn = 0; turn < total; turn += 1) {
+      const key = `device:u${String(turn)}`;
+      record({ at: new Date(turn * 1000).toISOString(), key, doneMs: turn, end: "task.completed" });
+      record({ at: new Date(turn * 1000).toISOString(), key, engine: true, firstAudioMs: turn });
+    }
+    // Measured by the device before its turn's own line is written.
+    record({ at: new Date(total * 1000).toISOString(), key: "device:running", engine: true, firstAudioMs: 7 });
+    record({ at: new Date(total * 1000).toISOString(), key: "device:last", doneMs: 1, end: "task.completed" });
+    await waitFor(async () => (await readDeviceStages(directory)).at(-1)?.key === "device:last");
+    const lines = readFileSync(join(directory, DEVICE_STAGES_FILE), "utf8").trim().split("\n");
+    expect(lines.length).toBeLessThan(DEVICE_STAGES_KEPT * 2);
+    const turns = await readDeviceStages(directory);
+    expect(turns).toHaveLength(DEVICE_STAGES_KEPT);
+    expect(turns.slice(0, -1).every((turn) => turn.firstAudioMs === turn.doneMs)).toBe(true);
+    record({ at: new Date((total + 1) * 1000).toISOString(), key: "device:running", doneMs: 2, end: "task.completed" });
+    await waitFor(async () => (await readDeviceStages(directory)).at(-1)?.key === "device:running");
+    expect((await readDeviceStages(directory)).at(-1)?.firstAudioMs).toBe(7);
   });
 
   it("are none with no log, and a log that cannot be read says so rather than none", async () => {

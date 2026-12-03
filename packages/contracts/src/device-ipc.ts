@@ -169,6 +169,11 @@ export interface DevicePartialResult {
   readonly prefilling: boolean;
 }
 
+/** What `device timing` answers: whether the owner keeps a log to write it in. */
+export interface DeviceTimingResult {
+  readonly recorded: boolean;
+}
+
 /** What `device spoken` answers: whether the owner knows that turn and chunk (false: it is not the device's current turn). */
 export interface DeviceSpokenResult {
   readonly recorded: boolean;
@@ -246,6 +251,25 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     action: z.literal("spoken"),
     ...SpokenPositionShape,
     done: z.boolean(),
+  }),
+  /**
+   * What the device measured of an utterance's turn, on its own clock, in
+   * milliseconds (`DeviceTimingResult`): logged beside the owner's own
+   * timings for `tavi device status`, fast intents included. Send it once the
+   * turn's audio is done, or in parts as each is known; a later report of a
+   * stage replaces the earlier.
+   */
+  z.strictObject({
+    action: z.literal("timing"),
+    utteranceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    /** From the last voiced sound to the utterance's end: the endpointing wait. */
+    endpointMs: z.number().int().nonnegative().max(600_000).optional(),
+    /** From the utterance's end to its final transcript. */
+    sttMs: z.number().int().nonnegative().max(600_000).optional(),
+    /** From the utterance's end to the first audio played of the answer itself, not a filler: the wait the person hears. */
+    firstAudioMs: z.number().int().nonnegative().max(600_000).optional(),
+    /** From hearing the person talk over the device to its speech falling silent, when they did. */
+    flushMs: z.number().int().nonnegative().max(600_000).optional(),
   }),
   /**
    * The person answered an approval Home's turn waits on, the one an
