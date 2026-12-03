@@ -1,3 +1,4 @@
+import { recordingVoicePrefix } from "./voice-warm-up.js";
 import { cameraFrameOf } from "../features/device/camera.js";
 import { providerCredentialRevision } from "../features/models/credential-revision.js";
 import { z } from "zod";
@@ -742,7 +743,17 @@ export async function composeModels(composed: PluginsContext) {
     keptRequests: async (context) =>
       keptModelRequests(context === undefined ? {} : (await readMemos.workspaceSettings.get(context.workspaceId)).settings),
   });
-  const modelAdapter = modelScheduler?.port(accountedModels) ?? accountedModels;
+  const scheduled = modelScheduler?.port(accountedModels) ?? accountedModels;
+  // A device's spoken turns open with the prefix its next start's warm-up sends (`voice-warm-up.ts`).
+  const modelAdapter = memoryProfile.deviceProfile
+    ? recordingVoicePrefix(
+        scheduled,
+        options.dataDirectory,
+        // Home's turns are the spoken ones, typed into Home or not: both run under the voice tools.
+        async (context) => (await persistencePort.repositories.tasks.homeOf(context.workspaceId, context.principalId)) === context.runId,
+        (message, fields) => logger.warn(message, fields),
+      )
+    : scheduled;
   // The `embedding` role, looked up with its locality and called through the accounted port.
   const embeddings = createEmbeddingRole({
     modelConfig: store.services.modelConfig,

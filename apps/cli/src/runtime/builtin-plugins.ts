@@ -110,7 +110,7 @@ import { writeGate } from "../shared/write-gate.js";
 import { DUE_SWEEP_FALLBACK_MS, MEMORY_IDLE_TICK_MS, TASK_SUMMARY_FALLBACK_MS } from "./wakeups.js";
 import { memoryReachOf } from "./chat-scope.js";
 import type { ConversationsContext } from "./conversations.js";
-import { warmVoicePrompt } from "./voice-warm-up.js";
+import { readVoicePrefix, warmVoicePrompt } from "./voice-warm-up.js";
 import { createClockHold } from "./clock-hold.js";
 import { clockSynced } from "../features/doctor/board.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
@@ -895,6 +895,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                   target: async () => (await defaultChain(workspaceId))[0],
                   systemPrompt: async () =>
                     (await persistencePort.repositories.systemPrompts.get(workspaceId)).text ?? shippedSystemPrompt(true).text,
+                  // What the last spoken turn opened with, its tools and runtime facts too: the prefix the next one shares.
+                  lastPrefix: async () => await readVoicePrefix(options.dataDirectory),
                   workspaceId,
                   principalId,
                   now: () => clock.now(),
