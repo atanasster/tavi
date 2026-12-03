@@ -276,6 +276,19 @@ export function withSessionId(body: unknown, sessionId: string): string | undefi
   return JSON.stringify({ ...parsed, session_id: sessionId.slice(0, 256) });
 }
 
+/** `body` with `llama-server`'s `cache_prompt` (reuse the prefix the slot holds), unless it says; `undefined` when it is not a JSON request. */
+export function withCachePrompt(body: unknown): string | undefined {
+  if (typeof body !== "string") return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed) || parsed["cache_prompt"] !== undefined) return undefined;
+  return JSON.stringify({ ...parsed, cache_prompt: true });
+}
+
 /**
  * The parsed chat request when one of its message content parts carries the
  * agent loop's marker (`PART_MARKER`); `undefined` otherwise — a body that

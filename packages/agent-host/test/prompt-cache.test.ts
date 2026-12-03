@@ -7,6 +7,7 @@ import {
   usageReportsCache,
   wirePrefixHash,
   withPromptCacheBreakpoints,
+  withCachePrompt,
   withSessionId,
 } from "../src/models/prompt-cache.js";
 
@@ -352,6 +353,8 @@ describe("a call's cache policy, Gemini on OpenRouter and the session id", () =>
   it("adds a session id unless the body names one", () => {
     expect(JSON.parse(withSessionId(JSON.stringify({ model: "m" }), "task-1") ?? "{}").session_id).toBe("task-1");
     expect(withSessionId(JSON.stringify({ model: "m", session_id: "theirs" }), "task-1")).toBeUndefined();
+    expect(JSON.parse(withCachePrompt(JSON.stringify({ model: "m" })) ?? "{}").cache_prompt).toBe(true);
+    expect(withCachePrompt(JSON.stringify({ model: "m", cache_prompt: false }))).toBeUndefined();
     expect(withSessionId("not json", "task-1")).toBeUndefined();
   });
 });

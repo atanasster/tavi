@@ -41,6 +41,8 @@ Under the device profile a chat runs under the voice prompt (`tavi system-prompt
 
 A 4 GB board rarely holds a chat model and a separate vision model at once. Serve one small vision-language model instead, with its projector, from `llama-server` (`llama-server -m model.gguf --mmproj mmproj.gguf -c 16384`), connect it with `tavi setup model` (it is found on its default port, 9931) and make it the default: the same model then answers and reads the images a chat views. With `--profile device` it stays the only model the board loads.
 
+On a connection at `llama-server`'s own address (`http://localhost:9931/v1`, what `tavi setup model --preset llamacpp` connects), every call asks the server to reuse the prompt prefix it already holds (`cache_prompt`), so a turn's long system prompt and tools are read once, not each turn. A server started with more than one slot (`-np`) gives each request the free slot whose cache matches it best, so Tavi names none. `tavi models discover` reads the context length set with `-c` from the server's `/props` and records it as the model's context. Constraining tool calls with a grammar is not used yet: a small model that writes a broken call is asked again, as on any server.
+
 ## 3. Install a low-memory service unit
 
 To keep the low-memory settings across reboots, pass `--low-memory` to `tavi service unit`:

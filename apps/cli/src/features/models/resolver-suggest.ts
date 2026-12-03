@@ -39,8 +39,11 @@ export const RESOLVER_KEY_HINT =
 
 /** Each resolver call's deadline: a suggestion is never worth a long wait. */
 const RESOLVER_TIMEOUT_MS = 2_000;
-/** An agent turn carries tools and a long system prompt: the context a local model must hold. */
-const LOCAL_MIN_CONTEXT = 32_768;
+/**
+ * An agent turn carries tools and a long system prompt, about 36K tokens on the full profile
+ * (`reports/low-memory-profile/00-baseline.json`): the context a local model must hold, with room for the reply.
+ */
+const LOCAL_MIN_CONTEXT = 49_152;
 /**
  * Under `tools.profile compact` a turn carries ~10 tools and a short prompt (~7K tokens): 8K still holds it. A `voice`
  * turn carries fewer still.
@@ -97,7 +100,7 @@ export interface SuggestDependencies {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof globalThis.fetch;
   readonly machine?: MachineLimits;
-  /** The workspace's `tools.profile`: `compact` asks for a local model that holds 8K, not 32K. */
+  /** The workspace's `tools.profile`: `compact` asks for a local model that holds 8K, not 48K. */
   readonly toolProfile?: ToolProfile;
 }
 

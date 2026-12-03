@@ -32,6 +32,28 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("model discovery", () => {
+  it("takes a llama-server model's context length from its /props, which its listing leaves out", async () => {
+    const asked: string[] = [];
+    const llama = { ...connection, baseUrl: "http://localhost:9931/v1" };
+    const serve = (props: () => Response) => async (input: Parameters<typeof fetch>[0]) => {
+      asked.push(String(input));
+      return String(input).endsWith("/props") ? props() : jsonResponse({ data: [{ id: "qwen3-4b" }] });
+    };
+    const models = await discoverModels({
+      connection: llama,
+      readSecret,
+      fetch: serve(() => jsonResponse({ default_generation_settings: { n_ctx: 16_384 } })),
+    });
+    expect(models.map((model) => [model.modelId, model.contextWindow])).toEqual([["qwen3-4b", 16_384]]);
+    expect(asked).toEqual(["http://localhost:9931/v1/models", "http://localhost:9931/props"]);
+    // A server that does not answer /props keeps the list as it is; another endpoint is never asked.
+    const unanswered = await discoverModels({ connection: llama, readSecret, fetch: serve(() => new Response("no", { status: 404 })) });
+    expect(unanswered[0]?.contextWindow).toBeUndefined();
+    asked.length = 0;
+    await discoverModels({ connection, readSecret, fetch: serve(() => jsonResponse({})) });
+    expect(asked).toEqual(["http://127.0.0.1:11434/v1/models"]);
+  });
+
   it("reads Sign in with ChatGPT's account catalogue: each listed model by its slug and name", async () => {
     const models = await discoverModels({
       connection: { ...connection, connectionId: "chatgpt", wireApi: "responses" },

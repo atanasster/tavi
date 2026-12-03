@@ -4,6 +4,9 @@ import {
   type ModelConnection,
   TaviError,
   VIDEO_CATALOG_CAPABILITY,
+  llamaServerPropsOf,
+  llamaServerPropsUrl,
+  promptCacheOf,
   scrubCredentialText,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
@@ -206,7 +209,26 @@ export async function discoverModels(options: ModelDiscoveryOptions): Promise<re
       }),
     );
   }
-  return models;
+  return await withServerContext(models, credential, options);
+}
+
+/**
+ * `llama-server` lists its model with no context length: the one it runs is its own setting (`-c`), which its
+ * `/props` says. A model the listing gave no context is given that one; a server that does not answer keeps the list.
+ */
+async function withServerContext(
+  models: readonly ModelCatalogEntry[],
+  credential: string,
+  options: ModelDiscoveryOptions,
+): Promise<readonly ModelCatalogEntry[]> {
+  if (promptCacheOf(options.connection.baseUrl).cachePrompt !== true || models.every((model) => model.contextWindow !== undefined))
+    return models;
+  const props = await requestJson(llamaServerPropsUrl(options.connection.baseUrl), credential, options, "llama-server props").catch(
+    () => undefined,
+  );
+  const { contextLength } = llamaServerPropsOf(props);
+  if (contextLength === undefined) return models;
+  return models.map((model) => (model.contextWindow === undefined ? { ...model, contextWindow: contextLength } : model));
 }
 
 /** Capability tokens a connection test can observe. */

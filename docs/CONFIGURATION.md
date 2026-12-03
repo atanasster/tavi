@@ -299,16 +299,18 @@ is kept across edits while the endpoint stays the same.
 
 A local server's context length is its own setting, not the model's: Ollama
 runs every model at 4,096 tokens unless told otherwise, and Tavi's prompt with
-its tools runs to about 22K. Such a server silently cuts what does not fit, and
+its tools runs to about 36K. Such a server silently cuts what does not fit, and
 answers whatever end of the prompt it kept, so a call whose server reports
 reading far less than was sent (under one token per eight characters) fails
 with a note saying so and naming the setting to raise. On Ollama, set the
-context length in its Settings or with `OLLAMA_CONTEXT_LENGTH` (32K or more),
-or make a model of your own with `PARAMETER num_ctx 32768` in a Modelfile.
+context length in its Settings or with `OLLAMA_CONTEXT_LENGTH` (48K or more,
+64K for room to spare), or make a model of your own with `PARAMETER num_ctx 65536`
+in a Modelfile. On llama.cpp's `llama-server`, `-c` sets it; Tavi reads it from the
+server's `/props` when it lists the server's models.
 Under `tools.profile compact` (or `voice`) a turn is about 7K tokens or less, so 8K is enough
 (`PARAMETER num_ctx 8192`); `tavi models suggest` asks for that much. It reads
 the stored `tools.profile` only: an owner started with `--tool-profile compact`
-(or `TAVI_TOOL_PROFILE`) still gets a 32K suggestion.
+(or `TAVI_TOOL_PROFILE`) still gets a 48K suggestion.
 
 Ollama also unloads a model five minutes after its last request, so the next
 turn waits for it to load again. `tavi serve --local-keep-alive -1` (or

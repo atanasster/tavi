@@ -79,6 +79,7 @@ import {
   wirePrefixHash,
   withPromptCacheBreakpoints,
   withReasoning,
+  withCachePrompt,
   withSessionId,
   type CallCachePolicy,
 } from "./prompt-cache.js";
@@ -97,6 +98,8 @@ export interface WireObservation {
   readonly breakpoints?: boolean;
   /** Sent as `session_id`: set only for a preset that takes one (`promptCache.sessionId`). */
   readonly sessionId?: string;
+  /** Sent `cache_prompt` (`promptCache.cachePrompt`): set only on `llama-server`. */
+  readonly cachePrompt?: boolean;
   /** Sent as OpenRouter's `reasoning` object (an effort, or thinking off): set only on OpenRouter. */
   readonly reasoning?: Readonly<Record<string, string | boolean>>;
   prefixHash?: string;
@@ -556,8 +559,9 @@ export function createOpenAiCompatibleTransport(
     // OpenRouter's sticky routing keeps a chat's calls on the provider whose cache holds its prefix.
     const cachedBody =
       observation?.sessionId === undefined ? markedBody : (withSessionId(markedBody ?? body, observation.sessionId) ?? markedBody);
+    const sessionBody = observation?.cachePrompt === true ? (withCachePrompt(cachedBody ?? body) ?? cachedBody) : cachedBody;
     const effortBody =
-      observation?.reasoning === undefined ? cachedBody : (withReasoning(cachedBody ?? body, observation.reasoning) ?? cachedBody);
+      observation?.reasoning === undefined ? sessionBody : (withReasoning(sessionBody ?? body, observation.reasoning) ?? sessionBody);
     const parserBody = withPdfFileParser(effortBody ?? body, options.pdfEngine);
     const finalBody = parserBody ?? effortBody ?? (body === init?.body ? undefined : body);
     if (observation !== undefined) {

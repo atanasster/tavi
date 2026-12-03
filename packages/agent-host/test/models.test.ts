@@ -466,6 +466,29 @@ describe("prompt-cache routing by preset", () => {
     expect(local[0]).not.toHaveProperty("session_id");
     expect(local[0]).not.toHaveProperty("prompt_cache_key");
   });
+
+  it("asks llama-server to reuse the prefix its slot holds, naming no slot, and no other endpoint", async () => {
+    const asked: string[] = [];
+    const bodies: Record<string, unknown>[] = [];
+    const adapter = createAiSdkModelAdapter({
+      connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://localhost:9931/v1", credentialRef: "k" }],
+      readSecret: async () => "k",
+      fetch: fakeFetch(async (url, init) => {
+        asked.push(String(url));
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return streamed();
+      }),
+    });
+    for (const runId of ["chat-a", "chat-b"])
+      await adapter.stream(request({ runId }), { signal: new AbortController().signal, onEvent: () => {} });
+    expect(bodies.map((body) => body["cache_prompt"])).toEqual([true, true]);
+    // The server gives each request the free slot whose cache matches it best: a named one would wait while busy.
+    for (const body of bodies) expect(body).not.toHaveProperty("id_slot");
+    expect(asked.every((url) => url.endsWith("/chat/completions"))).toBe(true);
+    const ollama: Record<string, unknown>[] = [];
+    await adapterOn("http://localhost:11434/v1", ollama).stream(request(), { signal: new AbortController().signal, onEvent: () => {} });
+    expect(ollama[0]).not.toHaveProperty("cache_prompt");
+  });
 });
 
 describe("what the transport saw, in a call's usage", () => {

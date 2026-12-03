@@ -523,6 +523,8 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       breakpoints: capabilities.breakpoints === true,
       // The chat's calls stay on one provider, so the cache it wrote is the one read.
       ...(capabilities.sessionId === true ? { sessionId: cacheKeyDigest(cacheKey) } : {}),
+      // llama-server: a call reuses the prefix its slot holds (the server picks the slot whose cache matches best).
+      ...(capabilities.cachePrompt === true ? { cachePrompt: true } : {}),
       ...openrouterReasoning(connection.baseUrl, request),
     };
     // Sign in with ChatGPT's connection speaks the Responses API, and so does OpenAI's native computer tool.

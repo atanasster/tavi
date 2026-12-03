@@ -72,7 +72,7 @@ export interface ModelProviderPreset {
   readonly videoNever?: true;
   /**
    * What its prompt cache takes beyond a plain request (`promptCacheOf`): a
-   * preset without it — Gemini's compatibility layer, the local servers, a
+   * preset without it — Gemini's compatibility layer, Ollama and LM Studio, a
    * custom endpoint — is sent no provider-specific cache field, which it may refuse.
    */
   readonly promptCache?: PromptCacheCapabilities;
@@ -89,6 +89,11 @@ export interface PromptCacheCapabilities {
   readonly sessionId?: true;
   /** A `prompt_cache_key` that routes a chat's calls to the same cache (OpenAI). */
   readonly promptCacheKey?: true;
+  /**
+   * llama.cpp's `llama-server`: `cache_prompt`, so a call reuses the prefix its slot holds. No `id_slot`: the server
+   * already gives a request the free slot whose cache matches its prompt best, where a named slot would wait while busy.
+   */
+  readonly cachePrompt?: true;
 }
 /** The `core` key of each preset's note, by preset id. */
 const PRESET_NOTE_KEYS = {
@@ -190,6 +195,7 @@ export const MODEL_PROVIDER_PRESETS: readonly ModelProviderPreset[] = [
     localOnly: true,
     docsUrl: "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
     note: canvasCoreEnglish("model.preset.note.llamacpp"),
+    promptCache: { cachePrompt: true },
   },
   {
     id: "custom",
@@ -231,6 +237,24 @@ export function presetOf(baseUrl: string): ModelProviderPreset | undefined {
 /** What an endpoint's prompt cache takes beyond a plain request, by its preset; none for an unknown endpoint. */
 export function promptCacheOf(baseUrl: string): PromptCacheCapabilities {
   return presetOf(baseUrl)?.promptCache ?? {};
+}
+
+/** What `llama-server` says of itself at `GET /props`: its context length per slot. */
+export interface LlamaServerProps {
+  readonly contextLength?: number;
+}
+
+/** `llama-server`'s `/props`, beside its OpenAI-compatible `/v1`: the server's root, not the API's. */
+export function llamaServerPropsUrl(baseUrl: string): string {
+  return `${baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "")}/props`;
+}
+
+/** The part of a `/props` answer Tavi reads (`default_generation_settings.n_ctx`); none for anything else. */
+export function llamaServerPropsOf(body: unknown): LlamaServerProps {
+  if (body === null || typeof body !== "object") return {};
+  const settings = (body as { readonly default_generation_settings?: unknown }).default_generation_settings;
+  const nCtx = settings !== null && typeof settings === "object" ? (settings as { readonly n_ctx?: unknown }).n_ctx : undefined;
+  return typeof nCtx === "number" && Number.isSafeInteger(nCtx) && nCtx > 0 ? { contextLength: nCtx } : {};
 }
 
 /** Whether an endpoint never takes a video, by its preset. */

@@ -38,7 +38,7 @@ export async function modelsSuggestCommand(
   }
   const asked: SuggestDependencies = { ...deps, key };
   const machine = deps.machine ?? machineLimits(options.dataDirectory);
-  // `tools.profile` decides how much context a local model must hold: 8K under compact, else 32K.
+  // `tools.profile` decides how much context a local model must hold: 8K under compact, else 48K.
   const print = async (connections: readonly SuggestConnection[], toolProfile: ToolProfile | undefined): Promise<number> => {
     emitJson(io, await suggestModels(connections, machine, { ...asked, ...(toolProfile === undefined ? {} : { toolProfile }) }));
     return EXIT.ok;
