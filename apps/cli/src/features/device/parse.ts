@@ -45,8 +45,9 @@ Actions:
                              and the device's replies are written as WAVs. A
                              sensor:<event> among them (sensor:person.appeared,
                              sensor:person.left, sensor:gesture.wave,
-                             sensor:mute.on, sensor:mute.off) is what the
-                             device's camera or mute switch reports, in its place
+                             sensor:mute.on, sensor:mute.off, or any sensor
+                             kind, such as sensor:audio.direction) is what the
+                             device's sensors report, in its place
   simulate-controller        Stand in for the device's actuator controller on a
                              socket, until stopped (Ctrl-C): tavi serve
                              --motion-controller <socket> moves it, and it says
@@ -76,8 +77,11 @@ Options:
   --interrupt-after <n>      (simulate) Speak the next WAV over a reply once it
                              has said n chunks (barge-in)
   --script <file.json>       (simulate) A script in place of the WAV files: a
-                             JSON array of steps, each {"say": WAV or
-                             sensor:<event>} with, optionally, "lang" (the
+                             JSON array of steps. A sensor step is
+                             {"say": "sensor:<event>"} or {"sensor": kind},
+                             with, optionally, "data", "confidence",
+                             "source", "ageMs" and "ttlMs". A speech step is
+                             {"say": WAV} with, optionally, "lang" (the
                              language it was heard in), "over" ({"say": WAV,
                              "chunk": n, "chars": n, "speechMs": n}: speech
                              over the reply, mid-chunk), "spoken" (now, late or none: when the
@@ -190,7 +194,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
           ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
           : /\.wav$/i.test(token) || sensorOf(token) !== undefined
             ? undefined
-            : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}), received ${JSON.stringify(token)}`,
+            : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind), received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals } = args;

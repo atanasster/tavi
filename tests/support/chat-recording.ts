@@ -7,7 +7,7 @@
  * built from the schema, is `recordedEvents` in `apps/cli/test/tui/chat-command.test.ts`.
  */
 export function chatRecording(deltas: number, lineEvery: number): string {
-  const base = { protocolVersion: 8, epoch: "epoch-0", runId: "task-1", at: "2026-09-19T00:00:00.000Z" };
+  const base = { protocolVersion: 9, epoch: "epoch-0", runId: "task-1", at: "2026-09-19T00:00:00.000Z" };
   const lines = [
     JSON.stringify({ ...base, sequence: 0, attemptId: "attempt-0", kind: "run.started", threadId: "thread-1", workspaceId: "default" }),
   ];

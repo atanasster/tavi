@@ -3,7 +3,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
 import {
+  SENSOR_EVENTS,
+  SensorDetailsShape,
   TaviError,
+  type DevicePayload,
+  type SensorEvent,
   type ClientEvent,
   type DeviceInterruptResult,
   type DeviceSensorResult,
@@ -19,7 +23,7 @@ import { z } from "zod";
 import type { IpcClient } from "@tavi/runtime";
 
 import { isFrameOf, type CameraFrame } from "./camera.js";
-import { sensorOf } from "./sensors.js";
+import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
 
 /**
@@ -88,6 +92,8 @@ const ENGINE_MS = z.number().int().nonnegative().max(600_000);
  */
 const SimulatedStepSchema = z.strictObject({
   say: z.string().min(1),
+  /** A sensor observation's details, on a `sensor:<kind>` step: what the kind carries, how sure, from which sensor. */
+  ...SensorDetailsShape,
   /** The language the recogniser heard it in (`utterance`'s `lang`): a switch from the workspace's own. */
   lang: z.enum(SUPPORTED_LOCALES).optional(),
   /**
@@ -111,6 +117,22 @@ const SimulatedStepSchema = z.strictObject({
 });
 export type SimulatedStep = z.infer<typeof SimulatedStepSchema>;
 
+/** What a sensor step may say of its observation, beside its kind. */
+const SENSOR_DETAILS = ["data", "confidence", "source", "ageMs", "ttlMs"] as const;
+
+/** The `device sensor` payload a `sensor:<name>` step sends: one of the five events by `event`, anything else by `kind`. */
+function sensorPayload(name: string, step: SimulatedStep, eventId: string): Extract<DevicePayload, { action: "sensor" }> {
+  const { source, ageMs, confidence, ttlMs, data } = step;
+  return {
+    action: "sensor",
+    ...(isSensorEvent(name) ? { event: name } : { kind: name }),
+    eventId,
+    ...definedOnly({ source, ageMs, confidence, ttlMs, data }),
+  };
+}
+
+const isSensorEvent = (name: string): name is SensorEvent => (SENSOR_EVENTS as readonly string[]).includes(name);
+
 /** The most steps one script takes, as the most WAV files the command line does. */
 const MAX_SCRIPT_STEPS = 50;
 
@@ -125,7 +147,15 @@ export function readSimulatorScript(path: string, isUtterance: (name: string) =>
   } catch (error) {
     throw new TaviError("INVALID_INPUT", `${path} is not a JSON simulation script: ${errorMessage(error)}`);
   }
-  const parsed = z.array(SimulatedStepSchema).min(1).max(MAX_SCRIPT_STEPS).safeParse(raw);
+  // `{ "sensor": "audio.direction", ... }` is `{ "say": "sensor:audio.direction", ... }`.
+  const steps = Array.isArray(raw)
+    ? raw.map((step: unknown) => {
+        if (typeof step !== "object" || step === null || !("sensor" in step)) return step;
+        const { sensor, ...rest } = step as { readonly sensor: unknown };
+        return typeof sensor === "string" && !("say" in rest) ? { say: `${SENSOR_PREFIX}${sensor}`, ...rest } : step;
+      })
+    : raw;
+  const parsed = z.array(SimulatedStepSchema).min(1).max(MAX_SCRIPT_STEPS).safeParse(steps);
   if (!parsed.success)
     throw new TaviError(
       "INVALID_INPUT",
@@ -143,6 +173,11 @@ export function readSimulatorScript(path: string, isUtterance: (name: string) =>
       throw new TaviError(
         "INVALID_INPUT",
         `${path}: step ${String(index + 1)} is a sensor event, which takes no lang, over, spoken or timing`,
+      );
+    if (!sensor && SENSOR_DETAILS.some((key) => step[key] !== undefined))
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${path}: step ${String(index + 1)} is speech, which takes no ${SENSOR_DETAILS.join(", ")}: those are a sensor's`,
       );
     if (step.over !== undefined && (sensorOf(step.over.say) !== undefined || !isUtterance(step.over.say)))
       throw new TaviError(
@@ -307,11 +342,26 @@ export async function simulateDevice(
       const answer = await ask<DeviceUtteranceResult | DeviceSensorResult>(
         sensor === undefined
           ? { action: "utterance", text: heard.text, utteranceId, ...(step.lang === undefined ? {} : { lang: step.lang }) }
-          : { action: "sensor", event: sensor, eventId: `sim-${run}-s${String(index)}` },
+          : sensorPayload(sensor, step, `sim-${run}-s${String(index)}`),
         (result) => {
           events.subscriptionId = (result as { subscriptionId?: string } | undefined)?.subscriptionId;
         },
       );
+      if (answer.kind === "effect") {
+        // A sensor answered with no turn: its phrase or text said, and its effects done, as a fast intent's.
+        if (answer.text !== "") await say(audio, answer.text);
+        turns.push({
+          heard: heard.text,
+          from,
+          kind: "sensor",
+          spoken: answer.text === "" ? [] : [answer.text],
+          ...(answer.text === "" ? {} : { languages: [answer.lang] }),
+          effects: answer.effects.map((effect) => effect.kind),
+          approvals: [],
+          ...outputOf(record(replyName(index), audio)),
+        });
+        continue;
+      }
       if (answer.kind === "noted" || answer.kind === "ignored") {
         turns.push({
           heard: heard.text,

@@ -24,8 +24,8 @@ import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
  * test asserts private fields stay out.
  */
 
-/** Client v3 adds task.spawned, v4 wait.settled, v5 browser.controlled, v6 turn.steered, v7 plugin.status, plugin.notice, plugin.state and turn.suggested, v8 task.stopped; older strict event consumers are refused at handshake. IPC frames version separately. */
-export const CLIENT_PROTOCOL_VERSION = 8;
+/** Client v3 adds task.spawned, v4 wait.settled, v5 browser.controlled, v6 turn.steered, v7 plugin.status, plugin.notice, plugin.state and turn.suggested, v8 task.stopped, v9 a device sensor's `effect` answer and `volume.set` and `chime` effects; older strict event consumers are refused at handshake. IPC frames version separately. */
+export const CLIENT_PROTOCOL_VERSION = 9;
 
 export const CLIENT_EVENT_KINDS = [
   "run.started",

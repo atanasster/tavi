@@ -12,6 +12,10 @@ import {
   type DeviceFrameResult,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
+  SENSOR_EVENT_KINDS,
+  SENSOR_KIND_EVENTS,
+  isSensorKind,
+  sensorDataProblem,
   type SensorTurnEvent,
   type VoiceTurnTaking,
   type DevicePayload,
@@ -161,6 +165,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   const locale = await deps.localeOf(workspaceId);
   if (input.action === "settings") {
+    if (input.capabilities !== undefined) deps.sensors.capabilities = input.capabilities.kinds;
     const scheduler = deps.schedulerStatus?.();
     return {
       ok: true,
@@ -296,10 +301,12 @@ async function partialOnDevice(
 }
 
 /**
- * A sensor event: the mute switch is noted; anything else starts the turn
- * the workspace's rule for it asks for, in Home, unless the device is muted,
- * Home is busy (a sensor never talks over a person), or it is too soon or too
- * often (`SensorState`). A retried event follows the turn it started.
+ * A sensor observation: one of a kind the owner does not know is counted and
+ * dropped (`unknown-kind`); the mute switch is noted, and so is a kind that only
+ * informs; a turn kind (arrived, left, waved) starts the turn the workspace's
+ * rule for it asks for, in Home, unless the device is muted, Home is busy (a
+ * sensor never talks over a person), or it is too soon or too often
+ * (`SensorState`). A retried event follows the turn it started.
  */
 async function sensorOnDevice(
   deps: DeviceCommandDependencies,
@@ -312,28 +319,39 @@ async function sensorOnDevice(
     ok: true,
     result: { kind: "ignored", reason },
   });
-  if (input.event === "mute.on" || input.event === "mute.off") {
-    sensors.muted = input.event === "mute.on";
+  const kind = input.event === undefined ? (input.kind ?? "") : SENSOR_EVENT_KINDS[input.event];
+  // A kind the owner does not know, or data its kind does not carry: counted, and nothing starts.
+  if (!isSensorKind(kind) || sensorDataProblem(kind, input.data) !== undefined) {
+    sensors.unknownKinds += 1;
+    return ignored("unknown-kind");
+  }
+  if (kind === "mute.on" || kind === "mute.off") {
+    sensors.muted = kind === "mute.on";
     await deps.saveMuted?.(sensors.muted);
     return { ok: true, result: { kind: "noted", muted: sensors.muted } };
   }
+  // A kind that only informs (a direction, a reading) starts nothing.
+  const event: SensorTurnEvent | undefined = Object.hasOwn(SENSOR_KIND_EVENTS, kind)
+    ? SENSOR_KIND_EVENTS[kind as keyof typeof SENSOR_KIND_EVENTS]
+    : undefined;
+  if (event === undefined) return { ok: true, result: { kind: "noted", muted: sensors.muted } };
   // A retry follows the turn the event started, whatever changed since.
   const operationKey = sensorOperationKey(input.eventId);
   const home = await deps.homeOf(workspaceId, principalId);
   const followed = home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale });
   if (followed !== undefined) return turnAnswer(followed);
   if (sensors.muted) return ignored("muted");
-  const instruction = await deps.sensorPromptOf(workspaceId, input.event);
+  const instruction = await deps.sensorPromptOf(workspaceId, event);
   if (instruction === undefined) return ignored("no-rule");
   if (home !== undefined && deps.homeBusy(home)) return ignored("busy");
   const nowMs = deps.now().getTime();
-  const refusal = sensors.refusal(input.event, nowMs);
+  const refusal = sensors.refusal(event, nowMs);
   if (refusal !== undefined) return ignored(refusal);
-  const prompt = `${coreIn(locale)(`sensor.${input.event}`)} ${instruction}`;
+  const prompt = `${coreIn(locale)(`sensor.${event}`)} ${instruction}`;
   const answer = await deps.startTurn({ prompt, workspaceId, principalId, operationKey, locale });
   // Counted once it started: a turn Home refused leaves the next event free to try.
   if (answer.ok) {
-    sensors.started(input.event, nowMs);
+    sensors.started(event, nowMs);
     sensors.lastTurn = { home: answer.result.taskId, operationKey };
   }
   return turnAnswer(answer);

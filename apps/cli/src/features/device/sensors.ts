@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { SENSOR_DEBOUNCE_MS, SENSOR_EVENTS, SENSOR_TURNS_PER_HOUR, type SensorEvent, type SensorTurnEvent } from "@tavi/contracts";
+import { SENSOR_DEBOUNCE_MS, SENSOR_EVENTS, SENSOR_TURNS_PER_HOUR, isSensorKind, type SensorTurnEvent } from "@tavi/contracts";
 
 /**
  * What the owner remembers of a device's sensors between events: whether the
@@ -19,6 +19,10 @@ export interface SensorState {
   started(event: SensorTurnEvent, nowMs: number): void;
   /** The last turn a sensor started, until a person's next utterance: stopped then if it is still the one running. */
   lastTurn: { readonly home: string; readonly operationKey: string } | undefined;
+  /** The kinds the sidecar said it can report (`settings`' `capabilities`), when it said. */
+  capabilities: readonly string[] | undefined;
+  /** How many observations were of a kind the owner does not know, or carried data their kind does not (`unknown-kind`). */
+  unknownKinds: number;
 }
 
 const HOUR_MS = 3_600_000;
@@ -33,6 +37,8 @@ export function createSensorState(): SensorState {
   return {
     muted: false,
     lastTurn: undefined,
+    capabilities: undefined,
+    unknownKinds: 0,
     refusal(event, nowMs) {
       const recent = recentOf(event, nowMs);
       const last = recent.at(-1);
@@ -64,13 +70,13 @@ export async function saveMuted(directory: string, muted: boolean): Promise<void
   await rename(`${path}.tmp`, path);
 }
 
-/** How `simulate` names a sensor event among its WAVs: `sensor:person.appeared`. */
+/** How `simulate` names a sensor observation among its WAVs: `sensor:person.appeared`, `sensor:audio.direction`. */
 export const SENSOR_PREFIX = "sensor:";
 
-/** The event a `sensor:<event>` entry names; undefined for anything else (a WAV). */
-export function sensorOf(entry: string): SensorEvent | undefined {
-  const event = entry.startsWith(SENSOR_PREFIX) ? entry.slice(SENSOR_PREFIX.length) : undefined;
-  return (SENSOR_EVENTS as readonly string[]).includes(event ?? "") ? (event as SensorEvent) : undefined;
+/** The event or kind (`SENSOR_EVENTS`, `SENSOR_KINDS`) a `sensor:<name>` entry names; undefined for anything else (a WAV). */
+export function sensorOf(entry: string): string | undefined {
+  const name = entry.startsWith(SENSOR_PREFIX) ? entry.slice(SENSOR_PREFIX.length) : undefined;
+  return name !== undefined && ((SENSOR_EVENTS as readonly string[]).includes(name) || isSensorKind(name)) ? name : undefined;
 }
 
 /** The operation key of a sensor event's turn: one per event, whatever the retries. */

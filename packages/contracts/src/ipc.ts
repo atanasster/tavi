@@ -102,6 +102,9 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  * (`search`) are additive: an owner advertises what it implements in
  * `ready.features`, so they need no version.
  *
+ * v9 gives a device's `sensor` kinds, sources and data, and its answers an `effect`: an older owner would refuse
+ * a kind it cannot read, so a sidecar is refused at the handshake instead.
+ *
  * v8 is a spoken device's: `speech.chunk` carries its `chunkIndex`, its
  * `lang`, and a `filler` or `phrase` name, and the `device` command gains
  * `spoken` (what the device played) and an `interrupt`'s `heard`, so the owner
@@ -138,7 +141,7 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  */
 
 /** Bumped whenever a frame's meaning changes; a mismatch is refused, not guessed. */
-export const IPC_PROTOCOL_VERSION = 8;
+export const IPC_PROTOCOL_VERSION = 9;
 
 /** The documented remedy for a pre-connect version mismatch. */
 function protocolMismatchMessage(owner: number, client: number): string {

@@ -29,7 +29,7 @@ describe("a reply's intent", () => {
 
 describe("the turn.steered event", () => {
   it("carries the reply's message id and its text, on protocol 6", () => {
-    expect(CLIENT_PROTOCOL_VERSION).toBe(8);
+    expect(CLIENT_PROTOCOL_VERSION).toBe(9);
     const event = ClientEventSchema.parse({
       kind: "turn.steered",
       protocolVersion: CLIENT_PROTOCOL_VERSION,

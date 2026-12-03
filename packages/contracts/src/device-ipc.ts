@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
+import { SENSOR_KIND_PATTERN, SensorDetailsShape, type DeviceChimeName, type SensorKind } from "./sensor-kinds.js";
 import type { DeviceFillersByLanguage } from "./voice-fillers.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
 
@@ -124,10 +125,27 @@ export const DEVICE_MAX_UTTERANCE_CHARS = 4_000;
 /**
  * What a device's sensors report, never what they saw: presence, a gesture,
  * and its physical mute switch. No frame, no face and no identity reaches the
- * owner this way.
+ * owner this way. These five came before kinds (`SENSOR_KINDS`) and stay valid:
+ * each is an alias of one (`SENSOR_EVENT_KINDS`).
  */
 export const SENSOR_EVENTS = ["person.appeared", "person.left", "gesture.wave", "mute.on", "mute.off"] as const;
 export type SensorEvent = (typeof SENSOR_EVENTS)[number];
+/** The kind each of the five events is: `person.appeared` is `presence.entered`. */
+export const SENSOR_EVENT_KINDS = {
+  "person.appeared": "presence.entered",
+  "person.left": "presence.left",
+  "gesture.wave": "gesture.wave",
+  "mute.on": "mute.on",
+  "mute.off": "mute.off",
+} as const satisfies Readonly<Record<SensorEvent, SensorKind>>;
+/** The event a turn kind was sent as before kinds, for its phrase and its `sensor.on*` setting. */
+export const SENSOR_KIND_EVENTS = {
+  "presence.entered": "person.appeared",
+  "presence.left": "person.left",
+  "gesture.wave": "gesture.wave",
+} as const satisfies Readonly<Partial<Record<SensorKind, SensorEvent>>>;
+/** The most kinds a sidecar says it can report (`settings`' `capabilities`). */
+export const SENSOR_MAX_CAPABILITIES = 64;
 /** The sensor events a workspace may answer with a turn (`sensor.on*`); the mute switch is only noted. */
 export const SENSOR_TURN_EVENTS = ["person.appeared", "person.left", "gesture.wave"] as const satisfies readonly SensorEvent[];
 export type SensorTurnEvent = (typeof SENSOR_TURN_EVENTS)[number];
@@ -137,16 +155,43 @@ export const SENSOR_DEBOUNCE_MS = 60_000;
 export const SENSOR_TURNS_PER_HOUR = 6;
 
 /**
- * What `device sensor` answers: a turn the workspace's rule for the event
- * started (followed as an utterance's is), the mute switch noted, or why
- * nothing happened — `no-rule` (the workspace answers this event with
- * nothing), `debounced` and `rate-limited` (too soon, too often), `busy` (Home
- * is in a turn: a sensor never talks over the person), `muted` (the device's
- * switch is off).
+ * Why a sensor's observation started nothing: `no-rule` (the workspace answers it with nothing), `debounced` and
+ * `rate-limited` (too soon, too often), `busy` (Home is in a turn: a sensor never talks over the person), `muted`
+ * (the device's switch is off), `quiet-hours` (`sensor.quietHours`), `not-wanted` (the decision model judged it
+ * not worth an interruption), `deferred` (held until the person is free), `flooded` (its source sent more than the
+ * owner takes in a second), `unknown-kind` (a kind not in `SENSOR_KINDS`, or `data` its kind does not carry).
+ */
+export const SENSOR_IGNORED_REASONS = [
+  "no-rule",
+  "debounced",
+  "rate-limited",
+  "busy",
+  "muted",
+  "quiet-hours",
+  "not-wanted",
+  "deferred",
+  "flooded",
+  "unknown-kind",
+] as const;
+export type SensorIgnoredReason = (typeof SENSOR_IGNORED_REASONS)[number];
+
+/**
+ * What `device sensor` answers: a turn the workspace's rule for the observation started (followed as an
+ * utterance's is); an `effect` done with no turn, as a fast intent's answer (a cached `phrase` said by name, else
+ * `text`, and `effects`); the observation only noted (the mute switch, or a kind that only informs); or why
+ * nothing happened (`SensorIgnoredReason`).
  */
 export type DeviceSensorResult =
   | { readonly kind: "noted"; readonly muted: boolean }
-  | { readonly kind: "ignored"; readonly reason: "no-rule" | "debounced" | "rate-limited" | "busy" | "muted" }
+  | { readonly kind: "ignored"; readonly reason: SensorIgnoredReason }
+  | {
+      readonly kind: "effect";
+      /** A device phrase to say by name from its cache; `text` is then that phrase's words. */
+      readonly phrase?: DevicePhraseName;
+      readonly text: string;
+      readonly lang: Locale;
+      readonly effects: readonly DeviceEffect[];
+    }
   | Extract<DeviceUtteranceResult, { kind: "turn" }>;
 
 /** The largest frame a device sends (`device frame`), in bytes: a small vision model's 768-pixel JPEG is far less, and it fits one IPC frame. */
@@ -299,8 +344,14 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     approved: z.boolean(),
     by: z.enum(["button", "voice"]),
   }),
-  /** How the device takes turns, in the workspace's language (`DeviceSettingsResult`): asked at start and after a reconnect. */
-  z.strictObject({ action: z.literal("settings") }),
+  /**
+   * How the device takes turns, in the workspace's language (`DeviceSettingsResult`): asked at start and after a
+   * reconnect. `capabilities` says which sensor kinds this sidecar can report, for `tavi device status`.
+   */
+  z.strictObject({
+    action: z.literal("settings"),
+    capabilities: z.strictObject({ kinds: z.array(z.string().regex(SENSOR_KIND_PATTERN)).max(SENSOR_MAX_CAPABILITIES) }).optional(),
+  }),
   /**
    * The sidecar holds a camera: the owner may ask it for a frame. Answered
    * with a subscription that carries a `camera.capture` event each time
@@ -318,13 +369,24 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
       .max(Math.ceil(DEVICE_MAX_FRAME_BYTES / 3) * 4)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   }),
-  /** A sensor saw something (`SENSOR_EVENTS`), debounced by the sidecar; the owner decides what it starts (`DeviceSensorResult`). */
-  z.strictObject({
-    action: z.literal("sensor"),
-    event: z.enum(SENSOR_EVENTS),
-    /** Minted by the sidecar, one per event: a retry follows the same turn. */
-    eventId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-  }),
+  /**
+   * A sensor saw something, debounced by the sidecar; the owner decides what it starts (`DeviceSensorResult`). Either
+   * `event`, one of the five that came before kinds (`SENSOR_EVENTS`), or `kind` (`SENSOR_KINDS`), not both. A kind
+   * the owner does not know is counted and starts nothing (`unknown-kind`).
+   */
+  z
+    .strictObject({
+      action: z.literal("sensor"),
+      event: z.enum(SENSOR_EVENTS).optional(),
+      kind: z.string().regex(SENSOR_KIND_PATTERN).optional(),
+      /** Minted by the sidecar, one per event: a retry follows the same turn. */
+      eventId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+      /** `source` is the sidecar's sensor (`cam0`, `array`), kept as `device:<source>`; `ageMs` is on the sidecar's clock. */
+      ...SensorDetailsShape,
+    })
+    .refine((sensor) => (sensor.event === undefined) !== (sensor.kind === undefined), {
+      message: "a sensor observation names its event or its kind, one of the two",
+    }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 
@@ -333,6 +395,10 @@ export type DeviceEffect =
   /** The owner has stopped Home's running turn and told the motion controller to stop: flush queued speech, with no model, scheduler or prompt. */
   | { readonly kind: "interrupt" }
   | { readonly kind: "volume"; readonly step: 1 | -1 }
+  /** Set the volume to `level`, 0 (silent) to 10 (loudest). */
+  | { readonly kind: "volume.set"; readonly level: number }
+  /** Play a cached chime (`DEVICE_CHIME_NAMES`). */
+  | { readonly kind: "chime"; readonly name: DeviceChimeName }
   | { readonly kind: "timer.set"; readonly seconds: number }
   | { readonly kind: "timer.cancel" };
 

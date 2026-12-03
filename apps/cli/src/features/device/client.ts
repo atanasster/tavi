@@ -399,9 +399,11 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
 function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
   const how =
     turn.kind === "sensor"
-      ? turn.ignored === undefined
-        ? `noted, ${turn.muted === true ? "muted" : "listening"}`
-        : `started nothing (${turn.ignored})`
+      ? turn.ignored !== undefined
+        ? `started nothing (${turn.ignored})`
+        : turn.effects !== undefined
+          ? `answered with no turn${turn.effects.length === 0 ? "" : ` (${turn.effects.join(", ")})`}`
+          : `noted, ${turn.muted === true ? "muted" : "listening"}`
       : turn.kind === "intent"
         ? `answered at once (${turn.intent ?? "intent"})`
         : turn.kind === "muted"

@@ -49,10 +49,12 @@ import { FrameReader, encodeFrame, encodedFrameBytes } from "../src/ipc-codec.js
 describe("IPC v2 constants", () => {
   it("versions the frames and the events separately", () => {
     // v3: payload fields an older owner would strip unread (`expectTarget`); v5: `run`'s `model`;
-    // v7: `run`'s `folder` and `clientCwd`; v8: a spoken device's `device` fields (`spoken`, `heard`, `partial`, `timing`).
-    expect(IPC_PROTOCOL_VERSION).toBe(8);
+    // v7: `run`'s `folder` and `clientCwd`; v8: a spoken device's `device` fields (`spoken`, `heard`, `partial`, `timing`);
+    // v9: a device sensor's kinds, sources and data, and its `effect` answer.
+    expect(IPC_PROTOCOL_VERSION).toBe(9);
     // v4: `wait.settled`; v5 `browser.controlled`; v6 `turn.steered`.
-    expect(CLIENT_PROTOCOL_VERSION).toBe(8);
+    // v9: a device sensor's `effect` answer and its `volume.set` and `chime` effects.
+    expect(CLIENT_PROTOCOL_VERSION).toBe(9);
   });
 
   it("declares the new commands alongside the original six", () => {

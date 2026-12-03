@@ -1240,6 +1240,42 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
   });
 
+  it("takes sensor kinds as the five events' aliases, notes the ones that only inform, and counts the unknown", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorOnArrive: "Greet whoever came in, briefly." });
+    const script = join(directory, "sensed.json");
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { sensor: "presence.entered", data: { count: 1 }, confidence: 0.9, source: "cam0" },
+        { sensor: "audio.direction", data: { azimuthDeg: 45 }, confidence: 0.8, source: "array", ageMs: 30 },
+        { sensor: "audio.direction", data: { azimuthDeg: "left" } },
+      ]),
+    );
+    const io = capture();
+    const options = { action: "simulate", script, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    expect(io.out()).toContain(
+      [
+        "01 sensed presence.entered: a turn that completed",
+        '   said "Sure."',
+        '   said "It is sunny today, about twenty-one degrees Celsius."',
+        "02 sensed audio.direction: noted, listening",
+        "03 sensed audio.direction: started nothing (unknown-kind)",
+      ].join("\n"),
+    );
+    // A kind the owner does not know starts nothing, whatever the sidecar meant by it.
+    const device = await attachDevice(directory);
+    const blip = await device.request("device", { action: "sensor", kind: "radar.blip", eventId: "b1" }, "b1");
+    expect(blip.result).toEqual({ kind: "ignored", reason: "unknown-kind" });
+    // A sensor's details belong to a sensor step, not to speech.
+    writeFileSync(script, JSON.stringify([{ say: "hello.wav", confidence: 0.5 }]));
+    const refused = capture();
+    expect(await deviceCliCommand(options, refused.io)).not.toBe(EXIT.ok);
+    expect(refused.err()).toContain("a sensor's");
+  });
+
   it("starts no sensor turn while Home is in one", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory, speaksThenWaits("Let me think about that. "));
