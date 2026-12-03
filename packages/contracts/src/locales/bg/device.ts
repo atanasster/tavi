@@ -21,4 +21,9 @@ export const device = {
   "intent.duration.minutes": { one: "{count} минута", other: "{count} минути" },
   "intent.duration.seconds": { one: "{count} секунда", other: "{count} секунди" },
   "intent.duration.and": "{first} и {second}",
+  "phrase.startingUp": "Включвам се.",
+  "phrase.back": "Отново съм тук.",
+  "phrase.confirmOnDevice": "Натиснете бутона на устройството, за да потвърдите.",
+  "phrase.muted": "Микрофонът е изключен.",
+  "phrase.unmuted": "Слушам.",
 } as const satisfies CatalogFor<typeof en>;

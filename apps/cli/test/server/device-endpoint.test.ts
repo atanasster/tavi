@@ -16,7 +16,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { EXIT } from "../../src/cli/exit.js";
+import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
+import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
@@ -207,16 +209,30 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
       followUpMs: 6_000,
       endpointMs: 600,
       questionEndpointMs: 360,
+      phrases: {
+        startingUp: "Starting up.",
+        back: "I'm back.",
+        confirmOnDevice: "Press the button on the device to confirm.",
+        muted: "Microphone off.",
+        unmuted: "I'm listening.",
+        timerDone: "Your timer is done.",
+      },
     });
     const repositories = handle.runtime.store.asPort().repositories;
     await repositories.workspaceSettings.set({
       workspaceId: "default",
-      settings: { voiceFollowUpMs: 0, voiceEndpointMs: 1_000 },
+      settings: { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" },
       expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
       actor: "operator",
       now: "2026-12-02T00:00:00.000Z",
     });
-    expect((await device.request("device", { action: "settings" }, "s2")).result).toMatchObject({ followUpMs: 0, endpointMs: 1_000 });
+    // Its phrases follow the workspace's language.
+    expect((await device.request("device", { action: "settings" }, "s2")).result).toMatchObject({
+      language: "bg",
+      followUpMs: 0,
+      endpointMs: 1_000,
+      phrases: { confirmOnDevice: "Натиснете бутона на устройството, за да потвърдите.", timerDone: "Таймерът изтече." },
+    });
     // `tavi device status` asks the same, with the device's own cookie.
     const status = capture();
     expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
@@ -455,4 +471,125 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     expect((await decide(first, true, "button", "b3")).error?.code).toBe("INVALID_INPUT");
     expect((await repositories.approvals.get(first))?.state).toBe("pending");
   });
+
+  it("runs the simulated sidecar: WAVs heard, replies written as WAVs, a fast intent, and approvals by voice and phrase", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, callsInTurn(["house.door", "house.lamp"], "Done."), true, ["mutating"]);
+    registerHouseTool(handle, "house.door", false);
+    registerHouseTool(handle, "house.lamp", true);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { voiceCore: ["house.door", "house.lamp"] },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const said = spokenWavs(directory, ["What time is it", "Open the door", "Turn on the lamp"]);
+    const out = join(directory, "out");
+    const io = capture();
+    const options = {
+      action: "simulate",
+      utterances: said,
+      outDirectory: out,
+      approve: "voice",
+      format: "json",
+      dataDirectory: directory,
+    } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    const run = JSON.parse(io.out()) as SimulatedRun;
+    expect(run.turns.map((turn) => [turn.kind, turn.intent ?? turn.ended])).toEqual([
+      ["intent", "time"],
+      ["turn", "completed"],
+      ["turn", "completed"],
+    ]);
+    // A door is not approved by a spoken yes: the device asks for its button, which nobody pressed.
+    expect(run.turns[1]?.approvals).toEqual([{ tool: "house.door", approved: false, by: "voice" }]);
+    expect(run.turns[2]?.approvals).toEqual([{ tool: "house.lamp", approved: true, by: "voice" }]);
+    expect(readdirSync(out).sort()).toEqual(["00-start.wav", "01-reply.wav", "02-reply.wav", "03-reply.wav", "transcript.txt"]);
+    const transcript = readFileSync(join(out, "transcript.txt"), "utf8");
+    expect(transcript).toContain("< Starting up.\n> What time is it\n< It's ");
+    expect(transcript).toContain("> Open the door\n< Press the button on the device to confirm.\n< Done.");
+    expect(samplesOf(readFileSync(join(out, "03-reply.wav")))?.length).toBeGreaterThan(0);
+  });
+
+  it("barges in on a simulated reply, which says nothing more once the turn stops", async () => {
+    const directory = directories.create();
+    await startDevice(directory, speaksThenWaits("Let me think about that. "));
+    const device = await attachDevice(directory);
+    const out = join(directory, "out");
+    const run = await simulateDevice(device, {
+      utterances: spokenWavs(directory, ["Think hard", "Wait, never mind"]),
+      outDirectory: out,
+      interruptAfter: 1,
+    });
+    expect(run.turns).toHaveLength(1);
+    expect(run.turns[0]).toMatchObject({
+      spoken: ["Let me think about that."],
+      ended: "stopped",
+      bargeIn: { heard: "Wait, never mind", interrupted: true },
+    });
+  });
+
+  it("approves with the simulated button, and keeps talking over a backchannel, as its text output says", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, callsInTurn(["house.door"], "Done. The door is open now."), true, ["mutating"]);
+    registerHouseTool(handle, "house.door", false);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { voiceCore: ["house.door"] },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const io = capture();
+    const options = {
+      action: "simulate",
+      utterances: spokenWavs(directory, ["Open the door", "mm-hm"]),
+      outDirectory: join(directory, "out"),
+      approve: "button",
+      interruptAfter: 1,
+      dataDirectory: directory,
+    } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    expect(io.out()).toContain(
+      [
+        '01 heard "Open the door": a turn that completed',
+        '   said "Done."',
+        '   said "The door is open now."',
+        '   "mm-hm" over the reply: kept talking (backchannel)',
+        "   house.door: approved by the button",
+      ].join("\n"),
+    );
+  });
+
+  it("hears every file before it talks to the owner, and only 16 kHz mono WAVs with their words beside them", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    const mute = join(directory, "mute.wav");
+    writeFileSync(mute, wavOf(new Int16Array(1_600)));
+    await expect(fakeSpeechEngines.hear(mute)).rejects.toThrow("mute.txt");
+    const loud = join(directory, "loud.wav");
+    writeFileSync(loud, wavOf(new Int16Array(1_600), 44_100));
+    writeFileSync(join(directory, "loud.txt"), "Hello\n");
+    await expect(fakeSpeechEngines.hear(loud)).rejects.toThrow("16 kHz mono");
+    // A good file then a bad one: nothing reaches the owner, and nothing is written.
+    const out = join(directory, "out");
+    await expect(
+      simulateDevice(device, { utterances: [...spokenWavs(directory, ["What time is it"]), mute], outDirectory: out }),
+    ).rejects.toThrow("mute.txt");
+    expect(existsSync(out)).toBe(false);
+  });
 });
+
+/** WAVs of a second's silence, each with what it says beside it, as the simulator hears them. */
+function spokenWavs(directory: string, texts: readonly string[]): string[] {
+  return texts.map((text, index) => {
+    const wav = join(directory, `said-${String(index)}.wav`);
+    writeFileSync(wav, wavOf(new Int16Array(16_000)));
+    writeFileSync(wav.replace(/\.wav$/, ".txt"), `${text}\n`);
+    return wav;
+  });
+}

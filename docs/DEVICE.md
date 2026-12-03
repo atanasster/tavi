@@ -58,6 +58,28 @@ The sidecar sends each final transcript as an `utterance`. The owner matches it 
 
 A turn that needs an approval waits for one, as a typed turn does, and the device asks for it ([Approving on the device](#approving-on-the-device)). Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
 
+## Trying it without hardware
+
+`tavi device simulate` stands in for the sidecar, so the whole loop runs on a laptop or in CI with no microphone, speaker or models: start an owner with `tavi serve --profile device`, then give it WAV files, each with its words beside it (`hello.wav` and `hello.txt`; the simulator "hears" the text, not the sound):
+
+```bash
+tavi device simulate time.wav door.wav --out speech --approve voice
+```
+
+It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop.
+
+## What the device says on its own
+
+Some things the device says with no turn behind it, in the workspace's language, from the owner's answer to `device settings`, so a headless device never leaves you guessing:
+
+| When | English | Bulgarian |
+| --- | --- | --- |
+| Its sidecar starts | "Starting up." | „Включвам се.“ |
+| It reaches the owner again after a restart | "I'm back." | „Отново съм тук.“ |
+| An approval needs the confirm button | "Press the button on the device to confirm." | „Натиснете бутона на устройството, за да потвърдите.“ |
+| Its microphone is turned off, and on | "Microphone off." / "I'm listening." | „Микрофонът е изключен.“ / „Слушам.“ |
+| A timer runs out | "Your timer is done." | „Таймерът изтече.“ |
+
 ## Taking turns
 
 The device wakes on its wake word, hears what you say, and answers. Two settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
@@ -65,7 +87,7 @@ The device wakes on its wake word, hears what you say, and answers. Two settings
 - **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
 - **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
 
-The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in, and again after a reconnect, so a change applies from its next connection.
+The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in and [what it says on its own](#what-the-device-says-on-its-own), and again after a reconnect, so a change applies from its next connection.
 
 ## Approving on the device
 

@@ -32,7 +32,20 @@ export interface DeviceDecideResult {
  */
 export interface DeviceSettingsResult extends VoiceTurnTaking {
   readonly language: Locale;
+  /** What the device says on its own, with no turn behind it, in `language` (`DevicePhrases`). */
+  readonly phrases: DevicePhrases;
 }
+
+/**
+ * The phrases a device says without the model, so a headless device is never
+ * silent about what it is doing: `startingUp` when its sidecar starts, `back`
+ * when it reconnects after the owner restarted, `confirmOnDevice` when an
+ * approval needs the confirm button, `muted` and `unmuted` when its
+ * microphone is turned off and on, and `timerDone` when a timer runs out.
+ */
+export const DEVICE_PHRASE_NAMES = ["startingUp", "back", "confirmOnDevice", "muted", "unmuted", "timerDone"] as const;
+export type DevicePhraseName = (typeof DEVICE_PHRASE_NAMES)[number];
+export type DevicePhrases = { readonly [Name in DevicePhraseName]: string };
 
 /** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
 export const DEVICE_DIRECTORY = "device";

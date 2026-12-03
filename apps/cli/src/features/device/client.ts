@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, TaviError, type DeviceSettingsResult } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import type { IpcClient } from "@tavi/runtime";
 
 import { EXIT, reportRefusal } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
@@ -21,6 +22,7 @@ import {
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
+import { simulateDevice, type SimulatedTurn } from "./simulator.js";
 
 /** What `tavi device` reaches beyond its options; a test passes its own. */
 export interface DeviceCliHost {
@@ -29,6 +31,8 @@ export interface DeviceCliHost {
   readonly fetch: ModelFetch;
   /** Asks the owner on the device endpoint how the device takes turns, as the sidecar does. */
   readonly askSettings: (directory: string) => Promise<DeviceSettingsResult>;
+  /** Connects to the device endpoint in `directory` with the device's own cookie, as the sidecar does. */
+  readonly connect: (directory: string) => Promise<IpcClient>;
 }
 
 const defaultHost = (): DeviceCliHost => ({
@@ -36,6 +40,7 @@ const defaultHost = (): DeviceCliHost => ({
   audio: runAudioTool,
   fetch: (url) => fetch(url),
   askSettings: askSettingsOnEndpoint,
+  connect: connectToDevice,
 });
 
 export async function deviceCliCommand(
@@ -53,6 +58,8 @@ export async function deviceCliCommand(
         return await testMic(options, io, host);
       case "test-speaker":
         return await testSpeaker(options, io, host);
+      case "simulate":
+        return await simulate(options, io, host);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -287,17 +294,76 @@ const jsonLevel = (level: Level) => ({
   rmsDbfs: Number.isFinite(level.rmsDbfs) ? level.rmsDbfs : null,
 });
 
-/** `device settings` on the device endpoint, with the device's own cookie, as the sidecar asks it. */
-async function askSettingsOnEndpoint(directory: string): Promise<DeviceSettingsResult> {
+/** `simulate`: the sidecar's side of the loop, with fake engines, against the owner that answers in the device folder. */
+async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  const outDirectory = options.outDirectory ?? "";
+  let client: IpcClient;
+  try {
+    client = await host.connect(deviceDirectoryOf(options));
+  } catch (error) {
+    throw new TaviError(
+      "UNAVAILABLE",
+      `no owner answers on the device endpoint (${errorMessage(error)}): start tavi serve --profile device`,
+    );
+  }
+  try {
+    const run = await simulateDevice(client, {
+      utterances: options.utterances ?? [],
+      outDirectory,
+      ...(options.approve === undefined ? {} : { approve: options.approve }),
+      ...(options.interruptAfter === undefined ? {} : { interruptAfter: options.interruptAfter }),
+    });
+    print(
+      io,
+      options,
+      run,
+      [
+        `the device speaks ${run.settings.language}; it said "${run.settings.phrases.startingUp}"`,
+        ...run.turns.flatMap((turn, index) => simulatedTurnLines(turn, index + 1)),
+        `its speech is in ${outDirectory}, and what was heard and said in ${join(outDirectory, "transcript.txt")}`,
+      ].join("\n") + "\n",
+    );
+    return run.turns.some((turn) => turn.ended === "failed") ? EXIT.unavailable : EXIT.ok;
+  } finally {
+    await client.close();
+  }
+}
+
+function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
+  const how =
+    turn.kind === "intent"
+      ? `answered at once (${turn.intent ?? "intent"})`
+      : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
+  return [
+    `${String(index).padStart(2, "0")} heard "${turn.heard}": ${how}`,
+    ...turn.spoken.map((chunk) => `   said "${chunk}"`),
+    ...(turn.bargeIn === undefined
+      ? []
+      : [
+          `   "${turn.bargeIn.heard}" over the reply: ${turn.bargeIn.interrupted ? "stopped it" : `kept talking (${turn.bargeIn.reason ?? "not stopped"})`}`,
+        ]),
+    ...turn.approvals.map(
+      (approval) =>
+        `   ${approval.tool}: ${approval.approved ? "approved" : "declined"} by ${approval.by === "button" ? "the button" : "voice"}`,
+    ),
+  ];
+}
+
+async function connectToDevice(directory: string): Promise<IpcClient> {
   const { createIpcClient } = await import("@tavi/runtime");
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(directory, DEVICE_DISCOVERY_FILE), "utf8")));
-  const client = await createIpcClient({
+  return await createIpcClient({
     endpoint: discovery.endpoint,
     sessionId: discovery.sessionId,
     token: readFileSync(join(directory, DEVICE_TOKEN_FILE), "utf8"),
     protocolVersion: discovery.protocolVersion,
     maxAttempts: 1,
   });
+}
+
+/** `device settings` on the device endpoint, with the device's own cookie, as the sidecar asks it. */
+async function askSettingsOnEndpoint(directory: string): Promise<DeviceSettingsResult> {
+  const client = await connectToDevice(directory);
   try {
     const answer = await client.request("device", { action: "settings" }, "device-status");
     if (!answer.ok) throw new TaviError("UNAVAILABLE", answer.error?.message ?? "the owner refused");

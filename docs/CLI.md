@@ -114,7 +114,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi heartbeat` | Turn the heartbeat on or off, tune it, check now, read its log ([HEARTBEAT.md](HEARTBEAT.md)) |
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
-| `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
+| `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker, or simulate one ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
 | `tavi memory` / `skills` | Memory and skills (`tavi memory proposals`, `approve`, `reject` review what the agent proposed; `tavi memory config` pauses memory, turns suggestions or the digest off, tidy-up suggestions on, and sets its limits; [MEMORY.md](MEMORY.md)) |
@@ -3116,6 +3116,7 @@ tavi device <action> [options]
 - `test-mic`: Record `--seconds` (1–30, default 3) through ALSA's `arecord` (16 kHz mono) into memory, never to disk, and say its peak and average level: under −60 dBFS average is silence (exit `4`); a peak at −0.5 dBFS or above clips, which it says, with exit `0`.
 - `test-speaker`: Play a one-second tone through `aplay`.
 - `status`: The device folder (its mode and group, and why the owner would refuse it), whether the owner answers on the device endpoint with the device's cookie, the language and turn-taking it gives the sidecar, and with `--manifest` whether each model is in place. Exit `0` when all is well, `4` otherwise.
+- `simulate <wav>...`: Talk to the owner as the sidecar would, with no microphone, speaker or speech models ([DEVICE.md](DEVICE.md#trying-it-without-hardware)). Each WAV (16 kHz mono, at most 50) is heard by the transcript beside it (`hello.wav` is heard as the text of `hello.txt`) and sent as an utterance, one after the other. The device's speech is written to `--out` as WAVs (`00-start.wav`, then one `NN-reply.wav` per utterance, a tone for each piece said) with `transcript.txt`, what was heard (`>`) and said (`<`). Exit `4` when no owner answers or a turn failed.
 
 #### Options
 - `--device-dir <path>`: The device folder.
@@ -3123,6 +3124,9 @@ tavi device <action> [options]
 - `--manifest <file>`, `--models <path>` (`setup`, `status`): The model list and where the models are kept.
 - `--seconds <n>` (`test-mic`): How long to listen.
 - `--alsa-device <name>` (`test-mic`, `test-speaker`): The ALSA device, such as `plughw:1,0`.
+- `--out <path>` (`simulate`): Where the device's speech is written. Required.
+- `--approve <button|voice|no>` (`simulate`): How an approval is answered: the confirm button; a spoken yes, which approves only a `voiceApprovable` call, and for any other the device asks for the button and it is declined; or no (the default).
+- `--interrupt-after <n>` (`simulate`): Once a reply has said `n` pieces, speak the next WAV over it (barge-in). It stops the turn unless it is a backchannel.
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 

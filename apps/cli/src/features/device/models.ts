@@ -14,6 +14,7 @@ import {
 import { basename, dirname, join } from "node:path";
 
 import { TaviError } from "@tavi/contracts";
+import { errorMessage } from "@tavi/contracts/util";
 import { z } from "zod";
 
 /**
@@ -62,7 +63,7 @@ export function readModelManifest(path: string): ModelManifest {
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new TaviError("INVALID_INPUT", `the model manifest ${path} is not readable JSON: ${(error as Error).message}`);
+    throw new TaviError("INVALID_INPUT", `the model manifest ${path} is not readable JSON: ${errorMessage(error)}`);
   }
   const parsed = ModelManifestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -113,7 +114,7 @@ export async function fetchModels(
   } catch (error) {
     throw new TaviError(
       "NOT_AUTHORIZED",
-      `could not make the models folder ${directory} (${(error as Error).message}): run setup as the account that owns it, such as sudo -u tavi-device`,
+      `could not make the models folder ${directory} (${errorMessage(error)}): run setup as the account that owns it, such as sudo -u tavi-device`,
     );
   }
   const done: { name: string; file: string; fetched: boolean }[] = [];
@@ -146,7 +147,7 @@ async function download(model: ModelEntry, path: string, fetcher: ModelFetch): P
   try {
     response = await fetcher(model.url);
   } catch (error) {
-    throw new TaviError("UNAVAILABLE", `${model.name}: ${model.url} could not be fetched: ${(error as Error).message}`);
+    throw new TaviError("UNAVAILABLE", `${model.name}: ${model.url} could not be fetched: ${errorMessage(error)}`);
   }
   if (!response.ok || response.body === null)
     throw new TaviError("UNAVAILABLE", `${model.name}: ${model.url} answered ${String(response.status)}`);
@@ -160,7 +161,7 @@ async function download(model: ModelEntry, path: string, fetcher: ModelFetch): P
   } catch (error) {
     throw new TaviError(
       "NOT_AUTHORIZED",
-      `could not write in ${dirname(path)} (${(error as Error).message}): run setup as the account that owns it`,
+      `could not write in ${dirname(path)} (${errorMessage(error)}): run setup as the account that owns it`,
     );
   }
   try {
@@ -170,7 +171,7 @@ async function download(model: ModelEntry, path: string, fetcher: ModelFetch): P
       try {
         next = await reader.read();
       } catch (error) {
-        throw new TaviError("UNAVAILABLE", `${model.name}: the download from ${model.url} failed: ${(error as Error).message}`);
+        throw new TaviError("UNAVAILABLE", `${model.name}: the download from ${model.url} failed: ${errorMessage(error)}`);
       }
       if (next.done) break;
       size += next.value.length;

@@ -1,8 +1,10 @@
 import {
+  DEVICE_PHRASE_NAMES,
   IPC_NOT_PENDING,
   type ApprovalRecord,
   type DeviceDecideResult,
   type DeviceInterruptResult,
+  type DevicePhrases,
   type DeviceSettingsResult,
   type VoiceTurnTaking,
   type DevicePayload,
@@ -11,6 +13,7 @@ import {
   type TranscriptRepositoryPort,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
+import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal } from "./barge-in.js";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./intents.js";
@@ -96,7 +99,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: false, error: { code: "NOT_CONFIGURED", message: "the workspace has no owner for the device to speak for" } };
   }
   const locale = await deps.localeOf(workspaceId);
-  if (input.action === "settings") return { ok: true, result: { language: locale, ...(await deps.turnTakingOf(workspaceId)) } };
+  if (input.action === "settings")
+    return { ok: true, result: { language: locale, ...(await deps.turnTakingOf(workspaceId)), phrases: devicePhrasesIn(locale) } };
   if (input.action === "interrupt") {
     const reason = bargeInRefusal(input, locale);
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };
@@ -139,6 +143,14 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     });
   }
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, effects: answer.effects } };
+}
+
+/** The phrases the device says on its own, in `locale` (`phrase.*`, and `intent.timerDone`). */
+export function devicePhrasesIn(locale: Locale): DevicePhrases {
+  const t = coreIn(locale);
+  return Object.fromEntries(
+    DEVICE_PHRASE_NAMES.map((name) => [name, t(name === "timerDone" ? "intent.timerDone" : `phrase.${name}`)]),
+  ) as DevicePhrases;
 }
 
 const definedReply = (reply: string | undefined): { lastReply?: string } => (reply === undefined ? {} : { lastReply: reply });

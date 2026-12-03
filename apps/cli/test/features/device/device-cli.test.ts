@@ -11,12 +11,19 @@ import { parseArgs } from "../../../src/cli/parse.js";
 import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
 import { deviceCliCommand, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
+import { devicePhrasesIn } from "../../../src/features/device/owner.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-device-cli-" });
 afterEach(() => directories.cleanup());
 
-const SETTINGS: DeviceSettingsResult = { language: "en", followUpMs: 6_000, endpointMs: 600, questionEndpointMs: 360 };
+const SETTINGS: DeviceSettingsResult = {
+  language: "en",
+  followUpMs: 6_000,
+  endpointMs: 600,
+  questionEndpointMs: 360,
+  phrases: devicePhrasesIn("en"),
+};
 
 /** A Linux device whose tools and owner the test plays. */
 function hostWith(
@@ -32,6 +39,9 @@ function hostWith(
     audio,
     fetch: async () => new Response("never fetched", { status: 500 }),
     askSettings: async () => SETTINGS,
+    connect: async () => {
+      throw new Error("ENOENT device.json");
+    },
     ...overrides,
     calls,
   };
@@ -52,6 +62,15 @@ describe("tavi device", () => {
       seconds: 5,
       alsaDevice: "plughw:1,0",
     });
+    expect(
+      parseArgs(["device", "simulate", "a.wav", "b.WAV", "--out", "o", "--approve", "button", "--interrupt-after", "2"]).device,
+    ).toEqual({
+      action: "simulate",
+      utterances: ["a.wav", "b.WAV"],
+      outDirectory: "o",
+      approve: "button",
+      interruptAfter: 2,
+    });
     for (const bad of [
       ["device"],
       ["device", "dance"],
@@ -60,6 +79,12 @@ describe("tavi device", () => {
       ["device", "test-mic", "--manifest", "m.json"],
       ["device", "setup", "--group", "bad group"],
       ["device", "test-speaker", "--alsa-device", "hw;rm -rf"],
+      ["device", "simulate", "--out", "o"],
+      ["device", "simulate", "a.wav"],
+      ["device", "simulate", "a.mp3", "--out", "o"],
+      ["device", "simulate", "a.wav", "--out", "o", "--approve", "maybe"],
+      ["device", "simulate", "a.wav", "--out", "o", "--interrupt-after", "0"],
+      ["device", "status", "a.wav"],
     ])
       expect(() => parseArgs(bad), bad.join(" ")).toThrow();
   });
@@ -176,6 +201,13 @@ describe("tavi device", () => {
     const odd = Buffer.concat([wav.subarray(0, 36), Buffer.from("LIST"), Buffer.from([3, 0, 0, 0, 1, 2, 3, 0]), wav.subarray(36)]);
     expect(Array.from(samplesOf(odd) ?? [])).toEqual([1_000, -2_000, 3_000]);
     expect(samplesOf(Buffer.from("not a wav"))).toBeUndefined();
+  });
+
+  it("says to start the owner when nothing answers a simulation", async () => {
+    const io = capture();
+    const options = optionsOf(["simulate", "a.wav", "--out", "o"], directories.create());
+    expect(await deviceCliCommand(options, io.io, hostWith())).toBe(EXIT.unavailable);
+    expect(io.err()).toContain("start tavi serve --profile device");
   });
 
   it("reads a group's id from the group file", () => {

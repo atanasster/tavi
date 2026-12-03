@@ -25,4 +25,12 @@ export const device = {
   "intent.duration.seconds": { one: "{count} second", other: "{count} seconds" },
   /** Two parts of a duration: "1 hour and 30 minutes". */
   "intent.duration.and": "{first} and {second}",
+  /** Said as the device's sidecar starts, before the owner answers. */
+  "phrase.startingUp": "Starting up.",
+  /** Said when the device reaches its owner again after a restart. */
+  "phrase.back": "I'm back.",
+  /** Said when an action needs the device's confirm button: a spoken yes does not approve it. */
+  "phrase.confirmOnDevice": "Press the button on the device to confirm.",
+  "phrase.muted": "Microphone off.",
+  "phrase.unmuted": "I'm listening.",
 } as const;
