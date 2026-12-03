@@ -258,6 +258,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         unmuted: "I'm listening.",
         timerDone: "Your timer is done.",
       },
+      scheduler: { idleMs: 30_000, maxDeferMs: 21_600_000, waiting: 0, preempted: 0, forced: 0 },
     });
     const repositories = handle.runtime.store.asPort().repositories;
     await setSettings(repositories, { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" });
@@ -273,6 +274,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
     expect(status.out()).toContain("owner: answers on the device endpoint");
     expect(status.out()).toContain("listens 0 ms after speaking");
+    expect(status.out()).toContain("spoken turns: none logged yet");
+    expect(status.out()).toContain("model scheduler: background calls wait 30 s after a chat; 0 waiting");
   });
 
   it("answers a fast intent at once, and says it again on request after a turn", async () => {
@@ -312,6 +315,12 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       "It is sunny today, about twenty-one degrees Celsius.",
     ]);
     expect(events.at(-1)?.kind).toBe("task.completed");
+    // Its stages are logged for `tavi device status`: timings only.
+    const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    await waitFor(() => existsSync(stagesPath));
+    const stages = JSON.parse(readFileSync(stagesPath, "utf8").trim()) as Record<string, unknown>;
+    expect(Object.keys(stages).sort()).toEqual(["at", "doneMs", "end", "firstSpeechMs"]);
+    expect(stages["end"]).toBe("task.completed");
     // The turn is Home's.
     const repositories = handle.runtime.store.asPort().repositories;
     const home = await repositories.tasks.homeOf("default", "operator");

@@ -24,7 +24,7 @@ On the board, as root once, then as the owner's user:
 2. Render and install both units ([CLI.md](CLI.md#a-spoken-device)): `tavi service unit --user tavi --device-dir /run/tavi-device` for the owner, and `tavi service unit --device` for the sidecar. The owner's unit makes `/run/tavi-device` before each start, `0750`, with the sidecar's group.
 3. Fetch the speech models as the sidecar's account, into its state folder: `sudo install -d -o tavi-device -g tavi-device -m 0750 /var/lib/tavi-device`, then `sudo -u tavi-device tavi device setup --manifest models.json`. Each one is kept only when its checksum matches the manifest. With only `--manifest`, setup leaves the device folder alone.
 4. Check the hardware: `tavi device test-mic` says how loud the microphone heard you, and `tavi device test-speaker` plays a tone.
-5. `tavi device status --device-dir /run/tavi-device` says whether the folder is right, whether the owner answers on the device endpoint, how the device takes turns and, with `--manifest`, whether every model is in place. The folder is the unit's: from a shell, name it (or set `TAVI_DEVICE_DIR`), or the command looks in `<data-dir>/device`.
+5. `tavi device status --device-dir /run/tavi-device` says whether the folder is right, whether the owner answers on the device endpoint, how the device takes turns and, with `--manifest`, whether every model is in place. It also says how long the last 50 spoken turns took to their first word and to their end (p50 and p95, from `stages.jsonl` in the device folder, which the owner writes: timings only, never what was said), what the model scheduler holds back, and, on Linux, whether the clock is synchronised and the power supply has held. The folder is the unit's: from a shell, name it (or set `TAVI_DEVICE_DIR`), or the command looks in `<data-dir>/device`.
 6. `tavi device ui` prints a link to the web UI, for setup and approvals; it stops once no tab has been open for 15 minutes. It listens on `127.0.0.1`: forward its port over SSH from a phone or laptop, or serve it on one address of the board with `--listen` ([WEB-UI.md](WEB-UI.md#on-a-device)).
 7. `tavi doctor` checks the board itself: whether its clock is synchronised and, on a Raspberry Pi, whether its power supply has been too weak or its CPU slowed since boot. [OPERATIONS.md](OPERATIONS.md#running-on-a-board) covers what keeps a board running for months: the units' priorities, swap, the clock, storage and updates.
 
@@ -52,13 +52,14 @@ The owner answers an intent, and stops the running turn itself on a "stop". The 
 
 A spoken device runs two processes: the owner (`tavi serve --profile device`), which thinks, and a sidecar (`tavi-device`), which listens and speaks. The sidecar runs as a system user of its own, with the microphone and the speaker and nothing else, and reaches the owner through an endpoint made for it. The owner's own endpoint stays its user's only.
 
-Under the device profile the owner opens the device endpoint in a folder of its own: `TAVI_DEVICE_DIR`, else `<data-dir>/device` ([CONFIGURATION.md](CONFIGURATION.md#environment-variables)). A data directory is private, so a sidecar under another user needs the folder outside it, such as `/run/tavi-device`. The folder holds three files, all made again at each start and removed when the owner stops:
+Under the device profile the owner opens the device endpoint in a folder of its own: `TAVI_DEVICE_DIR`, else `<data-dir>/device` ([CONFIGURATION.md](CONFIGURATION.md#environment-variables)). A data directory is private, so a sidecar under another user needs the folder outside it, such as `/run/tavi-device`. The folder holds three files, all made again at each start and removed when the owner stops, and the owner's log of its spoken turns:
 
 | File | Mode | What it is |
 | --- | --- | --- |
 | `device.sock` | `0660` | The socket the sidecar connects to. |
 | `device.token` | `0640` | The device's cookie: its own, never the owner's. |
 | `device.json` | `0640` | Where the socket is, and which owner bound it (`DeviceDiscoverySchema`). |
+| `stages.jsonl` | `0600` | How long the last 50 spoken turns took to their first word and to their end: timings only, never what was said. The owner's alone, and kept across restarts; `tavi device status` reads it. |
 
 The folder is made `0750` when it is missing, and the owner refuses to start on one that is someone else's, that other users can enter, or that its group can write. Who may talk to the owner is the folder's group: give it the sidecar's group (`chgrp tavi-device /run/tavi-device`) and add no one else. The owner gives its three files the folder's group, so it must be a member of that group itself.
 

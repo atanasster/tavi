@@ -22,6 +22,10 @@
  *   node scripts/profile-serve.mjs --runtime bun --label 04-tier6-bun --baseline 00-baseline --serve-arg=--low-memory
  *   node scripts/profile-serve.mjs --workload voice --prefill-ms-per-token 8 --decode-ms-per-token 60 \
  *     --out-dir reports/physical-agent-profile --label 00-baseline-mac --serve-arg=--low-memory --tool-profile compact
+ *   node scripts/profile-serve.mjs --slice reports/physical-agent-profile/slice.jsonl
+ *
+ * `--slice <file>` starts no owner: it reads the log `scripts/device-slice.mjs` writes on a board, one turn a line,
+ * and prints each stage's p50 and p95 in ms (transcript, admitted, first delta, first sentence, first speech, done).
  */
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -81,6 +85,7 @@ function parseArgs(argv) {
     prefillMsPerToken: 0,
     decodeMsPerToken: 0,
     heapSnapshot: false,
+    slice: undefined,
   };
   const number = (value) => Math.max(0, Number.parseFloat(value ?? "0") || 0);
   for (let i = 0; i < argv.length; i += 1) {
@@ -96,6 +101,7 @@ function parseArgs(argv) {
     else if (arg === "--prefill-ms-per-token") options.prefillMsPerToken = number(argv[++i]);
     else if (arg === "--decode-ms-per-token") options.decodeMsPerToken = number(argv[++i]);
     else if (arg === "--heap-snapshot") options.heapSnapshot = true;
+    else if (arg === "--slice") options.slice = resolve(argv[++i] ?? "");
     else if (arg === "--serve-arg") options.serveArgs.push(argv[++i] ?? "");
     else if (arg.startsWith("--serve-arg=")) options.serveArgs.push(arg.slice("--serve-arg=".length));
     else if (arg === "--env") {
@@ -749,11 +755,54 @@ function formatDelta(current, base, unit = "") {
   return `${current}${unit} (${sign}${diff}${unit}, ${sign}${pct}%)`;
 }
 
+/** The stages a `device-slice.mjs` line times, in the order a turn reaches them. */
+const SLICE_STAGES = ["transcriptMs", "admittedMs", "firstDeltaMs", "firstSentenceMs", "firstSpeechMs", "doneMs"];
+
+/**
+ * Each stage's p50 and p95 (nearest rank, ms) over a slice log's turns, and how many turns timed it; a line that is
+ * not JSON is skipped, as one cut short by a power loss would be.
+ */
+function sliceSummary(text) {
+  const turns = [];
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    try {
+      turns.push(JSON.parse(line));
+    } catch {
+      // A torn last line.
+    }
+  }
+  const rank = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(share * sorted.length) - 1))];
+  const stages = {};
+  for (const stage of SLICE_STAGES) {
+    const values = turns
+      .map((turn) => turn[stage])
+      .filter((value) => typeof value === "number")
+      .sort((a, b) => a - b);
+    if (values.length > 0) stages[stage] = { turns: values.length, p50: rank(values, 0.5), p95: rank(values, 0.95) };
+  }
+  return { turns: turns.length, stages };
+}
+
 async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  if (options.slice !== undefined) {
+    const summary = sliceSummary(readFileSync(options.slice, "utf8"));
+    const rows = Object.entries(summary.stages).map(([stage, { turns, p50, p95 }]) => `| ${stage} | ${p50} | ${p95} | ${turns} |`);
+    process.stdout.write(
+      [
+        `\n### Slice: ${options.slice} (${summary.turns} turns)`,
+        "| Stage | p50 ms | p95 ms | Turns |",
+        "| --- | --- | --- | --- |",
+        ...rows,
+        "",
+      ].join("\n"),
+    );
+    return;
+  }
   if (!existsSync(executable) || !existsSync(clientNodeEntry)) {
     throw new Error("Build outputs missing. Run `pnpm run build` first.");
   }
-  const options = parseArgs(process.argv.slice(2));
   mkdirSync(options.outDir, { recursive: true });
   const { connectToOwner } = await import(pathToFileURL(clientNodeEntry).href);
 

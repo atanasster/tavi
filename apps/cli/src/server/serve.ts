@@ -46,6 +46,7 @@ import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
 import { startHomeIdleFold } from "../features/device/idle-fold.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
+import { deviceStagesLog, timedSpeech, type DeviceTurnStages } from "../features/device/stages.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -710,6 +711,8 @@ export async function serve(
           dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
       });
+      // Each spoken turn's time to its first word and to its end, for `tavi device status`.
+      state.deviceStages = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
       // Home, folded in the background once it has been idle `voice.sessionIdleMs`.
       startDeviceIdleFold(runtime, state);
       // A device's camera, through its sidecar: a frame for a local vision model, never kept.
@@ -921,6 +924,8 @@ const DISPATCHED_IPC_COMMANDS = [
 interface DispatchState {
   /** Set once shutdown begins: no new command is started after it. */
   stopping: boolean;
+  /** A device owner's log of its spoken turns' stages (`stages.jsonl` in the device folder), set once it opens. */
+  deviceStages?: (stages: DeviceTurnStages) => void;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -1390,6 +1395,12 @@ function sensorStateOf(runtime: object): SensorState {
   return made;
 }
 
+/** A device turn's speech stream, its stages logged when the owner keeps a log (`state.deviceStages`). */
+function timedTurn(state: DispatchState, transform: (event: ClientEvent) => SpokenEvents): (event: ClientEvent) => SpokenEvents {
+  const record = state.deviceStages;
+  return record === undefined ? transform : timedSpeech(transform, record);
+}
+
 /** The options of a device turn's speech stream, its approvals recorded as asked. */
 function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: boolean): SpeechStreamOptions {
   return {
@@ -1840,7 +1851,7 @@ async function dispatchCommand(
               state,
               connection,
               requestId,
-              speech === undefined ? undefined : speechStream(speech, spokenOptions(runtime, state, true)),
+              speech === undefined ? undefined : timedTurn(state, speechStream(speech, spokenOptions(runtime, state, true))),
             ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,
@@ -2390,6 +2401,7 @@ async function dispatchCommand(
           principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
           localeOf: workspaceLocaleOf(repositories.workspaceSettings),
           turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
+          schedulerStatus: () => runtime.modelScheduler?.status(),
           zoneOf: workspaceZoneOf(repositories.workspaceSettings),
           now: () => new Date(runtime.clock.now()),
           homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),

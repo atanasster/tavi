@@ -27,6 +27,8 @@ import {
   type Level,
 } from "./audio.js";
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
+import { readDeviceStages, stageSummary } from "./stages.js";
+import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
@@ -42,6 +44,8 @@ export interface DeviceCliHost {
   readonly askSettings: (directory: string) => Promise<DeviceSettingsResult>;
   /** Connects to the device endpoint in `directory` with the device's own cookie, as the sidecar does. */
   readonly connect: (directory: string) => Promise<IpcClient>;
+  /** The board's clock and power, as `tavi doctor` reads them. */
+  readonly board: () => Promise<BoardHealth>;
 }
 
 const defaultHost = (): DeviceCliHost => ({
@@ -50,6 +54,7 @@ const defaultHost = (): DeviceCliHost => ({
   fetch: (url) => fetch(url),
   askSettings: askSettingsOnEndpoint,
   connect: connectToDevice,
+  board: () => boardHealth(process.platform),
 });
 
 export async function deviceCliCommand(
@@ -197,6 +202,13 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
       models.push({ name: model.name, file: model.file, state: await modelStateOf(modelsDirectory, model) });
   }
   const settings = endpoint.settings;
+  // How its spoken turns have gone, from the owner's log in the folder, and the board itself, as `tavi doctor` sees it.
+  const logged = await readDeviceStages(path).then(
+    (turns) => ({ ok: true as const, summary: stageSummary(turns) }),
+    (error: unknown) => ({ ok: false as const, error: errorMessage(error) }),
+  );
+  const stages = logged.ok ? logged.summary : { error: logged.error };
+  const board = await host.board();
   const lines = [
     `device folder ${path}: ${folder.exists ? `mode ${folder.mode ?? "?"}, group ${folder.group ?? "?"}` : "missing"}${folder.problem === undefined || !folder.exists ? "" : ` — ${folder.problem}`}`,
     endpoint.answers
@@ -209,10 +221,39 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
           `turn-taking: listens ${String(settings.followUpMs)} ms after speaking; an utterance ends after ${String(settings.endpointMs)} ms of silence (${String(settings.questionEndpointMs)} ms after a question)`,
         ]),
     ...models.map((model) => `model ${model.name}: ${MODEL_STATE_LINES[model.state]}`),
+    ...(logged.ok ? stageLines(logged.summary) : [`spoken turns: the owner's log could not be read (${logged.error})`]),
+    ...(settings?.scheduler === undefined
+      ? []
+      : [
+          `model scheduler: background calls wait ${String(settings.scheduler.idleMs / 1000)} s after a chat; ${String(settings.scheduler.waiting)} waiting, ${String(settings.scheduler.preempted)} taken back by a chat, ${String(settings.scheduler.forced)} run past their longest wait`,
+        ]),
+    ...(board.clockSynced === undefined ? [] : [`clock: ${board.clockSynced ? "synchronised" : "not synchronised"}`]),
+    ...(board.power === undefined
+      ? []
+      : [
+          `power: ${board.power.now.length === 0 && board.power.sinceBoot.length === 0 ? "fine" : `now ${board.power.now.join(", ") || "fine"}; since boot ${board.power.sinceBoot.join(", ") || "fine"}`}`,
+        ]),
   ];
-  print(io, options, { folder, endpoint, ...(options.manifest === undefined ? {} : { models, modelsDirectory }) }, `${lines.join("\n")}\n`);
+  print(
+    io,
+    options,
+    { folder, endpoint, stages, board, ...(options.manifest === undefined ? {} : { models, modelsDirectory }) },
+    `${lines.join("\n")}\n`,
+  );
   const healthy = folder.exists && folder.problem === undefined && endpoint.answers && models.every((model) => model.state === "ok");
   return healthy ? EXIT.ok : EXIT.unavailable;
+}
+
+/** A stage's p50 and p95 as `tavi device status` prints them, over the turns the owner logged. */
+function stageLines(stages: ReturnType<typeof stageSummary>): readonly string[] {
+  if (stages.turns === 0) return ["spoken turns: none logged yet"];
+  const of = (name: string, stage: { readonly p50: number; readonly p95: number } | undefined) =>
+    stage === undefined ? [] : [`  ${name}: p50 ${String(stage.p50)} ms, p95 ${String(stage.p95)} ms`];
+  return [
+    `spoken turns (the last ${String(stages.turns)}):`,
+    ...of("to the first word said", stages.firstSpeech),
+    ...of("to the end", stages.done),
+  ];
 }
 
 const MODEL_STATE_LINES: Readonly<Record<ModelState, string>> = {

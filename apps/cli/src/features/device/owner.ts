@@ -47,6 +47,8 @@ export interface DeviceCommandDependencies {
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
   /** The workspace's turn-taking settings (`voiceTurnTakingOf`). */
   readonly turnTakingOf: (workspaceId: string) => Promise<VoiceTurnTaking>;
+  /** The model-call scheduler's state, when one runs (`DeviceSettingsResult.scheduler`). */
+  readonly schedulerStatus?: () => NonNullable<DeviceSettingsResult["scheduler"]> | undefined;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   readonly now: () => Date;
   readonly homeOf: (workspaceId: string, principalId: string) => Promise<string | undefined>;
@@ -137,8 +139,18 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: false, error: { code: "NOT_CONFIGURED", message: "the workspace has no owner for the device to speak for" } };
   }
   const locale = await deps.localeOf(workspaceId);
-  if (input.action === "settings")
-    return { ok: true, result: { language: locale, ...(await deps.turnTakingOf(workspaceId)), phrases: devicePhrasesIn(locale) } };
+  if (input.action === "settings") {
+    const scheduler = deps.schedulerStatus?.();
+    return {
+      ok: true,
+      result: {
+        language: locale,
+        ...(await deps.turnTakingOf(workspaceId)),
+        phrases: devicePhrasesIn(locale),
+        ...(scheduler === undefined ? {} : { scheduler }),
+      },
+    };
+  }
   if (input.action === "interrupt") {
     const reason = bargeInRefusal(input, locale);
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };

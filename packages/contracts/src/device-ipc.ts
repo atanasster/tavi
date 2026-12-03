@@ -34,6 +34,17 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
   readonly language: Locale;
   /** What the device says on its own, with no turn behind it, in `language` (`DevicePhrases`). */
   readonly phrases: DevicePhrases;
+  /**
+   * The model-call scheduler's state, when `--background-model-idle` runs it: background calls waiting, those a
+   * chat took the model back from, and those run past their longest wait. For `tavi device status`; a sidecar ignores it.
+   */
+  readonly scheduler?: {
+    readonly idleMs: number;
+    readonly maxDeferMs: number;
+    readonly waiting: number;
+    readonly preempted: number;
+    readonly forced: number;
+  };
 }
 
 /**

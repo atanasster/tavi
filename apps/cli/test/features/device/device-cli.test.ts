@@ -42,6 +42,7 @@ function hostWith(
     connect: async () => {
       throw new Error("ENOENT device.json");
     },
+    board: async () => ({}),
     ...overrides,
     calls,
   };
@@ -266,6 +267,35 @@ describe("tavi device", () => {
       EXIT.unavailable,
     );
     expect(JSON.parse(down.out()).endpoint).toMatchObject({ answers: false });
+  });
+
+  it("says how its spoken turns have gone, from the owner's log, and the board's clock and power", async () => {
+    const data = directories.create();
+    const folder = join(data, "device");
+    mkdirSync(folder, { mode: 0o750 });
+    const turns = [400, 800, 1_200].map((firstSpeechMs, index) => ({
+      at: `2026-12-03T08:00:0${String(index)}.000Z`,
+      firstSpeechMs,
+      doneMs: firstSpeechMs * 3,
+      end: "task.completed",
+    }));
+    writeFileSync(join(folder, "stages.jsonl"), `${turns.map((turn) => JSON.stringify(turn)).join("\n")}\n`);
+    const host = hostWith({
+      board: async () => ({ clockSynced: false, power: { now: ["under-voltage"], sinceBoot: ["under-voltage", "throttled"] } }),
+    });
+    const io = capture();
+    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, host)).toBe(EXIT.ok);
+    expect(io.out()).toContain("spoken turns (the last 3):");
+    expect(io.out()).toContain("to the first word said: p50 800 ms, p95 1200 ms");
+    expect(io.out()).toContain("to the end: p50 2400 ms, p95 3600 ms");
+    expect(io.out()).toContain("clock: not synchronised");
+    expect(io.out()).toContain("power: now under-voltage; since boot under-voltage, throttled");
+    const json = capture();
+    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), json.io, host)).toBe(EXIT.ok);
+    expect(JSON.parse(json.out())).toMatchObject({
+      stages: { turns: 3, firstSpeech: { p50: 800, p95: 1_200 }, done: { p50: 2_400, p95: 3_600 } },
+      board: { clockSynced: false, power: { now: ["under-voltage"] } },
+    });
   });
 
   it("hears the microphone in memory and says how loud, and plays a tone, with ALSA on Linux only", async () => {
