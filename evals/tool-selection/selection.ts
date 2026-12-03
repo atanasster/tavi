@@ -37,6 +37,19 @@ export interface SelectionRankers {
   readonly shortlist: (query: string) => readonly string[];
 }
 
+/**
+ * Which set of requests a run scores: `default`, everyday requests against the whole registry; `voice`, spoken
+ * requests in English and Bulgarian against the voice core (`tools.voiceCore`), the only tools a voice chat is
+ * offered, so it has no shortlist and no `tools.search`.
+ */
+export type SelectionProfile = "default" | "voice";
+
+/** Each profile's cases and committed baseline, by file name in `evals/tool-selection`. */
+export const SELECTION_PROFILES: Readonly<Record<SelectionProfile, { readonly cases: string; readonly baseline: string }>> = {
+  default: { cases: "cases.json", baseline: "baseline.json" },
+  voice: { cases: "voice-cases.json", baseline: "voice-baseline.json" },
+};
+
 const round = (value: number): number => Math.round(value * 1000) / 1000;
 
 export function runSelectionEval(cases: readonly SelectionCase[], rankers: SelectionRankers): SelectionReport {

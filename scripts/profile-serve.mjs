@@ -13,8 +13,14 @@
  * as a local server's KV cache would. The voice workload records time to the
  * first sentence, how much of each prompt the cache would have reused, and the
  * model calls made inside and outside turns. `--heap-snapshot` writes one heap
- * snapshot of the idle owner and summarises it by constructor. On Linux each
- * run also records CPU frequency and, on a Raspberry Pi, the throttle flags.
+ * snapshot of the idle owner and summarises it by constructor, and its code (module sources, functions and
+ * bytecode) by package. On Linux each run also records CPU frequency and, on a Raspberry Pi, the throttle flags.
+ *
+ * `--model-url <url>` profiles against a real OpenAI-compatible server (a board's `llama-server`) in place of the
+ * stub, with `--model <id>` or the server's first model; the figures only the stub can count (calls, prompt sizes,
+ * cache reuse) are then null. `--warmup-minutes <n>` waits that long after start-up before the idle sample, so start-up
+ * work (a voice warm-up, an idle fold) has settled. `--watch-pid <pid>`, repeatable, samples another process's RSS
+ * beside the owner's, idle and peak: the model server, the sidecar.
  *
  * Usage:
  *   node scripts/profile-serve.mjs --label 00-baseline
@@ -22,6 +28,8 @@
  *   node scripts/profile-serve.mjs --runtime bun --label 04-tier6-bun --baseline 00-baseline --serve-arg=--low-memory
  *   node scripts/profile-serve.mjs --workload voice --prefill-ms-per-token 8 --decode-ms-per-token 60 \
  *     --out-dir reports/physical-agent-profile --label 00-baseline-mac --serve-arg=--low-memory --tool-profile compact
+ *   node scripts/profile-serve.mjs --workload voice --model-url http://127.0.0.1:8080/v1 --watch-pid "$(pgrep llama-server)" \
+ *     --warmup-minutes 2 --out-dir reports/physical-agent-profile --label 10-board --serve-arg=--profile --serve-arg=device
  *   node scripts/profile-serve.mjs --slice reports/physical-agent-profile/slice.jsonl
  *
  * `--slice <file>` starts no owner: it reads the log `scripts/device-slice.mjs` writes on a board, one turn a line,
@@ -31,7 +39,7 @@ import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -86,6 +94,10 @@ function parseArgs(argv) {
     decodeMsPerToken: 0,
     heapSnapshot: false,
     slice: undefined,
+    modelUrl: undefined,
+    model: undefined,
+    warmupMinutes: 0,
+    watchPids: [],
   };
   const number = (value) => Math.max(0, Number.parseFloat(value ?? "0") || 0);
   for (let i = 0; i < argv.length; i += 1) {
@@ -102,7 +114,14 @@ function parseArgs(argv) {
     else if (arg === "--decode-ms-per-token") options.decodeMsPerToken = number(argv[++i]);
     else if (arg === "--heap-snapshot") options.heapSnapshot = true;
     else if (arg === "--slice") options.slice = resolve(argv[++i] ?? "");
-    else if (arg === "--serve-arg") options.serveArgs.push(argv[++i] ?? "");
+    else if (arg === "--model-url") options.modelUrl = argv[++i];
+    else if (arg === "--model") options.model = argv[++i];
+    else if (arg === "--warmup-minutes") options.warmupMinutes = number(argv[++i]);
+    else if (arg === "--watch-pid") {
+      const pid = Number.parseInt(argv[++i] ?? "", 10);
+      if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("--watch-pid takes a process id");
+      options.watchPids.push(pid);
+    } else if (arg === "--serve-arg") options.serveArgs.push(argv[++i] ?? "");
     else if (arg.startsWith("--serve-arg=")) options.serveArgs.push(arg.slice("--serve-arg=".length));
     else if (arg === "--env") {
       const pair = argv[++i] ?? "";
@@ -113,6 +132,9 @@ function parseArgs(argv) {
       const eq = pair.indexOf("=");
       if (eq > 0) options.env[pair.slice(0, eq)] = pair.slice(eq + 1);
     }
+  }
+  if (options.modelUrl !== undefined && (options.prefillMsPerToken > 0 || options.decodeMsPerToken > 0)) {
+    throw new Error("--prefill-ms-per-token and --decode-ms-per-token slow the stub: with --model-url the server sets the pace");
   }
   if (options.heapSnapshot && options.runtime !== "node") {
     throw new Error("--heap-snapshot needs --runtime node: it uses Node's --heapsnapshot-signal");
@@ -357,7 +379,98 @@ function thermalSample() {
   };
 }
 
-/** The owner's heap, by constructor: the 15 largest groups by self (shallow) size. */
+/** Where `url` (a module's, as V8 names its script) belongs: its npm package, its workspace package, or Node's own. */
+const packageNames = new Map();
+function packageOfScript(url) {
+  if (url.startsWith("node:")) return "node (built-in)";
+  const path = url.startsWith("file://") ? fileURLToPath(url) : url;
+  const modules = path.lastIndexOf("/node_modules/");
+  if (modules >= 0) {
+    const [first, second] = path.slice(modules + "/node_modules/".length).split("/");
+    return first?.startsWith("@") ? `${first}/${second}` : (first ?? "(other)");
+  }
+  if (!path.startsWith(`${root}/`)) return "(other)";
+  // A workspace package: the name in the nearest package.json above it.
+  for (let directory = dirname(path); directory.startsWith(root); directory = dirname(directory)) {
+    if (packageNames.has(directory)) return packageNames.get(directory);
+    const manifest = join(directory, "package.json");
+    if (existsSync(manifest)) {
+      const name = JSON.parse(readFileSync(manifest, "utf8")).name ?? relative(root, directory);
+      packageNames.set(directory, name);
+      return name;
+    }
+  }
+  return "(other)";
+}
+
+/**
+ * The heap's code by package: each module's script (its source and line ends), and each function's shared info,
+ * bytecode and closures, by the script they belong to; the 15 largest. Objects a package made are not counted.
+ */
+function codeByPackage(snapshot) {
+  const { node_fields: fields, node_types: types, edge_fields: edgeFields, edge_types: edgeTypes } = snapshot.snapshot.meta;
+  const width = fields.length;
+  const edgeWidth = edgeFields.length;
+  const typeAt = fields.indexOf("type");
+  const nameAt = fields.indexOf("name");
+  const sizeAt = fields.indexOf("self_size");
+  const countAt = fields.indexOf("edge_count");
+  const typeNames = types[typeAt];
+  const edgeTypeNames = edgeTypes[edgeFields.indexOf("type")];
+  const edgeNameAt = edgeFields.indexOf("name_or_index");
+  const edgeToAt = edgeFields.indexOf("to_node");
+  const { nodes, edges, strings } = snapshot;
+  const firstEdge = new Map();
+  for (let node = 0, edge = 0; node < nodes.length; node += width) {
+    firstEdge.set(node, edge);
+    edge += nodes[node + countAt] * edgeWidth;
+  }
+  /** `node`'s edge called `name` (a property or internal one), as the node it leads to. */
+  const edgeTo = (node, name) => {
+    const start = firstEdge.get(node);
+    for (let edge = start; edge < start + nodes[node + countAt] * edgeWidth; edge += edgeWidth) {
+      const kind = edgeTypeNames[edges[edge]];
+      if ((kind === "internal" || kind === "property") && strings[edges[edge + edgeNameAt]] === name) return edges[edge + edgeToAt];
+    }
+    return undefined;
+  };
+  const bytes = new Map();
+  const add = (pkg, size) => bytes.set(pkg, (bytes.get(pkg) ?? 0) + size);
+  const scripts = new Map();
+  for (let node = 0; node < nodes.length; node += width) {
+    if (typeNames[nodes[node + typeAt]] !== "code") continue;
+    const name = strings[nodes[node + nameAt]];
+    if (!/^(node:|file:\/\/|\/)/.test(name)) continue;
+    const source = edgeTo(node, "source");
+    if (source === undefined) continue;
+    const pkg = packageOfScript(name);
+    scripts.set(node, pkg);
+    const lineEnds = edgeTo(node, "line_ends");
+    add(pkg, nodes[node + sizeAt] + nodes[source + sizeAt] + (lineEnds === undefined ? 0 : nodes[lineEnds + sizeAt]));
+  }
+  const functions = new Map();
+  for (let node = 0; node < nodes.length; node += width) {
+    if (typeNames[nodes[node + typeAt]] !== "code") continue;
+    const script = edgeTo(node, "script");
+    const pkg = script === undefined ? undefined : scripts.get(script);
+    if (pkg === undefined) continue;
+    functions.set(node, pkg);
+    const data = edgeTo(node, "function_data");
+    add(pkg, nodes[node + sizeAt] + (data === undefined ? 0 : nodes[data + sizeAt]));
+  }
+  for (let node = 0; node < nodes.length; node += width) {
+    if (typeNames[nodes[node + typeAt]] !== "closure") continue;
+    const shared = edgeTo(node, "shared");
+    const pkg = shared === undefined ? undefined : functions.get(shared);
+    if (pkg !== undefined) add(pkg, nodes[node + sizeAt]);
+  }
+  return [...bytes.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 15)
+    .map(([pkg, size]) => ({ package: pkg, mb: round(size / (1024 * 1024)) }));
+}
+
+/** The owner's heap, by constructor: the 15 largest groups by self (shallow) size; and its code by package. */
 async function heapSnapshotSummary(pid, directory) {
   const before = new Set(readdirSync(directory));
   process.kill(pid, "SIGUSR2");
@@ -393,7 +506,7 @@ async function heapSnapshotSummary(pid, directory) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 15)
         .map(([name, bytes]) => ({ name, mb: round(bytes / (1024 * 1024)) }));
-      return { file: path, top };
+      return { file: relative(root, path), top, codeByPackage: codeByPackage(snapshot) };
     }
     await sleep(250);
   }
@@ -451,13 +564,39 @@ function round(n, digits = 2) {
   return Math.round(n * factor) / factor;
 }
 
+/**
+ * A real OpenAI-compatible server in the stub's place (`--model-url`): its model is `--model`, else the first its
+ * `/models` lists. It keeps no statistics, so the figures only the stub counts are null.
+ */
+async function remoteModel(options) {
+  const baseUrl = options.modelUrl.replace(/\/+$/u, "");
+  let model = options.model;
+  if (model === undefined) {
+    const response = await fetch(`${baseUrl}/models`).catch((error) => {
+      throw new Error(`${baseUrl}/models could not be reached: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    if (!response.ok) throw new Error(`${baseUrl}/models answered HTTP ${response.status}`);
+    const listed = await response.json().catch(() => undefined);
+    model = listed?.data?.[0]?.id;
+    if (typeof model !== "string") throw new Error(`${baseUrl}/models names no model: pass --model <id>`);
+  }
+  return { baseUrl, model, stats: undefined, close: async () => {} };
+}
+
+/** A process's name, as `ps` gives it; undefined once it is gone. */
+async function commandOf(pid) {
+  const result = await execFileAsync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" }).catch(() => undefined);
+  const name = result?.stdout.trim();
+  return name === undefined || name === "" ? undefined : name;
+}
+
 /** `takeSnapshot`: write the heap snapshot in this iteration, after its numbers are collected. */
 async function runIteration(options, connectToOwner, takeSnapshot) {
   const workRoot = mkdtempSync(join(tmpdir(), "tavi-profile-"));
   const dataDir = join(workRoot, "data");
   const backupDir = join(workRoot, "backup");
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const stub = await startStubServer(options);
+  const stub = options.modelUrl === undefined ? await startStubServer(options) : await remoteModel(options);
   const thermalStart = thermalSample();
   const childEnv = { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off", ...options.env };
 
@@ -468,7 +607,11 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
   try {
     // Configure local stub model offline before starting the owner.
     runCli("node", ["models", "add", "stub", "--base-url", stub.baseUrl, "--local-only", "--data-dir", dataDir], childEnv);
-    runCli("node", ["models", "set-default", "--connection", "stub", "--model", "stub-edge", "--data-dir", dataDir], childEnv);
+    runCli(
+      "node",
+      ["models", "set-default", "--connection", "stub", "--model", stub.model ?? "stub-edge", "--data-dir", dataDir],
+      childEnv,
+    );
     if (options.toolProfile !== undefined) {
       runCli("node", ["config", "set", "tools.profile", options.toolProfile, "--data-dir", dataDir], childEnv);
     }
@@ -516,7 +659,18 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
     const coldStartMs = performance.now() - startTime;
 
     await new Promise((r) => setTimeout(r, 150));
+    if (options.warmupMinutes > 0) {
+      process.stderr.write(`[profile-serve] warming up for ${options.warmupMinutes} min...\n`);
+      await sleep(options.warmupMinutes * 60_000);
+    }
     const idleSample = (await sampleProcess(serveProc.pid)) ?? { rssMb: 0, threads: 0 };
+    // Each watched process's RSS beside the owner's: idle now, and its peak over the turns.
+    const watched = await Promise.all(
+      options.watchPids.map(async (pid) => {
+        const sample = await sampleProcess(pid);
+        return { pid, command: (await commandOf(pid)) ?? null, idleRssMb: sample?.rssMb ?? null, peakRssMb: sample?.rssMb ?? null };
+      }),
+    );
     const idleRuntime = doctorStart?.ok ? doctorStart.result?.runtime : undefined;
     let peakRssMb = idleSample.rssMb;
     let peakThreads = idleSample.threads;
@@ -525,16 +679,20 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
     sampler = setInterval(() => {
       if (sampling) return;
       sampling = true;
-      void sampleProcess(serveProc.pid)
-        .then((sample) => {
+      void Promise.all([
+        sampleProcess(serveProc.pid).then((sample) => {
           if (sample !== undefined) {
             if (sample.rssMb > peakRssMb) peakRssMb = sample.rssMb;
             if (sample.threads > peakThreads) peakThreads = sample.threads;
           }
-        })
-        .finally(() => {
-          sampling = false;
-        });
+        }),
+        ...watched.map(async (entry) => {
+          const sample = await sampleProcess(entry.pid);
+          if (sample !== undefined && sample.rssMb > (entry.peakRssMb ?? 0)) entry.peakRssMb = sample.rssMb;
+        }),
+      ]).finally(() => {
+        sampling = false;
+      });
     }, 50);
 
     const firstDeltaLatencies = [];
@@ -551,7 +709,7 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
     for (let i = 0; i < prompts.length; i += 1) {
       const prompt = prompts[i];
       const t0 = performance.now();
-      const callsBefore = stub.stats.calls.length;
+      const callsBefore = stub.stats?.calls.length;
       let firstDeltaMs;
       let firstSentenceMs;
       let streamed = "";
@@ -627,7 +785,7 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
       firstDeltaLatencies.push(firstDeltaMs ?? totalMs);
       firstSentenceLatencies.push(firstSentenceMs ?? totalMs);
       totalTurnLatencies.push(totalMs);
-      callsPerTurn.push(stub.stats.calls.length - callsBefore);
+      if (stub.stats !== undefined) callsPerTurn.push(stub.stats.calls.length - callsBefore);
       turnWindows.push([t0, t0 + totalMs]);
     }
     const turnCount = Math.max(1, prompts.length);
@@ -638,8 +796,11 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
     const writtenKbPerTurn =
       bytesBeforeTurns === undefined || bytesAfterTurns === undefined ? null : (bytesAfterTurns - bytesBeforeTurns) / 1024 / turnCount;
     // Calls outside every turn's window are background work competing for the model.
-    const backgroundCalls = stub.stats.calls.filter(({ at }) => !turnWindows.some(([from, to]) => at >= from && at <= to)).length;
-    const later = stub.stats.calls.slice(1);
+    const backgroundCalls =
+      stub.stats === undefined
+        ? null
+        : stub.stats.calls.filter(({ at }) => !turnWindows.some(([from, to]) => at >= from && at <= to)).length;
+    const later = stub.stats?.calls.slice(1) ?? [];
     const promptTokensTotal = later.reduce((sum, call) => sum + call.promptTokens, 0);
     const cachedTokensTotal = later.reduce((sum, call) => sum + call.cachedTokens, 0);
 
@@ -666,24 +827,30 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
       turnFirstDeltaP95Ms: round(percentile(firstDeltaLatencies, 95)),
       turnFirstSentenceP50Ms: round(percentile(firstSentenceLatencies, 50)),
       turnFirstSentenceP95Ms: round(percentile(firstSentenceLatencies, 95)),
-      modelCallsPerTurnP50: percentile(callsPerTurn, 50),
+      modelCallsPerTurnP50: stub.stats === undefined ? null : percentile(callsPerTurn, 50),
       backgroundModelCalls: backgroundCalls,
-      prefixCacheReusePct: promptTokensTotal === 0 ? 0 : round((cachedTokensTotal / promptTokensTotal) * 100, 1),
+      prefixCacheReusePct:
+        stub.stats === undefined ? null : promptTokensTotal === 0 ? 0 : round((cachedTokensTotal / promptTokensTotal) * 100, 1),
       idleHeapUsedMb: idleRuntime?.heapUsedMb ?? 0,
       idleHeapTotalMb: idleRuntime?.heapTotalMb ?? 0,
       idleExternalMb: idleRuntime?.externalMb ?? 0,
       turnTotalP50Ms: round(percentile(totalTurnLatencies, 50)),
       turnTotalP95Ms: round(percentile(totalTurnLatencies, 95)),
-      firstTurnTools: stub.stats.firstTurnTools ?? 0,
-      firstTurnToolSchemaBytes: stub.stats.firstTurnToolSchemaBytes ?? 0,
-      firstTurnPromptBytes: stub.stats.firstTurnPromptBytes ?? 0,
-      firstTurnEstimatedTokens: stub.stats.firstTurnEstimatedTokens ?? 0,
-      llmRequests: stub.stats.requests,
+      firstTurnTools: stub.stats === undefined ? null : (stub.stats.firstTurnTools ?? 0),
+      firstTurnToolSchemaBytes: stub.stats === undefined ? null : (stub.stats.firstTurnToolSchemaBytes ?? 0),
+      firstTurnPromptBytes: stub.stats === undefined ? null : (stub.stats.firstTurnPromptBytes ?? 0),
+      firstTurnEstimatedTokens: stub.stats === undefined ? null : (stub.stats.firstTurnEstimatedTokens ?? 0),
+      llmRequests: stub.stats?.requests ?? null,
       sqliteKb: round(sqliteKb),
       walKb: round(walKb),
       databaseWritesPerTurn: databaseWritesPerTurn === null ? null : round(databaseWritesPerTurn, 1),
       writtenKbPerTurn: writtenKbPerTurn === null ? null : round(writtenKbPerTurn),
       heap,
+      watched: watched.map((entry) => ({
+        ...entry,
+        idleRssMb: entry.idleRssMb === null ? null : round(entry.idleRssMb),
+        peakRssMb: entry.peakRssMb === null ? null : round(entry.peakRssMb),
+      })),
       thermal: { start: thermalStart, end: thermalSample() },
       doctorRuntime:
         (doctorEnd?.ok ? doctorEnd.result?.runtime : undefined) ?? (doctorStart?.ok ? doctorStart.result?.runtime : undefined) ?? null,
@@ -748,7 +915,8 @@ function summarize(runs) {
 }
 
 function formatDelta(current, base, unit = "") {
-  if (base === undefined || base === 0) return `${current}${unit}`;
+  // A figure one side could not count (null: a real model server's run has no stub to count it) has no delta.
+  if (typeof current !== "number" || typeof base !== "number" || base === 0) return `${current}${unit}`;
   const diff = round(current - base);
   const pct = round(((current - base) / base) * 100, 1);
   const sign = diff > 0 ? "+" : "";
@@ -820,11 +988,15 @@ async function main() {
     runtime: options.runtime,
     serveArgs: options.serveArgs,
     env: options.env,
-    toolProfile: options.toolProfile ?? "full",
+    // The profile the owner ran with, as its `tavi doctor` said: `--profile device` makes it `voice` without the flag.
+    toolProfile:
+      runs.find((run) => typeof run.doctorRuntime?.toolProfile === "string")?.doctorRuntime.toolProfile ?? options.toolProfile ?? "full",
     promptPreset: options.promptPreset ?? "default",
     workload: options.workload,
     prefillMsPerToken: options.prefillMsPerToken,
     decodeMsPerToken: options.decodeMsPerToken,
+    ...(options.modelUrl === undefined ? {} : { modelUrl: options.modelUrl }),
+    warmupMinutes: options.warmupMinutes,
     iterations: options.iterations,
     median,
     runs,
@@ -861,7 +1033,11 @@ async function main() {
     `| Turn-1 tools / est. prompt tokens | ${median.firstTurnTools} / ${formatDelta(median.firstTurnEstimatedTokens, baseMedian?.firstTurnEstimatedTokens, " tok")} |`,
     `| SQLite / WAL size | ${median.sqliteKb} KB / ${median.walKb} KB |`,
     `| Database writes per turn / KB written per turn (Linux) | ${formatDelta(median.databaseWritesPerTurn, baseMedian?.databaseWritesPerTurn, "")} / ${median.writtenKbPerTurn ?? "n/a"} |`,
-    `\nSaved: ${outPath}\n`,
+    ...(runs.at(-1)?.watched ?? []).map(
+      (entry) =>
+        `| Watched ${entry.command ?? "process"} (pid ${entry.pid}) RSS idle / peak | ${entry.idleRssMb ?? "gone"} MB / ${entry.peakRssMb ?? "gone"} MB |`,
+    ),
+    `\nSaved: ${relative(root, outPath)}\n`,
   ];
   process.stdout.write(lines.join("\n"));
 }

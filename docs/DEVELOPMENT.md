@@ -393,7 +393,9 @@ runs: a busy machine moves them by hundreds of milliseconds.
 node scripts/profile-serve.mjs --label <name> [--baseline <name>] [--serve-arg=<flag>] \
   [--tool-profile full|compact|voice] [--prompt-preset default|compact] [--runtime node|bun] \
   [--workload default|voice] [--prefill-ms-per-token <ms>] [--decode-ms-per-token <ms>] \
-  [--heap-snapshot] [--iterations <n>] [--out-dir <dir>]
+  [--heap-snapshot] [--iterations <n>] [--out-dir <dir>] \
+  [--model-url <url> [--model <id>]] [--warmup-minutes <n>] [--watch-pid <pid>]...
+node scripts/profile-serve.mjs --slice <slice.jsonl>
 ```
 
 Starts the built `tavi serve` against a fresh data directory and a local stub
@@ -420,7 +422,19 @@ Model calls made between turns are counted as background calls: with
 out of the turns' windows.
 `--heap-snapshot` (Node only) writes one snapshot of the owner at the end of
 the last iteration, after its numbers are taken, into the output folder, and
-lists the 15 largest groups by constructor and self size. On Linux each run also
+lists the 15 largest groups by constructor and self size, and the 15 packages
+whose code (module sources, functions, bytecode and closures) holds the most of
+it. Its path in the report is relative to the repository. `--model-url` runs
+against a real OpenAI-compatible server, such as a board's `llama-server`, in
+place of the stub (its model is `--model`, else the first `/models` lists): the
+figures only the stub can count (model calls, the turn-1 prompt, prefix-cache
+reuse) are then null, and the stub's pacing flags are refused.
+`--warmup-minutes` waits after start-up before the idle sample, so start-up
+work such as the device profile's voice warm-up has settled. `--watch-pid`,
+once per process, samples another process's RSS beside the owner's, idle and at
+its peak over the turns: the model server, the sidecar. `--slice` starts no
+owner: it prints each stage's p50 and p95 from a `device-slice.mjs` log (below).
+On Linux each run also
 records the CPU frequency and, where `vcgencmd` exists (a Raspberry Pi), the
 throttle flags, so a throttled run is not compared with a cool one. Board
 profiles for the physical agent are kept in `reports/physical-agent-profile/`.

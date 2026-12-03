@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,5 +28,19 @@ describe("profile-serve --slice", () => {
       "| doneMs | 2500 | 3000 | 2 |",
     ])
       expect(out).toContain(row);
+  });
+});
+
+describe("profile-serve's options", () => {
+  const script = join(import.meta.dirname, "..", "scripts", "profile-serve.mjs");
+  const refusal = (args: readonly string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+
+  it("refuses a watched process that is no process id, and a slowed stub beside a real model server", () => {
+    const notPid = refusal(["--watch-pid", "llama"]);
+    expect(notPid.status).not.toBe(0);
+    expect(notPid.stderr).toContain("--watch-pid takes a process id");
+    const slowed = refusal(["--model-url", "http://127.0.0.1:9/v1", "--decode-ms-per-token", "40"]);
+    expect(slowed.status).not.toBe(0);
+    expect(slowed.stderr).toContain("with --model-url the server sets the pace");
   });
 });

@@ -20,3 +20,19 @@ TAVI_UPDATE_TOOL_SELECTION_BASELINE=1 pnpm --filter @tavi/cli exec vitest run te
 
 It measures ranking only, not whether a model then calls the tool well: that
 takes a model in the loop.
+
+## The voice profile
+
+`voice-cases.json` holds 40 spoken requests, 20 in English and 20 in
+Bulgarian, each served by a tool of the voice core (`tools.voiceCore`'s
+default: `reminders.spoken`, `reminders.list`, `reminders.cancel`,
+`memory.search`), the only tools a voice chat is offered. The same test ranks
+them with `discoverTools` among the core alone and holds them to
+`voice-baseline.json` (`SELECTION_PROFILES` in `selection.ts` names each
+profile's files); the baseline update above rewrites both. A voice chat has no
+shortlist, since its whole core is offered, so its shortlist recall is 1.
+
+The lexical ranker reads the tools' English descriptions, so a Bulgarian
+request finds none of them and its recall is the model's alone: that is what
+the baseline records, and why a candidate model for a device is chosen by its
+tool calls in both languages, not by this ranking.

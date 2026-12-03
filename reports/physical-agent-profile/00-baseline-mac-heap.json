@@ -67,7 +67,7 @@
       "sqliteKb": 2520,
       "walKb": 4075.77,
       "heap": {
-        "file": "/Users/atanasster/tavi/reports/physical-agent-profile/Heap.20261202.141959.20402.0.001.heapsnapshot",
+        "file": "reports/physical-agent-profile/Heap.20261202.141959.20402.0.001.heapsnapshot",
         "top": [
           {
             "name": "(string)",

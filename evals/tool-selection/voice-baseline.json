@@ -1,0 +1,33 @@
+{
+  "cases": 40,
+  "recallAt1": 0.25,
+  "recallAt5": 0.375,
+  "shortlistRecall": 1,
+  "missedAt5": [
+    "en-remind-in",
+    "en-remind-at",
+    "en-remind-meds",
+    "en-remind-bins",
+    "en-memory-doctor",
+    "bg-remind-in",
+    "bg-remind-at",
+    "bg-remind-tomorrow",
+    "bg-remind-meds",
+    "bg-remind-bins",
+    "bg-remind-short",
+    "bg-list-any",
+    "bg-list-today",
+    "bg-list-read",
+    "bg-list-next",
+    "bg-cancel-gym",
+    "bg-cancel-that",
+    "bg-cancel-delete",
+    "bg-cancel-never",
+    "bg-memory-wifi",
+    "bg-memory-parked",
+    "bg-memory-birthday",
+    "bg-memory-doctor",
+    "bg-memory-told",
+    "bg-memory-recall"
+  ]
+}

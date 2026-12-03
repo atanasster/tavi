@@ -2,13 +2,20 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DEFAULT_VOICE_CORE } from "@tavi/contracts";
 import { deferAttendedFamilies, discoverTools, documentTools, mentionsReminder, shortlistTools } from "@tavi/agent-host/workflow";
 import { temporaryDirectories } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { LEAD_IN_TOOLS, matchesTool } from "../../../../evals/tool-choice/eval.js";
-import { runSelectionEval, type SelectionCasesFile, type SelectionReport } from "../../../../evals/tool-selection/selection.js";
+import {
+  runSelectionEval,
+  SELECTION_PROFILES,
+  type SelectionCasesFile,
+  type SelectionProfile,
+  type SelectionReport,
+} from "../../../../evals/tool-selection/selection.js";
 import { registerWebSearchTool } from "../../src/features/search/web-search.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
@@ -21,8 +28,8 @@ import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
  */
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
-const casesPath = join(root, "evals", "tool-selection", "cases.json");
-const baselinePath = join(root, "evals", "tool-selection", "baseline.json");
+const selectionFile = (profile: SelectionProfile, file: "cases" | "baseline") =>
+  join(root, "evals", "tool-selection", SELECTION_PROFILES[profile][file]);
 const choiceCasesPath = join(root, "evals", "tool-choice", "cases.json");
 
 /** Tools the live tool-choice cases expect that are planned, not yet built: a step that builds one takes it off. */
@@ -50,9 +57,21 @@ afterAll(async () => {
   directories.cleanup();
 });
 
+/** `report` against `profile`'s committed baseline, which `TAVI_UPDATE_TOOL_SELECTION_BASELINE=1` rewrites first. */
+function expectAtLeastBaseline(profile: SelectionProfile, report: SelectionReport): void {
+  const baselinePath = selectionFile(profile, "baseline");
+  if (process.env["TAVI_UPDATE_TOOL_SELECTION_BASELINE"] === "1") writeFileSync(baselinePath, `${JSON.stringify(report, null, 2)}\n`);
+  const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as SelectionReport;
+  expect(report.recallAt1).toBeGreaterThanOrEqual(baseline.recallAt1);
+  expect(report.recallAt5).toBeGreaterThanOrEqual(baseline.recallAt5);
+  expect(report.shortlistRecall).toBeGreaterThanOrEqual(baseline.shortlistRecall);
+  // A case the baseline found in the top five is never lost, even when another gained hides it in the share.
+  expect(report.missedAt5.filter((id) => !baseline.missedAt5.includes(id))).toEqual([]);
+}
+
 describe("the offline tool-selection eval", () => {
   it("names only registered tools, and ranks at least as well as the committed baseline", () => {
-    const { cases } = JSON.parse(readFileSync(casesPath, "utf8")) as SelectionCasesFile;
+    const { cases } = JSON.parse(readFileSync(selectionFile("default", "cases"), "utf8")) as SelectionCasesFile;
     const tools = runtime.tools.list();
     const ids = new Set(tools.map((tool) => tool.id));
     expect(cases.flatMap((entry) => entry.expected.filter((id) => !ids.has(id)).map((id) => `${entry.id}: ${id}`))).toEqual([]);
@@ -66,13 +85,27 @@ describe("the offline tool-selection eval", () => {
         // A reminder turn's words bring its deferred reminder tools in, as the model node does (`documentTools`).
         shortlistTools(attended, query, [], documentTools(false, false, mentionsReminder([query]))).map((tool) => tool.id),
     });
-    if (process.env["TAVI_UPDATE_TOOL_SELECTION_BASELINE"] === "1") writeFileSync(baselinePath, `${JSON.stringify(report, null, 2)}\n`);
-    const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as SelectionReport;
-    expect(report.recallAt1).toBeGreaterThanOrEqual(baseline.recallAt1);
-    expect(report.recallAt5).toBeGreaterThanOrEqual(baseline.recallAt5);
-    expect(report.shortlistRecall).toBeGreaterThanOrEqual(baseline.shortlistRecall);
-    // A case the baseline found in the top five is never lost, even when another gained hides it in the share.
-    expect(report.missedAt5.filter((id) => !baseline.missedAt5.includes(id))).toEqual([]);
+    expectAtLeastBaseline("default", report);
+  });
+
+  it("ranks spoken requests, in English and Bulgarian, among the voice core at least as well as the committed baseline", () => {
+    const { cases } = JSON.parse(readFileSync(selectionFile("voice", "cases"), "utf8")) as SelectionCasesFile;
+    // A voice chat is offered its core alone: every case names one of it, and the core is registered.
+    const core = runtime.tools.list().filter((tool) => DEFAULT_VOICE_CORE.includes(tool.id));
+    expect(core.map((tool) => tool.id).sort()).toEqual([...DEFAULT_VOICE_CORE].sort());
+    expect(cases.length).toBeGreaterThanOrEqual(30);
+    // As many in Bulgarian as in English, each case's id saying which.
+    expect(cases.filter((entry) => entry.id.startsWith("bg-")).length).toBe(cases.filter((entry) => entry.id.startsWith("en-")).length);
+    expect(cases.filter((entry) => !/^(?:en|bg)-/u.test(entry.id))).toEqual([]);
+    expect(
+      cases.flatMap((entry) => entry.expected.filter((id) => !DEFAULT_VOICE_CORE.includes(id)).map((id) => `${entry.id}: ${id}`)),
+    ).toEqual([]);
+    const report = runSelectionEval(cases, {
+      discover: (query) => discoverTools(query, core, 8).map((tool) => tool.id),
+      // No shortlist: the whole core is offered.
+      shortlist: () => core.map((tool) => tool.id),
+    });
+    expectAtLeastBaseline("voice", report);
   });
 
   it("lets the tool-choice scorer pass only read-only look-ups before the expected call", () => {
