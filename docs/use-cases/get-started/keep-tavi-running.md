@@ -41,6 +41,8 @@ systemctl --user daemon-reload && systemctl --user enable --now dev.tavi.serve
 loginctl enable-linger "$USER"
 ```
 
+**On a board** that runs Tavi as a spoken device, the owner runs as a system unit of its own account, beside the unit of the program that hears and speaks for it; [DEVICE.md](../../DEVICE.md#setting-up-a-device) sets up both, and [OPERATIONS.md](../../OPERATIONS.md#running-on-a-board) covers what keeps a board running.
+
 **On WSL2** WSL stops the distribution, and the service with it, soon after its last terminal closes. In `%USERPROFILE%\.wslconfig` on Windows, set `vmIdleTimeout=-1` under `[wsl2]` and `instanceIdleTimeout=-1` under `[general]` (WSL 2.5 or later), then run `wsl --shutdown` once. `systemctl --user` also needs systemd on in the distribution (`systemd=true` under `[boot]` in `/etc/wsl.conf`). [SANDBOX](../../SANDBOX.md#wsl2) has the details.
 
 **On native Windows** `tavi serve` does not run yet, so there is nothing to keep running there: run Tavi in WSL2 ([Tavi on Windows](../../WINDOWS.md)).

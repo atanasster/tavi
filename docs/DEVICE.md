@@ -6,6 +6,16 @@ A spoken device's hearing and voice (wake word, speech to text, the voice itself
 
 Three guides walk through it on a computer, in order: [Talk to Tavi on a small device](use-cases/run-and-maintain/talk-on-a-small-device.md), [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) and [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md). [OPERATIONS.md](OPERATIONS.md#running-on-a-board) covers keeping a board running.
 
+## What a device needs
+
+Tavi's side has been tried on a computer only, with `tavi device simulate` in the sidecar's place; the board below is the one the device profile is sized for.
+
+- **A board** with 4 GB of memory or more that runs a 64-bit Linux and a local model: a Raspberry Pi 5 (4 GB) with Raspberry Pi OS Lite 64-bit, or an RK3588-class board. A 2 GB board holds only a model of 1.5B parameters or fewer. Storage on eMMC or an SSD outlasts an SD card ([OPERATIONS.md](OPERATIONS.md#running-on-a-board)), and a Pi wants its own power supply and a heatsink or fan.
+- **A microphone**, best a small array on USB or the board's header, and **a speaker** with an amplifier. Both belong to the sidecar, through the sound system.
+- **A confirm button with an LED**, and best a **mute switch**, on the board's GPIO: the button approves what a voice may not ([Approving on the device](#approving-on-the-device)), and the switch turns the microphone and the camera off.
+- **A camera**, if it should see: a USB or CSI camera ([What the device sees](#what-the-device-sees)).
+- **Motors**, if it should move: a microcontroller (an ESP32 or an RP2040) on USB that runs them, and an emergency stop button that cuts their power in hardware ([Moving](#moving)).
+
 ## Setting up a device
 
 On the board, as root once, then as the owner's user:

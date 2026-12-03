@@ -442,6 +442,10 @@ printed). One JSON line per turn goes to `--log` (default
 the utterance to the final transcript, the admitted turn, the first streamed
 word, the first sentence, the first speech process, and the end of the turn.
 
+### Start-up: compile cache, not a bundle
+
+The owner's start is cut by Node's compile cache (`bin/executable.ts` turns it on before `main.ts` loads; [LOW-MEMORY.md](LOW-MEMORY.md#3-install-a-low-memory-service-unit) says where it lives), which took loading the owner's composition graph from 0.44 s to 0.35 s on a Mac. A single bundle of `tavi serve` and a V8 startup snapshot were considered and not built: bundling the workspace breaks the plugin workers and native add-ons, which load files relative to their own packages, and a snapshot cannot hold the native modules the owner opens at start.
+
 ## Web bundle budget
 
 ```bash

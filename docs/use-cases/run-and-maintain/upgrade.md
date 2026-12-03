@@ -71,7 +71,7 @@ If the new build doesn't suit you, stop Tavi, go back to the older build (`git c
 
 ## What Tavi will and won't do
 
-An older build refuses to open data a newer one has changed, naming the database changes it doesn't know, rather than guessing; going back is always a restore. A restore checks the snapshot before moving anything, and keeps the database it replaces. Your keys aren't in a snapshot and stay untouched. The details are in [CLI.md](../../CLI.md#upgrades) and [OPERATIONS.md](../../OPERATIONS.md#upgrading).
+An older build refuses to open data a newer one has changed, naming the database changes it doesn't know, rather than guessing; going back is always a restore. A restore checks the snapshot before moving anything, and keeps the database it replaces. Your keys aren't in a snapshot and stay untouched. A spoken device upgrades the same way, with its sidecar's unit stopped along with the owner's (`sudo systemctl stop dev.tavi.device dev.tavi.serve`). The details are in [CLI.md](../../CLI.md#upgrades) and [OPERATIONS.md](../../OPERATIONS.md#upgrading).
 
 ## Related
 

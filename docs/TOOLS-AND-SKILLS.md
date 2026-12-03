@@ -388,7 +388,7 @@ installed plugin's are not listed: `tavi plugins show` and `tavi mcp show`
 review them. Nor are the tools an owner composes only once something is set
 up: `web_search` (a search provider), `browser.request_handoff` (when the
 live view is served) and `desktop.*` (with `tavi.desktop` enabled,
-[DESKTOP.md](DESKTOP.md)); `video.*` is offered only where FFmpeg is
+[DESKTOP.md](DESKTOP.md)), `camera.look` (on a device's owner, `--profile device`) and `motion.*` (with `--motion-controller`, [DEVICE.md](DEVICE.md#moving)); `video.*` is offered only where FFmpeg is
 found ([VIDEO.md](VIDEO.md)); `tools.search` is the workflow's own,
 added to a turn that has something waiting behind it. The columns are the registration's own fields:
 

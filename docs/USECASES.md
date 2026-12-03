@@ -32,6 +32,7 @@ For how the packages, ports, worker processes, and sandboxes are built underneat
   - [10. Connected apps and sandboxed MCP servers (Google Calendar, Gmail, Home Assistant, Google Maps)](#10-connected-apps-and-sandboxed-mcp-servers-google-calendar-gmail-home-assistant-google-maps)
   - [11. Domain plugins: Job search & CV matching (`jobs.finder`), Places & healthcare (`places.open`, `places.care`), and Trend radar (`trends.radar`)](#11-domain-plugins-job-search--cv-matching-jobsfinder-places--healthcare-placesopen-placescare-and-trend-radar-trendsradar)
   - [12. Extending Tavi: authoring custom plugins, turn-hook mods, provider plugins, and UI plugins](#12-extending-tavi-authoring-custom-plugins-turn-hook-mods-provider-plugins-and-ui-plugins)
+  - [13. A device you talk to: a small board with its own local model, a camera and motors (`tavi device`, `camera.look`, `motion.*`)](#13-a-device-you-talk-to-a-small-board-with-its-own-local-model-a-camera-and-motors-tavi-device-cameralook-motion)
 - [Built-in everyday use-case catalogue](#built-in-everyday-use-case-catalogue)
 
 ---
@@ -494,6 +495,24 @@ Each walkthrough below shows how to run a real workflow across Tavi's surfaces, 
   - [`examples/mods/cache-meter`](../examples/mods/cache-meter) — `turn.complete` turn-hook mod tracking prompt-cache hit rates.
   - [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/README.md) — sandboxed iframe UI plugin rendered inside `tavi ui`.
 - **Deep-dive guides**: [PLUGINS.md](PLUGINS.md), [MODS.md](MODS.md), [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md), [HEARTBEAT-PLUGINS.md](HEARTBEAT-PLUGINS.md), [IDEAS-PLUGINS.md](IDEAS-PLUGINS.md), [MEMORY-PLUGINS.md](MEMORY-PLUGINS.md), [ONBOARDING-PLUGINS.md](ONBOARDING-PLUGINS.md), [ROUTER.md](ROUTER.md), [DEVELOPMENT.md](DEVELOPMENT.md).
+
+---
+
+### 13. A device you talk to: a small board with its own local model, a camera and motors (`tavi device`, `camera.look`, `motion.*`)
+
+- **Goal**: Turn a small board with a microphone and a speaker into something you talk to, on its own local model: it answers aloud a sentence at a time, stops when you talk over it, looks when you ask what it sees, greets whoever comes in, and turns, drives and points its camera through a motor controller.
+- **How to run it**:
+  ```bash
+  # The owner as a device, with its motor controller
+  tavi serve --profile device --motion-controller /dev/ttyACM0
+  # No hardware: a simulated controller, and a spoken turn from a WAV file
+  tavi device simulate-controller --listen motion.sock
+  tavi device simulate turn.wav --out speech --approve button
+  ```
+- **How governance works**:
+  - A spoken "yes" approves only what a voice may (creating or snoozing a reminder); everything else, and every move, waits for the device's confirm button or the web UI. "Stop" stops the motors at once, with no model in the way, and the controller stops on its own when the owner goes silent.
+  - A camera picture is kept in the owner's memory only and shown only to a model on a local connection; a sensor event says only that someone arrived, left or waved, never who.
+- **Deep-dive guides**: [DEVICE.md](DEVICE.md), [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile), [OPERATIONS.md](OPERATIONS.md#running-on-a-board), and the how-tos [Talk to Tavi on a small device](use-cases/run-and-maintain/talk-on-a-small-device.md), [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) and [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md).
 
 ---
 
