@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CLAUSE_CHUNK_MIN_CHARS, SpeechChunker, asksQuestion, cleanMarkdown, speakable } from "../src/speech.js";
+import { CLAUSE_CHUNK_MIN_CHARS, SpeechChunker, asksQuestion, cleanMarkdown, scriptLanguage, speakable } from "../src/speech.js";
 
 /** Streams `text` into a chunker a few characters at a time, as a model would, and answers every chunk it spoke. */
 function streamed(text: string, language = "en", step = 3): string[] {
@@ -24,7 +24,33 @@ describe("asksQuestion", () => {
   });
 });
 
+describe("scriptLanguage", () => {
+  it("is Bulgarian for Cyrillic, English for Latin, and nothing with no words or words of both", () => {
+    expect(scriptLanguage("Утре ще вали.")).toBe("bg");
+    expect(scriptLanguage("It rains on example.com")).toBe("en");
+    expect(scriptLanguage("Пусни Bohemian Rhapsody от Queen.")).toBeUndefined();
+    expect(scriptLanguage("21 °C.")).toBeUndefined();
+  });
+});
+
 describe("SpeechChunker", () => {
+  it("reads each chunk in its own script's language when asked to, one with no letters in the one before", () => {
+    const chunker = new SpeechChunker("en", { detect: true });
+    const pieces = [...chunker.pushPieces("Утре е 21 °C. 5%. Spotify Premium струва 10 евро. It is 3 dollars. "), ...chunker.endPieces()];
+    expect(pieces.map((piece) => [piece.language, piece.text])).toEqual([
+      ["bg", "Утре е двадесет и един градус по Целзий."],
+      ["bg", "пет процента."],
+      // A name in the other script keeps the sentence's language.
+      ["bg", "Spotify Premium струва десет евро."],
+      ["en", "It is three dollars."],
+    ]);
+    // Without, the language it was made with reads everything.
+    const fixed = new SpeechChunker("en");
+    expect([...fixed.pushPieces("Утре е 5%. "), ...fixed.endPieces()].map((piece) => [piece.language, piece.text])).toEqual([
+      ["en", "Утре е five percent."],
+    ]);
+  });
+
   it("says where each piece ends in the text pushed, across lines, a dropped fence and carriage returns", () => {
     const text = "Sure. It is sunny.\r\n```\ncode\n```\nBye now.";
     const chunker = new SpeechChunker("en");

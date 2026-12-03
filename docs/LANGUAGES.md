@@ -304,6 +304,13 @@ them. „Тихо!“ on its own is a stop; „по-тихо“ turns the volume
 answers come from the `core` catalogue (`intent.*`), and the time and date are
 spelled from it rather than by `Intl`, so they read the same on every machine.
 
+A device whose recogniser knows the language it heard says so with each
+utterance. The device then matches the intent in that language first and
+answers in it. It falls back to the workspace's language, so „колко е часът“
+in an English workspace is answered in Bulgarian. A reply is read in the
+language it is written in, chunk by chunk, by its script, so a Bulgarian
+answer in an English workspace has its numbers said in Bulgarian.
+
 ### What a device speaks in each language
 
 What a spoken device covers on Tavi's side, by language:

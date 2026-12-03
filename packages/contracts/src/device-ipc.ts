@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Locale } from "./i18n.js";
+import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
 
@@ -174,6 +174,13 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      * connection follows the same turn instead of starting a second.
      */
     utteranceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    /**
+     * The language the recogniser heard it in, when it knows (the wake phrase
+     * heard, or the recogniser that answered): fast intents are matched in it
+     * first, and the reply is spoken in it until the reply's own script says
+     * otherwise. Absent: the workspace's language.
+     */
+    lang: z.enum(SUPPORTED_LOCALES).optional(),
   }),
   /**
    * The person spoke while the device was talking (barge-in). The owner stops
@@ -188,6 +195,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     speechMs: z.number().int().min(0).max(600_000),
     /** What was heard of it, when the recogniser has a partial transcript yet. */
     transcript: z.string().max(DEVICE_MAX_BACKCHANNEL_CHARS).optional(),
+    /** The language the transcript is in, when the recogniser knows: its backchannels are matched first. */
+    lang: z.enum(SUPPORTED_LOCALES).optional(),
     /**
      * Where the device's playback stood when the person spoke: the turn and
      * chunk it was saying, and how many of that chunk's characters it had said.
@@ -274,6 +283,8 @@ export type DeviceUtteranceResult =
       readonly kind: "intent";
       readonly intent: string;
       readonly text: string;
+      /** The language `text` is in: the one the intent matched in, the voice to say it with. */
+      readonly lang: Locale;
       readonly effects: readonly DeviceEffect[];
     }
   | {

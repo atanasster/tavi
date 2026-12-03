@@ -57,7 +57,7 @@ A connection on the device endpoint may send two commands, `device` and `unsubsc
 
 ## A spoken turn
 
-The sidecar sends each final transcript as an `utterance`. The owner matches it against the [fast intents](#fast-intents) first, in the workspace's language:
+The sidecar sends each final transcript as an `utterance`, with the language it heard it in when its recogniser knows (the wake phrase heard, or the recogniser that answered). The owner matches it against the [fast intents](#fast-intents) first, in that language and then the workspace's:
 
 - **An intent** is answered at once, with the words to say and what to do (`effects`). It is saved in Home's history, once Home exists.
 - **Anything else** is a turn in the person's Home, as if they had typed it there, so the web UI shows it too. The answer names the turn and a subscription. On that subscription the reply arrives as `speech.chunk` events, each a piece to say as soon as it comes, never as raw text. The subscription ends with the turn's end, and a later Home turn, typed or spoken, is never said on it. A tool's input and output never reach the sidecar.
@@ -95,7 +95,8 @@ A reply is spoken while the model is still writing it. The owner cuts the stream
 - A chunk closes at the end of a sentence (`.`, `!`, `?` or `…`, then any closing quote or bracket, then a space), at the end of a line, or at a comma or semicolon once it is 60 characters long, so a long sentence does not keep the voice waiting.
 - A cut is never made inside a number (`1,234.50`), a URL, inline code or a link, nor after an abbreviation ("e.g.", "Dr.", „лв.“, „т.е.“) or an initial ("J.").
 - What a voice cannot say is left out: a fenced code block is dropped whole (indented under a list item too), markdown markers go, a link is read as its text and a URL as its site's name, and a table is read row by row, cell by cell.
-- Numbers are written out in the language Tavi speaks, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
+- Each chunk is read in the language it is written in, told by its script (Cyrillic is Bulgarian, Latin English), and says so (`lang`), so the device picks the voice for it: a reply in Bulgarian to an English workspace is said in Bulgarian. A chunk with no words ("21 °C.") goes with the one before it.
+- Numbers are written out in the chunk's language, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
   - times ("15:05" is „петнадесет и пет“, "24:00" "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“), versions and addresses (`1.2.3` is "one dot two dot three");
   - money with its cents ("$1.50" is "one dollar and fifty cents", „един долар и петдесет цента“) and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
   - units ("21 °C", "15%", "50 km/h", "90°", "30 cm", „5 лв.“) and English ordinals ("22nd");

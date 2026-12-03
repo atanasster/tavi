@@ -10,6 +10,7 @@ import { ConnectRequestSchema, ConnectSettlementSchema } from "./app-connect.js"
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
+import { SUPPORTED_LOCALES } from "./i18n.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -195,6 +196,12 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
      * the person heard.
      */
     chunkIndex: z.number().int().nonnegative(),
+    /**
+     * The language the chunk is written and read in, by its own script: the
+     * voice to say it with. A reply in Bulgarian to an English workspace is
+     * said in Bulgarian.
+     */
+    lang: z.enum(SUPPORTED_LOCALES),
   }),
   /**
    * Take one frame, on a device's camera subscription only (`device watch`):

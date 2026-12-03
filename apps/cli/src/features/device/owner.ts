@@ -26,7 +26,7 @@ import { bargeInRefusal } from "./barge-in.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
-import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./intents.js";
+import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 
 /**
  * A spoken device's `device` command, on the owner: an utterance is a fast
@@ -165,7 +165,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: true, result: { recorded: deps.spokenReplies.played(taskId, { chunkIndex, chars, done }) } };
   }
   if (input.action === "interrupt") {
-    const reason = bargeInRefusal(input, locale);
+    // The transcript's own language first, then the workspace's: "mm-hm" is a backchannel whichever was heard.
+    const reason = bargeInRefusal(input, input.lang ?? locale) ?? (input.lang === undefined ? undefined : bargeInRefusal(input, locale));
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };
     const home = await deps.homeOf(workspaceId, principalId);
     // Cut before the turn is stopped, so the stopped turn is saved marked where it was cut.
@@ -182,17 +183,20 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "watch") return { ok: true, result: deps.watchCamera() };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
   const operationKey = deviceOperationKey(input.utteranceId);
-  const intent = matchFastIntent(input.text, locale);
-  if (intent === undefined) {
+  // Heard in a language of its own: intents matched in it first, and answered in the language they matched in.
+  const heardIn = input.lang ?? locale;
+  const matched = matchedIntent(input.text, heardIn, locale);
+  if (matched === undefined) {
     await yieldSensorTurn(deps);
-    let answer = await deps.startTurn({ prompt: input.text, workspaceId, principalId, operationKey, locale });
+    let answer = await deps.startTurn({ prompt: input.text, workspaceId, principalId, operationKey, locale: heardIn });
     // A retry after a dropped connection: Home refuses the key again, and the turn it already holds is followed.
     if (!answer.ok && answer.error.code === "CONFLICT") {
       const home = await deps.homeOf(workspaceId, principalId);
-      answer = (home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale })) ?? answer;
+      answer = (home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale: heardIn })) ?? answer;
     }
     return turnAnswer(answer);
   }
+  const { intent } = matched;
   const home = await deps.homeOf(workspaceId, principalId);
   // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
   if (intent.kind === "stop") {
@@ -204,7 +208,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   const now = deps.now();
   const answer = answerFastIntent(intent, {
-    locale,
+    locale: matched.locale,
     now,
     timeZone: await deps.zoneOf(workspaceId),
     ...(intent.kind === "repeat" && home !== undefined ? definedReply(await lastReply(deps, home)) : {}),
@@ -219,7 +223,16 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       createdAt: now.toISOString(),
     });
   }
-  return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, effects: answer.effects } };
+  return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
+}
+
+/** A fast intent in `first`, else in `then`, and the language it matched in. */
+function matchedIntent(text: string, first: Locale, then: Locale): { readonly intent: FastIntent; readonly locale: Locale } | undefined {
+  for (const locale of first === then ? [first] : [first, then]) {
+    const intent = matchFastIntent(text, locale);
+    if (intent !== undefined) return { intent, locale };
+  }
+  return undefined;
 }
 
 /**

@@ -302,7 +302,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(intent.kind === "intent" && intent.text.startsWith("It's ")).toBe(true);
 
     const stop = await device.request("device", { action: "utterance", text: "stop", utteranceId: "u2" }, "u2");
-    expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", effects: [{ kind: "interrupt" }] });
+    expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", lang: "en", effects: [{ kind: "interrupt" }] });
   });
 
   it("admits anything else as a turn in Home, spoken back in chunks with no raw text or tool events", async () => {
@@ -429,7 +429,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const retry = await requestWithSubscription(device, "device", utterance("Think hard", "long"), "long-retry");
     expect(retry.response.result).toMatchObject({ kind: "turn", created: false, replay: true, subscriptionId: expect.any(String) });
     const stop = await device.request("device", utterance("stop", "halt"), "halt");
-    expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", effects: [{ kind: "interrupt" }] });
+    expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", lang: "en", effects: [{ kind: "interrupt" }] });
     await waitFor(() => ended(turn.events) && ended(retry.events));
     turn.off();
     retry.off();
@@ -464,6 +464,38 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       interrupted: false,
       reason: "idle",
     });
+  });
+
+  it("hears and answers in the utterance's language, and says a reply in the language it is written in", async () => {
+    const directory = directories.create();
+    await startDevice(directory, createFixtureModel({ turns: [{ text: "Утре ще е 21 °C. Have fun!" }] }));
+    const device = await attachDevice(directory);
+    // An English workspace, a Bulgarian question: the intent is matched and answered in Bulgarian.
+    const time = await device.request("device", { ...utterance("колко е часът", "l1"), lang: "bg" }, "l1");
+    expect(time.result).toMatchObject({ kind: "intent", intent: "time" });
+    expect((time.result as { text: string }).text.startsWith("Часът е")).toBe(true);
+    expect(time.result).toMatchObject({ lang: "bg" });
+    // Heard as Bulgarian but said in English: the workspace's language matches it, and answers in English.
+    const english = await device.request("device", { ...utterance("what time is it", "l0"), lang: "bg" }, "l0");
+    expect(english.result).toMatchObject({ kind: "intent", intent: "time", lang: "en" });
+    // A backchannel in the workspace's language, though heard as Bulgarian.
+    expect((await device.request("device", { action: "interrupt", speechMs: 900, transcript: "yeah", lang: "bg" }, "l4")).result).toEqual({
+      interrupted: false,
+      reason: "backchannel",
+    });
+    // A backchannel in the language it was heard in.
+    expect((await device.request("device", { action: "interrupt", speechMs: 900, transcript: "аха", lang: "bg" }, "l2")).result).toEqual({
+      interrupted: false,
+      reason: "backchannel",
+    });
+    const turn = await requestWithSubscription(device, "device", { ...utterance("Какво е времето утре?", "l3"), lang: "bg" }, "l3");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const chunks = turn.events.flatMap((event) => (event.kind === "speech.chunk" ? [[event.lang, event.text]] : []));
+    expect(chunks).toEqual([
+      ["bg", "Утре ще е двадесет и един градус по Целзий."],
+      ["en", "Have fun!"],
+    ]);
   });
 
   it("keeps in the reply's context only what the person heard before talking over it, and repeats only that", async () => {

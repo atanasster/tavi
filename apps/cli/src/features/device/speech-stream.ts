@@ -1,4 +1,5 @@
 import type { ClientEvent } from "@tavi/contracts";
+import { isLocale, type Locale } from "@tavi/contracts/i18n";
 import { SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
 
 import type { SpokenTurn } from "./heard.js";
@@ -96,11 +97,12 @@ function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): Appr
 
 /**
  * A transform for one device turn's subscription on Home, in `language` (the
- * workspace's): each event in, the events to send out, and `done` on the
+ * utterance's, else the workspace's) until the reply's own script says
+ * otherwise (`speech.chunk`'s `lang`): each event in, the events to send out, and `done` on the
  * turn's end. Home goes on after it, so the subscription is released there:
  * a later Home turn is never said on an earlier utterance's subscription.
  */
-export function speechStream(language: string, options: SpeechStreamOptions): (event: ClientEvent) => SpokenEvents {
+export function speechStream(language: Locale, options: SpeechStreamOptions): (event: ClientEvent) => SpokenEvents {
   const waitingOn = options.waitingOn;
   let started = !options.fromStart && waitingOn === undefined;
   /** The turn's notes, begun at its first text: a turn that says nothing leaves the one before it standing. */
@@ -123,6 +125,7 @@ export function speechStream(language: string, options: SpeechStreamOptions): (e
       kind: "speech.chunk",
       blockId: block.blockId,
       text: piece.text,
+      lang: isLocale(piece.language) ? piece.language : language,
       chunkIndex: spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + piece.end }) ?? nextIndex++,
     }));
   };
@@ -149,7 +152,8 @@ export function speechStream(language: string, options: SpeechStreamOptions): (e
         blockId: event.blockId,
         attemptId: event.attemptId,
         base: written.get(event.attemptId) ?? 0,
-        chunker: new SpeechChunker(language),
+        // Each chunk read in its own script's language: a reply may answer in another than the one it was asked in.
+        chunker: new SpeechChunker(language, { detect: true }),
       };
       // Carriage returns dropped once, here, so the chunker's offsets and the noted text agree.
       const text = event.text.replace(/\r/g, "");

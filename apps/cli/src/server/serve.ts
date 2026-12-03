@@ -109,6 +109,7 @@ import {
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
+import type { Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
 import {
   type IpcConnection,
@@ -1461,7 +1462,7 @@ async function dispatchCommand(
   requestShutdown: (reason: string) => void,
   state: DispatchState,
   /** A device's turn (`device utterance`): its `run` subscription carries what to say, in this language. */
-  speech?: string,
+  speech?: Locale,
 ): Promise<CommandAnswer> {
   // Once shutdown begins nothing new starts. A client may still release what it
   // holds, and may still `abort` — it only stops work, and during a drain it is

@@ -62,10 +62,25 @@ const ABBREVIATIONS = new Set([
 /** A fence line: three backticks or tildes, at any indentation (a list item's code is indented). */
 const FENCE = /^\s*(```|~~~)/;
 
-/** A chunk to say, and where it ends in the text pushed so far (after carriage returns are dropped). */
+/** A chunk to say, the language it is said in, and where it ends in the text pushed so far (after carriage returns are dropped). */
 export interface SpeechPiece {
   readonly text: string;
   readonly end: number;
+  readonly language: string;
+}
+
+/**
+ * The language `text` is written in, by its script: Cyrillic words are Bulgarian, Latin ones English. Undefined
+ * for text with no words ("21 °C.") or with words of both ("Пусни Bohemian Rhapsody от Queen."), which keeps the
+ * language already in use: a name in the other script does not change what the sentence is in.
+ */
+export function scriptLanguage(text: string): "en" | "bg" | undefined {
+  // Words only: a unit's lone letter ("°C") says nothing of the language around it.
+  const words = text.match(/\p{L}{2,}/gu) ?? [];
+  const cyrillic = words.some((word) => /^\p{Script=Cyrillic}/u.test(word));
+  const latin = words.some((word) => /^\p{Script=Latin}/u.test(word));
+  if (cyrillic === latin) return undefined;
+  return cyrillic ? "bg" : "en";
 }
 
 /** Where a scan of the current line stopped, and what it was inside: carried between deltas so a line is read once. */
@@ -90,7 +105,9 @@ const freshScan = (): ScanState => ({ pos: 0, code: false, bracket: 0, bracketAt
  * ("e.g.", „лв.“). Fenced code blocks are dropped whole.
  */
 export class SpeechChunker {
-  readonly #language: string;
+  /** The language a chunk is said in: the reply's, by script, when `detect` is on; else the one it was made with. */
+  #language: string;
+  readonly #detect: boolean;
   /** The current line, raw: what has not been spoken of it yet. */
   #line = "";
   /** Whether nothing of the current line has been spoken yet: its leading list or heading marker is still there. */
@@ -100,8 +117,14 @@ export class SpeechChunker {
   /** How much of the text pushed so far comes before `#line`. */
   #consumed = 0;
 
-  constructor(language: string) {
+  /**
+   * `language` is what numbers are read in; with `detect`, each chunk is read in the language its own script says
+   * (`scriptLanguage`), so a Bulgarian reply in an English workspace is read as Bulgarian, and a chunk with no
+   * letters in the language of the one before it.
+   */
+  constructor(language: string, options: { readonly detect?: boolean } = {}) {
     this.#language = language;
+    this.#detect = options.detect === true;
   }
 
   push(delta: string): string[] {
@@ -206,8 +229,10 @@ export class SpeechChunker {
   #emit(raw: string, chunks: SpeechPiece[]): void {
     const lineStart = this.#lineStart;
     this.#lineStart = false;
-    const spoken = speakable(cleanMarkdown(raw, lineStart), this.#language);
-    if (/[\p{L}\p{N}]/u.test(spoken)) chunks.push({ text: spoken, end: this.#consumed + raw.length });
+    const clean = cleanMarkdown(raw, lineStart);
+    if (this.#detect) this.#language = scriptLanguage(clean) ?? this.#language;
+    const spoken = speakable(clean, this.#language);
+    if (/[\p{L}\p{N}]/u.test(spoken)) chunks.push({ text: spoken, end: this.#consumed + raw.length, language: this.#language });
   }
 }
 
