@@ -1120,6 +1120,18 @@ export function createInMemoryArtifactRepository(
     },
     getArtifact: async (artifactId) => records.get(artifactId),
     readArtifactBody: async (artifactId) => bodies.get(artifactId),
+    eraseArtifacts: async (artifactIds) => {
+      let erased = 0;
+      let bytes = 0;
+      for (const artifactId of artifactIds) {
+        const body = bodies.get(artifactId);
+        if (!records.delete(artifactId)) continue;
+        bodies.delete(artifactId);
+        erased += 1;
+        bytes += body?.byteLength ?? 0;
+      }
+      return { artifacts: erased, bytes };
+    },
     listPendingReview: async (workspaceId, limit) =>
       [...records.values()].filter((record) => record.workspaceId === workspaceId && record.reviewState === "pending").slice(0, limit),
     derivedPreviewExists: async (workspaceId, source) =>

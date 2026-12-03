@@ -2,7 +2,7 @@ import type { ConversationFold, InvocationContext, WorkflowMessage } from "@tavi
 import { isUntrusted } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
-import { buildEpochRolloverFold, isSummaryMessage, planEpochRollover } from "./epoch.js";
+import { buildEpochRolloverFold, epochRolloverOf, isSummaryMessage, planEpochRollover } from "./epoch.js";
 import type { CompiledWorkflowGraph } from "./graph.js";
 import { pendingInterruptOf } from "./interrupts.js";
 import type { WorkflowScope } from "./scope.js";
@@ -17,6 +17,8 @@ export interface PreparedFold {
   readonly fold: ConversationFold;
   /** The folded epoch's memory flush, started once the fold is applied; it settles on its own, never failing. */
   readonly flush: () => Promise<void>;
+  /** Erases the fold's archive, when the fold is dropped: no summary will ever point at it. Never failing. */
+  readonly discard: () => void;
 }
 
 /**
@@ -52,6 +54,15 @@ export function createIdleFolds(scope: WorkflowScope & { readonly compiled: Comp
   } = scope;
   const preparing = new Map<string, AbortController>();
   const prepared = new Map<string, PreparedFold>();
+  /** Erases a dropped fold's archive, behind whatever comes next. */
+  const discardOf = (fold: ConversationFold, taskId: string) => () => {
+    const artifactId = epochRolloverOf(fold)?.artifactId;
+    const erase = options.artifacts?.eraseArtifacts;
+    if (artifactId === undefined || erase === undefined) return;
+    void (async () => await erase([artifactId]))().catch((error: unknown) => {
+      options.onDiagnostic?.("an idle fold's dropped archive could not be erased", { taskId, error: errorMessage(error) });
+    });
+  };
 
   /** Prepares `threadId`'s fold; true when one is ready for its next admission. */
   const prepareIdleFold = async (input: { readonly threadId: string; readonly signal: AbortSignal }): Promise<boolean> => {
@@ -61,6 +72,7 @@ export function createIdleFolds(scope: WorkflowScope & { readonly compiled: Comp
     preparing.get(threadId)?.abort();
     const own = new AbortController();
     preparing.set(threadId, own);
+    prepared.get(threadId)?.discard();
     prepared.delete(threadId);
     const signal = AbortSignal.any([input.signal, own.signal]);
     try {
@@ -115,8 +127,13 @@ export function createIdleFolds(scope: WorkflowScope & { readonly compiled: Comp
         conversation,
         labels,
       );
-      if (fold === undefined || signal.aborted || turnBaselines.has(threadId)) return false;
-      prepared.set(threadId, { afterId: last.id, fold, flush });
+      if (fold === undefined) return false;
+      const discard = discardOf(fold, invocation.runId);
+      if (signal.aborted || turnBaselines.has(threadId)) {
+        discard();
+        return false;
+      }
+      prepared.set(threadId, { afterId: last.id, fold, flush, discard });
       return true;
     } finally {
       if (preparing.get(threadId) === own) preparing.delete(threadId);

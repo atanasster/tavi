@@ -97,7 +97,7 @@ const REMOVES = /erase|prune|purge|forget|delete|remove/i;
 export function artifactBodyWrite(operation: string, input: unknown): ArtifactBodyWrite | undefined {
   const first = Array.isArray(input) ? (input[0] as unknown) : undefined;
   if (operation === "store.pruneArtifacts") return { kind: "all" };
-  if (operation === "store.eraseArtifacts")
+  if (operation === "store.eraseArtifacts" || operation === "repository.artifacts.eraseArtifacts")
     return Array.isArray(first) ? { kind: "artifacts", artifactIds: first.filter((id) => typeof id === "string") } : { kind: "all" };
   if (operation === "store.setReviewState" || operation === "repository.artifacts.setReviewState") {
     const artifactId = (first as { readonly artifactId?: unknown } | undefined)?.artifactId;

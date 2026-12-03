@@ -50,6 +50,12 @@ export const dispatchRepository = rpcHandlers<"repository", AsyncPersistenceRepo
       // The worker's store is the SQLite one, whose put is synchronous.
       return put.call(repositories.artifacts, ...args) as ArtifactRecord;
     },
+    "repository.artifacts.eraseArtifacts": (repositories, args) => {
+      const erase = repositories.artifacts.eraseArtifacts;
+      if (erase === undefined) throw new TaviError("UNSUPPORTED", "This store erases no artifacts");
+      // The worker's store is the SQLite one, whose erase is synchronous.
+      return erase.call(repositories.artifacts, ...args) as { readonly artifacts: number; readonly bytes: number };
+    },
     "repository.messagingInbox.record": (repositories, args) =>
       repositories.messagingInbox.record({ ...args[0], now: workerClock(args[0].now) }),
     "repository.messagingOutbox.begin": (repositories, args) =>

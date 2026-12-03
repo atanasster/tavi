@@ -37,6 +37,21 @@ function request(key: string): SerializableAdmitRequest {
 }
 
 describe("worker-backed repository contracts", () => {
+  it("erases an artifact through the worker, row and body, and passes over one already gone", async () => {
+    const db = await open();
+    const artifacts = db.repositories.artifacts;
+    const record = await artifacts.putArtifact({
+      workspaceId: "workspace",
+      runId: "task-erase",
+      contentType: "application/json",
+      body: new TextEncoder().encode("[]"),
+    });
+    expect(await artifacts.eraseArtifacts?.([record.artifactId])).toEqual({ artifacts: 1, bytes: 2 });
+    expect(await artifacts.getArtifact(record.artifactId)).toBeUndefined();
+    expect(await artifacts.readArtifactBody(record.artifactId)).toBeUndefined();
+    expect(await artifacts.eraseArtifacts?.([record.artifactId])).toEqual({ artifacts: 0, bytes: 0 });
+  });
+
   it("deduplicates concurrent admissions and preserves one immutable prompt snapshot", async () => {
     const db = await open();
     const tasks = db.repositories.tasks;

@@ -2877,9 +2877,10 @@ describe("a fold prepared while the chat is idle", () => {
   };
   const userWords = (request: ModelRequest | undefined) =>
     (request?.messages ?? []).filter((message) => message.role === "user").map((message) => said(message).split("\n")[0]);
-  /** An artifact store whose archive write waits until `release` is called. */
+  /** An artifact store whose archive write waits until `release` is called; `written`, each archive's id. */
   const heldArtifacts = () => {
     const inner = createInMemoryArtifactRepository();
+    const written: string[] = [];
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -2892,10 +2893,12 @@ describe("a fold prepared while the chat is idle", () => {
       putArtifact: async (input: Parameters<ArtifactRepositoryPort["putArtifact"]>[0]) => {
         writing();
         await released;
-        return inner.putArtifact(input);
+        const record = await inner.putArtifact(input);
+        written.push(record.artifactId);
+        return record;
       },
     });
-    return { artifacts, started, release };
+    return { artifacts, started, release, written };
   };
 
   it("is applied at the next message with nothing to wait for, its memory flushed behind that turn at background priority", async () => {
@@ -2948,10 +2951,35 @@ describe("a fold prepared while the chat is idle", () => {
     expect(userWords(model.calls[before])).toEqual(["first", "second"]);
     expect(model.flushes).toHaveLength(0);
     expect(claims).toEqual([]);
+    // Its archive, written before it was cancelled, is erased: no summary will point at it.
+    expect(held.written).toHaveLength(1);
+    await vi.waitFor(async () => expect(await held.artifacts.getArtifact(held.written[0]!)).toBeUndefined());
     // Nothing is left for the next message either.
     const after = model.calls.length;
     await adapter.admit({ context, taskId: first.taskId, operationKey: "c-2", kind: "reply", prompt: "third" }, {});
     expect(userWords(model.calls[after])).toEqual(["first", "second", "third"]);
+  });
+
+  it("erases the archive of a fold prepared again, and keeps the one it applies", async () => {
+    const model = flushingModel(() => FLUSH_ANSWER);
+    const held = heldArtifacts();
+    held.release();
+    const adapter = createWorkflowAdapter({
+      ...adapterOptionsFor(model, proposingMemory()),
+      artifacts: held.artifacts,
+      epochRolloverMessages: 400,
+    });
+    const first = await adapter.admit({ context, operationKey: "r-0", kind: "start", prompt: "first" }, {});
+    const idle = { threadId: first.threadId, signal: new AbortController().signal };
+    expect(await adapter.prepareIdleFold(idle)).toBe(true);
+    expect(await adapter.prepareIdleFold(idle)).toBe(true);
+    expect(held.written).toHaveLength(2);
+    await vi.waitFor(async () => expect(await held.artifacts.getArtifact(held.written[0]!)).toBeUndefined());
+    const before = model.calls.length;
+    await adapter.admit({ context, taskId: first.taskId, operationKey: "r-1", kind: "reply", prompt: "second" }, {});
+    const summary = epochSummaryIn(model.calls[before]?.messages.find((message) => carriesEpochSummary(message)));
+    expect(summary).toContain(held.written[1]!);
+    expect(await held.artifacts.getArtifact(held.written[1]!)).toBeDefined();
   });
 
   it("prepares nothing while a turn runs, for a chat with no turn yet, or once its own signal is stopped", async () => {

@@ -256,6 +256,13 @@ interface ArtifactRepositoryPortDefinition {
   putStagedArtifact?(
     input: Omit<Parameters<ArtifactRepositoryPortDefinition["putArtifact"]>[0], "body"> & { readonly stagedPath: string },
   ): ArtifactRecord | Promise<ArtifactRecord>;
+  /**
+   * Erases the named artifacts, rows and bodies (an idle fold's archive the chat never took up): never one another
+   * table still points at. Idempotent: an id already gone is passed over. Optional, as `putStagedArtifact` is.
+   */
+  eraseArtifacts?(
+    artifactIds: readonly string[],
+  ): { readonly artifacts: number; readonly bytes: number } | Promise<{ readonly artifacts: number; readonly bytes: number }>;
 }
 
 export type ArtifactRepositoryPort = AsyncRepository<ArtifactRepositoryPortDefinition>;

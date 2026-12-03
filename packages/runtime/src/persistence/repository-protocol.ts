@@ -107,6 +107,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "setReviewState",
     "claimAttachmentForRun",
     "putStagedArtifact",
+    "eraseArtifacts",
   ],
   skills: [
     "insertVersion",

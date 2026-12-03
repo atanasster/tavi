@@ -200,6 +200,7 @@ export function createRunInvocation(
     turnBaselines.set(input.threadId, {});
     // Any admission ends an idle fold still being prepared; a ready one is this admission's to apply or drop.
     const preparedFold = takePreparedFold?.(input.threadId);
+    let preparedFoldApplied = false;
     const admittedMessages: WorkflowMessage[] = input.messages.map((message) => ({
       id: message.id,
       role: message.role,
@@ -250,6 +251,7 @@ export function createRunInvocation(
               await takeFreshContext(input.context.runId);
               const rollover = { ...preparedFold.fold, append: [...preparedFold.fold.append, ...admittedMessages] };
               await epochRolledOver(input.context.runId, rollover);
+              preparedFoldApplied = true;
               // Its memory flush runs behind this turn, at background priority: the person never waits for it.
               void preparedFold.flush();
               return rollover;
@@ -313,8 +315,11 @@ export function createRunInvocation(
           })().catch((error: unknown) => {
             // Not yet inside the graph's `finally`: the turn's entry goes with the failed admission.
             turnBaselines.delete(input.threadId);
+            if (!preparedFoldApplied) preparedFold?.discard();
             throw error;
           });
+    // A prepared fold this admission did not take up: its archive would be pointed at by nothing.
+    if (!preparedFoldApplied) preparedFold?.discard();
     // A message admitted while the thread is suspended (an approval, a question, a browser handoff) moves past it:
     // the calls it held are answered as not run, before the message, and are no longer pending.
     const superseded =

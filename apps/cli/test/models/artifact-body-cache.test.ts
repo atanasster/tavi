@@ -93,6 +93,7 @@ describe("ArtifactBodyCache", () => {
 describe("artifactBodyWrite", () => {
   it("names the artifacts an erasure or review touched, and all of them for a prune", () => {
     expect(artifactBodyWrite("store.eraseArtifacts", [["a", "b"]])).toEqual({ kind: "artifacts", artifactIds: ["a", "b"] });
+    expect(artifactBodyWrite("repository.artifacts.eraseArtifacts", [["a"]])).toEqual({ kind: "artifacts", artifactIds: ["a"] });
     expect(artifactBodyWrite("store.pruneArtifacts", [{ olderThan: "2026-01-01", dryRun: false }])).toEqual({ kind: "all" });
     expect(artifactBodyWrite("store.setReviewState", [{ artifactId: "a", reviewState: "rejected" }])).toEqual({
       kind: "artifacts",
