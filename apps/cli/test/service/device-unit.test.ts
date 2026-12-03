@@ -40,6 +40,34 @@ describe("tavi service unit for a spoken device", () => {
     expect(out).toContain("sudo cp dev.tavi.device.service /etc/systemd/system/dev.tavi.device.service");
   });
 
+  it("opens the GPIO chip and a microphone array's USB control interface only when asked, with the udev rules that make them its group's", async () => {
+    const plain = await unitOf("--device");
+    expect(plain.out).not.toMatch(/gpiochip|usb_device|udev/);
+    const { code, out } = await unitOf("--device", "--gpio", "--usb-array", "20B1:4F00");
+    expect(code).toBe(EXIT.ok);
+    expect(out).toContain(
+      "DeviceAllow=char-alsa rw\nDeviceAllow=char-video4linux rw\nDeviceAllow=char-gpiochip rw\nDeviceAllow=char-usb_device rw\n",
+    );
+    expect(out).toContain('#   SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP:="tavi-device", MODE:="0660"');
+    expect(out).toContain(
+      '#   SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="20b1", ATTR{idProduct}=="4f00", GROUP:="tavi-device", MODE:="0660"',
+    );
+    expect(out).toContain("/etc/udev/rules.d/60-dev.tavi.device.rules");
+    // The rules go in the header, before the unit's first section.
+    expect(out.indexOf("udevadm")).toBeLessThan(out.indexOf("[Unit]"));
+    const usbOnly = await unitOf("--device", "--usb-array", "20b1:4f00");
+    expect(usbOnly.out).toContain("DeviceAllow=char-usb_device rw");
+    // libusb listens for hotplug on netlink; nothing else gets it.
+    expect(usbOnly.out).toContain("RestrictAddressFamilies=AF_UNIX AF_NETLINK\n");
+    expect(plain.out).toContain("RestrictAddressFamilies=AF_UNIX\n");
+    expect(usbOnly.out).not.toContain("gpiochip");
+    for (const bad of ["20b1", "20b1:4f0", "20b1:4f00:1", "xyzw:4f00", '20b1:4f00"'])
+      expect((await unitOf("--device", "--usb-array", bad)).code, bad).toBe(EXIT.usage);
+    // They are the sidecar's, not the owner's.
+    expect((await unitOf("--user", "tavi", "--gpio")).code).toBe(EXIT.usage);
+    expect((await unitOf("--user", "tavi", "--usb-array", "20b1:4f00")).code).toBe(EXIT.usage);
+  });
+
   it("takes its paths, account and owner from flags, and refuses root and the owner's flags", async () => {
     const custom = await unitOf(
       "--device",

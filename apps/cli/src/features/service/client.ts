@@ -186,6 +186,8 @@ function deviceSidecarUnit(options: ServiceCommandOptions, device: NonNullable<S
     deviceDirectory: options.deviceDirectory ?? DEFAULT_DEVICE_DIRECTORY,
     user: options.user ?? DEFAULT_DEVICE_ACCOUNT,
     group: options.deviceGroup ?? options.group ?? DEFAULT_DEVICE_ACCOUNT,
+    ...(device.gpio === true ? { gpio: true } : {}),
+    ...(device.usbArray === undefined ? {} : { usbArray: device.usbArray }),
   });
   if (options.out !== undefined) {
     writeFileSync(options.out, unit, { mode: 0o644 });

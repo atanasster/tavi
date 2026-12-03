@@ -90,6 +90,13 @@ A spoken device's sidecar (systemd, system scope):
                              /run/tavi-device; --owner-label names the owner's
                              unit (default: dev.tavi.serve)
   --owner-label <id>         The owner's unit the sidecar starts after
+  --gpio                     Also give the sidecar the GPIO chip (a button, an
+                             LED): the unit allows /dev/gpiochip* and prints the
+                             udev rule that makes them its group's
+  --usb-array <vendor:product>
+                             Also give it a microphone array's USB control
+                             interface, by its USB ids (lsusb shows them), with
+                             the udev rule that makes that device its group's
 
 Every --fs-root among the --serve-arg flags becomes a ReadWritePaths= entry.
 
@@ -127,8 +134,13 @@ export interface ServiceCommandOptions {
   readonly deviceGroup?: string;
   /** systemd only: units the owner starts after and wants (`--after-unit`). */
   readonly afterUnits?: readonly string[];
-  /** `--device`: render the sidecar's unit, from `sidecarPath`, started after `ownerLabel`. */
-  readonly device?: { readonly sidecarPath: string; readonly ownerLabel: string };
+  /** `--device`: render the sidecar's unit, from `sidecarPath`, started after `ownerLabel`, with the hardware it opted into. */
+  readonly device?: {
+    readonly sidecarPath: string;
+    readonly ownerLabel: string;
+    readonly gpio?: boolean;
+    readonly usbArray?: { readonly vendor: string; readonly product: string };
+  };
 }
 
 /** A systemd memory size: bytes with an optional K/M/G/T suffix, or `infinity`. Percentages are left out on purpose. */
@@ -167,8 +179,9 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--after-unit",
       "--sidecar",
       "--owner-label",
+      "--usb-array",
     ],
-    switches: ["--allow-root", "--low-memory", "--device"],
+    switches: ["--allow-root", "--low-memory", "--device", "--gpio"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -263,8 +276,18 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       throw new UsageError(`${name} must be an absolute path with no whitespace`, SERVICE_USAGE);
   if ((device || deviceDirectory !== undefined || deviceGroup !== undefined) && kind !== "systemd")
     throw new UsageError("a spoken device's units are systemd units (--kind systemd)", SERVICE_USAGE);
-  if (!device && (sidecar !== undefined || ownerLabel !== undefined))
-    throw new UsageError("--sidecar and --owner-label are for the sidecar's unit (--device)", SERVICE_USAGE);
+  const gpio = args.switches.has("--gpio");
+  const usbArrayFlag = flags.get("--usb-array");
+  if (!device && (sidecar !== undefined || ownerLabel !== undefined || gpio || usbArrayFlag !== undefined))
+    throw new UsageError("--sidecar, --owner-label, --gpio and --usb-array are for the sidecar's unit (--device)", SERVICE_USAGE);
+  const usbIds = usbArrayFlag === undefined ? undefined : /^([0-9a-fA-F]{4}):([0-9a-fA-F]{4})$/.exec(usbArrayFlag);
+  if (usbIds === null)
+    throw new UsageError(
+      `--usb-array takes <vendor>:<product> as lsusb shows them, four hex digits each; received ${JSON.stringify(usbArrayFlag)}`,
+      SERVICE_USAGE,
+    );
+  const usbArray =
+    usbIds === undefined ? undefined : { vendor: (usbIds[1] as string).toLowerCase(), product: (usbIds[2] as string).toLowerCase() };
   if (device) {
     const ownerOnly = [
       ["--serve-arg", serveArgs.length > 0],
@@ -326,7 +349,14 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(deviceGroup === undefined ? {} : { deviceGroup }),
       ...(afterUnits.length === 0 ? {} : { afterUnits }),
       ...(device
-        ? { device: { sidecarPath: sidecar ?? DEFAULT_DEVICE_SIDECAR_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
+        ? {
+            device: {
+              sidecarPath: sidecar ?? DEFAULT_DEVICE_SIDECAR_PATH,
+              ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL,
+              ...(gpio ? { gpio } : {}),
+              ...(usbArray === undefined ? {} : { usbArray }),
+            },
+          }
         : {}),
     },
   };
