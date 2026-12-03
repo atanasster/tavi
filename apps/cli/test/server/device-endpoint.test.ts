@@ -334,8 +334,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(events.at(-1)?.kind).toBe("task.completed");
     // Its stages are logged for `tavi device status`: timings only.
     const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
-    await waitFor(() => existsSync(stagesPath));
-    const stages = JSON.parse(readFileSync(stagesPath, "utf8").trim()) as Record<string, unknown>;
+    // The turn's line, once it is whole: a line is appended, so the file may be read part-written.
+    await waitFor(() => existsSync(stagesPath) && readFileSync(stagesPath, "utf8").endsWith("\n"));
+    const stages = JSON.parse(readFileSync(stagesPath, "utf8").split("\n")[0] ?? "") as Record<string, unknown>;
     expect(Object.keys(stages).sort()).toEqual(["at", "doneMs", "end", "firstSpeechMs", "key"]);
     expect(stages["key"]).toBe("device:w1");
     expect(stages["end"]).toBe("task.completed");
@@ -630,8 +631,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       ["It is sunny.", undefined, 0],
     ]);
     const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
-    await waitFor(() => existsSync(stagesPath));
-    const stages = JSON.parse(readFileSync(stagesPath, "utf8").trim()) as Record<string, number>;
+    // The turn's line, once it is whole: a line is appended, so the file may be read part-written.
+    await waitFor(() => existsSync(stagesPath) && readFileSync(stagesPath, "utf8").endsWith("\n"));
+    const stages = JSON.parse(readFileSync(stagesPath, "utf8").split("\n")[0] ?? "") as Record<string, number>;
     expect(stages["firstFillerMs"]).toBeLessThan(stages["firstSpeechMs"] ?? 0);
   });
 
