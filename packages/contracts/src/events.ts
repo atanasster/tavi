@@ -12,6 +12,7 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
+import { DEVICE_PHRASE_NAMES } from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -210,6 +211,11 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
      * `interrupt`'s `heard`.
      */
     filler: z.enum(DEVICE_FILLER_NAMES).optional(),
+    /**
+     * A device phrase (`DevicePhrases`) the owner has the device say, by name from its cache: a failed turn's
+     * `turnFailed` or `modelUnavailable`, and `stillWorking`. Ephemeral, as a filler is.
+     */
+    phrase: z.enum(DEVICE_PHRASE_NAMES).optional(),
   }),
   /**
    * Take one frame, on a device's camera subscription only (`device watch`):

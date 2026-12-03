@@ -155,6 +155,12 @@ Some things the device says with no turn behind it, in the workspace's language,
 | An approval needs the confirm button | "Press the button on the device to confirm." | „Натиснете бутона на устройството, за да потвърдите.“ |
 | Its microphone is turned off, and on | "Microphone off." / "I'm listening." | „Микрофонът е изключен.“ / „Слушам.“ |
 | A timer runs out | "Your timer is done." | „Таймерът изтече.“ |
+| A turn fails | "Sorry, something went wrong." | „Съжалявам, нещо се обърка.“ |
+| A turn fails because no model could answer | "Sorry, I can't think right now." | „Съжалявам, сега не мога да мисля.“ |
+| Nothing was made of what was heard | "Sorry, I didn't catch that." | „Съжалявам, не разбрах.“ |
+| A turn has said nothing for 8 seconds after its [filler](#fillers) | "Still working on it." | „Още работя по въпроса.“ |
+
+The owner has the device say the spoken errors at the right moment: a failed turn ends with one of the first two (a stopped turn, which you asked for, with neither), and "Still working on it." comes once, while a tool still runs. An utterance with no words in it ("…") is answered "Sorry, I didn't catch that." with no turn; a sidecar whose recogniser made nothing of the sound says it on its own. Like a filler, none of them is part of the reply.
 
 ## What the device sees
 

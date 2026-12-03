@@ -24,3 +24,6 @@ export type DeviceFillersByLanguage = { readonly [Language in Locale]: DeviceFil
 
 /** How long a tool runs, with nothing said yet in its turn, before a filler is said. */
 export const FILLER_DELAY_MS = 700;
+
+/** How long after its filler a turn that has still said nothing says `stillWorking`, once. */
+export const STILL_WORKING_AFTER_MS = 8_000;

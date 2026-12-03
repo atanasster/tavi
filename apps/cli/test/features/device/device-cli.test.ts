@@ -11,8 +11,7 @@ import { parseArgs } from "../../../src/cli/parse.js";
 import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
 import { deviceCliCommand, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
-import { devicePhrasesIn } from "../../../src/features/device/owner.js";
-import { deviceFillers } from "../../../src/features/device/fillers.js";
+import { deviceFillers, devicePhrasesIn } from "../../../src/features/device/fillers.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-device-cli-" });

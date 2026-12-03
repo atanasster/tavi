@@ -1,5 +1,7 @@
 import {
   DEVICE_FILLER_NAMES,
+  DEVICE_PHRASE_NAMES,
+  type DevicePhrases,
   GENERIC_FILLER_NAMES,
   type DeviceFillerName,
   type DeviceFillers,
@@ -33,4 +35,12 @@ export function fillerChooser(declared: (toolId: string) => ToolFillerName | und
     next += 1;
     return name;
   };
+}
+
+/** The phrases the device says on its own, in `locale` (`phrase.*`, and `intent.timerDone`). */
+export function devicePhrasesIn(locale: Locale): DevicePhrases {
+  const t = coreIn(locale);
+  return Object.fromEntries(
+    DEVICE_PHRASE_NAMES.map((name) => [name, t(name === "timerDone" ? "intent.timerDone" : `phrase.${name}`)]),
+  ) as DevicePhrases;
 }

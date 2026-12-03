@@ -1,12 +1,10 @@
 import {
   BARGE_IN_RESUME_MAX_MS,
-  DEVICE_PHRASE_NAMES,
   IPC_NOT_PENDING,
   type ApprovalRecord,
   type DeviceDecideResult,
   type DeviceInterruptResult,
   type DevicePartialResult,
-  type DevicePhrases,
   type DeviceSettingsResult,
   type DeviceSensorResult,
   type DeviceSpokenResult,
@@ -25,7 +23,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
-import { deviceFillers } from "./fillers.js";
+import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
@@ -211,6 +209,12 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const operationKey = deviceOperationKey(input.utteranceId);
   // Heard in a language of its own: intents matched in it first, and answered in the language they matched in.
   const heardIn = input.lang ?? locale;
+  // No word in it ("…", "?"): nothing to ask Home, and nothing saved. The device says it did not catch that.
+  if (!/[\p{L}\p{N}]/u.test(input.text))
+    return {
+      ok: true,
+      result: { kind: "intent", intent: "didNotCatch", text: devicePhrasesIn(heardIn).didNotCatch, lang: heardIn, effects: [] },
+    };
   const matched = matchedIntent(input.text, heardIn, locale);
   if (matched === undefined) {
     await yieldSensorTurn(deps);
@@ -370,14 +374,6 @@ function frameFromDevice(camera: DeviceCamera, input: Extract<DevicePayload, { a
       error: { code: "INVALID_INPUT", message: `a frame is a ${input.mediaType} of at most ${String(DEVICE_MAX_FRAME_BYTES)} bytes` },
     };
   return { ok: true, result: { accepted: camera.deliver(input.captureId, { mediaType: input.mediaType, data }) } };
-}
-
-/** The phrases the device says on its own, in `locale` (`phrase.*`, and `intent.timerDone`). */
-export function devicePhrasesIn(locale: Locale): DevicePhrases {
-  const t = coreIn(locale);
-  return Object.fromEntries(
-    DEVICE_PHRASE_NAMES.map((name) => [name, t(name === "timerDone" ? "intent.timerDone" : `phrase.${name}`)]),
-  ) as DevicePhrases;
 }
 
 const definedReply = (reply: string | undefined): { lastReply?: string } => (reply === undefined ? {} : { lastReply: reply });

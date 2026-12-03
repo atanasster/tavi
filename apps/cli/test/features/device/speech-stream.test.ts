@@ -139,7 +139,7 @@ describe("a filler while a tool runs", () => {
       fromStart: false,
       voiceApprovable: () => false,
       asked: () => {},
-      filler: { delayMs: 700, choose },
+      filler: { delayMs: 700, choose, stillWorkingMs: 8_000 },
     });
     stream.later?.((spokenNow) => void later.push(spokenNow));
     return { stream, later };
@@ -210,6 +210,64 @@ describe("a filler while a tool runs", () => {
     expect(later.flatMap((spokenNow) => spokenNow.events)).toEqual([
       expect.objectContaining({ text: "Един момент.", filler: "oneMoment", lang: "bg" }),
     ]);
+  });
+});
+
+describe("a spoken error", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("says a failed turn failed, as no model answering when that is why, before its end", () => {
+    const failed = (errorCode: string) =>
+      spoken(false)(event({ ...ids, kind: "task.failed", errorCode, message: "x" })).events.map((out) =>
+        out.kind === "speech.chunk" ? `${out.phrase ?? ""}:${out.text}` : out.kind,
+      );
+    expect(failed("MODEL_FAILED")).toEqual(["modelUnavailable:Sorry, I can't think right now.", "task.failed"]);
+    expect(failed("TOOL_FAILED")).toEqual(["turnFailed:Sorry, something went wrong.", "task.failed"]);
+    // A stopped turn is not a failure: nothing is said.
+    expect(said(spoken(false)(event({ ...ids, kind: "task.stopped", message: "x" })))).toEqual(["task.stopped", "done"]);
+  });
+
+  it("says it is still working once, a while after its filler, while a call runs and nothing of the reply was said", () => {
+    vi.useFakeTimers();
+    const later: SpokenEvents[] = [];
+    const stream = speechStream("en", {
+      fromStart: false,
+      voiceApprovable: () => false,
+      asked: () => {},
+      filler: { delayMs: 700, choose: () => "oneMoment", stillWorkingMs: 8_000 },
+    });
+    stream.later?.((spokenNow) => void later.push(spokenNow));
+    stream(event({ ...ids, kind: "tool.started", blockId: "t", callId: "c1", toolName: "slow", input: {} }));
+    vi.advanceTimersByTime(700 + 8_000);
+    expect(later.flatMap((spokenNow) => spokenNow.events)).toEqual([
+      expect.objectContaining({ filler: "oneMoment", chunkIndex: 0 }),
+      expect.objectContaining({ phrase: "stillWorking", text: "Still working on it.", chunkIndex: 0 }),
+    ]);
+    vi.advanceTimersByTime(60_000);
+    expect(later).toHaveLength(2);
+
+    const answered: SpokenEvents[] = [];
+    const quick = speechStream("en", {
+      fromStart: false,
+      voiceApprovable: () => false,
+      asked: () => {},
+      filler: { delayMs: 700, choose: () => "oneMoment", stillWorkingMs: 8_000 },
+    });
+    quick.later?.((spokenNow) => void answered.push(spokenNow));
+    quick(event({ ...ids, kind: "tool.started", blockId: "t", callId: "c1", toolName: "slow", input: {} }));
+    vi.advanceTimersByTime(700);
+    quick(event({ ...ids, kind: "tool.completed", callId: "c1", toolName: "slow", output: "", durationMs: 1 }));
+    vi.advanceTimersByTime(8_000);
+    expect(answered).toHaveLength(1);
+    // A second call in a row that runs long: said then.
+    quick(event({ ...ids, kind: "tool.started", blockId: "t2", callId: "c2", toolName: "slow", input: {} }));
+    vi.advanceTimersByTime(8_000);
+    expect(answered.flatMap((spokenNow) => spokenNow.events).at(-1)).toMatchObject({ phrase: "stillWorking" });
+    // Once a turn.
+    quick(event({ ...ids, kind: "tool.completed", callId: "c2", toolName: "slow", output: "", durationMs: 1 }));
+    quick(event({ ...ids, kind: "tool.started", blockId: "t3", callId: "c3", toolName: "slow", input: {} }));
+    vi.advanceTimersByTime(20_000);
+    expect(answered).toHaveLength(2);
   });
 });
 

@@ -269,6 +269,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         muted: "Microphone off.",
         unmuted: "I'm listening.",
         timerDone: "Your timer is done.",
+        turnFailed: "Sorry, something went wrong.",
+        modelUnavailable: "Sorry, I can't think right now.",
+        didNotCatch: "Sorry, I didn't catch that.",
+        stillWorking: "Still working on it.",
       },
       fillers: {
         en: expect.objectContaining({ lookingItUp: "Let me look that up.", oneMoment: "One moment." }),
@@ -297,7 +301,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("answers a fast intent at once, and says it again on request after a turn", async () => {
     const directory = directories.create();
-    await startDevice(directory);
+    const handle = await startDevice(directory);
     const device = await attachDevice(directory);
     const time = await device.request("device", { action: "utterance", text: "Tavi, what time is it?", utteranceId: "u1" }, "u1");
     expect(time.ok).toBe(true);
@@ -307,6 +311,12 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
     const stop = await device.request("device", { action: "utterance", text: "stop", utteranceId: "u2" }, "u2");
     expect(stop.result).toEqual({ kind: "intent", intent: "stop", text: "", lang: "en", effects: [{ kind: "interrupt" }] });
+
+    // Nothing made of what was heard: said so, with no turn.
+    const nothing = await device.request("device", { action: "utterance", text: "…?", utteranceId: "u3" }, "u3");
+    expect(nothing.result).toEqual({ kind: "intent", intent: "didNotCatch", text: "Sorry, I didn't catch that.", lang: "en", effects: [] });
+    // Nothing saved: no Home was made for it.
+    expect(await handle.runtime.store.asPort().repositories.tasks.homeOf("default", "operator")).toBeUndefined();
   });
 
   it("admits anything else as a turn in Home, spoken back in chunks with no raw text or tool events", async () => {

@@ -33,6 +33,14 @@ export const device = {
   "phrase.confirmOnDevice": "Press the button on the device to confirm.",
   "phrase.muted": "Microphone off.",
   "phrase.unmuted": "I'm listening.",
+  /** A turn failed, for a reason other than the model. */
+  "phrase.turnFailed": "Sorry, something went wrong.",
+  /** A turn failed because no model could answer. */
+  "phrase.modelUnavailable": "Sorry, I can't think right now.",
+  /** Nothing was made of what was heard. */
+  "phrase.didNotCatch": "Sorry, I didn't catch that.",
+  /** A turn has said nothing for a while after its filler. */
+  "phrase.stillWorking": "Still working on it.",
   /** Fillers (`voice-fillers.ts`): said while a tool runs, before anything else of the turn. Short: a long one invites interruption. */
   "filler.lookingItUp": "Let me look that up.",
   "filler.checking": "Let me check.",

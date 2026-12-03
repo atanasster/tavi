@@ -1,8 +1,8 @@
-import type { ClientEvent, DeviceFillerName } from "@tavi/contracts";
+import type { ClientEvent, DeviceFillerName, DevicePhraseName } from "@tavi/contracts";
 import { isLocale, type Locale } from "@tavi/contracts/i18n";
 import { SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
 
-import { deviceFillersIn } from "./fillers.js";
+import { deviceFillersIn, devicePhrasesIn } from "./fillers.js";
 import type { SpokenTurn } from "./heard.js";
 
 /**
@@ -29,6 +29,9 @@ const PASSED: ReadonlySet<ClientEvent["kind"]> = new Set([
 ]);
 
 type SpeechChunkEvent = Extract<ClientEvent, { kind: "speech.chunk" }>;
+
+/** A failed turn's error codes that mean no model could answer it: it says `modelUnavailable`, else `turnFailed`. */
+const MODEL_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(["MODEL_FAILED", "UNAVAILABLE", "NOT_CONFIGURED", "CAPABILITY_MISSING"]);
 
 /** What ends the wait for a filler: the reply's words, a question the device asks, or a wait the turn goes into. */
 const FILLER_ENDS: ReadonlySet<ClientEvent["kind"]> = new Set(["text.delta", "approval.required", "task.waiting"]);
@@ -76,7 +79,12 @@ export interface SpeechStreamOptions {
    * Fillers (`voice-fillers.ts`): once a tool has run `delayMs` with nothing said yet in the turn, the filler
    * `choose` picks for it is said, once a turn. Absent: none.
    */
-  readonly filler?: { readonly delayMs: number; readonly choose: (toolId: string) => DeviceFillerName };
+  readonly filler?: {
+    readonly delayMs: number;
+    readonly choose: (toolId: string) => DeviceFillerName;
+    /** After the filler, a turn still saying nothing says `stillWorking`, once (`STILL_WORKING_AFTER_MS`). */
+    readonly stillWorkingMs: number;
+  };
 }
 
 type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
@@ -125,13 +133,40 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   let sendLater: ((spoken: SpokenEvents) => void) | undefined;
   /** Something was said in the turn, a filler included: no filler follows. */
   let saidAny = false;
-  /** The tool calls running, by call id, each its tool's id; and the filler waiting on them. */
+  /** How many chunks of the reply itself were sent: the index the next one gets. */
+  let replyChunks = 0;
+  /** The tool calls running, by call id, each its tool's id; and the filler, then `stillWorking`, waiting on them. */
   const runningCalls = new Map<string, string>();
   let fillerTimer: ReturnType<typeof setTimeout> | undefined;
+  /** `stillWorking`'s wait, once the filler was said, and whether it was said. */
+  let stillTimer: ReturnType<typeof setTimeout> | undefined;
+  let fillerSaid = false;
+  let stillSaid = false;
   const cancelFiller = (): void => {
     if (fillerTimer !== undefined) clearTimeout(fillerTimer);
+    if (stillTimer !== undefined) clearTimeout(stillTimer);
     fillerTimer = undefined;
+    stillTimer = undefined;
   };
+  /** A chunk that is not the reply's (a filler, a phrase), said before the reply's next chunk, whose index it carries. */
+  const ephemeral = (
+    event: ClientEvent & { readonly blockId?: string },
+    text: string,
+    named: { readonly filler: DeviceFillerName } | { readonly phrase: DevicePhraseName },
+  ): SpeechChunkEvent => ({
+    protocolVersion: event.protocolVersion,
+    epoch: event.epoch,
+    sequence: event.sequence,
+    runId: event.runId,
+    attemptId: event.attemptId,
+    at: new Date().toISOString(),
+    kind: "speech.chunk",
+    blockId: event.blockId ?? event.attemptId,
+    text,
+    lang: language,
+    chunkIndex: replyChunks,
+    ...named,
+  });
   const scheduleFiller = (event: Extract<ClientEvent, { kind: "tool.started" }>): void => {
     const filler = options.filler;
     if (filler === undefined || saidAny || fillerTimer !== undefined) return;
@@ -142,23 +177,24 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
       if (saidAny || toolId === undefined || sendLater === undefined) return;
       saidAny = true;
       const name = filler.choose(toolId);
-      const chunk: SpeechChunkEvent = {
-        protocolVersion: event.protocolVersion,
-        epoch: event.epoch,
-        sequence: event.sequence,
-        runId: event.runId,
-        attemptId: event.attemptId,
-        at: new Date().toISOString(),
-        kind: "speech.chunk",
-        blockId: event.blockId,
-        text: deviceFillersIn(language)[name],
-        lang: language,
-        // Nothing of the reply was said yet: the chunk it comes before is the first.
-        chunkIndex: 0,
-        filler: name,
-      };
-      sendLater({ events: [chunk], done: false });
+      sendLater({ events: [ephemeral(event, deviceFillersIn(language)[name], { filler: name })], done: false });
+      fillerSaid = true;
+      scheduleStillWorking(event);
     }, filler.delayMs);
+  };
+  /**
+   * After the filler, a call running with nothing of the reply said yet: once `stillWorkingMs` passes, it is said,
+   * once, that the turn goes on. Armed again by the next call when the one before ended first.
+   */
+  const scheduleStillWorking = (event: Extract<ClientEvent, { kind: "tool.started" }>): void => {
+    const filler = options.filler;
+    if (filler === undefined || !fillerSaid || stillSaid || replyChunks > 0 || stillTimer !== undefined) return;
+    stillTimer = setTimeout(() => {
+      stillTimer = undefined;
+      if (stillSaid || replyChunks > 0 || runningCalls.size === 0 || sendLater === undefined) return;
+      stillSaid = true;
+      sendLater({ events: [ephemeral(event, devicePhrasesIn(language).stillWorking, { phrase: "stillWorking" })], done: false });
+    }, filler.stillWorkingMs);
   };
   let started = !options.fromStart && waitingOn === undefined;
   /** The turn's notes, begun at its first text: a turn that says nothing leaves the one before it standing. */
@@ -167,23 +203,27 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   let open: { readonly blockId: string; readonly attemptId: string; readonly base: number; readonly chunker: SpeechChunker } | undefined;
   /** Each model call's text length so far: where its next block starts. */
   const written = new Map<string, number>();
-  let nextIndex = 0;
   const chunks = (event: ClientEvent, pieces: readonly SpeechPiece[]): SpeechChunkEvent[] => {
     const block = open;
     if (block === undefined) return [];
-    return pieces.map((piece) => ({
-      protocolVersion: event.protocolVersion,
-      epoch: event.epoch,
-      sequence: event.sequence,
-      runId: event.runId,
-      attemptId: event.attemptId,
-      at: event.at,
-      kind: "speech.chunk",
-      blockId: block.blockId,
-      text: piece.text,
-      lang: isLocale(piece.language) ? piece.language : language,
-      chunkIndex: spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + piece.end }) ?? nextIndex++,
-    }));
+    return pieces.map((piece) => {
+      const chunkIndex =
+        spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + piece.end }) ?? replyChunks;
+      replyChunks = chunkIndex + 1;
+      return {
+        protocolVersion: event.protocolVersion,
+        epoch: event.epoch,
+        sequence: event.sequence,
+        runId: event.runId,
+        attemptId: event.attemptId,
+        at: event.at,
+        kind: "speech.chunk",
+        blockId: block.blockId,
+        text: piece.text,
+        lang: isLocale(piece.language) ? piece.language : language,
+        chunkIndex,
+      } satisfies SpeechChunkEvent;
+    });
   };
   const flush = (event: ClientEvent): SpeechChunkEvent[] => {
     if (open === undefined) return [];
@@ -238,7 +278,15 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
       return nothing;
     }
     const said = flush(event);
-    if (event.kind === "tool.started" && said.length === 0) scheduleFiller(event);
+    if (event.kind === "tool.started" && said.length === 0) {
+      scheduleFiller(event);
+      scheduleStillWorking(event);
+    }
+    // A failed turn says so, rather than falling silent: that no model could answer, or that something else failed.
+    if (event.kind === "task.failed") {
+      const phrase = MODEL_UNAVAILABLE_CODES.has(event.errorCode) ? "modelUnavailable" : "turnFailed";
+      said.push(ephemeral(event, devicePhrasesIn(language)[phrase], { phrase }));
+    }
     if (event.kind === "approval.required") options.asked(event.approvalId);
     const out = event.kind === "approval.required" ? spokenApproval(event, options.voiceApprovable(event.toolName, event.input)) : event;
     const done = TURN_ENDS.has(event.kind);

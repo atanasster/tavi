@@ -100,6 +100,7 @@ import {
   voiceSessionIdleMsOf,
   speculativePrefillOn,
   FILLER_DELAY_MS,
+  STILL_WORKING_AFTER_MS,
   type DeviceFillerName,
   voiceTurnTakingOf,
   SENSOR_PROMPT_SETTINGS,
@@ -1444,7 +1445,7 @@ function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: bo
     fromStart,
     ...(operationKey === undefined ? {} : { spoken: (taskId: string) => runtime.spokenReplies.begin(taskId, operationKey) }),
     voiceApprovable: voiceApprovableOn(runtime),
-    filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime) },
+    filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime), stillWorkingMs: STILL_WORKING_AFTER_MS },
     asked: (approvalId) => {
       state.deviceAsked.delete(approvalId);
       state.deviceAsked.add(approvalId);

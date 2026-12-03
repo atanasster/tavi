@@ -61,8 +61,23 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
  * when it reconnects after the owner restarted, `confirmOnDevice` when an
  * approval needs the confirm button, `muted` and `unmuted` when its
  * microphone is turned off and on, and `timerDone` when a timer runs out.
+ * The spoken errors: `turnFailed` and `modelUnavailable` when a turn fails
+ * (sent as a `speech.chunk`'s `phrase`), `didNotCatch` when nothing was made
+ * of what was heard, and `stillWorking` when a turn has said nothing for a
+ * while after its filler (`STILL_WORKING_AFTER_MS`).
  */
-export const DEVICE_PHRASE_NAMES = ["startingUp", "back", "confirmOnDevice", "muted", "unmuted", "timerDone"] as const;
+export const DEVICE_PHRASE_NAMES = [
+  "startingUp",
+  "back",
+  "confirmOnDevice",
+  "muted",
+  "unmuted",
+  "timerDone",
+  "turnFailed",
+  "modelUnavailable",
+  "didNotCatch",
+  "stillWorking",
+] as const;
 export type DevicePhraseName = (typeof DEVICE_PHRASE_NAMES)[number];
 export type DevicePhrases = { readonly [Name in DevicePhraseName]: string };
 
