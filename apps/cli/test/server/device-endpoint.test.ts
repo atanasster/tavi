@@ -270,6 +270,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         unmuted: "I'm listening.",
         timerDone: "Your timer is done.",
       },
+      resumeWithinMs: 2_000,
       scheduler: { idleMs: 30_000, maxDeferMs: 21_600_000, waiting: 0, preempted: 0, forced: 0 },
     });
     const repositories = handle.runtime.store.asPort().repositories;

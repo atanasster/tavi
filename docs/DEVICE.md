@@ -77,10 +77,12 @@ The sidecar asks for these when it connects (`device settings`), with the langua
 
 ## Talking over the device
 
-A person can talk while the device is speaking, to stop it or to say something else (barge-in). The sidecar tells the owner as soon as its voice detection hears speech during playback (`interrupt`). Not every sound stops the turn:
+A person can talk while the device is speaking, to stop it or to say something else (barge-in). The sidecar pauses its speech the moment its voice detection hears the person, and asks the owner at once (`interrupt`), asking again as the speech goes on and the recogniser has words for it. Not every sound stops the turn:
 
 - A backchannel says "go on" and is not an interruption: "mm-hm", "yeah", "okay", "got it" / „аха“, „да“, „добре“, „ясно“, alone or together.
 - Speech shorter than 400 ms with nothing recognised yet is a cough or a click.
+
+On a backchannel or a short sound the device goes on from the very sample it paused at, so "mm-hm" costs a pause, not the sentence. It never holds the pause longer than two seconds (`resumeWithinMs` in `device settings`): with no verdict by then, it goes on, and a verdict that comes later and stops the turn, or says `idle`, still flushes what is left. When the owner answers that nothing was running (`idle`), the reply was already written and the person spoke real words over it: the device flushes it.
 
 Anything else stops Home's running turn, as **Stop** in the web UI does, and the sidecar flushes the speech it had queued. A tool already running is not cut short if it changes something: it finishes, and its result is saved in the chat for the next turn to read, so no effect is left half made. A read-only one is abandoned, and a call the turn had not started yet never starts. **Stop** in the web UI, `tavi abort` or shutting the owner down still ends a tool a barge-in let finish. What the turn had written so far is kept in Home's history, with the turn marked stopped. Saying "stop" stops the turn the same way.
 

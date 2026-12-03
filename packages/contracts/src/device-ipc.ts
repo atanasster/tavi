@@ -35,6 +35,11 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
   /** What the device says on its own, with no turn behind it, in `language` (`DevicePhrases`). */
   readonly phrases: DevicePhrases;
   /**
+   * The longest the device holds its speech paused while it asks whether speech over it is an interruption
+   * (`BARGE_IN_RESUME_MAX_MS`): with no verdict by then, it goes on from where it paused.
+   */
+  readonly resumeWithinMs: number;
+  /**
    * The model-call scheduler's state, when `--background-model-idle` runs it: background calls waiting, those a
    * chat took the model back from, and those run past their longest wait. For `tavi device status`; a sidecar ignores it.
    */
@@ -63,7 +68,9 @@ export const DEVICE_DIRECTORY = "device";
 /**
  * What `device interrupt` answers: whether Home's running turn was stopped,
  * and when it was not, why — `backchannel` and `short` tell the sidecar to
- * keep talking, `idle` that nothing was running.
+ * go on from where it paused (`BARGE_IN_RESUME_MAX_MS`), `idle` that nothing
+ * was running: the person spoke over a reply already written, which the
+ * sidecar flushes.
  */
 export interface DeviceInterruptResult {
   readonly interrupted: boolean;
@@ -78,6 +85,15 @@ export const DEVICE_TOKEN_FILE = "device.token";
 export const DEVICE_SOCKET_FILE = "device.sock";
 /** The commands a device connection may send. */
 export const DEVICE_COMMANDS = ["device", "unsubscribe"] as const;
+
+/**
+ * A false interruption: the device pauses its speech the moment it hears the person, and asks the owner at once
+ * (`interrupt`), again as the speech lasts and its words come. On `backchannel` or `short` it goes on from the very
+ * sample it paused at; on `interrupted`, or `idle` (nothing runs on the owner, but the person spoke words), it
+ * flushes. It never holds the pause longer than this: with no verdict by then, it goes on, and a later verdict
+ * that stops the turn or says `idle` still flushes what is left.
+ */
+export const BARGE_IN_RESUME_MAX_MS = 2_000;
 
 /** Speech this short, with no transcript yet, is a cough or a click, not someone talking over the device. */
 export const BARGE_IN_MIN_SPEECH_MS = 400;

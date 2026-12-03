@@ -1,4 +1,5 @@
 import {
+  BARGE_IN_RESUME_MAX_MS,
   DEVICE_PHRASE_NAMES,
   IPC_NOT_PENDING,
   type ApprovalRecord,
@@ -154,6 +155,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         language: locale,
         ...(await deps.turnTakingOf(workspaceId)),
         phrases: devicePhrasesIn(locale),
+        resumeWithinMs: BARGE_IN_RESUME_MAX_MS,
         ...(scheduler === undefined ? {} : { scheduler }),
       },
     };

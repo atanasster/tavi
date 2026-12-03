@@ -23,6 +23,7 @@ const SETTINGS: DeviceSettingsResult = {
   endpointMs: 600,
   questionEndpointMs: 360,
   phrases: devicePhrasesIn("en"),
+  resumeWithinMs: 2_000,
 };
 
 /** A Linux device whose tools and owner the test plays. */
