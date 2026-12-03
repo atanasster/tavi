@@ -5,7 +5,7 @@ import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
 import { restartOwner } from "../support/steps.js";
-import { said as saidIn } from "../support/device.js";
+import { LOCAL_STAND_IN, said as saidIn } from "../support/device.js";
 import { showFolderAs, walkGuide } from "../support/walk.js";
 
 /** Where the reader's WAV files are: a temporary folder, shown as theirs. */
@@ -22,6 +22,7 @@ walkGuide("run-and-maintain/talk-on-a-small-device", {
   model: true,
   steps: {
     "start-tavi-as-a-device": async (walk) => {
+      walk.tavi(...LOCAL_STAND_IN);
       await restartOwner(walk.dataDir, ["--profile", "device"]);
       const screen = await walk.terminal({ title: "tavi device status", args: ["device", "status"], cols: 120, lines: 6 });
       const text = screen.join("\n");

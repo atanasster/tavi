@@ -107,7 +107,7 @@ tavi config set sensor.onArrive "Greet whoever came in, in one short sentence."
 
 `sensor.onLeave` and `sensor.onWave` work the same way. Home gets the instruction after what the camera saw ("(The device's camera saw someone arrive.) Greet whoever came in…"), and the device says the answer. An event starts no turn:
 
-- while Home is in a turn: a sensor never talks over a person, or over Home's own answer;
+- while Home is in a turn: a sensor never talks over a person, or over Home's own answer. The other way round, a person who speaks while a sensor's turn is still on its way stops it, as talking over the device does, so nobody waits behind a greeting;
 - within a minute of the last turn that event started, so someone pacing in a doorway is greeted once, and after six in an hour;
 - while the device's **mute switch** is on. The sidecar reports the switch (`mute.on`, `mute.off`) and says "Microphone off." and "I'm listening.", so a muted device says so instead of failing silently.
 

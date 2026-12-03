@@ -99,7 +99,11 @@ import { sweepVideoRetention } from "../features/video/retention.js";
 import { createMemoryVectorBackfill, embeddingRefusal, memoryVectorsDoctor, workspacePrincipals } from "../features/memory/vectors.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { freeBytesAt } from "../shared/disk.js";
-import { DEFAULT_RETENTION_SWEEP_INTERVAL_MS, DEFAULT_TRANSPORT_RETENTION_DAYS } from "../features/maintenance/retention.js";
+import {
+  DEFAULT_RETENTION_SWEEP_INTERVAL_MS,
+  DEFAULT_TRANSPORT_RETENTION_DAYS,
+  DEVICE_RETENTION_SWEEP_INTERVAL_MS,
+} from "../features/maintenance/retention.js";
 import { utilityTarget } from "../features/browser/models.js";
 import { withoutLocalOrigin } from "../features/models/local-chats.js";
 import { recordCancellation } from "../features/tasks/mutations.js";
@@ -604,7 +608,12 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                   });
               };
               tick();
-              const handle = setInterval(tick, options.retentionSweepIntervalMs ?? DEFAULT_RETENTION_SWEEP_INTERVAL_MS);
+              // A device sweeps daily: fewer wake-ups and writes on its flash.
+              const handle = setInterval(
+                tick,
+                options.retentionSweepIntervalMs ??
+                  (composed.memoryProfile.deviceProfile ? DEVICE_RETENTION_SWEEP_INTERVAL_MS : DEFAULT_RETENTION_SWEEP_INTERVAL_MS),
+              );
               const unref = (handle as { unref?: () => void }).unref;
               if (typeof unref === "function") unref.call(handle);
               scope.defer(async () => {

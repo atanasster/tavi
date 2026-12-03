@@ -79,7 +79,7 @@ import {
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
-import { connectionLocality, isLocalEndpoint } from "../schedulers/task-summarizer.js";
+import { connectionLocality, type ConnectionLocality, isLocalEndpoint } from "../schedulers/task-summarizer.js";
 
 /** The one tool whose result may put an image in front of the model. */
 const VIEW_IMAGE_TOOL_ID = "artifacts.view_image";
@@ -209,6 +209,17 @@ export interface AiSdkModelAdapterOptions {
    * `-1`, `0`, or a number of seconds, minutes or hours). Absent, the server's own default. See `withOllamaKeepAlive`.
    */
   readonly localKeepAlive?: string;
+  /**
+   * `tavi serve --profile device`: a call or an embedding on a connection that
+   * is not local (`locality`) is not sent, so nothing leaves the device.
+   */
+  readonly localOnly?: boolean;
+  /**
+   * Whether a connection is local: the stored record's `localOnly` mark first,
+   * which a connection launched from flags does not carry. Absent, the
+   * connection's own fields (`connectionLocality`).
+   */
+  readonly locality?: (connection: ProviderConnection) => Promise<ConnectionLocality>;
   /**
    * The clock a `Retry-After` given as a date is read against, in
    * milliseconds: the workflow's, so the wait it keeps is measured on the
@@ -421,6 +432,9 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     return created;
   };
 
+  /** Whether `connection` is local: `options.locality`, else its own fields. */
+  const localityOf = async (connection: ProviderConnection): Promise<ConnectionLocality> =>
+    options.locality === undefined ? connectionLocality(connection) : await options.locality(connection);
   /**
    * The connection a call is sent on — `pinned` when given, the connection a
    * binding was resolved from, else the one configured now — and its
@@ -441,6 +455,16 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
           : await options.connection(connectionId);
     if (connection === undefined) {
       return { error: { code: "model_unavailable", message: `Unknown model connection ${connectionId}`, retryable: false } };
+    }
+    if (options.localOnly === true && (await localityOf(connection)) !== "local") {
+      return {
+        // `provider`, so a chain of [cloud, local] fails over to the local target in any turn, not only a routine's.
+        error: {
+          code: "provider",
+          message: `The device profile sends no model call to a connection that is not on this machine or marked local, and ${connectionId} is not: bind a local model, or mark the connection --local-only`,
+          retryable: false,
+        },
+      };
     }
     if (signal.aborted) return "aborted";
     let credential: string | null;
@@ -659,7 +683,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
         messages: await toSdkMessages(
           native ? nativeBreakpoints(request.messages, cachePolicy) : request.messages,
           idToProviderName,
-          readsImages ? localFramesOnly(options.resolveMedia, connectionLocality(connection) === "local") : undefined,
+          readsImages ? localFramesOnly(options.resolveMedia, (await localityOf(connection)) === "local") : undefined,
           connection.pdfInput === "openai-file" && (readsImages || presetOf(connection.baseUrl)?.id === "openrouter")
             ? options.resolveDocument
             : undefined,

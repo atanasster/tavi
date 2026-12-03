@@ -10,7 +10,7 @@ import {
 } from "@tavi/contracts";
 import type { ApprovalRecord, ClientEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
-import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -76,6 +76,22 @@ async function attachDevice(directory: string, token?: string): Promise<IpcClien
   });
   running.push(() => client.close());
   return client;
+}
+
+type Repositories = ReturnType<ServeHandle["runtime"]["store"]["asPort"]>["repositories"];
+
+/** The default workspace's `settings`, set as the operator. */
+async function setSettings(
+  repositories: Repositories,
+  settings: Parameters<Repositories["workspaceSettings"]["set"]>[0]["settings"],
+): Promise<void> {
+  await repositories.workspaceSettings.set({
+    workspaceId: "default",
+    settings,
+    expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+    actor: "operator",
+    now: "2026-12-02T00:00:00.000Z",
+  });
 }
 
 /** A model that says `first` and then runs until its call is aborted. */
@@ -228,13 +244,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
       },
     });
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" });
     // Its phrases follow the workspace's language.
     expect((await device.request("device", { action: "settings" }, "s2")).result).toMatchObject({
       language: "bg",
@@ -415,13 +425,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     const device = await attachDevice(directory);
     const repositories = handle.runtime.store.asPort().repositories;
     // A spoken chat is offered its voice tools only.
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { voiceCore: ["house.door", "house.lamp"] },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { voiceCore: ["house.door", "house.lamp"] });
     const decide = async (approvalId: string, approved: boolean, by: "button" | "voice", id: string) =>
       await device.request("device", { action: "decide", approvalId, approved, by }, id);
 
@@ -487,13 +491,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     registerHouseTool(handle, "house.door", false);
     registerHouseTool(handle, "house.lamp", true);
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { voiceCore: ["house.door", "house.lamp"] },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { voiceCore: ["house.door", "house.lamp"] });
     const said = spokenWavs(directory, ["What time is it", "Open the door", "Turn on the lamp"]);
     const out = join(directory, "out");
     const io = capture();
@@ -545,13 +543,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     const handle = await startDevice(directory, callsInTurn(["house.door"], "Done. The door is open now."), true, ["mutating"]);
     registerHouseTool(handle, "house.door", false);
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { voiceCore: ["house.door"] },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { voiceCore: ["house.door"] });
     const io = capture();
     const options = {
       action: "simulate",
@@ -577,13 +569,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { sensorOnArrive: "Greet whoever came in, briefly." },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { sensorOnArrive: "Greet whoever came in, briefly." });
     const io = capture();
     const sensed = [
       "sensor:person.appeared",
@@ -618,13 +604,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     const directory = directories.create();
     const handle = await startDevice(directory, speaksThenWaits("Let me think about that. "));
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { sensorOnWave: "Wave back." },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { sensorOnWave: "Wave back." });
     const device = await attachDevice(directory);
     const turn = await requestWithSubscription(device, "device", utterance("Think hard", "slow"), "slow");
     await waitFor(() => chunksOf(turn.events).length > 0);
@@ -633,17 +613,48 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     turn.off();
   });
 
+  it("stops a sensor's turn when a person speaks, so they never wait behind it", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
+    const repositories = handle.runtime.store.asPort().repositories;
+    await setSettings(repositories, { sensorOnArrive: "Greet them." });
+    const device = await attachDevice(directory);
+    const greeting = await requestWithSubscription(device, "device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
+    await waitFor(() => chunksOf(greeting.events).length > 0);
+    const asked = await requestWithSubscription(device, "device", utterance("What is on today", "ask"), "ask");
+    await waitFor(() => ended(greeting.events));
+    expect(greeting.events.at(-1)?.kind).toBe("task.stopped");
+    expect(asked.response.result).toMatchObject({ kind: "turn" });
+    await waitFor(() => chunksOf(asked.events).length > 0);
+    greeting.off();
+    asked.off();
+  });
+
+  it("never stops a person's own turn for a sensor's turn that has ended", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorOnArrive: "Greet them." });
+    const device = await attachDevice(directory);
+    const greeting = await requestWithSubscription(device, "device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
+    await waitFor(() => chunksOf(greeting.events).length > 0);
+    await device.request("device", utterance("stop", "halt"), "halt");
+    await waitFor(() => ended(greeting.events));
+    // The greeting is over: the person's turn runs, and their next words wait for it rather than stopping it.
+    const asked = await requestWithSubscription(device, "device", utterance("Think hard", "first"), "first");
+    await waitFor(() => chunksOf(asked.events).length > 0);
+    const again = await device.request("device", utterance("And another thing", "second"), "second");
+    expect(again.result).toMatchObject({ kind: "turn" });
+    await delay(300);
+    expect(ended(asked.events)).toBe(false);
+    greeting.off();
+    asked.off();
+  });
+
   it("follows the turn a retried sensor event started, even once muted", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { sensorOnArrive: "Greet them." },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { sensorOnArrive: "Greet them." });
     const device = await attachDevice(directory);
     const arrive = { action: "sensor", event: "person.appeared", eventId: "a1" };
     const first = await requestWithSubscription(device, "device", arrive, "a1");
@@ -682,13 +693,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     };
     const handle = await startDevice(directory, looks);
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { voiceCore: ["camera.look"] },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { voiceCore: ["camera.look"] });
     // A JPEG with a marker the database must never hold.
     const marker = "TAVI-CAMERA-FRAME-MARKER";
     const picture = join(directory, "table.jpg");
@@ -762,20 +767,14 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     running.push(() => controller.close());
     const handle = await startDevice(
       directory,
-      callsInTurn(["motion.turn", "motion.turn"], "Done.", { degrees: -90 }),
+      callsInTurn(["motion.turn", "motion.turn", "motion.turn"], "Done.", { degrees: -90 }),
       true,
       ["mutating"],
       controller.socketPath,
     );
     expect(MOTION_TOOL_IDS.every((id) => handle.runtime.tools.has(id))).toBe(true);
     const repositories = handle.runtime.store.asPort().repositories;
-    await repositories.workspaceSettings.set({
-      workspaceId: "default",
-      settings: { voiceCore: ["motion.turn", "motion.stop"] },
-      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
-      actor: "operator",
-      now: "2026-12-02T00:00:00.000Z",
-    });
+    await setSettings(repositories, { voiceCore: ["motion.turn", "motion.stop"] });
     const simulateWith = async (approve: "voice" | "button") => {
       const io = capture();
       const options = {
@@ -793,6 +792,19 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     expect(await simulateWith("voice")).toEqual([{ tool: "motion.turn", approved: false, by: "voice" }]);
     expect(said).toEqual([]);
     expect(await simulateWith("button")).toEqual([{ tool: "motion.turn", approved: true, by: "button" }]);
+    expect(said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done"]);
+    // A deny rule on the motion tools refuses the move before anyone is asked, and the controller is given nothing.
+    await repositories.toolPolicy.putRule({
+      ruleId: "no-motion",
+      toolPattern: "motion.*",
+      decision: "deny",
+      workspaceId: "default",
+      source: "operator",
+      createdBy: "operator",
+      createdVia: "cli",
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    expect(await simulateWith("button")).toEqual([]);
     expect(said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done"]);
   });
 

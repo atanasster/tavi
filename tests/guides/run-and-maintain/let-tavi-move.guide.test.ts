@@ -5,7 +5,7 @@ import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
 import { cli } from "../../../scripts/docs/session.mjs";
-import { said as saidIn } from "../support/device.js";
+import { LOCAL_STAND_IN, said as saidIn } from "../support/device.js";
 import { restartOwner } from "../support/steps.js";
 import { showFolderAs, walkGuide } from "../support/walk.js";
 
@@ -48,6 +48,7 @@ walkGuide("run-and-maintain/let-tavi-move", {
         "the picture of the controller's terminal: it runs until Ctrl-C, so the walk reads what it says rather than drawing it",
       );
 
+      walk.tavi(...LOCAL_STAND_IN);
       await restartOwner(walk.dataDir, ["--profile", "device", "--motion-controller", socket]);
       walk.tavi(
         "config",

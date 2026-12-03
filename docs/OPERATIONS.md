@@ -68,7 +68,7 @@ client.
 `tavi serve` owns the data directory; while it runs, other `tavi` commands are
 its clients (see [CONCEPTS.md](CONCEPTS.md#the-owner)). It runs schedules,
 reminders, the heartbeat, messaging channels and the six-hourly retention
-sweep.
+sweep (daily under `--profile device`).
 
 **As a service.** `tavi service unit` renders a launchd (macOS) or systemd
 (Linux) unit, or a Windows Task Scheduler logon task, that keeps `tavi serve`, and with it the scheduler, running

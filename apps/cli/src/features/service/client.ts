@@ -2,7 +2,14 @@ import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { TaviError } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { DEFAULT_DEVICE_ACCOUNT, DEFAULT_DEVICE_DIRECTORY, renderDeviceSidecarUnit } from "./device-unit.js";
-import { renderServiceUnit, SERVICE_LOG_FILES, installStepsOf, serviceUnitFilename, type SystemdServiceOptions } from "./unit.js";
+import {
+  renderServiceUnit,
+  runsAsDevice,
+  SERVICE_LOG_FILES,
+  installStepsOf,
+  serviceUnitFilename,
+  type SystemdServiceOptions,
+} from "./unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { hostname, userInfo } from "node:os";
 import { join, resolve } from "node:path";
@@ -273,7 +280,7 @@ export async function serviceCommand(
       label: options.label,
       ...(logDirectory === undefined ? {} : { logDirectory }),
       ...definedOnly({ serveArgs: serveArgsOf(options) }),
-      ...(options.lowMemory === true ? { lowMemory: true } : {}),
+      ...(options.lowMemory === true || runsAsDevice(serveArgsOf(options) ?? []) ? { lowMemory: true } : {}),
       ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
       ...(options.kind === "task" && host.windowsUser !== undefined ? { windowsUser: host.windowsUser } : {}),
     });

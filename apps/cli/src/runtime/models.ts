@@ -396,11 +396,12 @@ export async function composeModels(composed: PluginsContext) {
     ideaModel,
   };
   // Routing providers run behind the host guard, which owns consent, budgets and receipts.
-  // A local chat's decisions never reach a provider: they answer "egress" at once.
+  // A local chat's decisions never reach a provider: they answer "egress" at once. On the device profile every
+  // chat is held local, so the router's provider is never asked: nothing leaves the device.
   const routerProviders = new RouterProviderSlot();
   const router = localChatRouter(
     createRouterGuard({ repository: routerRepository, accounting: modelAccounting, slot: routerProviders }),
-    async (scope, taskId) => await chatIsLocal(scope.workspaceId, taskId),
+    async (scope, taskId) => memoryProfile.deviceProfile || (await chatIsLocal(scope.workspaceId, taskId)),
   );
   const removeManagedConnection = async (connectionId: string) => {
     const repository = persistencePort.repositories.modelConfig;
@@ -535,6 +536,10 @@ export async function composeModels(composed: PluginsContext) {
       : {
           adapter: createAiSdkModelAdapter({
             ...(memoryProfile.localKeepAlive === undefined ? {} : { localKeepAlive: memoryProfile.localKeepAlive }),
+            // The device profile sends no model call or embedding off the device (the router is held local above).
+            ...(memoryProfile.deviceProfile ? { localOnly: true } : {}),
+            // The stored record's `localOnly` mark, which a connection launched from `serve --connection` lacks.
+            locality: async (connection) => (await modelConnectionLocality(connection.connectionId)) ?? connectionLocality(connection),
             connections: routingConnections,
             connection: liveConnection,
             readSecret: modelSecret,

@@ -2397,6 +2397,14 @@ async function dispatchCommand(
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
           stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
           homeBusy: (home) => runtime.abortRegistry.has(home),
+          stopTurnOf: async (home, operationKey) => {
+            // The running turn's controller, read before and after the admission: unchanged, it is that admission's.
+            const running = runtime.abortRegistry.signalFor(home);
+            if (running === undefined) return false;
+            const admission = await repositories.tasks.getAdmission(home, operationKey);
+            if (admission?.state !== "claimed" || runtime.abortRegistry.signalFor(home) !== running) return false;
+            return runtime.abortRegistry.abort(home, { bargeIn: true });
+          },
           sensorPromptOf: async (workspace, event) =>
             (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
           sensors: sensorStateOf(runtime),

@@ -84,6 +84,12 @@ export interface DeviceCommandDependencies {
   readonly stopMotion: () => boolean;
   /** Whether Home has a turn running now. */
   readonly homeBusy: (home: string) => boolean;
+  /**
+   * Stops `home`'s running turn when it is the one `operationKey` admitted, and
+   * no other: false when that turn is not the one running (finished, or not yet
+   * started), so a person's own turn is never the one stopped.
+   */
+  readonly stopTurnOf: (home: string, operationKey: string) => Promise<boolean>;
   /** What the workspace asks Home when `event` happens (`sensor.on*`); undefined: nothing. */
   readonly sensorPromptOf: (workspaceId: string, event: SensorTurnEvent) => Promise<string | undefined>;
   /** The device's mute switch, and when each sensor event last started a turn. */
@@ -149,6 +155,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const operationKey = deviceOperationKey(input.utteranceId);
   const intent = matchFastIntent(input.text, locale);
   if (intent === undefined) {
+    await yieldSensorTurn(deps);
     let answer = await deps.startTurn({ prompt: input.text, workspaceId, principalId, operationKey, locale });
     // A retry after a dropped connection: Home refuses the key again, and the turn it already holds is followed.
     if (!answer.ok && answer.error.code === "CONFLICT") {
@@ -219,8 +226,22 @@ async function sensorOnDevice(
   const prompt = `${coreIn(locale)(`sensor.${input.event}`)} ${instruction}`;
   const answer = await deps.startTurn({ prompt, workspaceId, principalId, operationKey, locale });
   // Counted once it started: a turn Home refused leaves the next event free to try.
-  if (answer.ok) sensors.started(input.event, nowMs);
+  if (answer.ok) {
+    sensors.started(input.event, nowMs);
+    sensors.lastTurn = { home: answer.result.taskId, operationKey };
+  }
   return turnAnswer(answer);
+}
+
+/**
+ * A person spoke: the turn a sensor started, if it is still running, gives way
+ * to them, stopped as a barge-in. A sensor never makes a person wait. One is
+ * admitted only while Home is idle, so it runs at once rather than waiting.
+ */
+async function yieldSensorTurn(deps: DeviceCommandDependencies): Promise<void> {
+  const turn = deps.sensors.lastTurn;
+  deps.sensors.lastTurn = undefined;
+  if (turn !== undefined) await deps.stopTurnOf(turn.home, turn.operationKey);
 }
 
 function turnAnswer(answer: DeviceTurnAnswer): DeviceAnswer {

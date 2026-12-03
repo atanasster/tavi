@@ -18,6 +18,9 @@ export const DEFAULT_TRANSPORT_RETENTION_DAYS = 30;
 /** How often `serve` prunes, once it has started. */
 export const DEFAULT_RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
+/** `--profile device`: once a day. */
+export const DEVICE_RETENTION_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 /** The ISO instant `days` before `now` — the cutoff `pruneTransport` compares against. */
 export function retentionCutoff(now: Date, days: number): string {
   return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();

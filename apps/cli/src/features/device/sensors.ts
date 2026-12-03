@@ -12,6 +12,8 @@ export interface SensorState {
   refusal(event: SensorTurnEvent, nowMs: number): "debounced" | "rate-limited" | undefined;
   /** `event` started a turn at `nowMs`: counted against the next ones. */
   started(event: SensorTurnEvent, nowMs: number): void;
+  /** The last turn a sensor started, until a person's next utterance: stopped then if it is still the one running. */
+  lastTurn: { readonly home: string; readonly operationKey: string } | undefined;
 }
 
 const HOUR_MS = 3_600_000;
@@ -25,6 +27,7 @@ export function createSensorState(): SensorState {
   };
   return {
     muted: false,
+    lastTurn: undefined,
     refusal(event, nowMs) {
       const recent = recentOf(event, nowMs);
       const last = recent.at(-1);

@@ -124,6 +124,9 @@ describe("the model port's embedding call", () => {
     expect((await adapter(fetch, null).embed!(request(), { signal: signal() })).error?.code).toBe("invalid_request");
     expect((await adapter(fetch).embed!(request({ connectionId: "missing" }), { signal: signal() })).error?.code).toBe("model_unavailable");
     expect((await adapter(fetch).embed!(request(), { signal: AbortSignal.abort() })).status).toBe("aborted");
+    // The device profile: a connection that is not local is sent nothing.
+    const onDevice = createAiSdkModelAdapter({ connections: [connection], readSecret: async () => "sk-embed", fetch, localOnly: true });
+    expect((await onDevice.embed!(request(), { signal: signal() })).error?.code).toBe("provider");
     expect(sent).toHaveLength(0);
   });
 

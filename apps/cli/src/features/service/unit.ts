@@ -111,6 +111,14 @@ export interface SystemdServiceOptions {
   readonly device?: { readonly directory: string; readonly group: string };
 }
 
+/**
+ * Whether `serve` runs with `--profile device`, which implies `--low-memory`:
+ * its unit takes the same heap cap and cgroup limits.
+ */
+export function runsAsDevice(args: readonly string[]): boolean {
+  return args.some((arg, index) => arg === "--profile=device" || (arg === "--profile" && args[index + 1] === "device"));
+}
+
 /** Folders a device folder may never be: root makes it, owned by the owner, before each start. */
 const SYSTEM_FOLDERS = new Set([
   "/run",
@@ -226,7 +234,8 @@ export function renderServiceUnit(input: RenderServiceUnitInput): string {
   // An owner a service restarts unattended runs only approved plugins: `serve` refuses `--dev-plugin` under `TAVI_SERVICE=1`.
   if (extra.some((arg) => arg === "--dev-plugin" || arg.startsWith("--dev-plugin=")))
     throw new TaviError("INVALID_INPUT", "a service runs only approved plugins: --dev-plugin is for tavi serve in a terminal");
-  const hasLowMemoryArg = extra.includes("--low-memory");
+  // `--profile device` implies `--low-memory` in serve: the unit takes its caps without repeating the flag.
+  const hasLowMemoryArg = extra.includes("--low-memory") || runsAsDevice(extra);
   const args = [
     "serve",
     "--data-dir",

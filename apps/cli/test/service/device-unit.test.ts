@@ -73,11 +73,19 @@ describe("tavi service unit for a spoken device", () => {
     // Killed after the detector, the web UI and the model server, before the sidecar.
     expect(out).toContain("OOMScoreAdjust=-500");
     expect(out).toContain("CPUWeight=200");
+    // The device profile implies low memory, and its unit takes the same caps.
+    expect(out).toContain("Environment=NODE_OPTIONS=--max-old-space-size=192");
+    expect(out).toContain("MemoryMax=512M");
     expect(out).toMatch(/ReadWritePaths=[^\n]*\/run\/tavi-device/);
     expect(out).toMatch(/ExecStart=[^\n]* "serve" "--data-dir" "\/var\/lib\/tavi\/data" "--profile" "device"\n/);
     // A profile the operator named is theirs.
     const named = await unitOf("--user", "tavi", "--device-dir", "/run/tavi-device", "--serve-arg=--profile", "--serve-arg=default");
     expect(named.out).not.toContain('"--profile" "device"');
+    expect(named.out).not.toContain("MemoryMax=");
+    // The profile named in one word is the device's all the same.
+    const oneWord = await unitOf("--user", "tavi", "--serve-arg=--profile=device");
+    expect(oneWord.out).toContain("MemoryMax=512M");
+    expect(oneWord.out).not.toContain('"--low-memory"');
     // An owner that is not a device's keeps the kernel's and the scheduler's defaults.
     const plain = await unitOf("--user", "tavi");
     expect(plain.out).not.toMatch(/OOMScoreAdjust|CPUWeight/);

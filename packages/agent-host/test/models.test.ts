@@ -506,6 +506,44 @@ describe("what the transport saw, in a call's usage", () => {
   });
 });
 
+describe("the device profile's locality", () => {
+  it("sends nothing to a connection that is not local, and serves a local one", async () => {
+    const sent: string[] = [];
+    const adapter = createAiSdkModelAdapter({
+      connections: [
+        { connectionId: "cloud", kind: "openai-compatible", baseUrl: "https://api.example.com/v1", credentialRef: "k" },
+        { connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9931/v1", credentialRef: "k" },
+      ],
+      readSecret: async () => "sk-test",
+      localOnly: true,
+      fetch: fakeFetch(async (url) => {
+        sent.push(url);
+        return new Response(sse([textChunk("hi", null), textChunk("", "stop")]), { headers: { "content-type": "text/event-stream" } });
+      }),
+    });
+    const options = { signal: new AbortController().signal, onEvent: () => {} };
+    const refused = await adapter.stream(request({ connectionId: "cloud" }), options);
+    expect(refused.error?.code).toBe("provider");
+    expect(refused.error?.message).toContain("not on this machine or marked local");
+    expect(sent).toEqual([]);
+    expect((await adapter.stream(request(), options)).text).toBe("hi");
+    expect(sent).toEqual(["http://127.0.0.1:9931/v1/chat/completions"]);
+  });
+
+  it("takes the stored record's local mark over the connection's own fields", async () => {
+    const adapter = createAiSdkModelAdapter({
+      connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "https://lan.example/v1", credentialRef: "k" }],
+      readSecret: async () => "sk-test",
+      localOnly: true,
+      locality: async () => "local",
+      fetch: fakeFetch(
+        async () => new Response(sse([textChunk("hi", null), textChunk("", "stop")]), { headers: { "content-type": "text/event-stream" } }),
+      ),
+    });
+    expect((await adapter.stream(request(), { signal: new AbortController().signal, onEvent: () => {} })).text).toBe("hi");
+  });
+});
+
 describe("toModelError scrubbing", () => {
   it("redacts a credential the provider echoed back", async () => {
     // The fix pipes the provider message through `scrubCredentialText`, and no
