@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
-import { wavOf } from "../../../apps/cli/src/features/device/audio.js";
 import { restartOwner } from "../support/steps.js";
+import { said as saidIn } from "../support/device.js";
 import { showFolderAs, walkGuide } from "../support/walk.js";
 
 /** Where the reader's WAV files are: a temporary folder, shown as theirs. */
@@ -14,13 +14,8 @@ const voice = directories.create("tavi-docs-voice-");
 showFolderAs(voice, "~/voice");
 afterAll(() => directories.cleanup());
 
-/** A WAV of a second's silence with its words beside it: the simulated device hears the words. */
-function said(name: string, words: string): string {
-  const wav = join(voice, `${name}.wav`);
-  writeFileSync(wav, wavOf(new Int16Array(16_000)));
-  writeFileSync(join(voice, `${name}.txt`), `${words}\n`);
-  return wav;
-}
+/** A WAV the reader would record, in their folder. */
+const said = (name: string, words: string): string => saidIn(voice, name, words);
 
 walkGuide("run-and-maintain/talk-on-a-small-device", {
   configured: true,

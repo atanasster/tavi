@@ -263,6 +263,11 @@ To set up the pose add-on:
 2. Put the model (and, optionally, a person detector) in `<data>/video/models`.
 3. Name it in `analyzers.json`, as in the example above.
 
+`video.pose` measures a recorded video, not a live camera. A
+[spoken device](DEVICE.md#looking-through-the-camera)'s camera takes one
+picture when asked (`camera.look`) and reports only that someone arrived,
+left or waved: it streams nothing and measures no movement.
+
 For the best measures, film side-on at hip height, level, with the whole body
 in frame and nobody else in it. The full protocol, written for the clips that
 validate a movement, is [evals/video/RECORDING.md](../evals/video/RECORDING.md).

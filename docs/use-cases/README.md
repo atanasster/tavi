@@ -16,6 +16,6 @@ Short, illustrated guides, one task each, in the order the product asks for thin
 - [Automation](automation/README.md) — Reminders, to-dos, schedules, routines and the heartbeat. (17)
 - [Connected apps](connected-apps/README.md) — Google apps, Home Assistant, task apps and MCP servers. (7)
 - [Scripting](scripting/README.md) — One-shot tasks, shell pipelines and unattended runs. (4)
-- [Run and maintain](run-and-maintain/README.md) — Models, credentials, permissions, backups and health. (14)
+- [Run and maintain](run-and-maintain/README.md) — Models, credentials, permissions, backups and health. (15)
 - [Extend](extend/README.md) — Plugins, mods and channels of your own. (7)
 - [Everyday recipes](everyday/README.md) — One page for each idea in **Ideas**. (64)

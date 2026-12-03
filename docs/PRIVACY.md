@@ -144,7 +144,8 @@ the device's replies, as tones, to the folder you name, with
 only that someone arrived, left or waved, and takes a picture only when Home
 calls `camera.look` and the mute switch is off. That picture is kept in the
 owner's memory, ten minutes at most, never written to disk, and shown only
-to a model on this machine.
+to a model on a local connection (at 127.0.0.1 or `localhost`, or one you
+marked `--local-only`).
 
 ## Architecture
 

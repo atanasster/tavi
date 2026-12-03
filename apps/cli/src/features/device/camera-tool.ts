@@ -7,7 +7,7 @@ import type { DeviceCamera } from "./camera.js";
 /**
  * `camera.look`: one frame from a spoken device's camera, for a local vision
  * model to see. Only on a device's owner (`--profile device`); the frame is
- * held in memory (`DeviceCamera`), shown to a model on this machine only, and
+ * held in memory (`DeviceCamera`), shown only to a model on a local connection, and
  * never saved.
  */
 export const CAMERA_LOOK_TOOL_ID = "camera.look";
@@ -36,7 +36,7 @@ export function registerCameraTool(tools: ToolRegistry, deps: CameraToolDependen
       if (deps.muted()) throw new TaviError("UNAVAILABLE", "the device's camera is off: its mute switch is on");
       const { reference, frame } = await deps.camera.capture(CAMERA_CAPTURE_TIMEOUT_MS);
       return {
-        note: "A picture from the device's camera, now. It is not saved; only a model on this machine sees it.",
+        note: "A picture from the device's camera, now. It is not saved; only a model on a local connection sees it.",
         [TOOL_MEDIA_KEY]: { artifactId: reference, mediaType: frame.mediaType },
       };
     },

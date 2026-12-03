@@ -245,7 +245,10 @@ speaks (not shipped with Tavi yet), and the owner answers a spoken turn a senten
 writes, stops when you talk over it, and takes a spoken "yes" only for what a
 voice may approve, with a confirm button for the rest. `tavi device simulate`
 tries the whole conversation with no hardware. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
-walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest.
+walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
+camera, it can look when you ask what it sees and greet whoever comes in, and
+its pictures go only to a model on a local connection:
+[Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md).
 
 ## Commands
 

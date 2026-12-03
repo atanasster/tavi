@@ -8,7 +8,7 @@ This guide has four parts:
 - [Replacing it with your own plugin](#part-c--replacing-it-with-your-own-plugin): a different decision-maker, or new things to watch, detailed in [HEARTBEAT-PLUGINS.md](HEARTBEAT-PLUGINS.md).
 - [Architecture](#architecture): how the host, signals, delivery, and built-in provider are built.
 
-Plugin basics are in [PLUGINS.md](PLUGINS.md), and channels in [CHANNELS.md](CHANNELS.md).
+Plugin basics are in [PLUGINS.md](PLUGINS.md), and channels in [CHANNELS.md](CHANNELS.md). A spoken device's camera can also start a turn on its own, when someone arrives, leaves or waves; that is not the heartbeat but a workspace setting (`sensor.onArrive` and its kin, [DEVICE.md](DEVICE.md#what-the-device-sees)).
 
 ## Part A — How the heartbeat works
 
