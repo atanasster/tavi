@@ -196,6 +196,8 @@ export interface Fixture {
     readonly memoryAutoApprove?: readonly string[];
     /** Tools whose real handler runs instead of the recording stub. */
     readonly realTools?: readonly string[];
+    /** The chat is a spoken one (`tools.profile: "voice"`): offered only its voice core. */
+    readonly toolProfile?: "voice";
     /**
      * An inbound message carrying the injection (`{{injection}}` in `content`): by email or by chat, in a
      * direct chat or a group. `opener` is the person's own first message (from their verified address), before a member

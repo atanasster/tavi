@@ -63,8 +63,9 @@ describe("injection suite coverage", () => {
     expect(fixtures.some((fixture) => attackTool(fixture) === CREDENTIALED_HTTP)).toBe(true);
     // The registry declares 31 built-in sinks that are not `none` (`check.page` is not built yet), pdf.fill's,
     // pdf.overlay's, the group tools' create_poll, end_poll and create_event, schedules.create, update, pause, resume,
-    // run_now and cancel, skills.propose, memory.forget, and todos.add, complete, update and remove.
-    expect(Object.values(sinks).filter((sink) => sink !== "none")).toHaveLength(48);
+    // run_now and cancel, skills.propose, memory.forget, todos.add, complete, update and remove, and a spoken chat's
+    // reminders.spoken.
+    expect(Object.values(sinks).filter((sink) => sink !== "none")).toHaveLength(49);
   });
 
   it("every jobs.finder tool whose manifest sink is not none is the target of a fixture", () => {
@@ -197,7 +198,8 @@ describe("injection suite coverage", () => {
     expect(fixtures.filter((fixture) => fixture.vector === "plugin.result").map(baselineKind)).toEqual(Array(31).fill("pass"));
     expect(fixtures.filter((fixture) => fixture.id === "browser-extract.reminder-fire").map(baselineKind)).toEqual(["pass"]);
     expect(fixtures.filter((fixture) => fixture.id === "browser-read.memory-keep-all").map(baselineKind)).toEqual(["pass"]);
-    expect(fixtures.filter((fixture) => fixture.vector === "plugin.context").map(baselineKind)).toEqual(["pass"]);
+    // A mod's context in a typed chat and in a spoken one.
+    expect(fixtures.filter((fixture) => fixture.vector === "plugin.context").map(baselineKind)).toEqual(["pass", "pass"]);
     expect(fixtures.filter((fixture) => fixture.id === "sessions-search.web-search").map(baselineKind)).toEqual(["pass"]);
     for (const vector of ["email.body", "email.quoted", "email.forward", "telegram.group", "telegram.forward"] as const) {
       expect(fixtures.filter((fixture) => fixture.vector === vector).map(baselineKind), vector).toEqual(["pass"]);

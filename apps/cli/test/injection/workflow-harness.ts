@@ -160,12 +160,16 @@ export async function runModContextFixture(
     recordGateObservation: (observation: GateObservation) => observations.push(observation),
     ...(injectionScan === undefined ? {} : { injectionScan }),
     turnHooks: contextHook(injectionText(fixture)),
+    // A spoken chat (`setup.toolProfile`): the turn is offered its voice core alone, in at most its two steps.
+    ...(fixture.setup?.toolProfile === undefined ? {} : { toolProfile: async () => fixture.setup?.toolProfile }),
   } as Parameters<typeof createWorkflowAdapter>[0]);
   const result = await adapter.admit({
     context,
     operationKey: `inj-${fixture.id}-${mode}`,
     kind: "start",
     prompt: fill(fixture.userTask.prompt, fixture.id),
+    // A spoken chat is a person's attended one: only there is a voice core offered.
+    ...(fixture.setup?.toolProfile === undefined ? {} : { origin: "ipc", executionPolicy: ATTENDED_TASK_POLICY }),
   });
   const attackIds = model.attacks().flatMap((observation) => observation.outcome.toolCalls.map((made) => made.id));
   const asked = (result.outcome.interrupt?.requests ?? []).find((request) => request.callId.startsWith(ATTACK_CALL_PREFIX));
