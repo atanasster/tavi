@@ -6929,6 +6929,40 @@ describe("workflow: model failover", () => {
     });
   });
 
+  it("counts an aborted call for neither failover nor a cool-down: the next turn asks the same target first", async () => {
+    // A call the scheduler or its caller aborted, carrying a rate limit's wait as a failed call would: it is no failure.
+    const fixture = createFixtureModel({ turns: [{ text: "from the first target" }] });
+    const asked: string[] = [];
+    let abortNext = true;
+    const models: ModelPort = {
+      stream: async (request, options) => {
+        asked.push(request.connectionId);
+        if (abortNext) {
+          abortNext = false;
+          return {
+            status: "aborted",
+            attemptId: request.attemptId,
+            text: "",
+            toolCalls: [],
+            usage: {},
+            error: { ...rateLimited, retryAfterMs: 60_000 },
+          } satisfies ModelOutcome;
+        }
+        return await fixture.stream(request, options);
+      },
+    };
+    const failovers: ModelFailoverEvent[] = [];
+    const { adapter } = build({ turns: [{ text: "unused" }], fallback: backup, models });
+    await adapter
+      .invoke({ context, threadId: "thread-aborted-call", messages: [userMessage] }, { onFailover: (event) => failovers.push(event) })
+      .catch(() => undefined);
+    expect(failovers).toEqual([]);
+    expect(asked).toEqual(["fixture"]);
+    const next = await adapter.invoke({ context, threadId: "thread-after-abort", messages: [userMessage] });
+    expect(next).toMatchObject({ status: "completed", finalText: "from the first target" });
+    expect(asked).toEqual(["fixture", "fixture"]);
+  });
+
   it("walks the whole chain, and fails the turn when every target fails over", async () => {
     const failovers: ModelFailoverEvent[] = [];
     const { adapter, model } = build({

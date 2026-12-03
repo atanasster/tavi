@@ -187,6 +187,28 @@ describe("model call scheduler", () => {
     await second;
   });
 
+  it("lets two interactive calls through in the order they came, holding a background call behind both", async () => {
+    const time = manualTime();
+    const inner = controllablePort();
+    const port = createModelScheduler({ idleMs: 0, ...time }).port(inner.port);
+    const first = call(port, "turn-1", "chat-step1");
+    const review = call(port, "review", "memory-review");
+    const second = call(port, "turn-2", "chat-step1");
+    await settle();
+    // Neither turn waits on the other, and they reach the model as they came; the background call waits.
+    expect(inner.started).toEqual(["turn-1", "turn-2"]);
+    inner.end("turn-1");
+    await first;
+    await settle();
+    expect(inner.started).toEqual(["turn-1", "turn-2"]);
+    inner.end("turn-2");
+    await second;
+    await settle();
+    expect(inner.started).toEqual(["turn-1", "turn-2", "review"]);
+    inner.end("review");
+    await review;
+  });
+
   it("runs a background call deferred past maxDeferMs at the next gap, however short", async () => {
     const time = manualTime();
     const inner = controllablePort();

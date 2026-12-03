@@ -984,6 +984,37 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(said.at(-1)).toBe("move 50 cm: stopped (told to stop)");
   });
 
+  it("stops the motors when a barge-in stops the turn, and when the owner shuts down", async () => {
+    const directory = directories.create();
+    const said: string[] = [];
+    const controller = await startSimulatedController({
+      socketPath: join(directory, "motion.sock"),
+      msPer: 1000,
+      log: (line) => said.push(line),
+    });
+    running.push(() => controller.close());
+    const handle = await startDevice(directory, speaksThenWaits("Let me move over there. "), true, ["mutating"], controller.socketPath);
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Come here", "move"), "move");
+    await waitFor(() => chunksOf(turn.events).length > 0);
+    const move = (distanceCm: number) => handle.runtime.tools.get("motion.move")?.handler({ input: { distanceCm } } as never);
+    // A barge-in that stops the turn stops a move running in it (the handler is called directly: the interrupt's path).
+    const moving = move(50);
+    await waitFor(() => said.includes("move 50 cm"));
+    expect((await device.request("device", { action: "interrupt", speechMs: 900 }, "i-move")).result).toEqual({ interrupted: true });
+    await expect(moving).resolves.toMatchObject({ outcome: "stopped" });
+    expect(said.at(-1)).toBe("move 50 cm: stopped (told to stop)");
+    turn.off();
+    // The owner shutting down stops a move still running before anything else winds down.
+    const last = move(40)?.catch(() => undefined);
+    await waitFor(() => said.includes("move 40 cm"));
+    await handle.shutdown("test");
+    await last;
+    // Told to stop by the owner, not stopped because its socket went away.
+    await waitFor(() => said.some((line) => line.startsWith("move 40 cm: stopped")));
+    expect(said.filter((line) => line.startsWith("move 40 cm: stopped"))).toEqual(["move 40 cm: stopped (told to stop)"]);
+  });
+
   it("says why a simulated turn failed, and exits 4", async () => {
     const directory = directories.create();
     const fixture = createFixtureModel({ turns: [{ text: "never said" }] });
