@@ -305,7 +305,9 @@ describe("evaluateGate", () => {
     expect(verdict("motion.look_at", looks)).toMatchObject({ decision: "allow", ruleId: "look-around" });
     expect(verdict("motion.turn", looks).decision).toBe("ask");
     // A deny on every motion tool holds for the stop tool too: a spoken "stop" never needs it.
-    expect(verdict("motion.stop", [...SHIPPED_TOOL_RULES, rule({ ruleId: "still", toolPattern: "motion.*", decision: "deny" })]).decision).toBe("deny");
+    expect(
+      verdict("motion.stop", [...SHIPPED_TOOL_RULES, rule({ ruleId: "still", toolPattern: "motion.*", decision: "deny" })]).decision,
+    ).toBe("deny");
   });
 
   it("asks about acting by sight, and an Enter that submits, whatever allows the browser", () => {

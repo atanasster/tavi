@@ -33,7 +33,7 @@ import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./inten
  */
 
 /** What a turn's admission answers, as the `run` handler does: its result, or a refusal. */
-export type DeviceTurnAnswer =
+type DeviceTurnAnswer =
   | {
       readonly ok: true;
       readonly result: { readonly taskId: string; readonly subscriptionId?: string; readonly created: boolean; readonly replay: boolean };
@@ -131,7 +131,7 @@ export type DeviceAnswer =
   | DeviceRefusal;
 
 /** The operation key, and an intent turn's admission id, of an utterance: one per utterance, whatever the retries. */
-export const deviceOperationKey = (utteranceId: string): string => `device:${utteranceId}`;
+const deviceOperationKey = (utteranceId: string): string => `device:${utteranceId}`;
 
 export async function deviceCommand(deps: DeviceCommandDependencies, input: DevicePayload): Promise<DeviceAnswer> {
   const { workspaceId, principalId } = deps;

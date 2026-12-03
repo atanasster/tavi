@@ -29,7 +29,9 @@
     "sandbox-exec",
     "say",
     "script",
-    "systemd-run"
+    "systemd-notify",
+    "systemd-run",
+    "vcgencmd"
   ],
   // Named aliases in the plugin-author contract (`RunIdSchema` for `IdSchema`,
   // `DEFAULT_TASK_POLICY` for `UNATTENDED_TASK_POLICY`, ...): each name says what

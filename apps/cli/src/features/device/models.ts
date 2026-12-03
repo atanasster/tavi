@@ -29,9 +29,9 @@ import { z } from "zod";
 export const DEFAULT_MODELS_DIRECTORY = "/var/lib/tavi-device/models";
 
 /** The largest model file `setup` takes: a speech model for a small board is far smaller. */
-export const MAX_MODEL_BYTES = 2 * 1024 ** 3;
+const MAX_MODEL_BYTES = 2 * 1024 ** 3;
 
-export const ModelManifestSchema = z.strictObject({
+const ModelManifestSchema = z.strictObject({
   models: z
     .array(
       z.strictObject({
@@ -78,7 +78,7 @@ export function readModelManifest(path: string): ModelManifest {
   return parsed.data;
 }
 
-export async function sha256Of(path: string): Promise<string> {
+async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
   return hash.digest("hex");

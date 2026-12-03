@@ -75,7 +75,7 @@ function isSidecarFormat(wav: Buffer): boolean {
 }
 
 /** How an approval the device is asked is answered: the confirm button, a spoken yes, or a spoken no. */
-export type SimulatedApproval = "button" | "voice" | "no";
+type SimulatedApproval = "button" | "voice" | "no";
 
 export interface SimulatorOptions {
   /**

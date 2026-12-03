@@ -14,7 +14,7 @@ import type { GoalRequest, MotionLink } from "./motion.js";
  */
 export const MOTION_TOOL_IDS = ["motion.look_at", "motion.turn", "motion.move", "motion.stop"] as const;
 /** How long a goal may take before the owner tells the controller to stop. */
-export const MOTION_GOAL_TIMEOUT_MS = 30_000;
+const MOTION_GOAL_TIMEOUT_MS = 30_000;
 
 const NOTES: Readonly<Record<MotionOutcome, string>> = {
   done: "Done.",

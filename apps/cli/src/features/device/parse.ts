@@ -13,7 +13,7 @@ import { sensorOf } from "./sensors.js";
 const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate", "simulate-controller", "ui"] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
 /** The actions `tavi device` runs itself: `ui` is `tavi ui`'s. */
-export type DeviceAction = Exclude<DeviceActionName, "ui">;
+type DeviceAction = Exclude<DeviceActionName, "ui">;
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
 export const DEFAULT_MIC_TEST_SECONDS = 3;

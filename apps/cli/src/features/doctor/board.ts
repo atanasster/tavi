@@ -22,7 +22,7 @@ export interface BoardHealth {
   };
 }
 
-export type ThrottleState = "under-voltage" | "frequency-capped" | "throttled" | "soft-temperature-limit";
+type ThrottleState = "under-voltage" | "frequency-capped" | "throttled" | "soft-temperature-limit";
 
 /** Runs a command and answers its standard output, or undefined when it is not there or fails. */
 export type BoardCommand = (command: string, args: readonly string[]) => Promise<string | undefined>;

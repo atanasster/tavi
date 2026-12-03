@@ -51,7 +51,7 @@ export interface SimulatedControllerOptions {
 export const SIMULATED_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
 
 /** What a goal is, said for the log: "turn 90°", "move 30 cm", "look at 20°, -10°". */
-export function goalText(goal: GoalRequest): string {
+function goalText(goal: GoalRequest): string {
   if (goal.goal === "turn") return `turn ${String(goal.degrees)}°`;
   if (goal.goal === "move") return `move ${String(goal.distanceCm)} cm`;
   return `look at ${String(goal.panDeg)}°, ${String(goal.tiltDeg)}°`;

@@ -21,7 +21,7 @@ export interface HomeIdleFoldDependencies {
 }
 
 /** How often Home's idleness is looked at. */
-export const HOME_IDLE_CHECK_MS = 30_000;
+const HOME_IDLE_CHECK_MS = 30_000;
 
 /** One look at Home: prepares its fold when it has been idle long enough, once for each quiet stretch. */
 export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal): () => Promise<void> {

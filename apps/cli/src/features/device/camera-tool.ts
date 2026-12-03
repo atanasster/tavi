@@ -12,7 +12,7 @@ import type { DeviceCamera } from "./camera.js";
  */
 export const CAMERA_LOOK_TOOL_ID = "camera.look";
 /** How long the sidecar has to answer with a frame. */
-export const CAMERA_CAPTURE_TIMEOUT_MS = 5_000;
+const CAMERA_CAPTURE_TIMEOUT_MS = 5_000;
 /** The longer side a frame is shrunk to by the sidecar: what a small vision model reads. */
 export const CAMERA_FRAME_MAX_EDGE = 768;
 

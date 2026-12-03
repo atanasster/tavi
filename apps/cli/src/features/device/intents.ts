@@ -26,7 +26,7 @@ export type FastIntent =
   | { readonly kind: "repeat" };
 
 /** What the device does about an intent, besides saying its answer (`DeviceEffect`). */
-export type FastIntentEffect = DeviceEffect;
+type FastIntentEffect = DeviceEffect;
 
 export interface FastIntentAnswer {
   readonly intent: FastIntent;

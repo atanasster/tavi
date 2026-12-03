@@ -30,9 +30,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@tavi/contracts": "workspace:*"
-  },
   "devDependencies": {
     "tsdown": "catalog:",
     "typescript": "catalog:",

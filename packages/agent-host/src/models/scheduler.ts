@@ -69,7 +69,7 @@ export function priorityOfSite(site: ModelCallSite | undefined): ModelCallPriori
 }
 
 /** Six hours: a background call is never put off for longer. */
-export const DEFAULT_MAX_DEFER_MS = 6 * 60 * 60 * 1000;
+const DEFAULT_MAX_DEFER_MS = 6 * 60 * 60 * 1000;
 
 export interface ModelSchedulerOptions {
   /** How long a connection must have had no foreground call before a background one starts. */

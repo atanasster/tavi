@@ -30,8 +30,11 @@ describe("the motion controller's line protocol", () => {
     expect(decodeMotionLine(flipped, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "checksum" });
     const body = "2 3 stop {}";
     expect(decodeMotionLine(`${body}*${motionChecksum(body)}`, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "version", seq: 3 });
-    for (const bad of ["1 3 dance {}", "1 3 goal {\"goal\":\"fly\"}", "1 x stop {}", "1 3 stop [1]"])
-      expect(decodeMotionLine(`${bad}*${motionChecksum(bad)}`, OwnerMotionFrameSchema), bad).toMatchObject({ ok: false, error: "malformed" });
+    for (const bad of ["1 3 dance {}", '1 3 goal {"goal":"fly"}', "1 x stop {}", "1 3 stop [1]"])
+      expect(decodeMotionLine(`${bad}*${motionChecksum(bad)}`, OwnerMotionFrameSchema), bad).toMatchObject({
+        ok: false,
+        error: "malformed",
+      });
     expect(decodeMotionLine("no star", OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed" });
     expect(decodeMotionLine(`${"x".repeat(MOTION_MAX_LINE)}*0000`, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed" });
   });

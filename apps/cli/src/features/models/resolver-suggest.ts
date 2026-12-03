@@ -51,7 +51,7 @@ const LOCAL_MIN_CONTEXT = 49_152;
 const LOCAL_MIN_CONTEXT_COMPACT = 8_192;
 
 /** The context a local model must hold for a workspace on `profile`. */
-export function localMinContext(profile: ToolProfile | undefined): number {
+function localMinContext(profile: ToolProfile | undefined): number {
   return profile === "compact" || profile === "voice" ? LOCAL_MIN_CONTEXT_COMPACT : LOCAL_MIN_CONTEXT;
 }
 /** Share of the machine's memory a local model may use, leaving room for the OS and tavi. */

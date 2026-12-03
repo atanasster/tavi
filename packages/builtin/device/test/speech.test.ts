@@ -117,7 +117,9 @@ describe("speakable", () => {
     expect(speakable("I turned 90° to the left, then 1° more, and moved 30 cm.", "en")).toBe(
       "I turned ninety degrees to the left, then one degree more, and moved thirty centimeters.",
     );
-    expect(speakable("Обърнах се на 90° и минах 21 см.", "bg")).toBe("Обърнах се на деветдесет градуса и минах двадесет и един сантиметър.");
+    expect(speakable("Обърнах се на 90° и минах 21 см.", "bg")).toBe(
+      "Обърнах се на деветдесет градуса и минах двадесет и един сантиметър.",
+    );
   });
 
   it("leaves another language's numbers to its TTS engine", () => {
