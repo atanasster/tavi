@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
+import type { DeviceFillersByLanguage } from "./voice-fillers.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
 
 /**
@@ -34,6 +35,8 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
   readonly language: Locale;
   /** What the device says on its own, with no turn behind it, in `language` (`DevicePhrases`). */
   readonly phrases: DevicePhrases;
+  /** The fillers it may be sent by name (`speech.chunk`'s `filler`), in every language it may speak, to synthesise once. */
+  readonly fillers: DeviceFillersByLanguage;
   /**
    * The longest the device holds its speech paused while it asks whether speech over it is an interruption
    * (`BARGE_IN_RESUME_MAX_MS`): with no verdict by then, it goes on from where it paused.

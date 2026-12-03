@@ -306,6 +306,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
     description:
       'Search what you remember about this person: their own authorized memory. Not for what was said in earlier chats (sessions.search). Returns snippets with citations, never full bodies; falls back to partial matches when no memory holds every word, says `coverage: "partial"` when nothing matched (memory.list shows what is kept, before you say nothing is), marks meaning-only hits (`match: "meaning"`) as loose matches rather than known facts, and with `includePast: true` includes ended and replaced facts for what used to be true.',
     effect: "read-only",
+    voiceFiller: "checking",
     requiredPermissions: ["tools.invoke"],
     inputSchema: MemorySearchInputSchema,
     handler: async ({ input, context, signal, operationEnvelope }) => {

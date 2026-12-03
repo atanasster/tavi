@@ -24,6 +24,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
+import { deviceFillers } from "./fillers.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
@@ -162,6 +163,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         language: locale,
         ...(await deps.turnTakingOf(workspaceId)),
         phrases: devicePhrasesIn(locale),
+        fillers: deviceFillers(),
         resumeWithinMs: BARGE_IN_RESUME_MAX_MS,
         ...(scheduler === undefined ? {} : { scheduler }),
       },

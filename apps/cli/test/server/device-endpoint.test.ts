@@ -270,6 +270,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         unmuted: "I'm listening.",
         timerDone: "Your timer is done.",
       },
+      fillers: {
+        en: expect.objectContaining({ lookingItUp: "Let me look that up.", oneMoment: "One moment." }),
+        bg: expect.objectContaining({ oneMoment: "Един момент." }),
+      },
       resumeWithinMs: 2_000,
       scheduler: { idleMs: 30_000, maxDeferMs: 21_600_000, waiting: 0, preempted: 0, forced: 0 },
     });
@@ -553,6 +557,38 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       { role: "assistant", text: SUNNY },
       { role: "user", text: "And what about tomorrow" },
     ]);
+  });
+
+  it("says a filler while a tool runs long, before the reply, and times it apart", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, callsInTurn(["house.weather"], "It is sunny."));
+    handle.runtime.tools.register({
+      id: "house.weather",
+      version: "1.0.0",
+      description: "The weather outside",
+      effect: "read-only",
+      sink: "none",
+      requiredPermissions: ["tools.invoke"],
+      inputSchema: z.object({ room: z.string() }),
+      handler: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_200));
+        return { sky: "clear" };
+      },
+    });
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.weather"] });
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Is it nice out?", "f1"), "f1");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const chunks = turn.events.filter((event) => event.kind === "speech.chunk");
+    expect(chunks.map((event) => (event.kind === "speech.chunk" ? [event.text, event.filler, event.chunkIndex] : []))).toEqual([
+      ["One moment.", "oneMoment", 0],
+      ["It is sunny.", undefined, 0],
+    ]);
+    const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    await waitFor(() => existsSync(stagesPath));
+    const stages = JSON.parse(readFileSync(stagesPath, "utf8").trim()) as Record<string, number>;
+    expect(stages["firstFillerMs"]).toBeLessThan(stages["firstSpeechMs"] ?? 0);
   });
 
   it("reads nothing ahead while Home's turn is running", async () => {

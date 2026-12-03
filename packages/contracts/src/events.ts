@@ -11,6 +11,7 @@ import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -202,6 +203,13 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
      * said in Bulgarian.
      */
     lang: z.enum(SUPPORTED_LOCALES),
+    /**
+     * A filler (`voice-fillers.ts`), said while a tool runs: ephemeral, never part of the reply or of what the
+     * person heard of it. The device plays it by name from its cache, `text` being the same words. It carries the
+     * `chunkIndex` of the reply chunk it comes before, and is never reported by `device spoken` or an
+     * `interrupt`'s `heard`.
+     */
+    filler: z.enum(DEVICE_FILLER_NAMES).optional(),
   }),
   /**
    * Take one frame, on a device's camera subscription only (`device watch`):

@@ -548,6 +548,7 @@ export async function registerWebSearchTool(
         ? "To read a page whose URL you have, use web_fetch; a configured project's own news, news.search."
         : "To read a page whose URL you have, open it with a browser tool where one is offered; a configured project's own news, news.search."),
     effect: "external",
+    voiceFiller: "lookingItUp",
     requiredPermissions: ["tools.invoke"],
     inputSchema: WebSearchInputSchema,
     // While every provider the call would go to waits out a 429, the call is refused here — before the gate

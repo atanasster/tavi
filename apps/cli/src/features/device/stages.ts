@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ClientEvent } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
-import type { SpokenEvents } from "./speech-stream.js";
+import type { SpeechTransform, SpokenEvents } from "./speech-stream.js";
 
 /**
  * How long a spoken turn took to its first piece of speech and to its end, kept for `tavi device status`: one line
@@ -17,8 +17,10 @@ export const DEVICE_STAGES_KEPT = 50;
 export interface DeviceTurnStages {
   /** When the turn was admitted, as an ISO time. */
   readonly at: string;
-  /** To the first `speech.chunk`; absent when the turn said nothing. */
+  /** To the first `speech.chunk` of the reply, a filler not counted; absent when the turn said nothing. */
   readonly firstSpeechMs?: number;
+  /** To the filler said while a tool ran (`speech.chunk`'s `filler`), when one was. */
+  readonly firstFillerMs?: number;
   /** To the event that ended it. */
   readonly doneMs: number;
   /** How it ended: `task.completed`, `task.failed` or `task.stopped`. */
@@ -27,31 +29,51 @@ export interface DeviceTurnStages {
 
 /**
  * `transform` (a device turn's `speechStream`), timing its turn: from now (its admission) to its first spoken piece
- * and to its end, handed to `record` once it ends.
+ * of the reply, to its filler, and to its end, handed to `record` once it ends.
  */
 export function timedSpeech(
-  transform: (event: ClientEvent) => SpokenEvents,
+  transform: SpeechTransform,
   record: (stages: DeviceTurnStages) => void,
   now: () => number = Date.now,
-): (event: ClientEvent) => SpokenEvents {
+): SpeechTransform {
   const admitted = now();
   let firstSpeechMs: number | undefined;
+  let firstFillerMs: number | undefined;
   let recorded = false;
-  return (event) => {
+  const note = (spoken: SpokenEvents): void => {
+    for (const out of spoken.events) {
+      if (out.kind !== "speech.chunk") continue;
+      // A filler is not the reply: the first substantive chunk is timed on its own.
+      if (out.filler !== undefined) firstFillerMs ??= now() - admitted;
+      else firstSpeechMs ??= now() - admitted;
+    }
+  };
+  const timed = (event: ClientEvent): SpokenEvents => {
     const spoken = transform(event);
-    if (firstSpeechMs === undefined && spoken.events.some((out) => out.kind === "speech.chunk")) firstSpeechMs = now() - admitted;
+    note(spoken);
     if (spoken.done && !recorded) {
       recorded = true;
       const end = spoken.events.at(-1)?.kind ?? event.kind;
       record({
         at: new Date(admitted).toISOString(),
         ...(firstSpeechMs === undefined ? {} : { firstSpeechMs }),
+        ...(firstFillerMs === undefined ? {} : { firstFillerMs }),
         doneMs: now() - admitted,
         end,
       });
     }
     return spoken;
   };
+  const later = transform.later;
+  return later === undefined
+    ? timed
+    : Object.assign(timed, {
+        later: (send: (spoken: SpokenEvents) => void) =>
+          later((spoken) => {
+            note(spoken);
+            send(spoken);
+          }),
+      });
 }
 
 /**
@@ -97,6 +119,7 @@ export async function readDeviceStages(directory: string): Promise<readonly Devi
           doneMs: parsed.doneMs,
           end: parsed.end,
           ...(typeof parsed.firstSpeechMs === "number" ? { firstSpeechMs: parsed.firstSpeechMs } : {}),
+          ...(typeof parsed.firstFillerMs === "number" ? { firstFillerMs: parsed.firstFillerMs } : {}),
         });
     } catch {
       // A line cut short by a power loss: the rest still count.

@@ -1,6 +1,7 @@
 import { CLIENT_PROTOCOL_VERSION, type ClientEvent, type UnsequencedClientEvent } from "@tavi/contracts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { fillerChooser } from "../../../src/features/device/fillers.js";
 import { createSpokenReplies } from "../../../src/features/device/heard.js";
 import { speechStream, type SpokenEvents } from "../../../src/features/device/speech-stream.js";
 
@@ -119,5 +120,109 @@ describe("speechStream", () => {
     // The device said the first to its end and three characters of the second: the reply is cut after "Sure.".
     replies.played("r", { chunkIndex: 0, done: true });
     expect(replies.cut("r", { chunkIndex: 1, chars: 3 })?.messages.get("assistant-a")).toBe("Sure. It…");
+  });
+});
+
+describe("a filler while a tool runs", () => {
+  afterEach(() => vi.useRealTimers());
+  const tool = (callId: string, toolName = "web_search"): ClientEvent =>
+    event({ ...ids, kind: "tool.started", blockId: `t-${callId}`, callId, toolName, input: {} });
+  const done = (callId: string): ClientEvent =>
+    event({ ...ids, kind: "tool.completed", callId, toolName: "web_search", output: "", durationMs: 1 });
+  /** A stream in `language` whose later sends are kept, choosing as `choose` does. */
+  const fillerStream = (
+    choose = fillerChooser((toolId) => (toolId === "web_search" ? "lookingItUp" : undefined)),
+    language: "en" | "bg" = "en",
+  ) => {
+    const later: SpokenEvents[] = [];
+    const stream = speechStream(language, {
+      fromStart: false,
+      voiceApprovable: () => false,
+      asked: () => {},
+      filler: { delayMs: 700, choose },
+    });
+    stream.later?.((spokenNow) => void later.push(spokenNow));
+    return { stream, later };
+  };
+
+  it("is said once a tool has run 700 ms with nothing said, by the name the tool declares, ephemeral and before the reply's first chunk", () => {
+    vi.useFakeTimers();
+    const { stream, later } = fillerStream();
+    expect(said(stream(tool("c1")))).toEqual([]);
+    vi.advanceTimersByTime(699);
+    expect(later).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(later.flatMap((spokenNow) => spokenNow.events)).toEqual([
+      expect.objectContaining({ kind: "speech.chunk", text: "Let me look that up.", filler: "lookingItUp", chunkIndex: 0, lang: "en" }),
+    ]);
+    // Once a turn: a second slow tool gets none, and the reply's first chunk is still the first.
+    stream(done("c1"));
+    stream(tool("c2"));
+    vi.advanceTimersByTime(2_000);
+    expect(later).toHaveLength(1);
+    const reply = stream(delta("It is sunny. "));
+    expect(reply.events).toEqual([expect.objectContaining({ kind: "speech.chunk", chunkIndex: 0 })]);
+    expect(reply.events[0]).not.toHaveProperty("filler");
+  });
+
+  it("is not said for a tool that ends in time, after words were said, or once the device is asked something", () => {
+    vi.useFakeTimers();
+    const quick = fillerStream();
+    quick.stream(tool("c1"));
+    vi.advanceTimersByTime(500);
+    quick.stream(done("c1"));
+    vi.advanceTimersByTime(1_000);
+    expect(quick.later).toEqual([]);
+
+    const after = fillerStream();
+    after.stream(delta("Let me check. "));
+    after.stream(tool("c1"));
+    vi.advanceTimersByTime(1_000);
+    expect(after.later).toEqual([]);
+
+    const asked = fillerStream();
+    asked.stream(tool("c1", "house.door"));
+    asked.stream(
+      event({
+        ...ids,
+        kind: "approval.required",
+        callId: "c1",
+        toolName: "house.door",
+        summary: "Open",
+        input: {},
+        steps: 1,
+        approvalId: "approval:9",
+      }),
+    );
+    vi.advanceTimersByTime(1_000);
+    expect(asked.later).toEqual([]);
+  });
+
+  it("waits for every call of a step running at once, says the phrase of one still running, in the turn's language", () => {
+    vi.useFakeTimers();
+    const { stream, later } = fillerStream(undefined, "bg");
+    // The web search ends in time: the filler is the other call's, from the generic pool.
+    stream(tool("c1", "web_search"));
+    stream(tool("c2", "notes.find"));
+    vi.advanceTimersByTime(300);
+    stream(done("c1"));
+    vi.advanceTimersByTime(400);
+    expect(later.flatMap((spokenNow) => spokenNow.events)).toEqual([
+      expect.objectContaining({ text: "Един момент.", filler: "oneMoment", lang: "bg" }),
+    ]);
+  });
+});
+
+describe("fillerChooser", () => {
+  it("takes the tool's own phrase, else the generic pool in turn", () => {
+    const choose = fillerChooser((toolId) => (toolId === "memory.search" ? "checking" : undefined));
+    expect([choose("memory.search"), choose("x"), choose("y"), choose("memory.search"), choose("z"), choose("w")]).toEqual([
+      "checking",
+      "oneMoment",
+      "letMeSee",
+      "checking",
+      "justASecond",
+      "oneMoment",
+    ]);
   });
 });

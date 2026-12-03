@@ -108,6 +108,10 @@ A reply is spoken while the model is still writing it. The owner cuts the stream
 
 The voice prompt, which the device profile answers under, already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.
 
+### Fillers
+
+A tool can take a while: a web search, a look through memory. When one has run 700 ms and nothing of the turn has been said yet, the device says a short filler, once a turn, so the wait is not silence: the phrase the tool declares ("Let me look that up." for a web search, "Let me check." for memory and the reminders list, "On it." for a reminder being set), else the next of "One moment.", "Let me see." and "Just a second.", in the language the person spoke. A tool that finishes in time gets none. The device has the fillers' words from `device settings` and plays them from audio it made once. A filler is not part of the reply: the model never reads it, a barge-in over it cuts nothing, and `tavi device status`'s timings keep the first real words apart from it (`firstFillerMs` in `stages.jsonl`).
+
 ## Fast intents
 
 A few things a person says to a device are common, and simple enough that waiting for a small model to answer them would be the slowest part of the reply. Tavi matches these before a spoken turn is admitted and answers them at once, with no model call (`apps/cli/src/features/device/intents.ts`):

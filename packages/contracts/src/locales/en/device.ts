@@ -33,6 +33,13 @@ export const device = {
   "phrase.confirmOnDevice": "Press the button on the device to confirm.",
   "phrase.muted": "Microphone off.",
   "phrase.unmuted": "I'm listening.",
+  /** Fillers (`voice-fillers.ts`): said while a tool runs, before anything else of the turn. Short: a long one invites interruption. */
+  "filler.lookingItUp": "Let me look that up.",
+  "filler.checking": "Let me check.",
+  "filler.onIt": "On it.",
+  "filler.oneMoment": "One moment.",
+  "filler.letMeSee": "Let me see.",
+  "filler.justASecond": "Just a second.",
   /** What a sensor event's turn in Home starts with, before the workspace's instruction for it (`sensor.on*`). */
   "sensor.person.appeared": "(The device's camera saw someone arrive.)",
   "sensor.person.left": "(The device's camera saw someone leave.)",

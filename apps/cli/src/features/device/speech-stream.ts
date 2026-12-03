@@ -1,7 +1,8 @@
-import type { ClientEvent } from "@tavi/contracts";
+import type { ClientEvent, DeviceFillerName } from "@tavi/contracts";
 import { isLocale, type Locale } from "@tavi/contracts/i18n";
 import { SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
 
+import { deviceFillersIn } from "./fillers.js";
 import type { SpokenTurn } from "./heard.js";
 
 /**
@@ -29,6 +30,9 @@ const PASSED: ReadonlySet<ClientEvent["kind"]> = new Set([
 
 type SpeechChunkEvent = Extract<ClientEvent, { kind: "speech.chunk" }>;
 
+/** What ends the wait for a filler: the reply's words, a question the device asks, or a wait the turn goes into. */
+const FILLER_ENDS: ReadonlySet<ClientEvent["kind"]> = new Set(["text.delta", "approval.required", "task.waiting"]);
+
 /** The events a turn ends on: a device's subscription ends with the first of them. */
 const TURN_ENDS: ReadonlySet<ClientEvent["kind"]> = new Set(["task.completed", "task.failed", "task.stopped"]);
 
@@ -37,6 +41,14 @@ export interface SpokenEvents {
   readonly events: readonly ClientEvent[];
   readonly done: boolean;
 }
+
+/**
+ * A device turn's subscription transform: each event in, what to send out. `later` hands it where to send what it
+ * says between events (a filler, while a tool runs and no event comes).
+ */
+export type SpeechTransform = ((event: ClientEvent) => SpokenEvents) & {
+  readonly later?: (send: (spoken: SpokenEvents) => void) => void;
+};
 
 export interface SpeechStreamOptions {
   /**
@@ -60,6 +72,11 @@ export interface SpeechStreamOptions {
   readonly asked: (approvalId: string) => void;
   /** Where the turn's chunks are noted, so what the person heard of it is known (`SpokenReplies.begin`), given its task. */
   readonly spoken?: (taskId: string) => SpokenTurn;
+  /**
+   * Fillers (`voice-fillers.ts`): once a tool has run `delayMs` with nothing said yet in the turn, the filler
+   * `choose` picks for it is said, once a turn. Absent: none.
+   */
+  readonly filler?: { readonly delayMs: number; readonly choose: (toolId: string) => DeviceFillerName };
 }
 
 type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
@@ -102,8 +119,47 @@ function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): Appr
  * turn's end. Home goes on after it, so the subscription is released there:
  * a later Home turn is never said on an earlier utterance's subscription.
  */
-export function speechStream(language: Locale, options: SpeechStreamOptions): (event: ClientEvent) => SpokenEvents {
+export function speechStream(language: Locale, options: SpeechStreamOptions): SpeechTransform {
   const waitingOn = options.waitingOn;
+  /** Where a filler is sent, between events. */
+  let sendLater: ((spoken: SpokenEvents) => void) | undefined;
+  /** Something was said in the turn, a filler included: no filler follows. */
+  let saidAny = false;
+  /** The tool calls running, by call id, each its tool's id; and the filler waiting on them. */
+  const runningCalls = new Map<string, string>();
+  let fillerTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelFiller = (): void => {
+    if (fillerTimer !== undefined) clearTimeout(fillerTimer);
+    fillerTimer = undefined;
+  };
+  const scheduleFiller = (event: Extract<ClientEvent, { kind: "tool.started" }>): void => {
+    const filler = options.filler;
+    if (filler === undefined || saidAny || fillerTimer !== undefined) return;
+    fillerTimer = setTimeout(() => {
+      fillerTimer = undefined;
+      // The phrase of a call still running: one that ended in time is not what the person is waiting on.
+      const toolId = runningCalls.values().next().value;
+      if (saidAny || toolId === undefined || sendLater === undefined) return;
+      saidAny = true;
+      const name = filler.choose(toolId);
+      const chunk: SpeechChunkEvent = {
+        protocolVersion: event.protocolVersion,
+        epoch: event.epoch,
+        sequence: event.sequence,
+        runId: event.runId,
+        attemptId: event.attemptId,
+        at: new Date().toISOString(),
+        kind: "speech.chunk",
+        blockId: event.blockId,
+        text: deviceFillersIn(language)[name],
+        lang: language,
+        // Nothing of the reply was said yet: the chunk it comes before is the first.
+        chunkIndex: 0,
+        filler: name,
+      };
+      sendLater({ events: [chunk], done: false });
+    }, filler.delayMs);
+  };
   let started = !options.fromStart && waitingOn === undefined;
   /** The turn's notes, begun at its first text: a turn that says nothing leaves the one before it standing. */
   let spoken: SpokenTurn | undefined;
@@ -136,7 +192,13 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): (e
     return said;
   };
   const nothing: SpokenEvents = { events: [], done: false };
-  return (event) => {
+  const transform = (event: ClientEvent): SpokenEvents => {
+    const spokenNow = next(event);
+    if (spokenNow.events.some((out) => out.kind === "speech.chunk")) saidAny = true;
+    if (spokenNow.done) cancelFiller();
+    return spokenNow;
+  };
+  const next = (event: ClientEvent): SpokenEvents => {
     if (!started && waitingOn !== undefined) {
       if (event.kind !== "approval.required" || !waitingOn.has(event.approvalId)) return nothing;
       started = true;
@@ -146,6 +208,12 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): (e
       if (event.kind !== "run.started" && !(event.kind === "attempt.replaced" && event.discarded !== true)) return nothing;
       started = true;
     }
+    // A tool running with nothing said yet may get a filler; its calls all ending, or words or a question, stop it.
+    if (event.kind === "tool.started") runningCalls.set(event.callId, event.toolName);
+    else if (event.kind === "tool.completed" || event.kind === "tool.failed") {
+      runningCalls.delete(event.callId);
+      if (runningCalls.size === 0) cancelFiller();
+    } else if (FILLER_ENDS.has(event.kind)) cancelFiller();
     if (event.kind === "text.delta") {
       const before = open !== undefined && open.blockId !== event.blockId ? flush(event) : [];
       open ??= {
@@ -170,10 +238,16 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): (e
       return nothing;
     }
     const said = flush(event);
+    if (event.kind === "tool.started" && said.length === 0) scheduleFiller(event);
     if (event.kind === "approval.required") options.asked(event.approvalId);
     const out = event.kind === "approval.required" ? spokenApproval(event, options.voiceApprovable(event.toolName, event.input)) : event;
     const done = TURN_ENDS.has(event.kind);
     if (done) spoken?.end();
     return { events: PASSED.has(event.kind) ? [...said, out] : said, done };
   };
+  return Object.assign(transform, {
+    later: (send: (spoken: SpokenEvents) => void) => {
+      sendLater = send;
+    },
+  });
 }

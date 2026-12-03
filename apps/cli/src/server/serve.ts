@@ -45,7 +45,8 @@ import { registerMotionTools } from "../features/device/motion-tools.js";
 import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
 import { startHomeIdleFold } from "../features/device/idle-fold.js";
 import { deviceCommand } from "../features/device/owner.js";
-import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
+import { speechStream, type SpeechStreamOptions, type SpeechTransform, type SpokenEvents } from "../features/device/speech-stream.js";
+import { fillerChooser } from "../features/device/fillers.js";
 import { deviceStagesLog, timedSpeech, type DeviceTurnStages } from "../features/device/stages.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
@@ -98,6 +99,8 @@ import {
   isVoiceApprovableCall,
   voiceSessionIdleMsOf,
   speculativePrefillOn,
+  FILLER_DELAY_MS,
+  type DeviceFillerName,
   voiceTurnTakingOf,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
@@ -1065,7 +1068,7 @@ function openSubscription(
   connection: IpcConnection,
   requestId: string,
   /** What a device turn's subscription sends in place of each event, and when its turn is over (`speechStream`). */
-  transform?: (event: ClientEvent) => SpokenEvents,
+  transform?: SpeechTransform,
 ): ReservedSubscription {
   const subscriptionId = prefixedId("sub");
   // A device turn's subscription that ended with its turn: dropped from the transport now, when its frames are
@@ -1076,13 +1079,13 @@ function openSubscription(
     ended.clear();
   }
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
-  const send = (event: ClientEvent): boolean => {
-    if (transform === undefined) return connection.sendEvent(subscriptionId, event);
-    const spoken = transform(event);
+  const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
   };
+  const send = (event: ClientEvent): boolean =>
+    transform === undefined ? connection.sendEvent(subscriptionId, event) : sendSpoken(transform(event));
   const registry = subscriptionsOf(state, connection);
   let bus: RunEventSubscription | undefined;
   // Latched, so a release that runs before the bus side exists still releases
@@ -1096,6 +1099,10 @@ function openSubscription(
   // A transport drop (backlog, or a failed creating response) releases the bus
   // side too. Throws for a connection that holds no more subscriptions.
   connection.createSubscription({ subscriptionId, requestId, onDropped: release });
+  // What the turn says between events (a filler while a tool runs), on the same subscription, until it is released.
+  transform?.later?.((spoken) => {
+    if (!released && !sendSpoken(spoken)) release();
+  });
   return {
     subscriptionId,
     release: () => {
@@ -1371,6 +1378,19 @@ function voiceApprovableOn(runtime: TaviRuntime): (toolId: string, input: unknow
 /** The approvals said on device subscriptions are kept until decided; past this many, the oldest are forgotten. */
 const DEVICE_ASKED_MAX = 256;
 
+/** Each owner's filler chooser (`fillerChooser`): the generic pool's turn kept across its device turns. */
+const fillerChoosers = new WeakMap<object, (toolId: string) => DeviceFillerName>();
+
+/** The owner's filler chooser, made on first use: a tool's own phrase, else the next of the pool. */
+function fillerChooserOf(runtime: TaviRuntime): (toolId: string) => DeviceFillerName {
+  let chooser = fillerChoosers.get(runtime);
+  if (chooser === undefined) {
+    chooser = fillerChooser((toolId) => runtime.tools.get(toolId)?.voiceFiller);
+    fillerChoosers.set(runtime, chooser);
+  }
+  return chooser;
+}
+
 /** Each owner's line to its actuator controller (`--motion-controller`), so "stop" reaches it without the model. */
 const motionLinks = new WeakMap<object, MotionLink>();
 
@@ -1398,7 +1418,7 @@ function sensorStateOf(runtime: object): SensorState {
 }
 
 /** A device turn's speech stream, its stages logged when the owner keeps a log (`state.deviceStages`). */
-function timedTurn(state: DispatchState, transform: (event: ClientEvent) => SpokenEvents): (event: ClientEvent) => SpokenEvents {
+function timedTurn(state: DispatchState, transform: SpeechTransform): SpeechTransform {
   const record = state.deviceStages;
   return record === undefined ? transform : timedSpeech(transform, record);
 }
@@ -1412,6 +1432,7 @@ function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: bo
     fromStart,
     ...(operationKey === undefined ? {} : { spoken: (taskId: string) => runtime.spokenReplies.begin(taskId, operationKey) }),
     voiceApprovable: voiceApprovableOn(runtime),
+    filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime) },
     asked: (approvalId) => {
       state.deviceAsked.delete(approvalId);
       state.deviceAsked.add(approvalId);

@@ -3,6 +3,7 @@ import { z } from "zod";
 // Acyclic: content-label.ts imports only zod.
 import { ConfidentialitySchema, SourceKindSchema } from "./content-label.js";
 import { IdeaPluginCapabilitySchema } from "./ideas.js";
+import { TOOL_FILLER_NAMES } from "./voice-fillers.js";
 
 /**
  * Tool contracts.
@@ -180,6 +181,11 @@ export const ToolDefinitionSchema = z.object({
    * compact form of tools every other chat is offered in full. A built-in's declaration only.
    */
   voiceOnly: z.boolean().optional(),
+  /**
+   * What a spoken device says while a call of this tool runs long, before anything else of the turn was said
+   * (`voice-fillers.ts`): "Let me look that up." Absent: the generic pool. A built-in's declaration only.
+   */
+  voiceFiller: z.enum(TOOL_FILLER_NAMES).optional(),
 });
 export type ToolDefinition = z.infer<typeof ToolDefinitionSchema>;
 

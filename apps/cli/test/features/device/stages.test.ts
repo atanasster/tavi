@@ -48,6 +48,39 @@ describe("a spoken turn's stages", () => {
     expect(recorded).toEqual([{ at: new Date(1_000).toISOString(), firstSpeechMs: 900, doneMs: 3_000, end: "task.completed" }]);
   });
 
+  it("time a filler apart from the reply's first chunk, the filler said between events included", () => {
+    let clock = 1_000;
+    const recorded: DeviceTurnStages[] = [];
+    const filler = { kind: "speech.chunk", filler: "oneMoment" } as unknown as ClientEvent;
+    let sendLater: ((spoken: SpokenEvents) => void) | undefined;
+    const transform = Object.assign(
+      (input: ClientEvent): SpokenEvents =>
+        input.kind === "task.completed"
+          ? { events: [event("speech.chunk"), event("task.completed")], done: true }
+          : { events: [], done: false },
+      {
+        later: (send: (spoken: SpokenEvents) => void) => {
+          sendLater = send;
+        },
+      },
+    );
+    const timed = timedSpeech(
+      transform,
+      (stages) => void recorded.push(stages),
+      () => clock,
+    );
+    const forwarded: SpokenEvents[] = [];
+    timed.later?.((spoken) => void forwarded.push(spoken));
+    clock = 1_800;
+    sendLater?.({ events: [filler], done: false });
+    clock = 3_000;
+    timed(event("task.completed"));
+    expect(forwarded).toHaveLength(1);
+    expect(recorded).toEqual([
+      { at: new Date(1_000).toISOString(), firstSpeechMs: 2_000, firstFillerMs: 800, doneMs: 2_000, end: "task.completed" },
+    ]);
+  });
+
   it("are kept for the newest turns only, and summed up as p50 and p95", async () => {
     const directory = directories.create();
     const record = deviceStagesLog(directory);

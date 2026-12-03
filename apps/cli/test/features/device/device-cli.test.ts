@@ -12,6 +12,7 @@ import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../s
 import { deviceCliCommand, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
 import { devicePhrasesIn } from "../../../src/features/device/owner.js";
+import { deviceFillers } from "../../../src/features/device/fillers.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-device-cli-" });
@@ -23,6 +24,7 @@ const SETTINGS: DeviceSettingsResult = {
   endpointMs: 600,
   questionEndpointMs: 360,
   phrases: devicePhrasesIn("en"),
+  fillers: deviceFillers(),
   resumeWithinMs: 2_000,
 };
 

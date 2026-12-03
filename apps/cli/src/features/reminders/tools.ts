@@ -482,6 +482,8 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
       ...(name === "cancel" ? { annotations: { destructive: true, idempotent: true } } : {}),
       // "Remind me at five" and "snooze it" are said to a spoken device, and a "yes" there approves them.
       ...(name === "create" || name === "snooze" ? { voiceApprovable: true } : {}),
+      // What a spoken device says while it runs long (`voice-fillers.ts`).
+      voiceFiller: name === "list" ? "checking" : "onIt",
       requiredPermissions: ["tools.invoke"],
       inputSchema: schema,
       ...(assess === undefined ? {} : { assess }),
@@ -503,6 +505,7 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
     effect: "mutating",
     voiceOnly: true,
     voiceApprovable: true,
+    voiceFiller: "onIt",
     requiredPermissions: ["tools.invoke"],
     inputSchema: spoken,
     // No `prompt`, so a spoken reminder never starts a task: it asks no more than `create` without one.
