@@ -20,9 +20,10 @@ import {
 const run = { prompt: "hi", workspaceId: "default", principal: "operator", operationKey: "op-1", approval: "client" } as const;
 
 describe("protocol 7", () => {
-  it("refuses a protocol-6 peer with the standard upgrade message", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(7);
-    expect(protocolMismatchError(6).message).toBe("the running `tavi serve` speaks protocol 6; this CLI speaks 7 — restart the service");
+  it("refuses an older peer with the standard upgrade message", () => {
+    // v8 (a spoken device's) came after: a protocol-7 peer is refused the same way.
+    expect(IPC_PROTOCOL_VERSION).toBe(8);
+    expect(protocolMismatchError(6).message).toBe("the running `tavi serve` speaks protocol 6; this CLI speaks 8 — restart the service");
   });
 
   it("adds folder and browse to the contract and, deliberately, to the bridge's allowlist", () => {
