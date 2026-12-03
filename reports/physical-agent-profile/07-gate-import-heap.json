@@ -1,0 +1,10 @@
+{
+  "what": "Heap added by importing @langchain/core (runnables, messages) and then @langchain/langgraph in a fresh `node --expose-gc`, after zod, each read after two forced GCs",
+  "platform": "darwin-arm64",
+  "node": "v22.23.4",
+  "runs": [
+    { "coreMb": 5.1, "langgraphMb": 4.1 },
+    { "coreMb": 5.1, "langgraphMb": 4.1 },
+    { "coreMb": 5.1, "langgraphMb": 4.1 }
+  ]
+}

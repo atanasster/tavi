@@ -442,6 +442,22 @@ Importing the package builds every schema at once: about 17,000 Zod schema objec
 | **Proactive & Setup Hosts** | `packages/agent-host/src/hosts/` (`heartbeat-host.ts`, `heartbeat-tick.ts`, `heartbeat-signals.ts`, `heartbeat-delivery.ts`, `ideas-host.ts`, `onboarding-host.ts`) | Host registries and lifecycles for the heartbeat (`startHeartbeatHost`, `HeartbeatProviderRegistry`), daily personalised Ideas (`IdeasHost`), and setup readiness/flows (`OnboardingProviderRegistry`, `deriveStatus`). | [HEARTBEAT.md#architecture](HEARTBEAT.md#architecture), [IDEAS.md#architecture](IDEAS.md#architecture), [ONBOARDING.md#architecture](ONBOARDING.md#architecture) |
 | **Delegation & Schedulers** | `packages/agent-host/src/agents/` (`agent-communication.ts`, `agent-wait-scheduler.ts`), `packages/agent-host/src/schedulers/` (`schedule-scheduler.ts`, `reminder-scheduler.ts`, `task-summarizer.ts`, `unattended-admission.ts`) | Child worker delegation and agent messaging (`agents.spawn`, `agents.status`, `agents.wait`, `agents.cancel`, `agents.send`, `agents.request`, `agents.reply`, `agents.read_payload`), task title/summary generation (`startTaskSummarizer`), and durable cron/interval/reminder/wait schedulers (`startScheduleScheduler`, `startReminderScheduler`, `startAgentWaitScheduler`). | [AUTOMATION.md#architecture](AUTOMATION.md#architecture) |
 
+#### Why a device's voice turns stay on LangGraph
+
+A spoken device could run its voice and sensor turns through a plain loop instead of the LangGraph graph (the same nodes and the same permission and accounting paths, with one durable write per step). The rule was to build that loop only if LangGraph and LangChain hold more than 25% of the owner's heap, or their checkpoint writes add more than 10% to the time to the first spoken sentence. Measured on a Mac (darwin-arm64, Node 22) with the device profile (`--profile device`, `--workload voice`, a stub model at 2 ms a prompt token and 40 ms an answer token, one run, `reports/physical-agent-profile/07-gate-mac.json`):
+
+| Measure | Value | Limit |
+| :--- | :--- | :--- |
+| Heap added by importing `@langchain/core` (runnables, messages) and `@langchain/langgraph` in a fresh Node after zod, after GC (three runs, `07-gate-import-heap.json`) | 9.2 MB (5.1 + 4.1) | |
+| The owner's idle heap used (read by `tavi doctor`, no forced GC) | 125.5 MB | |
+| Their share of it | 7.3% | 25% |
+| Database writes per voice turn (checkpoints among them) | 20.9 | |
+| Time to the first sentence | 790 ms p50 | |
+
+The heap row is what the packages take when loaded, not what the graph keeps while it runs; the board run's heap snapshot measures that. The writes' time comes from a separate `node:sqlite` benchmark, not from the owner: 21 WAL commits of 4 KiB each with `synchronous=NORMAL` took 0.5 ms p50 and 3.2 ms p95, under 0.5% of the time to the first sentence against the 10% limit. The 4 KiB is assumed, because macOS does not report bytes written, and the time to copy and serialize a checkpoint is not counted.
+
+On the Mac both are well under their limits, so voice and sensor turns stay on the graph, and no second loop has to be kept in step with it, unless the board run crosses one. That run closes the gate: `node scripts/profile-serve.mjs --out-dir reports/physical-agent-profile --label 07-gate-<board> --serve-arg=--profile --serve-arg=device --workload voice --prefill-ms-per-token 2 --decode-ms-per-token 40 --heap-snapshot`. It uses the Mac run's stub speeds so the two can be compared, and on Linux it also reports the bytes each turn writes. An SD card's slower commits are the likely way the second limit could be crossed.
+
 ### `@tavi/client` — host-neutral, Node and browser transports
 
 `packages/client/src/` provides the typed client library shared by the CLI, `tavi chat`, `tavi ui`'s bridge, and the browser canvas:
