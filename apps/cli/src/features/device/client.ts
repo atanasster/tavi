@@ -22,6 +22,7 @@ import {
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
+import { SENSOR_PREFIX } from "./sensors.js";
 import { simulateDevice, type SimulatedTurn } from "./simulator.js";
 
 /** What `tavi device` reaches beyond its options; a test passes its own. */
@@ -331,11 +332,15 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
 
 function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
   const how =
-    turn.kind === "intent"
-      ? `answered at once (${turn.intent ?? "intent"})`
-      : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
+    turn.kind === "sensor"
+      ? turn.ignored === undefined
+        ? `noted, ${turn.muted === true ? "muted" : "listening"}`
+        : `started nothing (${turn.ignored})`
+      : turn.kind === "intent"
+        ? `answered at once (${turn.intent ?? "intent"})`
+        : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
   return [
-    `${String(index).padStart(2, "0")} heard "${turn.heard}": ${how}`,
+    `${String(index).padStart(2, "0")} ${turn.from.startsWith(SENSOR_PREFIX) ? `sensed ${turn.heard}` : `heard "${turn.heard}"`}: ${how}`,
     ...(turn.failure === undefined ? [] : [`   ${turn.failure.code}: ${turn.failure.message}`]),
     ...turn.spoken.map((chunk) => `   said "${chunk}"`),
     ...(turn.bargeIn === undefined

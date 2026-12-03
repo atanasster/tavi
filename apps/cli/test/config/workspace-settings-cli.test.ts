@@ -239,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.create,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.create,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -379,6 +379,23 @@ describe("tavi config offline", () => {
     const cleared = capture();
     expect(await main(["config", "unset", "voice.endpointMs", "--data-dir", directory], { io: cleared.io })).toBe(EXIT.ok);
     expect(cleared.out()).toBe("voice.endpointMs = 600 ms (default)\n");
+  });
+
+  it("sets and clears what a device's sensor events ask Home, one line of plain text", async () => {
+    const directory = directories.create();
+    const set = capture();
+    expect(await main(["config", "set", "sensor.onArrive", "Greet whoever came in, briefly.", "--data-dir", directory], { io: set.io })).toBe(
+      EXIT.ok,
+    );
+    expect(set.out()).toBe("sensor.onArrive = Greet whoever came in, briefly. (set)\n");
+    for (const bad of ["two\nlines", "x".repeat(501)]) {
+      const refused = capture();
+      expect(await main(["config", "set", "sensor.onWave", bad, "--data-dir", directory], { io: refused.io })).toBe(EXIT.usage);
+      expect(refused.err()).toContain("a sensor instruction is one line");
+    }
+    const cleared = capture();
+    expect(await main(["config", "unset", "sensor.onArrive", "--data-dir", directory], { io: cleared.io })).toBe(EXIT.ok);
+    expect(cleared.out()).toBe("sensor.onArrive = unset (default)\n");
   });
 
   it("sets and clears the apps desktop control may act in, and refuses a list it cannot hold", async () => {

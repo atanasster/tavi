@@ -45,6 +45,9 @@ const CONFIG_KEYS = [
   "tools.parallelReads",
   "voice.followUpMs",
   "voice.endpointMs",
+  "sensor.onArrive",
+  "sensor.onLeave",
+  "sensor.onWave",
   "memory",
   "security.taint",
   "security.injectionDetector",
@@ -197,6 +200,11 @@ Keys:
   voice.endpointMs           200-3000: the silence that ends what you say to a
                              spoken device, in ms; 60% of it after the device
                              asked a question. Default: 600
+  sensor.onArrive            What Home is asked when a spoken device's camera
+  sensor.onLeave             sees someone arrive, leave or wave: one line,
+  sensor.onWave              such as "Greet whoever came in, briefly". Default:
+                             unset (the event starts no turn; config unset
+                             clears it)
   memory                     JSON: the whole memory section, such as
                              {"enabled":false}; tavi memory config changes one
                              key of it at a time. Default: memory on, the model

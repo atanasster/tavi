@@ -82,6 +82,24 @@ Some things the device says with no turn behind it, in the workspace's language,
 | Its microphone is turned off, and on | "Microphone off." / "I'm listening." | „Микрофонът е изключен.“ / „Слушам.“ |
 | A timer runs out | "Your timer is done." | „Таймерът изтече.“ |
 
+## What the device sees
+
+A device with a camera can let Tavi know when someone arrives, leaves, or waves at it, and Home can answer: greet them, say what is on today, or say goodbye. The sidecar's detector watches at a low rate and reports only that something happened (`person.appeared`, `person.left`, `gesture.wave`), never a picture, a face or who it was.
+
+Nothing happens on an event until you say what Home should be asked ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
+
+```bash
+tavi config set sensor.onArrive "Greet whoever came in, in one short sentence."
+```
+
+`sensor.onLeave` and `sensor.onWave` work the same way. Home gets the instruction after what the camera saw ("(The device's camera saw someone arrive.) Greet whoever came in…"), and the device says the answer. An event starts no turn:
+
+- while Home is in a turn: a sensor never talks over a person, or over Home's own answer;
+- within a minute of the last turn that event started, so someone pacing in a doorway is greeted once, and after six in an hour;
+- while the device's **mute switch** is on. The sidecar reports the switch (`mute.on`, `mute.off`) and says "Microphone off." and "I'm listening.", so a muted device says so instead of failing silently.
+
+The owner keeps these counts in memory only: a restart forgets them, and the sidecar reports its switch again when it reconnects. A sensor's turn is kept in Home's history, as any turn is, and goes with it. Try it with `tavi device simulate sensor:person.appeared --out speech`.
+
 ## Taking turns
 
 The device wakes on its wake word, hears what you say, and answers. Two settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):

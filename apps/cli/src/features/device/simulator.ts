@@ -6,12 +6,14 @@ import {
   TaviError,
   type ClientEvent,
   type DeviceInterruptResult,
+  type DeviceSensorResult,
   type DeviceSettingsResult,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
 
+import { sensorOf } from "./sensors.js";
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
 
 /**
@@ -73,7 +75,11 @@ function isSidecarFormat(wav: Buffer): boolean {
 export type SimulatedApproval = "button" | "voice" | "no";
 
 export interface SimulatorOptions {
-  /** WAV files, said one after another, each once the device has finished with the one before. */
+  /**
+   * WAV files, said one after another, each once the device has finished with
+   * the one before; a `sensor:<event>` entry (`sensor:person.appeared`) is that
+   * sensor event, in its place.
+   */
   readonly utterances: readonly string[];
   /** Where the device's speech is written: `00-start.wav`, then one `NN-reply.wav` per utterance, and `transcript.txt`. */
   readonly outDirectory: string;
@@ -90,7 +96,10 @@ export interface SimulatorOptions {
 export interface SimulatedTurn {
   readonly heard: string;
   readonly from: string;
-  readonly kind: "intent" | "turn";
+  /** `sensor`: a sensor event that started no turn (`ignored`), or the mute switch (`muted`). */
+  readonly kind: "intent" | "turn" | "sensor";
+  readonly ignored?: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"];
+  readonly muted?: boolean;
   readonly intent?: string;
   /** The chunks the device said, in order; none after a barge-in stopped it. */
   readonly spoken: readonly string[];
@@ -121,7 +130,8 @@ export async function simulateDevice(
 ): Promise<SimulatedRun> {
   // Every file is heard before the owner is: one that cannot be leaves nothing half done on it.
   const heardFiles = new Map<string, { readonly text: string; readonly ms: number }>();
-  for (const path of options.utterances) if (!heardFiles.has(path)) heardFiles.set(path, await engines.hear(path));
+  for (const path of options.utterances)
+    if (sensorOf(path) === undefined && !heardFiles.has(path)) heardFiles.set(path, await engines.hear(path));
   const hear = (path: string) => heardFiles.get(path) as { readonly text: string; readonly ms: number };
   mkdirSync(options.outDirectory, { recursive: true });
   const run = randomBytes(4).toString("hex");
@@ -156,20 +166,35 @@ export async function simulateDevice(
   const queue = [...options.utterances];
   for (let index = 1; queue.length > 0; index += 1) {
     const from = queue.shift() as string;
-    const heard = hear(from);
-    log.push(`> ${heard.text}`);
+    const sensor = sensorOf(from);
+    // A sensor event is "heard" as its name: what the device saw, not what anyone said.
+    const heard = sensor === undefined ? hear(from) : { text: sensor, ms: 0 };
+    log.push(sensor === undefined ? `> ${heard.text}` : `* ${sensor}`);
     const audio: Int16Array[] = [];
     const events = new EventQueue(options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS);
     const off = client.onEvent((frame) => {
       if (frame.subscriptionId !== undefined && frame.subscriptionId === events.subscriptionId) events.push(frame.event);
     });
     try {
-      const answer = await ask<DeviceUtteranceResult>(
-        { action: "utterance", text: heard.text, utteranceId: `sim-${run}-u${String(index)}` },
+      const answer = await ask<DeviceUtteranceResult | DeviceSensorResult>(
+        sensor === undefined
+          ? { action: "utterance", text: heard.text, utteranceId: `sim-${run}-u${String(index)}` }
+          : { action: "sensor", event: sensor, eventId: `sim-${run}-s${String(index)}` },
         (result) => {
           events.subscriptionId = (result as { subscriptionId?: string } | undefined)?.subscriptionId;
         },
       );
+      if (answer.kind === "noted" || answer.kind === "ignored") {
+        turns.push({
+          heard: heard.text,
+          from,
+          kind: "sensor",
+          spoken: [],
+          approvals: [],
+          ...(answer.kind === "ignored" ? { ignored: answer.reason } : { muted: answer.muted }),
+        });
+        continue;
+      }
       if (answer.kind === "intent") {
         if (answer.text !== "") await say(audio, answer.text);
         turns.push({
@@ -198,7 +223,7 @@ export async function simulateDevice(
           spoken.push(event.text);
           await say(audio, event.text);
           const over = queue[0];
-          if (bargeIn === undefined && over !== undefined && spoken.length === options.interruptAfter) {
+          if (bargeIn === undefined && over !== undefined && sensorOf(over) === undefined && spoken.length === options.interruptAfter) {
             queue.shift();
             const speech = hear(over);
             log.push(`> (over the reply) ${speech.text}`);

@@ -564,6 +564,89 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
     );
   });
 
+  it("answers a sensor event with the workspace's rule for it, once a minute, never while muted or busy", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { sensorOnArrive: "Greet whoever came in, briefly." },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const io = capture();
+    const sensed = [
+      "sensor:person.appeared",
+      "sensor:person.appeared",
+      "sensor:gesture.wave",
+      "sensor:mute.on",
+      "sensor:person.left",
+      "sensor:mute.off",
+    ];
+    const options = { action: "simulate", utterances: sensed, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    expect(io.out()).toContain(
+      [
+        "01 sensed person.appeared: a turn that completed",
+        '   said "Sure."',
+        '   said "It is sunny today, about twenty-one degrees Celsius."',
+        "02 sensed person.appeared: started nothing (debounced)",
+        "03 sensed gesture.wave: started nothing (no-rule)",
+        "04 sensed mute.on: noted, muted",
+        "05 sensed person.left: started nothing (muted)",
+        "06 sensed mute.off: noted, listening",
+      ].join("\n"),
+    );
+    // Home was asked what the rule says, after what the camera saw.
+    const principal = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
+    const home = (await repositories.tasks.homeOf("default", principal)) ?? "";
+    const saved = (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn;
+    expect(JSON.stringify(saved)).toContain("(The device's camera saw someone arrive.) Greet whoever came in, briefly.");
+  });
+
+  it("starts no sensor turn while Home is in one", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Let me think about that. "));
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { sensorOnWave: "Wave back." },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Think hard", "slow"), "slow");
+    await waitFor(() => chunksOf(turn.events).length > 0);
+    const waved = await device.request("device", { action: "sensor", event: "gesture.wave", eventId: "w1" }, "w1");
+    expect(waved.result).toEqual({ kind: "ignored", reason: "busy" });
+    turn.off();
+  });
+
+  it("follows the turn a retried sensor event started, even once muted", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { sensorOnArrive: "Greet them." },
+      expectedRevision: (await repositories.workspaceSettings.get("default")).revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    const device = await attachDevice(directory);
+    const arrive = { action: "sensor", event: "person.appeared", eventId: "a1" };
+    const first = await requestWithSubscription(device, "device", arrive, "a1");
+    expect(first.response.result).toMatchObject({ kind: "turn", created: true, replay: false });
+    await waitFor(() => chunksOf(first.events).length > 0);
+    first.off();
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    const again = await device.request("device", arrive, "a1-again");
+    expect(again.result).toMatchObject({ kind: "turn", replay: true, taskId: (first.response.result as { taskId: string }).taskId });
+    expect((again.result as { subscriptionId?: string }).subscriptionId).toBeDefined();
+  });
+
   it("says why a simulated turn failed, and exits 4", async () => {
     const directory = directories.create();
     const fixture = createFixtureModel({ turns: [{ text: "never said" }] });
@@ -575,7 +658,7 @@ describe.skipIf(process.platform === "win32")("the device endpoint", () => {
         text: "",
         toolCalls: [],
         usage: {},
-        error: { code: "provider_error", message: "the model server is down", retryable: false },
+        error: { code: "provider", message: "the model server is down", retryable: false },
       }),
     };
     await startDevice(directory, down);

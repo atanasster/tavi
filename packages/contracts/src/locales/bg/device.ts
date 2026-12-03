@@ -26,4 +26,7 @@ export const device = {
   "phrase.confirmOnDevice": "Натиснете бутона на устройството, за да потвърдите.",
   "phrase.muted": "Микрофонът е изключен.",
   "phrase.unmuted": "Слушам.",
+  "sensor.person.appeared": "(Камерата на устройството видя някой да влиза.)",
+  "sensor.person.left": "(Камерата на устройството видя някой да излиза.)",
+  "sensor.gesture.wave": "(Някой помаха на камерата на устройството.)",
 } as const satisfies CatalogFor<typeof en>;

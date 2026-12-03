@@ -6,6 +6,8 @@ import {
   type DeviceInterruptResult,
   type DevicePhrases,
   type DeviceSettingsResult,
+  type DeviceSensorResult,
+  type SensorTurnEvent,
   type VoiceTurnTaking,
   type DevicePayload,
   type DeviceUtteranceResult,
@@ -16,6 +18,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal } from "./barge-in.js";
+import { sensorOperationKey, type SensorState } from "./sensors.js";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./intents.js";
 
 /**
@@ -69,6 +72,12 @@ export interface DeviceCommandDependencies {
    * tool already running finishes. False when none is running.
    */
   readonly stopTurn: (home: string) => Promise<boolean>;
+  /** Whether Home has a turn running now. */
+  readonly homeBusy: (home: string) => boolean;
+  /** What the workspace asks Home when `event` happens (`sensor.on*`); undefined: nothing. */
+  readonly sensorPromptOf: (workspaceId: string, event: SensorTurnEvent) => Promise<string | undefined>;
+  /** The device's mute switch, and when each sensor event last started a turn. */
+  readonly sensors: SensorState;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
   /** Whether the call may be approved by voice (`isVoiceApprovableCall`). */
@@ -87,7 +96,10 @@ export interface DeviceCommandDependencies {
 type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
 
 export type DeviceAnswer =
-  | { readonly ok: true; readonly result: DeviceUtteranceResult | DeviceInterruptResult | DeviceDecideResult | DeviceSettingsResult }
+  | {
+      readonly ok: true;
+      readonly result: DeviceUtteranceResult | DeviceInterruptResult | DeviceDecideResult | DeviceSettingsResult | DeviceSensorResult;
+    }
   | DeviceRefusal;
 
 /** The operation key, and an intent turn's admission id, of an utterance: one per utterance, whatever the retries. */
@@ -109,6 +121,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
+  if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   const operationKey = deviceOperationKey(input.utteranceId);
   const intent = matchFastIntent(input.text, locale);
   if (intent === undefined) {
@@ -118,9 +131,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       const home = await deps.homeOf(workspaceId, principalId);
       answer = (home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale })) ?? answer;
     }
-    if (!answer.ok) return answer;
-    const { taskId, subscriptionId, created, replay } = answer.result;
-    return { ok: true, result: { kind: "turn", taskId, ...(subscriptionId === undefined ? {} : { subscriptionId }), created, replay } };
+    return turnAnswer(answer);
   }
   const home = await deps.homeOf(workspaceId, principalId);
   // "Stop" ends the turn the device is saying, on the owner: the sidecar flushes its speech and stops any motion.
@@ -143,6 +154,52 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     });
   }
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, effects: answer.effects } };
+}
+
+/**
+ * A sensor event: the mute switch is noted; anything else starts the turn
+ * the workspace's rule for it asks for, in Home, unless the device is muted,
+ * Home is busy (a sensor never talks over a person), or it is too soon or too
+ * often (`SensorState`). A retried event follows the turn it started.
+ */
+async function sensorOnDevice(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  locale: Locale,
+  input: Extract<DevicePayload, { action: "sensor" }>,
+): Promise<DeviceAnswer> {
+  const { workspaceId, sensors } = deps;
+  const ignored = (reason: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"]): DeviceAnswer => ({
+    ok: true,
+    result: { kind: "ignored", reason },
+  });
+  if (input.event === "mute.on" || input.event === "mute.off") {
+    sensors.muted = input.event === "mute.on";
+    return { ok: true, result: { kind: "noted", muted: sensors.muted } };
+  }
+  // A retry follows the turn the event started, whatever changed since.
+  const operationKey = sensorOperationKey(input.eventId);
+  const home = await deps.homeOf(workspaceId, principalId);
+  const followed = home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale });
+  if (followed !== undefined) return turnAnswer(followed);
+  if (sensors.muted) return ignored("muted");
+  const instruction = await deps.sensorPromptOf(workspaceId, input.event);
+  if (instruction === undefined) return ignored("no-rule");
+  if (home !== undefined && deps.homeBusy(home)) return ignored("busy");
+  const nowMs = deps.now().getTime();
+  const refusal = sensors.refusal(input.event, nowMs);
+  if (refusal !== undefined) return ignored(refusal);
+  const prompt = `${coreIn(locale)(`sensor.${input.event}`)} ${instruction}`;
+  const answer = await deps.startTurn({ prompt, workspaceId, principalId, operationKey, locale });
+  // Counted once it started: a turn Home refused leaves the next event free to try.
+  if (answer.ok) sensors.started(input.event, nowMs);
+  return turnAnswer(answer);
+}
+
+function turnAnswer(answer: DeviceTurnAnswer): DeviceAnswer {
+  if (!answer.ok) return answer;
+  const { taskId, subscriptionId, created, replay } = answer.result;
+  return { ok: true, result: { kind: "turn", taskId, ...(subscriptionId === undefined ? {} : { subscriptionId }), created, replay } };
 }
 
 /** The phrases the device says on its own, in `locale` (`phrase.*`, and `intent.timerDone`). */

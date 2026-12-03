@@ -37,6 +37,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
+import { createSensorState, type SensorState } from "../features/device/sensors.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -89,6 +90,7 @@ import {
   type ClientEvent,
   isVoiceApprovableCall,
   voiceTurnTakingOf,
+  SENSOR_PROMPT_SETTINGS,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -1303,6 +1305,16 @@ function voiceApprovableOn(runtime: TaviRuntime): (toolId: string, input: unknow
 /** The approvals said on device subscriptions are kept until decided; past this many, the oldest are forgotten. */
 const DEVICE_ASKED_MAX = 256;
 
+/** Each owner's device sensors, kept while it runs (`SensorState`): every connection of the device shares them. */
+const sensorStates = new WeakMap<object, SensorState>();
+function sensorStateOf(runtime: object): SensorState {
+  const known = sensorStates.get(runtime);
+  if (known !== undefined) return known;
+  const made = createSensorState();
+  sensorStates.set(runtime, made);
+  return made;
+}
+
 /** The options of a device turn's speech stream, its approvals recorded as asked. */
 function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: boolean): SpeechStreamOptions {
   return {
@@ -2349,6 +2361,10 @@ async function dispatchCommand(
           },
           // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
+          homeBusy: (home) => runtime.abortRegistry.has(home),
+          sensorPromptOf: async (workspace, event) =>
+            (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
+          sensors: sensorStateOf(runtime),
           approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
           voiceApprovable: voiceApprovableOn(runtime),
           asked: (approvalId) => state.deviceAsked.has(approvalId),

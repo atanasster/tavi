@@ -1,8 +1,10 @@
+import { SENSOR_EVENTS } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
+import { sensorOf } from "./sensors.js";
 
 /** `tavi device setup|test-mic|test-speaker|status|simulate`: a spoken device's own checks, run on the device. */
 const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate"] as const;
@@ -35,7 +37,11 @@ Actions:
   simulate <wav>...          Talk to the owner as the sidecar would, with no
                              microphone, speaker or models: each WAV is heard
                              by the transcript beside it (hello.wav: hello.txt)
-                             and the device's replies are written as WAVs
+                             and the device's replies are written as WAVs. A
+                             sensor:<event> among them (sensor:person.appeared,
+                             sensor:person.left, sensor:gesture.wave,
+                             sensor:mute.on, sensor:mute.off) is what the
+                             device's camera or mute switch reports, in its place
 
 Options:
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
@@ -107,9 +113,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? `device ${action} takes no positional arguments`
         : taken.length >= MAX_SIMULATED_UTTERANCES
           ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-          : /\.wav$/i.test(token)
+          : /\.wav$/i.test(token) || sensorOf(token) !== undefined
             ? undefined
-            : `device simulate takes WAV files, received ${JSON.stringify(token)}`,
+            : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}), received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals } = args;

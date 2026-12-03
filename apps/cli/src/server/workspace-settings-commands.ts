@@ -56,6 +56,8 @@ import {
   LocaleSchema,
   OPERATOR_NAME_MAX,
   OperatorNameSchema,
+  SENSOR_PROMPT_MAX,
+  SensorPromptSchema,
   taintModeOf,
   taintModeRank,
   type TaintMode,
@@ -588,6 +590,13 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
         throw refused("error.settings.timezone", { value: JSON.stringify(value) }, key);
       }
       return timezone;
+    }
+    case "sensorOnArrive":
+    case "sensorOnLeave":
+    case "sensorOnWave": {
+      const prompt = SensorPromptSchema.safeParse(value);
+      if (!prompt.success) throw refused("error.settings.sensorPrompt", { max: String(SENSOR_PROMPT_MAX) }, key);
+      return prompt.data;
     }
     case "operatorName": {
       const name = OperatorNameSchema.safeParse(value);

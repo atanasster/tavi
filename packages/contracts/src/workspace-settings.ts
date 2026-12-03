@@ -1,5 +1,6 @@
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
+import type { SensorTurnEvent } from "./device-ipc.js";
 
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { CONNECTION_ID_PATTERN } from "./models-config.js";
@@ -119,6 +120,17 @@ export const LocaleSchema = z.enum(SUPPORTED_LOCALES);
 export const OPERATOR_NAME_MAX = 80;
 /** A person's name as they gave it: one line of plain text (no control or bidirectional characters). */
 export const OperatorNameSchema = plainTextSchema(OPERATOR_NAME_MAX, false);
+
+/** The longest instruction a sensor event starts a turn with (`sensor.onArrive` and the rest). */
+export const SENSOR_PROMPT_MAX = 500;
+/** What Home is asked when a device's sensor sees something: one line of plain text. */
+export const SensorPromptSchema = plainTextSchema(SENSOR_PROMPT_MAX, false);
+/** The setting that holds each sensor event's instruction: no setting, no turn. */
+export const SENSOR_PROMPT_SETTINGS = {
+  "person.appeared": "sensorOnArrive",
+  "person.left": "sensorOnLeave",
+  "gesture.wave": "sensorOnWave",
+} as const satisfies { readonly [Event in SensorTurnEvent]: string };
 
 /**
  * What drives `browser.vision_act`: Tavi's own function-tool loop, or the
@@ -416,6 +428,15 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceEndpointMs: z.number().int().min(MIN_VOICE_ENDPOINT_MS).max(MAX_VOICE_ENDPOINT_MS).optional(),
   /**
+   * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
+   * when a spoken device's camera sees someone arrive, leave, or wave
+   * (`SENSOR_PROMPT_SETTINGS`), such as "Greet whoever came in, in one short
+   * sentence". Absent: the event starts no turn.
+   */
+  sensorOnArrive: SensorPromptSchema.optional(),
+  sensorOnLeave: SensorPromptSchema.optional(),
+  sensorOnWave: SensorPromptSchema.optional(),
+  /**
    * The memory section: on or paused,
    * whether the model may suggest memory, and its limits. Absent: the defaults,
    * which are the behaviour from before the section. See `memory-settings.ts`.
@@ -530,6 +551,9 @@ export const WORKSPACE_SETTING_KEYS = [
   "parallelReads",
   "voiceFollowUpMs",
   "voiceEndpointMs",
+  "sensorOnArrive",
+  "sensorOnLeave",
+  "sensorOnWave",
   "memory",
   "securityTaint",
   "securityInjectionDetector",

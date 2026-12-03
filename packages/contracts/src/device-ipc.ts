@@ -76,6 +76,34 @@ export const DEVICE_MAX_BACKCHANNEL_CHARS = 200;
 /** The longest utterance a device sends: a minute of speech is far less. */
 export const DEVICE_MAX_UTTERANCE_CHARS = 4_000;
 
+/**
+ * What a device's sensors report, never what they saw: presence, a gesture,
+ * and its physical mute switch. No frame, no face and no identity reaches the
+ * owner this way.
+ */
+export const SENSOR_EVENTS = ["person.appeared", "person.left", "gesture.wave", "mute.on", "mute.off"] as const;
+export type SensorEvent = (typeof SENSOR_EVENTS)[number];
+/** The sensor events a workspace may answer with a turn (`sensor.on*`); the mute switch is only noted. */
+export const SENSOR_TURN_EVENTS = ["person.appeared", "person.left", "gesture.wave"] as const satisfies readonly SensorEvent[];
+export type SensorTurnEvent = (typeof SENSOR_TURN_EVENTS)[number];
+/** The least time between two turns one sensor event starts: someone pacing in a doorway is greeted once. */
+export const SENSOR_DEBOUNCE_MS = 60_000;
+/** The most turns one sensor event starts in an hour. */
+export const SENSOR_TURNS_PER_HOUR = 6;
+
+/**
+ * What `device sensor` answers: a turn the workspace's rule for the event
+ * started (followed as an utterance's is), the mute switch noted, or why
+ * nothing happened — `no-rule` (the workspace answers this event with
+ * nothing), `debounced` and `rate-limited` (too soon, too often), `busy` (Home
+ * is in a turn: a sensor never talks over the person), `muted` (the device's
+ * switch is off).
+ */
+export type DeviceSensorResult =
+  | { readonly kind: "noted"; readonly muted: boolean }
+  | { readonly kind: "ignored"; readonly reason: "no-rule" | "debounced" | "rate-limited" | "busy" | "muted" }
+  | Extract<DeviceUtteranceResult, { kind: "turn" }>;
+
 export const DevicePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("utterance"),
@@ -119,6 +147,13 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   }),
   /** How the device takes turns, in the workspace's language (`DeviceSettingsResult`): asked at start and after a reconnect. */
   z.strictObject({ action: z.literal("settings") }),
+  /** A sensor saw something (`SENSOR_EVENTS`), debounced by the sidecar; the owner decides what it starts (`DeviceSensorResult`). */
+  z.strictObject({
+    action: z.literal("sensor"),
+    event: z.enum(SENSOR_EVENTS),
+    /** Minted by the sidecar, one per event: a retry follows the same turn. */
+    eventId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 

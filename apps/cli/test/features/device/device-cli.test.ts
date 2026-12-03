@@ -62,6 +62,9 @@ describe("tavi device", () => {
       seconds: 5,
       alsaDevice: "plughw:1,0",
     });
+    expect(parseArgs(["device", "simulate", "sensor:person.appeared", "--out", "o"]).device).toMatchObject({
+      utterances: ["sensor:person.appeared"],
+    });
     expect(
       parseArgs(["device", "simulate", "a.wav", "b.WAV", "--out", "o", "--approve", "button", "--interrupt-after", "2"]).device,
     ).toEqual({
@@ -82,6 +85,7 @@ describe("tavi device", () => {
       ["device", "simulate", "--out", "o"],
       ["device", "simulate", "a.wav"],
       ["device", "simulate", "a.mp3", "--out", "o"],
+      ["device", "simulate", "sensor:person.dancing", "--out", "o"],
       ["device", "simulate", "a.wav", "--out", "o", "--approve", "maybe"],
       ["device", "simulate", "a.wav", "--out", "o", "--interrupt-after", "0"],
       ["device", "status", "a.wav"],

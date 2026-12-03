@@ -33,4 +33,8 @@ export const device = {
   "phrase.confirmOnDevice": "Press the button on the device to confirm.",
   "phrase.muted": "Microphone off.",
   "phrase.unmuted": "I'm listening.",
+  /** What a sensor event's turn in Home starts with, before the workspace's instruction for it (`sensor.on*`). */
+  "sensor.person.appeared": "(The device's camera saw someone arrive.)",
+  "sensor.person.left": "(The device's camera saw someone leave.)",
+  "sensor.gesture.wave": "(Someone waved at the device's camera.)",
 } as const;
