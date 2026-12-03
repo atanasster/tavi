@@ -4,7 +4,13 @@ import { basename, dirname, join } from "node:path";
 import { TaviError, refusedEarly, type ChromiumSandboxMode, type ConfinementPort, type ResourceLimitPort } from "@tavi/contracts";
 import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, LaunchOptions } from "playwright";
 
-import { HEADLESS_SHELL_MISSING_MESSAGE, launchChromium, launchPersistentChromium, loadChromium } from "./chromium.js";
+import {
+  HEADLESS_SHELL_MISSING_MESSAGE,
+  chromiumExecutablePath,
+  launchChromium,
+  launchPersistentChromium,
+  loadChromium,
+} from "./chromium.js";
 import { joinPath, pathEntries, systemChildEnv, systemPathEntries } from "@tavi/node-kit";
 
 /**
@@ -94,7 +100,10 @@ export function browsersRoot(executable: string): string {
  * `npx playwright install chromium` while the owner runs offers them soon after.
  */
 export async function chromiumInstalled(
-  load: () => Promise<Pick<BrowserType, "executablePath">> = () => loadChromium(),
+  load: () => Promise<Pick<BrowserType, "executablePath">> = async () => {
+    const path = await chromiumExecutablePath();
+    return { executablePath: () => path };
+  },
   exists: (path: string) => boolean = existsSync,
   list?: (directory: string) => readonly string[],
 ): Promise<boolean> {

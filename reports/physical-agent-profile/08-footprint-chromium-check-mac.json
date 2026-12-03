@@ -1,0 +1,233 @@
+{
+  "label": "08-footprint-chromium-check-mac",
+  "recordedAt": "2026-12-03T16:23:37.497Z",
+  "platform": "darwin-arm64",
+  "runtime": "node",
+  "serveArgs": [
+    "--profile",
+    "device"
+  ],
+  "env": {},
+  "toolProfile": "voice",
+  "promptPreset": "default",
+  "workload": "voice",
+  "prefillMsPerToken": 0,
+  "decodeMsPerToken": 0,
+  "warmupMinutes": 0,
+  "iterations": 1,
+  "median": {
+    "coldStartMs": 2869.8,
+    "idleRssMb": 224.59,
+    "peakRssMb": 239.97,
+    "settledRssMb": 157.86,
+    "idleThreads": 14,
+    "peakThreads": 14,
+    "turnFirstDeltaP50Ms": 115.28,
+    "turnFirstDeltaP95Ms": 218.14,
+    "turnTotalP50Ms": 117.06,
+    "turnTotalP95Ms": 219.52,
+    "turnFirstSentenceP50Ms": 115.28,
+    "turnFirstSentenceP95Ms": 218.26,
+    "modelCallsPerTurnP50": 1,
+    "backgroundModelCalls": 1,
+    "prefixCacheReusePct": 78.4,
+    "idleHeapUsedMb": 126,
+    "idleHeapTotalMb": 153.9,
+    "idleExternalMb": 4.8,
+    "firstTurnTools": 4,
+    "firstTurnToolSchemaBytes": 2863,
+    "firstTurnPromptBytes": 4832,
+    "firstTurnEstimatedTokens": 1208,
+    "sqliteKb": 2268,
+    "walKb": 4063.7,
+    "databaseWritesPerTurn": 20.8,
+    "writtenKbPerTurn": null
+  },
+  "runs": [
+    {
+      "coldStartMs": 2869.8,
+      "idleRssMb": 224.59,
+      "peakRssMb": 239.97,
+      "settledRssMb": 157.86,
+      "idleThreads": 14,
+      "peakThreads": 14,
+      "turnFirstDeltaP50Ms": 115.28,
+      "turnFirstDeltaP95Ms": 218.14,
+      "turnFirstSentenceP50Ms": 115.28,
+      "turnFirstSentenceP95Ms": 218.26,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 78.4,
+      "idleHeapUsedMb": 126,
+      "idleHeapTotalMb": 153.9,
+      "idleExternalMb": 4.8,
+      "turnTotalP50Ms": 117.06,
+      "turnTotalP95Ms": 219.52,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4832,
+      "firstTurnEstimatedTokens": 1208,
+      "llmRequests": 10,
+      "sqliteKb": 2268,
+      "walKb": 4063.7,
+      "databaseWritesPerTurn": 20.8,
+      "writtenKbPerTurn": null,
+      "heap": {
+        "top": [
+          {
+            "name": "(string)",
+            "mb": 37.75
+          },
+          {
+            "name": "(code)",
+            "mb": 26.84
+          },
+          {
+            "name": "(array)",
+            "mb": 11.15
+          },
+          {
+            "name": "(closure)",
+            "mb": 7.52
+          },
+          {
+            "name": "(object shape)",
+            "mb": 4.46
+          },
+          {
+            "name": "system / Context",
+            "mb": 3.76
+          },
+          {
+            "name": "Object",
+            "mb": 2.89
+          },
+          {
+            "name": "(hidden)",
+            "mb": 2.62
+          },
+          {
+            "name": "Internals",
+            "mb": 2.1
+          },
+          {
+            "name": "_",
+            "mb": 1.3
+          },
+          {
+            "name": "Array",
+            "mb": 0.83
+          },
+          {
+            "name": "Set",
+            "mb": 0.81
+          },
+          {
+            "name": "system / JSArrayBufferData",
+            "mb": 0.41
+          },
+          {
+            "name": "(concatenated string)",
+            "mb": 0.39
+          },
+          {
+            "name": "Generator",
+            "mb": 0.15
+          }
+        ],
+        "codeByPackage": [
+          {
+            "package": "@tavi/cli",
+            "mb": 9.54
+          },
+          {
+            "package": "zod",
+            "mb": 6.87
+          },
+          {
+            "package": "@tavi/contracts",
+            "mb": 4.96
+          },
+          {
+            "package": "@tavi/runtime",
+            "mb": 4.94
+          },
+          {
+            "package": "@tavi/agent-host",
+            "mb": 2.57
+          },
+          {
+            "package": "undici",
+            "mb": 2.44
+          },
+          {
+            "package": "node (built-in)",
+            "mb": 2.3
+          },
+          {
+            "package": "@modelcontextprotocol/client",
+            "mb": 2.08
+          },
+          {
+            "package": "ai",
+            "mb": 1.95
+          },
+          {
+            "package": "@langchain/core",
+            "mb": 1.67
+          },
+          {
+            "package": "langsmith",
+            "mb": 1.26
+          },
+          {
+            "package": "@langchain/langgraph",
+            "mb": 1.01
+          },
+          {
+            "package": "@tavi/plugin-browser",
+            "mb": 0.74
+          },
+          {
+            "package": "@ai-sdk/anthropic",
+            "mb": 0.64
+          },
+          {
+            "package": "@ai-sdk/provider-utils",
+            "mb": 0.58
+          }
+        ]
+      },
+      "watched": [],
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 161.4,
+        "heapUsedMb": 138.6,
+        "heapTotalMb": 171.4,
+        "externalMb": 4.6,
+        "arrayBuffersMb": 0.7,
+        "databaseWrites": 175,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    }
+  ]
+}

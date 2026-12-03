@@ -9,6 +9,7 @@ import { isRefusedEarly } from "@tavi/contracts";
 import {
   CHROMIUM_MISSING_MESSAGE,
   PLAYWRIGHT_MISSING_MESSAGE,
+  chromiumExecutablePath,
   launchChromium,
   loadChromium,
   playwrightInstalled,
@@ -101,5 +102,23 @@ describe("loading Playwright on first use", () => {
     }
     // chromium.ts, playwright.ts and render.ts each import Playwright's types.
     expect(typeImports).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("chromiumExecutablePath", () => {
+  it("answers Playwright's own Chromium path, read in a worker", async () => {
+    const { chromium } = await import("playwright");
+    expect(await chromiumExecutablePath()).toBe(chromium.executablePath());
+  });
+
+  it("rejects when Playwright does not resolve, or does not load", async () => {
+    await expect(
+      chromiumExecutablePath(() => {
+        throw new Error("Cannot find package 'playwright'");
+      }),
+    ).rejects.toThrow("Cannot find package 'playwright'");
+    await expect(chromiumExecutablePath(() => new URL("./no-such-playwright.mjs", import.meta.url).href)).rejects.toThrow(
+      /no-such-playwright/u,
+    );
   });
 });

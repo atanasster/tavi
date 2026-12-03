@@ -1,3 +1,5 @@
+import { Worker } from "node:worker_threads";
+
 import { refusedEarly } from "@tavi/contracts";
 import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, LaunchOptions } from "playwright";
 
@@ -120,4 +122,34 @@ export function playwrightInstalled(resolve: (specifier: string) => string = (sp
   } catch {
     return false;
   }
+}
+
+/** Read in a worker: it imports Playwright, says where its Chromium is, and exits. */
+const EXECUTABLE_PATH_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+import(workerData.url).then(
+  ({ chromium }) => parentPort.postMessage({ path: chromium.executablePath() }),
+  (error) => parentPort.postMessage({ error: String(error?.message ?? error) }),
+);`;
+
+/**
+ * Where Playwright's Chromium is (or would be): read in a worker that exits after, so Playwright's code is never
+ * kept in this thread's heap only to answer whether a browser is installed (`tavi doctor`, the browser tools' offer).
+ * Rejects when Playwright does not resolve or cannot be loaded.
+ */
+export async function chromiumExecutablePath(
+  resolve: (specifier: string) => string = (specifier) => import.meta.resolve(specifier),
+): Promise<string> {
+  const workerData = { url: resolve("playwright") };
+  return await new Promise<string>((settle, reject) => {
+    const worker = new Worker(EXECUTABLE_PATH_SOURCE, { eval: true, workerData });
+    worker.once("message", (answer: { readonly path?: string; readonly error?: string }) => {
+      void worker.terminate();
+      if (answer.path === undefined) reject(new Error(answer.error ?? "Playwright gave no Chromium path"));
+      else settle(answer.path);
+    });
+    worker.once("error", reject);
+    // Once a message settled it, a later reject is ignored.
+    worker.once("exit", (code) => reject(new Error(`the Chromium path check exited with code ${code}`)));
+  });
 }
