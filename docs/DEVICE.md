@@ -2,7 +2,7 @@
 
 Tavi can run as a standalone device: a small board that runs the owner and its own local model, which a person talks to rather than types to. Setting up the board itself (`tavi serve --profile device`, the voice tool profile and the voice prompt) is covered in [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile). This page covers what a spoken device adds on top of that.
 
-A spoken device's hearing and voice (wake word, speech to text, the voice itself) belong to its **sidecar**, `tavi-device`: a separate program, not shipped with Tavi yet. Everything on Tavi's side is here: the device endpoint it talks to, its service unit, its setup and checks, what its camera may see ([What the device sees](#what-the-device-sees)), how it moves through a motor controller ([Moving](#moving)), and `tavi device simulate`, which stands in for it ([Trying it without hardware](#trying-it-without-hardware)).
+A spoken device's hearing and voice (wake word, speech to text, the voice itself) belong to its **sidecar**, `tavi-device`: a separate program, not shipped with Tavi yet, built to the specification in [The sidecar's engine](#the-sidecars-engine). Everything on Tavi's side is here: the device endpoint it talks to, its service unit, its setup and checks, what its camera may see ([What the device sees](#what-the-device-sees)), how it moves through a motor controller ([Moving](#moving)), and `tavi device simulate`, which stands in for it ([Trying it without hardware](#trying-it-without-hardware)).
 
 Three guides walk through it on a computer, in order: [Talk to Tavi on a small device](use-cases/run-and-maintain/talk-on-a-small-device.md), [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) and [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md). [OPERATIONS.md](OPERATIONS.md#running-on-a-board) covers keeping a board running.
 
@@ -56,6 +56,65 @@ A script tries what a list of WAVs cannot: timing and overlap. `tavi device simu
 - `lang`: the language the recogniser heard it in, sent as the utterance's `lang`. Fast intents are matched in it first.
 
 `transcript.txt` marks a pause (`~ paused at chunk 1, character 6`) and a resume (`~ resumed`). The output says where each barge-in paused, lists the reports when they were late, stopped partway or not recorded, and says when a step's `over` was never said because the reply had no such chunk (or there was no reply: a fast intent). A fast intent sends no `spoken` reports.
+
+## The sidecar's engine
+
+The sidecar is not part of this repository: it is a native program of its own, built to this section. Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
+
+### Who does what
+
+| The engine (the sidecar) | The owner (`tavi serve --profile device`) |
+| --- | --- |
+| Capture and playback, echo control, resampling | Fast intents, and the turn in Home |
+| Voice detection, the wake word, the end of an utterance | Chunking a reply and reading its numbers |
+| Speech to text, partial and final | Approval policy: what a voice may approve |
+| Text to speech, and the cache of phrases and fillers | Whether speech over a reply is an interruption |
+| The follow-up window, the button, the LED, the mute switch | What the conversation keeps of a reply cut short |
+
+The owner never touches audio or runs a speech model, and the engine never calls a language model or a tool.
+
+### What it sends, and when
+
+All of it goes over the [device endpoint](#the-device-endpoint), as `device` requests ([IPC.md](IPC.md#a-spoken-device)):
+
+1. **`settings`** when it connects and after every reconnect: the language, the turn-taking timings, how long it may hold a pause (`resumeWithinMs`), the phrases in that language and the fillers in every language it may speak. It synthesises the phrases and fillers once and plays them from memory.
+2. **`partial`** as the recogniser streams words, when it does, with `stable` once they are unlikely to change. The answer says whether the words are only a backchannel.
+3. **`utterance`** with the final transcript, a fresh `utteranceId`, and `lang` when it knows the language (the wake phrase heard, or the recogniser that answered). It sends the same id again after a dropped connection.
+4. **On a turn's subscription**, it says each `speech.chunk` as it comes, in the voice for the chunk's `lang`. A chunk with `filler` or `phrase` is played by that name from its cache.
+5. **`spoken`** as each chunk ends (`done`), and with `chars` when playback stops partway.
+6. **`interrupt`** the moment it hears the person over its own speech. It pauses at that sample, sends where playback stood (`heard`), and asks again as the speech lasts and words come. On `backchannel` or `short` it resumes from the very sample. On `interrupted` or `idle` it flushes. It never holds the pause longer than `resumeWithinMs`.
+7. **`timing`** once the turn's audio is done: `endpointMs`, `sttMs`, `firstAudioMs` (the first audio of the answer, not a filler) and `flushMs` when it was talked over.
+8. **`decide`** when the person answers an `approval.required`: by the button, or by voice. A spoken no answers any call; a spoken yes only one marked `voiceApprovable`. For any other call a yes gets the `confirmOnDevice` phrase, and the engine waits for the button.
+9. **`sensor`** for presence, a wave and the mute switch. With a camera, **`watch`** once it connects: the owner's requests for a picture (`camera.capture`) arrive on the subscription it returns, and each is answered with a **`frame`** ([What the device sees](#what-the-device-sees)).
+
+While the mute switch is on, the engine sends no utterance. If one is sent, the owner refuses it (`muted`), and the engine says the `muted` phrase.
+
+### Engine choices
+
+These are decided for the first engine. The candidates in the model table are measured on the reference board before one is chosen.
+
+- **Runtime: Rust**, with sherpa-onnx through its C API for voice detection, keyword spotting, speech to text and text to speech. The wake-word models run on ONNX Runtime; whether they can share sherpa-onnx's runtime is measured on the reference board. It is one static binary for arm64 and x86-64, with no garbage collector in the audio path. The sherpa-onnx version is pinned: its 2.x line dropped espeak-ng, so the Bulgarian voice decides whether the engine follows 2.x or holds at 1.13.
+- **Audio front end**, three paths, best first:
+  1. A USB microphone array with echo cancellation in its firmware (XVF3800 class), the speaker driven through it. Its direction of arrival is read over USB (`--usb-array` in its unit). This is the reference hardware.
+  2. A single-clock USB speakerphone, with its own echo cancellation.
+  3. A separate microphone and speaker, with WebRTC echo cancellation in the process. If it does not converge, the device is half-duplex: the microphone is closed while it speaks, and the button or the wake word interrupts.
+
+  Capture is 16 kHz mono 16-bit, resampled through a proper low-pass filter.
+- **Wake word: a trained livekit-wakeword model per language**, "Hey Tavi" and a Bulgarian phrase, both running while the device is idle. The phrase heard is a first hint of the utterance's language. Detection pauses during a turn and its follow-up window. If a trained model misses its targets, sherpa-onnx keyword spotting covers the English phrase. A new phrase means a new training run.
+- **Models per board** (candidates):
+
+  | | 2 GB board | 4 GB board (reference) | 8 GB or desktop |
+  | :--- | :--- | :--- | :--- |
+  | Voice detection | Silero v6 | Silero v6 | Silero v6 |
+  | End of turn | Silence, shorter after a question | The same, plus Smart Turn for English | The same |
+  | English speech to text | Streaming Zipformer int8 or Moonshine tiny | Streaming Zipformer int8 or Moonshine small | Moonshine medium or Parakeet |
+  | Bulgarian speech to text | Whisper base int8, if it fits; else text only | Whisper base int8 or Parakeet int8 | Parakeet |
+  | English voice | Piper low or KittenTTS nano | Piper medium | Pocket TTS |
+  | Bulgarian voice | Piper `dimitar` or Supertonic 3 | Piper `dimitar` or Supertonic 3 | The same |
+
+  The Bulgarian voice is still open. Piper `dimitar` needs espeak-ng, which is GPL, so it would run as a process of its own beside the engine.
+- **Models will ship in Tavi's manifests**, checksum-pinned, per board and language. That is decided but not built: today `tavi device setup --manifest` takes a manifest you supply, and a custom one will still work after.
+- **Latency target** on the reference board: from the end of speech to the first audio of the answer, 1.5 s at p50 and 2.5 s at p95, as `tavi device status` reports them. Bulgarian waits longer: its recogniser streams no partials, so decoding starts when speech ends. What shortens the wait: a short first chunk (`voice.shortFirstChunk`), speculative prefill (`voice.speculativePrefill`, English only), cached phrases and fillers, and a sound the moment the utterance ends.
 
 ## The device endpoint
 
