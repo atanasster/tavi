@@ -28,25 +28,15 @@ On the board, as root once, then as the owner's user:
 6. `tavi device ui` prints a link to the web UI, for setup and approvals; it stops once no tab has been open for 15 minutes. It listens on `127.0.0.1`: forward its port over SSH from a phone or laptop, or serve it on one address of the board with `--listen` ([WEB-UI.md](WEB-UI.md#on-a-device)).
 7. `tavi doctor` checks the board itself: whether its clock is synchronised and, on a Raspberry Pi, whether its power supply has been too weak or its CPU slowed since boot. [OPERATIONS.md](OPERATIONS.md#running-on-a-board) covers what keeps a board running for months: the units' priorities, swap, the clock, storage and updates.
 
-## Fast intents
+## Trying it without hardware
 
-A few things a person says to a device are common, and simple enough that waiting for a small model to answer them would be the slowest part of the reply. Tavi matches these before a spoken turn is admitted and answers them at once, with no model call (`apps/cli/src/features/device/intents.ts`):
+`tavi device simulate` stands in for the sidecar, so the whole loop runs on a laptop or in CI with no microphone, speaker or models: start an owner with `tavi serve --profile device`, then give it WAV files, each with its words beside it (`hello.wav` and `hello.txt`; the simulator "hears" the text, not the sound):
 
-| Intent | English | Bulgarian | What the device does |
-| --- | --- | --- | --- |
-| Stop | "stop", "cancel", "never mind", "be quiet", "enough" | „стоп“, „спри“, „откажи“, „тихо“, „стига“ | Cancels the running turn, flushes queued speech and stops any motion, without the model, the scheduler or an approval. Says nothing. |
-| Time | "what time is it", "what's the time" | „колко е часът“, „колко часа е“ | Says the time where the person lives ("It's 3:05 PM." / „Часът е 15:05.“). |
-| Date | "what's the date", "what day is it" | „коя дата сме“, „какъв ден сме“ | Says the weekday and date. |
-| Set a timer | "set a timer for 5 minutes", "timer for twenty seconds", "set a timer for half an hour" | „пусни таймер за 10 минути“, „нагласи таймер за пет минути“, „пусни таймер за половин час“ | Starts a timer of up to a day and says how long it is for. A longer one is a reminder, which the model sets. |
-| Cancel the timer | "cancel the timer", "stop the timer" | „спри таймера“, „откажи таймера“ | Cancels it. |
-| Volume | "louder", "volume up"; "quieter", "turn it down" | „по-силно“, „усили“; „по-тихо“, „намали звука“ | Steps the speaker's volume. |
-| Repeat | "say that again", "repeat that", "what did you say" | „кажи пак“, „повтори“, „какво каза“ | Says the last reply again. |
+```bash
+tavi device simulate time.wav door.wav --out speech --approve voice
+```
 
-A match is a whole utterance: a wake word before it ("Tavi, …" / „Тави, …“), "please" or „моля“ around it, and punctuation are allowed, nothing else. A longer sentence that only starts like one ("stop the music in the kitchen", "what time is it in Tokyo") is not a match and goes to the model as usual. Each language has its own phrases: the device matches in the language Tavi speaks ([LANGUAGES.md](LANGUAGES.md#fast-intents-on-a-device)).
-
-An answered intent is saved in the chat's history as a turn of its own, marked `purpose: "intent"`, so the chat shows what was asked and answered. A "stop" is a control, not an exchange, and is not saved. The model's own history holds only the turns it answered, so it does not read the intent turns, and memory's idle review leaves them out. A bare word ("time", „датата“) is not an intent: it may be the answer to a question the device just asked.
-
-The owner answers an intent, and stops the running turn itself on a "stop". The sidecar does what the `effects` say (flush its speech, the volume, the timer), as the next sections describe.
+It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop.
 
 ## The device endpoint
 
@@ -75,15 +65,71 @@ The sidecar sends each final transcript as an `utterance`. The owner matches it 
 
 A turn that needs an approval waits for one, as a typed turn does, and the device asks for it ([Approving on the device](#approving-on-the-device)). Each utterance carries an id the sidecar makes. A retry after a dropped connection finds the same turn rather than starting a second one: one still running is followed from where it is now, and one already over has nothing more to say.
 
-## Trying it without hardware
+## Taking turns
 
-`tavi device simulate` stands in for the sidecar, so the whole loop runs on a laptop or in CI with no microphone, speaker or models: start an owner with `tavi serve --profile device`, then give it WAV files, each with its words beside it (`hello.wav` and `hello.txt`; the simulator "hears" the text, not the sound):
+The device wakes on its wake word, hears what you say, and answers. Three settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
 
-```bash
-tavi device simulate time.wav door.wav --out speech --approve voice
-```
+- **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
+- **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
+- **`voice.sessionIdleMs`** (default 10 minutes, under `--profile device`): once Home has been quiet this long, its conversation is folded into a summary in the background, so the next thing you say starts on a short context and the small model answers faster. The fold is made while no turn runs, and a turn that starts while it is being made cancels it and keeps the conversation as it was. The next turn picks it up with nothing to wait for, and the memory the fold may suggest is drafted behind that turn, at background priority. `0` turns it off.
 
-It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop.
+The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in and [what it says on its own](#what-the-device-says-on-its-own), and again after a reconnect, so a change applies from its next connection.
+
+## Talking over the device
+
+A person can talk while the device is speaking, to stop it or to say something else (barge-in). The sidecar tells the owner as soon as its voice detection hears speech during playback (`interrupt`). Not every sound stops the turn:
+
+- A backchannel says "go on" and is not an interruption: "mm-hm", "yeah", "okay", "got it" / „аха“, „да“, „добре“, „ясно“, alone or together.
+- Speech shorter than 400 ms with nothing recognised yet is a cough or a click.
+
+Anything else stops Home's running turn, as **Stop** in the web UI does, and the sidecar flushes the speech it had queued. A tool already running is not cut short if it changes something: it finishes, and its result is saved in the chat for the next turn to read, so no effect is left half made. A read-only one is abandoned, and a call the turn had not started yet never starts. **Stop** in the web UI, `tavi abort` or shutting the owner down still ends a tool a barge-in let finish. What the turn had written so far is kept in Home's history, with the turn marked stopped. Saying "stop" stops the turn the same way.
+
+## Speaking a reply
+
+A reply is spoken while the model is still writing it. The owner cuts the streamed text into chunks and sends each to the sidecar as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`). A piece still open is sent before anything else happens, such as a tool starting or an approval being asked, so the device is never silent with words left unsaid:
+
+- A chunk closes at the end of a sentence (`.`, `!`, `?` or `…`, then any closing quote or bracket, then a space), at the end of a line, or at a comma or semicolon once it is 60 characters long, so a long sentence does not keep the voice waiting.
+- A cut is never made inside a number (`1,234.50`), a URL, inline code or a link, nor after an abbreviation ("e.g.", "Dr.", „лв.“, „т.е.“) or an initial ("J.").
+- What a voice cannot say is left out: a fenced code block is dropped whole (indented under a list item too), markdown markers go, a link is read as its text and a URL as its site's name, and a table is read row by row, cell by cell.
+- Numbers are written out in the language Tavi speaks, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
+  - times ("15:05" is „петнадесет и пет“, "24:00" "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“), versions and addresses (`1.2.3` is "one dot two dot three");
+  - money with its cents ("$1.50" is "one dollar and fifty cents", „един долар и петдесет цента“) and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
+  - units ("21 °C", "15%", "50 km/h", "90°", "30 cm", „5 лв.“) and English ordinals ("22nd");
+  - a fraction's digits one by one ("3.14" is "three point one four"; in Bulgarian up to two digits are read as a number, „три цяло и двадесет и пет“).
+- In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, such as a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
+
+The voice prompt, which the device profile answers under, already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.
+
+## Fast intents
+
+A few things a person says to a device are common, and simple enough that waiting for a small model to answer them would be the slowest part of the reply. Tavi matches these before a spoken turn is admitted and answers them at once, with no model call (`apps/cli/src/features/device/intents.ts`):
+
+| Intent | English | Bulgarian | What the device does |
+| --- | --- | --- | --- |
+| Stop | "stop", "cancel", "never mind", "be quiet", "enough" | „стоп“, „спри“, „откажи“, „тихо“, „стига“ | Cancels the running turn, flushes queued speech and stops any motion, without the model, the scheduler or an approval. Says nothing. |
+| Time | "what time is it", "what's the time" | „колко е часът“, „колко часа е“ | Says the time where the person lives ("It's 3:05 PM." / „Часът е 15:05.“). |
+| Date | "what's the date", "what day is it" | „коя дата сме“, „какъв ден сме“ | Says the weekday and date. |
+| Set a timer | "set a timer for 5 minutes", "timer for twenty seconds", "set a timer for half an hour" | „пусни таймер за 10 минути“, „нагласи таймер за пет минути“, „пусни таймер за половин час“ | Starts a timer of up to a day and says how long it is for. A longer one is a reminder, which the model sets. |
+| Cancel the timer | "cancel the timer", "stop the timer" | „спри таймера“, „откажи таймера“ | Cancels it. |
+| Volume | "louder", "volume up"; "quieter", "turn it down" | „по-силно“, „усили“; „по-тихо“, „намали звука“ | Steps the speaker's volume. |
+| Repeat | "say that again", "repeat that", "what did you say" | „кажи пак“, „повтори“, „какво каза“ | Says the last reply again. |
+
+A match is a whole utterance: a wake word before it ("Tavi, …" / „Тави, …“), "please" or „моля“ around it, and punctuation are allowed, nothing else. A longer sentence that only starts like one ("stop the music in the kitchen", "what time is it in Tokyo") is not a match and goes to the model as usual. Each language has its own phrases: the device matches in the language Tavi speaks ([LANGUAGES.md](LANGUAGES.md#fast-intents-on-a-device)).
+
+An answered intent is saved in the chat's history as a turn of its own, marked `purpose: "intent"`, so the chat shows what was asked and answered. A "stop" is a control, not an exchange, and is not saved. The model's own history holds only the turns it answered, so it does not read the intent turns, and memory's idle review leaves them out. A bare word ("time", „датата“) is not an intent: it may be the answer to a question the device just asked.
+
+The owner answers an intent, and stops the running turn itself on a "stop". The sidecar does what the `effects` say (flush its speech, the volume, the timer); [Talking over the device](#talking-over-the-device) says how its speech is flushed.
+
+## Approving on the device
+
+When a spoken turn needs an approval, the device says what the call would do and lights its **confirm button**'s LED. Anyone in the room can say "yes", and so can a radio, so a voice is not proof of who agreed:
+
+- **The confirm button** approves exactly the request it lit up for: one the device was told about, in the Home turn waiting on it. A request the device was never told about (a typed turn's, another chat's), or one already decided, is not pending for it, and pressing the button decides nothing.
+- **A spoken "yes"** approves only a call of a tool marked to allow it (`voiceApprovable`). Today that is creating a reminder (`reminders.create`, or `reminders.spoken` on a spoken turn) and snoozing one, and not a reminder that would run an instruction when it fires: that one needs the button. Never a tool that deletes or overwrites something, that reaches beyond the machine (a message, a web request, a search, a stored credential) or that moves anything; a plugin's tool is approved with the button too. For the others the device asks for the button.
+- **A spoken "no"** always counts.
+- A turn that asks for several calls at once is decided on the web UI, where each one is shown.
+
+The web UI on a phone works as well, as for any chat. The decision is recorded as made on the device (`device:button` or `device:voice`). The device hears what to say (the card's title, and whether the call cannot be undone) and which request to answer, never the call's input.
 
 ## What the device says on its own
 
@@ -141,49 +187,3 @@ Each goal ends `done`, `blocked` (something was in the way), `limit` (it went as
 **The line.** The owner and the controller speak a line protocol over USB serial (a microcontroller's native USB, so the baud rate does not matter): each frame is one line, `<version> <seq> <type> <json>*<crc>`, checked with a CRC-16/CCITT-FALSE, and a frame that fails its checksum, or of another protocol version, is refused rather than half-read. The owner sends `hello`, `beat`, `goal` and `stop`; the controller answers `hello` with its version and limits, `status` as each goal ends, and `error` for a refused frame. When the controller refuses a frame the owner cannot name (its checksum failed, so its number is unknown), the owner sends `stop` again and fails every goal still waiting, since the frame may have been a stop. A stop that comes while the line is still opening means the goal waiting for it is never sent. A `hello` the owner did not ask for means the controller restarted with the line kept open: every goal still waiting fails at once (not after its timeout), and the next goal says hello again and takes the limits it gives. `motion-protocol.ts` in `@tavi/contracts` defines it, for the controller's firmware to follow; the firmware itself is not shipped with Tavi. On a board, the owner's user needs the serial device's group (`sudo usermod -aG dialout tavi`), and its unit the flag: `tavi service unit --user tavi --device-dir /run/tavi-device --serve-arg=--motion-controller --serve-arg=/dev/ttyACM0`.
 
 Try it with no hardware: `tavi device simulate-controller --listen motion.sock` stands in for the controller (pan ±90°, tilt ±30°, turn ±180°, move ±100 cm, and with `--block-after-cm` a move longer than that is blocked halfway) and says each goal and how it ended, and `tavi serve --profile device --motion-controller motion.sock` moves it. [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md) walks through it.
-
-## Taking turns
-
-The device wakes on its wake word, hears what you say, and answers. Three settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
-
-- **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
-- **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
-- **`voice.sessionIdleMs`** (default 10 minutes, under `--profile device`): once Home has been quiet this long, its conversation is folded into a summary in the background, so the next thing you say starts on a short context and the small model answers faster. The fold is made while no turn runs, and a turn that starts while it is being made cancels it and keeps the conversation as it was. The next turn picks it up with nothing to wait for, and the memory the fold may suggest is drafted behind that turn, at background priority. `0` turns it off.
-
-The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in and [what it says on its own](#what-the-device-says-on-its-own), and again after a reconnect, so a change applies from its next connection.
-
-## Approving on the device
-
-When a spoken turn needs an approval, the device says what the call would do and lights its **confirm button**'s LED. Anyone in the room can say "yes", and so can a radio, so a voice is not proof of who agreed:
-
-- **The confirm button** approves exactly the request it lit up for: one the device was told about, in the Home turn waiting on it. A request the device was never told about (a typed turn's, another chat's), or one already decided, is not pending for it, and pressing the button decides nothing.
-- **A spoken "yes"** approves only a call of a tool marked to allow it (`voiceApprovable`). Today that is creating a reminder (`reminders.create`, or `reminders.spoken` on a spoken turn) and snoozing one, and not a reminder that would run an instruction when it fires: that one needs the button. Never a tool that deletes or overwrites something, that reaches beyond the machine (a message, a web request, a search, a stored credential) or that moves anything; a plugin's tool is approved with the button too. For the others the device asks for the button.
-- **A spoken "no"** always counts.
-- A turn that asks for several calls at once is decided on the web UI, where each one is shown.
-
-The web UI on a phone works as well, as for any chat. The decision is recorded as made on the device (`device:button` or `device:voice`). The device hears what to say (the card's title, and whether the call cannot be undone) and which request to answer, never the call's input.
-
-## Talking over the device
-
-A person can talk while the device is speaking, to stop it or to say something else (barge-in). The sidecar tells the owner as soon as its voice detection hears speech during playback (`interrupt`). Not every sound stops the turn:
-
-- A backchannel says "go on" and is not an interruption: "mm-hm", "yeah", "okay", "got it" / „аха“, „да“, „добре“, „ясно“, alone or together.
-- Speech shorter than 400 ms with nothing recognised yet is a cough or a click.
-
-Anything else stops Home's running turn, as **Stop** in the web UI does, and the sidecar flushes the speech it had queued. A tool already running is not cut short if it changes something: it finishes, and its result is saved in the chat for the next turn to read, so no effect is left half made. A read-only one is abandoned, and a call the turn had not started yet never starts. **Stop** in the web UI, `tavi abort` or shutting the owner down still ends a tool a barge-in let finish. What the turn had written so far is kept in Home's history, with the turn marked stopped. Saying "stop" stops the turn the same way.
-
-## Speaking a reply
-
-A reply is spoken while the model is still writing it. The owner cuts the streamed text into chunks and sends each to the sidecar as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`). A piece still open is sent before anything else happens, such as a tool starting or an approval being asked, so the device is never silent with words left unsaid:
-
-- A chunk closes at the end of a sentence (`.`, `!`, `?` or `…`, then any closing quote or bracket, then a space), at the end of a line, or at a comma or semicolon once it is 60 characters long, so a long sentence does not keep the voice waiting.
-- A cut is never made inside a number (`1,234.50`), a URL, inline code or a link, nor after an abbreviation ("e.g.", "Dr.", „лв.“, „т.е.“) or an initial ("J.").
-- What a voice cannot say is left out: a fenced code block is dropped whole (indented under a list item too), markdown markers go, a link is read as its text and a URL as its site's name, and a table is read row by row, cell by cell.
-- Numbers are written out in the language Tavi speaks, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
-  - times ("15:05" is „петнадесет и пет“, "24:00" "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“), versions and addresses (`1.2.3` is "one dot two dot three");
-  - money with its cents ("$1.50" is "one dollar and fifty cents", „един долар и петдесет цента“) and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
-  - units ("21 °C", "15%", "50 km/h", "90°", "30 cm", „5 лв.“) and English ordinals ("22nd");
-  - a fraction's digits one by one ("3.14" is "three point one four"; in Bulgarian up to two digits are read as a number, „три цяло и двадесет и пет“).
-- In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, such as a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
-
-The voice prompt, which the device profile answers under, already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.

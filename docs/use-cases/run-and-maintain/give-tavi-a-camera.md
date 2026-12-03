@@ -26,7 +26,7 @@ A spoken turn is offered only a few tools, and `camera.look` joins them while th
 
 ## 3. Greet whoever comes in
 
-The device's camera also notices when someone arrives, leaves or waves, and says only that. Nothing happens until you say what Home should be asked: `tavi config set sensor.onArrive "Greet whoever came in, in one short sentence."`. Try it with `tavi device simulate sensor:person.appeared sensor:person.appeared --out speech`: the first arrival starts a turn and the device greets them. The second, a moment later, starts nothing, so someone pacing in a doorway is greeted once a minute at most, and no more than six times an hour. `sensor.onLeave` and `sensor.onWave` work the same way.
+The device's camera also notices when someone arrives, leaves or waves, and says only that. Nothing happens until you say what Home should be asked: `tavi config set sensor.onArrive "Greet whoever came in, in one short sentence."`. Try it with `tavi device simulate sensor:person.appeared sensor:person.appeared --out speech`: the first arrival starts a turn and the device greets them. The second, a moment later, starts nothing and is shown as `debounced`, so someone pacing in a doorway is greeted once a minute at most. Past six turns in an hour an arrival is shown as `rate-limited` and starts nothing either. Restarting the owner resets both counts: they are kept in its memory only. `sensor.onLeave` and `sensor.onWave` work the same way.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/give-tavi-a-camera/03-greet-whoever-comes-in-dark.svg">

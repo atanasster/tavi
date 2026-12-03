@@ -39,7 +39,7 @@ export const connect = {
   "model.preset.note.anthropic":
     "A new connection speaks Anthropic's own Messages API, which caches prompts and keeps thinking across tool calls. A connection added before uses the OpenAI-compatibility layer (no prompt caching) until it is removed and added again; use Custom for a compatible gateway.",
   "model.preset.note.ollama":
-    "Runs on this computer and needs no key. A turn with Tavi's tools is about 36K tokens: set Ollama's context length (its Settings, or OLLAMA_CONTEXT_LENGTH) to 48K or more, 64K to spare (8K or more with tools.profile compact).",
+    "Runs on this computer and needs no key. A turn with Tavi's tools is about 36K tokens: set Ollama's context length (its Settings, or OLLAMA_CONTEXT_LENGTH) to 48K or more, 64K to spare (8K or more with tools.profile compact). Ollama unloads a model five idle minutes after a call: `tavi serve --local-keep-alive -1` keeps it loaded (the device profile does), so a later turn does not wait for it to load again.",
   "model.preset.note.lmstudio": "Enter a server token if you enabled authentication; otherwise no cloud key is needed.",
   "model.preset.note.llamacpp":
     "Runs on this computer and needs no key. Start it with `llama-server -m <model.gguf> -c 65536`: -c sets the context a turn needs (48K or more with Tavi's tools, 8K or more with tools.profile compact). It listens on port 9931; an older build on 8080 is added with Custom.",
