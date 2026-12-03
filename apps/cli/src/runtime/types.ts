@@ -1,3 +1,4 @@
+import type { SpokenReplies } from "../features/device/heard.js";
 import type { ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
 import type {
@@ -684,6 +685,8 @@ export interface TaviRuntime {
   readonly browserBoundary: () => Promise<BrowserBoundary>;
   /** Task-keyed abort controllers, owned by the decorator (`abort` signals one). */
   readonly abortRegistry: AbortRegistry;
+  /** What a spoken device's person heard of each Home reply, so a barge-in cuts the reply's context there. */
+  readonly spokenReplies: SpokenReplies;
   /** Admissions in flight through the decorator, so shutdown can drain them. */
   readonly admissions: AdmissionTracker;
   /**

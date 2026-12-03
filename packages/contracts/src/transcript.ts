@@ -122,6 +122,13 @@ export const TranscriptTurnSchema = z.strictObject({
    * "what time is it", "set a timer", "louder". Absent: the model answered it.
    */
   purpose: z.literal("intent").optional(),
+  /**
+   * A spoken reply the person talked over: they heard the first `chars`
+   * characters of its text items, read in order, and not the rest. The text
+   * is kept whole; the model's context keeps only what was heard. Absent: the
+   * reply was not spoken, or was heard to its end.
+   */
+  heard: z.strictObject({ chars: z.number().int().nonnegative() }).optional(),
 });
 export type TranscriptTurn = z.infer<typeof TranscriptTurnSchema>;
 
@@ -578,6 +585,11 @@ interface TranscriptRepositoryPortDefinition {
    * not settled; `NOT_FOUND` when there is no such turn to rewind.
    */
   rewind(taskId: string, seq: number, prompt: string): TranscriptRewindResult;
+  /**
+   * Marks the saved turn of `admissionId` as heard to `chars` (`TranscriptTurn.heard`): false when no such
+   * turn is saved yet.
+   */
+  markHeard(taskId: string, admissionId: string, chars: number): boolean;
   /** The admissions a rewind took back, oldest first, until a turn applied it. */
   rewindMarker(taskId: string): readonly string[] | undefined;
   /** The rewind of `admissionIds` was applied: the hold goes, unless a newer rewind replaced it. */

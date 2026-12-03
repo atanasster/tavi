@@ -465,6 +465,49 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
   });
 
+  it("keeps in the reply's context only what the person heard before talking over it, and repeats only that", async () => {
+    const directory = directories.create();
+    const model = createFixtureModel({ turns: [{ text: SUNNY }, { text: "Fine." }] });
+    const handle = await startDevice(directory, model);
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "h1"), "h1");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const chunks = turn.events.flatMap((event) => (event.kind === "speech.chunk" ? [event] : []));
+    expect(chunks.map((chunk) => chunk.chunkIndex)).toEqual([0, 1]);
+    const home = (turn.response.result as { taskId: string }).taskId;
+    const repositories = handle.runtime.store.asPort().repositories;
+    await waitFor(async () => (await repositories.transcripts.page(home, { limit: 1 })).entries.length > 0);
+    // The device said "Sure." and had begun the next sentence when the person spoke over it.
+    expect((await device.request("device", { action: "spoken", taskId: home, chunkIndex: 0, done: true }, "p1")).result).toEqual({
+      recorded: true,
+    });
+    expect((await device.request("device", { action: "spoken", taskId: "elsewhere", chunkIndex: 0, done: true }, "p2")).result).toEqual({
+      recorded: false,
+    });
+    const interrupt = await device.request(
+      "device",
+      { action: "interrupt", speechMs: 900, heard: { taskId: home, chunkIndex: 1, chars: 6 } },
+      "p3",
+    );
+    expect(interrupt.result).toEqual({ interrupted: false, reason: "idle" });
+    // The history keeps the whole reply, marked where it was cut, and "repeat" says only what was heard.
+    const saved = (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn;
+    expect(saved?.items).toContainEqual({ kind: "text", text: SUNNY });
+    expect(saved?.heard?.chars).toBe("Sure. It".length);
+    const again = await device.request("device", utterance("say that again", "h2"), "h2");
+    expect(again.result).toMatchObject({ kind: "intent", intent: "repeat", text: "Sure. It" });
+    // The next turn's model reads the reply as it was heard.
+    const next = await requestWithSubscription(device, "device", utterance("And tomorrow?", "h3"), "h3");
+    await waitFor(() => ended(next.events));
+    next.off();
+    const assistant = model.calls
+      .at(-1)
+      ?.messages.filter((message) => message.role === "assistant")
+      .map((message) => message.text);
+    expect(assistant).toEqual(["Sure. It…"]);
+  });
+
   it("approves by voice only what is voiceApprovable, and by the button exactly the request it lit up for", async () => {
     const directory = directories.create();
     const handle = await startDevice(

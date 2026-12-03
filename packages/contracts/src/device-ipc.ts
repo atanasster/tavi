@@ -128,6 +128,23 @@ export interface DeviceFrameResult {
   readonly accepted: boolean;
 }
 
+/** A place in a turn's speech: its task, a chunk (`speech.chunk`'s `chunkIndex`) and how many of its characters were said. */
+const SpokenPositionShape = {
+  taskId: z.string().min(1).max(128),
+  chunkIndex: z.number().int().nonnegative().max(100_000),
+  chars: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(64 * 1024)
+    .optional(),
+};
+
+/** What `device spoken` answers: whether the owner knows that turn and chunk (false: it is not the device's current turn). */
+export interface DeviceSpokenResult {
+  readonly recorded: boolean;
+}
+
 export const DevicePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("utterance"),
@@ -155,6 +172,24 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     speechMs: z.number().int().min(0).max(600_000),
     /** What was heard of it, when the recogniser has a partial transcript yet. */
     transcript: z.string().max(DEVICE_MAX_BACKCHANNEL_CHARS).optional(),
+    /**
+     * Where the device's playback stood when the person spoke: the turn and
+     * chunk it was saying, and how many of that chunk's characters it had said.
+     * Absent: the last `spoken` report stands.
+     */
+    heard: z.strictObject(SpokenPositionShape).optional(),
+  }),
+  /**
+   * How far the device has said a turn's reply (`speech.chunk`'s
+   * `chunkIndex`): `done` once that chunk was said to its end, else `chars`
+   * of it so far. Sent as each chunk ends, and at least when playback stops
+   * early. On a barge-in the reply's model context keeps only what was said,
+   * and the chat's history marks where it was cut (`DeviceSpokenResult`).
+   */
+  z.strictObject({
+    action: z.literal("spoken"),
+    ...SpokenPositionShape,
+    done: z.boolean(),
   }),
   /**
    * The person answered an approval Home's turn waits on, the one an

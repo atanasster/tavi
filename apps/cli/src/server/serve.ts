@@ -1401,10 +1401,14 @@ function timedTurn(state: DispatchState, transform: (event: ClientEvent) => Spok
   return record === undefined ? transform : timedSpeech(transform, record);
 }
 
-/** The options of a device turn's speech stream, its approvals recorded as asked. */
-function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: boolean): SpeechStreamOptions {
+/**
+ * The options of a device turn's speech stream, its approvals recorded as asked and its chunks noted as the turn
+ * `operationKey` admitted (`spokenReplies`), when it is known.
+ */
+function spokenOptions(runtime: TaviRuntime, state: DispatchState, fromStart: boolean, operationKey?: string): SpeechStreamOptions {
   return {
     fromStart,
+    ...(operationKey === undefined ? {} : { spoken: (taskId: string) => runtime.spokenReplies.begin(taskId, operationKey) }),
     voiceApprovable: voiceApprovableOn(runtime),
     asked: (approvalId) => {
       state.deviceAsked.delete(approvalId);
@@ -1851,7 +1855,9 @@ async function dispatchCommand(
               state,
               connection,
               requestId,
-              speech === undefined ? undefined : timedTurn(state, speechStream(speech, spokenOptions(runtime, state, true))),
+              speech === undefined
+                ? undefined
+                : timedTurn(state, speechStream(speech, spokenOptions(runtime, state, true, value.operationKey))),
             ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,
@@ -2441,6 +2447,8 @@ async function dispatchCommand(
                   .map((row) => row.approvalId),
               );
               if (waitingOn.size > 0) {
+                // Joined partway: what the person heard of it cannot be known, so the reply stands whole.
+                runtime.spokenReplies.forget(home);
                 const options = spokenOptions(runtime, state, false);
                 let askedAgain = false;
                 const subscription = openSubscription(
@@ -2466,13 +2474,16 @@ async function dispatchCommand(
             }
             // Over (answered, failed or refused): nothing left on its way to say.
             if (admission.state !== "pending" && admission.state !== "claimed") return { ok: true, result: replay };
-            // Queued behind another Home turn, it is said from its start; running, from where it is now.
+            // Queued behind another Home turn, it is said from its start, and noted as said; running, from where it
+            // is now, joined partway, so the reply stands whole.
+            const queued = admission.state === "pending";
+            if (!queued) runtime.spokenReplies.forget(home);
             const subscription = openSubscription(
               runtime,
               state,
               connection,
               requestId,
-              speechStream(locale, spokenOptions(runtime, state, admission.state === "pending")),
+              speechStream(locale, queued ? spokenOptions(runtime, state, true, operationKey) : spokenOptions(runtime, state, false)),
             );
             subscription.attach(home);
             return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
@@ -2480,6 +2491,12 @@ async function dispatchCommand(
           // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
           stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
+          spokenReplies: runtime.spokenReplies,
+          markHeard: async (home, operationKey, chars) => {
+            // Saved already (a reply said after its turn ended); a turn still running is marked as it is saved.
+            const admission = await repositories.tasks.getAdmission(home, operationKey);
+            if (admission !== undefined) await repositories.transcripts.markHeard(home, admission.admissionId, chars);
+          },
           homeBusy: (home) => runtime.abortRegistry.has(home),
           stopTurnOf: async (home, operationKey) => {
             // The running turn's controller, read before and after the admission: unchanged, it is that admission's.

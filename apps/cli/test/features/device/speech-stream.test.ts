@@ -1,6 +1,7 @@
 import { CLIENT_PROTOCOL_VERSION, type ClientEvent, type UnsequencedClientEvent } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
+import { createSpokenReplies } from "../../../src/features/device/heard.js";
 import { speechStream, type SpokenEvents } from "../../../src/features/device/speech-stream.js";
 
 let sequence = 0;
@@ -101,5 +102,22 @@ describe("speechStream", () => {
     stream(delta("First", "b3"));
     expect(said(stream(delta("Second.", "b4")))).toEqual(["b3:First"]);
     expect(said(stream(event({ ...ids, kind: "task.stopped", message: "stopped" })))).toEqual(["b4:Second.", "task.stopped", "done"]);
+  });
+
+  it("numbers each chunk of the turn, and notes it with where it ends in its model call's text", () => {
+    const replies = createSpokenReplies();
+    const stream = speechStream("en", {
+      fromStart: false,
+      voiceApprovable: () => false,
+      asked: () => {},
+      spoken: (taskId) => replies.begin(taskId, "device:u1"),
+    });
+    const indexes = [...stream(delta("Sure. It is ")).events, ...stream(delta("sunny today. Bye")).events].flatMap((out) =>
+      out.kind === "speech.chunk" ? [out.chunkIndex] : [],
+    );
+    expect(indexes).toEqual([0, 1]);
+    // The device said the first to its end and three characters of the second: the reply is cut after "Sure.".
+    replies.played("r", { chunkIndex: 0, done: true });
+    expect(replies.cut("r", { chunkIndex: 1, chars: 3 })?.messages.get("assistant-a")).toBe("Sure. It…");
   });
 });

@@ -1,5 +1,7 @@
 import type { ClientEvent } from "@tavi/contracts";
-import { SpeechChunker } from "@tavi/plugin-device/speech";
+import { SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
+
+import type { SpokenTurn } from "./heard.js";
 
 /**
  * What a device's subscription carries: what to say, and how the turn stands.
@@ -55,6 +57,8 @@ export interface SpeechStreamOptions {
   readonly voiceApprovable: (toolName: string, input: unknown) => boolean;
   /** An approval was sent to the device: the only ones `device decide` may answer. */
   readonly asked: (approvalId: string) => void;
+  /** Where the turn's chunks are noted, so what the person heard of it is known (`SpokenReplies.begin`), given its task. */
+  readonly spoken?: (taskId: string) => SpokenTurn;
 }
 
 type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
@@ -99,9 +103,17 @@ function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): Appr
 export function speechStream(language: string, options: SpeechStreamOptions): (event: ClientEvent) => SpokenEvents {
   const waitingOn = options.waitingOn;
   let started = !options.fromStart && waitingOn === undefined;
-  let open: { readonly blockId: string; readonly chunker: SpeechChunker } | undefined;
-  const chunks = (event: ClientEvent, blockId: string, texts: readonly string[]): SpeechChunkEvent[] =>
-    texts.map((text) => ({
+  /** The turn's notes, begun at its first text: a turn that says nothing leaves the one before it standing. */
+  let spoken: SpokenTurn | undefined;
+  /** The chunk being written: its block, its model call, and where the block starts in that call's text. */
+  let open: { readonly blockId: string; readonly attemptId: string; readonly base: number; readonly chunker: SpeechChunker } | undefined;
+  /** Each model call's text length so far: where its next block starts. */
+  const written = new Map<string, number>();
+  let nextIndex = 0;
+  const chunks = (event: ClientEvent, pieces: readonly SpeechPiece[]): SpeechChunkEvent[] => {
+    const block = open;
+    if (block === undefined) return [];
+    return pieces.map((piece) => ({
       protocolVersion: event.protocolVersion,
       epoch: event.epoch,
       sequence: event.sequence,
@@ -109,14 +121,16 @@ export function speechStream(language: string, options: SpeechStreamOptions): (e
       attemptId: event.attemptId,
       at: event.at,
       kind: "speech.chunk",
-      blockId,
-      text,
+      blockId: block.blockId,
+      text: piece.text,
+      chunkIndex: spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + piece.end }) ?? nextIndex++,
     }));
+  };
   const flush = (event: ClientEvent): SpeechChunkEvent[] => {
     if (open === undefined) return [];
-    const { blockId, chunker } = open;
+    const said = chunks(event, open.chunker.endPieces());
     open = undefined;
-    return chunks(event, blockId, chunker.end());
+    return said;
   };
   const nothing: SpokenEvents = { events: [], done: false };
   return (event) => {
@@ -131,18 +145,31 @@ export function speechStream(language: string, options: SpeechStreamOptions): (e
     }
     if (event.kind === "text.delta") {
       const before = open !== undefined && open.blockId !== event.blockId ? flush(event) : [];
-      open ??= { blockId: event.blockId, chunker: new SpeechChunker(language) };
-      return { events: [...before, ...chunks(event, open.blockId, open.chunker.push(event.text))], done: false };
+      open ??= {
+        blockId: event.blockId,
+        attemptId: event.attemptId,
+        base: written.get(event.attemptId) ?? 0,
+        chunker: new SpeechChunker(language),
+      };
+      // Carriage returns dropped once, here, so the chunker's offsets and the noted text agree.
+      const text = event.text.replace(/\r/g, "");
+      written.set(event.attemptId, (written.get(event.attemptId) ?? 0) + text.length);
+      spoken ??= options.spoken?.(event.runId);
+      spoken?.text(event.attemptId, text);
+      return { events: [...before, ...chunks(event, open.chunker.pushPieces(text))], done: false };
     }
     // A model call failed over mid-turn: its text is discarded, so what was not said yet is not said.
     // A resume's earlier text stands, and is said.
     if (event.kind === "attempt.replaced" && event.discarded === true) {
+      spoken?.discard(event.supersededAttemptId);
       open = undefined;
       return nothing;
     }
     const said = flush(event);
     if (event.kind === "approval.required") options.asked(event.approvalId);
     const out = event.kind === "approval.required" ? spokenApproval(event, options.voiceApprovable(event.toolName, event.input)) : event;
-    return { events: PASSED.has(event.kind) ? [...said, out] : said, done: TURN_ENDS.has(event.kind) };
+    const done = TURN_ENDS.has(event.kind);
+    if (done) spoken?.end();
+    return { events: PASSED.has(event.kind) ? [...said, out] : said, done };
   };
 }

@@ -51,6 +51,7 @@ export function composeWorkflow(composed: AskingContext) {
     FRESH_CONTEXT_MARK,
     SCHEDULE_QUESTION_RESERVE_MS,
     abortRegistry,
+    spokenReplies,
     access,
     admissions,
     askUserDelivery,
@@ -129,6 +130,8 @@ export function composeWorkflow(composed: AskingContext) {
         heartbeatProviderOf: (taskId) => heartbeatReports.providerOf(taskId),
         ideasProviderOf: (taskId) => preparedProviders.get(taskId),
         memoryWithheld: (taskId) => heartbeatReports.memoryWithheld(taskId),
+        // A spoken reply the person talked over: its context keeps only what they heard.
+        heardCorrection: (taskId) => spokenReplies.takeCorrection(taskId),
         heartbeatMemoryShown: (taskId) => heartbeatReports.memoryShown(taskId),
         access,
         tasks: persistencePort.repositories.tasks,
@@ -433,6 +436,8 @@ export function composeWorkflow(composed: AskingContext) {
             // Each turn's saved history, with the memory its tools read.
             transcripts: persistencePort.repositories.transcripts,
             memoryReads,
+            // A spoken reply cut by a barge-in is saved marked where the person stopped hearing it.
+            heardChars: (taskId, operationKey) => spokenReplies.heardChars(taskId, operationKey),
             // Each memory proposal is judged by the admission that made it.
             onAdmissionClaimed: (taskId, admissionId) => memoryCards.onAdmissionClaimed(taskId, admissionId),
             now: () => clock.now(),

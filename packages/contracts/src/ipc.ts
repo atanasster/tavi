@@ -102,6 +102,12 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  * (`search`) are additive: an owner advertises what it implements in
  * `ready.features`, so they need no version.
  *
+ * v8 is a spoken device's: `speech.chunk` carries its `chunkIndex`, and the
+ * `device` command gains `spoken` (what the device played) and an
+ * `interrupt`'s `heard`, so the owner keeps in a reply's context only what the
+ * person heard. A sidecar written for v7 would never report it, so it is
+ * refused at the handshake rather than half followed.
+ *
  * v7 gives `run` a `folder` and a `clientCwd`: an older owner would strip
  * both unread and start the chat in a folder
  * the person did not choose, so a client that sends them is refused by one
@@ -129,7 +135,7 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  */
 
 /** Bumped whenever a frame's meaning changes; a mismatch is refused, not guessed. */
-export const IPC_PROTOCOL_VERSION = 7;
+export const IPC_PROTOCOL_VERSION = 8;
 
 /** The documented remedy for a pre-connect version mismatch. */
 function protocolMismatchMessage(owner: number, client: number): string {

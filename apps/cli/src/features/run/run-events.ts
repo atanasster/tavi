@@ -536,6 +536,8 @@ export interface RunEventsOptions {
       readonly listed: readonly { readonly recordId: string; readonly revisionId: string }[];
     };
   };
+  /** How many characters of an admission's text a spoken device's person heard before talking over it (`TranscriptTurn.heard`). */
+  readonly heardChars?: (taskId: string, operationKey: string) => number | undefined;
   /** Told as an admission is claimed, before it runs: its memory proposals are its own. */
   readonly onAdmissionClaimed?: (taskId: string, admissionId: string) => void;
   /**
@@ -744,11 +746,12 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
         }
         // What the turn's memory tools returned joins what its calls were given.
         recorder.noteMemory(options.memoryReads?.take(savedTaskId) ?? { records: [] });
+        const heard = options.heardChars?.(savedTaskId, input.operationKey);
         try {
           await options.transcripts.append({
             taskId: savedTaskId,
             ...(admissionId === undefined ? {} : { admissionId }),
-            turn: recorder.turn(outcome),
+            turn: heard === undefined ? recorder.turn(outcome) : { ...recorder.turn(outcome), heard: { chars: heard } },
             createdAt: (options.now ?? nowTimestamp)(),
           });
         } catch (error) {

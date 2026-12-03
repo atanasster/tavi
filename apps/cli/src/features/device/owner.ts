@@ -7,6 +7,7 @@ import {
   type DevicePhrases,
   type DeviceSettingsResult,
   type DeviceSensorResult,
+  type DeviceSpokenResult,
   type DeviceFrameResult,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
@@ -22,6 +23,7 @@ import { coreIn } from "@tavi/contracts/locales/core-server";
 
 import { bargeInRefusal } from "./barge-in.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
+import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorOperationKey, type SensorState } from "./sensors.js";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn } from "./intents.js";
 
@@ -94,6 +96,10 @@ export interface DeviceCommandDependencies {
   readonly stopTurnOf: (home: string, operationKey: string) => Promise<boolean>;
   /** What the workspace asks Home when `event` happens (`sensor.on*`); undefined: nothing. */
   readonly sensorPromptOf: (workspaceId: string, event: SensorTurnEvent) => Promise<string | undefined>;
+  /** What the device said of each Home reply, and where the person talked over it. */
+  readonly spokenReplies: Pick<SpokenReplies, "played" | "cut">;
+  /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
+  readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /** The device's mute switch, and when each sensor event last started a turn. */
   readonly sensors: SensorState;
   /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
@@ -125,6 +131,7 @@ export type DeviceAnswer =
         | DeviceDecideResult
         | DeviceSettingsResult
         | DeviceSensorResult
+        | DeviceSpokenResult
         | DeviceWatchResult
         | DeviceFrameResult;
     }
@@ -151,10 +158,18 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       },
     };
   }
+  if (input.action === "spoken") {
+    const { taskId, chunkIndex, chars, done } = input;
+    return { ok: true, result: { recorded: deps.spokenReplies.played(taskId, { chunkIndex, chars, done }) } };
+  }
   if (input.action === "interrupt") {
     const reason = bargeInRefusal(input, locale);
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };
     const home = await deps.homeOf(workspaceId, principalId);
+    // Cut before the turn is stopped, so the stopped turn is saved marked where it was cut.
+    const heard = input.heard;
+    if (home !== undefined)
+      await cutReply(deps, home, heard?.taskId === home ? { chunkIndex: heard.chunkIndex, chars: heard.chars } : undefined);
     const stopped = home !== undefined && (await deps.stopTurn(home));
     // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
     if (stopped) deps.stopMotion();
@@ -180,7 +195,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
   if (intent.kind === "stop") {
     deps.stopMotion();
-    if (home !== undefined) await deps.stopTurn(home);
+    if (home !== undefined) {
+      await cutReply(deps, home, undefined);
+      await deps.stopTurn(home);
+    }
   }
   const now = deps.now();
   const answer = answerFastIntent(intent, {
@@ -256,6 +274,15 @@ async function yieldSensorTurn(deps: DeviceCommandDependencies): Promise<void> {
   if (turn !== undefined) await deps.stopTurnOf(turn.home, turn.operationKey);
 }
 
+/**
+ * The person talked over Home's reply at `at` (else where the device last said it stood): what they did not hear
+ * leaves the model's context at the next admission, and the saved turn is marked where it was cut.
+ */
+async function cutReply(deps: DeviceCommandDependencies, home: string, at: SpokenPosition | undefined): Promise<void> {
+  const cut = deps.spokenReplies.cut(home, at);
+  if (cut !== undefined) await deps.markHeard(home, cut.operationKey, cut.chars);
+}
+
 function turnAnswer(answer: DeviceTurnAnswer): DeviceAnswer {
   if (!answer.ok) return answer;
   const { taskId, subscriptionId, created, replay } = answer.result;
@@ -283,11 +310,21 @@ export function devicePhrasesIn(locale: Locale): DevicePhrases {
 
 const definedReply = (reply: string | undefined): { lastReply?: string } => (reply === undefined ? {} : { lastReply: reply });
 
-/** What Home said last: the newest saved turn's final text, a model's or an intent's. */
+/**
+ * What Home said last: the newest saved turn's final text, a model's or an intent's; of a spoken reply the person
+ * talked over, only what they heard of it (`TranscriptTurn.heard`).
+ */
 async function lastReply(deps: DeviceCommandDependencies, home: string): Promise<string | undefined> {
   const page = await deps.transcripts.page(home, { limit: 1 });
-  const text = page.entries.at(-1)?.turn.outcome.finalText;
-  return text === undefined || text.trim() === "" ? undefined : text;
+  const turn = page.entries.at(-1)?.turn;
+  const text =
+    turn?.heard === undefined
+      ? turn?.outcome.finalText
+      : turn.items
+          .flatMap((item) => (item.kind === "text" ? [item.text] : []))
+          .join("")
+          .slice(0, turn.heard.chars);
+  return text === undefined || text.trim() === "" ? undefined : text.trim();
 }
 
 /**

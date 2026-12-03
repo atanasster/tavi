@@ -25,6 +25,20 @@ describe("asksQuestion", () => {
 });
 
 describe("SpeechChunker", () => {
+  it("says where each piece ends in the text pushed, across lines, a dropped fence and carriage returns", () => {
+    const text = "Sure. It is sunny.\r\n```\ncode\n```\nBye now.";
+    const chunker = new SpeechChunker("en");
+    const pieces = [];
+    for (let i = 0; i < text.length; i += 4) pieces.push(...chunker.pushPieces(text.slice(i, i + 4)));
+    pieces.push(...chunker.endPieces());
+    const pushed = text.replace(/\r/g, "");
+    expect(pieces.map((piece) => [piece.text, pushed.slice(0, piece.end)])).toEqual([
+      ["Sure.", "Sure."],
+      ["It is sunny.", "Sure. It is sunny."],
+      ["Bye now.", pushed],
+    ]);
+  });
+
   it("speaks each sentence as soon as it closes", () => {
     const chunker = new SpeechChunker("en");
     expect(chunker.push("Sure, I can help")).toEqual([]);

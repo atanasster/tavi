@@ -94,6 +94,11 @@ export interface WorkflowAdapterOptions {
    */
   readonly memoryWithheld?: (taskId: string) => boolean;
   /**
+   * A spoken reply the person talked over (a device's barge-in): taken once by the task's next admission, which
+   * writes each named message's text over it, so the model reads only what the person heard. By message id.
+   */
+  readonly heardCorrection?: (taskId: string) => ReadonlyMap<string, string> | undefined;
+  /**
    * Whether an open heartbeat turn's prompt may carry the host's memory block:
    * its provider was handed memory this tick (never when withheld, and
    * none when nothing was found). Fixed when the turn is opened, before its

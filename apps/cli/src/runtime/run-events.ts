@@ -1,3 +1,4 @@
+import { createSpokenReplies } from "../features/device/heard.js";
 import { createRunEventBus, createLiveHub } from "@tavi/runtime";
 import { readAgentTree } from "../features/agents/tree.js";
 import type { ToolRule, GrantScopeKind, MessagingGrantRecord, ChannelDescriptor, InvocationContext } from "@tavi/contracts";
@@ -61,6 +62,8 @@ export function composeRunEvents(composed: ResearchToolsContext) {
       .catch((error: unknown) => logger.warn("browser sessions could not be marked inactive", { error: errorMessage(error) }));
   });
   const abortRegistry = createAbortRegistry();
+  // What a spoken device's person heard of each Home reply: a barge-in keeps the rest out of the model's context.
+  const spokenReplies = createSpokenReplies();
   const admissions = createAdmissionTracker();
   const scheduleFires = createInFlightFires();
 
@@ -106,7 +109,7 @@ export function composeRunEvents(composed: ResearchToolsContext) {
           delegated: true,
         });
   };
-  return { abortRegistry, admissions, liveHub, messagingProfileFor, runEventBus, scheduleFires };
+  return { abortRegistry, admissions, liveHub, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
 }
 
 export type RunEventsContext = ResearchToolsContext & ReturnType<typeof composeRunEvents>;

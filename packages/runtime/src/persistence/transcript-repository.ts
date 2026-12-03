@@ -716,6 +716,14 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
     return rows.map((row) => row.task_id);
   }
 
+  markHeard(taskId: string, admissionId: string, chars: number): boolean {
+    const result = stmt(
+      this.#db(),
+      "UPDATE tavi_transcript_entries SET turn_json = json_set(turn_json, '$.heard', json_object('chars', ?)) WHERE task_id = ? AND admission_id = ?",
+    ).run(Math.max(0, Math.floor(chars)), taskId, admissionId);
+    return result.changes > 0;
+  }
+
   rewindMarker(taskId: string): readonly string[] | undefined {
     const row = stmt(this.#db(), "SELECT rewind_admission_ids FROM tavi_tasks WHERE task_id = ?").get(taskId) as
       | { readonly rewind_admission_ids: string | null }

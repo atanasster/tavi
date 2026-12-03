@@ -84,6 +84,8 @@ A person can talk while the device is speaking, to stop it or to say something e
 
 Anything else stops Home's running turn, as **Stop** in the web UI does, and the sidecar flushes the speech it had queued. A tool already running is not cut short if it changes something: it finishes, and its result is saved in the chat for the next turn to read, so no effect is left half made. A read-only one is abandoned, and a call the turn had not started yet never starts. **Stop** in the web UI, `tavi abort` or shutting the owner down still ends a tool a barge-in let finish. What the turn had written so far is kept in Home's history, with the turn marked stopped. Saying "stop" stops the turn the same way.
 
+What the person did not hear is not kept in the conversation the model reads. Each chunk the device says is numbered, and the sidecar reports how far it got (`spoken`, and the `interrupt` itself carries where playback stood). When someone talks over the device, the reply is cut there, back to the start of the word it was in: the model's next turn reads the reply as it was heard, with `…` where a sentence was cut short. This holds whether the model was still writing or had already finished and the device was still saying it. Home's history keeps the whole text, marked where it was cut, and "say that again" repeats only what was heard.
+
 ## Speaking a reply
 
 A reply is spoken while the model is still writing it. The owner cuts the streamed text into chunks and sends each to the sidecar as soon as it closes (`@tavi/plugin-device/speech`, `SpeechChunker`). A piece still open is sent before anything else happens, such as a tool starting or an approval being asked, so the device is never silent with words left unsaid:

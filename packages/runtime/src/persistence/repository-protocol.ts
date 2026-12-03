@@ -424,6 +424,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "rewind",
     "rewindMarker",
     "clearRewind",
+    "markHeard",
     "latestAt",
     "noticesAfter",
     "epochStartedAt",

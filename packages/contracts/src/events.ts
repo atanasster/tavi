@@ -181,13 +181,20 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    * comma), with markdown and code left out and numbers written out in the
    * workspace's language (`@tavi/plugin-device/speech`). It carries the
    * envelope of the event that closed it, so several chunks may share one
-   * `sequence`. No other subscription carries it, so no client protocol bump.
+   * `sequence`. No other subscription carries it, so no client protocol bump:
+   * a device's own fields are versioned by the IPC protocol it negotiates (v8).
    */
   z.object({
     ...envelope,
     kind: z.literal("speech.chunk"),
     blockId: IdSchema,
     text: z.string().max(EVENT_TEXT_BOUNDS.text),
+    /**
+     * The chunk's place in its turn's speech, from 0: what `device spoken` and
+     * an `interrupt`'s `heard` name, so the owner knows how much of the reply
+     * the person heard.
+     */
+    chunkIndex: z.number().int().nonnegative(),
   }),
   /**
    * Take one frame, on a device's camera subscription only (`device watch`):

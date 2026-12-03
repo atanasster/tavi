@@ -33,6 +33,14 @@ import { extractInterrupts, pendingInterruptOf, resumeStillApplies } from "./int
 import type { PreparedFold } from "./idle-fold.js";
 import type { WorkflowScope } from "./scope.js";
 
+/** The model's messages `heard` names, each with the text the person heard of it; any other is left out. */
+function heardCopies(conversation: readonly WorkflowMessage[], heard: ReadonlyMap<string, string>): WorkflowMessage[] {
+  return conversation.flatMap((message) => {
+    const text = heard.get(message.id);
+    return text === undefined || message.role !== "assistant" || text === message.text ? [] : [{ ...message, text }];
+  });
+}
+
 /** Effect classification for a tool name, defaulting to the most restrictive read. */
 function effectOf(registry: ToolRegistryPort, toolName: string): string {
   return registry.get(toolName)?.effect ?? "external";
@@ -326,6 +334,19 @@ export function createRunInvocation(
       recoverCommittedInput || input.resume !== undefined || previousState === undefined || pendingInterruptOf(previousState) === undefined
         ? []
         : supersededCallResults(previousState.values);
+    // A spoken reply the person talked over: its messages read only what they heard, written over in place, so
+    // the turns after it stand where they were. Taken by any new admission; a fold or rewind here writes its own.
+    const heardOver =
+      recoverCommittedInput || input.resume !== undefined || previousState === undefined
+        ? undefined
+        : options.heardCorrection?.(input.context.runId);
+    const heardMessages =
+      heardOver === undefined || admissionRewind !== undefined || admissionRollover !== undefined
+        ? []
+        : heardCopies(
+            (previousState?.values as { readonly conversation?: readonly WorkflowMessage[] } | undefined)?.conversation ?? [],
+            heardOver,
+          );
     const graphInput = recoverCommittedInput
       ? null
       : input.resume === undefined
@@ -343,7 +364,7 @@ export function createRunInvocation(
             turnSteers: [],
             // A rollover here begins a new epoch, and a rewind takes turns back: the discovered and routed tools go with them.
             ...(admissionRollover === undefined && admissionRewind === undefined ? {} : { discoveredToolIds: [], routedToolIds: [] }),
-            conversation: admissionRewind ?? admissionRollover ?? [...superseded, ...admittedMessages],
+            conversation: admissionRewind ?? admissionRollover ?? [...heardMessages, ...superseded, ...admittedMessages],
             ...(superseded.length === 0 ? {} : { pendingToolCalls: [], denials: {} }),
             // A rollover here folds what it was read from before any node sees it, and a side
             // chat's background is untrusted from its first step: either is kept in the flag.

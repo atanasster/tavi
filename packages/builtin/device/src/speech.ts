@@ -62,6 +62,12 @@ const ABBREVIATIONS = new Set([
 /** A fence line: three backticks or tildes, at any indentation (a list item's code is indented). */
 const FENCE = /^\s*(```|~~~)/;
 
+/** A chunk to say, and where it ends in the text pushed so far (after carriage returns are dropped). */
+export interface SpeechPiece {
+  readonly text: string;
+  readonly end: number;
+}
+
 /** Where a scan of the current line stopped, and what it was inside: carried between deltas so a line is read once. */
 interface ScanState {
   pos: number;
@@ -91,38 +97,52 @@ export class SpeechChunker {
   #lineStart = true;
   #fenced = false;
   #scan = freshScan();
+  /** How much of the text pushed so far comes before `#line`. */
+  #consumed = 0;
 
   constructor(language: string) {
     this.#language = language;
   }
 
   push(delta: string): string[] {
-    const chunks: string[] = [];
+    return this.pushPieces(delta).map((piece) => piece.text);
+  }
+
+  end(): string[] {
+    return this.endPieces().map((piece) => piece.text);
+  }
+
+  /** As `push`, each chunk with where it ends in the text pushed so far. */
+  pushPieces(delta: string): SpeechPiece[] {
+    const chunks: SpeechPiece[] = [];
     this.#line += delta.replace(/\r/g, "");
     for (let newline = this.#line.indexOf("\n"); newline >= 0; newline = this.#line.indexOf("\n")) {
       const rest = this.#line.slice(newline + 1);
       this.#line = this.#line.slice(0, newline);
       this.#endLine(chunks);
+      this.#consumed += 1;
       this.#line = rest;
     }
     if (!this.#fenced && !this.#mayOpenFence()) this.#cut(chunks);
     return chunks;
   }
 
-  end(): string[] {
-    const chunks: string[] = [];
+  /** As `end`, each chunk with where it ends in the text pushed. */
+  endPieces(): SpeechPiece[] {
+    const chunks: SpeechPiece[] = [];
     this.#endLine(chunks);
     this.#fenced = false;
     return chunks;
   }
 
   /** Ends the current line: a fence marker toggles the fence, anything else outside one is spoken to its end. */
-  #endLine(chunks: string[]): void {
+  #endLine(chunks: SpeechPiece[]): void {
     if (this.#lineStart && isFence(this.#line)) this.#fenced = !this.#fenced;
     else if (!this.#fenced) {
       this.#cut(chunks);
       this.#emit(this.#line, chunks);
     }
+    this.#consumed += this.#line.length;
     this.#line = "";
     this.#lineStart = true;
     this.#scan = freshScan();
@@ -134,9 +154,10 @@ export class SpeechChunker {
   }
 
   /** Emits every closed piece of the current line, keeping the open rest. */
-  #cut(chunks: string[]): void {
+  #cut(chunks: SpeechPiece[]): void {
     for (let cut = this.#nextCut(); cut > 0; cut = this.#nextCut()) {
       this.#emit(this.#line.slice(0, cut), chunks);
+      this.#consumed += cut;
       this.#line = this.#line.slice(cut);
       this.#scan = freshScan();
     }
@@ -181,11 +202,12 @@ export class SpeechChunker {
     return 0;
   }
 
-  #emit(raw: string, chunks: string[]): void {
+  /** Emits `raw`, which starts where `#line` does. */
+  #emit(raw: string, chunks: SpeechPiece[]): void {
     const lineStart = this.#lineStart;
     this.#lineStart = false;
     const spoken = speakable(cleanMarkdown(raw, lineStart), this.#language);
-    if (/[\p{L}\p{N}]/u.test(spoken)) chunks.push(spoken);
+    if (/[\p{L}\p{N}]/u.test(spoken)) chunks.push({ text: spoken, end: this.#consumed + raw.length });
   }
 }
 
