@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Provisional until the `windows` job's first run names every file that needs POSIX (its workspace tests
 // do not fail the job until then); from that run on, this only comes down.
-const MAX_POSIX_ONLY = 11;
+// 12: the device endpoint (a Unix socket a Windows owner never opens) came after the first run.
+const MAX_POSIX_ONLY = 12;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

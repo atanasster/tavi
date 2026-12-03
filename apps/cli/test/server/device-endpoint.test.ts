@@ -10,7 +10,7 @@ import {
 } from "@tavi/contracts";
 import type { ApprovalRecord, ClientEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
-import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -169,7 +169,7 @@ const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] 
 
 const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8);
 
-describe.skipIf(process.platform === "win32")("the device endpoint", () => {
+describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("is published group-readable beside the owner's own, and gone once the owner stops", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

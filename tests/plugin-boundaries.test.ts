@@ -196,6 +196,8 @@ const COMPOSITION: readonly CompositionOwner[] = [
   { packages: ["@tavi/plugin-collectors"], owners: { "features/collectors/host.ts": "any" } },
   { packages: ["@tavi/plugin-site-skills"], owners: { "features/browser/site-skills-host.ts": "any" } },
   { packages: ["@tavi/plugin-local"], owners: { "runtime/channels.ts": "any" } },
+  // A spoken reply is cut into sentences where the device's speech stream is made.
+  { packages: ["@tavi/plugin-device"], owners: { "features/device/speech-stream.ts": ["./speech"] } },
   // The channels and the browser view are what the catalog ships; composition takes them from its BUILTIN_CHANNELS.
   {
     packages: ["@tavi/plugin-telegram", "@tavi/plugin-mailgun", "@tavi/plugin-gmail", "@tavi/plugin-browser-view"],

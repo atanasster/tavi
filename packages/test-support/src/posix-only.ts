@@ -23,6 +23,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
   { file: "packages/builtin/browser/test/playwright.real.test.ts", reason: "a browser's process tree is ended by its process group" },
   { file: "tests/release.test.ts", reason: "the clean install runs npm, which Windows has only as a .cmd shim" },
   { file: "tests/terminal.test.ts", reason: "a pseudo-terminal is driven through script(1)" },
+  {
+    file: "apps/cli/test/server/device-endpoint.test.ts",
+    reason: "a spoken device's endpoint is a Unix socket: a Windows owner opens none",
+  },
 ];
 
 /**
