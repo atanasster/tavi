@@ -389,10 +389,17 @@ export function createOfferScope(scope: HookScope) {
    * the call is the one it must still match. The model node's calls and an
    * admission's epoch flush alike.
    */
-  const authorizeModels = (invocation: InvocationContext, config: RunnableConfig | undefined): ModelPort => ({
+  const authorizeModels = (invocation: InvocationContext, config: RunnableConfig | undefined): ModelPort =>
+    checkedModels(invocation, () => assertLeaseCurrent(options, config));
+  /**
+   * `authorizeModels` for a call no turn holds — a fold prepared while the chat is idle — so there is no
+   * execution lease to check: every other check runs, and it writes nothing to the thread.
+   */
+  const authorizeModelsOffTurn = (invocation: InvocationContext): ModelPort => checkedModels(invocation, async () => {});
+  const checkedModels = (invocation: InvocationContext, leaseCheck: () => Promise<void>): ModelPort => ({
     async stream(request, streamOptions) {
       const binding = await options.models.resolveBinding?.(request, invocation);
-      await assertLeaseCurrent(options, config);
+      await leaseCheck();
       streamOptions.signal.throwIfAborted();
       if ((await options.cancellations.get(invocation.runId)) !== undefined)
         throw new TaviError("CANCELLED", "Task was cancelled before model dispatch");
@@ -464,6 +471,7 @@ export function createOfferScope(scope: HookScope) {
     authorizedTools,
     toolDisclosureRefusal,
     authorizeModels,
+    authorizeModelsOffTurn,
     targetWaiting,
     takeSteers,
   };

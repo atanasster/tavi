@@ -302,6 +302,8 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     tainted: boolean,
     signal: AbortSignal | undefined,
     timeoutMs?: number,
+    /** `idle-fold` for a fold prepared while the chat is idle: its flush waits behind any turn. */
+    site?: "idle-fold",
   ): Promise<void> => {
     const flush = options.epochMemoryFlush;
     // A declined turn proposes nothing: it is never read by a model again.
@@ -367,6 +369,7 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
         sensitive: memorySettings.sensitive,
         ...(timeZone === undefined ? {} : { timeZone }),
         ...(flush.maxProposals === undefined ? {} : { maxProposals: flush.maxProposals }),
+        ...(site === undefined ? {} : { site }),
         ...(timeoutMs === undefined && flush.timeoutMs === undefined
           ? {}
           : { timeoutMs: Math.min(timeoutMs ?? Number.POSITIVE_INFINITY, flush.timeoutMs ?? Number.POSITIVE_INFINITY) }),

@@ -201,6 +201,13 @@ export type WorkflowPort = {
    */
   openHome?(input: { readonly workspaceId: string; readonly principalId: string }): Promise<string>;
   /**
+   * Prepares a fold of the whole of `threadId`'s conversation while it is idle (`voice.sessionIdleMs`), at
+   * background priority (its memory flush is an `idle-fold` call), without writing the thread: its next
+   * admission applies it, so the person never waits for it. An admission of the thread while it is being
+   * prepared cancels it and keeps the unfolded history. True when one is ready.
+   */
+  prepareIdleFold?(input: { readonly threadId: string; readonly signal: AbortSignal }): Promise<boolean>;
+  /**
    * The single admission path is `admit`.
    *
    * There is deliberately no separate "invoke this thread" operation: a caller

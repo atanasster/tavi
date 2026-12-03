@@ -43,6 +43,7 @@ import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "
 import { createMotionLink, type MotionLink } from "../features/device/motion.js";
 import { registerMotionTools } from "../features/device/motion-tools.js";
 import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
+import { startHomeIdleFold } from "../features/device/idle-fold.js";
 import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpokenEvents } from "../features/device/speech-stream.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -94,6 +95,7 @@ import {
   type ScheduleRecord,
   type ClientEvent,
   isVoiceApprovableCall,
+  voiceSessionIdleMsOf,
   voiceTurnTakingOf,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
@@ -707,6 +709,8 @@ export async function serve(
           dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
       });
+      // Home, folded in the background once it has been idle `voice.sessionIdleMs`.
+      startDeviceIdleFold(runtime, state);
       // A device's camera, through its sidecar: a frame for a local vision model, never kept.
       if (!runtime.tools.has(CAMERA_LOOK_TOOL_ID))
         registerCameraTool(runtime.tools, { camera: deviceCameraOf(runtime), muted: () => sensorStateOf(runtime).muted });
@@ -1318,6 +1322,32 @@ function browserDependencies(
       ? {}
       : { clearProfile: (workspaceId: string) => runtime.browser.clearProfile?.(workspaceId) ?? Promise.resolve({ closed: 0 }) }),
   };
+}
+
+/** The device workspace's Home, folded in the background while idle (`voice.sessionIdleMs`), until shutdown. */
+function startDeviceIdleFold(runtime: TaviRuntime, state: DispatchState): void {
+  const workflow = runtime.workflow;
+  const prepare = workflow?.prepareIdleFold;
+  if (workflow === undefined || prepare === undefined) return;
+  const { repositories } = runtime.store.asPort();
+  const workspaceId = state.target.workspaceId;
+  startHomeIdleFold(
+    {
+      idleMs: async () => voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings),
+      home: async () => {
+        const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+        const taskId = principalId === undefined ? undefined : await repositories.tasks.homeOf(workspaceId, principalId);
+        const task = taskId === undefined ? undefined : await repositories.tasks.get(taskId);
+        return task === undefined ? undefined : { taskId: task.taskId, threadId: task.threadId };
+      },
+      busy: (taskId) => runtime.abortRegistry.has(taskId),
+      lastWriteAt: async (threadId) => (await workflow.checkpoints.latest(threadId))?.createdAt ?? undefined,
+      prepare: (input) => prepare(input),
+      now: () => Date.parse(runtime.clock.now()),
+      onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+    },
+    state.shutdown.signal,
+  );
 }
 
 /** Whether a call of a registered tool may be approved by voice on a spoken device. */

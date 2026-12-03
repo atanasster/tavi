@@ -30,6 +30,7 @@ import { abortCode, graphFailureCode, STOPPED_TURN } from "./dispatch.js";
 import { ADMISSION_FLUSH_TIMEOUT_MS, isSummaryMessage, planEpochRollover, buildEpochRolloverFold } from "./epoch.js";
 import { invokeGraph, type CompiledWorkflowGraph, type WorkflowThreadState } from "./graph.js";
 import { extractInterrupts, pendingInterruptOf, resumeStillApplies } from "./interrupts.js";
+import type { PreparedFold } from "./idle-fold.js";
 import type { WorkflowScope } from "./scope.js";
 
 /** Effect classification for a tool name, defaulting to the most restrictive read. */
@@ -38,7 +39,13 @@ function effectOf(registry: ToolRegistryPort, toolName: string): string {
 }
 
 /** Runs one admitted invocation through the graph and reads its outcome. */
-export function createRunInvocation(scope: WorkflowScope & { readonly compiled: CompiledWorkflowGraph }) {
+export function createRunInvocation(
+  scope: WorkflowScope & {
+    readonly compiled: CompiledWorkflowGraph;
+    /** The fold prepared while the thread was idle (`prepareIdleFold`), taken once; one being prepared is cancelled. */
+    readonly takePreparedFold?: (threadId: string) => PreparedFold | undefined;
+  },
+) {
   const {
     admittedFolders,
     authorizeModels,
@@ -65,6 +72,7 @@ export function createRunInvocation(scope: WorkflowScope & { readonly compiled: 
     spanLabel,
     stepCeiling,
     takeFreshContext,
+    takePreparedFold,
     targetWaiting,
     turnBaseline,
     turnBaselines,
@@ -190,6 +198,8 @@ export function createRunInvocation(scope: WorkflowScope & { readonly compiled: 
         );
       })());
     turnBaselines.set(input.threadId, {});
+    // Any admission ends an idle fold still being prepared; a ready one is this admission's to apply or drop.
+    const preparedFold = takePreparedFold?.(input.threadId);
     const admittedMessages: WorkflowMessage[] = input.messages.map((message) => ({
       id: message.id,
       role: message.role,
@@ -234,6 +244,16 @@ export function createRunInvocation(scope: WorkflowScope & { readonly compiled: 
             const conversation =
               (previousState.values as { readonly conversation?: readonly WorkflowMessage[] } | undefined)?.conversation ?? [];
             if (conversation.length === 0 || pendingInterruptOf(previousState) !== undefined) return undefined;
+            // A fold prepared while the chat was idle, of the conversation as it still is: applied with no flush to wait for.
+            if (preparedFold !== undefined && preparedFold.afterId === conversation.at(-1)?.id && admittedMessages[0]?.role === "user") {
+              // It is the fresh context a person may also have asked for.
+              await takeFreshContext(input.context.runId);
+              const rollover = { ...preparedFold.fold, append: [...preparedFold.fold.append, ...admittedMessages] };
+              await epochRolledOver(input.context.runId, rollover);
+              // Its memory flush runs behind this turn, at background priority: the person never waits for it.
+              void preparedFold.flush();
+              return rollover;
+            }
             // Fresh context: a person asked for this message to start a new epoch, whatever the chat's length.
             const fresh = admittedMessages.some((message) => message.role === "user") && (await takeFreshContext(input.context.runId));
             const plan = planEpochRollover([...conversation, ...admittedMessages], {

@@ -57,6 +57,7 @@ const BACKGROUND_SITES: ReadonlySet<ModelCallSite> = new Set([
   "memory-review",
   "consolidation",
   "summarizer",
+  "idle-fold",
 ]);
 
 /** A call's class, from where it was made. A routine's evaluation runs against its own deadline, so it is not held. */

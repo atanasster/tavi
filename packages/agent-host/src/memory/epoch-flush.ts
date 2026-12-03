@@ -160,6 +160,8 @@ export interface EpochFlushInput {
   readonly now: () => string;
   readonly maxProposals?: number;
   readonly timeoutMs?: number;
+  /** Where the call is made from: a fold prepared while the chat is idle flushes at background priority (`idle-fold`). */
+  readonly site?: "epoch-flush" | "idle-fold";
   /** The workspace's zone: a date-only `validUntil` holds through that day there. Absent: UTC. */
   readonly timeZone?: string;
   /** The workspace's `sensitive` setting: `"skip"` drops a sensitive draft, `"suggest"` files it marked. Absent: `"skip"`. */
@@ -208,7 +210,7 @@ export async function runEpochMemoryFlush(
     attemptNumber: EPOCH_FLUSH_ATTEMPT_NUMBER,
     maxOutputTokens: EPOCH_FLUSH_MAX_OUTPUT_TOKENS,
     what: "the flush call",
-    site: "epoch-flush",
+    site: input.site ?? "epoch-flush",
     // The flush shares the fold's purpose: doctor and chat measurement tell it apart by its attempt prefix.
     purpose: "summary",
   });

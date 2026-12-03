@@ -1,7 +1,8 @@
 import { FLUSH, flushProvider } from "./support/flush-provider.js";
+import { priorityOfSite } from "../src/models/scheduler.js";
 import { MEMORY_FLUSH_MARKER, parseCaptureDrafts } from "@tavi/plugin-kit/memory";
 import { proposalOf } from "../src/memory/epoch-flush.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { z } from "zod";
 
@@ -2859,6 +2860,133 @@ describe("fresh context", () => {
     });
     await adapter.admit({ context, operationKey: "z-0", kind: "start", prompt: "first" }, {});
     expect(takes).toEqual([]);
+  });
+});
+
+describe("a fold prepared while the chat is idle", () => {
+  /** `model`, with the site each flush call was made from. */
+  const withSites = (model: ModelPort) => {
+    const sites: (string | undefined)[] = [];
+    const port: ModelPort = {
+      stream: (request, options) => {
+        if (request.attemptNumber === EPOCH_FLUSH_ATTEMPT_NUMBER) sites.push(options.site);
+        return model.stream(request, options);
+      },
+    };
+    return { port, sites };
+  };
+  const userWords = (request: ModelRequest | undefined) =>
+    (request?.messages ?? []).filter((message) => message.role === "user").map((message) => said(message).split("\n")[0]);
+  /** An artifact store whose archive write waits until `release` is called. */
+  const heldArtifacts = () => {
+    const inner = createInMemoryArtifactRepository();
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let writing: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      writing = resolve;
+    });
+    const artifacts: ArtifactRepositoryPort = Object.assign(Object.create(inner) as ArtifactRepositoryPort, {
+      putArtifact: async (input: Parameters<ArtifactRepositoryPort["putArtifact"]>[0]) => {
+        writing();
+        await released;
+        return inner.putArtifact(input);
+      },
+    });
+    return { artifacts, started, release };
+  };
+
+  it("is applied at the next message with nothing to wait for, its memory flushed behind that turn at background priority", async () => {
+    const model = flushingModel(() => FLUSH_ANSWER);
+    const { port, sites } = withSites(model);
+    const memory = proposingMemory();
+    const adapter = createWorkflowAdapter({ ...adapterOptionsFor(port, memory), epochRolloverMessages: 400 });
+    const first = await adapter.admit({ context, operationKey: "i-0", kind: "start", prompt: "first" }, {});
+    await adapter.admit({ context, taskId: first.taskId, operationKey: "i-1", kind: "reply", prompt: "second" }, {});
+    expect(await adapter.prepareIdleFold({ threadId: first.threadId, signal: new AbortController().signal })).toBe(true);
+    // Prepared, not yet flushed: a fold that is dropped claims no epoch.
+    expect(sites).toEqual([]);
+    const before = model.calls.length;
+    const third = await adapter.admit({ context, taskId: first.taskId, operationKey: "i-2", kind: "reply", prompt: "third" }, {});
+    expect(third.outcome.status).toBe("completed");
+    const request = model.calls[before];
+    const summary = epochSummaryIn(request?.messages.find((message) => carriesEpochSummary(message)));
+    expect(summary).toContain('"first"');
+    expect(summary).toContain('"second"');
+    expect(userWords(request)).toEqual(["third"]);
+    await vi.waitFor(() => expect(sites).toEqual(["idle-fold"]));
+    expect(priorityOfSite("idle-fold")).toBe("background");
+    await vi.waitFor(() => expect(memory.proposed.length).toBeGreaterThan(0));
+    // Applied once: the next message folds nothing more.
+    const after = model.calls.length;
+    await adapter.admit({ context, taskId: first.taskId, operationKey: "i-3", kind: "reply", prompt: "fourth" }, {});
+    expect(userWords(model.calls[after])).toEqual(["third", "fourth"]);
+    expect(model.violations).toEqual([]);
+  });
+
+  it("is cancelled by a message that comes while it is prepared: that turn keeps the unfolded history, and no epoch is claimed", async () => {
+    const model = flushingModel(() => FLUSH_ANSWER);
+    const held = heldArtifacts();
+    const claims: string[] = [];
+    const adapter = createWorkflowAdapter({
+      ...adapterOptionsFor(model, proposingMemory()),
+      artifacts: held.artifacts,
+      epochRolloverMessages: 400,
+      memoryMarks: { claim: async (input) => (claims.push(input.mark), true) },
+    });
+    const first = await adapter.admit({ context, operationKey: "c-0", kind: "start", prompt: "first" }, {});
+    const preparing = adapter.prepareIdleFold({ threadId: first.threadId, signal: new AbortController().signal });
+    await held.started;
+    const before = model.calls.length;
+    const second = await adapter.admit({ context, taskId: first.taskId, operationKey: "c-1", kind: "reply", prompt: "second" }, {});
+    expect(second.outcome.status).toBe("completed");
+    held.release();
+    expect(await preparing).toBe(false);
+    expect(model.calls[before]?.messages.some((message) => carriesEpochSummary(message))).toBe(false);
+    expect(userWords(model.calls[before])).toEqual(["first", "second"]);
+    expect(model.flushes).toHaveLength(0);
+    expect(claims).toEqual([]);
+    // Nothing is left for the next message either.
+    const after = model.calls.length;
+    await adapter.admit({ context, taskId: first.taskId, operationKey: "c-2", kind: "reply", prompt: "third" }, {});
+    expect(userWords(model.calls[after])).toEqual(["first", "second", "third"]);
+  });
+
+  it("prepares nothing while a turn runs, for a chat with no turn yet, or once its own signal is stopped", async () => {
+    const inner = chattyModel();
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calling: () => void = () => {};
+    const called = new Promise<void>((resolve) => {
+      calling = resolve;
+    });
+    let hold = false;
+    const model: ModelPort = {
+      async stream(request, options) {
+        if (hold) {
+          calling();
+          await released;
+        }
+        return inner.stream(request, options);
+      },
+    };
+    const adapter = createWorkflowAdapter({ ...adapterOptionsFor(model, proposingMemory()), epochRolloverMessages: 400 });
+    expect(await adapter.prepareIdleFold({ threadId: "thread-none", signal: new AbortController().signal })).toBe(false);
+    const first = await adapter.admit({ context, operationKey: "d-0", kind: "start", prompt: "first" }, {});
+    const stopped = new AbortController();
+    stopped.abort();
+    expect(await adapter.prepareIdleFold({ threadId: first.threadId, signal: stopped.signal })).toBe(false);
+    hold = true;
+    const running = adapter.admit({ context, taskId: first.taskId, operationKey: "d-1", kind: "reply", prompt: "second" }, {});
+    await called;
+    expect(await adapter.prepareIdleFold({ threadId: first.threadId, signal: new AbortController().signal })).toBe(false);
+    hold = false;
+    release();
+    expect((await running).outcome.status).toBe("completed");
   });
 });
 

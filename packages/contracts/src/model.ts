@@ -225,6 +225,8 @@ export const MODEL_CALL_SITES = [
   "memory-review",
   "consolidation",
   "summarizer",
+  // A spoken Home chat's fold, prepared while it is idle (`voice.sessionIdleMs`).
+  "idle-fold",
   "extract",
   "extract-repair",
   "find",

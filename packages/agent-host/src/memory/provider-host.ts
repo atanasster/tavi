@@ -73,7 +73,7 @@ export function meteredMemoryHost(input: {
   /** The call, as its error names it when it does not complete. */
   readonly what: string;
   /** The ledger's site for the call. */
-  readonly site: "memory-review" | "consolidation" | "epoch-flush";
+  readonly site: "memory-review" | "consolidation" | "epoch-flush" | "idle-fold";
   /** What the ledger counts the call as: `extraction`, or the flush's `summary` (it shares the fold's). */
   readonly purpose?: "extraction" | "summary";
 }): MemoryProviderModelHost {

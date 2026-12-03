@@ -235,6 +235,10 @@ export const MAX_BROWSER_DOWNLOAD_MAX_MIB = 4096;
 /** How long after a spoken device finishes speaking it still listens without its wake word (`voice.followUpMs`). */
 export const DEFAULT_VOICE_FOLLOW_UP_MS = 6_000;
 export const MAX_VOICE_FOLLOW_UP_MS = 60_000;
+/** The longest `voice.sessionIdleMs` may be: a day. */
+export const MAX_VOICE_SESSION_IDLE_MS = 86_400_000;
+/** `voice.sessionIdleMs` when the workspace sets none: ten minutes. */
+export const DEVICE_VOICE_SESSION_IDLE_MS = 600_000;
 /** The silence that ends an utterance on a spoken device (`voice.endpointMs`). */
 export const DEFAULT_VOICE_ENDPOINT_MS = 600;
 export const MIN_VOICE_ENDPOINT_MS = 200;
@@ -431,6 +435,12 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceEndpointMs: z.number().int().min(MIN_VOICE_ENDPOINT_MS).max(MAX_VOICE_ENDPOINT_MS).optional(),
   /**
+   * `voice.sessionIdleMs`: once a spoken device's Home chat has been idle this long, in milliseconds, it is
+   * folded in the background, so the next thing said starts on a short context. `0` never. Read only under
+   * `--profile device`. Absent: `DEVICE_VOICE_SESSION_IDLE_MS`.
+   */
+  voiceSessionIdleMs: z.number().int().min(0).max(MAX_VOICE_SESSION_IDLE_MS).optional(),
+  /**
    * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
    * when a spoken device's camera sees someone arrive, leave, or wave
    * (`SENSOR_PROMPT_SETTINGS`), such as "Greet whoever came in, in one short
@@ -554,6 +564,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "parallelReads",
   "voiceFollowUpMs",
   "voiceEndpointMs",
+  "voiceSessionIdleMs",
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",
@@ -669,6 +680,14 @@ export interface VoiceTurnTaking {
   readonly endpointMs: number;
   /** After the device asked a question: an answer to one is short ("yes", "at five"), so it is waited for less. */
   readonly questionEndpointMs: number;
+}
+
+/**
+ * `voice.sessionIdleMs` in force on a device (`--profile device`, the only owner that folds Home while idle):
+ * the workspace's, else ten minutes. `0` is off.
+ */
+export function voiceSessionIdleMsOf(settings: WorkspaceSettings): number {
+  return settings.voiceSessionIdleMs ?? DEVICE_VOICE_SESSION_IDLE_MS;
 }
 
 /** `settings`' turn-taking, each value its default when unset; after a question, 60% of the silence, never under the minimum. */

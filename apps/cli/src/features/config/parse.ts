@@ -45,6 +45,7 @@ const CONFIG_KEYS = [
   "tools.parallelReads",
   "voice.followUpMs",
   "voice.endpointMs",
+  "voice.sessionIdleMs",
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
@@ -200,6 +201,11 @@ Keys:
   voice.endpointMs           200-3000: the silence that ends what you say to a
                              spoken device, in ms; 60% of it after the device
                              asked a question. Default: 600
+  voice.sessionIdleMs        0-86400000: once a spoken device's Home has been
+                             idle this long, in ms, it is folded in the
+                             background so the next turn starts short; 0 never.
+                             Only under tavi serve --profile device.
+                             Default: 600000
   sensor.onArrive            What Home is asked when a spoken device's camera
   sensor.onLeave             sees someone arrive, leave or wave: one line,
   sensor.onWave              such as "Greet whoever came in, briefly". Default:

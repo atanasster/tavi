@@ -2,6 +2,7 @@ import { type ContentLabel, type CheckpointDescriptor, type InvocationContext, T
 import { createAdmit, createOpenHome } from "./admission.js";
 import { isEpochSummaryMessage } from "./epoch.js";
 import { latestCheckpointOf, listCheckpoints, buildWorkflowGraph, type CompiledWorkflowGraph } from "./graph.js";
+import { createIdleFolds } from "./idle-fold.js";
 import { createRunInvocation } from "./invocation.js";
 import { knownUrlSetOf } from "./known-urls.js";
 import { createApproveNode } from "./nodes/approve.js";
@@ -39,7 +40,8 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
     scope.saver,
   );
   graph = compiled;
-  const run = { ...scope, compiled };
+  const idleFolds = createIdleFolds({ ...scope, compiled });
+  const run = { ...scope, compiled, takePreparedFold: idleFolds.takePrepared };
   const runInvocation = createRunInvocation(run);
   const admit = createAdmit({ ...run, ...createTurnSupport(run), runInvocation });
   const { saver, contextLabelOf, previousLabelState, originOf } = scope;
@@ -50,6 +52,8 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
     admit,
 
     openHome: createOpenHome(scope),
+
+    prepareIdleFold: idleFolds.prepareIdleFold,
 
     checkpoints: {
       listCheckpoints(threadId: string, limit: number): Promise<readonly CheckpointDescriptor[]> {

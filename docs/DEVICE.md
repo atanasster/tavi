@@ -142,10 +142,11 @@ Try it with no hardware: `tavi device simulate-controller --listen motion.sock` 
 
 ## Taking turns
 
-The device wakes on its wake word, hears what you say, and answers. Two settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
+The device wakes on its wake word, hears what you say, and answers. Three settings shape the conversation ([CONFIGURATION.md](CONFIGURATION.md#workspace-settings)):
 
 - **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
 - **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
+- **`voice.sessionIdleMs`** (default 10 minutes, under `--profile device`): once Home has been quiet this long, its conversation is folded into a summary in the background, so the next thing you say starts on a short context and the small model answers faster. The fold is made while no turn runs, and a turn that starts while it is being made cancels it and keeps the conversation as it was. The next turn picks it up with nothing to wait for, and the memory the fold may suggest is drafted behind that turn, at background priority. `0` turns it off.
 
 The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in and [what it says on its own](#what-the-device-says-on-its-own), and again after a reconnect, so a change applies from its next connection.
 
