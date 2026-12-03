@@ -145,6 +145,24 @@ describe("ToolRegistry", () => {
     expect((await registry.listOffered({ workspaceId: "other" })).map((tool) => tool.id)).toEqual(["fixture.open"]);
   });
 
+  it("lists only the tools a turn can be offered, and runs no other tool's check", async () => {
+    const registry = new ToolRegistry();
+    const staged = new ToolRegistry();
+    staged.register({ ...baseDefinition, id: "fixture.browse", handler: async () => ({ ok: true }) });
+    let gateChecks = 0;
+    registry.adopt(staged, async () => {
+      gateChecks += 1;
+      return true;
+    });
+    registry.register({ ...baseDefinition, id: "fixture.spoken", handler: async () => ({ ok: true }) });
+    expect((await registry.listOffered({ workspaceId: "default", only: new Set(["fixture.spoken"]) })).map((tool) => tool.id)).toEqual([
+      "fixture.spoken",
+    ]);
+    expect(gateChecks).toBe(0);
+    expect((await registry.listOffered({ workspaceId: "default" })).map((tool) => tool.id)).toEqual(["fixture.browse", "fixture.spoken"]);
+    expect(gateChecks).toBe(1);
+  });
+
   it("runs a predicate shared by several tools once per listing, and keeps its listing until a tool changes", async () => {
     const registry = new ToolRegistry();
     let reads = 0;

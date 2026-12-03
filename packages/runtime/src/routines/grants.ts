@@ -631,7 +631,11 @@ export function routineResearchTools(
     list: () => tools.list().filter((tool) => allowed.has(tool.id)),
     listOffered: async (context) => {
       const offered = new Set((await tools.listOffered(context)).map((tool) => tool.id));
-      return tools.list().filter((tool) => allowed.has(tool.id) && (offered.has(tool.id) || tool.id === "web_fetch"));
+      return tools
+        .list()
+        .filter(
+          (tool) => allowed.has(tool.id) && (offered.has(tool.id) || (tool.id === "web_fetch" && context.only?.has(tool.id) !== false)),
+        );
     },
     get(id) {
       if (!allowed.has(id)) return undefined;

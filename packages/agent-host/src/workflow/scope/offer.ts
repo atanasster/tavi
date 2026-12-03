@@ -173,6 +173,11 @@ export function createOfferScope(scope: HookScope) {
     const origin = once(() => originOf(taskId, task()));
     const toolProfile = once(async () => await options.toolProfile?.(invocation.workspaceId));
     const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
+    const voiceCore = once(async () => {
+      // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
+      if ((await toolProfile()) !== "voice" || !(await attended())) return undefined;
+      return new Set((await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE);
+    });
     return {
       task,
       policy,
@@ -187,12 +192,12 @@ export function createOfferScope(scope: HookScope) {
       layout: once(async () => await options.promptLayout?.(invocation.workspaceId)),
       toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, taskId)),
       toolProfile,
-      voiceCore: once(async () => {
-        // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
-        if ((await toolProfile()) !== "voice" || !(await attended())) return undefined;
-        return new Set((await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE);
+      voiceCore,
+      // A spoken turn's list is its voice core alone: no other tool's offer check runs (the browser's loads Playwright).
+      offered: once(async () => {
+        const core = await voiceCore();
+        return await options.tools.listOffered({ ...offerContextOf(invocation), ...(core === undefined ? {} : { only: core }) });
       }),
-      offered: once(() => options.tools.listOffered(offerContextOf(invocation))),
     };
   };
   /**

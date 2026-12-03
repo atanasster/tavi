@@ -45,6 +45,11 @@ export interface ToolOfferContext {
    * offered there. Absent outside a turn (a routine's grant, a listing).
    */
   readonly outsideConversation?: true;
+  /**
+   * The only tools the turn can be offered (a spoken chat's voice core): the others are left out, and their
+   * offer checks are not run. Absent: every registered tool is considered.
+   */
+  readonly only?: ReadonlySet<string>;
 }
 
 /**

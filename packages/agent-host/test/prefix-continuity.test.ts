@@ -16,6 +16,7 @@ import {
   type RouterPort,
   type RouterReceipt,
   type RouterRepositoryPort,
+  type ToolOfferContext,
   type ToolRegistryPort,
 } from "@tavi/contracts";
 import { partialFake } from "@tavi/test-support";
@@ -819,6 +820,8 @@ describe("prefix continuity across a chat's model calls", () => {
     it("offers a spoken chat only its voice core, no tools.search, two steps, and refuses any other tool", async () => {
       const reminders: DeclaredToolDefinition = { ...definition, id: "reminders.create", description: "Create a reminder" };
       const turn = async (origin: "cli" | "schedule") => {
+        const registry = registryWith([definition, reminders]);
+        const asked: (ReadonlySet<string> | undefined)[] = [];
         const { bodies, adapter } = harnessWith(
           (index) =>
             new Response(
@@ -833,7 +836,13 @@ describe("prefix continuity across a chat's model calls", () => {
             promptLayout: async () => "v2",
             toolProfile: async () => "voice",
             voiceCore: async () => ["notes.read"],
-            tools: registryWith([definition, reminders]),
+            tools: {
+              ...registry,
+              listOffered: async (offer: ToolOfferContext) => {
+                asked.push(offer.only);
+                return await registry.listOffered(offer);
+              },
+            },
           },
         );
         const admitted = await adapter.admit({
@@ -847,9 +856,12 @@ describe("prefix continuity across a chat's model calls", () => {
         });
         const tools = (body: string) =>
           ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((tool) => tool.function.name);
-        return { admitted, bodies, tools };
+        return { admitted, bodies, tools, asked };
       };
       const spoken = await turn("cli");
+      // The registry is asked for the voice core alone, so no other tool's offer check runs.
+      expect(spoken.asked).not.toHaveLength(0);
+      for (const only of spoken.asked) expect(only).toEqual(new Set(["notes.read"]));
       expect(spoken.admitted.outcome.status, spoken.admitted.outcome.finalText).toBe("completed");
       expect(spoken.tools(spoken.bodies[0]!)).toEqual(["notes_read"]);
       // Called by name though not offered: refused. The second step is the turn's last: its tools stay listed for the
@@ -860,6 +872,7 @@ describe("prefix continuity across a chat's model calls", () => {
       // An unattended run keeps its whole list.
       const scheduled = await turn("schedule");
       expect(scheduled.tools(scheduled.bodies[0]!)).toEqual(["notes_read", "reminders_create"]);
+      expect(scheduled.asked.every((only) => only === undefined)).toBe(true);
     });
 
     it("offers a spoken-only tool to a voice core alone, refuses it by name elsewhere, and states a spoken turn's few facts", async () => {

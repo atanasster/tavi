@@ -293,7 +293,8 @@ export class ToolRegistry implements ToolRegistryPort {
    * several tools (a plugin's "is anything configured" check) runs once for the listing.
    */
   async listOffered(context: ToolOfferContext): Promise<readonly DeclaredToolDefinition[]> {
-    const tools = this.list();
+    const only = context.only;
+    const tools = only === undefined ? this.list() : this.list().filter((tool) => only.has(tool.id));
     const verdicts = new Map<(context: ToolOfferContext) => boolean | Promise<boolean>, Promise<boolean>>();
     const verdictOf = (offered: (context: ToolOfferContext) => boolean | Promise<boolean>): Promise<boolean> => {
       let verdict = verdicts.get(offered);
