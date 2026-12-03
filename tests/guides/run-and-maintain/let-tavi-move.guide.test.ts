@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
 import { cli } from "../../../scripts/docs/session.mjs";
@@ -77,7 +77,7 @@ walkGuide("run-and-maintain/let-tavi-move", {
       });
       expect(screen.join("\n")).toContain("motion.turn: declined by voice");
       // Its terminal has said all it will once the owner has said hello again, or after a moment.
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await delay(500);
       expect(controllerSaid.slice(before).filter((line) => line.startsWith("turn"))).toEqual([]);
     },
     "drive-it-into-something": async (walk) => {
