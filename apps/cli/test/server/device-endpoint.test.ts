@@ -933,6 +933,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       "sensor:gesture.wave",
       "sensor:mute.on",
       "sensor:person.left",
+      ...spokenWavs(directory, ["What time is it"]),
       "sensor:mute.off",
     ];
     const options = { action: "simulate", utterances: sensed, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
@@ -946,7 +947,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         "03 sensed gesture.wave: started nothing (no-rule)",
         "04 sensed mute.on: noted, muted",
         "05 sensed person.left: started nothing (muted)",
-        "06 sensed mute.off: noted, listening",
+        '06 heard "What time is it": refused: the microphone is off',
+        '   said "Microphone off."',
+        "07 sensed mute.off: noted, listening",
       ].join("\n"),
     );
     // Home was asked what the rule says, after what the camera saw.
@@ -954,6 +957,34 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const home = (await repositories.tasks.homeOf("default", principal)) ?? "";
     const saved = (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn;
     expect(JSON.stringify(saved)).toContain("(The device's camera saw someone arrive.) Greet whoever came in, briefly.");
+  });
+
+  it("hears nothing while muted, not even a fast intent, and stays muted across a restart until the switch is off", async () => {
+    const directory = directories.create();
+    const first = await startDevice(directory);
+    const device = await attachDevice(directory);
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    expect((await device.request("device", utterance("what time is it", "u1"), "u1")).result).toEqual({ kind: "muted" });
+    expect((await device.request("device", utterance("What is the weather like?", "u2"), "u2")).result).toEqual({ kind: "muted" });
+    const partial = { action: "partial", utteranceId: "u3", text: "Tell me a story", stable: true };
+    expect((await device.request("device", partial, "p1")).result).toEqual({ backchannel: false, prefilling: false });
+    const kept = join(deviceDirectoryOf({ dataDirectory: directory }), "mute.json");
+    await waitFor(() => existsSync(kept));
+    expect(mode(kept)).toBe("600");
+    // Nothing was started or saved in Home.
+    const repositories = first.runtime.store.asPort().repositories;
+    expect(await repositories.tasks.homeOf("default", "operator")).toBeUndefined();
+    await device.close();
+    await first.shutdown("restart");
+
+    await startDevice(directory);
+    const again = await attachDevice(directory);
+    expect((await again.request("device", utterance("what time is it", "u4"), "u4")).result).toEqual({ kind: "muted" });
+    await again.request("device", { action: "sensor", event: "mute.off", eventId: "m2" }, "m2");
+    expect((await again.request("device", utterance("what time is it", "u5"), "u5")).result).toMatchObject({
+      kind: "intent",
+      intent: "time",
+    });
   });
 
   it("starts no sensor turn while Home is in one", async () => {

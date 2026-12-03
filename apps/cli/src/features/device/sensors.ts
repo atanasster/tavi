@@ -1,10 +1,15 @@
+import { readFileSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { SENSOR_DEBOUNCE_MS, SENSOR_EVENTS, SENSOR_TURNS_PER_HOUR, type SensorEvent, type SensorTurnEvent } from "@tavi/contracts";
 
 /**
- * What the owner remembers of a device's sensors between events, for as long
- * as it runs: whether the device's mute switch is on, and when each sensor
- * event last started a turn. Nothing of it is stored: a restart forgets it,
- * and the sidecar reports its switch again when it reconnects.
+ * What the owner remembers of a device's sensors between events: whether the
+ * device's mute switch is on, and when each sensor event last started a turn.
+ * Only the switch is kept across a restart (`DEVICE_MUTE_FILE`): a device
+ * muted before it is never heard after, until the sidecar says the switch is
+ * off. The turns' times are forgotten.
  */
 export interface SensorState {
   muted: boolean;
@@ -38,6 +43,25 @@ export function createSensorState(): SensorState {
       recentOf(event, nowMs).push(nowMs);
     },
   };
+}
+
+/** Where the mute switch is kept in the device folder, mode `0600`: `{ "muted": true }`. */
+export const DEVICE_MUTE_FILE = "mute.json";
+
+/** Whether the device folder says the device was muted; false with no file or one that cannot be read. */
+export function readMuted(directory: string): boolean {
+  try {
+    return (JSON.parse(readFileSync(join(directory, DEVICE_MUTE_FILE), "utf8")) as { muted?: unknown }).muted === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps the mute switch in the device folder, replacing the file whole. */
+export async function saveMuted(directory: string, muted: boolean): Promise<void> {
+  const path = join(directory, DEVICE_MUTE_FILE);
+  await writeFile(`${path}.tmp`, JSON.stringify({ muted }), { mode: 0o600 });
+  await rename(`${path}.tmp`, path);
 }
 
 /** How `simulate` names a sensor event among its WAVs: `sensor:person.appeared`. */

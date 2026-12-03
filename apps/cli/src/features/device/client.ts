@@ -397,7 +397,9 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
         : `started nothing (${turn.ignored})`
       : turn.kind === "intent"
         ? `answered at once (${turn.intent ?? "intent"})`
-        : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
+        : turn.kind === "muted"
+          ? "refused: the microphone is off"
+          : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
   return [
     `${String(index).padStart(2, "0")} ${turn.from.startsWith(SENSOR_PREFIX) ? `sensed ${turn.heard}` : `heard "${turn.heard}"`}: ${how}`,
     ...(turn.failure === undefined ? [] : [`   ${turn.failure.code}: ${turn.failure.message}`]),

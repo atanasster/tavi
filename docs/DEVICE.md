@@ -50,6 +50,7 @@ Under the device profile the owner opens the device endpoint in a folder of its 
 | `device.token` | `0640` | The device's cookie: its own, never the owner's. |
 | `device.json` | `0640` | Where the socket is, and which owner bound it (`DeviceDiscoverySchema`). |
 | `stages.jsonl` | `0600` | How long the last 50 spoken turns and fast intents took, the owner's timings and the sidecar's (`timing`) side by side: timings only, never what was said. The owner's alone, and kept across restarts; `tavi device status` reads it. |
+| `mute.json` | `0600` | Whether the mute switch was on, so a device muted before a restart stays muted after it until the sidecar says the switch is off. The owner's alone. |
 
 The folder is made `0750` when it is missing, and the owner refuses to start on one that is someone else's, that other users can enter, or that its group can write. Who may talk to the owner is the folder's group: give it the sidecar's group (`chgrp tavi-device /run/tavi-device`) and add no one else. The owner gives its three files the folder's group, so it must be a member of that group itself.
 
@@ -171,7 +172,7 @@ tavi config set sensor.onArrive "Greet whoever came in, in one short sentence."
 - within a minute of the last turn that event started, so someone pacing in a doorway is greeted once, and after six in an hour;
 - while the device's **mute switch** is on. The sidecar reports the switch (`mute.on`, `mute.off`) and says "Microphone off." and "I'm listening.", so a muted device says so instead of failing silently.
 
-The owner keeps these counts in memory only: a restart forgets them, and the sidecar reports its switch again when it reconnects. A sensor's turn is kept in Home's history, as any turn is, and goes with it. Try it with `tavi device simulate sensor:person.appeared --out speech`.
+While the switch is on, the owner hears nothing the sidecar sends it: an utterance, even "what time is it" or "stop", is refused (`muted`), so the device says "Microphone off." again, and nothing is started or saved; a partial transcript reads nothing ahead. Motors still stop on their emergency stop button, which cuts their power in hardware. The switch is kept across a restart (`mute.json`), so a device muted before it is still muted after it, until the sidecar reports `mute.off`. The owner keeps the event counts in memory only: a restart forgets them. A sensor's turn is kept in Home's history, as any turn is, and goes with it. Try it with `tavi device simulate sensor:person.appeared --out speech`.
 
 ### Looking through the camera
 

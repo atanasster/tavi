@@ -37,7 +37,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { createSensorState, type SensorState } from "../features/device/sensors.js";
+import { createSensorState, readMuted, saveMuted, type SensorState } from "../features/device/sensors.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink } from "../features/device/motion.js";
@@ -716,6 +716,16 @@ export async function serve(
           dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
       });
+      // Muted before the restart: still muted, until the sidecar says the switch is off.
+      sensorStateOf(runtime).muted = readMuted(deviceDirectoryOf(options));
+      // One save at a time, in order: a switch flipped quickly leaves the file as it was last set.
+      let savingMute: Promise<void> = Promise.resolve();
+      state.saveMuted = async (muted) => {
+        savingMute = savingMute
+          .then(async () => await saveMuted(deviceDirectoryOf(options), muted))
+          .catch((error: unknown) => runtime.logger.warn("the device's mute switch could not be saved", { error: errorMessage(error) }));
+        await savingMute;
+      };
       // Each spoken turn's time to its first word and to its end, for `tavi device status`.
       state.deviceStages = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
       // Home, folded in the background once it has been idle `voice.sessionIdleMs`.
@@ -931,6 +941,8 @@ interface DispatchState {
   stopping: boolean;
   /** A device owner's log of its spoken turns' stages (`stages.jsonl` in the device folder), set once it opens. */
   deviceStages?: (stages: DeviceTurnStages | DeviceEngineLine) => void;
+  /** Keeps a device owner's mute switch in its folder (`DEVICE_MUTE_FILE`), set once it opens. */
+  saveMuted?: (muted: boolean) => Promise<void>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -2535,6 +2547,7 @@ async function dispatchCommand(
           sensorPromptOf: async (workspace, event) =>
             (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
           sensors: sensorStateOf(runtime),
+          ...(state.saveMuted === undefined ? {} : { saveMuted: state.saveMuted }),
           camera: deviceCameraOf(runtime),
           // The camera is this connection's from now on, until it closes or another watch takes it.
           watchCamera: () => {

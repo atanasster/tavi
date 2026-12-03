@@ -101,8 +101,11 @@ export interface SimulatorOptions {
 export interface SimulatedTurn {
   readonly heard: string;
   readonly from: string;
-  /** `sensor`: a sensor event that started no turn (`ignored`), or the mute switch (`muted`). */
-  readonly kind: "intent" | "turn" | "sensor";
+  /**
+   * `sensor`: a sensor event that started no turn (`ignored`), or the mute switch (`muted`). `muted`: an utterance
+   * the owner refused, the microphone being off.
+   */
+  readonly kind: "intent" | "turn" | "sensor" | "muted";
   readonly ignored?: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"];
   readonly muted?: boolean;
   readonly intent?: string;
@@ -211,6 +214,18 @@ export async function simulateDevice(
           spoken: [],
           approvals: [],
           ...(answer.kind === "ignored" ? { ignored: answer.reason } : { muted: answer.muted }),
+        });
+        continue;
+      }
+      if (answer.kind === "muted") {
+        await say(audio, settings.phrases.muted);
+        turns.push({
+          heard: heard.text,
+          from,
+          kind: "muted",
+          spoken: [settings.phrases.muted],
+          approvals: [],
+          ...outputOf(record(replyName(index), audio)),
         });
         continue;
       }

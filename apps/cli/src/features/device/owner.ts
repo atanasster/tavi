@@ -110,6 +110,8 @@ export interface DeviceCommandDependencies {
    * allows it (`voice.speculativePrefill`) and one is not already running: whether it started.
    */
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
+  /** Keeps the mute switch across a restart (`DEVICE_MUTE_FILE`); a failure is only reported. */
+  readonly saveMuted?: (muted: boolean) => Promise<void>;
   /** The owner's log of spoken turns' stages (`stages.jsonl`), when it keeps one: fast intents and the device's own timings. */
   readonly logStages?: (line: DeviceTurnStages | DeviceEngineLine) => void;
   /** The device's mute switch, and when each sensor event last started a turn. */
@@ -204,6 +206,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera() };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
+  // The microphone is off: whatever reached the owner is not heard, not even "stop".
+  if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
   const operationKey = deviceOperationKey(input.utteranceId);
   // Heard in a language of its own: intents matched in it first, and answered in the language they matched in.
   const heardIn = input.lang ?? locale;
@@ -280,7 +284,7 @@ async function partialOnDevice(
   const text = input.text.trim();
   const heardIn = input.lang ?? locale;
   const backchannel = isBackchannel(text, heardIn) || (heardIn !== locale && isBackchannel(text, locale));
-  if (!input.stable || text === "" || backchannel || matchedIntent(text, heardIn, locale) !== undefined)
+  if (deps.sensors.muted || !input.stable || text === "" || backchannel || matchedIntent(text, heardIn, locale) !== undefined)
     return { backchannel, prefilling: false };
   const home = await deps.homeOf(deps.workspaceId, principalId);
   if (home !== undefined && deps.homeBusy(home)) return { backchannel, prefilling: false };
@@ -306,6 +310,7 @@ async function sensorOnDevice(
   });
   if (input.event === "mute.on" || input.event === "mute.off") {
     sensors.muted = input.event === "mute.on";
+    await deps.saveMuted?.(sensors.muted);
     return { ok: true, result: { kind: "noted", muted: sensors.muted } };
   }
   // A retry follows the turn the event started, whatever changed since.

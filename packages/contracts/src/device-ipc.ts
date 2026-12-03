@@ -332,6 +332,8 @@ export type DeviceEffect =
  *   subscription ends; an approval it waits on arrives as `approval.required`.
  *   A retried utterance (`replay`) follows its turn from where it is now, and
  *   has no `subscriptionId` when the turn is already over.
+ * - `muted`: refused, the device's microphone being off (`mute.on`): nothing
+ *   is matched, started or saved. Say the `muted` phrase.
  */
 export type DeviceUtteranceResult =
   | {
@@ -348,7 +350,8 @@ export type DeviceUtteranceResult =
       readonly subscriptionId?: string;
       readonly created: boolean;
       readonly replay: boolean;
-    };
+    }
+  | { readonly kind: "muted" };
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */
 export const DeviceDiscoverySchema = z.object({
