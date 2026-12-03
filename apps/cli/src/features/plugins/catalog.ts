@@ -16,10 +16,10 @@ import {
 import { coreEnglish, type CoreKey, type CoreT } from "@tavi/contracts/locales/core";
 import { CORE_EN } from "@tavi/contracts/locales/core-en";
 import { BROWSER_VIEW_MANIFEST } from "@tavi/plugin-browser-view/manifest";
-import { GMAIL_CHANNEL_DESCRIPTOR, gmailChannelDescriptor } from "@tavi/plugin-gmail/descriptor";
-import { MAILGUN_CHANNEL_DESCRIPTOR, mailgunChannelDescriptor } from "@tavi/plugin-mailgun/descriptor";
+import * as gmail from "@tavi/plugin-gmail/descriptor";
+import * as mailgun from "@tavi/plugin-mailgun/descriptor";
 import { JEV_ROUTER } from "@tavi/plugin-router/manifest";
-import { TELEGRAM_CHANNEL_DESCRIPTOR, telegramChannelDescriptor } from "@tavi/plugin-telegram/descriptor";
+import * as telegram from "@tavi/plugin-telegram/descriptor";
 import { hashPluginDirectory } from "@tavi/runtime";
 
 import { GUARD_MODS, GUARD_PLUGIN_ID, guardMods } from "@tavi/plugin-guard/manifest";
@@ -160,30 +160,31 @@ export interface BuiltinChannel {
 }
 
 /**
+ * A built-in channel: its descriptor's module, and its code's module, imported only when the plugin starts. Its
+ * plugin is `tavi.<provider id>`. Each module gives its own under the names every built-in channel's share.
+ */
+function builtinChannel(
+  own: { readonly descriptor: ChannelDescriptor; readonly descriptorIn: (t: CoreT) => ChannelDescriptor },
+  code: () => Promise<{ readonly channel: BuiltinChannelCode }>,
+): BuiltinChannel {
+  return {
+    pluginId: `tavi.${own.descriptor.providerId}`,
+    descriptor: own.descriptor,
+    descriptorIn: own.descriptorIn,
+    load: async () => (await code()).channel,
+  };
+}
+
+/**
  * The messaging channels this build ships, each its own built-in plugin,
  * loaded through the same registration a channel plugin's go through, with
  * builtin trust. `features/channels/catalog.ts` is how the rest of the owner
  * reads the ones installed.
  */
 export const BUILTIN_CHANNELS: readonly BuiltinChannel[] = [
-  {
-    pluginId: "tavi.telegram",
-    descriptor: TELEGRAM_CHANNEL_DESCRIPTOR,
-    descriptorIn: telegramChannelDescriptor,
-    load: async () => (await import("@tavi/plugin-telegram/channel")).telegramChannel,
-  },
-  {
-    pluginId: "tavi.mailgun",
-    descriptor: MAILGUN_CHANNEL_DESCRIPTOR,
-    descriptorIn: mailgunChannelDescriptor,
-    load: async () => (await import("@tavi/plugin-mailgun/channel")).mailgunChannel,
-  },
-  {
-    pluginId: "tavi.gmail",
-    descriptor: GMAIL_CHANNEL_DESCRIPTOR,
-    descriptorIn: gmailChannelDescriptor,
-    load: async () => (await import("@tavi/plugin-gmail/channel")).gmailChannel,
-  },
+  builtinChannel(telegram, () => import("@tavi/plugin-telegram/channel")),
+  builtinChannel(mailgun, () => import("@tavi/plugin-mailgun/channel")),
+  builtinChannel(gmail, () => import("@tavi/plugin-gmail/channel")),
 ];
 
 export const BUILTIN_CHANNEL_DESCRIPTORS: readonly ChannelDescriptor[] = BUILTIN_CHANNELS.map((channel) => channel.descriptor);

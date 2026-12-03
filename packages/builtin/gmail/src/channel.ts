@@ -32,3 +32,6 @@ export const gmailChannel = {
   mailbox,
   calendar,
 };
+
+/** This channel's code, under the name every built-in channel's shares: the owner's catalog loads it so. */
+export { gmailChannel as channel };

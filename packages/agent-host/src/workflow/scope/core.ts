@@ -23,7 +23,7 @@ import {
   type TaskRecord,
   type TaskRepositoryPort,
 } from "@tavi/contracts";
-import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
+import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { runEpochMemoryFlush } from "../../memory/epoch-flush.js";
 import {
   DEFAULT_SYSTEM_PROMPT,
@@ -367,9 +367,7 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
         now,
         // Sensitive topics are dropped unless the workspace asks for them as masked proposals.
         sensitive: memorySettings.sensitive,
-        ...(timeZone === undefined ? {} : { timeZone }),
-        ...(flush.maxProposals === undefined ? {} : { maxProposals: flush.maxProposals }),
-        ...(site === undefined ? {} : { site }),
+        ...definedOnly({ timeZone, maxProposals: flush.maxProposals, site }),
         ...(timeoutMs === undefined && flush.timeoutMs === undefined
           ? {}
           : { timeoutMs: Math.min(timeoutMs ?? Number.POSITIVE_INFINITY, flush.timeoutMs ?? Number.POSITIVE_INFINITY) }),

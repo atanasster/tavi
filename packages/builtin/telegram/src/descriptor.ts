@@ -117,3 +117,6 @@ export function telegramChannelDescriptor(t: CoreT = coreEnglish): ChannelDescri
 }
 
 export const TELEGRAM_CHANNEL_DESCRIPTOR: ChannelDescriptor = telegramChannelDescriptor();
+
+/** This channel's descriptor and its words in a language, under the names every built-in channel's share: the owner's catalog reads them so. */
+export { TELEGRAM_CHANNEL_DESCRIPTOR as descriptor, telegramChannelDescriptor as descriptorIn };

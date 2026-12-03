@@ -4,7 +4,7 @@ import { SENSOR_EVENTS } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
-import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
+import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
 import { sensorOf } from "./sensors.js";
@@ -120,15 +120,14 @@ export interface DeviceCliOptions {
  */
 function deviceUi(flags: ReadonlyMap<string, string>): ParsedCommand {
   const listen = listenAddressOf(flags.get("--listen"));
-  const port = flags.get("--port");
-  if (port !== undefined && (!/^\d{1,5}$/.test(port) || Number(port) > 65_535))
-    throw new UsageError("--port must be a port number", DEVICE_USAGE);
+  const raw = flags.get("--port");
+  const port = raw === undefined ? undefined : integerFlag(raw, { min: 0, max: 65_535 }, "--port must be a port number", DEVICE_USAGE);
   return {
     command: "ui",
     ui: {
       printUrl: true,
       idleExitMinutes: DEVICE_UI_IDLE_EXIT_MINUTES,
-      ...(port === undefined ? {} : { port: Number(port) }),
+      ...(port === undefined ? {} : { port }),
       ...(listen === undefined || listen === "127.0.0.1" ? {} : { lanAddress: listen }),
       ...dataDirectoryFlag(flags),
     },

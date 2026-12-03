@@ -76,3 +76,6 @@ export function mailgunChannelDescriptor(t: CoreT = coreEnglish): ChannelDescrip
 }
 
 export const MAILGUN_CHANNEL_DESCRIPTOR: ChannelDescriptor = mailgunChannelDescriptor();
+
+/** This channel's descriptor and its words in a language, under the names every built-in channel's share: the owner's catalog reads them so. */
+export { MAILGUN_CHANNEL_DESCRIPTOR as descriptor, mailgunChannelDescriptor as descriptorIn };

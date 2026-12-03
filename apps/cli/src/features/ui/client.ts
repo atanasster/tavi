@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 
 import { readOwner } from "@tavi/client/node";
 import { IPC_PROTOCOL_VERSION } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { openerShowsUrl, openUrl, privacyProblem } from "@tavi/node-kit";
 
 import { builtCanvasDirectory } from "../../canvas-directory.js";
@@ -103,9 +103,7 @@ export async function runUi(
   try {
     bridge = await startUiBridge({
       dataDirectory: options.dataDirectory,
-      ...(staticDirectory === undefined ? {} : { staticDirectory }),
-      ...(port === undefined ? {} : { port }),
-      ...(lanAddress === undefined ? {} : { lanAddress }),
+      ...definedOnly({ staticDirectory, port, lanAddress }),
       log: (line) => io.stderr(`${line}\n`),
     });
   } catch (error) {

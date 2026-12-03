@@ -13,3 +13,6 @@ export const mailgunChannel = {
   descriptorIn: mailgunChannelDescriptor,
   connector: (host: ChannelHostServices<typeof fetch>) => createMailgunConnectorDefinition({ now: host.now, fetch: host.fetch }),
 };
+
+/** This channel's code, under the name every built-in channel's shares: the owner's catalog loads it so. */
+export { mailgunChannel as channel };

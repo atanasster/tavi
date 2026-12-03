@@ -18,7 +18,7 @@ import { expect, it } from "vitest";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Families whose tool ids are assembled at registration, so no literal names each one. */
-const TEMPLATED_FAMILIES: readonly string[] = ["routines"];
+const TEMPLATED_FAMILIES: readonly string[] = ["reminders", "routines"];
 
 const TOOL_ID = /^[a-z][a-z_]*\.[a-z][a-z_]*$/;
 

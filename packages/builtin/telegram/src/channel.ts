@@ -23,3 +23,6 @@ export const telegramChannel = {
       readArtifact: (artifactId, workspaceId) => host.readArtifact(artifactId, workspaceId, TELEGRAM_MAX_ATTACHMENT_BYTES),
     }),
 };
+
+/** This channel's code, under the name every built-in channel's shares: the owner's catalog loads it so. */
+export { telegramChannel as channel };

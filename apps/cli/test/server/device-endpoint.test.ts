@@ -169,6 +169,18 @@ const utterance = (text: string, utteranceId: string) => ({ action: "utterance",
 const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] =>
   events.flatMap((event) => (event.kind === "speech.chunk" && event.text !== undefined ? [event.text] : []));
 
+/** A simulated motion controller in `directory`, closed after the test; each line it says is kept in `said`. */
+async function motionController(directory: string, msPer?: number) {
+  const said: string[] = [];
+  const controller = await startSimulatedController({
+    socketPath: join(directory, "motion.sock"),
+    ...(msPer === undefined ? {} : { msPer }),
+    log: (line) => said.push(line),
+  });
+  running.push(() => controller.close());
+  return { controller, said };
+}
+
 /** A device whose "Open the door" turn waits on the button, its first connection gone as a sidecar's that reconnects. */
 async function doorAwaitingApproval() {
   const directory = directories.create();
@@ -919,9 +931,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("moves through the controller only on the button, never on a spoken yes", async () => {
     const directory = directories.create();
-    const said: string[] = [];
-    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock"), log: (line) => said.push(line) });
-    running.push(() => controller.close());
+    const { controller, said } = await motionController(directory);
     const handle = await startDevice(
       directory,
       callsInTurn(["motion.turn", "motion.turn", "motion.turn"], "Done.", { degrees: -90 }),
@@ -967,13 +977,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("stops the motors on a spoken stop, with no model and no approval", async () => {
     const directory = directories.create();
-    const said: string[] = [];
-    const controller = await startSimulatedController({
-      socketPath: join(directory, "motion.sock"),
-      msPer: 1000,
-      log: (line) => said.push(line),
-    });
-    running.push(() => controller.close());
+    const { controller, said } = await motionController(directory, 1000);
     const handle = await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
     const device = await attachDevice(directory);
     const moving = handle.runtime.tools.get("motion.move")?.handler({ input: { distanceCm: 50 } } as never);
@@ -986,13 +990,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("stops the motors when a barge-in stops the turn, and when the owner shuts down", async () => {
     const directory = directories.create();
-    const said: string[] = [];
-    const controller = await startSimulatedController({
-      socketPath: join(directory, "motion.sock"),
-      msPer: 1000,
-      log: (line) => said.push(line),
-    });
-    running.push(() => controller.close());
+    const { controller, said } = await motionController(directory, 1000);
     const handle = await startDevice(directory, speaksThenWaits("Let me move over there. "), true, ["mutating"], controller.socketPath);
     const device = await attachDevice(directory);
     const turn = await requestWithSubscription(device, "device", utterance("Come here", "move"), "move");
