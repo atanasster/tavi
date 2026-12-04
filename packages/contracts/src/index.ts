@@ -43,6 +43,7 @@ export * from "./sensor-kinds.js";
 export * from "./sensor-rules.js";
 export * from "./voice-fillers.js";
 export * from "./motion-protocol.js";
+export * from "./presence.js";
 export * from "./ipc-config.js";
 export * from "./ipc-limits.js";
 export * from "./ipc-codec.js";

@@ -398,6 +398,12 @@ export interface WorkflowAdapterOptions {
    */
   readonly reachableChannels?: (workspaceId: string) => readonly ReachableChannel[];
   /**
+   * One short line of what the owner's sensors say now (who is here, an alarm, the temperature), for a Home turn's
+   * step note; undefined when no sensor source is live, nothing is known, or `taskId` is not the person's Home.
+   * Measured words with no source's names in them. Read per call, after the conversation, so the cached prefix holds.
+   */
+  readonly worldDigest?: (workspaceId: string, taskId: string) => Promise<string | undefined>;
+  /**
    * Personal-memory service. Optional: when omitted, the model node's system
    * prompt is the task's selected base (its snapshot), byte for byte, matching
    * the adapter's pre-memory behavior. When present, resolved preferences and

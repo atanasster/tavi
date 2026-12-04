@@ -14,7 +14,7 @@ import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { EXIT } from "../../src/cli/exit.js";
@@ -56,8 +56,9 @@ async function startDevice(
   deviceProfile = true,
   gated: readonly ToolEffect[] = [],
   motionController?: string,
+  overrides: Parameters<typeof fixtureRuntimeOptions>[1] = {},
 ): Promise<ServeHandle> {
-  const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [...gated] });
+  const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [...gated], ...overrides });
   const silent = { stdout: () => {}, stderr: () => {}, isTty: false };
   const handle = await serve(
     runtimeOptions,
@@ -1334,6 +1335,21 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
   });
 
+  it("tells the heartbeat when who is here or a call changes, and for nothing else", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, undefined, true, [], undefined, { heartbeatEnabled: true });
+    const host = handle.runtime.heartbeat.host();
+    if (host === undefined) throw new Error("the owner runs no heartbeat");
+    const changed = vi.spyOn(host, "presenceChanged");
+    const device = await attachDevice(directory);
+    const sensor = async (kind: string, data?: Record<string, unknown>) =>
+      await device.request("device", { action: "sensor", kind, eventId: `e-${kind.replace(".", "-")}`, ...(data === undefined ? {} : { data }) }, kind);
+    await sensor("presence.entered");
+    await sensor("os.mic", { inUse: true });
+    await sensor("env.reading", { quantity: "temperatureC", value: 21 });
+    expect(changed.mock.calls).toEqual([["default"], ["default"]]);
+  });
+
   it("never drops the mute switch for a flood, so a muted device stays muted", async () => {
     const directory = directories.create();
     await startDevice(directory);
@@ -1881,6 +1897,27 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await sensorHubOf(handle.runtime)).world.device()).toMatchObject({ pose: { panDeg: 0, tiltDeg: 0 } });
     expect((await sensorHubOf(handle.runtime)).world.device().lastPickupMs).toBeTypeOf("number");
     turn.off();
+  });
+
+  it("tells Home what the sensors say in its step note, and the model may read the whole snapshot", async () => {
+    const directory = directories.create();
+    const model = createFixtureModel({ turns: [{ text: SUNNY }] });
+    const handle = await startDevice(directory, model);
+    const device = await attachDevice(directory);
+    // Before any sensor spoke, nothing is said of the room.
+    await device.request("device", utterance("What is the weather like?", "w1"), "w1");
+    await waitFor(() => model.calls.length === 1);
+    expect(JSON.stringify(model.calls[0])).not.toContain("sensors say now");
+    await device.request("device", { action: "sensor", kind: "presence.entered", eventId: "p1", data: { count: 2 } }, "p1");
+    await device.request("device", utterance("And tomorrow?", "w2"), "w2");
+    await waitFor(() => model.calls.length === 2);
+    const asked = JSON.stringify(model.calls[1]);
+    expect(asked).toContain("What the device's sensors say now (measured, not the person's words): More than one person is here.");
+    // In the step note, after the conversation: the system prompt every call shares is the one before.
+    const systemText = (call: number) => (model.calls[call]?.messages[0] as { readonly text?: string } | undefined)?.text;
+    expect(systemText(1)).toBe(systemText(0));
+    const snapshot = await handle.runtime.tools.get("sensors.snapshot")?.handler({ input: {} } as never);
+    expect(snapshot).toMatchObject({ world: { presence: { state: "present", count: 2 } } });
   });
 
   it("says why a simulated turn failed, and exits 4", async () => {

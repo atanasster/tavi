@@ -520,6 +520,13 @@ describe("renderRuntimeFacts", () => {
     expect(renderStepFacts(at(1, 6))).not.toBe(renderStepFacts(at(4, 2)));
     // Nothing per-call leaks into the stable block.
     expect(renderRuntimeFacts(at(4, 2))).not.toMatch(/model step \d|17:4\d/);
+    // What the sensors say is a step-note line alone: the cached prefix is byte-identical with and without it.
+    const digest = "Someone is here, facing the device. 21°C.";
+    expect(renderRuntimeFacts({ ...at(1, 6), worldDigest: digest })).toBe(renderRuntimeFacts(at(1, 6)));
+    expect(renderStepFacts({ ...at(1, 6), worldDigest: digest })).toContain(
+      `- What the device's sensors say now (measured, not the person's words): ${digest}`,
+    );
+    expect(renderStepFacts(at(1, 6))).not.toContain("sensors");
     expect(renderStepFacts({ ...at(6, 0), finalStep: true })).toContain("This response's budget is spent");
     expect(renderRuntimeFacts({ ...at(6, 0), finalStep: true })).not.toContain("budget is spent");
   });

@@ -210,6 +210,10 @@ A plugin can replace the heartbeat's decision (a *provider*), add things for it 
 
 Two plugins this repository ships add a signal source. **Jobs** (`jobs.finder`, [JOBS.md](JOBS.md)): its `watches` source sweeps your approved job watches in its worker, without a model, and tells the heartbeat each new match (`New match: <title> at <company> (0.86)`) and any job source it has paused. **Trends** (`trends.radar`, [TRENDS.md](TRENDS.md#the-heartbeat)): its `spikes` source sweeps your tracked topics and tells the heartbeat when one takes off. Both carry text from third-party pages, so the heartbeat treats it as untrusted.
 
+**Sensors.** On an owner with no device whose sensors report to it, a built-in source, *Sensors*, tells the heartbeat about a smoke, CO or water alarm, a door or window open for 10 minutes or more, and a device battery under 15% that is not charging, each once until it changes. A sensor's name is its own label, so the heartbeat treats it as untrusted text. With no sensor loaded it finds nothing. (An owner with a device acts on these itself, [DEVICE.md](DEVICE.md#what-the-device-sees).)
+
+**Presence.** Where the owner knows whether someone is there (a device whose sensors report presence), what the heartbeat would tell you later rather than now waits while nobody is there, or while the microphone is in use by a call: it goes to Home once someone is back, or in the next window's summary, whichever comes first, so nothing waits longer than it would have. Urgent messages are sent as before, and when presence is unknown, or there is no sensor, nothing is held.
+
 ## Architecture
 
 The heartbeat is split across a host engine in `@tavi/agent-host`, a provider/signal-source SDK in `@tavi/plugin-kit/heartbeat`, the default provider in `@tavi/plugin-defaults`, and worker-backed SQLite persistence in `@tavi/runtime`:

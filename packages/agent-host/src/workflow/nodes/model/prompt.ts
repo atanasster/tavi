@@ -123,6 +123,8 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     // one — so the rendered sentence is conditional rather than a promise.
     reviewEnabled: options.artifacts !== undefined,
     ...(timezone === undefined ? {} : { localTime: { now: now(), timezone } }),
+    // What the sensors say now: the step note, after the conversation, so the prefix every call shares holds.
+    ...definedOnly({ worldDigest: await options.worldDigest?.(current.invocation.workspaceId, current.runId) }),
     // The turn's folder, stamped once at admission: the same bytes for every call of the turn.
     ...(current.invocation.folder === undefined ? {} : { folder: current.invocation.folder }),
     ...(current.invocation.folderUnavailable === undefined ? {} : { folderUnavailable: current.invocation.folderUnavailable }),

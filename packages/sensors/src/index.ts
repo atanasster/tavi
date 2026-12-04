@@ -1,12 +1,14 @@
 import type { DeviceSensorResult } from "@tavi/contracts";
 
 import { decideSensor } from "./decide.js";
+import { worldDigest, worldSignals, type WorldSignal } from "./digest.js";
 import { createHeldItems, type HeldItems } from "./held.js";
 import { createSensorIngress, type SensorIngress } from "./ingress.js";
 import { createKindLimiter, hardRuleOf, type HardRuleInput, type KindLimiter } from "./limits.js";
 import { createWorldState, type WorldState } from "./world-state.js";
 
 export * from "./decide.js";
+export * from "./digest.js";
 export * from "./held.js";
 export * from "./ingress.js";
 export * from "./limits.js";
@@ -35,16 +37,23 @@ export interface SensorHub {
   readonly decide: typeof decideSensor;
   /** The first hard rule that keeps an observation from acting now (`hardRuleOf`), against this hub's limiter. */
   readonly ruleOf: (input: HardRuleInput) => ReturnType<typeof hardRuleOf>;
+  /** The world state's one line for Home's step note (`worldDigest`), now. */
+  readonly digest: () => string | undefined;
+  /** What the heartbeat should hear of the world state now (`worldSignals`). */
+  readonly signals: () => readonly WorldSignal[];
 }
 
 export function createSensorHub(options: { readonly monotonicMs: () => number }): SensorHub {
   const limiter = createKindLimiter();
+  const world = createWorldState(options);
   return {
     ingress: createSensorIngress(options),
-    world: createWorldState(options),
+    world,
     limiter,
     held: createHeldItems<HeldSensor>(),
     decide: decideSensor,
     ruleOf: (input) => hardRuleOf(limiter, input),
+    digest: () => worldDigest(world.snapshot()),
+    signals: () => worldSignals(world.snapshot(), options.monotonicMs()),
   };
 }

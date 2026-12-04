@@ -50,6 +50,8 @@ export interface AmbientSlice {
   readonly azimuthDeg?: number;
   /** A door or window open (`contact.opened`), by source. */
   readonly open: readonly string[];
+  /** Since when each of `open` has been open, on the owner's monotonic clock, by source. */
+  readonly openSince: Readonly<Record<string, number>>;
   /** Alarms sounding (`safety.*`), by kind. */
   readonly alarms: readonly string[];
 }
@@ -326,13 +328,15 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         const value = dataOf(entry, "value");
         if (typeof quantity === "string" && typeof value === "number") readings[quantity] = value;
       }
+      const opened = current.filter((entry) => entry.observation.kind === "contact.opened");
       const sound = dataOf(latest(nowMs, "audio.event"), "label");
       const azimuth = dataOf(latest(nowMs, "audio.direction"), "azimuthDeg");
       return {
         readings,
         ...(typeof sound === "string" ? { sound } : {}),
         ...(typeof azimuth === "number" ? { azimuthDeg: azimuth } : {}),
-        open: current.filter((entry) => entry.observation.kind === "contact.opened").map((entry) => entry.source),
+        open: opened.map((entry) => entry.source),
+        openSince: Object.fromEntries(opened.map((entry) => [entry.source, entry.observation.observedMs])),
         alarms: [...new Set(current.filter((entry) => entry.key.startsWith("safety.")).map((entry) => entry.key))],
       };
     },

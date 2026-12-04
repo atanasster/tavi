@@ -1287,6 +1287,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 timezoneOf: async (workspaceId) =>
                   (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
                 localeOf: workspaceLocaleOf(repositories.workspaceSettings),
+                // What the device's sensors say of the person: while they are away or on a call, what is not urgent waits.
+                presence: { reading: (workspaceId) => late.world?.reading(workspaceId) },
                 homeActivity: async (workspaceId, principalId) => {
                   const home = await repositories.tasks.homeOf(workspaceId, principalId);
                   if (home === undefined) return undefined;

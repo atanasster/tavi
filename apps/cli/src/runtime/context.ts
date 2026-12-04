@@ -35,7 +35,7 @@ import type { DevPluginLoad } from "../features/plugins/dev.js";
 import type { createReminderButtons, operatorTargetsOf } from "../features/reminders/delivery.js";
 import type { RoutineNotices } from "../features/routines/notices.js";
 import type { ScheduleWebhookIds } from "../features/schedules/webhook.js";
-import type { RuntimeMemoryProfile, TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
+import type { RuntimeMemoryProfile, RuntimeWorldPort, TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
 
 /** What every part of the composition starts from: what `buildRuntime` was given, and the late bindings. */
 export interface CompositionBase {
@@ -110,6 +110,8 @@ export interface LateBindings {
   chatFolders: ChatFolders;
   /** The heartbeat host while it runs. */
   heartbeatHost: HeartbeatHostHandle | undefined;
+  /** What the owner's sensors say, once a device owner attached them (`TaviRuntime.attachWorld`). */
+  world: RuntimeWorldPort | undefined;
   /** What wakes the heartbeat between checks, while its host runs. */
   heartbeatEvents: HeartbeatEvents | undefined;
   /**

@@ -131,6 +131,8 @@ export interface DeviceCommandDependencies {
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
   /** The motion controller's reflexes in force, when one is attached: `faceVoice` off while muted. */
   readonly reflexesOf?: () => Promise<{ readonly faceVoice: boolean; readonly stopOnPickup: boolean }>;
+  /** The person's presence or microphone may have changed: what the heartbeat held for them may be told now. */
+  readonly presenceChanged?: () => void;
   /** Tells the motion controller its reflexes again, after the mute switch moved. */
   readonly refreshReflexes?: () => Promise<void>;
   /** Keeps the mute switch and the sensor pause across a restart (`DEVICE_MUTE_FILE`); a failure is only reported. */
@@ -525,6 +527,8 @@ async function sensorOnDevice(
   );
   if (!accepted.ok) return ignored(accepted.reason);
   world.observe(accepted.observation);
+  // Who is here, or a call: what the heartbeat held for the person may be told now.
+  if (kind.startsWith("presence.") || kind === "os.mic") deps.presenceChanged?.();
   if (kind === "mute.on" || kind === "mute.off") {
     sensors.muted = kind === "mute.on";
     await deps.saveSwitches?.({ muted: sensors.muted, paused: sensors.paused });

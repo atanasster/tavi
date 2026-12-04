@@ -22,6 +22,7 @@ import {
   type TurnHooksPort,
   type HeartbeatTickRequest,
   type TellHeartbeatItem,
+  type PresenceReading,
 } from "@tavi/contracts";
 import { cleanHeartbeatItems, type HeartbeatDeliveryPort } from "@tavi/agent-host/heartbeat-delivery";
 import {
@@ -1988,6 +1989,66 @@ describe("the heartbeat's delivery", () => {
       await run.host.sweep();
       await run.host.idle();
       expect(run.sends.map((send) => send.text)).toContain("1 thing from your heartbeat\n\n• Item renewal:1");
+    } finally {
+      run.stop();
+    }
+  });
+
+  it("holds what is not urgent while the person is away or on a call, and tells it when they are back or in the summary", async () => {
+    let reading: PresenceReading | undefined = { presence: "away" };
+    const run = delivering({ activeHours: { start: "08:00", end: "22:00" } }, {}, { presence: { reading: () => reading } });
+    try {
+      run.report([item("renewal:1", { urgency: "later" }), item("outage:1")]);
+      expect(await run.check()).toMatchObject({ itemsNow: 1, itemsLater: 1 });
+      // The urgent item is told at once; the other waits, out of Home too.
+      expect(run.notices.map((notice) => notice.title)).toEqual(["Item outage:1"]);
+      expect(run.sends).toHaveLength(2);
+      // Still on a call: nothing is released.
+      reading = { presence: "present", micInUse: true };
+      run.host.presenceChanged(WS);
+      await run.host.idle();
+      expect(run.notices).toHaveLength(1);
+      reading = { presence: "present" };
+      run.host.presenceChanged(WS);
+      await run.host.idle();
+      expect(run.notices.map((notice) => notice.title)).toEqual(["Item outage:1", "Item renewal:1"]);
+      expect(run.sends).toHaveLength(2);
+      // Away again: the next one waits, and the window's summary lists it, so being back later tells it no more.
+      reading = { presence: "away" };
+      run.report([item("renewal:2", { urgency: "later" })]);
+      await run.check();
+      run.at("2026-10-11T08:00:30.000Z");
+      run.memory.rows.set(`${WS}/${OP}`, { ...(run.memory.state() as HeartbeatState), nextTickAt: "2026-10-11T08:00:00.000Z" });
+      await run.host.sweep();
+      await run.host.idle();
+      expect(run.notices.at(-1)).toMatchObject({ title: "2 things from your heartbeat" });
+      reading = { presence: "present" };
+      run.host.presenceChanged(WS);
+      await run.host.idle();
+      expect(run.notices.some((notice) => notice.title === "Item renewal:2")).toBe(false);
+      // Unknown presence is never away.
+      reading = { presence: "unknown" };
+      run.report([item("renewal:3", { urgency: "later" })]);
+      await run.check();
+      expect(run.notices.at(-1)).toMatchObject({ title: "Item renewal:3" });
+    } finally {
+      run.stop();
+    }
+  });
+
+  it("tells what it held first once a check finds the hold over, though no event said so", async () => {
+    let reading: PresenceReading | undefined = { presence: "away" };
+    const run = delivering({ activeHours: { start: "08:00", end: "22:00" } }, {}, { presence: { reading: () => reading } });
+    try {
+      run.report([item("renewal:1", { urgency: "later" })]);
+      await run.check();
+      expect(run.notices).toEqual([]);
+      // The presence reading lapsed: no event, but the next check holds nothing back.
+      reading = { presence: "unknown" };
+      run.report([item("renewal:2", { urgency: "later" })]);
+      await run.check();
+      await run.host.idle();
+      expect(run.notices.map((notice) => notice.title)).toEqual(["Item renewal:1", "Item renewal:2"]);
     } finally {
       run.stop();
     }

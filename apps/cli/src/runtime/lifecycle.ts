@@ -461,6 +461,9 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     secretSource,
     router,
     routerProviders,
+    attachWorld: (world) => {
+      late.world = world;
+    },
     heartbeat: {
       providers: heartbeatProviders,
       signals: heartbeatSignals,

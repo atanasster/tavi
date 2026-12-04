@@ -1,0 +1,96 @@
+import type { WorldSnapshot } from "./world-state.js";
+
+/**
+ * What the world state says in words a model or a heartbeat can use, built only from numbers and fixed phrases: a
+ * source's names and labels are untrusted, so none reaches a prompt from here.
+ */
+
+/** The alarms the digest and the signals name, by kind. */
+const ALARM_WORDS: Readonly<Record<string, string>> = {
+  "safety.smoke": "the smoke alarm",
+  "safety.co": "the carbon monoxide alarm",
+  "safety.water": "a water leak alarm",
+};
+
+/** The heartbeat's title for each alarm sounding. */
+const ALARM_TITLES: Readonly<Record<string, string>> = {
+  "safety.smoke": "The smoke alarm is sounding",
+  "safety.co": "The carbon monoxide alarm is sounding",
+  "safety.water": "A water leak alarm is sounding",
+};
+
+/** How long a door or window is open before the heartbeat hears of it. */
+export const OPEN_TOO_LONG_MS = 10 * 60_000;
+/** Below this, a battery not charging is nearly empty. */
+export const BATTERY_LOW_PCT = 15;
+
+/**
+ * One short line for Home's step note: who is here, whether they face the device or are on a call, an alarm, an
+ * open door, the temperature. Values are bucketed (whole degrees, "more than one person") so it changes rarely, and
+ * it is undefined when no source is live or nothing is known: then the note has no line at all.
+ */
+export function worldDigest(world: WorldSnapshot): string | undefined {
+  if (world.sources.live.length === 0) return undefined;
+  const parts: string[] = [];
+  const { presence, attention, ambient } = world;
+  if (presence.state === "present")
+    parts.push(
+      presence.count !== undefined && presence.count > 1
+        ? "More than one person is here."
+        : attention.facing === true
+          ? "Someone is here, facing the device."
+          : "Someone is here.",
+    );
+  else if (presence.state === "away") parts.push("Nobody is here.");
+  if (attention.micInUse === true) parts.push("They are on a call.");
+  const alarms = ambient.alarms.flatMap((kind) => ALARM_WORDS[kind] ?? []);
+  if (alarms.length > 0) parts.push(`Sounding: ${alarms.join(", ")}.`);
+  if (ambient.open.length > 0) parts.push(ambient.open.length === 1 ? "A door or window is open." : "Doors or windows are open.");
+  const temperature = ambient.readings["temperatureC"];
+  if (temperature !== undefined && Number.isFinite(temperature)) parts.push(`${String(Math.round(temperature))}°C.`);
+  return parts.length === 0 ? undefined : parts.join(" ");
+}
+
+/** A heartbeat signal the world state raises: its key, a hash that changes when it does, and a fixed title. */
+export interface WorldSignal {
+  readonly key: string;
+  readonly hash: string;
+  readonly title: string;
+  readonly data?: Readonly<Record<string, string | number>>;
+}
+
+/** A source's name as part of an item key: its own characters where a key allows them, at most 64. */
+function keyPart(source: string): string {
+  return source.replace(/[^A-Za-z0-9_.:@/-]/gu, "_").slice(0, 64);
+}
+
+/**
+ * What the world state has that the heartbeat should hear of, at `nowMs` (the owner's monotonic clock): an alarm
+ * sounding, a door or window open for `OPEN_TOO_LONG_MS`, a battery nearly empty. Each is one signal while it lasts.
+ */
+export function worldSignals(world: WorldSnapshot, nowMs: number): readonly WorldSignal[] {
+  const signals: WorldSignal[] = [];
+  for (const kind of world.ambient.alarms) {
+    const title = ALARM_TITLES[kind];
+    if (title !== undefined) signals.push({ key: `sensor:alarm:${kind}`, hash: "sounding", title });
+  }
+  for (const source of world.ambient.open) {
+    const since = world.ambient.openSince[source];
+    if (since === undefined || nowMs - since < OPEN_TOO_LONG_MS) continue;
+    signals.push({
+      key: `sensor:open:${keyPart(source)}`,
+      hash: String(since),
+      title: "A door or window has been open for a while",
+      data: { source, minutes: Math.floor((nowMs - since) / 60_000) },
+    });
+  }
+  const { batteryPct, charging, onBattery } = world.device;
+  if (batteryPct !== undefined && batteryPct < BATTERY_LOW_PCT && charging !== true && onBattery !== false)
+    signals.push({
+      key: "sensor:battery",
+      hash: "low",
+      title: "The device's battery is nearly empty",
+      data: { batteryPct: Math.round(batteryPct) },
+    });
+  return signals;
+}

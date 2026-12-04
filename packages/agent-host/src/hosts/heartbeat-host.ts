@@ -12,7 +12,10 @@ import {
   startOfLocalDay,
   startOfNextLocalDay,
   type HeartbeatItem,
+  type HeartbeatLedgerRow,
   type HeartbeatPause,
+  presenceHolds,
+  type PresencePort,
   type HeartbeatPauseReason,
   type BudgetLeft,
   type HeartbeatHookDecision,
@@ -119,6 +122,12 @@ export interface HeartbeatHostDependencies {
   readonly timezoneOf: (workspaceId: string) => Promise<string>;
   /** The workspace's language, on mods' envelopes (`ModEnvelope.locale`); absent: none is put there. */
   readonly localeOf?: (workspaceId: string) => Promise<Locale>;
+  /**
+   * What the owner's sensors say of the person (`PresencePort`): while they are away or on a call, an item that is
+   * not urgent waits, and is told when they are back (`presenceChanged`) or listed in the next window's summary,
+   * whichever comes first. Absent, or unknown presence: told as it always is.
+   */
+  readonly presence?: PresencePort;
   /** Home's activity for G2; undefined when the person has no Home (never busy then). */
   readonly homeActivity: (workspaceId: string, principalId: string) => Promise<HomeActivity | undefined>;
   /** Free bytes on the data directory's filesystem, for G0's disk check; undefined skips it. */
@@ -170,6 +179,8 @@ export interface HeartbeatHostHandle {
    * ignores it.
    */
   wake(workspaceId: string, principalId: string, event: HeartbeatWakeEvent): void;
+  /** The person's presence or microphone changed (`presence`): what waited for them in `workspaceId` is told if they are free now. */
+  presenceChanged(workspaceId: string): void;
   /** Settles when every tick this host started has finished; tests await it. */
   idle(): Promise<void>;
   stop(): void;
@@ -180,6 +191,9 @@ export interface HeartbeatWakeEvent {
   readonly reason: "message" | "need" | "failed-run";
   readonly mode: "now" | "next";
 }
+
+/** The most items one heartbeat keeps waiting for the person to be back; the oldest go first (the summary still lists them). */
+export const HEARTBEAT_PRESENCE_HELD_MAX = 32;
 
 /** Events for one person within this long are one wake. */
 export const HEARTBEAT_EVENT_DEBOUNCE_MS = 60_000;
@@ -964,7 +978,22 @@ export function startHeartbeatHost(
         }
       }
       // Told after the record, and after the tick lets go of its heartbeat: a send may wait on the channel's pacer.
-      if (told.length > 0 && deps.delivery !== undefined) track(deliverHeartbeatItems(deps.delivery, state, told, deps.log));
+      // Not urgent while the person is away or on a call: it waits for them, and the summary lists it either way. A
+      // hold can end with no event (a call or a presence reading that lapses): a check that no longer holds tells
+      // what waited first, before anything newer.
+      if (deps.delivery !== undefined) {
+        const holding = presenceHolds(deps.presence?.reading(state.workspaceId));
+        const key = keyOf(state.workspaceId, state.principalId);
+        const waited = holding ? [] : (heldForPresence.get(key)?.rows ?? []);
+        if (!holding) heldForPresence.delete(key);
+        const toldNow = holding ? told.filter((row) => row.urgency === "now") : [...waited, ...told];
+        if (holding)
+          holdForPresence(
+            state,
+            told.filter((row) => row.urgency !== "now"),
+          );
+        if (toldNow.length > 0) track(deliverHeartbeatItems(deps.delivery, state, toldNow, deps.log));
+      }
       return recorded;
     } finally {
       timer.clear();
@@ -994,8 +1023,28 @@ export function startHeartbeatHost(
     track(digest(state, window.start.toISOString()));
   };
 
+  /** Items that wait for the person (`presence`), per heartbeat: memory only, the summary lists them whatever happens. */
+  const heldForPresence = new Map<string, { readonly state: HeartbeatState; rows: HeartbeatLedgerRow[] }>();
+  const holdForPresence = (state: HeartbeatState, rows: readonly HeartbeatLedgerRow[]): void => {
+    if (rows.length === 0) return;
+    const key = keyOf(state.workspaceId, state.principalId);
+    const held = heldForPresence.get(key) ?? { state, rows: [] };
+    held.rows = [...held.rows, ...rows].slice(-HEARTBEAT_PRESENCE_HELD_MAX);
+    heldForPresence.set(key, held);
+  };
+  const presenceChanged = (workspaceId: string): void => {
+    if (stopped || deps.delivery === undefined || presenceHolds(deps.presence?.reading(workspaceId))) return;
+    for (const [key, held] of heldForPresence) {
+      if (held.state.workspaceId !== workspaceId) continue;
+      heldForPresence.delete(key);
+      track(deliverHeartbeatItems(deps.delivery, held.state, held.rows, deps.log));
+    }
+  };
+
   /** The digest when a window opens: its row is written whenever it listed anything, with Home off and no targets too. */
   const digest = async (state: HeartbeatState, start: string): Promise<void> => {
+    // What waited for the person is in this summary: it is not told again when they come back.
+    heldForPresence.delete(keyOf(state.workspaceId, state.principalId));
     const port: HeartbeatDeliveryPort = deps.delivery ?? {
       notify: async () => false,
       send: async () => "skipped",
@@ -1319,6 +1368,7 @@ export function startHeartbeatHost(
       return { status: "started" };
     },
     wake,
+    presenceChanged,
     async idle() {
       while (running.size > 0) await Promise.all([...running]);
     },

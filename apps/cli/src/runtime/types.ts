@@ -1,5 +1,5 @@
 import type { SpokenReplies } from "../features/device/heard.js";
-import type { ToolProfile } from "@tavi/contracts";
+import type { PresencePort, ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
 import type {
   BrowserLiveSource,
@@ -466,6 +466,11 @@ export interface BrowserBoundary {
   readonly install?: string;
 }
 
+/** What the owner's sensors say of a workspace: its person's presence (`PresencePort`), and Home's one-line digest. */
+export interface RuntimeWorldPort extends PresencePort {
+  digest(workspaceId: string): string | undefined;
+}
+
 export interface TaviRuntime {
   /** The resolved data directory this runtime owns. */
   readonly dataDirectory: string;
@@ -751,6 +756,11 @@ export interface TaviRuntime {
   readonly router: import("@tavi/contracts").RouterPort;
   /** The routing providers bound by running provider plugins. */
   readonly routerProviders: RouterProviderSlot;
+  /**
+   * Attaches what the owner's sensors say (a device owner's world state) to Home's step note and the heartbeat's
+   * timing; undefined detaches it. Unattached, both behave as with no sensors.
+   */
+  attachWorld(world: RuntimeWorldPort | undefined): void;
   /**
    * The heartbeat: the providers installed, the
    * interval choices this owner offers, and the running host — absent when

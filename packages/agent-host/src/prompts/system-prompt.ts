@@ -406,6 +406,8 @@ export const STEP_FACTS_HEADING = "Runtime facts for this model step";
 
 export interface RuntimeFactsInput {
   readonly policy: TaskExecutionPolicy;
+  /** What the owner's sensors say now (`WorkflowAdapterOptions.worldDigest`): one line of the step note, never the system prompt. */
+  readonly worldDigest?: string;
   /**
    * The one-based index of the model call being built, and the turn's ceiling on
    * model steps.
@@ -956,6 +958,9 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
       `- The current local time is ${localTime}. Resolve relative dates and times such as "tomorrow" or ` +
         `"next Monday at 10" against it, in this zone unless the person names another.`,
     );
+  }
+  if (input.worldDigest !== undefined) {
+    lines.push(`- What the device's sensors say now (measured, not the person's words): ${input.worldDigest}`);
   }
   if (input.repeatedCall !== undefined && input.finalStep !== true) {
     lines.push(

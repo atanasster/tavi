@@ -37,7 +37,16 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { monotonicMs, readSwitches, saveSwitches, sensorHubOf, sensorStateOf, type DeviceSwitches } from "../features/device/sensors.js";
+import {
+  loadedSensorHub,
+  monotonicMs,
+  readSwitches,
+  saveSwitches,
+  sensorHubOf,
+  sensorStateOf,
+  type DeviceSwitches,
+} from "../features/device/sensors.js";
+import { deviceWorldPort, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink, type MotionReflexState, type MotionTelemetry } from "../features/device/motion.js";
@@ -709,6 +718,13 @@ export async function serve(
       },
       ownership,
     );
+    // On an owner with no device, what its sensors say reaches the heartbeat as signals: a device says it itself.
+    if (!runtime.memoryProfile.deviceProfile)
+      runtime.heartbeat.signals.install(
+        "sensors",
+        sensorSignalsSource((workspaceId) => (workspaceId === state.target.workspaceId ? loadedSensorHub(runtime) : undefined)),
+        "builtin",
+      );
     // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
     if (runtime.memoryProfile.deviceProfile && !pipe) {
       device = await openDeviceEndpoint({
@@ -727,6 +743,15 @@ export async function serve(
       sensorStateOf(runtime).paused = switches.paused;
       // The device's sensors are its owner's: the hub is loaded now, and starts knowing whether the switch is on.
       (await sensorHubOf(runtime)).world.note({ kind: "muted", muted: sensorStateOf(runtime).muted });
+      // What they say reaches Home's step note and the heartbeat's timing, and the model may read it all.
+      runtime.attachWorld(
+        deviceWorldPort(
+          () => state.target.workspaceId,
+          () => loadedSensorHub(runtime),
+        ),
+      );
+      if (!runtime.tools.has(SENSORS_SNAPSHOT_TOOL_ID))
+        registerSensorsSnapshotTool(runtime.tools, { hub: () => loadedSensorHub(runtime), monotonicMs });
       // One save at a time, in order: a switch flipped quickly leaves the file as it was last set.
       let savingSwitches: Promise<void> = Promise.resolve();
       state.saveSwitches = async (kept) => {
@@ -2611,6 +2636,7 @@ async function dispatchCommand(
           // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
           stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
+          presenceChanged: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
           ...(motionLinks.has(runtime)
             ? {
                 reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),

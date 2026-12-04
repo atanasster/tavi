@@ -323,6 +323,14 @@ export function composeWorkflow(composed: AskingContext) {
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.
         tasksHomeServer: async (workspaceId) => tasksHomeServer(tasksHomeOf((await readMemos.workspaceSettings.get(workspaceId)).settings)),
         reachableChannels,
+        // What the device's sensors say now, in Home's step note alone: nothing is read for any other chat.
+        worldDigest: async (workspaceId, taskId) => {
+          const digest = late.world?.digest(workspaceId);
+          if (digest === undefined) return undefined;
+          const principalId = access.resolveWorkspace(workspaceId)?.principalId;
+          const home = principalId === undefined ? undefined : await persistencePort.repositories.tasks.homeOf(workspaceId, principalId);
+          return home === taskId ? digest : undefined;
+        },
         askUser: askUserDelivery,
         tellConnect,
         // A schedule's question is decided, and its task carried on, before its
