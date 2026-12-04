@@ -21,6 +21,12 @@ import {
  * 3. A gesture on top, a minimum-jerk curve out and back, done once per id;
  *    and a sway with the voice, a small tilt led by the speech track's
  *    loudness, from the moment the chunk began to sound.
+ * 4. Breathing: a slow tilt (0.1 Hz) once nothing else has moved the head
+ *    for 0.3 s, starting from zero so it never jumps. It is all that remains
+ *    while muted, when attention is off.
+ *
+ * A new target is blended in by the spring itself: with a half-life of
+ * 120 ms it settles within about 0.6 s, the blend between moves.
  *
  * Everything is a pure function of the frames and the time: `realiseStep`
  * steps a state by `dtMs`, so the same inputs give the same poses anywhere,
@@ -50,6 +56,8 @@ export interface RealiserState {
   readonly queued?: SpeechPlaying | undefined;
   /** Where the head rests with nothing to attend to: where the last goal left it. */
   readonly rest: HeadPose;
+  /** How long nothing (a gesture, the voice) has moved the head: breathing starts `IDLE_AFTER_MS` in. */
+  readonly stillMs: number;
 }
 
 export interface SpeechPlaying {
@@ -81,6 +89,11 @@ export const REALISE_HALF_LIFE_MS = 120;
 export const GESTURE_MS = 400;
 /** How far the voice tilts the head at its loudest, as a share of the envelope's tilt. */
 export const SPEECH_SWAY = 0.3;
+/** How long after the last move breathing begins. */
+export const IDLE_AFTER_MS = 300;
+/** Breathing's rate, and how far it tilts the head as a share of the envelope's tilt. */
+export const BREATHING_HZ = 0.1;
+export const BREATHING = 0.15;
 /** How many gesture ids are remembered, so one sent twice (a retry) is done once. */
 const DONE_KEPT = 16;
 
@@ -93,12 +106,13 @@ export function initialRealiser(): RealiserState {
     faceVoice: false,
     done: [],
     rest: { panDeg: 0, tiltDeg: 0 },
+    stillMs: 0,
   };
 }
 
 /** The head at rest at `pose`, as a goal left it: the blending takes up from there, and returns there. */
 export function realiseRestAt(state: RealiserState, pose: HeadPose): RealiserState {
-  return { ...state, pan: { position: pose.panDeg, velocity: 0 }, tilt: { position: pose.tiltDeg, velocity: 0 }, rest: pose };
+  return { ...state, pan: { position: pose.panDeg, velocity: 0 }, tilt: { position: pose.tiltDeg, velocity: 0 }, rest: pose, stillMs: 0 };
 }
 
 /** One frame taken in. */
@@ -164,6 +178,13 @@ function swayOf(state: RealiserState, envelope: MotionEnvelope): number {
   return level === undefined ? 0 : (Number(level) / 9) * SPEECH_SWAY * envelope.tiltDeg;
 }
 
+/** How far breathing tilts the head now: none until it has been still `IDLE_AFTER_MS`, then from zero, slowly. */
+function breathOf(state: RealiserState, envelope: MotionEnvelope): number {
+  const breathingMs = state.stillMs - IDLE_AFTER_MS;
+  if (breathingMs <= 0) return 0;
+  return Math.sin((2 * Math.PI * BREATHING_HZ * breathingMs) / 1_000) * BREATHING * envelope.tiltDeg;
+}
+
 /** Where the head is going now: parked asleep, else attention plus the gesture, within its bounds; undefined, held still. */
 export function realiseTarget(state: RealiserState, limits: MotionLimits): HeadPose | undefined {
   const envelope = state.envelope;
@@ -181,7 +202,7 @@ export function realiseTarget(state: RealiserState, limits: MotionLimits): HeadP
       : { panDeg: clamp(gaze.azimuthDeg, reach.panDeg) * gaze.weight, tiltDeg: clamp(gaze.elevationDeg, reach.tiltDeg) * gaze.weight };
   const bound = gaze === undefined ? { panDeg: limits.panDeg, tiltDeg: limits.tiltDeg } : reach;
   const gestured = free && state.gesture !== undefined ? gestureOffset(state.gesture, envelope) : { panDeg: 0, tiltDeg: 0 };
-  const offset = { panDeg: gestured.panDeg, tiltDeg: gestured.tiltDeg + (free ? swayOf(state, envelope) : 0) };
+  const offset = { panDeg: gestured.panDeg, tiltDeg: gestured.tiltDeg + (free ? swayOf(state, envelope) + breathOf(state, envelope) : 0) };
   return { panDeg: clamp(attend.panDeg + offset.panDeg, bound.panDeg), tiltDeg: clamp(attend.tiltDeg + offset.tiltDeg, bound.tiltDeg) };
 }
 
@@ -195,6 +216,7 @@ export function realiseStep(state: RealiserState, limits: MotionLimits, dtMs: nu
       pan: { position: state.pan.position, velocity: 0 },
       tilt: { position: state.tilt.position, velocity: 0 },
       gesture: undefined,
+      stillMs: 0,
     };
   // Only `faceVoice` turning toward a voice goes at the head's own speed; everything else at the envelope's.
   const facing = state.faceVoice && state.lifecycle !== "asleep" && state.gaze !== undefined && state.gaze.weight > 0;
@@ -211,6 +233,8 @@ export function realiseStep(state: RealiserState, limits: MotionLimits, dtMs: nu
   const waiting = advance(state.queued);
   // The chunk ended: the next one plays now, from its start, unless it is still due later.
   const next = sounding(current) || waiting === undefined ? undefined : { ...waiting, elapsedMs: Math.min(0, waiting.elapsedMs) };
+  // A gesture or the voice moving the head now: the idle clock starts again after it.
+  const moved = state.gesture !== undefined || (state.speech !== undefined && state.speech.elapsedMs >= 0 && sounding(state.speech));
   return {
     ...state,
     pan: springStep(state.pan, target.panDeg, bound(limits.panDeg), dtMs),
@@ -218,6 +242,7 @@ export function realiseStep(state: RealiserState, limits: MotionLimits, dtMs: nu
     gesture: gesture !== undefined && gesture.elapsedMs < GESTURE_MS ? gesture : undefined,
     speech: next ?? (sounding(current) ? current : undefined),
     queued: next === undefined ? waiting : undefined,
+    stillMs: moved ? 0 : state.stillMs + dtMs,
   };
 }
 

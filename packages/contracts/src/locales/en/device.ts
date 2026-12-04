@@ -42,6 +42,10 @@ export const device = {
   "command.ended.blocked": "Something is in my way.",
   "command.ended.limit": "That's as far as I can go.",
   "command.ended.failed": "I couldn't finish that move.",
+  /** Said once when the motion controller reports a fault (motion protocol 3). */
+  "motion.fault.stall": "Something is holding my head.",
+  "motion.fault.overheat": "My motors are too hot to move.",
+  "motion.fault.undervoltage": "My battery is too low to move.",
   /** "Repeat that" before anything was said. */
   "intent.nothingToRepeat": "I haven't said anything yet.",
   "intent.duration.hours": { one: "{count} hour", other: "{count} hours" },

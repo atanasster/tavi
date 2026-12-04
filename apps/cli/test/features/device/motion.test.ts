@@ -181,12 +181,12 @@ describe("the motion link", () => {
     const within = "within ±20° pan, ±10° tilt, 30°/s";
     await waitFor(() => said.includes(`reflexes: faceVoice off, stopOnPickup on, expressive on ${within}`));
     motion.cue({ lifecycle: "thinking", affect: { expression: "neutral" }, gesture: { kind: "acknowledge", intensity: 0.5, id: "g1" } });
-    await waitFor(() => said.includes("cue thinking neutral, acknowledge g1"));
+    await waitFor(() => said.includes("cue thinking -, acknowledge g1"));
     // Held (a stop, quiet hours): told so, and a gesture is not sent, though the levels are.
     motion.expressive(false);
     await waitFor(() => said.includes(`reflexes: faceVoice off, stopOnPickup on, expressive off ${within}`));
     motion.cue({ lifecycle: "speaking", affect: { expression: "neutral" }, gesture: { kind: "nod", intensity: 0.5, id: "g2" } });
-    await waitFor(() => said.includes("cue speaking neutral"));
+    await waitFor(() => said.includes("cue speaking -"));
     expect(said.some((line) => line.includes("g2"))).toBe(false);
     // The levels are said again on a new line; the gesture already past is not.
     await first.close();
@@ -194,7 +194,7 @@ describe("the motion link", () => {
     const again: string[] = [];
     const second = await startSimulatedController({ socketPath, version: 3, log: (line) => again.push(line) });
     cleanups.push(() => second.close());
-    await waitFor(() => again.includes("cue speaking neutral"));
+    await waitFor(() => again.includes("cue speaking -"));
     expect(again).toContain(`reflexes: faceVoice off, stopOnPickup on, expressive off ${within}`);
     expect(again.some((line) => line.includes("g1") || line.includes("g2"))).toBe(false);
   });
@@ -269,7 +269,7 @@ describe("the motion link", () => {
     await head.open();
     await waitFor(() => still.said.includes("reflexes: faceVoice off, stopOnPickup on, expressive off"));
     head.cue({ lifecycle: "thinking", affect: { expression: "neutral" }, gesture: { kind: "nod", intensity: 0.5, id: "g1" } });
-    await waitFor(() => still.said.includes("cue thinking neutral"));
+    await waitFor(() => still.said.includes("cue thinking -"));
     const older = await controller({ version: 2 });
     const old = createMotionLink(older.socketPath, { reflexesOf });
     cleanups.push(() => old.close());
@@ -603,6 +603,57 @@ describe("the motion link", () => {
     await waitFor(() => heard.some((telemetry) => (telemetry as { event?: string }).event === "pickup"));
     expect(simulated.said).toContain("look at 20°, 0°: stopped (picked up)");
     expect(heard.at(-1)).toEqual({ panDeg: 0, tiltDeg: 0, batteryPct: 80, event: "pickup" });
+  });
+
+  it("tells a version 3 controller whether it moves, and a fault once as it trips", async () => {
+    const simulated = await controller({ version: 3, msPer: 1000 });
+    const heard: MotionTelemetry[] = [];
+    const motion = createMotionLink(simulated.socketPath, { onTelemetry: (telemetry) => heard.push(telemetry) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    const going = motion.goal({ goal: "look_at", panDeg: 20, tiltDeg: 0 }, { timeoutMs: 60_000 });
+    await waitFor(() => heard.some((telemetry) => telemetry.moving === true));
+    simulated.fault("stall");
+    await expect(going).resolves.toBe("stopped");
+    await waitFor(() => heard.some((telemetry) => telemetry.fault === "stall"));
+    expect(heard.filter((telemetry) => telemetry.fault !== undefined)).toHaveLength(1);
+    expect(heard.at(-1)).toMatchObject({ moving: false, fault: "stall" });
+    expect(simulated.said).toContain("look at 20°, 0°: stopped (stall)");
+  });
+
+  it("sends a version 3 controller only the cues it says it shows, every kind to one that names none", async () => {
+    const reflexes = async () => ({ faceVoice: false, stopOnPickup: true, expressive: true });
+    const cue = {
+      lifecycle: "thinking",
+      affect: { expression: "happy", intensity: 0.5 },
+      gesture: { kind: "nod", id: "g1", intensity: 0.5 },
+    } as const;
+    const narrow = await controller({ version: 3, cues: ["lifecycle"] });
+    const told = createMotionLink(narrow.socketPath, { reflexesOf: reflexes });
+    cleanups.push(() => told.close());
+    await told.open();
+    told.cue(cue);
+    told.attend({ azimuthDeg: 10, weight: 1 });
+    told.speech({ chunkId: "t1-0", frameMs: 50, levels: "999", ageMs: 0 });
+    await waitFor(() => narrow.said.includes("cue thinking -"));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(narrow.said.filter((line) => /^(cue|attend|speech) /.test(line))).toEqual(["cue thinking -"]);
+    const silent = await controller({ version: 3, cues: null });
+    const all = createMotionLink(silent.socketPath, { reflexesOf: reflexes });
+    cleanups.push(() => all.close());
+    await all.open();
+    all.cue(cue);
+    all.attend({ azimuthDeg: 10, weight: 1 });
+    await waitFor(() => silent.said.includes("cue thinking happy, nod g1") && silent.said.includes("attend 10° (weight 1)"));
+  });
+
+  it("says when a version 3 controller with wheels names a deadman past half a second", async () => {
+    const slow = await controller({ version: 3, deadmanMs: 800 });
+    const said: string[] = [];
+    const motion = createMotionLink(slow.socketPath, { onDiagnostic: (message) => said.push(message) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    expect(said).toContain("the motion controller's wheels run on too long after the owner falls silent");
   });
 
   it("is picked up once, when scripted, after the owner says hello, and says when the controller comes and goes", async () => {

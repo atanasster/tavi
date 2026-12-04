@@ -343,6 +343,11 @@ export interface DevicePartialResult {
   readonly prefilling: boolean;
 }
 
+/** What `device wake` answers: whether the agent is listening now (false: the mute switch is on). */
+export interface DeviceWakeResult {
+  readonly listening: boolean;
+}
+
 /** What `device timing` answers: whether the owner keeps a log to write it in. */
 export interface DeviceTimingResult {
   readonly recorded: boolean;
@@ -354,6 +359,16 @@ export interface DeviceSpokenResult {
 }
 
 export const DevicePayloadSchema = z.discriminatedUnion("action", [
+  /**
+   * The wake word was heard (`DeviceWakeResult`): the agent shows it is
+   * listening at once, before any words come, and motion held after a stop
+   * may run again. Not sent for a follow-up heard without the wake word.
+   */
+  z.strictObject({
+    action: z.literal("wake"),
+    /** The language of the wake phrase heard, when the engine knows. */
+    lang: z.enum(SUPPORTED_LOCALES).optional(),
+  }),
   z.strictObject({
     action: z.literal("utterance"),
     /** The final transcript, as heard. */

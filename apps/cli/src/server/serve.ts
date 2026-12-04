@@ -103,7 +103,7 @@ import {
   sharingOf,
 } from "../features/apps/sharing.js";
 import { routineAction, routineFromChat } from "../features/routines/actions.js";
-import type { EmbodimentCue, RoutinesPayload } from "@tavi/contracts";
+import type { EmbodimentCue, MotionFault, RoutinesPayload } from "@tavi/contracts";
 import { chmodSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -1815,6 +1815,26 @@ async function motionReflexesOf(runtime: TaviRuntime, workspace: string): Promis
   };
 }
 
+/** The fault each owner's controller last reported and that was said: said once, again only after it cleared. */
+const faultsSaid = new WeakMap<object, MotionFault>();
+
+/**
+ * A fault the controller reports (version 3: a stall, overheating, too little voltage) is said once through the
+ * watching sidecar, as a spoken move's end is, and again only after a frame without it says it cleared.
+ */
+async function sayMotionFault(runtime: TaviRuntime, workspace: string, telemetry: MotionTelemetry): Promise<void> {
+  const fault = telemetry.fault;
+  if (fault === undefined) {
+    faultsSaid.delete(runtime);
+    return;
+  }
+  if (faultsSaid.get(runtime) === fault) return;
+  faultsSaid.set(runtime, fault);
+  runtime.logger.warn("the motion controller reports a fault", { fault });
+  const locale = localeOf((await runtime.store.asPort().repositories.workspaceSettings.get(workspace)).settings);
+  devicePushes.get(runtime)?.({ kind: "effect", text: coreIn(locale)(`motion.fault.${fault}`), lang: locale, effects: [] });
+}
+
 /**
  * A controller's telemetry into the world state (its pose, battery, obstacle). A pickup while Home's turn is moving
  * the device stops that turn as a barge-in does, and its motors, so the model does not move it again.
@@ -1824,6 +1844,10 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
   telemetryGates.set(runtime, gate);
   if (!gate(telemetry, monotonicMs())) return;
   (await sensorHubOf(runtime)).world.note({ kind: "telemetry", telemetry });
+  // Said on its own, so a settings read that fails never keeps a pickup from stopping the turn below.
+  void sayMotionFault(runtime, workspace, telemetry).catch((error: unknown) =>
+    runtime.logger.warn("the motion controller's fault could not be said", { error: errorMessage(error) }),
+  );
   // Lifted: the head holds still until the next turn, whatever was moving it.
   if (telemetry.event === "pickup") embodimentOf(runtime).dispatch({ kind: "pickup" });
   if (telemetry.event !== "pickup" || !link.movedWithin(PICKUP_AFTER_GOAL_MS)) return;
@@ -1871,7 +1895,7 @@ export async function rescoreHeldNotices(runtime: TaviRuntime): Promise<void> {
 
 /** The sidecar connections open now, by owner: a request that only a sidecar sends marks its connection as one. */
 const liveSidecars = new WeakMap<object, Set<object>>();
-const SIDECAR_ACTIONS: ReadonlySet<string | undefined> = new Set(["sensor", "watch", "utterance", "partial"]);
+const SIDECAR_ACTIONS: ReadonlySet<string | undefined> = new Set(["sensor", "watch", "utterance", "partial", "wake"]);
 
 /**
  * Notes a sidecar's connection. When the last one closes, what the device's sensors said goes stale, as a home
@@ -1948,7 +1972,17 @@ function spokenOptions(
   return {
     fromStart,
     shortFirstChunk,
-    ...(operationKey === undefined ? {} : { spoken: (taskId: string) => runtime.spokenReplies.begin(taskId, operationKey) }),
+    ...(operationKey === undefined
+      ? {}
+      : {
+          spoken: (taskId: string) => {
+            // A new turn's chunks are numbered from 0 under Home's task, which every turn shares: the last turn's are
+            // forgotten as its first words come, so this one's are timed and tracked from their own words. A device
+            // rejoining a turn under way names no operation key, and keeps what was noted of it.
+            playbackOf(runtime).forget(taskId);
+            return runtime.spokenReplies.begin(taskId, operationKey);
+          },
+        }),
     voiceApprovable: voiceApprovableOn(runtime),
     filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime), stillWorkingMs: STILL_WORKING_AFTER_MS },
     asked: (approvalId) => {

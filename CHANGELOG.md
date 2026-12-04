@@ -13,6 +13,12 @@ change behaviour or stored data.
   handshake, a beat's round trip, a stop's round trip, garbage refused, a goal
   replaced mid-move and the real deadman, and with `--reboot` a reset
   mid-goal. DEVICE.md gains the firmware's specification.
+- A version 3 head breathes: a slow tilt once nothing has moved it for 0.3 s,
+  all that remains while muted. A controller's `fault` (a stall, overheating,
+  too little voltage) is said aloud once ("Something is holding my head."), a
+  controller is sent only the cues its `hello` lists, and `device wake` lets
+  the sidecar show the agent listening the moment it hears the wake word. A
+  voice's elevation (`audio.direction`'s `elevationDeg`) reaches the head.
 
 ### Changed
 

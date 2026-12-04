@@ -130,7 +130,10 @@ export const SENSOR_KINDS = {
   /** A sound the sidecar's classifier named (`label`: "doorbell", "alarm", "knock"). */
   "audio.event": { class: "audio", data: z.strictObject({ label: shortText }) },
   /** Where a voice came from, in degrees around the device: 0 ahead, positive to its right, -180 to 180. */
-  "audio.direction": { class: "audio", data: z.strictObject({ azimuthDeg: z.number().min(-180).max(180) }) },
+  "audio.direction": {
+    class: "audio",
+    data: z.strictObject({ azimuthDeg: z.number().min(-180).max(180), elevationDeg: z.number().min(-90).max(90).optional() }),
+  },
   "contact.opened": { class: "contact", data: none },
   "contact.closed": { class: "contact", data: none },
   "button.pressed": { class: "contact", data: z.strictObject({ button: shortText.optional() }) },

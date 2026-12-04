@@ -821,7 +821,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("times each chunk from when it began to sound: as the device says, else estimated from when it was sent", async () => {
     const directory = directories.create();
-    const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: SUNNY }] }));
+    const handle = await startDevice(
+      directory,
+      createFixtureModel({ turns: [{ text: SUNNY }, { text: "Rain later, take an umbrella." }] }),
+    );
     const tracks: SpeechTrack[] = [];
     embodimentOf(handle.runtime).attach((output) => {
       if (output.kind === "speech") tracks.push(output.track);
@@ -863,6 +866,13 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const stale = { ...started, taskId: "elsewhere" };
     expect((await device.request("device", stale, "s2")).result).toEqual({ recorded: false });
     expect(clock.startOf("elsewhere", 1)).toBeUndefined();
+    // The next turn in Home numbers its chunks from 0 again: timed and tracked from its own words, not the last reply's.
+    const next = await requestWithSubscription(device, "device", utterance("And tomorrow?", "t2"), "t2");
+    await waitFor(() => ended(next.events));
+    next.off();
+    expect(clock.textOf(home, 0)).toBe("Rain later, take an umbrella.");
+    expect(clock.startOf(home, 0)).toMatchObject({ reported: false });
+    expect(clock.measuredOf(home, 0)).toBeUndefined();
   });
 
   it("keeps in the reply's context only what the person heard before talking over it, and repeats only that", async () => {
@@ -2424,6 +2434,42 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(told).toEqual(["Something is in my way.", "I couldn't finish that move."]);
   });
 
+  it("says a fault the motion controller reports once, and again only after it cleared", async () => {
+    const directory = directories.create();
+    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
+    running.push(() => controller.close());
+    await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
+    const device = await attachDevice(directory);
+    const told: string[] = [];
+    device.onEvent(({ event }) => {
+      if (event.kind === "device.effect") told.push(event.text);
+    });
+    await device.request("device", { action: "watch", camera: false }, "w");
+    controller.fault("stall");
+    await waitFor(() => told.length === 1);
+    controller.fault("stall");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(told).toEqual(["Something is holding my head."]);
+    controller.fault("overheat");
+    await waitFor(() => told.length === 2);
+    expect(told).toEqual(["Something is holding my head.", "My motors are too hot to move."]);
+  });
+
+  it("holds motion nobody asked for while the board is short of memory and throttled, and frees it as it recovers", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const { qos } = await boardAtEase(handle);
+    expect(embodimentOf(handle.runtime).state.pressureMinimal).toBe(false);
+    qos.readWith(async () => ({ availableRatio: 0.01, throttled: true }));
+    await qos.check();
+    await qos.check();
+    expect(embodimentOf(handle.runtime).state.pressureMinimal).toBe(true);
+    qos.readWith(async () => ({ availableRatio: 0.5, throttled: false }));
+    await qos.check();
+    await qos.check();
+    expect(embodimentOf(handle.runtime).state.pressureMinimal).toBe(false);
+  });
+
   it("tells the embodiment arbiter what the device hears, and where the voice came from", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
@@ -2433,10 +2479,21 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await recheckQuietHours(handle.runtime);
     const told: unknown[] = [];
     embodimentOf(handle.runtime).attach((output) => told.push(output));
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
+    // The wake word: listening at once, before any words.
+    expect((await device.request("device", { action: "wake" }, "k1")).result).toEqual({ listening: true });
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("listening");
     await device.request("device", { action: "partial", text: "what time", utteranceId: "p1", stable: false }, "p1");
     expect(embodimentOf(handle.runtime).state.lifecycle).toBe("listening");
     await device.request("device", { action: "sensor", kind: "audio.direction", eventId: "d1", data: { azimuthDeg: 25 } }, "d1");
     expect(told).toContainEqual({ kind: "attend", gaze: { azimuthDeg: 25, weight: 1 } });
+    // With its elevation, when the sidecar's array can tell it.
+    await device.request(
+      "device",
+      { action: "sensor", kind: "audio.direction", eventId: "d2", data: { azimuthDeg: 30, elevationDeg: 12 } },
+      "d2",
+    );
+    expect(told).toContainEqual({ kind: "attend", gaze: { azimuthDeg: 30, elevationDeg: 12, weight: 1 } });
     // A fast intent is answered at once: thinking, a nod, and idle again.
     await device.request("device", utterance("what time is it", "u1"), "u1");
     expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
@@ -2448,6 +2505,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(cues()).toBe(before);
     expect(embodimentOf(handle.runtime).state.holdStill).toBe(true);
     await device.request("device", { action: "sensor", kind: "mute.on", eventId: "m1" }, "m1");
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("muted");
+    // Muted, the wake word was not heard: nothing changes.
+    expect((await device.request("device", { action: "wake" }, "k2")).result).toEqual({ listening: false });
     expect(embodimentOf(handle.runtime).state.lifecycle).toBe("muted");
   });
 
@@ -2483,7 +2543,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(said.filter((line) => line.startsWith("reflexes")).at(-1)).toContain("expressive off");
     // Shutting down, the head is told the agent sleeps before its line closes.
     await handle.shutdown("test");
-    await vi.waitFor(() => expect(said).toContain("cue asleep neutral"), { timeout: 2000 });
+    await vi.waitFor(() => expect(said).toContain("cue asleep -"), { timeout: 2000 });
   });
 
   it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {

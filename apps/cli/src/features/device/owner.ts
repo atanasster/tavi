@@ -6,6 +6,7 @@ import {
   type DeviceEffect,
   type DeviceInterruptResult,
   type DevicePartialResult,
+  type DeviceWakeResult,
   type DeviceSettingsResult,
   type DeviceSensorStatus,
   type DeviceSpokenResult,
@@ -229,6 +230,7 @@ export type DeviceAnswer =
         | DeviceSensorResult
         | DeviceSpokenResult
         | DevicePartialResult
+        | DeviceWakeResult
         | DeviceTimingResult
         | DeviceWatchResult
         | DeviceFrameResult;
@@ -280,6 +282,12 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (Object.values(measured).some((value) => value !== undefined))
       deps.logStages?.({ at: deps.now().toISOString(), key: deviceOperationKey(utteranceId), engine: true, ...measured });
     return { ok: true, result: { recorded: deps.logStages !== undefined } };
+  }
+  if (input.action === "wake") {
+    // The wake word: listening at once. Muted, the microphones are off and nothing was heard.
+    if (deps.sensors.muted) return { ok: true, result: { listening: false } };
+    deps.embody?.({ kind: "wake" });
+    return { ok: true, result: { listening: true } };
   }
   if (input.action === "partial") {
     // Someone is speaking to the device: the world state knows it before their words are final.
@@ -632,7 +640,9 @@ async function sensorOnDevice(
   world.observe(accepted.observation);
   // Where the voice came from: what the agent attends to.
   const azimuthDeg = input.data?.["azimuthDeg"];
-  if (kind === "audio.direction" && typeof azimuthDeg === "number") deps.embody?.({ kind: "voiceDirection", azimuthDeg });
+  const elevationDeg = input.data?.["elevationDeg"];
+  if (kind === "audio.direction" && typeof azimuthDeg === "number")
+    deps.embody?.({ kind: "voiceDirection", azimuthDeg, ...(typeof elevationDeg === "number" ? { elevationDeg } : {}) });
   // Who is here, or a call: what the heartbeat held for the person may be told now.
   if (kind.startsWith("presence.") || kind === "os.mic") deps.presenceChanged?.();
   if (kind === "mute.on" || kind === "mute.off") {

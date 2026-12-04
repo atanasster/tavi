@@ -163,182 +163,182 @@
         {
           "atMs": 500,
           "panDeg": 14.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 520,
           "panDeg": 15.5,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 540,
           "panDeg": 16,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 560,
           "panDeg": 16.5,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 580,
           "panDeg": 17,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 600,
           "panDeg": 17.5,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 620,
           "panDeg": 17.8,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 640,
           "panDeg": 18.2,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 660,
           "panDeg": 18.4,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 680,
           "panDeg": 18.7,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 700,
           "panDeg": 18.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 720,
           "panDeg": 19.1,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 740,
           "panDeg": 19.2,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 760,
           "panDeg": 19.4,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 780,
           "panDeg": 19.5,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 800,
           "panDeg": 19.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 820,
           "panDeg": 19.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 840,
           "panDeg": 19.7,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 860,
           "panDeg": 19.8,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 880,
           "panDeg": 19.8,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 900,
           "panDeg": 19.8,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 920,
           "panDeg": 19.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 940,
           "panDeg": 19.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 960,
           "panDeg": 19.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 980,
           "panDeg": 19.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1000,
           "panDeg": 19.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1020,
           "panDeg": 19.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1040,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1060,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1080,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1100,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.6
         },
         {
           "atMs": 1120,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.6
         },
         {
           "atMs": 1140,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.6
         },
         {
           "atMs": 1160,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.6
         },
         {
           "atMs": 1180,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.6
         },
         {
           "atMs": 1200,
           "panDeg": 20,
-          "tiltDeg": 0
+          "tiltDeg": 0.7
         }
       ]
     },
@@ -504,132 +504,132 @@
         {
           "atMs": 500,
           "panDeg": 9.7,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 520,
           "panDeg": 9.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 540,
           "panDeg": 9.2,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 560,
           "panDeg": 8.7,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 580,
           "panDeg": 8.2,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 600,
           "panDeg": 7.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 620,
           "panDeg": 7.1,
-          "tiltDeg": 0
+          "tiltDeg": 0.1
         },
         {
           "atMs": 640,
           "panDeg": 6.5,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 660,
           "panDeg": 6.1,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 680,
           "panDeg": 5.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 700,
           "panDeg": 5.3,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 720,
           "panDeg": 4.9,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 740,
           "panDeg": 4.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.2
         },
         {
           "atMs": 760,
           "panDeg": 4.4,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 780,
           "panDeg": 4.1,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 800,
           "panDeg": 4,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 820,
           "panDeg": 3.8,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 840,
           "panDeg": 3.7,
-          "tiltDeg": 0
+          "tiltDeg": 0.3
         },
         {
           "atMs": 860,
           "panDeg": 3.6,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 880,
           "panDeg": 3.5,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 900,
           "panDeg": 3.4,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 920,
           "panDeg": 3.3,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 940,
           "panDeg": 3.3,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 960,
           "panDeg": 3.2,
-          "tiltDeg": 0
+          "tiltDeg": 0.4
         },
         {
           "atMs": 980,
           "panDeg": 3.2,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         },
         {
           "atMs": 1000,
           "panDeg": 3.1,
-          "tiltDeg": 0
+          "tiltDeg": 0.5
         }
       ]
     },
@@ -922,12 +922,12 @@
         {
           "atMs": 980,
           "panDeg": 0,
-          "tiltDeg": -0.1
+          "tiltDeg": 0
         },
         {
           "atMs": 1000,
           "panDeg": 0,
-          "tiltDeg": -0.1
+          "tiltDeg": 0
         }
       ]
     },
@@ -1381,7 +1381,7 @@
         {
           "atMs": 640,
           "panDeg": 5.3,
-          "tiltDeg": -6.7
+          "tiltDeg": -6.6
         },
         {
           "atMs": 660,

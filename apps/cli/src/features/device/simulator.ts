@@ -431,6 +431,8 @@ export async function simulateDevice(
       if (frame.subscriptionId !== undefined && frame.subscriptionId === events.subscriptionId) events.push(frame.event);
     });
     try {
+      // Spoken, as if the wake word began it: the agent shows it listens before the words come.
+      if (sensor === undefined) await ask({ action: "wake", ...(step.lang === undefined ? {} : { lang: step.lang }) });
       const answer = await ask<DeviceUtteranceResult | DeviceSensorResult>(
         sensor === undefined
           ? { action: "utterance", text: heard.text, utteranceId, ...(step.lang === undefined ? {} : { lang: step.lang }) }

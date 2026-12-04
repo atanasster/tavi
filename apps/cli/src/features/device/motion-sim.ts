@@ -11,7 +11,9 @@ import {
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
   type MotionGoal,
+  type MotionCueKind,
   type MotionEnvelope,
+  type MotionFault,
   type MotionLimits,
   type MotionOutcome,
   OwnerMotionFrameSchema,
@@ -41,6 +43,8 @@ export interface SimulatedController {
   pickup(): void;
   /** Frozen, as a controller whose firmware hangs with its USB line still open: it reads and answers nothing more. */
   freeze(): void;
+  /** A limit trips (version 3): it stops what it is doing and says so once in its telemetry, as a stall would. */
+  fault(fault: MotionFault): void;
   close(): Promise<void>;
 }
 
@@ -65,6 +69,8 @@ export interface SimulatedControllerOptions {
   readonly deadmanMs?: number;
   /** Version 3: the envelope it declares for motion nobody asked for (default `SIMULATED_ENVELOPE`); null, none. */
   readonly envelope?: MotionEnvelope | null;
+  /** Version 3: the cues its hello says it shows (`SIMULATED_CUES` by default); null, it names none, and is sent every kind. */
+  readonly cues?: readonly MotionCueKind[] | null;
   /** Deaf for this long after each connection opens, as a board that resets when its port opens is while it boots. */
   readonly bootMs?: number;
   readonly log?: (line: string) => void;
@@ -79,6 +85,8 @@ const REALISE_FRAME_MS = 20;
 export const SIMULATED_ENVELOPE: MotionEnvelope = { panDeg: 30, tiltDeg: 15, speedDegS: 60 };
 /** The deadman a version 3 simulated controller names: inside `MOTION_V3_MAX_DEADMAN_MS`, as one with wheels must. */
 export const SIMULATED_DEADMAN_MS = 300;
+/** The cues a version 3 simulated head shows, as its hello says: not the mood, which a head with no face cannot. */
+export const SIMULATED_CUES: readonly MotionCueKind[] = ["lifecycle", "gesture", "attend", "speech"];
 
 /** What a goal is, said for the log: "turn 90°", "move 30 cm", "look at 20°, -10°". */
 function goalText(goal: GoalRequest): string {
@@ -110,6 +118,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const heartbeatTimeoutMs = deadmanMs ?? options.heartbeatTimeoutMs ?? MOTION_HEARTBEAT_TIMEOUT_MS;
   let frozen = false;
   const pickups = new Set<() => void>();
+  const faults = new Set<(fault: MotionFault) => void>();
   /** The scripted pickup (`pickupAfterMs`), counted from the owner's first hello. */
   let scripted: ReturnType<typeof setTimeout> | undefined;
   const pickupAll = () => {
@@ -122,6 +131,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     limits,
     ...(deadmanMs === undefined ? {} : { deadmanMs }),
     ...(envelope === undefined ? {} : { envelope }),
+    ...(speaks >= 3 && options.cues !== null ? { cues: [...(options.cues ?? SIMULATED_CUES)] } : {}),
   };
   // A frame of a version past the owner's: the same body under that version's header, and its checksum.
   const framed = (line: string): string => {
@@ -171,14 +181,16 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       seq += 1;
       if (!socket.destroyed && !frozen) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
     };
-    /** Its pose (and battery), and what happened, on a version 2 line. */
-    const report = (event?: "pickup") => {
+    /** Its pose (and battery), and what happened, on a version 2 line; on a version 3 one, whether it moves, and a fault. */
+    const report = (event?: "pickup", fault?: MotionFault) => {
       if (version < 2) return;
       send({
         type: "telemetry",
         ...pose,
         ...(options.batteryPct === undefined ? {} : { batteryPct: options.batteryPct }),
         ...(event === undefined ? {} : { event }),
+        ...(version >= 3 ? { moving: running !== undefined } : {}),
+        ...(version >= 3 && fault !== undefined ? { fault } : {}),
       });
     };
     const end = (outcome: MotionOutcome, why?: string) => {
@@ -205,6 +217,8 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       const takes = Math.max((blocked ? units / 2 : units) * msPer, version >= 3 ? (goal.durationMs ?? 0) : 0);
       log(goalText(goal));
       running = { goal, timer: setTimeout(() => end(blocked ? "blocked" : pastLimit ? "limit" : "done"), takes) };
+      // Version 3: that it moves now, so the time it stops can be told from its telemetry.
+      if (version >= 3) report();
     };
     socket.on(
       "data",
@@ -275,11 +289,19 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       if (stopOnPickup) end("stopped", "picked up");
       report("pickup");
     };
+    const fault = (tripped: MotionFault) => {
+      log(`fault: ${tripped}`);
+      end("stopped", tripped);
+      // Said once, as it trips; the next report, with none, says it cleared.
+      report(undefined, tripped);
+    };
     restarts.add(restart);
     pickups.add(pickup);
+    faults.add(fault);
     socket.on("close", () => {
       restarts.delete(restart);
       pickups.delete(pickup);
+      faults.delete(fault);
       sockets.delete(socket);
       clearInterval(realise);
       if (silence !== undefined) clearTimeout(silence);
@@ -301,6 +323,9 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       for (const restart of restarts) restart();
     },
     pickup: pickupAll,
+    fault: (tripped) => {
+      for (const fault of faults) fault(tripped);
+    },
     freeze: () => {
       frozen = true;
       log("frozen");

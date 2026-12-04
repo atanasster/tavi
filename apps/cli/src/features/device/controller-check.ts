@@ -159,6 +159,9 @@ const statusOf =
   (frame: ControllerMotionFrame): frame is Extract<ControllerMotionFrame, { type: "status" }> =>
     frame.type === "status" && frame.goalId === goalId;
 
+const isStill = (frame: ControllerMotionFrame): frame is Extract<ControllerMotionFrame, { type: "telemetry" }> =>
+  frame.type === "telemetry" && frame.moving === false;
+
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 const round = (ms: number) => Math.round(ms * 10) / 10;
 
@@ -419,7 +422,8 @@ export async function checkController(path: string, options: ControllerCheckOpti
       );
     }
 
-    // 6. The deadman: a slow goal, then silence, timed from the last frame sent to the goal's `stopped`.
+    // 6. The deadman: a slow goal, then silence, timed from the last frame sent to when its motors stopped: its
+    // telemetry's `moving` when it reports one (version 3), else the goal's `stopped`.
     if (!movable) nothingToMove("deadman");
     else {
       say("timing the deadman: the owner falls silent");
@@ -428,8 +432,18 @@ export async function checkController(path: string, options: ControllerCheckOpti
       beats = undefined;
       send(session, { type: "goal", goal: slowGoal(limits, session.version, slowMs, deadmanId, -1) as MotionGoal });
       const silentFrom = performance.now();
-      const stopped = await next(session, statusOf(deadmanId), kept + answerMs);
+      const silentIndex = session.heard.length;
+      const found = await next(session, statusOf(deadmanId), kept + answerMs);
       if (session.closed) return lost("deadman");
+      // Its motors stopped as its telemetry first says nothing moves after it said they did: a report of standing
+      // still from before the goal began would time nothing.
+      const began = session.heard.findIndex(
+        ({ frame }, index) => index >= silentIndex && frame.type === "telemetry" && frame.moving === true,
+      );
+      const reportsMoving = began >= 0;
+      const still = found === undefined || !reportsMoving ? undefined : await next(session, isStill, answerMs, began + 1);
+      // Timed from the motors stopping when the board says so, else from its status.
+      const stopped = found === undefined ? undefined : { frame: found.frame, atMs: Math.min(found.atMs, still?.atMs ?? found.atMs) };
       if (stopped === undefined)
         checks.push({
           name: "deadman",
@@ -459,7 +473,7 @@ export async function checkController(path: string, options: ControllerCheckOpti
         checks.push({
           name: "deadman",
           result: within ? "pass" : "fail",
-          detail: `stopped ${String(tookMs)} ms after the owner fell silent (it keeps ${String(kept)} ms${within ? "" : `: more than ${String(slackMs)} ms ${tookMs < kept ? "sooner" : "later"}`})`,
+          detail: `stopped ${String(tookMs)} ms after the owner fell silent${reportsMoving ? ", by its telemetry" : ""} (it keeps ${String(kept)} ms${within ? "" : `: more than ${String(slackMs)} ms ${tookMs < kept ? "sooner" : "later"}`})`,
           ms: tookMs,
         });
       }

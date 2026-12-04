@@ -48,6 +48,8 @@ describe("tavi device check-controller", () => {
     const deadman = report.checks.find((check) => check.name === "deadman");
     expect(deadman?.ms).toBeGreaterThanOrEqual(290);
     expect(deadman?.ms).toBeLessThanOrEqual(300 + LOADED.deadmanSlackMs);
+    // Timed by its telemetry: the simulated board says when its motors stop moving.
+    expect(deadman?.detail).toContain("by its telemetry");
     expect(said).toContain("timing the deadman: the owner falls silent");
     const text = controllerReportText(report);
     expect(text).toContain("version 3; limits pan ±90°, tilt ±30°, turn ±180°, move ±100 cm; deadman 300 ms");

@@ -12,6 +12,7 @@ import {
   MOTION_PROTOCOL_MIN_VERSION,
   MOTION_PROTOCOL_VERSION,
   MOTION_V3_LIVENESS_MS,
+  MOTION_V3_MAX_DEADMAN_MS,
   motionBeatMs,
   type ControllerMotionFrame,
   type DeviceMotionStatus,
@@ -19,6 +20,7 @@ import {
   type EmbodimentExpression,
   type EmbodimentLifecycle,
   expressiveEnvelope,
+  type MotionCueKind,
   type MotionEnvelope,
   type EmbodimentGaze,
   type MotionGoal,
@@ -222,11 +224,27 @@ interface Connected {
   readonly deadmanMs?: number;
   /** The room a version 3 controller gives motion nobody asked for; absent, it makes none. */
   readonly envelope?: MotionEnvelope;
+  /** The cues a version 3 controller said it shows; absent, it said nothing, and is sent them all. */
+  readonly shows?: ReadonlySet<MotionCueKind>;
   /** Beats (numbered on a version 3 line): what it says the owner is alive, and how long since it last answered one. */
   readonly beat: () => void;
   readonly silentMs: () => number;
   /** The last answered beat's round trip, in ms. */
   readonly roundTripMs: () => number | undefined;
+}
+
+/** Whether a controller shows a kind of cue: one that named none is sent every kind. */
+const shows = (link: Connected, kind: MotionCueKind): boolean => link.shows === undefined || link.shows.has(kind);
+
+/** The levels a controller shows, of those in force. */
+function levelsFor(
+  link: Connected,
+  levels: { readonly lifecycle: EmbodimentLifecycle; readonly expression: EmbodimentExpression },
+): { readonly lifecycle?: EmbodimentLifecycle; readonly expression?: EmbodimentExpression } {
+  return {
+    ...(shows(link, "lifecycle") ? { lifecycle: levels.lifecycle } : {}),
+    ...(shows(link, "expression") ? { expression: levels.expression } : {}),
+  };
 }
 
 export function createMotionLink(path: string, options: MotionLinkOptions = {}): MotionLink {
@@ -266,7 +284,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
    */
   const offerGaze = () => {
     const link = connected;
-    if (gazeNow === undefined || link === undefined || link.version < 3 || gazeLater !== undefined) return;
+    if (gazeNow === undefined || link === undefined || link.version < 3 || !shows(link, "attend") || gazeLater !== undefined) return;
     if (gazeSent?.link === link && gazeSent.gaze === gazeNow) return;
     const sinceMs = gazeSentMs === undefined ? ATTEND_GAP_MS : performance.now() - gazeSentMs;
     if (sinceMs >= ATTEND_GAP_MS) {
@@ -374,7 +392,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     const link = connected;
     if (levelsNow === undefined || link === undefined || link.version < 3 || levelsLater !== undefined) return;
     if (levelsSent?.link === link && levelsSent.levels === levelsNow) return;
-    if (link.send({ type: "cue", ...levelsNow }) !== undefined) {
+    const levels = levelsFor(link, levelsNow);
+    // A controller that shows neither level is told neither.
+    if (levels.lifecycle === undefined && levels.expression === undefined) {
+      levelsSent = { link, levels: levelsNow };
+      return;
+    }
+    if (link.send({ type: "cue", ...levels }) !== undefined) {
       levelsSent = { link, levels: levelsNow };
       return;
     }
@@ -519,6 +543,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       throw new TaviError("UNAVAILABLE", "the owner is closing");
     }
     const deadmanMs = version >= 3 ? answer.deadmanMs : undefined;
+    // Wheels that may run on this long after the owner falls silent: allowed, but said (check-controller fails it).
+    const wheels = answer.limits.turnDeg > 0 || answer.limits.moveCm > 0;
+    if (version >= 3 && wheels && (deadmanMs === undefined || deadmanMs > MOTION_V3_MAX_DEADMAN_MS))
+      options.onDiagnostic?.("the motion controller's wheels run on too long after the owner falls silent", {
+        deadmanMs: deadmanMs ?? "not named",
+        atMostMs: MOTION_V3_MAX_DEADMAN_MS,
+      });
     answeredMs = performance.now();
     const made: Connected = {
       line,
@@ -531,6 +562,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       lost: () => lost,
       ...(deadmanMs === undefined ? {} : { deadmanMs }),
       ...(version >= 3 && answer.envelope !== undefined ? { envelope: answer.envelope } : {}),
+      ...(version >= 3 && answer.cues !== undefined ? { shows: new Set(answer.cues) } : {}),
       beat: () => {
         if (version < 3) {
           send({ type: "beat" });
@@ -615,7 +647,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     },
     speech(track) {
       const link = connected;
-      if (link === undefined || link.version < 3 || !expressiveNow(link)) return;
+      if (link === undefined || link.version < 3 || !expressiveNow(link) || !shows(link, "speech")) return;
       link.send({ type: "speech", ...track });
     },
     cue(cue) {
@@ -624,8 +656,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       if (changed) levelsNow = levels;
       const link = connected;
       // A gesture is motion nobody asked for: sent once, with the levels, only while it may run; never replayed.
-      if (cue.gesture !== undefined && link !== undefined && expressiveNow(link) && levelsLater === undefined) {
-        if (link.send({ type: "cue", ...levels, gesture: cue.gesture }) !== undefined) levelsSent = { link, levels: levelsNow ?? levels };
+      if (cue.gesture !== undefined && link !== undefined && expressiveNow(link) && shows(link, "gesture") && levelsLater === undefined) {
+        if (link.send({ type: "cue", ...levelsFor(link, levels), gesture: cue.gesture }) !== undefined)
+          levelsSent = { link, levels: levelsNow ?? levels };
         return;
       }
       if (changed) offerLevels();
@@ -702,11 +735,11 @@ const TELEMETRY_PER_SECOND = 5;
 /** Whether a telemetry frame received at `nowMs` (a monotonic clock) is kept. */
 export type TelemetryGate = (telemetry: MotionTelemetry, nowMs: number) => boolean;
 
-/** Keeps at most five frames a second; more are dropped, but never one that carries an event. */
+/** Keeps at most five frames a second; more are dropped, but never one that carries an event or a fault. */
 export function createTelemetryGate(): TelemetryGate {
   let recent: number[] = [];
   return (telemetry, nowMs) => {
-    if (telemetry.event !== undefined) return true;
+    if (telemetry.event !== undefined || telemetry.fault !== undefined) return true;
     recent = recent.filter((atMs) => nowMs - atMs < 1_000);
     if (recent.length >= TELEMETRY_PER_SECOND) return false;
     recent.push(nowMs);

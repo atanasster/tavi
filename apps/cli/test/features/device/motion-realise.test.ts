@@ -5,6 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { SIMULATED_LIMITS } from "../../../src/features/device/motion-sim.js";
 import {
+  BREATHING,
+  GESTURE_MS,
+  IDLE_AFTER_MS,
   initialRealiser,
   type RealiserInput,
   realiseInput,
@@ -146,7 +149,33 @@ describe("a version 3 head's blending", () => {
     let state = realiseRestAt(realiseInput(initialRealiser(), EXPRESSIVE), { panDeg: 60, tiltDeg: 5 });
     for (let step = 0; step < 50; step += 1) state = realiseStep(state, SIMULATED_LIMITS, FRAME_MS);
     expect(state.pan.position).toBeCloseTo(60, 5);
-    expect(state.tilt.position).toBeCloseTo(5, 5);
+    // There, it breathes: a slow tilt within its share of the envelope.
+    expect(Math.abs(state.tilt.position - 5)).toBeLessThanOrEqual(ENVELOPE.tiltDeg * BREATHING + 1e-9);
+  });
+
+  it("breathes once nothing has moved the head for a while, from zero, and again only after the next move", () => {
+    let state = realiseInput(initialRealiser(), EXPRESSIVE);
+    const tilts: number[] = [];
+    for (let atMs = 0; atMs < 10_000; atMs += FRAME_MS) {
+      state = realiseStep(state, SIMULATED_LIMITS, FRAME_MS);
+      tilts.push(state.tilt.position);
+    }
+    // Still for the first IDLE_AFTER_MS, then up and down, slowly, within its share of the envelope.
+    expect(tilts.slice(0, IDLE_AFTER_MS / FRAME_MS).every((tilt) => tilt === 0)).toBe(true);
+    expect(Math.max(...tilts)).toBeGreaterThan(ENVELOPE.tiltDeg * BREATHING * 0.8);
+    expect(Math.min(...tilts)).toBeLessThan(-ENVELOPE.tiltDeg * BREATHING * 0.8);
+    expect(Math.max(...tilts.map(Math.abs))).toBeLessThanOrEqual(ENVELOPE.tiltDeg * BREATHING + 1e-9);
+    // A gesture starts the idle clock again.
+    state = realiseInput(state, { type: "cue", gesture: { kind: "nod", id: "g1", intensity: 0.5 } });
+    for (let atMs = 0; atMs < GESTURE_MS; atMs += FRAME_MS) state = realiseStep(state, SIMULATED_LIMITS, FRAME_MS);
+    expect(state.stillMs).toBeLessThanOrEqual(FRAME_MS);
+    // Muted, attention is off and breathing is all that remains; held, it does not breathe at all.
+    let muted = realiseInput(realiseInput(initialRealiser(), EXPRESSIVE), { type: "attend", azimuthDeg: 40, weight: 0 });
+    for (let atMs = 0; atMs < 3_000; atMs += FRAME_MS) muted = realiseStep(muted, SIMULATED_LIMITS, FRAME_MS);
+    expect(muted.tilt.position).toBeGreaterThan(0);
+    let held = realiseInput(initialRealiser(), { ...EXPRESSIVE, expressive: false });
+    for (let atMs = 0; atMs < 3_000; atMs += FRAME_MS) held = realiseStep(held, SIMULATED_LIMITS, FRAME_MS);
+    expect(held.tilt.position).toBe(0);
   });
 
   it("sways only once the chunk sounds, within the envelope, and not while held", () => {
