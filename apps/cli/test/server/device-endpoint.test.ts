@@ -2245,6 +2245,56 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(async () => JSON.stringify(await repositories.transcripts.page(home ?? "", { limit: 10 })).includes("Looking ahead."));
   });
 
+  it("says when a spoken move ends blocked, and nothing when it is stopped", async () => {
+    const directory = directories.create();
+    const said: string[] = [];
+    const controller = await startSimulatedController({
+      socketPath: join(directory, "motion.sock"),
+      blockAfterCm: 20,
+      msPer: 20,
+      log: (line) => said.push(line),
+    });
+    running.push(() => controller.close());
+    const handle = await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
+    await handle.runtime.store.asPort().repositories.toolPolicy.putRule({
+      ruleId: "move-freely",
+      toolPattern: "motion.move",
+      decision: "allow",
+      workspaceId: "default",
+      source: "operator",
+      createdBy: "operator",
+      createdVia: "cli",
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    const device = await attachDevice(directory);
+    const told: string[] = [];
+    device.onEvent(({ event }) => {
+      if (event.kind === "device.effect") told.push(event.text);
+    });
+    await device.request("device", { action: "watch", camera: false }, "w");
+    const move = await device.request("device", utterance("move forward half a meter", "m1"), "m1");
+    expect(move.result).toMatchObject({ kind: "intent", text: "Moving forward." });
+    await waitFor(() => told.length === 1);
+    expect(told).toEqual(["Something is in my way."]);
+    expect(said).toContain("move 50 cm: blocked");
+    // Stopped by a spoken "stop": nothing more is said of it.
+    await device.request("device", utterance("move forward half a meter", "m2"), "m2");
+    await waitFor(() => said.filter((line) => line === "move 50 cm").length === 2);
+    await device.request("device", utterance("stop", "s1"), "s1");
+    await waitFor(() => said.at(-1)?.startsWith("move 50 cm: stopped") === true);
+    // Talked over, with no turn running: the move stops, and is not spoken of either.
+    await device.request("device", utterance("move forward half a meter", "m3"), "m3");
+    await waitFor(() => said.filter((line) => line === "move 50 cm").length === 3);
+    expect((await device.request("device", { action: "interrupt", speechMs: 900 }, "i1")).result).toEqual({ interrupted: true });
+    await waitFor(() => said.filter((line) => line.startsWith("move 50 cm: stopped")).length === 2);
+    // Its controller gone mid-move: that is said.
+    await device.request("device", utterance("move forward half a meter", "m4"), "m4");
+    await waitFor(() => said.filter((line) => line === "move 50 cm").length === 4);
+    await controller.close();
+    await waitFor(() => told.length === 2);
+    expect(told).toEqual(["Something is in my way.", "I couldn't finish that move."]);
+  });
+
   it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

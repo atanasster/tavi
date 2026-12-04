@@ -38,6 +38,10 @@ export const device = {
   "command.turn.right": "Turning right.",
   "command.move.forward": "Moving forward.",
   "command.move.back": "Moving back.",
+  /** How a spoken move ended, when not as asked: said on its own once the controller says so. */
+  "command.ended.blocked": "Something is in my way.",
+  "command.ended.limit": "That's as far as I can go.",
+  "command.ended.failed": "I couldn't finish that move.",
   /** "Repeat that" before anything was said. */
   "intent.nothingToRepeat": "I haven't said anything yet.",
   "intent.duration.hours": { one: "{count} hour", other: "{count} hours" },

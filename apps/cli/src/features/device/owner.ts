@@ -123,6 +123,8 @@ export interface DeviceCommandDependencies {
    * or none connected (which has then stopped on its own).
    */
   readonly stopMotion: () => boolean;
+  /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
+  readonly stopSpokenMove?: () => boolean;
   /** Whether Home has a turn running now. */
   readonly homeBusy: (home: string) => boolean;
   /**
@@ -157,9 +159,10 @@ export interface DeviceCommandDependencies {
   /**
    * Sends a motion command's goal to the controller when the workspace's permission rules allow its tool outright,
    * as they would the same call in a turn: true when it was sent. Absent, or false (a rule that asks or blocks, no
-   * controller), the utterance goes to Home.
+   * controller), the utterance goes to Home. A goal that then ends blocked, at its limit or failed is said in
+   * `locale`, on its own; one stopped (by "stop", talking over it, or shutdown) is not.
    */
-  readonly motionCommand?: (workspaceId: string, motion: MotionCommand) => Promise<boolean>;
+  readonly motionCommand?: (workspaceId: string, motion: MotionCommand, locale: Locale) => Promise<boolean>;
   /** The owner's log of sensor decisions (`decisions.jsonl`), when it keeps one. */
   readonly logDecision?: (line: SensorDecisionLine) => void;
   /** The decision model's weights with what it learned, at `localHour` (`sensor.learn`); undefined: the prior. */
@@ -275,14 +278,15 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     const heard = input.heard;
     if (home !== undefined)
       await cutReply(deps, home, heard?.taskId === home ? { chunkIndex: heard.chunkIndex, chars: heard.chars } : undefined);
-    const stopped = home !== undefined && (await deps.stopTurn(home));
-    // The person talked over the device: a barge-in when it stopped a turn, else only someone speaking. Muted, nothing.
+    const turnStopped = home !== undefined && (await deps.stopTurn(home));
+    // A spoken move has no turn behind it: talking over it stops it all the same.
+    const stopped = turnStopped || (deps.stopSpokenMove?.() ?? false);
+    // The person talked over the device: a barge-in when it stopped a turn or a move, else only someone speaking.
+    // Muted, nothing.
     if (!deps.sensors.muted) (await deps.sensorHub()).world.note(stopped ? { kind: "bargeIn" } : { kind: "speaking", speaking: true });
     // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
-    if (stopped) {
-      deps.stopMotion();
-      await noteDismissal(deps);
-    }
+    if (turnStopped) deps.stopMotion();
+    if (stopped) await noteDismissal(deps);
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
@@ -475,7 +479,7 @@ async function commandOnDevice(
       break;
     }
     default: {
-      const sent = await deps.motionCommand?.(deps.workspaceId, motionOf(command));
+      const sent = await deps.motionCommand?.(deps.workspaceId, motionOf(command), locale);
       if (sent !== true) return undefined;
       answer = { text: t(motionWords(command)), effects: [] };
     }

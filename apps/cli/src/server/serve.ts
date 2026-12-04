@@ -148,6 +148,7 @@ import {
   type TaskLabelAnswer,
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
+import { coreIn } from "@tavi/contracts/locales/core-server";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
@@ -1649,6 +1650,19 @@ const deviceDepsOf = new WeakMap<object, DeviceCommandDependencies>();
 
 /** Sends the watching sidecar a released notice's effect (`device.effect`); false when it could not be sent. */
 type EffectPush = (effect: Extract<DeviceSensorResult, { kind: "effect" }>) => boolean;
+/** How many spoken moves each owner has under way. */
+const spokenMovesRunning = new WeakMap<object, number>();
+/** What stops each owner's spoken moves (a motion command with no turn): a spoken stop aborts it, and a new one is made. */
+const spokenMoveStops = new WeakMap<object, AbortController>();
+function spokenMoveStop(runtime: object): AbortController {
+  let stop = spokenMoveStops.get(runtime);
+  if (stop === undefined) {
+    stop = new AbortController();
+    spokenMoveStops.set(runtime, stop);
+  }
+  return stop;
+}
+
 /** Each owner's watching sidecar, by the push its watch subscription gives. */
 const devicePushes = new WeakMap<object, EffectPush>();
 
@@ -2886,7 +2900,18 @@ async function dispatchCommand(
         },
         // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
         stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
-        stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
+        stopMotion: () => {
+          spokenMoveStop(runtime).abort();
+          spokenMoveStops.delete(runtime);
+          return motionLinks.get(runtime)?.stop() ?? false;
+        },
+        stopSpokenMove: () => {
+          if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
+          // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.
+          spokenMoveStop(runtime).abort();
+          spokenMoveStops.delete(runtime);
+          return true;
+        },
         presenceChanged: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
         ...(motionLinks.has(runtime)
           ? {
@@ -2909,16 +2934,30 @@ async function dispatchCommand(
           speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) &&
           runtime.voicePrefill(workspace, text, (taskId, messageId) => runtime.spokenReplies.heardText(taskId, messageId)),
         homeBusy: (home) => runtime.abortRegistry.has(home),
-        motionCommand: async (workspace, motion) => {
+        motionCommand: async (workspace, motion, locale) => {
           const link = motionLinks.get(runtime);
           if (link === undefined) return false;
           if (!motionAllowedBy(await runtime.toolRulesInForce(workspace), motion.toolId)) return false;
-          // Said as it starts; how it ends is the controller's, as a stop stops it.
+          // Said as it starts. It stops with a spoken stop, talking over it, or shutdown; how else it ends is said
+          // once the controller says so, since no turn is waiting to hear it.
+          const signal = AbortSignal.any([state.shutdown.signal, spokenMoveStop(runtime).signal]);
+          const sayEnded = (key: "command.ended.blocked" | "command.ended.limit" | "command.ended.failed") => {
+            if (signal.aborted) return;
+            devicePushes.get(runtime)?.({ kind: "effect", text: coreIn(locale)(key), lang: locale, effects: [] });
+          };
+          spokenMovesRunning.set(runtime, (spokenMovesRunning.get(runtime) ?? 0) + 1);
           link
-            .goal(motion.goal, { timeoutMs: MOTION_GOAL_TIMEOUT_MS })
-            .catch((error: unknown) =>
-              runtime.logger.warn("a spoken motion command did not reach the controller", { error: errorMessage(error) }),
-            );
+            .goal(motion.goal, { timeoutMs: MOTION_GOAL_TIMEOUT_MS, signal })
+            .then(
+              (outcome) => {
+                if (outcome === "blocked" || outcome === "limit") sayEnded(`command.ended.${outcome}`);
+              },
+              (error: unknown) => {
+                runtime.logger.warn("a spoken motion command did not reach the controller", { error: errorMessage(error) });
+                sayEnded("command.ended.failed");
+              },
+            )
+            .finally(() => spokenMovesRunning.set(runtime, (spokenMovesRunning.get(runtime) ?? 1) - 1));
           return true;
         },
         stopTurnOf: async (home, operationKey) => {
