@@ -27,8 +27,9 @@ walkGuide("chat/pick-a-model-per-chat", {
         .first()
         .waitFor({ timeout: 120_000 });
       await page.getByLabel("Chat model").getByText("Gemini 3.8 Flash").waitFor();
+      // The line under a reply ("4.3s · gemini-3.8-flash · 1 tool call") names the model that answered it.
       await page
-        .getByText(/^Model: gemini-3\.8-flash/)
+        .locator(".reply-facts", { hasText: /\bgemini-3\.8-flash\b/ })
         .first()
         .waitFor();
       await walk.shot();
@@ -64,7 +65,7 @@ walkGuide("chat/pick-a-model-per-chat", {
       await prompt.press("Enter");
       await expect.poll(() => page.getByRole("button", { name: /^Copy response/ }).count(), { timeout: 120_000 }).toBe(2);
       await page
-        .getByText(/^Model: claude-haiku-5\.5/)
+        .locator(".reply-facts", { hasText: /\bclaude-haiku-5\.5\b/ })
         .first()
         .waitFor({ timeout: 15_000 });
       await walk.shot(undefined, { mask: [page.locator("article .text")] });

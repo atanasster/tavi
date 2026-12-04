@@ -9,7 +9,7 @@ Pick a different model for the chat you are in, from the canvas or the terminal,
 
 Run `tavi ui` and send a message to **Home**. The strip at the foot of the page names the model that answered: **Model: gemini-3.8-flash**.
 
-![Home with one question and its answer, the composer's picker showing Gemini 3.8 Flash and the footer naming the model](../../assets/use-cases/chat/pick-a-model-per-chat/01-start-a-chat.webp)
+![Home with one question and its answer, the composer's picker showing Gemini 3.8 Flash and the line under the answer naming gemini-3.8-flash](../../assets/use-cases/chat/pick-a-model-per-chat/01-start-a-chat.webp)
 
 ## 2. Open the model picker
 
@@ -25,10 +25,10 @@ Choose the model. The picker shows it at once, and nothing needs a restart: the 
 
 ## 4. Send your next message
 
-Send the chat its next message. The answer comes from the model you picked, and the footer names it: **Model: claude-haiku-5.5**.
+Send the chat its next message. The answer comes from the model you picked, and the line under it names it: **claude-haiku-5.5**, after how long it took.
 
 <!-- cover -->
-![The chat's second answer, with the footer now naming claude-haiku-5.5](../../assets/use-cases/chat/pick-a-model-per-chat/04-send-your-next-message.webp)
+![The chat's second answer, with the line under it now naming claude-haiku-5.5](../../assets/use-cases/chat/pick-a-model-per-chat/04-send-your-next-message.webp)
 
 ## 5. Switch from the terminal
 
