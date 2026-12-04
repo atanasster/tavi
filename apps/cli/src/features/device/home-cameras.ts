@@ -1,10 +1,11 @@
 import { DEVICE_MAX_FRAME_BYTES, type ListedCamera, type SensorSources, TaviError, type ToolResultLabel } from "@tavi/contracts";
 
+import { homeAssistantSnapshotReader } from "../sensor/sources.js";
 import type { CameraFrame } from "./camera.js";
 
 /**
  * A snapshot of one of the home's own cameras the person listed (`camera.listed`), through the Home Assistant
- * connection `sensor.sources` holds and its token. `@tavi/plugin-sensors` is loaded only when a look asks for one.
+ * connection `sensor.sources` holds and its token. `@tavi/plugin-sensors` is loaded, through the sensor sources' module, only when a look asks for one.
  * The picture is an outside system's: its result is labelled untrusted, as Home Assistant's readings are.
  */
 export async function homeCameraSnapshot(
@@ -23,7 +24,7 @@ export async function homeCameraSnapshot(
       "UNAVAILABLE",
       `Home Assistant's access token is not stored: tavi credentials set ${connection.tokenRef} --file <path>`,
     );
-  const { fetchHomeAssistantSnapshot, SnapshotRefused } = await import("@tavi/plugin-sensors");
+  const { fetchHomeAssistantSnapshot, SnapshotRefused } = await homeAssistantSnapshotReader();
   try {
     const frame = await fetchHomeAssistantSnapshot({
       url: connection.url,

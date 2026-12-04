@@ -191,3 +191,11 @@ export function sensorSourceReports(runtime: object): readonly SensorSourceRepor
     refusedText: entry.refusedText,
   }));
 }
+
+/** Home Assistant's camera snapshot reader, from `@tavi/plugin-sensors`, loaded only when a look asks for one. */
+export async function homeAssistantSnapshotReader(): Promise<
+  Pick<typeof import("@tavi/plugin-sensors"), "fetchHomeAssistantSnapshot" | "SnapshotRefused">
+> {
+  const { fetchHomeAssistantSnapshot, SnapshotRefused } = await import("@tavi/plugin-sensors");
+  return { fetchHomeAssistantSnapshot, SnapshotRefused };
+}
