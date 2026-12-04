@@ -14,6 +14,7 @@ import {
   type DeviceFrameResult,
   type DeviceCameraSpec,
   type DisplayCapabilities,
+  type DisplayTrust,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
   DEFAULT_SENSOR_DECIDE,
@@ -45,6 +46,8 @@ import { definedOnly } from "@tavi/contracts/util";
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import type { DisplayCaptions } from "./display-captions.js";
 import type { DisplayCards } from "./display-cards.js";
+import type { DisplayInputGate } from "./display-input.js";
+import type { DisplaySceneState } from "./display-scene.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type CameraFrame, type DeviceCamera } from "./camera.js";
@@ -135,6 +138,18 @@ export interface DeviceCommandDependencies {
   readonly embody?: (event: EmbodimentEvent) => void;
   /** The screens' captions: the person's words, and what a barge-in leaves of the reply's (`display-captions.ts`). */
   readonly captions?: Pick<DisplayCaptions, "person" | "bargeIn">;
+  /**
+   * The screen this request came from, when it is one: how far it is trusted, the owner's input gate, the scene it
+   * answers, and how to have the sidecar listen (false: no sidecar to tell).
+   */
+  readonly screen?: {
+    readonly id: string;
+    readonly trust: DisplayTrust;
+    readonly gate: DisplayInputGate;
+    readonly scene: () => DisplaySceneState;
+    readonly now: () => number;
+    readonly listen: (lang: Locale) => boolean;
+  };
   /** The screens' marks: a timer the device was told to run (`display-cards.ts`). */
   readonly cards?: Pick<DisplayCards, "timer">;
   /** When each chunk began to sound (`device spoken`'s `started`), and its measured loudness, for the speech track. */
@@ -337,8 +352,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "display")
     return deps.attachDisplay?.(input.capabilities) ?? { ok: false, error: { code: "UNSUPPORTED", message: "this owner holds no screen" } };
-  // No input gate yet: a screen's input is refused.
-  if (input.action === "input") return { ok: false, error: { code: "UNSUPPORTED", message: "this owner takes no input from a screen" } };
+  if (input.action === "input") return await screenInput(deps, principalId, locale, input);
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };
@@ -410,15 +424,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const asked = deps.now();
   const home = await deps.homeOf(workspaceId, principalId);
   // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
-  if (intent.kind === "stop") {
-    deps.embody?.({ kind: "stop" });
-    deps.stopMotion();
-    await noteDismissal(deps);
-    if (home !== undefined) {
-      await cutReply(deps, home, undefined);
-      await deps.stopTurn(home);
-    }
-  }
+  if (intent.kind === "stop") await stopAll(deps, home);
   const now = deps.now();
   const answer = answerFastIntent(intent, {
     locale: matched.locale,
@@ -1054,6 +1060,46 @@ async function lastReply(deps: DeviceCommandDependencies, home: string): Promise
           .join("")
           .slice(0, turn.heard.chars);
   return text === undefined || text.trim() === "" ? undefined : text.trim();
+}
+
+/** "Stop": the motors first, then the turn the device is saying, as the spoken intent and a screen's stop both do. */
+async function stopAll(deps: DeviceCommandDependencies, home: string | undefined): Promise<void> {
+  deps.embody?.({ kind: "stop" });
+  deps.stopMotion();
+  await noteDismissal(deps);
+  if (home !== undefined) {
+    await cutReply(deps, home, undefined);
+    await deps.stopTurn(home);
+  }
+}
+
+/**
+ * A person's touch on a screen, through the owner's one gate (`display-input.ts`): an approval answered reaches
+ * `decideOnDevice` as a touch, a stop does what "stop" does, and a wake has the sidecar listen.
+ */
+async function screenInput(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  locale: Locale,
+  input: Extract<DevicePayload, { action: "input" }>,
+): Promise<DeviceAnswer> {
+  const screen = deps.screen;
+  if (screen === undefined) return { ok: false, error: { code: "UNSUPPORTED", message: "this owner takes no input from a screen" } };
+  const result = await screen.gate(screen, input.input, {
+    scene: screen.scene,
+    now: screen.now,
+    asked: deps.asked,
+    decide: async (approvalId, approved) =>
+      (await decideOnDevice(deps, principalId, { action: "decide", approvalId, approved, by: "touch" })).ok,
+    stop: async () => await stopAll(deps, await deps.homeOf(deps.workspaceId, principalId)),
+    wake: () => {
+      // As the wake word: muted, the microphones are off and nothing is heard.
+      if (deps.sensors.muted || !screen.listen(locale)) return false;
+      deps.embody?.({ kind: "wake" });
+      return true;
+    },
+  });
+  return { ok: true, result };
 }
 
 /**

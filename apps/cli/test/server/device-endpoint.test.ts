@@ -2357,6 +2357,77 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(displayHubOf(handle.runtime).state.cards).toEqual([]);
   });
 
+  it("lets a touch on the device's screen answer the approval it shows, through the owner's gate, recorded as a touch", async () => {
+    const { directory, handle } = await doorAwaitingApproval();
+    const hub = displayHubOf(handle.runtime);
+    const shown = hub.state.cards[0];
+    const approvalId = shown?.approvalId ?? "";
+    const screen = await attachDevice(directory);
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const touch = (inputId: string, fields: Record<string, unknown>) =>
+      screen.request(
+        "device",
+        { action: "input", input: { inputId, rev: hub.state.rev, cardId: shown?.shown.cardId, ...fields } },
+        inputId,
+      );
+    // Named against an older rev than the card's: refused, and nothing is decided.
+    expect(
+      (
+        await screen.request(
+          "device",
+          { action: "input", input: { inputId: "old", rev: 0, action: "accept", cardId: shown?.shown.cardId } },
+          "old",
+        )
+      ).result,
+    ).toEqual({
+      accepted: false,
+      reason: "stale",
+    });
+    await delay(300);
+    expect((await touch("t1", { action: "accept" })).result).toEqual({ accepted: true });
+    expect(await handle.runtime.store.asPort().repositories.approvals.get(approvalId)).toMatchObject({
+      state: "granted",
+      decidedBy: "device:touch",
+    });
+    // The sidecar's connection sends no screen's input.
+    const sidecar = await attachDevice(directory);
+    await sidecar.request("device", { action: "watch", camera: false }, "w1");
+    expect((await sidecar.request("device", { action: "input", input: { inputId: "s1", rev: 0, action: "wake" } }, "s1")).error?.code).toBe(
+      "NOT_AUTHORIZED",
+    );
+  });
+
+  it("wakes the sidecar to listen at a touch on the screen, and stops the agent at its stop", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const sidecar = await attachDevice(directory);
+    const effects: unknown[] = [];
+    sidecar.onEvent(({ event }) => {
+      if (event.kind === "device.effect") effects.push(event);
+    });
+    await sidecar.request("device", { action: "watch", camera: false }, "w1");
+    const screen = await attachDevice(directory);
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const rev = displayHubOf(handle.runtime).state.rev;
+    expect((await screen.request("device", { action: "input", input: { inputId: "w1", rev, action: "wake" } }, "w1")).result).toEqual({
+      accepted: true,
+    });
+    await waitFor(() => effects.length === 1);
+    expect(JSON.stringify(effects[0])).toContain('"listen"');
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("listening");
+    expect((await screen.request("device", { action: "input", input: { inputId: "s1", rev, action: "stop" } }, "s1")).result).toEqual({
+      accepted: true,
+    });
+    expect(embodimentOf(handle.runtime).state.holdStill).toBe(true);
+    // Muted, a touch wakes nothing.
+    await sidecar.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    expect((await screen.request("device", { action: "input", input: { inputId: "w2", rev, action: "wake" } }, "w2")).result).toEqual({
+      accepted: false,
+      reason: "not-allowed",
+    });
+    expect(effects).toHaveLength(1);
+  });
+
   it("clears a screen's approval card decided on another client after the device that was asked went away", async () => {
     const { directory, handle, door } = await doorAwaitingApproval();
     const taskId = (door.response.result as { taskId: string }).taskId;

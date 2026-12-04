@@ -160,6 +160,7 @@ import { coreIn } from "@tavi/contracts/locales/core-server";
 import { noteMotionPort } from "../features/doctor/motion-port.js";
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
+import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
 import { displayHubOf } from "../features/device/display-hub.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
@@ -1773,6 +1774,18 @@ function captionsOf(runtime: TaviRuntime): DisplayCaptions {
   );
 }
 
+const inputGates = new WeakMap<object, DisplayInputGate>();
+
+/** Each owner's one gate for what a person does on a screen, which remembers the inputs it answered. */
+function inputGateOf(runtime: object): DisplayInputGate {
+  let gate = inputGates.get(runtime);
+  if (gate === undefined) {
+    gate = createDisplayInputGate();
+    inputGates.set(runtime, gate);
+  }
+  return gate;
+}
+
 const cardsByRuntime = new WeakMap<object, DisplayCards>();
 
 /** Each owner's cards and status marks, on its display hub; the marks follow the arbiter's mute and quiet hours. */
@@ -3095,6 +3108,9 @@ async function dispatchCommand(
         };
       // Nor does the sidecar's connection become a screen: it keeps its camera, its load and its effects.
       const sidecar = cameraWatchOf.has(connection) || liveSidecars.get(runtime)?.has(connection) === true;
+      // A screen's input comes from a screen's connection only.
+      if (action === "input" && !displayConnections.has(connection))
+        return { ok: false, error: { code: "NOT_AUTHORIZED", message: "only a screen's connection sends a screen's input" } };
       if (action === "display" && !displayConnections.has(connection) && sidecar)
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the sidecar's connection cannot attach as a screen" } };
       noteSidecar(runtime, connection, action);
@@ -3225,6 +3241,21 @@ async function dispatchCommand(
         playback: playbackDepsOf(runtime),
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),
+        // A screen on the device's socket is someone at the device: it may answer what the device was asked.
+        ...(displayConnections.has(connection)
+          ? {
+              screen: {
+                // Its inputs are named by its subscription, so a screen that attaches again counts afresh.
+                id: `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`,
+                trust: "local" as const,
+                gate: inputGateOf(runtime),
+                scene: () => displayHubOf(runtime).state,
+                now: () => displayHubOf(runtime).now(),
+                listen: (lang: Locale) =>
+                  devicePushes.get(runtime)?.({ kind: "effect", text: "", lang, effects: [{ kind: "listen" }] }) ?? false,
+              },
+            }
+          : {}),
         stopSpokenMove: () => {
           if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
           // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.
