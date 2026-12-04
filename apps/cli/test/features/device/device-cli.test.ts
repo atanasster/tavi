@@ -96,6 +96,15 @@ describe("tavi device", () => {
       protocol: 2,
     });
     expect(
+      parseArgs(["device", "simulate-controller", "--listen", "m.sock", "--display", "round", "--screen-only", "--touch"]).device,
+    ).toEqual({
+      action: "simulate-controller",
+      listen: "m.sock",
+      display: "round",
+      screenOnly: true,
+      touch: true,
+    });
+    expect(
       parseArgs(["device", "simulate", "a.wav", "b.WAV", "--out", "o", "--approve", "button", "--interrupt-after", "2"]).device,
     ).toEqual({
       action: "simulate",
@@ -161,6 +170,11 @@ describe("tavi device", () => {
       ["device", "simulate-controller"],
       ["device", "simulate-controller", "--listen", "m.sock", "--block-after-cm", "0"],
       ["device", "simulate-controller", "--listen", "m.sock", "--protocol", "4"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--display", "panel", "--protocol", "3"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--touch"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--display", "mono", "--touch"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--screen-only"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--display", "tv"],
       ["device", "simulate-controller", "--listen", "m.sock", "x.wav"],
       ["device", "status", "a.wav"],
     ])

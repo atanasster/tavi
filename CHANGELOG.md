@@ -34,6 +34,10 @@ change behaviour or stored data.
   is a screen at the device: it is sent the scene on its line, and a touch on
   it answers what the device was asked as the confirm button does. A board
   with a screen and no limits is offered no motion tools.
+- `tavi device simulate-controller --display <profile>` stands in for a
+  version 4 board with a screen (`--screen-only` for one with no head,
+  `--touch` for a simulated person at it), and `tavi device check-display`
+  passes against it.
 - `tavi serve --display-controller <path>` (and `--display-baud`) holds a
   screen's board on a port of its own, beside the motion controller's line;
   `tavi doctor` checks its port as it checks the motion controller's.

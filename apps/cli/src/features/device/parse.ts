@@ -69,7 +69,9 @@ Actions:
                              --motion-controller <socket> moves it, and it says
                              each goal and how it ended. It speaks motion
                              protocol 3 (--protocol): it reports its pose,
-                             takes the owner's reflexes and shows its cues
+                             takes the owner's reflexes and shows its cues;
+                             with --display it is a version 4 board with a
+                             screen, which keeps the rules a screen keeps
   check-controller <path>    Check a motion controller's firmware on the board
                              (a serial device, or a simulated controller's
                              socket) against the protocol: the handshake, a
@@ -119,7 +121,10 @@ Options:
                              sidecar, on a connection of its own: a touch
                              panel, a round one, a 2x16 character display or
                              an e-ink frame. Each frame it is sent is written
-                             in the transcript, [screen] lines
+                             in the transcript, [screen] lines.
+                             (simulate-controller) The board's own screen, on
+                             its line: it speaks protocol 4 and prints what
+                             the screen shows
   --interrupt-after <n>      (simulate) Speak the next WAV over a reply once it
                              has said n chunks (barge-in)
   --script <file.json>       (simulate) A script in place of the WAV files: a
@@ -162,9 +167,16 @@ Options:
                              (native USB ignores it)
   --reboot                   (check-controller) Also check a reset mid-goal:
                              press the board's reset button when asked
-  --protocol <1|2|3>         (simulate-controller) The protocol version it
+  --protocol <1|2|3|4>       (simulate-controller) The protocol version it
                              speaks (default 3: it shows the agent's cues on
-                             its head); 2 or 1 stands in for an older board
+                             its head, 4 with --display); 2 or 1 stands in for
+                             an older board
+  --screen-only              (simulate-controller) With --display: a screen
+                             and no head or motors (its hello names no limits)
+  --touch                    (simulate-controller) With --display: a person at
+                             the screen, who accepts each card once it is
+                             armed (holding one that asks) and taps it when it
+                             shows it lost the owner
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -198,7 +210,7 @@ export interface DeviceCliOptions {
   readonly cameraAgeMs?: number;
   /** (simulate) The text of a QR code the simulated camera reads in view. */
   readonly cameraCode?: string;
-  /** (simulate) A simulated screen beside the sidecar. */
+  /** (simulate) A simulated screen beside the sidecar; (simulate-controller) the board's own screen, on its line. */
   readonly display?: SimulatedScreenName;
   /** (simulate-controller) The socket it listens on. */
   readonly listen?: string;
@@ -206,8 +218,12 @@ export interface DeviceCliOptions {
   readonly blockAfterCm?: number;
   /** (simulate-controller) Picked up once, this long after the owner first says hello. */
   readonly pickupAfterMs?: number;
-  /** (simulate-controller) The protocol version it speaks (default 3); 2 keeps the one before cues. */
+  /** (simulate-controller) The protocol version it speaks (default 3, or 4 with a screen); 2 keeps the one before cues. */
   readonly protocol?: number;
+  /** (simulate-controller) With `display`: a screen and no head or motors. */
+  readonly screenOnly?: true;
+  /** (simulate-controller) With `display`: a simulated person at the screen, who does what check-display asks. */
+  readonly touch?: true;
   /** (check-controller, check-display) The board's serial device or socket, its line's rate, and (check-controller) whether to check a reset. */
   readonly controllerPath?: string;
   readonly baud?: number;
@@ -283,7 +299,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--format",
       "--data-dir",
     ],
-    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol"],
+    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol", "--display"],
     "check-controller": ["--baud", "--format"],
     "check-display": ["--baud", "--format"],
     ui: ["--listen", "--port", "--data-dir"],
@@ -298,7 +314,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
           ? ["--cues", "--measured-track"]
           : action === "check-controller"
             ? ["--reboot"]
-            : [],
+            : action === "simulate-controller"
+              ? ["--screen-only", "--touch"]
+              : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       action === "check-controller" || action === "check-display"
@@ -372,7 +390,21 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (pickupFlag !== undefined && !/^[1-9]\d{0,6}$/.test(pickupFlag))
     throw new UsageError("--pickup-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
   const protocolFlag = flags.get("--protocol");
-  if (protocolFlag !== undefined && !/^[1-3]$/.test(protocolFlag)) throw new UsageError("--protocol must be 1, 2 or 3", DEVICE_USAGE);
+  if (protocolFlag !== undefined && !/^[1-4]$/.test(protocolFlag)) throw new UsageError("--protocol must be 1, 2, 3 or 4", DEVICE_USAGE);
+  if (action === "simulate-controller" && display !== undefined && protocolFlag !== undefined && protocolFlag !== "4")
+    throw new UsageError("--display needs protocol 4: a board names its screen in a version 4 hello", DEVICE_USAGE);
+  if (action === "simulate-controller" && display === undefined && (switches.has("--screen-only") || switches.has("--touch")))
+    throw new UsageError("--screen-only and --touch are for a board with a screen: they need --display", DEVICE_USAGE);
+  if (
+    action === "simulate-controller" &&
+    switches.has("--touch") &&
+    display !== undefined &&
+    SIMULATED_SCREEN_CAPABILITIES[display as SimulatedScreenName].pointer === "none" &&
+    SIMULATED_SCREEN_CAPABILITIES[display as SimulatedScreenName].buttons === 0
+  )
+    throw new UsageError(`--touch needs a screen a person can touch: ${display} has no pointer and no buttons`, DEVICE_USAGE);
+  if (action === "simulate-controller" && protocolFlag === "4" && display === undefined)
+    throw new UsageError("--protocol 4 is a board with a screen: name it with --display", DEVICE_USAGE);
   if (action === "check-controller" && positionals.length === 0)
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
   if (action === "check-display" && positionals.length === 0)
@@ -412,6 +444,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         pickupAfterMs: pickupFlag === undefined ? undefined : Number(pickupFlag),
         protocol: protocolFlag === undefined ? undefined : Number(protocolFlag),
+        screenOnly: switches.has("--screen-only") ? (true as const) : undefined,
+        touch: switches.has("--touch") ? (true as const) : undefined,
         format: format as "text" | "json" | undefined,
         decisions: switches.has("--decisions") ? (true as const) : undefined,
         cues: switches.has("--cues") ? (true as const) : undefined,

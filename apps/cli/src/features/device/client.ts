@@ -33,7 +33,7 @@ import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
-import { SIMULATED_LIMITS, SIMULATED_VERSION, startSimulatedController } from "./motion-sim.js";
+import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
 import { checkController, controllerReportText } from "./controller-check.js";
 import { checkDisplay, displayReportText } from "./display-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
@@ -597,12 +597,23 @@ async function simulateController(options: DeviceCliOptions, io: CliIo): Promise
   const limits = SIMULATED_LIMITS;
   const controller = await startSimulatedController({
     socketPath,
-    ...definedOnly({ blockAfterCm: options.blockAfterCm, pickupAfterMs: options.pickupAfterMs, version: options.protocol }),
+    ...definedOnly({
+      blockAfterCm: options.blockAfterCm,
+      pickupAfterMs: options.pickupAfterMs,
+      version: options.protocol,
+      display: options.display === undefined ? undefined : SIMULATED_SCREEN_CAPABILITIES[options.display],
+      screenOnly: options.screenOnly,
+      touch: options.touch,
+    }),
     log: (line) => io.stdout(`${line}\n`),
   });
+  const screen =
+    options.display === undefined ? "" : `, a ${options.display} screen${options.touch === true ? " with a person at it" : ""}`;
   io.stdout(
-    `a simulated controller listens on ${socketPath}: protocol ${String(options.protocol ?? SIMULATED_VERSION)}, ` +
-      `pan ±${String(limits.panDeg)}°, tilt ±${String(limits.tiltDeg)}°, turn ±${String(limits.turnDeg)}°, move ±${String(limits.moveCm)} cm\n`,
+    `a simulated controller listens on ${socketPath}: protocol ${String(controller.version)}` +
+      (options.screenOnly === true
+        ? `${screen}, and no head or motors\n`
+        : `, pan ±${String(limits.panDeg)}°, tilt ±${String(limits.tiltDeg)}°, turn ±${String(limits.turnDeg)}°, move ±${String(limits.moveCm)} cm${screen}\n`),
   );
   await new Promise<void>((done) => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => done());

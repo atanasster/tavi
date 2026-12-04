@@ -10,6 +10,8 @@ import {
   MOTION_PROTOCOL_MIN_VERSION,
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
+  type DisplayCapabilities,
+  MOTION_NO_LIMITS,
   type MotionGoal,
   type MotionCueKind,
   type MotionEnvelope,
@@ -22,6 +24,7 @@ import {
 import { discardStaleSocket } from "../../server/device-endpoint.js";
 import type { GoalRequest } from "./motion.js";
 import { initialRealiser, poseOf, realiseInput, realiseRestAt, realiseStep } from "./motion-realise.js";
+import { type BoardScreen, createBoardScreen } from "./screen-sim.js";
 
 /**
  * A simulated actuator controller on a unix socket: what `tavi device
@@ -37,6 +40,8 @@ import { initialRealiser, poseOf, realiseInput, realiseRestAt, realiseStep } fro
  */
 export interface SimulatedController {
   readonly socketPath: string;
+  /** The protocol version it speaks, named in its hello. */
+  readonly version: number;
   /** Restart as a controller does whose USB line stays open: what it was doing stops, and it says hello unasked. */
   restart(): void;
   /** Lifted off the desk: it stops what it is doing when `stopOnPickup` is on, and reports the pickup. */
@@ -73,6 +78,12 @@ export interface SimulatedControllerOptions {
   readonly cues?: readonly MotionCueKind[] | null;
   /** Deaf for this long after each connection opens, as a board that resets when its port opens is while it boots. */
   readonly bootMs?: number;
+  /** Version 4: the screen it drives, named in its hello (`screen-sim.ts`); it then speaks version 4 unless told a version. */
+  readonly display?: DisplayCapabilities;
+  /** With a screen: no head and no motors, so its hello names no limits and every goal ends at its limit. */
+  readonly screenOnly?: boolean;
+  /** With a screen: a simulated person at it, who accepts each card once it is armed and taps it when it lost the owner. */
+  readonly touch?: boolean;
   readonly log?: (line: string) => void;
 }
 
@@ -108,12 +119,13 @@ function extentOf(goal: MotionGoal, limits: MotionLimits): { readonly units: num
 }
 
 export async function startSimulatedController(options: SimulatedControllerOptions): Promise<SimulatedController> {
-  const limits = options.limits ?? SIMULATED_LIMITS;
+  const screenOnly = options.display !== undefined && options.screenOnly === true;
+  const limits = screenOnly ? MOTION_NO_LIMITS : (options.limits ?? SIMULATED_LIMITS);
   const msPer = options.msPer ?? 5;
   const log = options.log ?? (() => {});
   const sockets = new Set<Socket>();
   const restarts = new Set<() => void>();
-  const speaks = options.version ?? SIMULATED_VERSION;
+  const speaks = options.version ?? (options.display === undefined ? SIMULATED_VERSION : MOTION_PROTOCOL_VERSION);
   const deadmanMs = speaks >= 3 ? (options.deadmanMs ?? SIMULATED_DEADMAN_MS) : undefined;
   const heartbeatTimeoutMs = deadmanMs ?? options.heartbeatTimeoutMs ?? MOTION_HEARTBEAT_TIMEOUT_MS;
   let frozen = false;
@@ -124,14 +136,20 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const pickupAll = () => {
     for (const pickup of pickups) pickup();
   };
-  const envelope = speaks >= 3 ? (options.envelope === undefined ? SIMULATED_ENVELOPE : (options.envelope ?? undefined)) : undefined;
+  const envelope =
+    speaks >= 3 && !screenOnly ? (options.envelope === undefined ? SIMULATED_ENVELOPE : (options.envelope ?? undefined)) : undefined;
+  const display = speaks >= 4 ? options.display : undefined;
   const helloFrame: ControllerMotionFrame = {
     type: "hello",
     version: speaks,
-    limits,
+    ...(screenOnly ? {} : { limits }),
+    ...(display === undefined ? {} : { display }),
     ...(deadmanMs === undefined ? {} : { deadmanMs }),
     ...(envelope === undefined ? {} : { envelope }),
-    ...(speaks >= 3 && options.cues !== null ? { cues: [...(options.cues ?? SIMULATED_CUES)] } : {}),
+    // A board with a screen shows every kind of cue (its face has a mood), unless told which.
+    ...(speaks >= 3 && options.cues !== null && (options.cues !== undefined || display === undefined)
+      ? { cues: [...(options.cues ?? SIMULATED_CUES)] }
+      : {}),
   };
   // A frame of a version past the owner's: the same body under that version's header, and its checksum.
   const framed = (line: string): string => {
@@ -181,6 +199,18 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       seq += 1;
       if (!socket.destroyed && !frozen) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
     };
+    // Version 4: the board's screen, which keeps the scene as a renderer would; its touches go back on the line.
+    const screen: BoardScreen | undefined =
+      display === undefined
+        ? undefined
+        : createBoardScreen({
+            capabilities: display,
+            log,
+            input: (input) => {
+              if (version >= 4) send({ type: "input", input });
+            },
+            ...(options.touch === undefined ? {} : { touch: options.touch }),
+          });
     /** Its pose (and battery), and what happened, on a version 2 line; on a version 3 one, whether it moves, and a fault. */
     const report = (event?: "pickup", fault?: MotionFault) => {
       if (version < 2) return;
@@ -226,7 +256,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         // Still booting: what came is lost, as bytes sent to a board in its bootloader are.
         if (performance.now() < bootedAt || frozen) return;
         heard();
-        const decoded = decodeMotionLine(line, OwnerMotionFrameSchema, Math.min(speaks, MOTION_PROTOCOL_VERSION));
+        const decoded = decodeMotionLine(line, OwnerMotionFrameSchema, Math.min(speaks, MOTION_PROTOCOL_VERSION), display?.maxLine);
         if (!decoded.ok) {
           log(`refused a frame (${decoded.error})`);
           send({ type: "error", error: decoded.error, ...(decoded.seq === undefined ? {} : { seq: decoded.seq }) });
@@ -234,6 +264,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         }
         const { frame } = decoded;
         version = decoded.version;
+        screen?.take(frame);
         if (frame.type === "hello") {
           log("the owner said hello");
           if (options.pickupAfterMs !== undefined && scripted === undefined) scripted = setTimeout(pickupAll, options.pickupAfterMs);
@@ -270,7 +301,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
           head = realiseInput(head, frame);
           report();
         }
-      }),
+      }, display?.maxLine),
     );
     const restart = () => {
       // What it was doing is forgotten, not reported: a controller that restarted knows of no goal.
@@ -304,6 +335,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       faults.delete(fault);
       sockets.delete(socket);
       clearInterval(realise);
+      screen?.close();
       if (silence !== undefined) clearTimeout(silence);
       end("stopped", "the owner went away");
     });
@@ -319,6 +351,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   });
   return {
     socketPath: options.socketPath,
+    version: speaks,
     restart: () => {
       for (const restart of restarts) restart();
     },

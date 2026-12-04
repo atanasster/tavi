@@ -4,8 +4,11 @@ import {
   type DeviceInputResult,
   DISPLAY_HOLD_MS,
   type DisplayCapabilities,
+  type DisplayCaption,
   type DisplayCard,
+  type DisplayClear,
   type DisplayInput,
+  type DisplayStatus,
   type EmbodimentCue,
   type EmbodimentGaze,
   FACE_CHANNELS,
@@ -99,26 +102,42 @@ export function screenLine(event: ClientEvent): string | undefined {
     case "display.speech":
       return `[screen] mouth moves with chunk ${event.track.chunkId}`;
     case "display.caption":
-      return `[screen] ${event.caption.speaker}${event.caption.final ? "" : " (so far)"}: "${event.caption.text}"`;
-    case "display.card": {
-      const { card } = event;
-      const how = card.kind === "approval" ? ` (${card.confirm === "hold" ? "hold to confirm" : "tap to confirm"})` : "";
-      return `[screen] ${card.kind} card "${card.title}"${how}`;
-    }
-    case "display.status": {
-      const { status } = event;
-      const marks = [
-        ...(status.muted ? ["muted"] : []),
-        ...(status.quiet ? ["quiet hours"] : []),
-        ...(status.timer === undefined ? [] : [`timer ${String(Math.round(status.timer.endsInMs / 1000))} s`]),
-      ];
-      return `[screen] marks: ${marks.length === 0 ? "none" : marks.join(", ")}`;
-    }
+      return captionLine(event.caption);
+    case "display.card":
+      return cardLine(event.card);
+    case "display.status":
+      return statusLine(event.status);
     case "display.clear":
-      return `[screen] cleared ${event.clear.what}`;
+      return clearLine(event.clear);
     default:
       return undefined;
   }
+}
+
+/** A caption the screen shows, as one transcript line. */
+export function captionLine(caption: DisplayCaption): string {
+  return `[screen] ${caption.speaker}${caption.final ? "" : " (so far)"}: "${caption.text}"`;
+}
+
+/** A card the screen shows, as one transcript line: an approval card says how it is confirmed. */
+export function cardLine(card: DisplayCard): string {
+  const how = card.kind === "approval" ? ` (${card.confirm === "hold" ? "hold to confirm" : "tap to confirm"})` : "";
+  return `[screen] ${card.kind} card "${card.title}"${how}`;
+}
+
+/** The marks the screen shows, as one transcript line. */
+export function statusLine(status: DisplayStatus): string {
+  const marks = [
+    ...(status.muted ? ["muted"] : []),
+    ...(status.quiet ? ["quiet hours"] : []),
+    ...(status.timer === undefined ? [] : [`timer ${String(Math.round(status.timer.endsInMs / 1000))} s`]),
+  ];
+  return `[screen] marks: ${marks.length === 0 ? "none" : marks.join(", ")}`;
+}
+
+/** What the screen cleared, as one transcript line. */
+export function clearLine(clear: DisplayClear): string {
+  return `[screen] cleared ${clear.what}`;
 }
 
 /** The face a cue and a gaze ask for, as one transcript line: each of the sixteen numbers, rounded. */
