@@ -15,17 +15,18 @@ import {
   DisplaySceneSchema,
 } from "../src/display.js";
 
+// A touch panel, oblong: every catalog entry, a face drawn on it, and room for four lines of text.
 const PANEL: DisplayCapabilities = {
   catalog: ["face", "caption", "card.approval", "card.choice", "card.message", "status"],
   face: "procedural",
-  width: 480,
+  width: 800,
   height: 480,
-  shape: "round",
-  color: "rgb565",
-  update: "fast",
+  shape: "rect",
+  color: "rgb888",
   pointer: "coarse",
+  update: "fast",
   buttons: 0,
-  text: { scripts: ["latin", "cyrillic"], lines: 3, columns: 28 },
+  text: { scripts: ["latin", "cyrillic"], columns: 40, lines: 4 },
 };
 
 const APPROVAL: DisplayCard = {

@@ -54,6 +54,26 @@ function link(path: string): MotionLink {
   return made;
 }
 
+type Say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => void;
+
+/** A board scripted line by line at `path`: `answer` is told each line the owner writes, and how to say a frame back. */
+async function scriptedBoard(path: string, answer: (line: string, say: Say) => void): Promise<void> {
+  const server = createServer((socket) => {
+    socket.setEncoding("utf8");
+    let seq = 0;
+    const say: Say = (frame, version) => {
+      seq += 1;
+      socket.write(`${encodeMotionFrame(seq, frame, version)}\n`);
+    };
+    socket.on(
+      "data",
+      motionLineReader((line) => answer(line, say)),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+}
+
 /** A raw line to the controller: what it answers to each line written. */
 async function raw(path: string) {
   const socket = createConnection(path);
@@ -142,28 +162,15 @@ describe("the motion link", () => {
   it("beats a version 3 controller that names no deadman every 200 ms, numbered, and keeps one that answers every second beat", async () => {
     const path = join(directories.create(), "v3.sock");
     const beats: { readonly n: number; readonly atMs: number }[] = [];
-    const server = createServer((socket) => {
-      socket.setEncoding("utf8");
-      let seq = 0;
-      const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
-        seq += 1;
-        socket.write(`${encodeMotionFrame(seq, frame, version)}\n`);
-      };
-      socket.on(
-        "data",
-        motionLineReader((line) => {
-          if (line.includes(" hello ")) say({ type: "hello", version: 3, limits: SIMULATED_LIMITS }, 1);
-          const beat = /^3 \d+ beat \{"n":(\d+)\}/.exec(line);
-          if (beat === null) return;
-          const n = Number(beat[1]);
-          beats.push({ n, atMs: performance.now() });
-          // Every second beat answered: the answer covers the one skipped.
-          if (n % 2 === 0) say({ type: "beat", n }, 3);
-        }),
-      );
+    await scriptedBoard(path, (line, say) => {
+      if (line.includes(" hello ")) say({ type: "hello", version: 3, limits: SIMULATED_LIMITS }, 1);
+      const beat = /^3 \d+ beat \{"n":(\d+)\}/.exec(line);
+      if (beat === null) return;
+      const n = Number(beat[1]);
+      beats.push({ n, atMs: performance.now() });
+      // Every second beat answered: the answer covers the one skipped.
+      if (n % 2 === 0) say({ type: "beat", n }, 3);
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
     const motion = link(path);
     await motion.open();
     await delay(1500);
@@ -189,29 +196,16 @@ describe("the motion link", () => {
       buttons: 0,
       text: { scripts: ["latin"], lines: 2, columns: 20 },
     };
-    const server = createServer((socket) => {
-      socket.setEncoding("utf8");
-      let seq = 0;
-      const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
-        seq += 1;
-        socket.write(`${encodeMotionFrame(seq, frame, version)}\n`);
-      };
-      socket.on(
-        "data",
-        motionLineReader((line) => {
-          if (line.includes(" hello ")) say({ type: "hello", version: 4, display }, 1);
-          const beat = /^4 \d+ beat \{"n":(\d+)\}/.exec(line);
-          if (beat !== null) say({ type: "beat", n: Number(beat[1]) }, 4);
-          const goal = /^4 \d+ goal .*"goalId":"([^"]+)"/.exec(line);
-          if (goal === null) return;
-          // A touch arrives while the goal runs; the goal still ends as the board says.
-          say({ type: "input", input: { inputId: "i1", rev: 0, action: "wake" } }, 4);
-          say({ type: "status", goalId: goal[1] as string, outcome: "limit" }, 4);
-        }),
-      );
+    await scriptedBoard(path, (line, say) => {
+      if (line.includes(" hello ")) say({ type: "hello", version: 4, display }, 1);
+      const beat = /^4 \d+ beat \{"n":(\d+)\}/.exec(line);
+      if (beat !== null) say({ type: "beat", n: Number(beat[1]) }, 4);
+      const goal = /^4 \d+ goal .*"goalId":"([^"]+)"/.exec(line);
+      if (goal === null) return;
+      // A touch arrives while the goal runs; the goal still ends as the board says.
+      say({ type: "input", input: { inputId: "i1", rev: 0, action: "wake" } }, 4);
+      say({ type: "status", goalId: goal[1] as string, outcome: "limit" }, 4);
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
     const motion = link(path);
     await motion.open();
     expect(motion.limits).toEqual(MOTION_NO_LIMITS);

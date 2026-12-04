@@ -5,6 +5,7 @@ import { performance } from "node:perf_hooks";
 import type { EmbodimentEvent, EmbodimentHub, EmbodimentOutput, EmbodimentState } from "../../apps/cli/src/features/device/embodiment.js";
 import type { MotionLink, MotionLinkOptions } from "../../apps/cli/src/features/device/motion.js";
 import type { SimulatedController, SimulatedControllerOptions } from "../../apps/cli/src/features/device/motion-sim.js";
+import { parseTurns, type TurnsFileOf } from "../turns-file.js";
 
 /**
  * The motion eval (evals/motion/README.md): what the owner's motion side must hold,
@@ -36,18 +37,12 @@ export interface RecordedTurn {
   readonly expect: readonly string[];
 }
 
-export interface TurnsFile {
-  readonly version: 1;
-  readonly turns: readonly RecordedTurn[];
-}
+export type TurnsFile = TurnsFileOf<RecordedTurn>;
 
 export function parseTurnsFile(value: unknown): TurnsFile {
-  const file = value as TurnsFile;
-  if (file?.version !== 1 || !Array.isArray(file.turns)) throw new Error("turns.json: expected { version: 1, turns: [...] }");
-  for (const turn of file.turns)
-    if (typeof turn.id !== "string" || !Array.isArray(turn.events) || !Array.isArray(turn.expect))
-      throw new Error(`turns.json: turn ${JSON.stringify(turn.id)} needs id, events and expect`);
-  return file;
+  return parseTurns<RecordedTurn>(value, (turn) =>
+    typeof turn.id !== "string" || !Array.isArray(turn.events) || !Array.isArray(turn.expect) ? "id, events and expect" : undefined,
+  );
 }
 
 /** The arbiter under test: its reducer and where it starts. */

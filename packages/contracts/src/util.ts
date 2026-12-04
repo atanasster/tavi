@@ -2,8 +2,8 @@
  * Small helpers every package writes the same way: an error's message, a
  * record check, the JSON object in a model's answer, the current instant, a
  * comma list, a counted noun, a clipped string, an object without its
- * undefined fields, a provider's typed failure, and a `Retry-After` header as a
- * wait. Zod-free and free of Node
+ * undefined fields, a provider's typed failure, a `Retry-After` header as a
+ * wait, and Cyrillic's letters in Latin ones. Zod-free and free of Node
  * and DOM APIs, so a browser bundle or a plugin can import them without the
  * contracts barrel.
  */
@@ -160,3 +160,59 @@ export function retryAfterMs(
   const ms = Number.isFinite(seconds) ? Math.ceil(seconds * 1_000) : Date.parse(header) - Date.parse(now);
   return Number.isFinite(ms) ? Math.min(bounds.maxMs, Math.max(bounds.minMs, ms)) : RETRY_AFTER_DEFAULT_MS;
 }
+
+/**
+ * Cyrillic's lower-case letters in Latin ones: Bulgaria's official system (its Transliteration Act, 2009), Russian's
+ * other letters by its passport system, and the letters Ukrainian, Belarusian, Serbian and Macedonian add. Shared by
+ * the place names compared across sources and the captions a screen with no Cyrillic glyphs shows.
+ */
+export const CYRILLIC_LATIN: Readonly<Record<string, string>> = {
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  е: "e",
+  ж: "zh",
+  з: "z",
+  и: "i",
+  й: "y",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ф: "f",
+  х: "h",
+  ц: "ts",
+  ч: "ch",
+  ш: "sh",
+  щ: "sht",
+  ъ: "a",
+  ь: "y",
+  ю: "yu",
+  я: "ya",
+  ё: "e",
+  ы: "y",
+  э: "e",
+  ѝ: "i",
+  і: "i",
+  ї: "yi",
+  є: "ye",
+  ґ: "g",
+  ў: "u",
+  ј: "j",
+  љ: "lj",
+  њ: "nj",
+  ћ: "c",
+  ђ: "dj",
+  џ: "dz",
+  ѓ: "gj",
+  ќ: "kj",
+  ѕ: "dz",
+};

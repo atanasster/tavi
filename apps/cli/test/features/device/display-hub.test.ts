@@ -1,4 +1,5 @@
 import { DISPLAY_MAX_SINKS, type DisplayCapabilities, type DisplayFrame } from "@tavi/contracts";
+import { EVAL_PANEL as PANEL } from "../../../../../evals/display/eval.js";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,19 +13,6 @@ import {
   withholdPrivate,
 } from "../../../src/features/device/display-hub.js";
 import { createEmbodimentHub, embodimentOf } from "../../../src/features/device/embodiment.js";
-
-const PANEL: DisplayCapabilities = {
-  catalog: ["face", "caption", "card.approval", "card.choice", "card.message", "status"],
-  face: "procedural",
-  width: 480,
-  height: 480,
-  shape: "round",
-  color: "rgb565",
-  update: "fast",
-  pointer: "coarse",
-  buttons: 0,
-  text: { scripts: ["latin", "cyrillic"], lines: 3, columns: 28 },
-};
 
 /** A sink that keeps what it was sent, and whether it was closed. */
 function sink(id: string, capabilities: DisplayCapabilities = PANEL, send?: (frame: DisplayFrame) => void) {

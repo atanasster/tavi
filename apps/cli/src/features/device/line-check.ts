@@ -140,7 +140,17 @@ export async function openCheckSession(path: string, baud: number | undefined, w
     }
     return undefined;
   };
-  return { session, listen, handshake };
+  /** The board's hello and how long it took, or why there was none, in a sentence. */
+  const greet = async (withinMs: number) => {
+    const from = performance.now();
+    const hello = (await handshake(withinMs))?.frame;
+    if (hello === undefined)
+      return {
+        missed: session.closed ? "the line closed before it said hello" : `no hello answered within ${String(withinMs)} ms`,
+      } as const;
+    return { hello, ms: round(performance.now() - from) } as const;
+  };
+  return { session, listen, handshake, greet };
 }
 
 /** A report's checks as the commands print them: one line a check. */

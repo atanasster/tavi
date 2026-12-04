@@ -5,21 +5,19 @@ import { DISPLAY_PAIRED_MAX, DISPLAY_PAIRING_TRIES, DISPLAY_PAIRING_TTL_MS, type
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { EVAL_PANEL } from "../../../../../evals/display/eval.js";
 import { createDisplayPairings, pairedCapabilities, pairedScreensPath } from "../../../src/features/device/display-lan.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-display-lan-" });
 afterEach(() => directories.cleanup());
 
+// The eval's panel as a tablet: oblong, in full colour, with room for four lines.
 const TABLET: DisplayCapabilities = {
-  catalog: ["face", "caption", "card.approval", "card.choice", "card.message", "status"],
-  face: "procedural",
+  ...EVAL_PANEL,
   width: 1024,
   height: 768,
   shape: "rect",
   color: "rgb888",
-  update: "fast",
-  pointer: "coarse",
-  buttons: 0,
   text: { scripts: ["latin", "cyrillic"], lines: 4, columns: 40 },
 };
 

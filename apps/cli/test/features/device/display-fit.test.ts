@@ -6,22 +6,11 @@ import {
   DisplayFrameSchema,
   utf8Bytes,
 } from "@tavi/contracts";
+import { EVAL_PANEL as PANEL } from "../../../../../evals/display/eval.js";
 import { describe, expect, it } from "vitest";
 
 import { cutToBytes, cutToLines, fitToSink, transliterate } from "../../../src/features/device/display-fit.js";
 
-const PANEL: DisplayCapabilities = {
-  catalog: ["face", "caption", "card.approval", "card.choice", "card.message", "status"],
-  face: "procedural",
-  width: 480,
-  height: 480,
-  shape: "round",
-  color: "rgb565",
-  update: "fast",
-  pointer: "coarse",
-  buttons: 0,
-  text: { scripts: ["latin", "cyrillic"], lines: 3, columns: 28 },
-};
 const TWO_BY_SIXTEEN: DisplayCapabilities = {
   ...PANEL,
   catalog: ["caption", "status"],

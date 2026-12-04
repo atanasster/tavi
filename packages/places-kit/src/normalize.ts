@@ -1,3 +1,4 @@
+import { CYRILLIC_LATIN } from "@tavi/contracts/util";
 import parsePhoneNumberFromString, { type CountryCode } from "libphonenumber-js/min";
 
 /**
@@ -19,63 +20,6 @@ export function foldText(text: string): string {
     .replace(/\s+/g, " ");
 }
 
-/**
- * Cyrillic in Latin letters, Bulgaria's official system (its Transliteration
- * Act, 2009), so a name OSM writes "Аптека Ерудита" and another source
- * "Apteka Erudita" compare as one. Russian's other letters follow its
- * passport system.
- */
-const CYRILLIC: Readonly<Record<string, string>> = {
-  а: "a",
-  б: "b",
-  в: "v",
-  г: "g",
-  д: "d",
-  е: "e",
-  ж: "zh",
-  з: "z",
-  и: "i",
-  й: "y",
-  к: "k",
-  л: "l",
-  м: "m",
-  н: "n",
-  о: "o",
-  п: "p",
-  р: "r",
-  с: "s",
-  т: "t",
-  у: "u",
-  ф: "f",
-  х: "h",
-  ц: "ts",
-  ч: "ch",
-  ш: "sh",
-  щ: "sht",
-  ъ: "a",
-  ь: "y",
-  ю: "yu",
-  я: "ya",
-  ё: "e",
-  ы: "y",
-  э: "e",
-  ѝ: "i",
-  і: "i",
-  ї: "yi",
-  є: "ye",
-  ґ: "g",
-  ў: "u",
-  ј: "j",
-  љ: "lj",
-  њ: "nj",
-  ћ: "c",
-  ђ: "dj",
-  џ: "dz",
-  ѓ: "gj",
-  ќ: "kj",
-  ѕ: "dz",
-};
-
 /** `foldText` with Cyrillic written in Latin letters: the form names are compared in, whatever script a source wrote them in. */
 export function latinText(text: string): string {
   // A final "-ия" is "ia", as the Act writes София and България.
@@ -84,7 +28,7 @@ export function latinText(text: string): string {
       .normalize("NFC")
       .toLowerCase()
       .replace(/ия(?![\p{L}\p{M}])/gu, "ia")
-      .replace(/[\u0400-\u04ff]/g, (letter) => CYRILLIC[letter] ?? letter),
+      .replace(/[\u0400-\u04ff]/g, (letter) => CYRILLIC_LATIN[letter] ?? letter),
   );
 }
 

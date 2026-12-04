@@ -3,15 +3,14 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { type DisplayFrame, PluginManifestSchema, type PluginVersionRecord } from "@tavi/contracts";
-import { PluginHost, ToolRegistry } from "@tavi/runtime";
+import { PluginHost } from "@tavi/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDisplayHub, screenPrivacy } from "../../src/features/device/display-hub.js";
 import { createPluginScreens } from "../../src/features/device/display-plugins.js";
-import { loadExternalPlugins } from "../../src/features/plugins/external.js";
 import { validatePlugin } from "../../src/features/plugins/validate.js";
 import { directSandbox as direct } from "../support/direct-sandbox.js";
-import { foundationPlugin } from "../support/plugin-host.js";
+import { foundationPlugin, loadScreenPlugins } from "../support/plugin-host.js";
 
 /**
  * The e-ink example (examples/plugins/acme-eink): a screen a plugin draws for. It validates with no problems; as
@@ -100,27 +99,9 @@ describe("the e-ink example", () => {
       warn: () => undefined,
       error: () => undefined,
     };
-    const loaded = await loadExternalPlugins(
+    const loaded = await loadScreenPlugins(
       [{ ok: true, record, directory: EXAMPLE, entryPath: join(EXAMPLE, "index.mjs"), config: { port: 0 }, instances: [] }],
-      new ToolRegistry(),
       log,
-      async () => null,
-      { bind: () => async () => {} },
-      // activate, shutdown, channels, hooks, ui, heartbeat, memory, isolation, household, findings, ideas, onboarding, templates, language
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
       {
         installSink: (installed, sink) =>
           screens.install({

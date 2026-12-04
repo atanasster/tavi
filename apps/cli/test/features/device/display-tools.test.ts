@@ -1,5 +1,6 @@
-import type { ContentLabel, DisplayCapabilities, DisplayFrame } from "@tavi/contracts";
+import type { ContentLabel, DisplayFrame } from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
+import { EVAL_PANEL as PANEL } from "../../../../../evals/display/eval.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDisplayHub, type HeldSink, screenPrivacy } from "../../../src/features/device/display-hub.js";
@@ -10,19 +11,6 @@ import { choiceHeard, type DisplayAnswer, registerDisplayTools } from "../../../
  * answered by a tap or by voice, whichever comes first, and only once; neither is an approval, and neither reaches a
  * screen the privacy rules hold back.
  */
-
-const PANEL: DisplayCapabilities = {
-  catalog: ["face", "caption", "card.approval", "card.choice", "card.message", "status"],
-  face: "procedural",
-  width: 480,
-  height: 480,
-  shape: "round",
-  color: "rgb565",
-  update: "fast",
-  pointer: "coarse",
-  buttons: 0,
-  text: { scripts: ["latin", "cyrillic"], lines: 3, columns: 28 },
-};
 
 const PUBLIC: ContentLabel = { integrity: "trusted", sources: [], principals: [], confidentiality: "public", refs: [] };
 

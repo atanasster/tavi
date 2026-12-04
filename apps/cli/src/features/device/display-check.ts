@@ -112,7 +112,7 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
   const answerMs = options.answerMs ?? DEFAULT_ANSWER_MS;
   const touchMs = options.touchMs ?? DEFAULT_TOUCH_MS;
   const checks: DisplayCheck[] = [];
-  const { session, listen, handshake } = await openCheckSession(path, options.baud, "the screen");
+  const { session, listen, handshake, greet } = await openCheckSession(path, options.baud, "the screen");
   let beats: ReturnType<typeof setInterval> | undefined;
   let beatNumber = 0;
   const report = (display?: DisplayReport["display"]): DisplayReport => ({
@@ -128,16 +128,12 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
   try {
     // 1. The handshake: version 4, with a screen.
     say("saying hello");
-    const helloFrom = performance.now();
-    const hello = (await handshake(HANDSHAKE_MS))?.frame;
-    if (hello === undefined) {
-      checks.push({
-        name: "handshake",
-        result: "fail",
-        detail: session.closed ? "the line closed before it said hello" : `no hello answered within ${String(HANDSHAKE_MS)} ms`,
-      });
+    const greeted = await greet(HANDSHAKE_MS);
+    if ("missed" in greeted) {
+      checks.push({ name: "handshake", result: "fail", detail: greeted.missed });
       return report();
     }
+    const { hello, ms: helloMs } = greeted;
     if (hello.version < 4 || hello.display === undefined) {
       checks.push({
         name: "handshake",
@@ -146,7 +142,6 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
       });
       return report();
     }
-    const helloMs = round(performance.now() - helloFrom);
     session.version = Math.min(hello.version, MOTION_PROTOCOL_VERSION);
     const capabilities = hello.display;
     const display = { version: hello.version, capabilities };

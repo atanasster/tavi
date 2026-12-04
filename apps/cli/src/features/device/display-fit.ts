@@ -1,5 +1,6 @@
 import type { DisplayCapabilities, DisplayCard, DisplayCatalogEntry, DisplayFrame, DisplayScene } from "@tavi/contracts";
 import { utf8Bytes } from "@tavi/contracts";
+import { CYRILLIC_LATIN } from "@tavi/contracts/util";
 
 /**
  * Fits the scene's frames to one screen, as a pure function: nothing for a catalog entry the screen lacks; a caption
@@ -8,57 +9,6 @@ import { utf8Bytes } from "@tavi/contracts";
  * (private words, a room with more than one person) is decided before this, by the hub.
  */
 
-/** The Bulgarian streamlined system (2009), the official transliteration, letter by letter; a few Russian letters besides. */
-const BULGARIAN_LATIN: Readonly<Record<string, string>> = {
-  а: "a",
-  б: "b",
-  в: "v",
-  г: "g",
-  д: "d",
-  е: "e",
-  ж: "zh",
-  з: "z",
-  и: "i",
-  й: "y",
-  к: "k",
-  л: "l",
-  м: "m",
-  н: "n",
-  о: "o",
-  п: "p",
-  р: "r",
-  с: "s",
-  т: "t",
-  у: "u",
-  ф: "f",
-  х: "h",
-  ц: "ts",
-  ч: "ch",
-  ш: "sh",
-  щ: "sht",
-  ъ: "a",
-  ь: "y",
-  ю: "yu",
-  я: "ya",
-  ё: "yo",
-  ы: "y",
-  э: "e",
-  // Ukrainian, Belarusian, Serbian and Macedonian letters, for text in those languages a reply may quote.
-  є: "ye",
-  і: "i",
-  ї: "yi",
-  ґ: "g",
-  ў: "u",
-  ђ: "dj",
-  ј: "j",
-  љ: "lj",
-  њ: "nj",
-  ћ: "c",
-  џ: "dz",
-  ѓ: "gj",
-  ќ: "kj",
-  ѕ: "dz",
-};
 /** What a Cyrillic letter with no Latin spelling here becomes: never a glyph the screen lacks. */
 const UNKNOWN_LETTER = "?";
 
@@ -69,7 +19,7 @@ export function transliterate(text: string): string {
     .replace(/([иИ])([яЯ])(?=$|[^\p{L}])/gu, (_match, i: string, ya: string) => `${isCapital(i) ? "I" : "i"}${isCapital(ya) ? "A" : "a"}`)
     .replace(/\p{Script=Cyrillic}/gu, (letter: string, offset: number, whole: string) => {
       const lower = letter.toLowerCase();
-      const latin = BULGARIAN_LATIN[lower];
+      const latin = CYRILLIC_LATIN[lower];
       if (latin === undefined) return UNKNOWN_LETTER;
       if (letter === lower) return latin;
       // A capital in a word of capitals is all capitals ("ЩЕ" as "SHTE", "НОЖ" as "NOZH"); else only its first letter.

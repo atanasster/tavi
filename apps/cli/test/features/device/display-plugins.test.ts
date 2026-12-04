@@ -9,14 +9,13 @@ import {
   type PluginVersionRecord,
   workerRefusal,
 } from "@tavi/contracts";
-import { PluginHost, ToolRegistry } from "@tavi/runtime";
+import { PluginHost } from "@tavi/runtime";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDisplayHub, screenPrivacy } from "../../../src/features/device/display-hub.js";
 import { createPluginScreens, type PluginScreen, type PluginScreenHost } from "../../../src/features/device/display-plugins.js";
-import { loadExternalPlugins } from "../../../src/features/plugins/external.js";
-import { foundationPlugin, silentLog } from "../../support/plugin-host.js";
+import { foundationPlugin, loadScreenPlugins, silentLog } from "../../support/plugin-host.js";
 
 /**
  * A plugin's screen (`provides: ["display"]`): reviewed in its manifest, never an approval; attached to the owner's
@@ -190,41 +189,19 @@ describe("provideDisplay", () => {
     const screens = createPluginScreens();
     const { hub, host: screenHost, inputs } = hostOf();
     screens.bind(screenHost);
-    const loaded = await loadExternalPlugins(
-      [{ ok: true, record, directory, entryPath, config: {}, instances: [] }],
-      new ToolRegistry(),
-      silentLog,
-      async () => null,
-      { bind: () => async () => {} },
-      // activate, shutdown, channels, hooks, ui, heartbeat, memory, isolation, household, findings, ideas, onboarding, templates, language
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
-        installSink: (installed, sink) => {
-          const declared = installed.manifest.display;
-          if (declared === undefined) throw new Error("no screen declared");
-          return screens.install({
-            pluginId: installed.pluginId,
-            capabilities: declared.capabilities,
-            input: declared.input === true,
-            frame: sink.frame,
-            closed: sink.closed,
-          });
-        },
+    const loaded = await loadScreenPlugins([{ ok: true, record, directory, entryPath, config: {}, instances: [] }], silentLog, {
+      installSink: (installed, sink) => {
+        const declared = installed.manifest.display;
+        if (declared === undefined) throw new Error("no screen declared");
+        return screens.install({
+          pluginId: installed.pluginId,
+          capabilities: declared.capabilities,
+          input: declared.input === true,
+          frame: sink.frame,
+          closed: sink.closed,
+        });
       },
-    );
+    });
     const host = new PluginHost([foundationPlugin(), ...loaded.definitions], { buildId: "display-plugin-test" });
     hosts.push(host);
     await host.start();

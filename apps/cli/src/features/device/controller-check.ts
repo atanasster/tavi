@@ -126,7 +126,7 @@ export async function checkController(path: string, options: ControllerCheckOpti
   const stopTargetMs = options.stopTargetMs ?? STOP_ANSWER_TARGET_MS;
   const slackMs = options.deadmanSlackMs ?? DEADMAN_SLACK_MS;
   const checks: ControllerCheck[] = [];
-  const { session, listen, handshake } = await openCheckSession(path, options.baud, "the controller");
+  const { session, listen, handshake, greet } = await openCheckSession(path, options.baud, "the controller");
   let beats: ReturnType<typeof setInterval> | undefined;
   const report = (controller?: ControllerReport["controller"]): ControllerReport => ({
     path,
@@ -137,17 +137,12 @@ export async function checkController(path: string, options: ControllerCheckOpti
   try {
     // 1. The handshake.
     say("saying hello");
-    const helloFrom = performance.now();
-    const hello = (await handshake(HANDSHAKE_MS))?.frame;
-    if (hello === undefined) {
-      checks.push({
-        name: "handshake",
-        result: "fail",
-        detail: session.closed ? "the line closed before it said hello" : `no hello answered within ${String(HANDSHAKE_MS)} ms`,
-      });
+    const greeted = await greet(HANDSHAKE_MS);
+    if ("missed" in greeted) {
+      checks.push({ name: "handshake", result: "fail", detail: greeted.missed });
       return report();
     }
-    const helloMs = round(performance.now() - helloFrom);
+    const { hello, ms: helloMs } = greeted;
     session.version = Math.min(hello.version, MOTION_PROTOCOL_VERSION);
     // A version 4 board with a screen and no motors names no limits: it moves nothing.
     const { deadmanMs } = hello;
