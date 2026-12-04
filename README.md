@@ -285,8 +285,8 @@ Its pictures go only to a model on a local connection:
 it turns, drives and points its camera when you ask: each move waits for its
 button, and "stop" stops everything at once without the model, as does
 lifting the device. A version 3 controller's head also moves a little on its
-own, a nod as you finish speaking and a look toward your voice, inside a small
-envelope (`expressive`, on by default); with `tavi config set motion.reflexes
+own, a nod as you finish speaking, a look toward your voice and a sway with
+Tavi's own as it speaks, inside a small envelope (`expressive`, on by default); with `tavi config set motion.reflexes
 faceVoice,stopOnPickup,expressive` it turns fully toward whoever speaks:
 [Let Tavi move](docs/use-cases/run-and-maintain/let-tavi-move.md).
 

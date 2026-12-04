@@ -20,6 +20,17 @@ change behaviour or stored data.
   round trip and the controller's deadman are in `tavi device status`, and a
   hung controller is dropped after a second), and carries where to attend, so
   `faceVoice` works with a sidecar's microphone array.
+- **The head sways with Tavi's voice**, a small tilt that follows its loudness
+  from the moment each chunk begins to sound. Unless the sidecar sends the
+  loudness it measured, it is guessed from the words, syllable by syllable, in
+  English and Bulgarian; a sidecar that can says when each chunk begins (`device spoken`'s
+  `started`) and sends the loudness it measured (`track`), and the owner
+  otherwise estimates the start from the last turns. The sidecar is a body too:
+  its watch carries the agent's cue (`device.cue`) for a light ring or a head
+  it drives itself, and `device settings` gives it the reflexes even with no
+  motion controller. `tavi device simulate` says when each chunk begins,
+  `--measured-track` sends the measured loudness, and `--cues` prints the cues
+  in its transcript.
 - `tavi setup vision`: the small vision model for this machine's memory
   (Qwen3.5 0.8B, Qwen3.5 2B, Gemma 4 E2B or Qwen3.5 4B, all Apache-2.0), each
   file pinned by size and SHA-256, with the commands that fetch, check, serve
