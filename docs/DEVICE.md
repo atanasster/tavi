@@ -408,3 +408,75 @@ The firmware is not shipped with Tavi; a board that follows this is one Tavi can
 Use servos that limit their own current, such as bus servos (the Feetech STS3215 or the Dynamixel XL330), so a stalled joint cannot burn out; and native USB (an RP2040, or an ESP32-S3 on its USB OTG port), so the board does not reset as the port opens and a stop is not held behind a UART bridge.
 
 Then check it on the board: `tavi device check-controller /dev/ttyACM0` (with no owner attached to it, and `--baud` only for a board behind a UART bridge) says hello as the owner does and measures what the owner relies on: how long the handshake took, a beat's round trip, how long a `stop` takes to be answered (at most 50 ms; a few milliseconds is expected on native USB), that a bad checksum is refused and an oversized line dropped with the line still working, that a new goal mid-move ends the first `stopped`, and how long after the owner falls silent the motors stop (within 50 ms of the deadman it names, neither sooner nor later; a goal that runs past it fails), timed by its telemetry's `moving` when it reports it, else by the goal's `stopped`. `--reboot` adds a reset mid-goal, which you make by pressing the board's reset button when asked: it must say hello again (a native-USB board that drops its port as it resets is opened again) and never report the goal it forgot. Each check prints `ok`, `FAIL` or `skip` with what it measured, and the command exits 4 when the board does not conform; `--format json` gives the same as one document. It moves the head slowly, within the limits the board declares, and the deadman check moves it (or, with no head, turns or drives it a little) until the board stops it. Try it on the simulated controller: `tavi device check-controller motion.sock`.
+
+## A screen
+
+A device may have a screen: a panel on the board, a round display, a few lines of characters, an e-ink frame. The owner keeps one **scene** for the device (what the agent is doing and its mood, where it attends, the speech playing, the caption, a card) and sends every screen attached the changes, as small frames; the screen draws them at its own pace, and blinks, breathes and moves its mouth on its own. The owner never sends a frame of animation.
+
+**What it shows.**
+
+- **The face**: the agent's state (idle, listening, thinking, speaking, muted, asleep, error) over its mood. The mood comes from what happened, never from the model's words: sad for a while after a turn failed, happy as a long turn ends (one of 20 seconds or more, unless the device was told to hold still), surprised when it is picked up, relaxed in quiet hours, and neutral otherwise; the next turn clears it. A mark beside the face says muted, error or asleep without relying on colour.
+- **Captions**: the reply's words as each chunk starts to sound, and the person's words as they were heard. Talking over the device keeps what was already said.
+- **Cards**: an approval the device was asked, with its title and how it is confirmed, never the call's input. Listening and thinking are never covered by one.
+- **Status**: muted, a timer, quiet hours.
+
+The owner fits each frame to the screen: nothing the screen cannot show, a caption cut at a word to its lines and columns, Bulgarian in Latin letters (by the official transliteration) on a screen with no Cyrillic, and no attention or voice to a screen that updates slowly.
+
+**Who may see what.** A screen is sent only what it may show; nothing is hidden on the screen itself. The person's own words, and a message's body, go only to a screen at the device, and only while the device sees no one else in the room: when someone else comes in, they are taken off. The face, the state and the agent's own words go to every screen.
+
+**Who may touch what.** Every touch goes through one gate in the owner, however the screen is attached:
+
+- A screen at the device (on the device's socket) may **wake** the device (it listens, as on the wake word), **stop** it (as "stop" does), and answer an approval **the device was asked**, as the confirm button does; it is recorded as `device:touch`. A card can be tapped only once it has been shown for 300 ms, so a tap meant for what was there before does not land on it, and a call that cannot be undone, or that moves the device, is confirmed by holding it for 800 ms: a tap does not accept it, though it can still decline it. A touch on a card that has gone, or been replaced since the touch was made, is refused.
+
+**On the board.** The screen's renderer runs as a user of its own, `tavi-display`, in the device folder's group so it reaches the owner's socket with the device's cookie, with the panel and the touch screen and nothing else: no microphone, no camera, no network. `tavi service unit --display` renders its unit and the udev rules for its devices ([CLI.md](CLI.md#tavi-service)), and `tavi doctor` says whether the panel and the touch screen are there and open to it. Try one with no hardware with `tavi device simulate --display` ([Trying it without hardware](#trying-it-without-hardware)).
+
+### Writing a display
+
+The renderer is not shipped with Tavi; a screen that follows this is one Tavi can drive. It attaches **on the device's socket**, beside the sidecar: it reads `device.json` and `device.token` from the device folder, says `device` with `action: "display"` and its capabilities, and is sent the scene on that subscription ([IPC.md](IPC.md#a-spoken-device)). From then on its connection may send only `display`, `input` and `unsubscribe`.
+
+A microcontroller's screen speaks the [line](#moving) at version 4, which `check-display` tests: its `hello` carries `display` (its capabilities) and, for a board with no motors, no `limits`. The owner sends `scene`, `cue`, `attend`, `speech`, `caption`, `card`, `status` and `clear`, and beats; the board answers each beat with its number and sends `input`. A line is at most 512 bytes, or what the board's `maxLine` says, up to 1024.
+
+**Capabilities** (`DisplayCapabilitiesSchema` in `display.ts`, `@tavi/contracts`) say what the screen is, and the owner sends only what fits them:
+
+| Field | What it says |
+| --- | --- |
+| `catalog` | What it can show: `face`, `caption`, `card.approval`, `card.choice`, `card.message`, `status` |
+| `face` | `procedural` (draws the face below), `glyph` (one picture a mood) or `none` |
+| `width`, `height`, `shape`, `widthMm` | Its pixels, `rect` or `round`, and how wide the panel is |
+| `color` | `mono`, `gray4`, `rgb565` or `rgb888` |
+| `update` | `fast` (it animates), `slow` (e-ink) or `none` (it polls) |
+| `pointer`, `buttons` | `none` or `coarse`, and how many buttons |
+| `text` | The scripts it has glyphs for (`latin`, `cyrillic`), and how many lines and columns of text |
+| `maxLine` | On a serial line, the longest line it takes (512 to 1024) |
+| `reducedMotion` | It asks for stillness: the face changes state and does not move otherwise |
+
+**Frames.** `scene` is the whole scene now (`{ epoch, rev, cue, expressive, gaze?, caption?, cards, status? }`), sent as the screen attaches and after a reconnect; then each change on its own: `cue`, `attend` (at most ten a second), `speech`, `caption`, `card`, `status`, `clear`. `epoch` is new at each owner start, and `rev` counts up with every change. `input` (`{ inputId, rev, action, cardId?, choiceId?, heldMs? }`, `action` one of `wake`, `stop`, `accept`, `decline`, `cancel`, `select`) is what a person did. Every frame is defined in `display.ts`.
+
+**The rules every screen keeps**, which `check-display` tests:
+
+1. A frame whose `rev` is at or below the last one seen in this `epoch` is dropped. A new `epoch` starts again from its scene.
+2. An `input` names the `rev` it was made against.
+3. A card cannot be tapped for its `armMs` after it appears (300 ms for an approval); the first touch on a dimmed screen only wakes it.
+4. A card with `confirm: "hold"` needs 800 ms on it; lifting or sliding off cancels, and the `accept` carries `heldMs`.
+5. Everything shown has a `ttlMs`, and the screen takes it away when it runs out, owner or no owner.
+6. A screen that hears nothing for 3 seconds shows that it is disconnected, never a face that looks alive.
+7. Listening and thinking are never covered by a card.
+
+A card made from something outside (a tool's output, a message) carries `tainted`: show it as plain text, never in the approval slot.
+
+**The face.** A `procedural` screen draws the face from sixteen numbers (`face.ts` in `@tavi/contracts`), so it is the same face on every screen. Each runs from 0 to 100 or from −100 to 100:
+
+| Numbers | What they move |
+| --- | --- |
+| `eyeOpen`, `eyeWidth`, `eyeHeight`, `eyeRound` | The eyes (0–100), both alike |
+| `lidSlope`, `lidRaise` | The lids, mirrored between the eyes |
+| `gazeX`, `gazeY` | Where the eyes look |
+| `browHeight`, `browAngle` | The brows |
+| `mouthCurve` | A smile or a frown |
+| `mouthWidth`, `mouthOpen` | The mouth (0–100) |
+| `tilt`, `squash` | The whole face |
+| `energy` | How lively it is (0–100): how often it blinks, how far the eyes dart, how quickly it settles |
+
+Each mood has a preset (`FACE_PRESETS`); each state lays an overlay over it (`FACE_OVERLAYS`: listening opens the eyes wider and lifts the brows, thinking looks up and away, asleep closes the eyes); speaking opens the mouth with the speech track's levels, at once rather than on a spring; a gesture (`nod`, `shake`, `tilt`, `glance`, `acknowledge`) is a short move of the same numbers, done once for its id (`FACE_GESTURES`); and the gaze follows where the voice came from (`attend`): `gazeX` by its direction and `gazeY` by its elevation, each up to 45° and scaled by its weight. Every other number moves toward its target on a spring. Blinks, small darts of the eyes and breathing are the screen's own, never sent, and never more than one blink a second; with `expressive` off or `reducedMotion` on, the face holds still and only changes state. Nothing flashes more than three times a second. `faceStep` is the reference: a pure function from the frames and the time passed to the sixteen numbers, and `docs/display-vectors/face.json` records it as test vectors any language can read (for each scenario, the frames and when, and the numbers every 20 ms). A renderer that matches them within their tolerance draws the face Tavi expects. A screen may draw its own art from the same cues; the numbers are the reference, not a requirement. A small mono panel can draw rounded rectangles with a lid slope and a mouth of three heights; a `glyph` screen shows one picture a mood and a mark a state.
+
+Then check it on the board: `tavi device check-display /dev/ttyACM0` (with no owner attached to it, and `--baud` only for a board behind a UART bridge) says hello as the owner does and tests the rules: that its hello names a screen, that it takes a scene, that it drops a card at a `rev` it has seen, that it does not take a tap before a card is armed, that it does not accept a hold card on a tap, that a card that ran out is gone, that it shows it lost the owner, and that after the line is opened again it takes a new start's scene from rev 1. A screen says what it shows only through what you do on it, so the check asks you, on stderr, to accept a card, tap at once, tap then hold, or tap if something is still shown, and reads the touches that come back; a check no one answers within 20 seconds is `skip`, never `ok`. A screen with no approval card, or nothing to touch it with, skips those checks. Each check prints `ok`, `FAIL` or `skip` with what it measured, and the command exits 4 when the screen does not conform; `--format json` gives the same as one document.

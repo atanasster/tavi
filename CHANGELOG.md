@@ -30,6 +30,10 @@ change behaviour or stored data.
 - `tavi device check-display <path>` checks a screen on its line against the
   rules every screen keeps (a stale frame, arming, a hold, expiry, silence, a
   reconnect), asking you to touch it as it goes.
+- A how-to guide, [Give Tavi a screen](docs/use-cases/run-and-maintain/give-tavi-a-screen.md),
+  and two sections of [DEVICE.md](docs/DEVICE.md#a-screen): what a screen
+  shows and who may touch what, and what a renderer must do (the frames, the
+  rules, the face's sixteen numbers and their test vectors).
 - `tavi device check-controller <path>`: checks a motion controller's firmware
   on the board against the protocol and prints what it measured: the
   handshake, a beat's round trip, a stop's round trip, garbage refused, a goal
