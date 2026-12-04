@@ -118,6 +118,8 @@ describe("the camera button", () => {
     const shown = await mount(
       <CameraButton disabled={false} onPicture={() => undefined} onPhoto={() => undefined} host={host(true, async () => stream)} />,
     );
+    // A live preview needs no file input of its own beside the composer's.
+    expect(shown.querySelector("input[type=file]")).toBeNull();
     await act(async () => (shown.querySelector("button") as HTMLButtonElement).click());
     await settle();
     const cancel = [...document.querySelectorAll("dialog button")].find((button) => button.textContent === "Cancel") as HTMLButtonElement;

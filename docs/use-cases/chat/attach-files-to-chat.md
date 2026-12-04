@@ -28,7 +28,7 @@ Type your question and press Enter. The text file's content is added under your 
 
 A photo (PNG, JPEG or WebP) is shrunk to 1,568 pixels on its longer side and uploaded when you send. So is a picture taken with the camera button beside the paperclip. Another binary file is refused with a note under the box saying what can be attached; so is a text file over 48 KB, or a file merely renamed to `.pdf`.
 
-![The message box with the note: photo.png: the canvas takes a PDF, a video (MP4, MOV, WebM), a GIF (read as a short clip), or a text or code file; a photo is read when it is sent from a messaging channel](../../assets/use-cases/chat/attach-files-to-chat/04-know-what-is-refused.webp)
+![The message box with the note: archive.zip: the canvas takes a PDF, a photo (PNG, JPEG, WebP), a video, a GIF, an audio file, or a text or code file; the camera button beside the paperclip](../../assets/use-cases/chat/attach-files-to-chat/04-know-what-is-refused.webp)
 
 ## What Tavi will and won't do
 

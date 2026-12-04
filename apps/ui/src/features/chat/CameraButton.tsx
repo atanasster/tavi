@@ -39,18 +39,21 @@ export function CameraButton({
   const mode = refused ? "file" : cameraMode(host);
   return (
     <>
-      <input
-        ref={photoInput}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = "";
-          if (files.length > 0) onPhoto(files);
-        }}
-      />
+      {/* Only where the button falls back to it: a live preview needs no file input beside the composer's own. */}
+      {mode === "file" && (
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            if (files.length > 0) onPhoto(files);
+          }}
+        />
+      )}
       <IconButton
         icon="camera"
         label={t("chat.camera.open")}

@@ -1,8 +1,6 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { temporaryDirectories } from "@tavi/test-support";
-import { afterAll, expect } from "vitest";
+import { expect } from "vitest";
 
 import { root } from "../../../scripts/docs/browser.mjs";
 import { homeId, send, lastAnswer } from "../support/steps.js";
@@ -10,13 +8,8 @@ import { walkGuide } from "../support/walk.js";
 
 /** A drawn still life (three apples in a blue bowl, a lemon beside it), saved as a GIF: nobody's photo. */
 const picture = join(root, "tests/guides/fixtures/ask-about-a-photo/fruit-bowl.gif");
-
-const directories = temporaryDirectories();
-const files = directories.create("tavi-docs-photo-");
-// Deleted however the walk ends.
-afterAll(() => directories.cleanup());
-/** A JPEG's first bytes, enough for the box to know it for one. */
-writeFileSync(join(files, "holiday.jpg"), Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex"));
+/** The same drawing as a JPEG, as a camera saves a photo. */
+const photo = join(root, "tests/guides/fixtures/ask-about-a-photo/fruit-bowl.jpg");
 
 const viewed = (history: string) => history.split("artifacts.view_image").length - 1;
 
@@ -46,9 +39,10 @@ walkGuide("photos-and-video/ask-about-a-photo", {
     },
     "know-which-pictures-go": async (walk) => {
       const page = await walk.page();
-      await page.locator("input[type=file]").setInputFiles(join(files, "holiday.jpg"));
-      await page.getByText(/^holiday\.jpg: the canvas takes a PDF, a video/).waitFor();
-      expect(await page.getByRole("list", { name: "Attached files" }).count()).toBe(0);
+      await page.locator("input[type=file]").setInputFiles(photo);
+      await page.getByRole("list", { name: "Attached files" }).getByText("fruit-bowl.jpg").waitFor();
+      // The camera button beside the paperclip takes one with the device's camera instead.
+      await page.getByRole("button", { name: "Take a picture" }).waitFor();
       await walk.shot(page.locator("form").last());
     },
   },

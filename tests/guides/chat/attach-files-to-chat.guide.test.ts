@@ -78,8 +78,8 @@ const files = directories.create("tavi-docs-attach-");
 afterAll(() => directories.cleanup());
 writeFileSync(join(files, "spending.csv"), SPENDING);
 writeFileSync(join(files, "swatch.gif"), swatch());
-// A PNG's signature and header, enough for the box to know it for one.
-writeFileSync(join(files, "photo.png"), Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489", "hex"));
+// A ZIP's signature: a binary file the box does not take.
+writeFileSync(join(files, "archive.zip"), Buffer.from("504b0304140000000000", "hex"));
 
 walkGuide("chat/attach-files-to-chat", {
   configured: true,
@@ -120,9 +120,11 @@ walkGuide("chat/attach-files-to-chat", {
     },
     "know-what-is-refused": async (walk) => {
       const page = await walk.page();
-      await page.locator("input[type=file]").setInputFiles(join(files, "photo.png"));
-      await page.getByText(/^photo\.png: the canvas takes a PDF, a video/).waitFor();
-      expect(await page.getByRole("list", { name: "Attached files" }).count()).toBe(0);
+      await page.locator("input[type=file]").setInputFiles(join(files, "archive.zip"));
+      await page.getByText(/^archive\.zip: the canvas takes a PDF, a photo/).waitFor();
+      await page.getByRole("button", { name: "Take a picture" }).waitFor();
+      // Nothing attached in the message box: the sent message above lists its own files.
+      expect(await page.locator("form").last().getByRole("list", { name: "Attached files" }).count()).toBe(0);
       await walk.shot(page.locator("form").last());
     },
   },

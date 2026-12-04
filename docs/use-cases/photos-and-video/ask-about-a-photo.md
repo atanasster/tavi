@@ -26,9 +26,9 @@ Ask about the same picture again: *What colour is the bowl?* The picture stays i
 
 ## 4. Know which pictures go
 
-The canvas takes a photo as a PNG, JPEG or WebP. It draws it upright and shrinks it to 1,568 pixels on its longer side before it is uploaded, so a phone's full-size photo goes too; from a messaging channel such as Telegram, photos go as they are. A photo already in the chat's folder, such as one under your `--fs-root`, needs no attaching: ask "Look at holiday.jpg" and Tavi opens it there.
+The canvas takes a photo as a PNG, JPEG or WebP. It draws it upright and shrinks it to 1,568 pixels on its longer side before it is uploaded, so a phone's full-size photo goes too; from a messaging channel such as Telegram, photos go as they are. The camera button beside the paperclip (**Take a picture**) takes one with your device's camera and attaches it the same way. A photo already in the chat's folder, such as one under your `--fs-root`, needs no attaching: ask "Look at holiday.jpg" and Tavi opens it there.
 
-![The message box with the note: holiday.jpg: the canvas takes a PDF, a video (MP4, MOV, WebM), a GIF (read as a short clip), or a text or code file; a photo is read when it is sent from a messaging channel](../../assets/use-cases/photos-and-video/ask-about-a-photo/04-know-which-pictures-go.webp)
+![The message box with fruit-bowl.jpg attached, and the camera button beside the paperclip](../../assets/use-cases/photos-and-video/ask-about-a-photo/04-know-which-pictures-go.webp)
 
 ## What Tavi will and won't do
 
