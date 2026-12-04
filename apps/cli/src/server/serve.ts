@@ -171,7 +171,20 @@ import { noteDisplayPort, noteMotionPort } from "../features/doctor/motion-port.
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
-import { attachLineSink, type DisplayHub, displayHubOf, screenPrivacy, withholdPrivate } from "../features/device/display-hub.js";
+import {
+  DISPLAY_TOOL_IDS,
+  type DisplayQuestions,
+  type DisplayToolDependencies,
+  registerDisplayTools,
+} from "../features/device/display-tools.js";
+import {
+  attachLineSink,
+  type DisplayHub,
+  displayHubOf,
+  type PrivacyRule,
+  screenPrivacy,
+  withholdPrivate,
+} from "../features/device/display-hub.js";
 import {
   createDisplayPairings,
   type DisplayPairings,
@@ -909,6 +922,8 @@ export async function serve(
         .open()
         .catch((error: unknown) => runtime.logger.warn("the screen's board is not reachable yet", { error: errorMessage(error) }));
     }
+    // What the agent may ask of a screen: offered only while one that can show it is attached.
+    if (!displayQuestions.has(runtime)) displayQuestions.set(runtime, registerDisplayTools(runtime.tools, displayToolDepsOf(runtime)));
     // Plugins' screens: attached now, and each after as its plugin starts.
     if (!pluginScreenBinds.has(runtime))
       pluginScreenBinds.set(
@@ -919,6 +934,8 @@ export async function serve(
     setAttachedDeviceTools(runtime.tools, () => [
       ...(deviceCameraOf(runtime).attached || (listedCamerasOf.get(runtime) ?? 0) > 0 ? [CAMERA_LOOK_TOOL_ID] : []),
       ...(motionLinks.has(runtime) ? ["motion.stop"] : []),
+      // Offered further only while a screen that can show them is attached.
+      ...(displayQuestions.has(runtime) ? DISPLAY_TOOL_IDS : []),
     ]);
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
@@ -1817,7 +1834,9 @@ function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, no
  */
 function presenceChangedOn(runtime: TaviRuntime, workspaceId: string): void {
   runtime.heartbeat.host()?.presenceChanged(workspaceId);
-  if (othersPresent(loadedSensorHub(runtime))) withholdPrivate(screensOf(runtime));
+  if (!othersPresent(loadedSensorHub(runtime))) return;
+  withholdPrivate(screensOf(runtime));
+  displayQuestions.get(runtime)?.withholdPrivate();
 }
 
 /**
@@ -1825,11 +1844,12 @@ function presenceChangedOn(runtime: TaviRuntime, workspaceId: string): void {
  * may read.
  */
 function screensOf(runtime: TaviRuntime): DisplayHub {
-  return displayHubOf(
-    runtime,
-    (message, fields) => runtime.logger.warn(message, fields),
-    screenPrivacy(() => othersPresent(loadedSensorHub(runtime))),
-  );
+  return displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields), screenPrivacyOf(runtime));
+}
+
+/** The owner's privacy rule for its screens: nothing private while someone else is in the room. */
+function screenPrivacyOf(runtime: TaviRuntime): PrivacyRule {
+  return screenPrivacy(() => othersPresent(loadedSensorHub(runtime)));
 }
 
 /** Each owner's line to a screen's board on a port of its own (`--display-controller`), and its body's detach. */
@@ -2235,6 +2255,14 @@ function screenIdentityOf(connection: IpcConnection): { readonly id: string; rea
  */
 function awayScreensBesides(runtime: TaviRuntime, id: string): number {
   return screensOf(runtime).sinks.filter((sink) => sink.trust !== "local" && sink.id !== id).length;
+}
+
+/** Each owner's questions on its screens (`display.ask`), answered by a tap or by voice. */
+const displayQuestions = new WeakMap<object, DisplayQuestions>();
+
+/** The display tools' view of the owner's screens: its hub, and its privacy rule. */
+function displayToolDepsOf(runtime: TaviRuntime): DisplayToolDependencies {
+  return { hub: screensOf(runtime), mayShow: screenPrivacyOf(runtime) };
 }
 
 /** Each owner's plugins' screens, bound to its display hub as it starts: how to unbind them. */
@@ -3642,6 +3670,7 @@ async function dispatchCommand(
         playback: playbackDepsOf(runtime),
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),
+        ...definedOnly({ questions: displayQuestions.get(runtime) }),
         // A screen on the device's socket, or on a board's line, is someone at the device: it may answer what the
         // device was asked. One paired on the LAN may wake, stop and answer a question, never an approval.
         ...(displayConnections.has(connection)

@@ -45,6 +45,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import type { DisplayCaptions } from "./display-captions.js";
+import type { DisplayQuestions } from "./display-tools.js";
 import type { DisplayCards } from "./display-cards.js";
 import type { DisplayInputGate } from "./display-input.js";
 import type { DisplaySceneState } from "./display-scene.js";
@@ -150,6 +151,8 @@ export interface DeviceCommandDependencies {
     readonly now: () => number;
     readonly listen: (lang: Locale) => boolean;
   };
+  /** The question the agent asked on the screens (`display-tools.ts`), answered by a tap or by voice, once. */
+  readonly questions?: Pick<DisplayQuestions, "answerCard" | "answerByVoice">;
   /** The screens' marks: a timer the device was told to run (`display-cards.ts`). */
   readonly cards?: Pick<DisplayCards, "timer">;
   /** When each chunk began to sound (`device spoken`'s `started`), and its measured loudness, for the speech track. */
@@ -388,6 +391,14 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const answered = deps.sensors.commands.get(operationKey);
   if (answered !== undefined) return answered;
   const matched = fast ?? (command?.command.kind === "intent" ? { intent: command.command.intent, locale: command.locale } : undefined);
+  // A question waits on the screens (`display.ask`): a choice said, or "cancel", answers it and starts nothing. The
+  // turn that asked goes on, and says what comes next; a retry is told the same, and answers nothing twice. Never a
+  // stop, which holds still at once whatever the choices read.
+  if (matched?.intent.kind !== "stop" && deps.questions?.answerByVoice(input.text) === true) {
+    const done: DeviceAnswer = { ok: true, result: { kind: "intent", intent: "answer", text: "", lang: heardIn, effects: [] } };
+    remember(deps.sensors.commands, operationKey, done);
+    return done;
+  }
   // A turn starts on it, or a fast intent or command answers it at once (said as `spoken` once answered). Not on a
   // stop, which holds still at once, nor on a retry, which was told already.
   if (matched?.intent.kind !== "stop") deps.embody?.({ kind: "utterance", atMs: deps.monotonicMs() });
@@ -1092,6 +1103,7 @@ async function screenInput(
     decide: async (approvalId, approved) =>
       (await decideOnDevice(deps, principalId, { action: "decide", approvalId, approved, by: "touch" })).ok,
     stop: async () => await stopAll(deps, await deps.homeOf(deps.workspaceId, principalId)),
+    ...(deps.questions === undefined ? {} : { answerCard: deps.questions.answerCard }),
     wake: () => {
       // As the wake word: muted, the microphones are off and nothing is heard.
       if (deps.sensors.muted || !screen.listen(locale)) return false;

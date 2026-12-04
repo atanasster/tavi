@@ -3,7 +3,8 @@ import { DEFAULT_VOICE_CORE, type WorkspaceSettings } from "@tavi/contracts";
 /**
  * What a device has attached to its owner adds to a spoken chat's tools:
  * `camera.look` while a sidecar watches the camera, `motion.stop` while an
- * actuator controller is configured. Kept by the owner's tool registry, which
+ * actuator controller is configured, `display.show` and `display.ask` (each
+ * offered only while a screen that can show it is attached). Kept by the owner's tool registry, which
  * the workflow and the device endpoint share; set once the endpoint opens.
  */
 const attachedOf = new WeakMap<object, () => readonly string[]>();

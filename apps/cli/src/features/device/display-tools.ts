@@ -1,0 +1,274 @@
+import { randomBytes } from "node:crypto";
+
+import {
+  TaviError,
+  type ContentLabel,
+  DISPLAY_APPROVAL_ARM_MS,
+  DISPLAY_TEXT_BYTES,
+  type DisplayCatalogEntry,
+  type DisplayInput,
+} from "@tavi/contracts";
+import type { ToolRegistry } from "@tavi/runtime";
+import { z } from "zod";
+
+import { cutToBytes } from "./display-fit.js";
+import type { DisplayHub, HeldSink } from "./display-hub.js";
+
+/**
+ * What the agent can ask of a screen: `display.show`, a short plain message with a lifetime, and `display.ask`, a
+ * question with two to four choices answered by a tap or by voice, whichever comes first. Each is offered only while a
+ * screen that can show it is attached, as the motion tools are for a controller. Neither makes an approval card: both
+ * take the main slot, as plain text, `tainted` when the conversation is, and private (the device's screen alone, with
+ * no one else in the room) when the conversation is not public. A new card in the main slot ends a question still
+ * waiting there, as cancelled.
+ */
+export const DISPLAY_TOOL_IDS = ["display.show", "display.ask"] as const;
+
+const SHOW_SECONDS = { default: 30, max: 600 } as const;
+const ASK_SECONDS = { default: 60, max: 300 } as const;
+
+/** Words that end a question without a choice, said in either language. */
+const CANCEL_WORDS = ["cancel", "never mind", "nevermind", "none of them", "отказ", "откажи", "няма значение", "нито едно"];
+
+export type DisplayAnswer =
+  | { readonly answer: "accept"; readonly choice: string; readonly by: "touch" | "voice" }
+  | { readonly answer: "decline" | "cancel"; readonly by: "touch" | "voice" }
+  | { readonly answer: "cancel"; readonly reason: "expired" | "replaced" | "stopped" | "withheld" };
+
+export interface DisplayQuestions {
+  /** A person's answer on a screen to the card it names, through the one gate: true when it ended a question or a message. */
+  answerCard(cardId: string, input: DisplayInput): boolean;
+  /** Words the device heard: true when they answered the question waiting, which then ends. */
+  answerByVoice(text: string): boolean;
+  /** Someone else came into the room: a private question, taken off the screens, ends as cancelled. */
+  withholdPrivate(): void;
+  /** Whether a question waits for an answer now. */
+  readonly waiting: boolean;
+}
+
+export interface DisplayToolDependencies {
+  readonly hub: Pick<DisplayHub, "dispatch" | "sinks" | "now" | "state">;
+  /** The owner's privacy rule: whether `sink` may be sent a frame that is private. */
+  readonly mayShow: (sink: HeldSink, isPrivate: boolean) => boolean;
+}
+
+// In characters, as the model reads them; each is cut at a word to the bytes a screen takes (`DISPLAY_TEXT_BYTES`).
+const ShowSchema = z.strictObject({
+  title: z.string().min(1).max(DISPLAY_TEXT_BYTES.title),
+  text: z.string().max(DISPLAY_TEXT_BYTES.body).optional(),
+  seconds: z.number().int().min(5).max(SHOW_SECONDS.max).optional(),
+});
+const AskSchema = z.strictObject({
+  question: z.string().min(1).max(DISPLAY_TEXT_BYTES.title),
+  choices: z.array(z.string().min(1).max(DISPLAY_TEXT_BYTES.label)).min(2).max(4),
+  detail: z.string().max(DISPLAY_TEXT_BYTES.body).optional(),
+  seconds: z.number().int().min(10).max(ASK_SECONDS.max).optional(),
+});
+
+/** Lower case, no punctuation, single spaces: how a choice is matched against what was heard. */
+function normalized(text: string): string {
+  return text
+    .toLocaleLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The choice `heard` names: one said whole, as the whole answer or as words in it; undefined for none or several. */
+export function choiceHeard(heard: string, choices: readonly string[]): number | "cancel" | undefined {
+  const said = normalized(heard);
+  if (said === "") return undefined;
+  const padded = ` ${said} `;
+  const named = choices.flatMap((choice, index) => (padded.includes(` ${normalized(choice)} `) ? [index] : []));
+  if (named.length === 1) return named[0];
+  // "Hall upstairs" names "Hall" too: the choice that holds every other one named is the one said.
+  const longest = named.reduce<number | undefined>(
+    (best, index) =>
+      best === undefined || normalized(choices[index] ?? "").length > normalized(choices[best] ?? "").length ? index : best,
+    undefined,
+  );
+  if (
+    longest !== undefined &&
+    named.every((index) => ` ${normalized(choices[longest] ?? "")} `.includes(` ${normalized(choices[index] ?? "")} `))
+  )
+    return longest;
+  if (named.length === 0 && CANCEL_WORDS.some((word) => said === word || padded.includes(` ${word} `))) return "cancel";
+  return undefined;
+}
+
+const labelOf = (label: ContentLabel | undefined) => ({
+  tainted: label?.integrity === "untrusted",
+  // The person's own matters go only where the person's own words may: a screen at the device, no one else near.
+  isPrivate: label !== undefined && label.confidentiality !== "public",
+});
+
+/** Registers both tools on `tools`; answers how a screen's tap and the device's ear reach the question waiting. */
+export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDependencies): DisplayQuestions {
+  const { hub } = deps;
+  const able = (entry: DisplayCatalogEntry, isPrivate: boolean) =>
+    hub.sinks.filter((sink) => sink.capabilities.catalog.includes(entry) && deps.mayShow(sink, isPrivate));
+  let asking:
+    | {
+        readonly cardId: string;
+        readonly choices: readonly string[];
+        readonly isPrivate: boolean;
+        readonly settle: (answer: DisplayAnswer) => void;
+      }
+    | undefined;
+  const messages = new Set<string>();
+
+  const clear = (cardId: string) => hub.dispatch({ kind: "clearCard", atMs: hub.now(), cardId });
+  /** A new card takes the main slot: a question still waiting there ends. */
+  const takeMainSlot = () => asking?.settle({ answer: "cancel", reason: "replaced" });
+  const cardId = (prefix: string) => `${prefix}-${randomBytes(6).toString("base64url")}`;
+
+  tools.register({
+    id: "display.show",
+    sink: "none",
+    version: "1.0.0",
+    description:
+      "Show a short plain message on the device's screens for a while: a title, an optional line of text, and how many seconds it stays (default 30). For something the person should glance at, not for a question (use display.ask).",
+    effect: "read-only",
+    requiredPermissions: ["tools.invoke"],
+    offered: () => able("card.message", false).length > 0,
+    inputSchema: ShowSchema,
+    handler: async ({ input, contextLabel }) => {
+      const shown = ShowSchema.parse(input);
+      const { tainted, isPrivate } = labelOf(contextLabel);
+      const screens = able("card.message", isPrivate).length;
+      if (screens === 0) return { shown: false, note: "No screen here may show this now." };
+      takeMainSlot();
+      const id = cardId("m");
+      messages.add(id);
+      if (messages.size > 16) messages.delete(messages.values().next().value as string);
+      hub.dispatch({
+        kind: "card",
+        atMs: hub.now(),
+        private: isPrivate,
+        card: {
+          cardId: id,
+          slot: "main",
+          kind: "message",
+          title: cutToBytes(shown.title, DISPLAY_TEXT_BYTES.title),
+          ...(shown.text === undefined || shown.text === "" ? {} : { body: cutToBytes(shown.text, DISPLAY_TEXT_BYTES.body) }),
+          confirm: "tap",
+          armMs: DISPLAY_APPROVAL_ARM_MS,
+          ttlMs: (shown.seconds ?? SHOW_SECONDS.default) * 1_000,
+          tainted,
+        },
+      });
+      return { shown: true, screens };
+    },
+  });
+
+  tools.register({
+    id: "display.ask",
+    sink: "none",
+    version: "1.0.0",
+    description:
+      "Ask the person a question on the device's screens, with two to four short choices, and wait for the answer: a tap on a choice, or the choice said aloud, whichever comes first. Answers accept with the choice, decline or cancel (also when no one answers in time; default 60 seconds). Never for approving an action: that is asked by the approval itself.",
+    effect: "read-only",
+    requiredPermissions: ["tools.invoke"],
+    offered: () => able("card.choice", false).length > 0,
+    inputSchema: AskSchema,
+    handler: async ({ input, contextLabel, signal }) => {
+      const asked = AskSchema.parse(input);
+      // Told apart by what is said: two choices that read alike could not be.
+      if (new Set(asked.choices.map(normalized)).size !== asked.choices.length || asked.choices.some((choice) => normalized(choice) === ""))
+        throw new TaviError("INVALID_INPUT", "each choice must read differently, in words");
+      const { tainted, isPrivate } = labelOf(contextLabel);
+      if (able("card.choice", isPrivate).length === 0) return { answer: "cancel", note: "No screen here may show this question now." };
+      if (signal.aborted) return { answer: "cancel", reason: "stopped" };
+      takeMainSlot();
+      const id = cardId("q");
+      const seconds = asked.seconds ?? ASK_SECONDS.default;
+      const answer = await new Promise<DisplayAnswer>((resolve) => {
+        const timeout = setTimeout(() => settle({ answer: "cancel", reason: "expired" }), seconds * 1_000);
+        timeout.unref();
+        const onAbort = () => settle({ answer: "cancel", reason: "stopped" });
+        // Once: the first answer, by voice or by tap, ends the question, and the card goes.
+        function settle(settled: DisplayAnswer): void {
+          if (asking?.cardId !== id) return;
+          asking = undefined;
+          clearTimeout(timeout);
+          signal.removeEventListener("abort", onAbort);
+          clear(id);
+          resolve(settled);
+        }
+        asking = { cardId: id, choices: asked.choices, isPrivate, settle };
+        signal.addEventListener("abort", onAbort, { once: true });
+        hub.dispatch({
+          kind: "card",
+          atMs: hub.now(),
+          private: isPrivate,
+          card: {
+            cardId: id,
+            slot: "main",
+            kind: "choice",
+            title: cutToBytes(asked.question, DISPLAY_TEXT_BYTES.title),
+            ...(asked.detail === undefined || asked.detail === "" ? {} : { body: cutToBytes(asked.detail, DISPLAY_TEXT_BYTES.body) }),
+            choices: asked.choices.map((label, index) => ({
+              id: `c${String(index + 1)}`,
+              label: cutToBytes(label, DISPLAY_TEXT_BYTES.label),
+            })),
+            confirm: "tap",
+            armMs: DISPLAY_APPROVAL_ARM_MS,
+            ttlMs: seconds * 1_000,
+            tainted,
+          },
+        });
+        if (signal.aborted) onAbort();
+      });
+      return answer;
+    },
+  });
+
+  /** The question waiting, while its card is still on the screens; one whose card went (taken off them) ends. */
+  const waitingShown = () => {
+    const waiting = asking;
+    if (waiting === undefined) return undefined;
+    if (hub.state.cards.some((card) => card.shown.cardId === waiting.cardId)) return waiting;
+    waiting.settle({ answer: "cancel", reason: "withheld" });
+    return undefined;
+  };
+
+  return {
+    answerCard(id, input) {
+      if (messages.has(id)) {
+        if (input.action !== "cancel" && input.action !== "decline") return false;
+        messages.delete(id);
+        clear(id);
+        return true;
+      }
+      const waiting = waitingShown();
+      if (waiting === undefined || waiting.cardId !== id) return false;
+      if (input.action === "select") {
+        const index = Number(input.choiceId?.slice(1)) - 1;
+        const choice = waiting.choices[index];
+        if (choice === undefined) return false;
+        waiting.settle({ answer: "accept", choice, by: "touch" });
+        return true;
+      }
+      if (input.action === "decline" || input.action === "cancel") {
+        waiting.settle({ answer: input.action, by: "touch" });
+        return true;
+      }
+      return false;
+    },
+    answerByVoice(text) {
+      const waiting = waitingShown();
+      if (waiting === undefined) return false;
+      const heard = choiceHeard(text, waiting.choices);
+      if (heard === undefined) return false;
+      const choice = heard === "cancel" ? undefined : waiting.choices[heard];
+      waiting.settle(choice === undefined ? { answer: "cancel", by: "voice" } : { answer: "accept", choice, by: "voice" });
+      return true;
+    },
+    withholdPrivate() {
+      if (asking?.isPrivate === true) asking.settle({ answer: "cancel", reason: "withheld" });
+    },
+    get waiting() {
+      return asking !== undefined;
+    },
+  };
+}

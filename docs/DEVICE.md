@@ -432,6 +432,15 @@ The owner fits each frame to the screen: nothing the screen cannot show, a capti
 
 **Screens that cannot draw.** A panel that polls for an image, or takes pixels or a notification, is a plugin's screen (`provides: ["display"]`): the plugin is sent the same frames, fitted to what it declared, as a screen away from the device (nothing private, never an approval), and turns them into what the panel takes, at its pace ([PLUGINS.md](PLUGINS.md#a-screen)); [`examples/plugins/acme-eink`](../examples/plugins/acme-eink/) is an e-ink frame that polls for an image.
 
+**What the agent can ask of a screen.** While a screen that can show them is attached, a spoken turn is offered two tools (add them to `tools.voiceCore` if the workspace lists its own):
+
+| Tool | What it does |
+| :--- | :--- |
+| `display.show` | Shows a short message, a `title` and an optional line of `text`, for `seconds` (30 unless set, at most 600). A screen at the device may dismiss it. |
+| `display.ask` | Asks a `question` with two to four `choices` (and an optional `detail`) and waits for the answer: a tap on a choice, or the choice said aloud ("the hall, please"), whichever comes first; "cancel" or "never mind" ends it with no choice. It answers `accept` with the choice and how it came (`touch` or `voice`), `decline` or `cancel`, and `cancel` too when no one answers within `seconds` (60 unless set, at most 300), the turn is stopped, or another card takes its place. |
+
+The first answer ends the question: a second tap, or a word said after it, answers nothing, and a word that answered starts no turn. Neither is an approval card, nor takes the approval slot: an approval is only ever asked by the approval itself. Both are plain text, marked `tainted` when the conversation read something from outside, and when the conversation is not public they go only where your own words may, a screen at the device with no one else in the room, and a question taken off the screens as someone comes in ends as cancelled; when no screen may show it, the tool says so and nothing is shown. "Stop" is never taken as an answer, even when a choice reads so: the device holds still, and the question waits on. A paired or plugin screen answers a question with a choice; only a screen at the device dismisses one.
+
 **On the board.** The screen's renderer runs as a user of its own, `tavi-display`, in the device folder's group so it reaches the owner's socket with the device's cookie, with the panel and the touch screen and nothing else: no microphone, no camera, no network. `tavi service unit --display` renders its unit and the udev rules for its devices ([CLI.md](CLI.md#tavi-service)), and `tavi doctor` says whether the panel and the touch screen are there and open to it. Try one with no hardware with `tavi device simulate --display` ([Trying it without hardware](#trying-it-without-hardware)).
 
 ### A screen on the network

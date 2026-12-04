@@ -2482,6 +2482,57 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     turn.off();
   });
 
+  it("asks a question on a screen, ended once by the first answer, a tap or a word, and offers it only with a screen", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const ask = (input: unknown) =>
+      handle.runtime.tools.get("display.ask")?.handler({ input, signal: new AbortController().signal, context: {} } as never);
+    const offered = async () => (await handle.runtime.tools.listOffered({ workspaceId: "default" })).map((tool) => tool.id);
+    expect(await offered()).not.toContain("display.ask");
+    const screen = await attachDevice(directory);
+    const frames: ClientEvent[] = [];
+    screen.onEvent(({ event }) => frames.push(event));
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    await waitFor(() => frames.some((event) => event.kind === "display.scene"));
+    expect(await offered()).toContain("display.ask");
+
+    // A tap: the first ends it, and a second, on the card now gone, is refused.
+    const tapped = ask({ question: "Which room?", choices: ["Kitchen", "Hall"] });
+    await waitFor(() => frames.some((event) => event.kind === "display.card"));
+    const shown = frames.find((event) => event.kind === "display.card");
+    const card = shown?.kind === "display.card" ? shown.card : undefined;
+    await delay(350);
+    const tap = (inputId: string, choiceId: string) =>
+      screen.request(
+        "device",
+        { action: "input", input: { inputId, rev: card?.rev ?? 0, action: "select", cardId: card?.cardId, choiceId } },
+        inputId,
+      );
+    expect((await tap("t1", "c1")).result).toEqual({ accepted: true });
+    expect((await tap("t2", "c2")).result).toEqual({ accepted: false, reason: "stale" });
+    expect(await tapped).toEqual({ answer: "accept", choice: "Kitchen", by: "touch" });
+
+    // A word: the choice said answers it, starts no turn, and a tap after it is refused.
+    const said = ask({ question: "Which room?", choices: ["Kitchen", "Hall"] });
+    await waitFor(() => frames.filter((event) => event.kind === "display.card").length === 2);
+    const device = await attachDevice(directory);
+    expect((await device.request("device", utterance("The hall, please", "v1"), "v1")).result).toMatchObject({
+      kind: "intent",
+      intent: "answer",
+      text: "",
+    });
+    expect(await said).toEqual({ answer: "accept", choice: "Hall", by: "voice" });
+    // Said again (a retry): answered alike, and nothing more happens.
+    expect((await device.request("device", utterance("The hall, please", "v1"), "v1b")).result).toMatchObject({ intent: "answer" });
+
+    // "Stop" is never an answer, even as a choice: it holds still, and the question waits on.
+    const stopping = ask({ question: "Go on?", choices: ["Stop", "Keep going"] });
+    await waitFor(() => frames.filter((event) => event.kind === "display.card").length === 3);
+    expect((await device.request("device", utterance("stop", "v2"), "v2")).result).toMatchObject({ kind: "intent", intent: "stop" });
+    expect((await device.request("device", utterance("keep going", "v3"), "v3")).result).toMatchObject({ intent: "answer" });
+    expect(await stopping).toEqual({ answer: "accept", choice: "Keep going", by: "voice" });
+  });
+
   it("shows a screen the approval the device was asked, as its title and never its input, and clears it once decided", async () => {
     const { directory, handle, door } = await doorAwaitingApproval();
     const approvalId = approvalIn(door.events)?.approvalId ?? "";
