@@ -153,3 +153,79 @@ describe("tavi service unit for a spoken device", () => {
     expect((await unitOf("--device", "--after-unit", "llama-server.service")).code).toBe(EXIT.usage);
   });
 });
+
+describe("tavi service unit for a spoken device's screen", () => {
+  it("renders the screen's unit: its own account in the device folder's group, the panel and the touch screen only", async () => {
+    const { code, out, err } = await unitOf("--display");
+    expect(code).toBe(EXIT.ok);
+    for (const line of [
+      "User=tavi-display",
+      "Group=tavi-device",
+      "SupplementaryGroups=tavi-display",
+      "ExecStart=/usr/local/bin/tavi-display --device-dir /run/tavi-device",
+      "After=dev.tavi.serve.service",
+      "PrivateNetwork=yes",
+      "RestrictAddressFamilies=AF_UNIX\n",
+      "DevicePolicy=closed",
+      "DeviceAllow=char-drm rw\nDeviceAllow=char-input rw\nNoNewPrivileges=yes",
+      "ProtectSystem=strict",
+      '#   SUBSYSTEM=="drm", KERNEL=="card[0-9]*", GROUP:="tavi-display", MODE:="0660"',
+      '#   SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", GROUP:="tavi-display", MODE:="0660"',
+      "/etc/udev/rules.d/70-dev.tavi.display.rules",
+      "--groups tavi-device tavi-display",
+    ])
+      expect(out).toContain(line);
+    // No sound, no camera, no network, nothing to write: not even through a group.
+    expect(out).not.toMatch(/char-alsa|video4linux|AF_INET|AF_NETLINK|audio|StateDirectory|ReadWritePaths/);
+    expect(out).not.toMatch(/SupplementaryGroups=.*video/);
+    expect(out.indexOf("udevadm")).toBeLessThan(out.indexOf("[Unit]"));
+    expect(err).toContain("sudo cp dev.tavi.display.service /etc/systemd/system/dev.tavi.display.service");
+  });
+
+  it("takes its renderer, account and folder from flags, and refuses what is not the screen's", async () => {
+    const custom = await unitOf(
+      "--display",
+      "--renderer",
+      "/opt/tavi-display/bin/tavi-display",
+      "--device-dir",
+      "/run/voice",
+      "--device-group",
+      "voice",
+      "--user",
+      "panel",
+      "--owner-label",
+      "tavi",
+      "--label",
+      "screen",
+    );
+    expect(custom.code).toBe(EXIT.ok);
+    for (const line of [
+      "ExecStart=/opt/tavi-display/bin/tavi-display --device-dir /run/voice",
+      "User=panel",
+      "Group=voice",
+      "SupplementaryGroups=panel",
+      "After=tavi.service",
+      "70-screen.rules",
+    ])
+      expect(custom.out).toContain(line);
+    for (const bad of [
+      ["--display", "--device"],
+      ["--display", "--gpio"],
+      ["--display", "--sidecar", "/usr/bin/x"],
+      ["--display", "--low-memory"],
+      ["--display", "--serve-arg", "--verbose"],
+      ["--display", "--renderer", "relative/path"],
+      ["--display", "--usb-array", "20b1:4f00"],
+      ["--renderer", "/usr/bin/x"],
+      ["--owner-label", "tavi"],
+      ["--display", "--kind", "launchd"],
+    ])
+      expect((await unitOf(...bad)).code, bad.join(" ")).toBe(EXIT.usage);
+    // The account the renderer is given: never root, and never the folder's group itself.
+    for (const user of ["root", "tavi-device"]) {
+      const refused = await unitOf("--display", "--user", user);
+      expect(refused.code, user).not.toBe(EXIT.ok);
+      expect(refused.err, user).toMatch(/never runs as root|a group of its own/);
+    }
+  });
+});

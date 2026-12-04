@@ -22,6 +22,9 @@ change behaviour or stored data.
   alike: sad after a turn that failed, happy as a long one ends, surprised
   when the device is lifted, each for a few seconds, and relaxed in quiet
   hours; neutral otherwise. Nothing from the model's words sets it.
+- `tavi service unit --display` renders a board's screen unit (`tavi-display`):
+  its own account in the device folder's group, with the panel and the touch
+  screen only (udev rules in its header), no sound, no camera, no network.
 - `tavi device check-controller <path>`: checks a motion controller's firmware
   on the board against the protocol and prints what it measured: the
   handshake, a beat's round trip, a stop's round trip, garbage refused, a goal

@@ -7,7 +7,12 @@ import {
   type ServiceUnitKind,
   type SystemdScope,
 } from "./unit.js";
-import { DEFAULT_DEVICE_SIDECAR_LABEL, DEFAULT_DEVICE_SIDECAR_PATH } from "./device-unit.js";
+import {
+  DEFAULT_DEVICE_SIDECAR_LABEL,
+  DEFAULT_DEVICE_SIDECAR_PATH,
+  DEFAULT_DISPLAY_LABEL,
+  DEFAULT_DISPLAY_RENDERER_PATH,
+} from "./device-unit.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
@@ -98,6 +103,18 @@ A spoken device's sidecar (systemd, system scope):
                              interface, by its USB ids (lsusb shows them), with
                              the udev rule that makes that device its group's
 
+A spoken device's screen (systemd, system scope):
+  --display                  Render the screen's unit (tavi-display) instead:
+                             its own account in the device folder's group, the
+                             panel and the touch screen only (no sound, no
+                             camera, no network), with the udev rules that make
+                             them its group's
+  --renderer <path>          The renderer binary (default: /usr/local/bin/tavi-display)
+                             With --display, --label defaults to dev.tavi.display,
+                             --user to tavi-display, --device-dir to
+                             /run/tavi-device and --device-group to tavi-device;
+                             --owner-label names the owner's unit
+
 Every --fs-root among the --serve-arg flags becomes a ReadWritePaths= entry.
 
 Examples:
@@ -141,6 +158,8 @@ export interface ServiceCommandOptions {
     readonly gpio?: boolean;
     readonly usbArray?: { readonly vendor: string; readonly product: string };
   };
+  /** `--display`: render the screen's unit, from `rendererPath`, started after `ownerLabel`. */
+  readonly display?: { readonly rendererPath: string; readonly ownerLabel: string };
 }
 
 /** A systemd memory size: bytes with an optional K/M/G/T suffix, or `infinity`. Percentages are left out on purpose. */
@@ -180,8 +199,9 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--sidecar",
       "--owner-label",
       "--usb-array",
+      "--renderer",
     ],
-    switches: ["--allow-root", "--low-memory", "--device", "--gpio"],
+    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -221,7 +241,8 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   // Defaulting to this host's own init system is a convenience, not a guess: the
   // unit is printed for review either way, and `--kind` always wins. A spoken
   // device's units are systemd's wherever they are rendered: the board runs Linux.
-  const deviceUnits = args.switches.has("--device") || flags.has("--device-dir") || flags.has("--device-group");
+  const deviceUnits =
+    args.switches.has("--device") || args.switches.has("--display") || flags.has("--device-dir") || flags.has("--device-group");
   const kind = (kindFlag ??
     (deviceUnits
       ? "systemd"
@@ -251,6 +272,10 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       throw new UsageError(`${name} must be a size such as 384M or 1G, or infinity; received ${JSON.stringify(value)}`, SERVICE_USAGE);
   }
   const device = args.switches.has("--device");
+  const display = args.switches.has("--display");
+  if (device && display) throw new UsageError("--device and --display render different units: give one", SERVICE_USAGE);
+  const renderer = flags.get("--renderer");
+  if (renderer !== undefined && !display) throw new UsageError("--renderer is for the screen's unit (--display)", SERVICE_USAGE);
   const deviceDirectory = flags.get("--device-dir");
   const deviceGroup = flags.get("--device-group");
   const sidecar = flags.get("--sidecar");
@@ -271,15 +296,18 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   for (const [name, value] of [
     ["--device-dir", deviceDirectory],
     ["--sidecar", sidecar],
+    ["--renderer", renderer],
   ] as const)
     if (value !== undefined && (!value.startsWith("/") || hasUnsafeUnitChar(value) || /\s/.test(value)))
       throw new UsageError(`${name} must be an absolute path with no whitespace`, SERVICE_USAGE);
-  if ((device || deviceDirectory !== undefined || deviceGroup !== undefined) && kind !== "systemd")
+  if ((device || display || deviceDirectory !== undefined || deviceGroup !== undefined) && kind !== "systemd")
     throw new UsageError("a spoken device's units are systemd units (--kind systemd)", SERVICE_USAGE);
   const gpio = args.switches.has("--gpio");
   const usbArrayFlag = flags.get("--usb-array");
-  if (!device && (sidecar !== undefined || ownerLabel !== undefined || gpio || usbArrayFlag !== undefined))
-    throw new UsageError("--sidecar, --owner-label, --gpio and --usb-array are for the sidecar's unit (--device)", SERVICE_USAGE);
+  if (!device && (sidecar !== undefined || gpio || usbArrayFlag !== undefined))
+    throw new UsageError("--sidecar, --gpio and --usb-array are for the sidecar's unit (--device)", SERVICE_USAGE);
+  if (!device && !display && ownerLabel !== undefined)
+    throw new UsageError("--owner-label is for the sidecar's unit (--device) or the screen's (--display)", SERVICE_USAGE);
   const usbIds = usbArrayFlag === undefined ? undefined : /^([0-9a-fA-F]{4}):([0-9a-fA-F]{4})$/.exec(usbArrayFlag);
   if (usbIds === null)
     throw new UsageError(
@@ -288,7 +316,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     );
   const usbArray =
     usbIds === undefined ? undefined : { vendor: (usbIds[1] as string).toLowerCase(), product: (usbIds[2] as string).toLowerCase() };
-  if (device) {
+  if (device || display) {
     const ownerOnly = [
       ["--serve-arg", serveArgs.length > 0],
       ["--log-dir", flags.has("--log-dir")],
@@ -303,7 +331,10 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ["--after-unit", afterUnits.length > 0],
     ].find(([, given]) => given === true);
     if (ownerOnly !== undefined)
-      throw new UsageError(`${String(ownerOnly[0])} is for the owner's unit, not the sidecar's (--device)`, SERVICE_USAGE);
+      throw new UsageError(
+        `${String(ownerOnly[0])} is for the owner's unit, not the ${device ? "sidecar's (--device)" : "screen's (--display)"}`,
+        SERVICE_USAGE,
+      );
   }
   const logDirectory = flags.get("--log-dir");
   const out = flags.get("--out");
@@ -324,12 +355,17 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     }
   }
 
+  // The sidecar's and the screen's units have labels of their own unless one is given.
+  let unitLabel = label;
+  if (flags.get("--label") === undefined && device) unitLabel = DEFAULT_DEVICE_SIDECAR_LABEL;
+  if (flags.get("--label") === undefined && display) unitLabel = DEFAULT_DISPLAY_LABEL;
+
   return {
     command: "service",
     service: {
       action: "unit",
       kind,
-      label: device && flags.get("--label") === undefined ? DEFAULT_DEVICE_SIDECAR_LABEL : label,
+      label: unitLabel,
       nodePath,
       // Resolved in `serviceCommand`, where the CLI's own location is known.
       executablePath: executablePath ?? "",
@@ -357,6 +393,9 @@ export function parseService(argv: readonly string[]): ParsedCommand {
               ...(usbArray === undefined ? {} : { usbArray }),
             },
           }
+        : {}),
+      ...(display
+        ? { display: { rendererPath: renderer ?? DEFAULT_DISPLAY_RENDERER_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
         : {}),
     },
   };

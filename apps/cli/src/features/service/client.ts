@@ -1,7 +1,13 @@
 import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { TaviError } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
-import { DEFAULT_DEVICE_ACCOUNT, DEFAULT_DEVICE_DIRECTORY, renderDeviceSidecarUnit } from "./device-unit.js";
+import {
+  DEFAULT_DEVICE_ACCOUNT,
+  DEFAULT_DEVICE_DIRECTORY,
+  DEFAULT_DISPLAY_ACCOUNT,
+  renderDeviceSidecarUnit,
+  renderDisplayUnit,
+} from "./device-unit.js";
 import {
   renderServiceUnit,
   runsAsDevice,
@@ -189,6 +195,24 @@ function deviceSidecarUnit(options: ServiceCommandOptions, device: NonNullable<S
     ...(device.gpio === true ? { gpio: true } : {}),
     ...(device.usbArray === undefined ? {} : { usbArray: device.usbArray }),
   });
+  return printOrWriteUnit(options, unit, io);
+}
+
+/** `tavi service unit --display`: the screen's unit, printed or written as the owner's is. */
+function displayUnit(options: ServiceCommandOptions, display: NonNullable<ServiceCommandOptions["display"]>, io: CliIo): number {
+  const unit = renderDisplayUnit({
+    label: options.label,
+    ownerLabel: display.ownerLabel,
+    rendererPath: display.rendererPath,
+    deviceDirectory: options.deviceDirectory ?? DEFAULT_DEVICE_DIRECTORY,
+    user: options.user ?? DEFAULT_DISPLAY_ACCOUNT,
+    deviceGroup: options.deviceGroup ?? options.group ?? DEFAULT_DEVICE_ACCOUNT,
+  });
+  return printOrWriteUnit(options, unit, io);
+}
+
+/** A device unit, written to `--out` or printed with how to install it. */
+function printOrWriteUnit(options: ServiceCommandOptions, unit: string, io: CliIo): number {
   if (options.out !== undefined) {
     writeFileSync(options.out, unit, { mode: 0o644 });
     io.stdout(`${options.out}\n`);
@@ -223,6 +247,7 @@ export async function serviceCommand(
 ): Promise<number> {
   try {
     if (options.device !== undefined) return deviceSidecarUnit(options, options.device, io);
+    if (options.display !== undefined) return displayUnit(options, options.display, io);
     // `process.argv[1]` is the entry point the operator actually ran, which is
     // what a service must re-run; falling back to it rather than to a hardcoded
     // path keeps a globally-installed `tavi` working.
