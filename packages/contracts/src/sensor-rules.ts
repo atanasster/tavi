@@ -166,7 +166,7 @@ export type SensorOsProbe = (typeof SENSOR_OS_PROBES)[number];
 export const SensorOsSchema = z.array(z.enum(SENSOR_OS_PROBES)).max(SENSOR_OS_PROBES.length);
 
 /** The home systems a sensor source reads (`tavi sensor source add <adapter>`). */
-export const SENSOR_SOURCE_ADAPTERS = ["home-assistant", "mqtt"] as const;
+export const SENSOR_SOURCE_ADAPTERS = ["home-assistant", "mqtt", "matter"] as const;
 export type SensorSourceAdapter = (typeof SENSOR_SOURCE_ADAPTERS)[number];
 /** The most entities one source reads: only those the person listed. */
 export const SENSOR_SOURCE_ENTITIES_MAX = 64;
@@ -252,10 +252,41 @@ export const MqttSourceSchema = z.strictObject({
 });
 export type MqttSourceConfig = z.infer<typeof MqttSourceSchema>;
 
+/**
+ * Why `url` cannot be a Matter server's WebSocket (matterjs-server's, `ws://<host>:5580/ws`), or undefined when it
+ * can: ws or wss, a host, an optional path, and no user name, password, query or fragment.
+ */
+export function matterUrlProblem(url: string): string | undefined {
+  let parsed: InstanceType<typeof URL>;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "not a URL";
+  }
+  if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") return "not ws or wss";
+  if (parsed.hostname === "") return "no host";
+  if (parsed.username !== "" || parsed.password !== "") return "a user name or password in the address";
+  if (parsed.search !== "" || parsed.hash !== "") return "a query or fragment in the address";
+  return undefined;
+}
+
+/** A Matter endpoint the person lists: `<node id>/<endpoint>`, such as `4/1`. */
+export const MATTER_ENDPOINT_PATTERN = /^\d{1,10}\/\d{1,5}$/;
+
+export const MatterSourceSchema = z.strictObject({
+  url: z
+    .string()
+    .max(512)
+    .refine((url) => matterUrlProblem(url) === undefined, { message: "not a Matter server's WebSocket" }),
+  entities: z.array(z.string().regex(MATTER_ENDPOINT_PATTERN)).min(1).max(SENSOR_SOURCE_ENTITIES_MAX),
+});
+export type MatterSourceConfig = z.infer<typeof MatterSourceSchema>;
+
 /** `sensor.sources`: the home systems read, by adapter, each with the entities the person listed. Absent: none. */
 export const SensorSourcesSchema = z.strictObject({
   "home-assistant": HomeAssistantSourceSchema.optional(),
   mqtt: MqttSourceSchema.optional(),
+  matter: MatterSourceSchema.optional(),
 });
 export type SensorSources = z.infer<typeof SensorSourcesSchema>;
 

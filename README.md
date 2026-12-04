@@ -268,7 +268,8 @@ a call or Do Not Disturb with `sensor.os`, or from a Shortcut with `tavi sensor
 report os.focus on`: [Let Tavi know when you are busy](docs/use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)),
 and it reads the Home Assistant entities you list, presence, doors and windows,
 alarms and readings, with `tavi sensor source add home-assistant` (or from
-Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`):
+Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`, or
+from a Matter server you run, `tavi sensor source add matter`):
 [Connect your home's sensors](docs/use-cases/run-and-maintain/connect-your-homes-sensors.md).
 Its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,

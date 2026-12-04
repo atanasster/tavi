@@ -42,17 +42,22 @@ Actions:
   source add mqtt            Read the entities you list from an MQTT broker
                              that carries Home Assistant's discovery messages,
                              such as Zigbee2MQTT's, with no Home Assistant
+  source add matter          Read the Matter endpoints you list from a
+                             matterjs-server you run, with no Home Assistant
   source list                The home systems read, with their entities
-  source remove <system>     Stop reading home-assistant or mqtt
+  source remove <system>     Stop reading home-assistant, mqtt or matter
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
   --reset <n|all>            (review) Reset the statement numbered n, or all
   --url <address>            (source add) Home Assistant's address, such as
                              http://homeassistant.local:8123, or the broker's,
-                             such as mqtt://192.168.1.20:1883 or mqtts://…
+                             such as mqtt://192.168.1.20:1883 or mqtts://…, or
+                             the Matter server's, such as ws://127.0.0.1:5580/ws
   --entity <id>              (source add) An entity to read, such as
-                             binary_sensor.front_door; repeat it for more
+                             binary_sensor.front_door, or for matter an
+                             endpoint, <node id>/<endpoint> such as 4/1;
+                             repeat it for more
   --token-ref <ref>          (source add home-assistant) The credential
                              holding the token (default:
                              ${DEFAULT_HOME_ASSISTANT_TOKEN_REF})
@@ -191,6 +196,8 @@ function parseSource(argv: readonly string[]): ParsedCommand {
   if (positionals[0] !== "mqtt" && mqttOnly !== undefined) throw new UsageError(`${mqttOnly} is for sensor source add mqtt`, SENSOR_USAGE);
   if (positionals[0] === "mqtt" && flags.has("--token-ref"))
     throw new UsageError("--token-ref is for sensor source add home-assistant; an MQTT broker takes --password-ref", SENSOR_USAGE);
+  if (positionals[0] === "matter" && flags.has("--token-ref"))
+    throw new UsageError("--token-ref is for sensor source add home-assistant; a Matter server takes no credential", SENSOR_USAGE);
   const format = flags.get("--format");
   if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", SENSOR_USAGE);
   return {

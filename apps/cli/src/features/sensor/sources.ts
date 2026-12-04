@@ -56,7 +56,11 @@ async function defaultMake(
   sources: SensorSources,
   options: SensorSourceOptions,
 ): Promise<SensorSource | undefined> {
-  const { createHomeAssistantSource, createMqttSource } = await import("@tavi/plugin-sensors");
+  const { createHomeAssistantSource, createMatterSource, createMqttSource } = await import("@tavi/plugin-sensors");
+  if (adapter === "matter") {
+    const config = sources.matter;
+    return config === undefined ? undefined : createMatterSource({ url: config.url, endpoints: config.entities, now: options.now });
+  }
   if (adapter === "mqtt") {
     const config = sources.mqtt;
     if (config === undefined) return undefined;

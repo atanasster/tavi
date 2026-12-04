@@ -195,6 +195,9 @@ describe("tavi sensor source", () => {
     expect(() => parseArgs(["sensor", "source", "add", "mqtt", "--url", "mqtt://b", "--entity", "a.b", "--token-ref", "x"])).toThrow(
       /takes --password-ref/,
     );
+    expect(() =>
+      parseArgs(["sensor", "source", "add", "matter", "--url", "ws://127.0.0.1:5580/ws", "--entity", "4/1", "--token-ref", "x"]),
+    ).toThrow(/a Matter server takes no credential/);
   });
 
   it("adds, lists and removes Home Assistant with no owner running, and refuses an address or entity it cannot read", async () => {
@@ -246,5 +249,22 @@ describe("tavi sensor source", () => {
     expect((await run({ sourceVerb: "remove", adapter: "mqtt" })).out).toBe("Stopped reading mqtt.\n");
     expect((await run({ sourceVerb: "remove", adapter: "home-assistant" })).out).toBe("Stopped reading home-assistant.\n");
     expect((await run({ sourceVerb: "list" })).out).toContain("No home system is read");
+  });
+
+  it("adds, lists and removes a Matter server's endpoints, and refuses an address or endpoint it cannot read", async () => {
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ action: "source", dataDirectory, ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    const matter = await run({ sourceVerb: "add", adapter: "matter", url: "ws://127.0.0.1:5580/ws", entities: ["4/1", "7/2"] });
+    expect(matter.out).toBe("Reading 2 endpoints from matter at ws://127.0.0.1:5580/ws.\n");
+    expect((await run({ sourceVerb: "list" })).out).toContain("matter ws://127.0.0.1:5580/ws\n  4/1\n  7/2\n");
+    const badServer = await run({ sourceVerb: "add", adapter: "matter", url: "http://127.0.0.1:5580", entities: ["4/1"] });
+    expect(badServer.err).toContain("is not a Matter server's WebSocket: not ws or wss");
+    const badEndpoint = await run({ sourceVerb: "add", adapter: "matter", url: "ws://127.0.0.1:5580/ws", entities: ["sensor.x"] });
+    expect(badEndpoint.err).toContain('"sensor.x" is not a Matter endpoint, <node id>/<endpoint>, such as 4/1');
+    expect((await run({ sourceVerb: "remove", adapter: "matter" })).out).toBe("Stopped reading matter.\n");
   });
 });
