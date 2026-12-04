@@ -29,6 +29,7 @@ export function workerRefusal(manifest: PluginManifest): string | undefined {
     ...(manifest.memory !== undefined ? ["a memory provider"] : []),
     ...(manifest.ideas !== undefined ? ["an ideas provider"] : []),
     ...(manifest.onboarding !== undefined ? ["an onboarding flow"] : []),
+    ...(manifest.display !== undefined ? ["a screen"] : []),
   ];
   return live.length === 0 ? undefined : `it supplies ${live.join(", ")}, which the owner uses as live objects a worker cannot hand over`;
 }

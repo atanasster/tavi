@@ -30,6 +30,7 @@ import {
 import { PluginMemoryDeclarationSchema, type PluginMemoryDeclaration } from "./memory-provider.js";
 import { IdeaPluginCapabilitySchema, PluginIdeasDeclarationSchema, type PluginIdeasDeclaration } from "./ideas.js";
 import { PluginOnboardingDeclarationSchema, type PluginOnboardingDeclaration } from "./onboarding-plugin.js";
+import { PluginDisplayDeclarationSchema, type PluginDisplayDeclaration } from "./display.js";
 import { MCP_PLUGIN_PREFIX, McpBlockSchema, mcpPackageDirectory, mcpSettingProblems, mcpSlugOf, type McpBlock } from "./mcp-manifest.js";
 import { SANDBOX_DOMAINS_MAX, normalizeSandboxDomain } from "./sandbox.js";
 import { PluginAppsBlockSchema, type PluginAppsBlock } from "./connected-apps.js";
@@ -505,10 +506,10 @@ export const PluginManifestSchema = z
       .array(snapshotPath(["json"], "a site note"))
       .max(32)
       .optional(),
-    /** Services the plugin provides to the host: a routing provider, messaging channels, a heartbeat provider, heartbeat signal sources, a memory provider, an ideas provider, an onboarding flow. */
+    /** Services the plugin provides to the host: a routing provider, messaging channels, a heartbeat provider, heartbeat signal sources, a memory provider, an ideas provider, an onboarding flow, a screen. */
     provides: z
-      .array(z.enum(["router", "channel", "heartbeat", "heartbeat-signals", "memory", "ideas", "onboarding"]))
-      .max(7)
+      .array(z.enum(["router", "channel", "heartbeat", "heartbeat-signals", "memory", "ideas", "onboarding", "display"]))
+      .max(8)
       .default([]),
     router: PluginRouterDeclarationSchema.optional(),
     /**
@@ -536,6 +537,8 @@ export const PluginManifestSchema = z
     ideas: PluginIdeasDeclarationSchema.optional(),
     /** An onboarding flow (docs/ONBOARDING-PLUGINS.md): steps and words only, reviewed before its code runs. */
     onboarding: PluginOnboardingDeclarationSchema.optional(),
+    /** A screen (docs/PLUGINS.md, "A screen"): what it can show, and whether a person may answer on it. */
+    display: PluginDisplayDeclarationSchema.optional(),
     /** An MCP server's launch spec: the plugin runs no code in the owner. */
     mcp: McpBlockSchema.optional(),
     config: z
@@ -639,6 +642,7 @@ export const PluginManifestSchema = z
         memory: manifest.memory !== undefined,
         ideas: manifest.ideas !== undefined,
         onboarding: manifest.onboarding !== undefined,
+        display: manifest.display !== undefined,
       };
       for (const [field, present] of Object.entries(owner)) {
         if (present)
@@ -695,6 +699,8 @@ export const PluginManifestSchema = z
       context.addIssue({ code: "custom", message: 'an ideas provider needs both provides: ["ideas"] and an ideas declaration' });
     if (manifest.provides.includes("onboarding") !== (manifest.onboarding !== undefined))
       context.addIssue({ code: "custom", message: 'an onboarding flow needs both provides: ["onboarding"] and an onboarding declaration' });
+    if (manifest.provides.includes("display") !== (manifest.display !== undefined))
+      context.addIssue({ code: "custom", message: 'a screen needs both provides: ["display"] and a display declaration' });
     if (new Set(manifest.provides).size !== manifest.provides.length)
       context.addIssue({ code: "custom", path: ["provides"], message: "a service is listed twice" });
     // A provider never hooks its own checks: a hook that could match a heartbeat turn would read past its egress switches.
@@ -1246,6 +1252,8 @@ export interface PluginView {
     readonly ideas?: PluginIdeasDeclaration;
     /** The onboarding flow this version declares (docs/ONBOARDING-PLUGINS.md). */
     readonly onboarding?: PluginOnboardingDeclaration;
+    /** The screen this version declares, and whether a person may answer on it. */
+    readonly display?: PluginDisplayDeclaration;
   }[];
   /** Where the installed snapshots live on the owner's machine, to read before approving. */
   readonly directory?: string;

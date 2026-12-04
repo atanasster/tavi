@@ -1,5 +1,12 @@
 import type { FetchProviderFactory, ModelProviderFactory, SearchProviderFactory } from "@tavi/contracts/plugin-sdk";
-import type { ChannelHostServices, ChannelMailboxKit } from "@tavi/contracts";
+import type {
+  ChannelHostServices,
+  ChannelMailboxKit,
+  DeviceInputResult,
+  DisplayCapabilities,
+  DisplayFrame,
+  DisplayInput,
+} from "@tavi/contracts";
 import type {
   HeartbeatProvider,
   HeartbeatProviderError,
@@ -283,6 +290,13 @@ export interface ExternalPluginContext {
    */
   provideOnboarding?(provider: OnboardingProvider): void;
   /**
+   * Supply the screen the manifest declares (`provides: ["display"]`, docs/PLUGINS.md, "A screen"); at most once. It
+   * is sent the scene fitted to the declared capabilities, and only what a screen away from the device may show, from
+   * when the plugin runs until it stops. Answers the screen's handle: with `display.input` in the manifest, what a
+   * person did on it is sent with `input`. Present on owners that hold screens.
+   */
+  provideDisplay?(sink: DisplayPluginSink): DisplayPluginScreen;
+  /**
    * Tavi's own error, for a code the host acts on: a channel's send refused
    * before it went out (`UNAVAILABLE`, `INVALID_INPUT`), a webhook that is not
    * the provider's shape (`INVALID_INPUT`). Any other throw is treated as one
@@ -290,6 +304,32 @@ export interface ExternalPluginContext {
    */
   readonly TaviError: typeof TaviError;
   readonly ROUTER_PROVIDER_FAILURES: typeof ROUTER_PROVIDER_FAILURES;
+}
+
+/** A plugin's screen, as it supplies it: each frame it may show, and its letting go. */
+export interface DisplayPluginSink {
+  /**
+   * A frame of the scene: first the whole `scene`, then each change. A drawn-for screen (e-ink, a matrix) keeps the
+   * latest and draws when it is ready. Must not block: a throw, or a promise that fails, lets the screen go.
+   */
+  frame(frame: DisplayFrame): void;
+  /**
+   * Let go: the plugin stopped, the owner did, or a frame failed. A screen the owner had no place for is never sent a
+   * frame, nor told this; one let go is attached again, from a scene, only when its plugin starts again.
+   */
+  closed?(): void;
+}
+
+/** The screen's handle, as `provideDisplay` answers it. */
+export interface DisplayPluginScreen {
+  /** `plugin:<id>`, as the owner's log and `tavi device status` name it. */
+  readonly id: string;
+  /** What it was declared to show, as the review showed it. */
+  readonly capabilities: DisplayCapabilities;
+  /**
+   * What a person did on it: `wake`, `stop`, or a choice on a question (`select`), against the `rev` it shows. Present only when the manifest asks for input; an approval is never answered here.
+   */
+  input?(input: DisplayInput): Promise<DeviceInputResult>;
 }
 
 export interface ExternalPluginCommands {
@@ -326,6 +366,7 @@ export interface ExternalPluginModule {
       | "provideMemory"
       | "provideIdeas"
       | "provideOnboarding"
+      | "provideDisplay"
       | "registerSearch"
       | "registerFetch"
       | "registerModel"

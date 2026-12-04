@@ -90,6 +90,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     oauthCallbacks,
     oauthFlows,
     onboardingProviders,
+    pluginScreens,
     onboardingSignIns,
     onboardingTurns,
     options,
@@ -490,6 +491,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
         (await reminderTargets.operatorTargets(workspaceId, principalId)).some((target) => target.connectionId === connectionId),
       ideaWords: builtinIdeaWords,
     },
+    pluginScreens,
     onboarding: {
       providers: onboardingProviders,
       credentialRevision: currentCredentialRevision,

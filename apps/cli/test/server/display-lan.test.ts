@@ -250,6 +250,35 @@ describe("a screen on the LAN", () => {
     expect(fourth.said.at(-1)).toMatchObject({ type: "refused", reason: "full" });
   });
 
+  it("shares the places away from the device with a plugin's screen, which may not accept a card either", async () => {
+    const { directory, bridge, handle } = await owner();
+    const frames: string[] = [];
+    const plugin = handle.runtime.pluginScreens.install({
+      pluginId: "acme.frame",
+      capabilities: { ...TABLET, catalog: ["face", "status"] },
+      input: true,
+      frame: (frame) => frames.push(frame.type),
+      closed: () => undefined,
+    });
+    running.push(() => plugin.withdraw());
+    expect(frames[0]).toBe("scene");
+    expect(await plugin.input?.({ inputId: "p1", rev: 0, action: "accept", cardId: "approval-1" })).toEqual({
+      accepted: false,
+      reason: "not-allowed",
+    });
+    expect(await plugin.input?.({ inputId: "p2", rev: 0, action: "stop" })).toEqual({ accepted: true });
+    await pairedScreen(directory, bridge, "kitchen");
+    await pairedScreen(directory, bridge, "hall");
+    const pair = await person(directory, { action: "pair", name: "study" });
+    const third = await screen(bridge);
+    third.send({ type: "pair", code: (pair.result as Extract<DisplayResult, { action: "pair" }>).code });
+    await waitFor(() => third.said.some((message) => message.type === "paired"));
+    const paired = third.said.find((message) => message.type === "paired") as { readonly token: string };
+    third.send({ type: "hello", token: paired.token, capabilities: TABLET });
+    expect(await third.closed).toBe(4401);
+    expect(third.said.at(-1)).toMatchObject({ type: "refused", reason: "full" });
+  });
+
   it("serves the face page a tablet opens at /display/, apart from the canvas", async () => {
     const built = directories.create();
     mkdirSync(join(built, "display"), { recursive: true });

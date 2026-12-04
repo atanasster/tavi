@@ -4,6 +4,10 @@ import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
 import {
+  type DeviceInputResult,
+  type DisplayFrame,
+  type DisplayInput,
+  DisplayInputSchema,
   SUPPORTED_CHANNEL_ABIS,
   GroupCapabilitiesSchema,
   type ChannelHostServices,
@@ -124,6 +128,8 @@ import type {
   ExternalPluginHooks,
   ExternalRouterProvider,
   ExternalPluginModule,
+  DisplayPluginScreen,
+  DisplayPluginSink,
 } from "@tavi/plugin-types";
 
 export type { ExternalPluginLog } from "@tavi/plugin-types";
@@ -261,6 +267,18 @@ export interface ExternalOnboardingHost {
 }
 
 /**
+ * Where a plugin's screen goes (`provides: ["display"]`): the owner's screens, under `plugin:<id>`, with what its
+ * approved manifest declares. Answers its input (with `display.input` only) and its withdrawal, which the plugin's
+ * lifetime does when it stops.
+ */
+export interface ExternalDisplayHost {
+  installSink(
+    record: PluginVersionRecord,
+    sink: Required<DisplayPluginSink>,
+  ): { readonly input?: (input: DisplayInput) => Promise<DeviceInputResult>; readonly withdraw: () => void };
+}
+
+/**
  * Where a plugin's routine report templates go (its manifest's
  * `routineTemplates`): installed once it runs, withdrawn when it stops; a
  * routine saved meanwhile copies its own into the revision.
@@ -318,6 +336,7 @@ export async function loadExternalPlugins(
   onboarding?: ExternalOnboardingHost,
   routineTemplates?: ExternalRoutineTemplateHost,
   language?: ExternalPluginLanguage,
+  display?: ExternalDisplayHost,
 ): Promise<ExternalPluginLoad> {
   const definitions: PluginDefinition[] = [];
   const failures = new Map<string, string>();
@@ -615,6 +634,22 @@ export async function loadExternalPlugins(
           refuse(errorMessage(error));
         }
       };
+      let displaySink: Required<DisplayPluginSink> | undefined;
+      // A frame whose promise failed lets the screen go, as a throw does: set once the screen is installed.
+      let failDisplay: (error: unknown) => void = () => undefined;
+      let displayInput: ((input: DisplayInput) => Promise<DeviceInputResult>) | undefined;
+      const provideDisplay = (sink: DisplayPluginSink): DisplayPluginScreen => {
+        if (!registering || lifetime.signal.aborted) refuse("plugin registration is closed");
+        if (displaySink !== undefined) refuse("provideDisplay was already called");
+        try {
+          displaySink = externalDisplaySink(record, sink, (error) => failDisplay(error));
+        } catch (error) {
+          refuse(errorMessage(error));
+        }
+        return externalDisplayScreen(record, () => (state.running ? displayInput : undefined));
+      };
+      // Offered only to a plugin whose approved manifest declares a screen.
+      const displayContext = display === undefined || record.manifest.display === undefined ? {} : { provideDisplay };
       // Offered only to a plugin whose approved manifest declares a flow.
       const onboardingContext = onboarding === undefined || record.manifest.onboarding === undefined ? {} : { provideOnboarding };
       const registerFactory = <Provider, Settings>(
@@ -751,6 +786,7 @@ export async function loadExternalPlugins(
                 ...memoryContext,
                 ...ideasContext,
                 ...onboardingContext,
+                ...displayContext,
                 registerChannel,
                 ...(channelHost === undefined ? {} : { channelHost }),
                 hooks,
@@ -797,6 +833,8 @@ export async function loadExternalPlugins(
         log.warn("the declared ideas provider was not supplied");
       if (onboarding !== undefined && record.manifest.onboarding !== undefined && onboardingProvider === undefined)
         log.warn("the declared onboarding flow was not supplied");
+      if (display !== undefined && record.manifest.display !== undefined && displaySink === undefined)
+        log.warn("the declared screen was not supplied");
       const unsourced =
         heartbeat === undefined ? [] : (record.manifest.heartbeatSignals?.sources ?? []).filter((id) => !signalSources.has(id));
       if (unsourced.length > 0) log.warn("declared heartbeat signal sources were not supplied", { sources: unsourced });
@@ -837,6 +875,21 @@ export async function loadExternalPlugins(
       if (ideas !== undefined && ideasProvider !== undefined) lifetime.defer(ideas.installProvider(record, ideasProvider, lifetime.signal));
       if (onboarding !== undefined && onboardingProvider !== undefined)
         lifetime.defer(onboarding.installProvider(record, onboardingProvider, lifetime.signal));
+      // Its screen is attached once it runs, and let go when it stops.
+      if (display !== undefined && displaySink !== undefined) {
+        const installed = display.installSink(record, displaySink);
+        displayInput = installed.input;
+        failDisplay = (error) => {
+          log.warn("the screen failed a frame and was let go", { error: errorMessage(error) });
+          displayInput = undefined;
+          installed.withdraw();
+        };
+        lifetime.defer(() => {
+          failDisplay = () => undefined;
+          displayInput = undefined;
+          installed.withdraw();
+        });
+      }
       // Its routine templates are data, reviewed with the version: offered while it runs.
       const templates = record.manifest.routineTemplates ?? [];
       if (routineTemplates !== undefined && templates.length > 0) lifetime.defer(routineTemplates.install(record.pluginId, templates));
@@ -982,6 +1035,60 @@ function externalOnboardingProvider(
       if (!state.running) throw new Error(`plugin ${record.pluginId} is not running`);
       return await flow.call(provider, request);
     },
+  });
+}
+
+/**
+ * The host's wrapper around a plugin's screen: its methods are taken once, when it is supplied, so a plugin that
+ * changes its object later changes nothing. A frame that throws lets the screen go (the hub does), and so does one
+ * whose promise fails (`onFailed`). Each frame it is sent is its own copy, so what it does to one reaches no
+ * other screen.
+ */
+function externalDisplaySink(
+  record: PluginVersionRecord,
+  sink: DisplayPluginSink,
+  onFailed: (error: unknown) => void,
+): Required<DisplayPluginSink> {
+  if (record.manifest.display === undefined) throw new Error("provideDisplay needs a display declaration in the approved manifest");
+  if (sink === null || typeof sink !== "object" || typeof sink.frame !== "function")
+    throw new Error("provideDisplay needs a frame function");
+  const { frame, closed } = sink;
+  // A plugin's `frame` or `closed` may answer a promise: its failure is caught here, never left to fail the owner.
+  const settled = (answer: unknown, failed: (error: unknown) => void) => {
+    if (answer instanceof Promise) answer.catch(failed);
+  };
+  return Object.freeze({
+    frame: (sent: DisplayFrame) => settled(frame.call(sink, structuredClone(sent)), onFailed),
+    closed: () => {
+      if (typeof closed === "function") settled(closed.call(sink), () => undefined);
+    },
+  });
+}
+
+/**
+ * The screen's handle a plugin is answered: its id, what the review showed it declares, and with `display.input`,
+ * its input, checked as a screen's is and refused unless the plugin runs and its screen is attached.
+ */
+function externalDisplayScreen(
+  record: PluginVersionRecord,
+  inputOf: () => ((input: DisplayInput) => Promise<DeviceInputResult>) | undefined,
+): DisplayPluginScreen {
+  const declared = record.manifest.display;
+  if (declared === undefined) throw new Error("provideDisplay needs a display declaration in the approved manifest");
+  return Object.freeze({
+    id: `plugin:${record.pluginId}`,
+    capabilities: declared.capabilities,
+    ...(declared.input === true
+      ? {
+          input: async (input: DisplayInput): Promise<DeviceInputResult> => {
+            const parsed = DisplayInputSchema.safeParse(input);
+            if (!parsed.success)
+              throw new TaviError("INVALID_INPUT", `a screen's input is not one: ${zodIssues(parsed.error).slice(0, 3).join("; ")}`);
+            const send = inputOf();
+            return send === undefined ? { accepted: false, reason: "stale" } : await send(parsed.data);
+          },
+        }
+      : {}),
   });
 }
 

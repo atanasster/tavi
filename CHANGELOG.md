@@ -42,6 +42,10 @@ change behaviour or stored data.
   `tavi display pair <name>`, and is sent the face and the state (captions and
   cards as `tavi display set` allows); it may wake, stop and answer a question,
   never an approval. `tavi display list` and `remove` manage them.
+- A plugin can be a screen (`provides: ["display"]`): an e-ink frame or an LED
+  matrix is sent the scene fitted to what its manifest declares, never an
+  approval or what is private, and only shows unless its manifest asks for
+  input and you approve that version. `tavi plugins show` says which.
 - `tavi device simulate-controller --display <profile>` stands in for a
   version 4 board with a screen (`--screen-only` for one with no head,
   `--touch` for a simulated person at it), and `tavi device check-display`

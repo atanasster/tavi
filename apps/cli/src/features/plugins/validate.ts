@@ -82,6 +82,8 @@ const RegistrationsSchema = z.strictObject({
   ideas: z.strictObject({ generate: z.boolean() }).optional(),
   // The onboarding flow `provideOnboarding` supplied: whether its flow is a function. Optional, as `heartbeat`.
   onboarding: z.strictObject({ flow: z.boolean() }).optional(),
+  // The screen `provideDisplay` supplied: whether its frame is a function. Optional, as `heartbeat`.
+  display: z.strictObject({ frame: z.boolean() }).optional(),
 });
 type PluginRegistrations = z.infer<typeof RegistrationsSchema>;
 const RunnerOutputSchema = z.discriminatedUnion("ok", [
@@ -278,6 +280,9 @@ function compare(
   if (registered.onboarding?.flow === false) problems.push("provideOnboarding needs a flow function");
   if (manifest.onboarding !== undefined && registered.onboarding === undefined)
     more.push("it declares an onboarding flow that register does not supply");
+  if (registered.display !== undefined && manifest.display === undefined) problems.push("provideDisplay: the manifest declares no screen");
+  if (registered.display?.frame === false) problems.push("provideDisplay needs a frame function");
+  if (manifest.display !== undefined && registered.display === undefined) more.push("it declares a screen that register does not supply");
   return { problems, warnings: more };
 }
 
@@ -346,6 +351,11 @@ const ctx = {
   provideSignals: (source) => { keep(registered.signals, text(source?.id)); },
   provideIdeas: (provider) => { registered.ideas = { generate: typeof provider?.generate === "function" }; },
   provideOnboarding: (provider) => { registered.onboarding = { flow: typeof provider?.flow === "function" }; },
+  provideDisplay: (sink) => {
+    registered.display = { frame: typeof sink?.frame === "function" };
+    // A handle that answers nothing: the check only records what register supplies.
+    return { id: "plugin:validate", capabilities: undefined, input: async () => ({ accepted: false, reason: "stale" }) };
+  },
   provideMemory: (provider) => { registered.memory = { recall: typeof provider?.recall === "function", capture: typeof provider?.capture === "function", consolidate: typeof provider?.consolidate === "function", sync: typeof provider?.sync === "function" }; },
   RouterProviderError, HeartbeatProviderError, MemoryProviderError, IdeasProviderError, TaviError,
   ROUTER_PROVIDER_FAILURES: ${JSON.stringify(ROUTER_PROVIDER_FAILURES)},

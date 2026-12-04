@@ -50,6 +50,7 @@ export async function composeExternalPlugins(composed: BuiltinPluginsContext) {
     mcpHost,
     memoryProviders,
     onboardingProviders,
+    pluginScreens,
     options,
     overrides,
     ownership,
@@ -245,6 +246,20 @@ export async function composeExternalPlugins(composed: BuiltinPluginsContext) {
           // Routine templates: offered while their plugin runs.
           routineTemplates,
           language,
+          // Screens: what each shows and whether a person may answer on it are its approved manifest's.
+          {
+            installSink: (record, sink) => {
+              const declared = record.manifest.display;
+              if (declared === undefined) throw new TaviError("INVALID_INPUT", `${record.pluginId} declares no screen`);
+              return pluginScreens.install({
+                pluginId: record.pluginId,
+                capabilities: declared.capabilities,
+                input: declared.input === true,
+                frame: sink.frame,
+                closed: sink.closed,
+              });
+            },
+          },
         );
   late.withdrawnPlugins = () => externalPlugins.withdrawn;
   // MCP servers' tools, after every other tool is in (the budget counts them), offline changes included.

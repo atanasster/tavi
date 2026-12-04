@@ -783,6 +783,8 @@ export interface TaviRuntime {
     /** *Forget heartbeat history*: its ledger, log, memo, settled tasks and their hook rows. */
     forget(workspaceId: string, principalId: string): Promise<HeartbeatHistoryRemoved>;
   };
+  /** Plugins' screens (`provides: ["display"]`), attached to the display hub once `serve` binds it. */
+  readonly pluginScreens: import("../features/device/display-plugins.js").PluginScreens;
   /**
    * Ideas: the providers installed — the built-in
    * one and any approved plugin's — the host that runs them, and the census

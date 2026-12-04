@@ -17,6 +17,7 @@ import { flightToolsSilentIn } from "../features/flights/ids.js";
 import { HeartbeatProviderRegistry, HeartbeatProviderStates, HeartbeatSignalRegistry } from "@tavi/agent-host/heartbeat-host";
 import { IdeasHost, IdeasProviderRegistry } from "@tavi/agent-host/ideas-host";
 import { OnboardingProviderRegistry } from "@tavi/agent-host/onboarding-host";
+import { createPluginScreens } from "../features/device/display-plugins.js";
 import {
   accountCensusTools,
   ideasCensus,
@@ -68,6 +69,8 @@ export function composeHosts(composed: FoldersContext) {
   const ideasProviders = new IdeasProviderRegistry();
   // Onboarding: the built-in flow installs as a plugin, any approved one through the loader.
   const onboardingProviders = new OnboardingProviderRegistry();
+  // Plugins' screens: installed by their plugins, attached to the display hub once `serve` holds one.
+  const pluginScreens = createPluginScreens();
   // Read per workspace as each census is taken: MCP servers and mailbox tools are registered for every workspace and
   // answer only where they are allowed or connected, so what is enabled now, and allowed here, is what counts.
   const ideasCensusOf = async (workspaceId: string) => {
@@ -252,6 +255,7 @@ export function composeHosts(composed: FoldersContext) {
     ideasHost,
     ideasProviders,
     onboardingProviders,
+    pluginScreens,
     preparedProviders,
     scratchAtTurnEnd,
   };

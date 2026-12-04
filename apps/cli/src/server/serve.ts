@@ -909,6 +909,12 @@ export async function serve(
         .open()
         .catch((error: unknown) => runtime.logger.warn("the screen's board is not reachable yet", { error: errorMessage(error) }));
     }
+    // Plugins' screens: attached now, and each after as its plugin starts.
+    if (!pluginScreenBinds.has(runtime))
+      pluginScreenBinds.set(
+        runtime,
+        bindPluginScreens(runtime, state, (reason) => requestShutdown(reason)),
+      );
     // A spoken chat may look through a watched camera, and stop the motors, unless the workspace lists its own tools.
     setAttachedDeviceTools(runtime.tools, () => [
       ...(deviceCameraOf(runtime).attached || (listedCamerasOf.get(runtime) ?? 0) > 0 ? [CAMERA_LOOK_TOOL_ID] : []),
@@ -997,6 +1003,8 @@ export async function serve(
         motionLinks.get(runtime)?.close();
         displayLinks.get(runtime)?.detach();
         displayLinks.get(runtime)?.link.close();
+        pluginScreenBinds.get(runtime)?.();
+        pluginScreenBinds.delete(runtime);
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
         clearInterval(heldRescoring.get(runtime));
@@ -1888,14 +1896,24 @@ function lineScreenOf(
 /** Each screen on a serial line's stand-in connection, and the name its touches are known by: `line:<path>#<hello>`. */
 const lineScreenIds = new WeakMap<object, string>();
 
+/** Each plugin's screen's stand-in connection, and the id its input is known by: `plugin:<id>`. */
+const pluginScreenIds = new WeakMap<object, string>();
+
 /**
  * A screen on a serial line as the device command sees it: a connection of its own that is a screen's and nothing
  * else's, so its touches meet the same checks, and the same gate, as a screen's on the device's socket.
  */
 function lineScreenConnection(id: string): IpcConnection {
+  const connection = standInScreenConnection("a screen on a serial line");
+  lineScreenIds.set(connection, id);
+  return connection;
+}
+
+/** A connection that is a screen's and nothing else's, for one with no connection of its own: `what` it is. */
+function standInScreenConnection(what: string): IpcConnection {
   const connection: IpcConnection = {
     createSubscription: () => {
-      throw new TaviError("UNSUPPORTED", "a screen on a serial line holds no subscription");
+      throw new TaviError("UNSUPPORTED", `${what} holds no subscription`);
     },
     dropSubscription: () => {},
     sendEvent: () => false,
@@ -1907,7 +1925,6 @@ function lineScreenConnection(id: string): IpcConnection {
     viaBridge: () => false,
   };
   displayConnections.add(connection);
-  lineScreenIds.set(connection, id);
   return connection;
 }
 
@@ -2204,9 +2221,60 @@ function displayPairingsOf(runtime: TaviRuntime): DisplayPairings {
 
 /** Who a screen's connection is to the one gate: at the device (its socket or a board's line), or paired on the LAN. */
 function screenIdentityOf(connection: IpcConnection): { readonly id: string; readonly trust: DisplayTrust } {
+  // Only a plugin whose manifest asks for input is given a way to send it: as a paired screen.
+  const plugin = pluginScreenIds.get(connection);
+  if (plugin !== undefined) return { id: plugin, trust: "paired" };
   const lan = lanScreenOf.get(connection);
   if (lan !== undefined) return { id: `lan:${lan}`, trust: "paired" };
   return { id: lineScreenIds.get(connection) ?? `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`, trust: "local" };
+}
+
+/**
+ * The screens attached away from the device (on the network, or a plugin's), but for `id`: they share all but the one
+ * place kept for a screen at the device, the only one that may approve.
+ */
+function awayScreensBesides(runtime: TaviRuntime, id: string): number {
+  return screensOf(runtime).sinks.filter((sink) => sink.trust !== "local" && sink.id !== id).length;
+}
+
+/** Each owner's plugins' screens, bound to its display hub as it starts: how to unbind them. */
+const pluginScreenBinds = new WeakMap<object, () => void>();
+
+/**
+ * Plugins' screens (`provides: ["display"]`) on the owner's display hub, as each plugin starts: away from the device,
+ * so they share the places screens on the network have. A person's input on one passes the device's `input` command
+ * and the one gate on a stand-in connection of its own, as a `paired` screen's.
+ */
+function bindPluginScreens(runtime: TaviRuntime, state: DispatchState, requestShutdown: (reason: string) => void): () => void {
+  const standIns = new Map<string, IpcConnection>();
+  let inputs = 0;
+  return runtime.pluginScreens.bind({
+    attach: (sink) => {
+      if (awayScreensBesides(runtime, sink.id) >= DISPLAY_MAX_SINKS - 1) return { ok: false, reason: "full" };
+      return screensOf(runtime).attach(sink);
+    },
+    input: async (screen, input) => {
+      let connection = standIns.get(screen.id);
+      if (connection === undefined) {
+        connection = standInScreenConnection("a plugin's screen");
+        pluginScreenIds.set(connection, screen.id);
+        standIns.set(screen.id, connection);
+      }
+      inputs += 1;
+      const answer = await dispatchCommand(
+        runtime,
+        "device",
+        { action: "input", input },
+        connection,
+        `${screen.id}-input-${String(inputs)}`,
+        requestShutdown,
+        state,
+      );
+      if (!answer.ok) throw new TaviError("UNAVAILABLE", answer.error?.message ?? "the screen's input was not taken");
+      return answer.result as DeviceInputResult;
+    },
+    onRefused: (pluginId, reason) => runtime.logger.warn("a plugin's screen could not be attached", { plugin: pluginId, reason }),
+  });
 }
 
 /**
@@ -2223,11 +2291,13 @@ function attachLanScreen(
   const held = lanHeldOf(runtime);
   const earlier = held.get(screen.name);
   // One place is kept for a screen at the device, the only one that may approve.
-  const others = [...held.keys()].filter((name) => name !== screen.name).length;
-  if (others >= DISPLAY_MAX_SINKS - 1)
+  if (awayScreensBesides(runtime, `lan:${screen.name}`) >= DISPLAY_MAX_SINKS - 1)
     return {
       ok: false,
-      error: { code: "UNAVAILABLE", message: `at most ${String(DISPLAY_MAX_SINKS - 1)} screens on the network are attached at a time` },
+      error: {
+        code: "UNAVAILABLE",
+        message: `at most ${String(DISPLAY_MAX_SINKS - 1)} screens away from the device (on the network, or a plugin's) are attached at a time`,
+      },
     };
   if (earlier !== undefined && earlier.connection !== connection) letGoOfLanScreen(held, screen.name);
   const earlierName = lanScreenOf.get(connection);

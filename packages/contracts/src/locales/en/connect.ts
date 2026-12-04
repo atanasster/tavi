@@ -89,6 +89,11 @@ export const connect = {
     "Onboarding flow: it receives which setup steps are done ({details}), what Tavi can do here and the ids of the providers, channels and apps available, nothing of yours. It chooses the steps and their words; Tavi checks the flow and makes every change itself.",
   "plugin.onboarding.describeSays":
     "Onboarding flow: it receives which setup steps are done ({details}), what Tavi can do here and the ids of the providers, channels and apps available, nothing of yours. It chooses the steps and their words; Tavi checks the flow and makes every change itself. It says: {disclosure}",
+  "plugin.display.describe":
+    "A screen: it is shown the agent's face and state, and of {shows}, only what a screen away from the device may show, never an approval or what is private while others are near. It only shows: nothing done on it reaches Tavi.",
+  "plugin.display.describeInput":
+    "A screen: it is shown the agent's face and state, and of {shows}, only what a screen away from the device may show, never an approval or what is private while others are near. A person at it may wake Tavi, stop it and answer its questions, never an approval: approving this version allows it.",
+  "plugin.display.nothingMore": "nothing more",
   "heartbeat.tick.wake.event": "woken by an event",
   "heartbeat.tick.wake.manual": "you asked",
   "heartbeat.tick.wake.catchUp": "catch-up after the owner was away",

@@ -1118,6 +1118,7 @@ export class PluginRegistry {
             memory: record.manifest.memory,
             ideas: record.manifest.ideas,
             onboarding: record.manifest.onboarding,
+            display: record.manifest.display,
           }),
         })),
         directory: join(this.#directory, pluginId),

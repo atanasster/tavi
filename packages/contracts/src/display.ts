@@ -3,6 +3,7 @@ import { z } from "zod";
 import { utf8Bytes } from "./content-label.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, SpeechTrackSchema } from "./embodiment.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { canvasCoreEnglish, type CanvasCoreT } from "./locales/core-canvas.js";
 
 /**
  * A device's screens. The owner keeps one scene for the device (the agent's cue, where it attends, the speech track
@@ -277,4 +278,26 @@ export interface DisplaySink {
   readonly capabilities: DisplayCapabilities;
   send(frame: DisplayFrame): void;
   close(): void;
+}
+
+/**
+ * A plugin's screen (`provides: ["display"]`): what it can show, reviewed before its code runs. It is given the
+ * scene fitted to these capabilities and only what a screen away from the device may show; it never shows an
+ * approval. With `input`, a person at it may wake, stop and answer a question, as a paired screen may; approving the
+ * version allows it. Without, it only shows (`readonly`).
+ */
+export const PluginDisplayDeclarationSchema = z.strictObject({
+  capabilities: DisplayCapabilitiesSchema.refine(
+    (capabilities) => !capabilities.catalog.includes("card.approval"),
+    "a plugin's screen never shows an approval card",
+  ),
+  input: z.boolean().optional(),
+});
+export type PluginDisplayDeclaration = z.infer<typeof PluginDisplayDeclarationSchema>;
+
+/** What the person is shown when they review a plugin's screen: what it is shown, and whether a person may answer on it. */
+export function describeDisplayDeclaration(display: PluginDisplayDeclaration, t: CanvasCoreT = canvasCoreEnglish): string {
+  const shown = display.capabilities.catalog.filter((entry) => entry !== "face" && entry !== "status");
+  const shows = shown.length === 0 ? t("plugin.display.nothingMore") : shown.join(", ");
+  return t(display.input === true ? "plugin.display.describeInput" : "plugin.display.describe", { shows });
 }

@@ -8,6 +8,7 @@ import {
   pluginToolOutputNote,
   describeMemoryDeclaration,
   describeIdeasDeclaration,
+  describeDisplayDeclaration,
   describeOnboardingDeclaration,
   describePluginHeartbeat,
   describePluginApps,
@@ -310,6 +311,7 @@ export function pluginDetail(plugin: PluginView, columns: number | undefined = u
         if (version.memory !== undefined) lines.push(`    ${describeMemoryDeclaration(version.memory, t)}`);
         if (version.ideas !== undefined) lines.push(`    ${describeIdeasDeclaration(version.ideas, t)}`);
         if (version.onboarding !== undefined) lines.push(`    ${describeOnboardingDeclaration(version.onboarding, t)}`);
+        if (version.display !== undefined) lines.push(`    ${describeDisplayDeclaration(version.display, t)}`);
         for (const contribution of version.ui?.contributions ?? [])
           lines.push(`    ${t("cli.plugins.version.ui", { contribution: describePluginUiContribution(contribution, t) })}`);
         for (const line of version.apps === undefined ? [] : describePluginApps(version.apps, t)) lines.push(`    ${line}`);
@@ -321,6 +323,7 @@ export function pluginDetail(plugin: PluginView, columns: number | undefined = u
     if (running?.memory !== undefined) lines.push(describeMemoryDeclaration(running.memory, t));
     if (running?.ideas !== undefined) lines.push(describeIdeasDeclaration(running.ideas, t));
     if (running?.onboarding !== undefined) lines.push(describeOnboardingDeclaration(running.onboarding, t));
+    if (running?.display !== undefined) lines.push(describeDisplayDeclaration(running.display, t));
     if (plugin.uiOnly === true) lines.push(t("cli.plugins.show.uiOnly"));
     if (plugin.kind === "mcp") lines.push(t("cli.plugins.show.mcpOnly"));
     lines.push(t(plugin.tools.length === 0 ? "cli.plugins.show.toolsNone" : "cli.plugins.show.tools"));

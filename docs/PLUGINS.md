@@ -187,13 +187,14 @@ Every field, at a glance; the larger blocks are described after the table.
 | `sites` | array of `.json` paths, at most 32 | no | Its site profiles (below). |
 | `siteNotes` | array of `.json` paths, at most 32 | no | Its site notes (below). |
 | `routineTemplates` | array, at most 4 | no | Its routine report templates (below). |
-| `provides` | array | no | The services it provides the host: `router`, `channel`, `heartbeat`, `heartbeat-signals`, `memory`, `ideas`, `onboarding`. |
+| `provides` | array | no | The services it provides the host: `router`, `channel`, `heartbeat`, `heartbeat-signals`, `memory`, `ideas`, `onboarding`, `display`. |
 | `channels`, `channelAbi` | array (at most 4), number | no | A messaging channel the plugin adds — see [Channel plugins](#channel-plugins). |
 | `router` | object | no | A routing provider's declaration ([Routing providers](#routing-providers)). |
 | `heartbeat`, `heartbeatSignals` | object | no | A heartbeat provider, or the signal sources it adds ([Heartbeat providers](#heartbeat-providers)). |
 | `memory` | object | with `provides: ["memory"]` | A memory provider (below). |
 | `ideas` | object | no | An ideas provider ([Ideas providers](#ideas-providers)). |
 | `onboarding` | object | no | An onboarding flow ([Onboarding flows](#onboarding-flows)). |
+| `display` | object | with `provides: ["display"]` | A screen: what it can show, and whether a person may answer on it ([A screen](#a-screen)). |
 | `mcp` | object | no | An MCP server's launch spec ([MCP servers](#mcp-servers)). |
 | `isolation` | `process` or `in-process` | no | `process` (a confined worker) or `in-process`, which only an approval with `--in-process` grants; absent, a worker when it can be one. See [Trust](#trust). |
 | `network` | object: `domains` | no | `{ domains: [...] }`, the hosts a worker may reach (`host` or `*.domain`, either with `:port`; at most 64). The exact ones (no pattern, no port) are where its credentials are put in. |
@@ -972,6 +973,55 @@ what is unavailable, falls back to the built-in flow when it fails or its
 plugin stops, and makes every change itself. The person selects it with
 `tavi onboard provider <id>`. The whole contract, a worked example and the
 conformance suite are in [ONBOARDING-PLUGINS.md](ONBOARDING-PLUGINS.md).
+
+### A screen
+
+A plugin can be one of Tavi's screens: an e-ink frame, an LED matrix, a panel
+that takes pixels or a notification, anything that cannot draw the face
+itself ([DEVICE.md](DEVICE.md#a-screen)). It declares `provides: ["display"]`
+and a `display` block: `capabilities`, what the screen can show, in the same
+shape a screen's hello carries (`catalog`, `face`, `width`, `height`,
+`update`, …), and optionally `input: true`. It supplies the screen with
+`provideDisplay({ frame, closed? })` in `register`, approved `--in-process`.
+
+```json
+{
+  "provides": ["display"],
+  "display": {
+    "capabilities": {
+      "catalog": ["face", "caption", "status"],
+      "face": "glyph", "width": 800, "height": 480, "shape": "rect",
+      "color": "mono", "update": "none", "pointer": "none", "buttons": 0,
+      "text": { "scripts": ["latin", "cyrillic"], "lines": 4, "columns": 40 }
+    }
+  }
+}
+```
+
+- **What it is sent.** From when the plugin runs until it stops, the screen
+  is attached to the owner's display hub as `plugin:<id>` and `frame` is
+  called with the whole scene, then each change, fitted to its capabilities:
+  the same frames a screen on a serial line reads. A slow screen keeps the
+  latest and draws when it is ready; `frame` must not block, and a throw (or
+  a promise that fails) lets the screen go. `closed` is called when it is let
+  go; it is attached again, from the whole scene, only when its plugin starts
+  again.
+- **What it may show.** It is a screen away from the device, so it is never
+  sent what is private (the person's own words, a message's body) and never
+  an approval card, whatever its `catalog` says (one that lists
+  `card.approval` is refused at install). It shares the three places screens
+  on the network have; past them it is not attached, and the owner's log says
+  why.
+- **Input.** Without `input` it is `readonly`: nothing done on it reaches
+  Tavi, and its handle has no `input`. With `input: true` the review says a
+  person at it may wake Tavi, stop it and answer its questions, and approving
+  that version allows it: `provideDisplay` answers a handle whose
+  `input({ inputId, rev, action, cardId?, choiceId? })` passes the owner's one
+  gate as a paired screen's does (`wake`, `stop`, `select`; never an
+  approval) and answers `{ accepted, reason? }`.
+
+`tavi plugins show` and the review say what the screen is shown and whether a
+person may answer on it.
 
 ## Diagnostics
 
