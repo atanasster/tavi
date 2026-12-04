@@ -18,6 +18,10 @@ change behaviour or stored data.
   someone else is in the room. `tavi device simulate --display
   <panel|round|mono|eink>` tries it, with `--approve tap|hold|stale-tap` and
   `touch:wake`.
+- The agent's cue carries a mood from what happened, for a face and a head
+  alike: sad after a turn that failed, happy as a long one ends, surprised
+  when the device is lifted, each for a few seconds, and relaxed in quiet
+  hours; neutral otherwise. Nothing from the model's words sets it.
 - `tavi device check-controller <path>`: checks a motion controller's firmware
   on the board against the protocol and prints what it measured: the
   handshake, a beat's round trip, a stop's round trip, garbage refused, a goal

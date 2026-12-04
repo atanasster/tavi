@@ -166,7 +166,7 @@
     },
     {
       "id": "quiet-hours",
-      "note": "In quiet hours a turn still shows its lifecycle, with no gesture.",
+      "note": "In quiet hours a turn still shows its lifecycle, with no gesture; the mood is relaxed while they last, so each end of them is a cue.",
       "events": [
         {
           "kind": "quietHours",
@@ -188,9 +188,11 @@
         }
       ],
       "expect": [
+        "idle",
         "hold",
         "thinking",
         "speaking",
+        "idle",
         "idle",
         "free"
       ]

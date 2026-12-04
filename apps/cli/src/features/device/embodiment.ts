@@ -28,6 +28,14 @@ import {
  * pressure, and not after a spoken stop, a barge-in or a pickup until the
  * next turn starts, so the head does not drift a second after it was told to
  * hold still.
+ *
+ * The mood (the cue's `affect`) comes from what happened, never from the
+ * model's words: a turn that failed is `sad`, a reply that ends a long turn
+ * `happy`, a pickup `surprised`, each for a while (`MOOD_HOLD_MS`), and
+ * quiet hours `relaxed` while they last; `neutral` otherwise. A new turn
+ * starts from the resting mood. The time is the events' own clock (`atMs`):
+ * the first event at or past a mood's end ends it, and the hub sends one
+ * (`tick`) then, so a body is told without waiting for something to happen.
  */
 export type EmbodimentEvent =
   /** The wake word was heard, or a turn began listening. */
@@ -58,7 +66,9 @@ export type EmbodimentEvent =
   | { readonly kind: "pickup" }
   | { readonly kind: "quietHours"; readonly on: boolean }
   /** The board's load (`device.qos`): at `minimal`, nothing expressive. */
-  | { readonly kind: "boardPressure"; readonly minimal: boolean };
+  | { readonly kind: "boardPressure"; readonly minimal: boolean }
+  /** Nothing happened but time: a mood that ran out ends. */
+  | { readonly kind: "tick" };
 
 /** What a body is told: the cue in force, where to attend, whether it may move on its own, and the voice's loudness. */
 export type EmbodimentOutput =
@@ -82,6 +92,10 @@ export interface EmbodimentState {
   readonly gestures: number;
   /** When the last nod was made, on the events' monotonic clock. */
   readonly lastNodMs?: number;
+  /** When the turn under way began (its utterance), on the same clock. */
+  readonly turnStartedMs?: number;
+  /** A mood from something that happened, until `endsAtMs`; past it, the resting mood. */
+  readonly mood?: { readonly expression: EmbodimentExpression; readonly endsAtMs: number };
 }
 
 export const INITIAL_EMBODIMENT: EmbodimentState = {
@@ -106,6 +120,16 @@ export const SPEAKING_GAZE_WEIGHT = 0.3;
 const THINKING_GLANCE_INTENSITY = 0.3;
 const NOD_INTENSITY = 0.5;
 
+/** How long a mood from something that happened lasts (settings, to be tuned with people; not measured). */
+export const MOOD_HOLD_MS: Readonly<Record<"sad" | "happy" | "surprised", number>> = { sad: 8_000, happy: 5_000, surprised: 3_000 };
+/** A turn at least this long, from the utterance to its last words, is a long task: its end is `happy`. */
+export const LONG_TURN_MS = 20_000;
+
+/** The mood with nothing happening: `relaxed` in quiet hours, else `neutral`. */
+function restingMood(state: EmbodimentState): EmbodimentExpression {
+  return state.quietHours ? "relaxed" : "neutral";
+}
+
 /** Whether motion nobody asked for may run now. */
 export function expressiveAllowed(state: EmbodimentState): boolean {
   return !state.asleep && !state.quietHours && !state.pressureMinimal && !state.holdStill;
@@ -121,12 +145,21 @@ function gazeWeight(state: EmbodimentState): number {
   return state.lifecycle === "speaking" ? SPEAKING_GAZE_WEIGHT : 1;
 }
 
-/** Turns one event into the next state and what changed, for every body attached. */
+/**
+ * Turns one event into the next state and what changed, for every body attached. `atMs` is when it happened, on the
+ * owner's monotonic clock (without one, an utterance's own); without either, no mood ends and a long turn is not timed.
+ */
 export function reduceEmbodiment(
   state: EmbodimentState,
   event: EmbodimentEvent,
+  atMs?: number,
 ): { readonly state: EmbodimentState; readonly out: readonly EmbodimentOutput[] } {
+  const now = atMs ?? (event.kind === "utterance" ? event.atMs : undefined);
   let next: EmbodimentState = state;
+  if (next.mood !== undefined && now !== undefined && now >= next.mood.endsAtMs) next = withoutMood(next);
+  const feel = (expression: keyof typeof MOOD_HOLD_MS) => {
+    next = { ...next, mood: { expression, endsAtMs: (now ?? 0) + MOOD_HOLD_MS[expression] } };
+  };
   let gesture: { readonly kind: EmbodimentGestureKind; readonly intensity: number } | undefined;
   const extra: EmbodimentOutput[] = [];
   const lifecycle = (to: EmbodimentLifecycle) => {
@@ -135,7 +168,7 @@ export function reduceEmbodiment(
   };
   switch (event.kind) {
     case "wake":
-      next = { ...next, holdStill: false };
+      next = withoutMood({ ...next, holdStill: false });
       lifecycle("listening");
       break;
     case "partial":
@@ -143,7 +176,7 @@ export function reduceEmbodiment(
       lifecycle("listening");
       break;
     case "utterance": {
-      next = { ...next, holdStill: false };
+      next = { ...withoutMood(next), holdStill: false, ...(now === undefined ? {} : { turnStartedMs: now }) };
       const nodded = next.lastNodMs !== undefined && event.atMs - next.lastNodMs < NOD_MIN_GAP_MS;
       if (!nodded && !next.muted && !next.asleep) {
         gesture = { kind: "acknowledge", intensity: NOD_INTENSITY };
@@ -163,10 +196,17 @@ export function reduceEmbodiment(
     case "speechTrack":
       extra.push({ kind: "speech", track: event.track });
       break;
-    case "spoken":
+    case "spoken": {
+      const started = next.turnStartedMs;
+      next = withoutTurnStart(next);
+      // A turn told to stop, or talked over, did not end well: no joy at its end.
+      if (started !== undefined && now !== undefined && now - started >= LONG_TURN_MS && !next.holdStill) feel("happy");
       lifecycle("idle");
       break;
+    }
     case "turnFailed":
+      next = withoutTurnStart(next);
+      feel("sad");
       lifecycle("error");
       break;
     case "bargeIn":
@@ -174,8 +214,12 @@ export function reduceEmbodiment(
       lifecycle("listening");
       break;
     case "stop":
+      next = { ...next, holdStill: true };
+      lifecycle("idle");
+      break;
     case "pickup":
       next = { ...next, holdStill: true };
+      feel("surprised");
       lifecycle("idle");
       break;
     case "mute":
@@ -200,7 +244,10 @@ export function reduceEmbodiment(
     case "boardPressure":
       next = { ...next, pressureMinimal: event.minimal };
       break;
+    case "tick":
+      break;
   }
+  next = { ...next, expression: next.mood?.expression ?? restingMood(next) };
   // A gesture is motion nobody asked for: none while expressive motion is held.
   if (gesture !== undefined && !expressiveAllowed(next)) gesture = undefined;
   if (gesture !== undefined) next = { ...next, gestures: next.gestures + 1 };
@@ -214,6 +261,16 @@ export function reduceEmbodiment(
       out.push({ kind: "attend", gaze });
   }
   return { state: next, out: [...out, ...extra] };
+}
+
+function withoutMood(state: EmbodimentState): EmbodimentState {
+  const { mood: _mood, ...rest } = state;
+  return rest;
+}
+
+function withoutTurnStart(state: EmbodimentState): EmbodimentState {
+  const { turnStartedMs: _started, ...rest } = state;
+  return rest;
 }
 
 /** What a body is given as it attaches: the levels in force now, never a gesture or speech already past. */
@@ -260,10 +317,17 @@ export interface EmbodimentHub {
   readonly state: EmbodimentState;
 }
 
-/** The arbiter with its state, fanning each output out to every body attached. A body that throws is detached. */
-export function createEmbodimentHub(onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void): EmbodimentHub {
+/**
+ * The arbiter with its state, fanning each output out to every body attached. A body that throws is detached. Each
+ * event is stamped with `now` (the owner's monotonic clock), and as a mood is set the hub sends a `tick` at its end.
+ */
+export function createEmbodimentHub(
+  onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,
+  now: () => number = () => performance.now(),
+): EmbodimentHub {
   let state = INITIAL_EMBODIMENT;
   const bodies = new Set<EmbodimentBody>();
+  let moodEnds: { readonly atMs: number; readonly timer: ReturnType<typeof setTimeout> } | undefined;
   const tell = (body: EmbodimentBody, output: EmbodimentOutput) => {
     try {
       body(output);
@@ -272,12 +336,29 @@ export function createEmbodimentHub(onDiagnostic?: (message: string, fields?: Re
       onDiagnostic?.("a body of the agent failed and was detached", { error: String(error) });
     }
   };
+  const dispatch = (event: EmbodimentEvent) => {
+    const reduced = reduceEmbodiment(state, event, now());
+    state = reduced.state;
+    for (const output of reduced.out) for (const body of [...bodies]) if (bodies.has(body)) tell(body, output);
+    const endsAtMs = state.mood?.endsAtMs;
+    if (moodEnds !== undefined && moodEnds.atMs !== endsAtMs) {
+      clearTimeout(moodEnds.timer);
+      moodEnds = undefined;
+    }
+    if (endsAtMs !== undefined && moodEnds === undefined) {
+      const timer = setTimeout(
+        () => {
+          moodEnds = undefined;
+          dispatch({ kind: "tick" });
+        },
+        Math.max(0, endsAtMs - now()),
+      );
+      timer.unref?.();
+      moodEnds = { atMs: endsAtMs, timer };
+    }
+  };
   return {
-    dispatch(event) {
-      const reduced = reduceEmbodiment(state, event);
-      state = reduced.state;
-      for (const output of reduced.out) for (const body of [...bodies]) if (bodies.has(body)) tell(body, output);
-    },
+    dispatch,
     attach(body) {
       bodies.add(body);
       for (const output of embodimentLevels(state)) if (bodies.has(body)) tell(body, output);

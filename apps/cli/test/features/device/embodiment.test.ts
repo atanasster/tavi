@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createEmbodimentHub,
@@ -8,6 +8,8 @@ import {
   embodimentOfSpeech,
   type EmbodimentState,
   INITIAL_EMBODIMENT,
+  LONG_TURN_MS,
+  MOOD_HOLD_MS,
   NOD_MIN_GAP_MS,
   reduceEmbodiment,
   SPEAKING_GAZE_WEIGHT,
@@ -24,6 +26,20 @@ function run(events: readonly EmbodimentEvent[], from: EmbodimentState = INITIAL
   }
   return { state, out };
 }
+
+/** Runs `events`, each at its own time, from the resting state. */
+function runAt(events: readonly (readonly [number, EmbodimentEvent])[], from: EmbodimentState = INITIAL_EMBODIMENT) {
+  let state = from;
+  const out: EmbodimentOutput[] = [];
+  for (const [atMs, event] of events) {
+    const reduced = reduceEmbodiment(state, event, atMs);
+    state = reduced.state;
+    out.push(...reduced.out);
+  }
+  return { state, out };
+}
+
+const moods = (out: readonly EmbodimentOutput[]) => out.flatMap((output) => (output.kind === "cue" ? [output.cue.affect.expression] : []));
 
 const lifecycles = (out: readonly EmbodimentOutput[]) => out.flatMap((output) => (output.kind === "cue" ? [output.cue.lifecycle] : []));
 const gestures = (out: readonly EmbodimentOutput[]) =>
@@ -117,6 +133,62 @@ describe("the embodiment arbiter", () => {
     expect(run([{ kind: "quietHours", on: false }]).out).toEqual([]);
   });
 
+  it("is sad after a failed turn, and neutral again once its time is past", () => {
+    const failed = runAt([
+      [0, { kind: "utterance", atMs: 0 }],
+      [1_000, { kind: "turnFailed" }],
+      [1_000 + MOOD_HOLD_MS.sad - 1, { kind: "tick" }],
+      [1_000 + MOOD_HOLD_MS.sad, { kind: "tick" }],
+    ]);
+    expect(moods(failed.out)).toEqual(["neutral", "sad", "neutral"]);
+    expect(failed.state.mood).toBeUndefined();
+  });
+
+  it("is happy as a long turn ends, and not as a short one does", () => {
+    const turn = (ms: number) =>
+      moods(
+        runAt([
+          [0, { kind: "utterance", atMs: 0 }],
+          [500, { kind: "replyStarted" }],
+          [ms, { kind: "spoken" }],
+        ]).out,
+      );
+    expect(turn(LONG_TURN_MS)).toEqual(["neutral", "neutral", "happy"]);
+    expect(turn(LONG_TURN_MS - 1)).toEqual(["neutral", "neutral", "neutral"]);
+    for (const cut of [{ kind: "stop" }, { kind: "bargeIn" }] as const) {
+      const stopped = runAt([
+        [0, { kind: "utterance", atMs: 0 }],
+        [500, { kind: "replyStarted" }],
+        [LONG_TURN_MS, cut],
+        [LONG_TURN_MS + 10, { kind: "spoken" }],
+      ]);
+      expect(stopped.state.expression).toBe("neutral");
+    }
+  });
+
+  it("times a turn on the clock it is given, not the utterance's own", () => {
+    const timed = runAt([
+      [100_000, { kind: "utterance", atMs: 0 }],
+      [100_000 + LONG_TURN_MS - 1, { kind: "spoken" }],
+    ]);
+    expect(timed.state.expression).toBe("neutral");
+  });
+
+  it("is surprised by a pickup, relaxed in quiet hours, and starts a new turn from the resting mood", () => {
+    const quiet = runAt([
+      [0, { kind: "quietHours", on: true }],
+      [10, { kind: "pickup" }],
+      [20, { kind: "wake" }],
+      [30, { kind: "quietHours", on: false }],
+    ]);
+    expect(moods(quiet.out)).toEqual(["relaxed", "surprised", "relaxed", "neutral"]);
+    // A mood from what happened changes the cue though the lifecycle stays.
+    expect(runAt([[0, { kind: "pickup" }]]).out[0]).toMatchObject({
+      kind: "cue",
+      cue: { lifecycle: "idle", affect: { expression: "surprised" } },
+    });
+  });
+
   it("reads a device turn's speech: its first words, then its end", () => {
     const chunk = { kind: "speech.chunk" } as never;
     expect(embodimentOfSpeech([chunk], false)).toEqual([{ kind: "replyStarted" }]);
@@ -153,6 +225,29 @@ describe("the embodiment hub", () => {
     detach();
     hub.dispatch({ kind: "utterance", atMs: 10_000 });
     expect(told).toHaveLength(4);
+  });
+
+  it("tells every body the same mood, and tells them it ended without another event", () => {
+    vi.useFakeTimers();
+    let clock = 0;
+    const hub = createEmbodimentHub(undefined, () => clock);
+    const head: string[] = [];
+    const screen: string[] = [];
+    hub.attach((output) => output.kind === "cue" && head.push(output.cue.affect.expression));
+    hub.attach((output) => output.kind === "cue" && screen.push(output.cue.affect.expression));
+    hub.dispatch({ kind: "turnFailed" });
+    try {
+      clock = MOOD_HOLD_MS.sad - 1;
+      vi.advanceTimersByTime(MOOD_HOLD_MS.sad - 1);
+      expect(hub.state.expression).toBe("sad");
+      clock = MOOD_HOLD_MS.sad;
+      vi.advanceTimersByTime(1);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(hub.state.expression).toBe("neutral");
+    expect(head).toEqual(["neutral", "sad", "neutral"]);
+    expect(screen).toEqual(head);
   });
 
   it("reports a failing body to the last logger given for the owner, though the hub was made without one", () => {
