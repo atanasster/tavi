@@ -46,7 +46,7 @@ import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
-import type { SensorDecision, SensorEffect, SensorHub, SensorRule, SensorWeights } from "@tavi/sensors";
+import type { SensorDecision, SensorEffect, SensorHub, SensorRule, SensorWeights, WorldSnapshot } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
 import type { GoalRequest } from "./motion.js";
@@ -466,6 +466,14 @@ async function commandOnDevice(
       await deps.saveSwitches?.({ muted: deps.sensors.muted, paused: deps.sensors.paused });
       answer = { text: t(deps.sensors.paused ? "command.sensorsPaused" : "command.sensorsResumed"), effects: [] };
       break;
+    case "world.presence":
+    case "world.door": {
+      // From what the sensors say now; what they do not know is Home's to answer, as before.
+      const key = worldAnswer(command.kind, (await deps.sensorHub()).world.snapshot());
+      if (key === undefined) return undefined;
+      answer = { text: t(key), effects: [] };
+      break;
+    }
     default: {
       const sent = await deps.motionCommand?.(deps.workspaceId, motionOf(command));
       if (sent !== true) return undefined;
@@ -494,6 +502,20 @@ async function commandOnDevice(
   };
   remember(deps.sensors.commands, operationKey, done);
   return done;
+}
+
+/**
+ * What "is anyone there?" or "is the door open?" is answered with, from the world state: presence while a sensor
+ * says someone is here, and the doors and windows while one reports. Undefined when nothing knows: the question goes to Home.
+ */
+export function worldAnswer(kind: "world.presence" | "world.door", world: WorldSnapshot): CoreKey | undefined {
+  if (kind === "world.presence") {
+    // Asked aloud, so someone is at the device: "nobody" would be wrong whatever a sensor says. Away goes to Home.
+    if (world.presence.state !== "present") return undefined;
+    return world.presence.count !== undefined && world.presence.count > 1 ? "command.world.several" : "command.world.someone";
+  }
+  if (world.ambient.open.length > 0) return world.ambient.open.length > 1 ? "command.world.openSeveral" : "command.world.open";
+  return world.ambient.closed.length > 0 ? "command.world.closed" : undefined;
 }
 
 /** What `tavi device status` shows of the sensors: each source's counts, the quiet hours in force, the sidecar's kinds. */

@@ -11,6 +11,8 @@ import {
   isSafetyKind,
   isSensorKind,
   sensorDataProblem,
+  SensorDebounceSchema,
+  VISUAL_OBJECT_LABELS,
 } from "../src/index.js";
 
 describe("the sensor kind registry", () => {
@@ -34,6 +36,33 @@ describe("the sensor kind registry", () => {
     expect(REPORTABLE_SENSOR_KINDS).toContain("os.focus");
     expect(REPORTABLE_SENSOR_KINDS).not.toContain("safety.smoke");
     expect(isSensorKind("toString")).toBe(false);
+  });
+});
+
+describe("what the camera sees", () => {
+  it("names objects from the fixed list, with a count and a zone, at most eight, never a person", () => {
+    expect(sensorDataProblem("visual.objects", { cup: 2, cupZone: "left", keys: 1 })).toBeUndefined();
+    expect(sensorDataProblem("visual.objects", {})).toBeUndefined();
+    expect(sensorDataProblem("visual.objects", { person: 1 })).toBeDefined();
+    expect(sensorDataProblem("visual.objects", { cup: 0 })).toBeDefined();
+    expect(sensorDataProblem("visual.objects", { cupZone: "left" })).toContain("cupZone");
+    expect(sensorDataProblem("visual.objects", { cup: 1, cupZone: "behind" })).toBeDefined();
+    const nine = Object.fromEntries(VISUAL_OBJECT_LABELS.slice(0, 9).map((label) => [label, 1]));
+    expect(sensorDataProblem("visual.objects", nine)).toContain("at most 8");
+    expect(VISUAL_OBJECT_LABELS).not.toContain("person");
+  });
+
+  it("says a pointing hand's zone, not an angle, and a scene change with or without one", () => {
+    expect(sensorDataProblem("gesture.point", { zone: "right" })).toBeUndefined();
+    expect(sensorDataProblem("gesture.point", { azimuthDeg: 30 })).toBeDefined();
+    expect(sensorDataProblem("visual.scene_changed", undefined)).toBeUndefined();
+    expect(sensorDataProblem("visual.scene_changed", { zone: "top" })).toBeUndefined();
+    expect("visual.scene_changed").toMatch(SENSOR_KIND_PATTERN);
+  });
+
+  it("starts no turn, so no turn limit may name it", () => {
+    expect(SensorDebounceSchema.safeParse({ "visual.objects": 1000 }).success).toBe(false);
+    expect(SensorDebounceSchema.safeParse({ "presence.entered": 1000 }).success).toBe(true);
   });
 });
 

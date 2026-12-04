@@ -81,9 +81,10 @@ export const MAX_SENSOR_TURNS_PER_HOUR = 60;
 
 /**
  * Whether a kind's turns may be limited by setting: not an alarm (`safety.*`, whose own cap is not the person's to
- * lift or tighten to silence), and not the device's own reports (the mute switch), which start no turn.
+ * lift or tighten to silence), and not the device's own reports (the mute switch) or what its camera sees (`visual`),
+ * which start no turn.
  */
-const limitedKind = (kind: string): boolean => isSensorKind(kind) && !["safety", "device"].includes(SENSOR_KINDS[kind].class);
+const limitedKind = (kind: string): boolean => isSensorKind(kind) && !["safety", "device", "visual"].includes(SENSOR_KINDS[kind].class);
 
 /** A per-kind number, as `sensor.debounceMs` and `sensor.turnsPerHour` store it: `{ "presence.entered": 120000 }`. */
 const perKind = (max: number, min: number) =>

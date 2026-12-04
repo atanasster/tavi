@@ -27,6 +27,8 @@ export const COMMAND_CLASSES = [
   "sensors.pause",
   "sensors.resume",
   "camera.look",
+  "world.presence",
+  "world.door",
 ] as const;
 export type CommandClass = (typeof COMMAND_CLASSES)[number];
 

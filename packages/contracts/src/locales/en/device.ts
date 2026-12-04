@@ -22,6 +22,12 @@ export const device = {
   "command.volumeSet": "Volume {level}.",
   "command.sensorsPaused": "Sensors paused.",
   "command.sensorsResumed": "Sensors on.",
+  /** What "is anyone there?" and "is the door open?" are answered with, from the world state. */
+  "command.world.someone": "Someone is here.",
+  "command.world.several": "More than one person is here.",
+  "command.world.open": "A door or window is open.",
+  "command.world.openSeveral": "Doors or windows are open.",
+  "command.world.closed": "The doors and windows I can check are closed.",
   "command.look.left": "Looking left.",
   "command.look.right": "Looking right.",
   "command.look.up": "Looking up.",

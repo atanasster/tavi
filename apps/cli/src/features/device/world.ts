@@ -1,6 +1,6 @@
-import type { HeartbeatSignal, HeartbeatSignalSource, PresenceReading } from "@tavi/contracts";
+import type { CameraZone, HeartbeatSignal, HeartbeatSignalSource, PresenceReading } from "@tavi/contracts";
 import type { ToolRegistry } from "@tavi/runtime";
-import type { SensorHub, WorldSnapshot } from "@tavi/sensors";
+import type { SensorHub, VisualSlice, WorldSnapshot } from "@tavi/sensors";
 import { z } from "zod";
 
 import type { RuntimeWorldPort } from "../../runtime/types.js";
@@ -18,7 +18,7 @@ const secondsSince = (atMs: number, nowMs: number): number => Math.max(0, Math.r
 
 /** The world state as the model reads it: times as seconds ago, never the owner's clock. Source names are a source's own words. */
 export function snapshotForModel(world: WorldSnapshot, nowMs: number): Record<string, unknown> {
-  const { presence, attention, ambient, device } = world;
+  const { presence, attention, ambient, device, visual } = world;
   const { lastSpokeMs, lastBargeInMs, ...heard } = attention;
   const { lastPickupMs, ...rest } = device;
   return {
@@ -37,11 +37,32 @@ export function snapshotForModel(world: WorldSnapshot, nowMs: number): Record<st
       ...(ambient.sound === undefined ? {} : { sound: ambient.sound }),
       ...(ambient.azimuthDeg === undefined ? {} : { voiceAzimuthDeg: ambient.azimuthDeg }),
       open: ambient.open.map((source) => ({ source, forSeconds: secondsSince(ambient.openSince[source] ?? nowMs, nowMs) })),
+      closed: ambient.closed,
       alarms: ambient.alarms,
     },
     device: { ...rest, ...(lastPickupMs === undefined ? {} : { secondsSincePickedUp: secondsSince(lastPickupMs, nowMs) }) },
+    camera: {
+      objects: visual.objects,
+      ...(visual.pointZone === undefined ? {} : { pointedZone: visual.pointZone }),
+      ...(visual.sceneChangedMs === undefined ? {} : { secondsSinceSceneChanged: secondsSince(visual.sceneChangedMs, nowMs) }),
+    },
     sources: world.sources,
   };
+}
+
+/**
+ * What the camera's detector sees now, as one line beside a look's picture: labels from the fixed list, each with how
+ * many and where. A few tokens that help a small model name what it looks at. With `zone` (the look was cropped to
+ * it), only what is in that zone or has none; undefined when nothing is left.
+ */
+export function seenLine(visual: VisualSlice, zone?: CameraZone): string | undefined {
+  const shown = zone === undefined ? visual.objects : visual.objects.filter((object) => object.zone === undefined || object.zone === zone);
+  if (shown.length === 0) return undefined;
+  const named = shown.map((object) => {
+    const detail = [...(object.count > 1 ? [String(object.count)] : []), ...(object.zone === undefined ? [] : [object.zone])];
+    return detail.length === 0 ? object.label : `${object.label} (${detail.join(", ")})`;
+  });
+  return `The camera's detector sees: ${named.join(", ")}.`;
 }
 
 /** `sensors.snapshot`: what the sensors say now, read-only; offered beside the device's other tools, never in the voice core. */
@@ -54,7 +75,7 @@ export function registerSensorsSnapshotTool(
     sink: "none",
     version: "1.0.0",
     description:
-      "Read what the device's sensors say now: who is here, whether someone faces the device or is on a call, the room's readings, open doors and alarms, and the device's pose and battery. Measured, not the person's words; names of sensors are their own labels.",
+      "Read what the device's sensors say now: who is here, whether someone faces the device or is on a call, the room's readings, open doors and alarms, what the camera's detector sees, and the device's pose and battery. Measured, not the person's words; names of sensors are their own labels.",
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: z.strictObject({}),

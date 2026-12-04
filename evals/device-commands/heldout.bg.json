@@ -290,5 +290,27 @@
  {
   "text": "ще го погледна по-късно",
   "cls": "none"
+ },
+ {
+  "text": "тави има ли някой",
+  "cls": "world.presence",
+  "expect": {
+   "kind": "world.presence"
+  }
+ },
+ {
+  "text": "има ли някой който да ми помогне с данъците",
+  "cls": "none"
+ },
+ {
+  "text": "отворена ли е вратата отпред",
+  "cls": "world.door",
+  "expect": {
+   "kind": "world.door"
+  }
+ },
+ {
+  "text": "отворена ли е пекарната в неделя",
+  "cls": "none"
  }
 ]

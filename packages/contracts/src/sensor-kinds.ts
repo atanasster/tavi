@@ -19,9 +19,19 @@ export const SENSOR_DATA_MAX_STRING = 128;
 
 /**
  * What a kind is about, which decides how the owner treats it: `presence` and `gesture` are acted on or dropped,
- * never held; `safety` passes quiet hours by rule; `attention`, `ambient`, `os` and `device` only inform.
+ * never held; `safety` passes quiet hours by rule; `attention`, `ambient`, `visual`, `os` and `device` only inform.
  */
-export type SensorKindClass = "presence" | "gesture" | "attention" | "audio" | "contact" | "safety" | "ambient" | "os" | "device";
+export type SensorKindClass =
+  | "presence"
+  | "gesture"
+  | "attention"
+  | "audio"
+  | "contact"
+  | "safety"
+  | "ambient"
+  | "visual"
+  | "os"
+  | "device";
 
 export interface SensorKindSpec {
   readonly class: SensorKindClass;
@@ -38,6 +48,68 @@ const onOff = z.strictObject({ on: z.boolean() });
 /** The quantities an `env.reading` measures, each in its SI or customary unit. */
 export const ENV_QUANTITIES = ["temperatureC", "humidityPct", "illuminanceLux", "co2Ppm", "airQualityIndex", "noiseDb"] as const;
 
+/**
+ * The parts of a picture a look may be narrowed to (`camera.look` `zone`), and where a visual kind saw something: the
+ * sidecar crops a zone from the full-resolution image before shrinking, so a zone is a real zoom. Words, not pixel
+ * boxes or angles: a small model does not write boxes reliably, and one camera cannot aim a point at an object.
+ */
+export const CAMERA_ZONES = ["center", "left", "right", "top", "bottom"] as const;
+export type CameraZone = (typeof CAMERA_ZONES)[number];
+
+/**
+ * The everyday objects a sidecar's detector may name (`visual.objects`), a fixed list so no free text reaches the
+ * owner. A person is not one: people are presence's count, never an object.
+ */
+export const VISUAL_OBJECT_LABELS = [
+  "bag",
+  "book",
+  "bottle",
+  "bowl",
+  "box",
+  "chair",
+  "cat",
+  "clock",
+  "cup",
+  "dog",
+  "glasses",
+  "keys",
+  "laptop",
+  "phone",
+  "plant",
+  "plate",
+  "remote",
+  "shoe",
+  "table",
+  "toy",
+  "tv",
+  "umbrella",
+  "wallet",
+] as const;
+export type VisualObjectLabel = (typeof VISUAL_OBJECT_LABELS)[number];
+/** The most objects one `visual.objects` names. */
+export const VISUAL_OBJECTS_MAX = 8;
+/** The most of one object a `visual.objects` counts. */
+export const VISUAL_OBJECT_COUNT_MAX = 20;
+/** The `data` key a `visual.objects` keeps an object's zone under: its label, then `Zone` (`cupZone`). */
+export const visualZoneKey = (label: VisualObjectLabel): string => `${label}Zone`;
+
+/**
+ * `visual.objects`' data, flat as every observation's is: each object seen is its label with how many (`cup: 2`), and
+ * where, its label then `Zone` (`cupZone: "left"`); at most `VISUAL_OBJECTS_MAX` objects.
+ */
+const visualObjectsShape: Record<string, z.ZodOptional<z.ZodNumber> | z.ZodOptional<z.ZodEnum<{ [Zone in CameraZone]: Zone }>>> = {};
+for (const label of VISUAL_OBJECT_LABELS) {
+  visualObjectsShape[label] = z.number().int().min(1).max(VISUAL_OBJECT_COUNT_MAX).optional();
+  visualObjectsShape[visualZoneKey(label)] = z.enum(CAMERA_ZONES).optional();
+}
+const visualObjectsData = z.strictObject(visualObjectsShape).superRefine((data, context) => {
+  const named = VISUAL_OBJECT_LABELS.filter((label) => data[label] !== undefined);
+  if (named.length > VISUAL_OBJECTS_MAX) context.addIssue({ code: "custom", message: `at most ${String(VISUAL_OBJECTS_MAX)} objects` });
+  for (const label of VISUAL_OBJECT_LABELS)
+    if (data[visualZoneKey(label)] !== undefined && data[label] === undefined)
+      context.addIssue({ code: "custom", path: [visualZoneKey(label)], message: `a zone with no ${label}` });
+});
+
 /** The sounds the sidecar's classifier names (`audio.event`'s `label`) that mean someone is at the door. */
 export const DOOR_SOUND_LABELS: readonly string[] = ["doorbell", "knock"];
 
@@ -47,6 +119,12 @@ export const SENSOR_KINDS = {
   "presence.left": { class: "presence", data: z.strictObject({ count: z.number().int().min(0).max(100).optional() }) },
   /** A wave at the device: hand landmarks over time, never a face. */
   "gesture.wave": { class: "gesture", data: none },
+  /** Someone pointed, toward one of the picture's zones (`CAMERA_ZONES`): a zone, not an angle. Informs only. */
+  "gesture.point": { class: "visual", data: z.strictObject({ zone: z.enum(CAMERA_ZONES) }) },
+  /** The camera's picture changed (the grey-difference gate fired), where when it can tell. Informs only. */
+  "visual.scene_changed": { class: "visual", data: z.strictObject({ zone: z.enum(CAMERA_ZONES).optional() }) },
+  /** The everyday objects the detector sees now, by label, count and zone (`VISUAL_OBJECT_LABELS`). Informs only. */
+  "visual.objects": { class: "visual", data: visualObjectsData },
   /** Someone is facing the device, or stopped facing it. Geometry only. */
   "attention.facing": { class: "attention", data: z.strictObject({ facing: z.boolean() }) },
   /** A sound the sidecar's classifier named (`label`: "doorbell", "alarm", "knock"). */
@@ -82,8 +160,8 @@ export const SENSOR_KINDS = {
 } as const satisfies Readonly<Record<string, SensorKindSpec>>;
 export type SensorKind = keyof typeof SENSOR_KINDS;
 
-/** What a sensor kind's name looks like on the wire: dotted lowercase words, as `presence.entered`. */
-export const SENSOR_KIND_PATTERN = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*){1,3}$/;
+/** What a sensor kind's name looks like on the wire: dotted lowercase words, as `presence.entered` or `visual.scene_changed`. */
+export const SENSOR_KIND_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,3}$/;
 
 /** Whether `kind` is in the registry. */
 export const isSensorKind = (kind: string): kind is SensorKind => Object.hasOwn(SENSOR_KINDS, kind);

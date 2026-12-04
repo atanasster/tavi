@@ -1,5 +1,12 @@
 import { definedOnly } from "@tavi/contracts/util";
-import type { MotionTelemetryEvent } from "@tavi/contracts";
+import {
+  CAMERA_ZONES,
+  VISUAL_OBJECT_LABELS,
+  visualZoneKey,
+  type CameraZone,
+  type MotionTelemetryEvent,
+  type VisualObjectLabel,
+} from "@tavi/contracts";
 
 import type { StampedObservation } from "./ingress.js";
 
@@ -51,10 +58,28 @@ export interface AmbientSlice {
   readonly azimuthDeg?: number;
   /** A door or window open (`contact.opened`), by source. */
   readonly open: readonly string[];
+  /** A door or window closed (`contact.closed`), by source: with `open`, every contact that reports now. */
+  readonly closed: readonly string[];
   /** Since when each of `open` has been open, on the owner's monotonic clock, by source. */
   readonly openSince: Readonly<Record<string, number>>;
   /** Alarms sounding (`safety.*`), by kind. */
   readonly alarms: readonly string[];
+}
+
+/** One kind of object the camera sees now (`visual.objects`): its label from the fixed list, how many, and where. */
+export interface SeenObject {
+  readonly label: VisualObjectLabel;
+  readonly count: number;
+  readonly zone?: CameraZone;
+}
+
+export interface VisualSlice {
+  /** What the detector sees now, by label, from its latest report while fresh. */
+  readonly objects: readonly SeenObject[];
+  /** Where someone last pointed (`gesture.point`), while fresh. */
+  readonly pointZone?: CameraZone;
+  /** When the picture last changed (`visual.scene_changed`), on the owner's monotonic clock, while fresh. */
+  readonly sceneChangedMs?: number;
 }
 
 export interface DeviceSlice {
@@ -90,6 +115,7 @@ export interface WorldSnapshot {
   readonly attention: AttentionSlice;
   readonly ambient: AmbientSlice;
   readonly device: DeviceSlice;
+  readonly visual: VisualSlice;
   /** The sources reporting now, and those gone stale. */
   readonly sources: { readonly live: readonly string[]; readonly stale: readonly string[] };
 }
@@ -119,6 +145,8 @@ export interface WorldState {
   attention(): AttentionSlice;
   ambient(): AmbientSlice;
   device(): DeviceSlice;
+  /** What the camera sees; with `source`, only what that camera's detector said (`device:<camera id>`). */
+  visual(source?: string): VisualSlice;
   snapshot(): WorldSnapshot;
 }
 
@@ -151,6 +179,10 @@ const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
   "safety.smoke": 10 * 60_000,
   "safety.co": 10 * 60_000,
   "safety.water": 10 * 60_000,
+  // What the camera sees: its detector reports again while it does, so a report not repeated is no longer so.
+  "visual.objects": 30_000,
+  "visual.scene_changed": 60_000,
+  "gesture.point": 10_000,
 };
 
 /** What a kind's value is kept under for its source: the pairs that replace each other share one key. */
@@ -162,6 +194,8 @@ function keyOf(observation: StampedObservation): string {
   if (kind === "env.reading") return `env.${String(data?.["quantity"] ?? "")}`;
   return kind;
 }
+
+const isZone = (value: unknown): value is CameraZone => typeof value === "string" && (CAMERA_ZONES as readonly string[]).includes(value);
 
 interface Entry {
   readonly source: string;
@@ -352,6 +386,7 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         if (typeof quantity === "string" && typeof value === "number") readings[quantity] = value;
       }
       const opened = current.filter((entry) => entry.observation.kind === "contact.opened");
+      const closed = current.filter((entry) => entry.observation.kind === "contact.closed");
       const sound = dataOf(latest(nowMs, "audio.event"), "label");
       const azimuth = dataOf(latest(nowMs, "audio.direction"), "azimuthDeg");
       return {
@@ -359,6 +394,7 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         ...(typeof sound === "string" ? { sound } : {}),
         ...(typeof azimuth === "number" ? { azimuthDeg: azimuth } : {}),
         open: opened.map((entry) => entry.source),
+        closed: closed.map((entry) => entry.source),
         openSince: Object.fromEntries(opened.map((entry) => [entry.source, entry.observation.observedMs])),
         alarms: [...new Set(current.filter((entry) => entry.key.startsWith("safety.")).map((entry) => entry.key))],
       };
@@ -385,6 +421,27 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         ...(typeof throttled === "boolean" ? { throttled } : {}),
       };
     },
+    visual(source) {
+      const nowMs = options.monotonicMs();
+      const seen =
+        source === undefined
+          ? latest(nowMs, "visual.objects")
+          : live(nowMs).find((entry) => entry.key === "visual.objects" && entry.source === source);
+      const objects: SeenObject[] = [];
+      for (const label of VISUAL_OBJECT_LABELS) {
+        const count = dataOf(seen, label);
+        const zone = dataOf(seen, visualZoneKey(label));
+        if (typeof count !== "number") continue;
+        objects.push({ label, count, ...(isZone(zone) ? { zone } : {}) });
+      }
+      const point = dataOf(latest(nowMs, "gesture.point"), "zone");
+      const changed = latest(nowMs, "visual.scene_changed");
+      return {
+        objects,
+        ...(isZone(point) ? { pointZone: point } : {}),
+        ...(changed === undefined ? {} : { sceneChangedMs: changed.observation.observedMs }),
+      };
+    },
     snapshot() {
       const nowMs = options.monotonicMs();
       const sources = [...lastSeen.keys()];
@@ -393,6 +450,7 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         attention: world.attention(),
         ambient: world.ambient(),
         device: world.device(),
+        visual: world.visual(),
         sources: { live: sources.filter((source) => !stale(source, nowMs)), stale: sources.filter((source) => stale(source, nowMs)) },
       };
     },

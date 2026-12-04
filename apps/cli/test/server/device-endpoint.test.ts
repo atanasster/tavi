@@ -394,6 +394,21 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(await handle.runtime.store.asPort().repositories.tasks.homeOf("default", "operator")).toBeUndefined();
   });
 
+  it("answers “is anyone there?” from what the sensors say, with no model, and what the camera sees reaches the world", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    await device.request("device", { action: "sensor", kind: "presence.entered", data: { count: 1 }, eventId: "p1" }, "p1");
+    const seen = await device.request(
+      "device",
+      { action: "sensor", kind: "visual.objects", data: { cup: 2, cupZone: "left" }, eventId: "v1" },
+      "v1",
+    );
+    expect(seen.ok).toBe(true);
+    const asked = await device.request("device", { action: "utterance", text: "is anybody there", utteranceId: "q1" }, "q1");
+    expect(asked.result).toEqual({ kind: "intent", intent: "world.presence", text: "Someone is here.", lang: "en", effects: [] });
+  });
+
   it("admits anything else as a turn in Home, spoken back in chunks with no raw text or tool events", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

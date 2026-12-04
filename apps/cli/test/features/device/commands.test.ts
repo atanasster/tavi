@@ -1,7 +1,10 @@
 import { SHIPPED_TOOL_RULES, type ToolRule } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
+import { createWorldState, type StampedObservation } from "@tavi/sensors";
+
 import { matchDeviceCommand } from "../../../src/features/device/commands.js";
+import { worldAnswer } from "../../../src/features/device/owner.js";
 import { motionAllowedBy } from "../../../src/features/device/motion-tools.js";
 
 describe("the device command model", () => {
@@ -15,6 +18,44 @@ describe("the device command model", () => {
     expect(await matchDeviceCommand("could you time three minutes", "en")).toMatchObject({ intent: { kind: "timer.set", seconds: 180 } });
     expect(await matchDeviceCommand("мини напред петдесет сантиметра", "bg")).toEqual({ kind: "move", distanceCm: 50 });
     expect(await matchDeviceCommand("сложи звука на шест", "bg")).toEqual({ kind: "volume.set", level: 6 });
+  });
+
+  it("reads “is anyone there?” and “is the door open?”, and not a request near them", async () => {
+    expect(await matchDeviceCommand("is anybody there", "en")).toEqual({ kind: "world.presence" });
+    expect(await matchDeviceCommand("is the front door open", "en")).toEqual({ kind: "world.door" });
+    expect(await matchDeviceCommand("има ли някой тук", "bg")).toEqual({ kind: "world.presence" });
+    expect(await matchDeviceCommand("отворена ли е вратата", "bg")).toEqual({ kind: "world.door" });
+    expect(await matchDeviceCommand("is anyone there who can help me with taxes", "en")).toBeUndefined();
+    expect(await matchDeviceCommand("open the window please", "en")).toBeUndefined();
+  });
+
+  it("answers them from what the sensors say, and leaves them to Home when nothing knows or nobody is seen", () => {
+    let now = 1_000;
+    const world = createWorldState({ monotonicMs: () => now });
+    const seen = (kind: string, source: string, data?: Record<string, number>): void => {
+      const observation: StampedObservation = {
+        eventId: `${kind}-${String(now)}`,
+        source,
+        kind,
+        trust: "external",
+        arrivedMs: now,
+        observedMs: now,
+        ...(data === undefined ? {} : { data }),
+      };
+      world.observe(observation);
+    };
+    expect(worldAnswer("world.presence", world.snapshot())).toBeUndefined();
+    expect(worldAnswer("world.door", world.snapshot())).toBeUndefined();
+    seen("presence.entered", "device:radar", { count: 2 });
+    expect(worldAnswer("world.presence", world.snapshot())).toBe("command.world.several");
+    seen("presence.left", "device:radar");
+    now += 60_000;
+    // Asked aloud, someone is there whatever the sensor says: Home answers, never "nobody".
+    expect(worldAnswer("world.presence", world.snapshot())).toBeUndefined();
+    seen("contact.closed", "ha:binary_sensor.front");
+    expect(worldAnswer("world.door", world.snapshot())).toBe("command.world.closed");
+    seen("contact.opened", "ha:binary_sensor.back");
+    expect(worldAnswer("world.door", world.snapshot())).toBe("command.world.open");
   });
 
   it("looks at the person only when it knows where their voice came from", async () => {

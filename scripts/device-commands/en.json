@@ -303,6 +303,30 @@
       "{polite}describe the room",
       "what is this"
     ],
+    "world.presence": [
+      "{wake}is anyone there",
+      "is anybody there",
+      "{wake}is anyone here",
+      "is anybody here",
+      "is there anyone here",
+      "is there anybody in the room",
+      "is someone in the room",
+      "is anyone home",
+      "is anybody home",
+      "is there someone here"
+    ],
+    "world.door": [
+      "{wake}is the door open",
+      "is the front door open",
+      "is the back door open",
+      "did i leave the door open",
+      "did i leave the window open",
+      "is the window open",
+      "are the windows open",
+      "are the doors closed",
+      "is everything closed",
+      "are the windows closed"
+    ],
     "none": [
       "stop by the shop later",
       "stop the meeting at noon tomorrow",
@@ -389,7 +413,16 @@
       "find me a recipe for soup",
       "silence is golden",
       "who said stop",
-      "the timer on the oven is broken"
+      "the timer on the oven is broken",
+      "is anyone free for lunch",
+      "is the shop open today",
+      "is the pharmacy open on sunday",
+      "open the door",
+      "{polite}open the window",
+      "{polite}close the door",
+      "{polite}close the windows",
+      "{polite}open the back door",
+      "shut the front door"
     ]
   },
   "common": [

@@ -177,6 +177,7 @@ describe("camera.look", () => {
     level: DeviceQosLevel = "normal",
     zones?: readonly ("left" | "center")[],
     readText?: (frame: CameraFrame) => Promise<string>,
+    seen?: (cameraId: string, zone: string | undefined) => string | undefined,
   ) {
     const camera = createDeviceCamera();
     const asks: CaptureAsk[] = [];
@@ -199,6 +200,7 @@ describe("camera.look", () => {
       glanceEdge: async () => 448,
       qosLevel: () => level,
       ...(readText === undefined ? {} : { readText }),
+      ...(seen === undefined ? {} : { seen }),
     });
     const tool = tools.get(CAMERA_LOOK_TOOL_ID);
     if (tool === undefined) throw new Error("camera.look was not registered");
@@ -212,6 +214,23 @@ describe("camera.look", () => {
   it("takes the glance, or with closer the next size up", async () => {
     expect((await look({})).asks).toEqual([{ maxEdge: 448, cameraId: "cam0" }]);
     expect((await look({ closer: true })).asks).toEqual([{ maxEdge: 560, cameraId: "cam0" }]);
+  });
+
+  it("says what the camera's detector sees beside the picture, and nothing when it sees nothing", async () => {
+    const asked: unknown[] = [];
+    const answer = (cameraId: string, zone: string | undefined): string => (
+      asked.push({ cameraId, zone }), "The camera's detector sees: cup (2, left)."
+    );
+    expect((await look({}, "normal", undefined, undefined, answer)).result).toMatchObject({
+      seen: "The camera's detector sees: cup (2, left).",
+    });
+    // Asked of the camera that took the picture, in the zone it cropped.
+    await look({ zone: "left" }, "normal", ["left"], undefined, answer);
+    expect(asked).toEqual([
+      { cameraId: "cam0", zone: undefined },
+      { cameraId: "cam0", zone: "left" },
+    ]);
+    expect((await look({}, "normal", undefined, undefined, () => undefined)).result).not.toHaveProperty("seen");
   });
 
   it("refuses a closer look while the board is pressed, and says so, with the ordinary picture", async () => {

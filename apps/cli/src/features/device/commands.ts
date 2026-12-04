@@ -25,7 +25,11 @@ export type DeviceCommand =
   | { readonly kind: "sensors.pause" }
   | { readonly kind: "sensors.resume" }
   /** "What do you see": a turn in Home, which is offered `camera.look`. */
-  | { readonly kind: "camera.look" };
+  | { readonly kind: "camera.look" }
+  /** "Is anyone there?": answered from the world state's presence, or by Home when it does not know. */
+  | { readonly kind: "world.presence" }
+  /** "Is the door open?": answered from the doors and windows that report, or by Home when none does. */
+  | { readonly kind: "world.door" };
 
 /** What a command may read of the world: where the last voice came from, for "look at me". */
 export interface CommandContext {
@@ -207,6 +211,8 @@ function commandOf(cls: string, words: readonly string[], locale: Locale, contex
     case "sensors.pause":
     case "sensors.resume":
     case "camera.look":
+    case "world.presence":
+    case "world.door":
       return { kind: cls };
     default:
       return undefined;

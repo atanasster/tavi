@@ -8,6 +8,15 @@ change behaviour or stored data.
 
 ### Changed
 
+- What a device notices without being asked: the visual kinds `visual.objects`
+  (everyday objects from a fixed list, each with a count and a zone; never a
+  person), `visual.scene_changed` and `gesture.point` (a zone, not an angle).
+  They only inform: they reach the world state, the step note's line,
+  `sensors.snapshot` and a device look's result (`seen`), and start no turn. "Is
+  anyone there?" and "is the door open?" are new command classes (EN and BG,
+  retrained), answered from the world state with no model when a sensor knows.
+  A sensor kind's name may now carry `_`. `docs/DEVICE.md` specifies the
+  sidecar's grey-difference gate, detector, AI Camera tier and rates.
 - The web chat's message box has a camera button (**Take a picture**): a preview,
   one picture on **Take**, shrunk to the photo budget and attached as a photo,
   and the camera off at once after it, on **Cancel** and on an error. Without a

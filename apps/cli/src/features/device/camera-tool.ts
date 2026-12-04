@@ -1,5 +1,6 @@
 import {
   CAMERA_ZONES,
+  type CameraZone,
   type DeviceQosLevel,
   type ListedCamera,
   TOOL_LABEL_KEY,
@@ -41,6 +42,8 @@ export interface CameraToolDependencies {
   readonly now?: () => number;
   /** The text in a picture, read where it is held (the confined OCR child); absent, `read: "text"` is refused. */
   readonly readText?: (frame: CameraFrame) => Promise<string>;
+  /** What the camera that took a picture sees now, in the zone it was cropped to, as a line beside it (`seenLine`). */
+  readonly seen?: (cameraId: string, zone: CameraZone | undefined) => string | undefined;
 }
 
 const CameraLookInputSchema = z.strictObject({
@@ -95,7 +98,7 @@ export function cameraLookRegistration(deps: CameraToolDependencies): ToolRegist
         return input.read === "text" ? await readTextOf(deps, looked.frame, notCloser, looked.label) : looked.result;
       }
       if (deps.muted()) throw new TaviError("UNAVAILABLE", "the device's camera is off: its mute switch is on");
-      const { reference, frame, zone } = await deps.camera.capture(
+      const { reference, frame, zone, cameraId } = await deps.camera.capture(
         CAMERA_CAPTURE_TIMEOUT_MS,
         maxEdge,
         input.zone === undefined ? {} : { zone: input.zone },
@@ -108,7 +111,12 @@ export function cameraLookRegistration(deps: CameraToolDependencies): ToolRegist
           ? [`The camera does not crop the ${input.zone}: this is the whole picture.`]
           : []),
       ];
-      return { note: notes.join(" "), [TOOL_MEDIA_KEY]: { artifactId: reference, mediaType: frame.mediaType } };
+      const seen = deps.seen?.(cameraId, zone);
+      return {
+        note: notes.join(" "),
+        ...(seen === undefined ? {} : { seen }),
+        [TOOL_MEDIA_KEY]: { artifactId: reference, mediaType: frame.mediaType },
+      };
     },
   };
 }

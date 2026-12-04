@@ -7,6 +7,7 @@ import {
   worldPortOf,
   registerSensorsSnapshotTool,
   SENSORS_SNAPSHOT_TOOL_ID,
+  seenLine,
   sensorSignalsSource,
   snapshotForModel,
 } from "../../../src/features/device/world.js";
@@ -91,6 +92,31 @@ describe("what the sensors say beside the device", () => {
       presence: { state: "present", forSeconds: 30 },
       ambient: { alarms: ["safety.smoke"] },
     });
+  });
+
+  it("gives the model what the camera sees, and a look its detector's line", () => {
+    const { hub, observe, advance, now } = hubAt();
+    expect(seenLine(hub.world.visual())).toBeUndefined();
+    observe("visual.objects", { cup: 2, cupZone: "left", keys: 1 });
+    observe("gesture.point", { zone: "right" });
+    observe("visual.scene_changed");
+    observe("contact.closed", undefined, "ha:binary_sensor.door");
+    advance(4_000);
+    expect(snapshotForModel(hub.world.snapshot(), now())).toMatchObject({
+      ambient: { open: [], closed: ["ha:binary_sensor.door"] },
+      camera: {
+        objects: [
+          { label: "cup", count: 2, zone: "left" },
+          { label: "keys", count: 1 },
+        ],
+        pointedZone: "right",
+        secondsSinceSceneChanged: 4,
+      },
+    });
+    expect(seenLine(hub.world.visual())).toBe("The camera's detector sees: cup (2, left), keys.");
+    // One camera's own, and in a zone only what is there or has none.
+    expect(seenLine(hub.world.visual("device:cam0"), "right")).toBe("The camera's detector sees: keys.");
+    expect(seenLine(hub.world.visual("device:cam1"))).toBeUndefined();
   });
 
   it("offers the snapshot as a read-only tool that says so when no sensor has reported", async () => {

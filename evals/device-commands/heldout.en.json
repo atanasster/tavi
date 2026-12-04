@@ -548,5 +548,49 @@
  {
   "text": "i'll look into it later",
   "cls": "none"
+ },
+ {
+  "text": "hey tavi is anybody there",
+  "cls": "world.presence",
+  "expect": {
+   "kind": "world.presence"
+  }
+ },
+ {
+  "text": "is anyone there who can help me with taxes",
+  "cls": "none"
+ },
+ {
+  "text": "is there anyone in the room",
+  "cls": "world.presence",
+  "expect": {
+   "kind": "world.presence"
+  }
+ },
+ {
+  "text": "is the door open on sundays at the bakery",
+  "cls": "none"
+ },
+ {
+  "text": "are the doors open",
+  "cls": "world.door",
+  "expect": {
+   "kind": "world.door"
+  }
+ },
+ {
+  "text": "is anyone home for christmas this year",
+  "cls": "none"
+ },
+ {
+  "text": "did i leave the front door open",
+  "cls": "world.door",
+  "expect": {
+   "kind": "world.door"
+  }
+ },
+ {
+  "text": "open the window please",
+  "cls": "none"
  }
 ]

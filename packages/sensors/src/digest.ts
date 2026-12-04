@@ -1,3 +1,5 @@
+import type { CameraZone } from "@tavi/contracts";
+
 import type { WorldSnapshot } from "./world-state.js";
 
 /**
@@ -10,6 +12,15 @@ const ALARM_WORDS: Readonly<Record<string, string>> = {
   "safety.smoke": "the smoke alarm",
   "safety.co": "the carbon monoxide alarm",
   "safety.water": "a water leak alarm",
+};
+
+/** Where a point went, as the line says it. */
+const POINT_WORDS: Readonly<Record<CameraZone, string>> = {
+  center: "ahead",
+  left: "to the left",
+  right: "to the right",
+  top: "up",
+  bottom: "down",
 };
 
 /** The heartbeat's title for each alarm sounding. */
@@ -32,7 +43,7 @@ export const BATTERY_LOW_PCT = 15;
 
 /**
  * One short line for Home's step note: who is here, whether they face the device or are on a call, an alarm, an
- * open door, the temperature. Values are bucketed (whole degrees, "more than one person") so it changes rarely, and
+ * open door, the temperature, where someone pointed and what the camera sees. Values are bucketed (whole degrees, "more than one person") so it changes rarely, and
  * it is undefined when no source is live or nothing is known: then the note has no line at all.
  */
 export function worldDigest(world: WorldSnapshot): string | undefined {
@@ -61,6 +72,10 @@ export function worldDigest(world: WorldSnapshot): string | undefined {
   if (ambient.open.length > 0) push(2, ambient.open.length === 1 ? "A door or window is open." : "Doors or windows are open.");
   const temperature = ambient.readings["temperatureC"];
   if (temperature !== undefined && Number.isFinite(temperature)) push(1, `${String(Math.round(temperature))}°C.`);
+  // What the camera sees, by the detector's fixed labels: the first to go when the line is long.
+  if (world.visual.pointZone !== undefined) push(1, `Someone pointed ${POINT_WORDS[world.visual.pointZone]}.`);
+  const seen = world.visual.objects.map((object) => (object.count > 1 ? `${object.label} (${String(object.count)})` : object.label));
+  if (seen.length > 0) push(0, `The camera sees: ${seen.join(", ")}.`);
   const line = (kept: readonly { readonly text: string }[]): string => kept.map((part) => part.text).join(" ");
   let kept = parts;
   while (kept.length > 1 && line(kept).length > WORLD_DIGEST_MAX_CHARS) {

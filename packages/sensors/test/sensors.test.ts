@@ -111,8 +111,9 @@ describe("the world state", () => {
     expect(world.snapshot()).toEqual({
       presence: { state: "unknown" },
       attention: {},
-      ambient: { readings: {}, open: [], openSince: {}, alarms: [] },
+      ambient: { readings: {}, open: [], closed: [], openSince: {}, alarms: [] },
       device: {},
+      visual: { objects: [] },
       sources: { live: [], stale: [] },
     });
   });
@@ -205,12 +206,39 @@ describe("the world state", () => {
     expect(world.ambient()).toEqual({
       readings: { temperatureC: 21.4, humidityPct: 40 },
       open: ["ha:binary_sensor.door"],
+      closed: [],
       openSince: { "ha:binary_sensor.door": time.monotonicMs() },
       alarms: ["safety.smoke"],
     });
     expect(world.device()).toEqual({ muted: true, cameraAttached: true, batteryPct: 12, onBattery: true });
     world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.door" }));
     expect(world.ambient().open).toEqual([]);
+    expect(world.ambient().closed).toEqual(["ha:binary_sensor.door"]);
+  });
+
+  it("keeps what the camera sees while its detector says so: objects by label, a point, a scene change", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "visual.objects", { source: "device:cam0", data: { keys: 1, keysZone: "left", cup: 2 } }));
+    world.observe(stamped(time, "gesture.point", { source: "device:cam0", data: { zone: "right" } }));
+    world.observe(stamped(time, "visual.scene_changed", { source: "device:cam0" }));
+    // In the fixed list's order, whatever order the sidecar sent them in.
+    expect(world.visual()).toEqual({
+      objects: [
+        { label: "cup", count: 2 },
+        { label: "keys", count: 1, zone: "left" },
+      ],
+      pointZone: "right",
+      sceneChangedMs: time.monotonicMs(),
+    });
+    // A newer report replaces the last: what it no longer names is gone.
+    world.observe(stamped(time, "visual.objects", { source: "device:cam0", data: { cup: 1 } }));
+    expect(world.visual().objects).toEqual([{ label: "cup", count: 1 }]);
+    // Not said again: no longer so. A point holds the shortest.
+    time.advance(10_000);
+    expect(world.visual().pointZone).toBeUndefined();
+    time.advance(20_000);
+    expect(world.visual().objects).toEqual([]);
   });
 
   it("lets an alarm that is not said again end", () => {
@@ -265,6 +293,15 @@ describe("the world in words", () => {
     world.observe(stamp("presence.entered", { count: 2 }));
     world.observe(stamp("safety.smoke"));
     expect(worldDigest(world.snapshot())).toBe("More than one person is here. Sounding: the smoke alarm. 21°C.");
+  });
+
+  it("names where someone pointed and what the camera sees, by fixed labels only", () => {
+    const time = clock();
+    const { world, stamp } = live(time);
+    world.observe(stamp("presence.entered", { count: 1 }));
+    world.observe(stamp("gesture.point", { zone: "left" }, "device:cam0"));
+    world.observe(stamp("visual.objects", { keys: 1, cup: 2 }, "device:cam0"));
+    expect(worldDigest(world.snapshot())).toBe("Someone is here. Someone pointed to the left. The camera sees: cup (2), keys.");
   });
 
   it("says from this computer alone that nobody used it for a while, or that they asked not to be disturbed", () => {

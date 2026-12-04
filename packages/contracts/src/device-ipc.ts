@@ -3,6 +3,7 @@ import { z } from "zod";
 import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
 import {
+  CAMERA_ZONES,
   DEVICE_CHIME_NAMES,
   REPORTABLE_SENSOR_KINDS,
   SENSOR_KIND_PATTERN,
@@ -251,12 +252,6 @@ export type DeviceQosLevel = (typeof DEVICE_QOS_LEVELS)[number];
 export const DEVICE_QOS_REASONS = ["throttled", "memory"] as const;
 export type DeviceQosReason = (typeof DEVICE_QOS_REASONS)[number];
 
-/**
- * The parts of a picture a look may be narrowed to (`camera.look` `zone`): the sidecar crops it from the full-resolution
- * image before shrinking, so a zone is a real zoom. Words, not pixel boxes: a small model does not write boxes reliably.
- */
-export const CAMERA_ZONES = ["center", "left", "right", "top", "bottom"] as const;
-export type CameraZone = (typeof CAMERA_ZONES)[number];
 /** The most cameras one `device watch` may name. */
 export const DEVICE_MAX_CAMERAS = 4;
 /** The camera a watch holds when it names none: the one camera a sidecar had before cameras were named. */

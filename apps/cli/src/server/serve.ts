@@ -46,7 +46,13 @@ import {
   sensorStateOf,
   type DeviceSwitches,
 } from "../features/device/sensors.js";
-import { worldPortOf, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
+import {
+  worldPortOf,
+  registerSensorsSnapshotTool,
+  SENSORS_SNAPSHOT_TOOL_ID,
+  seenLine,
+  sensorSignalsSource,
+} from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { createDeviceQos, type DeviceQos, type QosSend } from "../features/device/qos.js";
 import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration } from "../features/device/camera-tool.js";
@@ -1549,6 +1555,11 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
     qosLevel: () => deviceQosOf(runtime).current.level,
     listed,
     sensorsPaused: () => sensorStateOf(runtime).paused,
+    // A camera's detector reports under its camera's id, as the sidecar names its sensors.
+    seen: (cameraId, zone) => {
+      const hub = loadedSensorHub(runtime);
+      return hub === undefined ? undefined : seenLine(hub.world.visual(`device:${cameraId}`), zone);
+    },
     // In the workspace's language, with English beside Bulgarian.
     readText: async (frame) => await runtime.readImageText(frame.data, await runtime.ocrLanguageOf(workspaceId)),
     snapshot: async (camera, width) => {

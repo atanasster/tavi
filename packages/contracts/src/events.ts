@@ -12,14 +12,8 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
-import {
-  CAMERA_ZONES,
-  CameraIdSchema,
-  DEVICE_PHRASE_NAMES,
-  DEVICE_QOS_LEVELS,
-  DEVICE_QOS_REASONS,
-  DeviceEffectSchema,
-} from "./device-ipc.js";
+import { CAMERA_ZONES } from "./sensor-kinds.js";
+import { CameraIdSchema, DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS, DeviceEffectSchema } from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
