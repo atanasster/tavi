@@ -153,8 +153,12 @@ export function reduceEmbodiment(
       break;
     }
     case "replyStarted":
-    case "playbackStarted":
       lifecycle("speaking");
+      break;
+    case "playbackStarted":
+      // A chunk still queued on the device may begin after the turn's stream ended and the agent went idle: that
+      // is not a new reply, so only a turn still under way speaks.
+      if (next.lifecycle === "thinking" || next.lifecycle === "speaking") lifecycle("speaking");
       break;
     case "speechTrack":
       extra.push({ kind: "speech", track: event.track });

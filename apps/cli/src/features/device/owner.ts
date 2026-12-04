@@ -37,6 +37,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import type { EmbodimentEvent } from "./embodiment.js";
+import type { PlaybackClock } from "./playback.js";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
@@ -128,6 +129,8 @@ export interface DeviceCommandDependencies {
   readonly stopMotion: () => boolean;
   /** What happened, for the embodiment arbiter (`embodiment.ts`), which turns it into the agent's cues for its bodies. */
   readonly embody?: (event: EmbodimentEvent) => void;
+  /** When each chunk began to sound (`device spoken`'s `started`), for the speech track. */
+  readonly playback?: Pick<PlaybackClock, "started">;
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
   readonly stopSpokenMove?: () => boolean;
   /** Whether Home has a turn running now. */
@@ -261,7 +264,13 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   if (input.action === "spoken") {
     const { taskId, chunkIndex, chars, done } = input;
-    return { ok: true, result: { recorded: deps.spokenReplies.played(taskId, { chunkIndex, chars, done }) } };
+    const recorded = deps.spokenReplies.played(taskId, { chunkIndex, chars, done });
+    // The chunk of the turn being said began to sound: a body moving with the voice is timed from now.
+    if (input.started === true && recorded) {
+      deps.playback?.started(taskId, chunkIndex, deps.monotonicMs());
+      deps.embody?.({ kind: "playbackStarted" });
+    }
+    return { ok: true, result: { recorded } };
   }
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;

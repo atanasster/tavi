@@ -78,7 +78,8 @@ import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
-import { deviceStagesLog, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
+import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
+import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -815,6 +816,9 @@ export async function serve(
       };
       // Each spoken turn's time to its first word and to its end, for `tavi device status`.
       state.deviceStages = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      // How long the device takes to sound a chunk once sent, learnt from those turns, for a sidecar that does not say.
+      playbackDirectories.set(runtime, deviceDirectoryOf(options));
+      refreshPlaybackLag(runtime);
       // What the owner decided of each sensor observation, for `tavi device status --decisions`.
       state.deviceDecisions = deviceDecisionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
       // What it learned of those decisions' answers, read with `sensor.learn` on.
@@ -1223,9 +1227,15 @@ function openSubscription(
     for (const id of ended) connection.dropSubscription(id);
     ended.clear();
   }
+  /** The device turn's task, once the subscription is attached: what its chunks are timed under. */
+  let spokenTask: string | undefined;
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
+    // When each chunk of the reply went to the device: it sounds a little later (`playback.ts`).
+    for (const out of spoken.events)
+      if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
+        notePlaybackSent(runtime, spokenTask, out.chunkIndex);
     for (const event of embodimentOfSpeech(spoken.events, spoken.done)) embodimentOf(runtime).dispatch(event);
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
@@ -1256,6 +1266,7 @@ function openSubscription(
       release();
     },
     attach(taskId, from) {
+      spokenTask = taskId;
       try {
         const result = runtime.runEventBus.subscribe({
           taskId,
@@ -1651,6 +1662,48 @@ async function deviceQuietHoursOf(runtime: TaviRuntime, workspace: string): Prom
 
 /** How often the owner looks whether quiet hours began or ended, for the embodiment arbiter. */
 const QUIET_HOURS_CHECK_MS = 60_000;
+
+/** Each owner's playback clock, the device folder its stage log is in, and the lag learnt from it. */
+const playbacks = new WeakMap<object, { readonly clock: PlaybackClock; lagMs?: number }>();
+const playbackDirectories = new WeakMap<object, string>();
+
+/** The owner's playback clock (`playback.ts`), made the first time it is asked for. */
+export function playbackOf(runtime: object): PlaybackClock {
+  const known = playbacks.get(runtime);
+  if (known !== undefined) return known.clock;
+  // The clock reads the lag as it is now, each time it estimates.
+  const made: { readonly clock: PlaybackClock; lagMs?: number } = {
+    clock: createPlaybackClock(() => made.lagMs ?? DEFAULT_PLAYBACK_LAG_MS),
+  };
+  playbacks.set(runtime, made);
+  return made.clock;
+}
+
+/** Reads the lag again from the stage log, in the background: each turn's first chunk asks, so it follows the board. */
+function refreshPlaybackLag(runtime: TaviRuntime): void {
+  const directory = playbackDirectories.get(runtime);
+  if (directory === undefined) return;
+  playbackOf(runtime);
+  void readDeviceStages(directory)
+    .then((turns) => {
+      const known = playbacks.get(runtime);
+      const lag = playbackLagOf(turns);
+      if (known !== undefined && lag !== undefined) known.lagMs = lag;
+    })
+    .catch((error: unknown) => {
+      // Said once: the clock keeps the lag it had, or the default.
+      if (playbackLogWarned.has(runtime)) return;
+      playbackLogWarned.add(runtime);
+      runtime.logger.warn("the device's stage log could not be read for its playback lag", { error: errorMessage(error) });
+    });
+}
+const playbackLogWarned = new WeakSet<object>();
+
+/** A chunk of `taskId`'s reply went to the device now. */
+function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number): void {
+  playbackOf(runtime).sent(taskId, chunkIndex, monotonicMs());
+  if (chunkIndex === 0) refreshPlaybackLag(runtime);
+}
 
 /** Each owner's quiet-hours check, while a motion controller is attached. */
 const quietChecks = new WeakMap<object, () => Promise<void>>();
@@ -2977,6 +3030,7 @@ async function dispatchCommand(
           return motionLinks.get(runtime)?.stop() ?? false;
         },
         embody: (event) => embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event),
+        playback: playbackOf(runtime),
         stopSpokenMove: () => {
           if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
           // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.

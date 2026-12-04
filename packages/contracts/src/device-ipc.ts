@@ -419,11 +419,16 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * of it so far. Sent as each chunk ends, and at least when playback stops
    * early. On a barge-in the reply's model context keeps only what was said,
    * and the chat's history marks where it was cut (`DeviceSpokenResult`).
+   * With `started` (`chars` 0, `done` false), sent the moment the chunk
+   * begins to sound: what a body moving with the voice is timed by. A
+   * sidecar that does not send it is estimated from the last turns' first
+   * audio (`firstAudioMs`).
    */
   z.strictObject({
     action: z.literal("spoken"),
     ...SpokenPositionShape,
     done: z.boolean(),
+    started: z.literal(true).optional(),
   }),
   /**
    * What the device measured of an utterance's turn, on its own clock, in

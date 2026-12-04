@@ -37,6 +37,7 @@ import {
   deviceDirectoryOf,
   deviceQosOf,
   findLiveOwner,
+  playbackOf,
   recheckQuietHours,
   rescoreHeldNotices,
   serve,
@@ -813,6 +814,28 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await device.request("device", partial, "r1")).result).toEqual({ backchannel: false, prefilling: false });
     expect(calls).toBe(2);
     second.off();
+  });
+
+  it("times each chunk from when it began to sound: as the device says, else estimated from when it was sent", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: SUNNY }] }));
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "t1"), "t1");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const home = (turn.response.result as { taskId: string }).taskId;
+    const clock = playbackOf(handle.runtime);
+    // Sent, and not said to have started: estimated a little after it was sent.
+    expect(clock.startOf(home, 0)).toMatchObject({ reported: false });
+    const started = { action: "spoken", taskId: home, chunkIndex: 1, chars: 0, done: false, started: true };
+    expect((await device.request("device", started, "s1")).result).toEqual({ recorded: true });
+    expect(clock.startOf(home, 1)).toMatchObject({ reported: true });
+    // A chunk still queued as the turn's stream ended is no new reply: the agent stays idle.
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
+    // Nor is a chunk of a turn not being said: not recorded, and not timed.
+    const stale = { ...started, taskId: "elsewhere" };
+    expect((await device.request("device", stale, "s2")).result).toEqual({ recorded: false });
+    expect(clock.startOf("elsewhere", 1)).toBeUndefined();
   });
 
   it("keeps in the reply's context only what the person heard before talking over it, and repeats only that", async () => {
