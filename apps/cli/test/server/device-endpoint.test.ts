@@ -25,6 +25,7 @@ import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { recordVisionBench } from "../../src/features/models/vision-bench.js";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
+import { embodimentOf } from "../../src/features/device/embodiment.js";
 import { modelStateOf } from "../../src/features/device/models.js";
 import { loadedSensorHub, sensorHubOf } from "../../src/features/device/sensors.js";
 import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../../src/features/device/decisions.js";
@@ -2293,6 +2294,30 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await controller.close();
     await waitFor(() => told.length === 2);
     expect(told).toEqual(["Something is in my way.", "I couldn't finish that move."]);
+  });
+
+  it("tells the embodiment arbiter what the device hears, and where the voice came from", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const device = await attachDevice(directory);
+    const told: unknown[] = [];
+    embodimentOf(handle.runtime).attach((output) => told.push(output));
+    await device.request("device", { action: "partial", text: "what time", utteranceId: "p1", stable: false }, "p1");
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("listening");
+    await device.request("device", { action: "sensor", kind: "audio.direction", eventId: "d1", data: { azimuthDeg: 25 } }, "d1");
+    expect(told).toContainEqual({ kind: "attend", gaze: { azimuthDeg: 25, weight: 1 } });
+    // A fast intent is answered at once: thinking, a nod, and idle again.
+    await device.request("device", utterance("what time is it", "u1"), "u1");
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
+    expect(told).toContainEqual(expect.objectContaining({ kind: "cue", cue: expect.objectContaining({ lifecycle: "thinking" }) }));
+    const cues = () => told.filter((output) => (output as { kind: string }).kind === "cue").length;
+    const before = cues();
+    // A spoken stop holds still at once: no nod first, and expressive motion held.
+    await device.request("device", utterance("stop", "u2"), "u2");
+    expect(cues()).toBe(before);
+    expect(embodimentOf(handle.runtime).state.holdStill).toBe(true);
+    await device.request("device", { action: "sensor", kind: "mute.on", eventId: "m1" }, "m1");
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("muted");
   });
 
   it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {

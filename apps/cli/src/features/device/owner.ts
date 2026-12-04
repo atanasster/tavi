@@ -36,6 +36,7 @@ import {
 import type { Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
+import type { EmbodimentEvent } from "./embodiment.js";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
@@ -123,6 +124,8 @@ export interface DeviceCommandDependencies {
    * or none connected (which has then stopped on its own).
    */
   readonly stopMotion: () => boolean;
+  /** What happened, for the embodiment arbiter (`embodiment.ts`), which turns it into the agent's cues for its bodies. */
+  readonly embody?: (event: EmbodimentEvent) => void;
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
   readonly stopSpokenMove?: () => boolean;
   /** Whether Home has a turn running now. */
@@ -266,7 +269,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   if (input.action === "partial") {
     // Someone is speaking to the device: the world state knows it before their words are final.
-    if (!deps.sensors.muted && input.text.trim() !== "") (await deps.sensorHub()).world.note({ kind: "speaking", speaking: true });
+    if (!deps.sensors.muted && input.text.trim() !== "") {
+      (await deps.sensorHub()).world.note({ kind: "speaking", speaking: true });
+      deps.embody?.({ kind: "partial" });
+    }
     return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
   }
   if (input.action === "interrupt") {
@@ -284,6 +290,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     // The person talked over the device: a barge-in when it stopped a turn or a move, else only someone speaking.
     // Muted, nothing.
     if (!deps.sensors.muted) (await deps.sensorHub()).world.note(stopped ? { kind: "bargeIn" } : { kind: "speaking", speaking: true });
+    if (stopped) deps.embody?.({ kind: "bargeIn" });
     // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
     if (turnStopped) deps.stopMotion();
     if (stopped) await noteDismissal(deps);
@@ -323,11 +330,14 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // A retry after a dropped connection: answered as the first time, and nothing moves again.
   const answered = deps.sensors.commands.get(operationKey);
   if (answered !== undefined) return answered;
+  const matched = fast ?? (command?.command.kind === "intent" ? { intent: command.command.intent, locale: command.locale } : undefined);
+  // A turn starts on it, or a fast intent or command answers it at once (said as `spoken` once answered). Not on a
+  // stop, which holds still at once, nor on a retry, which was told already.
+  if (matched?.intent.kind !== "stop") deps.embody?.({ kind: "utterance", atMs: deps.monotonicMs() });
   if (command !== undefined && command.command.kind !== "intent" && command.command.kind !== "camera.look") {
     const done = await commandOnDevice(deps, principalId, operationKey, input.text, command.command, command.locale);
     if (done !== undefined) return done;
   }
-  const matched = fast ?? (command?.command.kind === "intent" ? { intent: command.command.intent, locale: command.locale } : undefined);
   if (matched === undefined) {
     await yieldSensorTurn(deps);
     // "What do you see?", said and finished: the turn starts with the look, so the model is asked once, with the
@@ -358,6 +368,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const home = await deps.homeOf(workspaceId, principalId);
   // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
   if (intent.kind === "stop") {
+    deps.embody?.({ kind: "stop" });
     deps.stopMotion();
     await noteDismissal(deps);
     if (home !== undefined) {
@@ -390,6 +401,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     doneMs: deps.now().getTime() - asked.getTime(),
     end: "intent",
   });
+  if (intent.kind !== "stop") deps.embody?.({ kind: "spoken" });
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
 }
 
@@ -505,6 +517,7 @@ async function commandOnDevice(
     result: { kind: "intent", intent: command.kind, text: answer.text, lang: locale, effects: answer.effects },
   };
   remember(deps.sensors.commands, operationKey, done);
+  deps.embody?.({ kind: "spoken" });
   return done;
 }
 
@@ -603,12 +616,16 @@ async function sensorOnDevice(
   );
   if (!accepted.ok) return ignored(accepted.reason);
   world.observe(accepted.observation);
+  // Where the voice came from: what the agent attends to.
+  const azimuthDeg = input.data?.["azimuthDeg"];
+  if (kind === "audio.direction" && typeof azimuthDeg === "number") deps.embody?.({ kind: "voiceDirection", azimuthDeg });
   // Who is here, or a call: what the heartbeat held for the person may be told now.
   if (kind.startsWith("presence.") || kind === "os.mic") deps.presenceChanged?.();
   if (kind === "mute.on" || kind === "mute.off") {
     // Muting the device right after a sensor spoke dismisses what it said.
     if (kind === "mute.on") await noteDismissal(deps);
     sensors.muted = kind === "mute.on";
+    deps.embody?.({ kind: "mute", on: sensors.muted });
     await deps.saveSwitches?.({ muted: sensors.muted, paused: sensors.paused });
     // A muted device turns toward no voice.
     await deps.refreshReflexes?.();

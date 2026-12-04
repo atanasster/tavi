@@ -54,7 +54,7 @@ import {
   sensorSignalsSource,
 } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
-import { createDeviceQos, type DeviceQos, type QosSend } from "../features/device/qos.js";
+import { createDeviceQos, type DeviceQos, qosLevelOf, type QosSend } from "../features/device/qos.js";
 import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration } from "../features/device/camera-tool.js";
 import { homeCameraSnapshot } from "../features/device/home-cameras.js";
 import { glanceEdgeOf } from "../features/device/glance.js";
@@ -150,6 +150,7 @@ import {
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { noteMotionPort } from "../features/doctor/motion-port.js";
+import { embodimentOf, embodimentOfSpeech } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
@@ -1208,6 +1209,7 @@ function openSubscription(
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
+    for (const event of embodimentOfSpeech(spoken.events, spoken.done)) embodimentOf(runtime).dispatch(event);
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
   };
@@ -1634,6 +1636,8 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
   telemetryGates.set(runtime, gate);
   if (!gate(telemetry, monotonicMs())) return;
   (await sensorHubOf(runtime)).world.note({ kind: "telemetry", telemetry });
+  // Lifted: the head holds still until the next turn, whatever was moving it.
+  if (telemetry.event === "pickup") embodimentOf(runtime).dispatch({ kind: "pickup" });
   if (telemetry.event !== "pickup" || !link.movedWithin(PICKUP_AFTER_GOAL_MS)) return;
   const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
   const home = principal === undefined ? undefined : await runtime.store.asPort().repositories.tasks.homeOf(workspace, principal);
@@ -1709,9 +1713,10 @@ const deviceQoses = new WeakMap<object, DeviceQos>();
 export function deviceQosOf(runtime: object): DeviceQos {
   const known = deviceQoses.get(runtime);
   if (known !== undefined) return known;
-  const made = createDeviceQos(undefined, undefined, (reading) =>
-    loadedSensorHub(runtime)?.world.note({ kind: "throttled", throttled: reading.throttled }),
-  );
+  const made = createDeviceQos(undefined, undefined, (reading) => {
+    loadedSensorHub(runtime)?.world.note({ kind: "throttled", throttled: reading.throttled });
+    embodimentOf(runtime).dispatch({ kind: "boardPressure", minimal: qosLevelOf(reading).level === "minimal" });
+  });
   deviceQoses.set(runtime, made);
   return made;
 }
@@ -2907,6 +2912,7 @@ async function dispatchCommand(
           spokenMoveStops.delete(runtime);
           return motionLinks.get(runtime)?.stop() ?? false;
         },
+        embody: (event) => embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event),
         stopSpokenMove: () => {
           if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
           // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.
