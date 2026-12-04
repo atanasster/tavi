@@ -2156,7 +2156,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("moves through the controller only on the button, never on a spoken yes", async () => {
     const directory = directories.create();
-    const { controller, said } = await motionController(directory);
+    const { controller, said } = await motionController(directory, undefined, 2);
     const handle = await startDevice(
       directory,
       callsInTurn(["motion.turn", "motion.turn", "motion.turn"], "Done.", { degrees: -90 }),
@@ -2425,7 +2425,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("stops Home's moving turn when the device is picked up, and turns toward no voice while muted", async () => {
     const directory = directories.create();
-    const { controller, said } = await motionController(directory, 1000);
+    const { controller, said } = await motionController(directory, 1000, 2);
     const handle = await startDevice(directory, speaksThenWaits("Let me move over there. "), true, ["mutating"], controller.socketPath);
     await setSettings(handle.runtime.store.asPort().repositories, { motionReflexes: ["faceVoice", "stopOnPickup"] });
     const device = await attachDevice(directory);

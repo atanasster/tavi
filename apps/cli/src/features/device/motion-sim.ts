@@ -4,6 +4,7 @@ import {
   decodeMotionLine,
   encodeMotionFrame,
   MOTION_HEARTBEAT_TIMEOUT_MS,
+  MOTION_TELEMETRY_PER_SECOND,
   motionChecksum,
   motionLineReader,
   MOTION_PROTOCOL_MIN_VERSION,
@@ -18,6 +19,7 @@ import {
 
 import { discardStaleSocket } from "../../server/device-endpoint.js";
 import type { GoalRequest } from "./motion.js";
+import { initialRealiser, poseOf, realiseInput, realiseRestAt, realiseStep } from "./motion-realise.js";
 
 /**
  * A simulated actuator controller on a unix socket: what `tavi device
@@ -50,7 +52,7 @@ export interface SimulatedControllerOptions {
   /** A move longer than this many centimetres is blocked halfway, as by something in the way. */
   readonly blockAfterCm?: number;
   /**
-   * The highest protocol version it speaks, named in its hello (default 2). Past this owner's, every frame
+   * The highest protocol version it speaks, named in its hello (default 3). Past this owner's, every frame
    * it writes is framed in it: a controller the owner cannot read.
    */
   readonly version?: number;
@@ -69,8 +71,10 @@ export interface SimulatedControllerOptions {
 }
 
 export const SIMULATED_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
-/** The version it speaks unless told otherwise: 2, until it shows the agent's cues as version 3 asks. */
-export const SIMULATED_VERSION = 2;
+/** The version it speaks unless told otherwise: 3, so it shows the agent's cues (`--protocol 2` stands in for an older board). */
+export const SIMULATED_VERSION = 3;
+/** How often the simulated head steps its blending. */
+const REALISE_FRAME_MS = 20;
 /** The room a version 3 simulated controller gives motion nobody asked for: wider than the owner's cap, so the cap shows. */
 export const SIMULATED_ENVELOPE: MotionEnvelope = { panDeg: 30, tiltDeg: 15, speedDegS: 60 };
 /** The deadman a version 3 simulated controller names: inside `MOTION_V3_MAX_DEADMAN_MS`, as one with wheels must. */
@@ -137,6 +141,31 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     let stopOnPickup = true;
     let faceVoice = false;
     let pose = { panDeg: 0, tiltDeg: 0 };
+    // Version 3: the head shows the agent's cues as a firmware would (`motion-realise.ts`), stepped every
+    // `REALISE_FRAME_MS` while no goal moves it, and reports where it is at most `MOTION_TELEMETRY_PER_SECOND` a second.
+    let head = initialRealiser();
+    let reportedMs = 0;
+    let unreported = false;
+    const realise = setInterval(() => {
+      if (version < 3 || running !== undefined || frozen) return;
+      head = realiseStep(head, limits, REALISE_FRAME_MS);
+      const now = poseOf(head);
+      if (Math.abs(now.panDeg - pose.panDeg) >= 0.05 || Math.abs(now.tiltDeg - pose.tiltDeg) >= 0.05) {
+        pose = now;
+        unreported = true;
+      }
+      // A change held back by the rate is reported when it allows, so the last pose always reaches the owner.
+      if (unreported && performance.now() - reportedMs >= 1000 / MOTION_TELEMETRY_PER_SECOND) {
+        reportedMs = performance.now();
+        unreported = false;
+        report();
+      }
+    }, REALISE_FRAME_MS);
+    realise.unref();
+    /** The head takes the pose a goal left it in, at rest. */
+    const settleHead = () => {
+      head = realiseRestAt(head, pose);
+    };
     const bootedAt = performance.now() + (options.bootMs ?? 0);
     const send = (frame: ControllerMotionFrame) => {
       seq += 1;
@@ -161,6 +190,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       send({ type: "status", goalId: goal.goalId, outcome });
       // Where the head ended: reached when done, else held where it was (the simulation does not go partway).
       if (goal.goal === "look_at" && outcome === "done") pose = { panDeg: goal.panDeg, tiltDeg: goal.tiltDeg };
+      settleHead();
       report();
     };
     const heard = () => {
@@ -202,15 +232,14 @@ export async function startSimulatedController(options: SimulatedControllerOptio
           // Version 3: what the agent is doing, said as it changes; a gesture once per id.
           const gesture = frame.gesture === undefined ? "" : `, ${frame.gesture.kind} ${frame.gesture.id}`;
           log(`cue ${frame.lifecycle ?? "-"} ${frame.expression ?? "-"}${gesture}`);
+          head = realiseInput(head, frame);
         } else if (frame.type === "attend") {
-          // Version 3: where the voice came from. With faceVoice on, the head turns to it, within its pan limit.
+          // Version 3: where the voice came from. With faceVoice on, the head turns to it, within its pan limit;
+          // with expressive motion, a little, within its envelope.
           log(`attend ${String(frame.azimuthDeg)}° (weight ${String(frame.weight)})`);
-          if (faceVoice && frame.weight > 0 && running === undefined) {
-            const panDeg = Math.max(-limits.panDeg, Math.min(limits.panDeg, frame.azimuthDeg));
-            pose = { ...pose, panDeg };
-            log(`facing the voice at ${String(panDeg)}°`);
-            report();
-          }
+          head = realiseInput(head, frame);
+          if (faceVoice && frame.weight > 0 && running === undefined)
+            log(`facing the voice at ${String(Math.max(-limits.panDeg, Math.min(limits.panDeg, frame.azimuthDeg)))}°`);
         } else if (frame.type === "reflex") {
           stopOnPickup = frame.stopOnPickup;
           faceVoice = frame.faceVoice;
@@ -219,6 +248,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
               ? ""
               : `, expressive ${frame.expressive ? "on" : "off"}${frame.envelope === undefined ? "" : ` within ±${String(frame.envelope.panDeg)}° pan, ±${String(frame.envelope.tiltDeg)}° tilt, ${String(frame.envelope.speedDegS)}°/s`}`;
           log(`reflexes: faceVoice ${frame.faceVoice ? "on" : "off"}, stopOnPickup ${frame.stopOnPickup ? "on" : "off"}${expressive}`);
+          head = realiseInput(head, frame);
           report();
         }
       }),
@@ -230,6 +260,8 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       seq = 0;
       version = MOTION_PROTOCOL_MIN_VERSION;
       stopOnPickup = true;
+      head = initialRealiser();
+      settleHead();
       log("restarted");
       send(helloFrame);
     };
@@ -244,6 +276,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       restarts.delete(restart);
       pickups.delete(pickup);
       sockets.delete(socket);
+      clearInterval(realise);
       if (silence !== undefined) clearTimeout(silence);
       end("stopped", "the owner went away");
     });

@@ -551,10 +551,11 @@ async function simulateController(options: DeviceCliOptions, io: CliIo): Promise
     socketPath,
     ...(options.blockAfterCm === undefined ? {} : { blockAfterCm: options.blockAfterCm }),
     ...(options.pickupAfterMs === undefined ? {} : { pickupAfterMs: options.pickupAfterMs }),
+    ...(options.protocol === undefined ? {} : { version: options.protocol }),
     log: (line) => io.stdout(`${line}\n`),
   });
   io.stdout(
-    `a simulated controller listens on ${socketPath}: protocol ${String(SIMULATED_VERSION)}, ` +
+    `a simulated controller listens on ${socketPath}: protocol ${String(options.protocol ?? SIMULATED_VERSION)}, ` +
       `pan ±${String(limits.panDeg)}°, tilt ±${String(limits.tiltDeg)}°, turn ±${String(limits.turnDeg)}°, move ±${String(limits.moveCm)} cm\n`,
   );
   await new Promise<void>((done) => {

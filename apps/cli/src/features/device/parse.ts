@@ -110,6 +110,9 @@ Options:
   --pickup-after <ms>        (simulate-controller) Be picked up once, this long
                              after the owner first says hello: it stops what it
                              is doing (stopOnPickup) and reports the pickup
+  --protocol <1|2|3>         (simulate-controller) The protocol version it
+                             speaks (default 3: it shows the agent's cues on
+                             its head); 2 or 1 stands in for an older board
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -145,6 +148,8 @@ export interface DeviceCliOptions {
   readonly blockAfterCm?: number;
   /** (simulate-controller) Picked up once, this long after the owner first says hello. */
   readonly pickupAfterMs?: number;
+  /** (simulate-controller) The protocol version it speaks (default 3); 2 keeps the one before cues. */
+  readonly protocol?: number;
   /** (status) The owner's last sensor decisions in words, from `decisions.jsonl`. */
   readonly decisions?: true;
   readonly format?: "text" | "json";
@@ -215,7 +220,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--format",
       "--data-dir",
     ],
-    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after"],
+    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
@@ -276,6 +281,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const pickupFlag = flags.get("--pickup-after");
   if (pickupFlag !== undefined && !/^[1-9]\d{0,6}$/.test(pickupFlag))
     throw new UsageError("--pickup-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
+  const protocolFlag = flags.get("--protocol");
+  if (protocolFlag !== undefined && !/^[1-3]$/.test(protocolFlag)) throw new UsageError("--protocol must be 1, 2 or 3", DEVICE_USAGE);
   const outDirectory = flags.get("--out");
   const script = flags.get("--script");
   if (action === "simulate" && ((positionals.length === 0) === (script === undefined) || outDirectory === undefined))
@@ -303,6 +310,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         pickupAfterMs: pickupFlag === undefined ? undefined : Number(pickupFlag),
+        protocol: protocolFlag === undefined ? undefined : Number(protocolFlag),
         format: format as "text" | "json" | undefined,
         decisions: switches.has("--decisions") ? (true as const) : undefined,
       }),

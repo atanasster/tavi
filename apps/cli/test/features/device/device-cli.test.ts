@@ -89,6 +89,11 @@ describe("tavi device", () => {
       listen: "m.sock",
       blockAfterCm: 20,
     });
+    expect(parseArgs(["device", "simulate-controller", "--listen", "m.sock", "--protocol", "2"]).device).toEqual({
+      action: "simulate-controller",
+      listen: "m.sock",
+      protocol: 2,
+    });
     expect(
       parseArgs(["device", "simulate", "a.wav", "b.WAV", "--out", "o", "--approve", "button", "--interrupt-after", "2"]).device,
     ).toEqual({
@@ -123,6 +128,7 @@ describe("tavi device", () => {
       ["device", "status", "--camera", "table.jpg"],
       ["device", "simulate-controller"],
       ["device", "simulate-controller", "--listen", "m.sock", "--block-after-cm", "0"],
+      ["device", "simulate-controller", "--listen", "m.sock", "--protocol", "4"],
       ["device", "simulate-controller", "--listen", "m.sock", "x.wav"],
       ["device", "status", "a.wav"],
     ])

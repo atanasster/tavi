@@ -6,7 +6,7 @@ import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VE
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createMotionLink, createTelemetryGate, type MotionLink } from "../../../src/features/device/motion.js";
+import { createMotionLink, createTelemetryGate, type MotionLink, type MotionTelemetry } from "../../../src/features/device/motion.js";
 import {
   SIMULATED_LIMITS,
   startSimulatedController,
@@ -161,7 +161,7 @@ describe("the motion link", () => {
   });
 
   it("says nothing of a round trip or a deadman for a version 2 controller", async () => {
-    const simulated = await controller();
+    const simulated = await controller({ version: 2 });
     const motion = link(simulated.socketPath);
     await motion.open();
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -243,6 +243,24 @@ describe("the motion link", () => {
     await waitFor(() => heard.some((line) => line.includes('"lifecycle":"listening","expression":"happy"')), 10_000);
   });
 
+  it("moves the simulated head as a version 3 firmware would: toward the voice inside the owner's cap, then parked asleep", async () => {
+    const simulated = await controller({ version: 3 });
+    const poses: MotionTelemetry[] = [];
+    const motion = createMotionLink(simulated.socketPath, {
+      reflexesOf: async () => ({ faceVoice: false, stopOnPickup: true, expressive: true }),
+      onTelemetry: (telemetry) => poses.push(telemetry),
+    });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    await waitFor(() => simulated.said.some((line) => line.includes("expressive on")));
+    motion.attend({ azimuthDeg: 60, weight: 1 });
+    await waitFor(() => (poses.at(-1)?.panDeg ?? 0) >= 19.5, 5000);
+    // Never past the owner's cap of 20°, though the voice was at 60° and the head's own envelope is 30°.
+    expect(Math.max(...poses.map((pose) => pose.panDeg ?? 0))).toBeLessThanOrEqual(20);
+    motion.cue({ lifecycle: "asleep", affect: { expression: "neutral" } });
+    await waitFor(() => (poses.at(-1)?.tiltDeg ?? 0) <= -9.5 && Math.abs(poses.at(-1)?.panDeg ?? 99) <= 0.5, 5000);
+  });
+
   it("keeps a version 3 head that declares no envelope still, and tells a version 2 one nothing of it", async () => {
     const reflexesOf = async () => ({ faceVoice: false, stopOnPickup: true, expressive: true });
     const still = await controller({ version: 3, envelope: null });
@@ -252,7 +270,7 @@ describe("the motion link", () => {
     await waitFor(() => still.said.includes("reflexes: faceVoice off, stopOnPickup on, expressive off"));
     head.cue({ lifecycle: "thinking", affect: { expression: "neutral" }, gesture: { kind: "nod", intensity: 0.5, id: "g1" } });
     await waitFor(() => still.said.includes("cue thinking neutral"));
-    const older = await controller();
+    const older = await controller({ version: 2 });
     const old = createMotionLink(older.socketPath, { reflexesOf });
     cleanups.push(() => old.close());
     await old.open();
@@ -263,7 +281,7 @@ describe("the motion link", () => {
   });
 
   it("tells a controller older than version 3 nowhere to attend", async () => {
-    const simulated = await controller();
+    const simulated = await controller({ version: 2 });
     const motion = link(simulated.socketPath);
     await motion.open();
     motion.attend({ azimuthDeg: 30, weight: 1 });
@@ -298,7 +316,7 @@ describe("the motion link", () => {
   });
 
   it("stops the motors when the owner falls silent", async () => {
-    const simulated = await controller({ msPer: 1000, heartbeatTimeoutMs: 150 });
+    const simulated = await controller({ version: 2, msPer: 1000, heartbeatTimeoutMs: 150 });
     const line = await raw(simulated.socketPath);
     line.write(encodeMotionFrame(1, { type: "hello" }, 1));
     line.write(encodeMotionFrame(2, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }, 2));
@@ -308,7 +326,7 @@ describe("the motion link", () => {
   });
 
   it("refuses a frame whose checksum fails or that is of another version, and moves nothing", async () => {
-    const simulated = await controller();
+    const simulated = await controller({ version: 2 });
     const line = await raw(simulated.socketPath);
     line.write(encodeMotionFrame(1, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }).replace("90", "91"));
     const other = "3 2 stop {}";
@@ -320,7 +338,7 @@ describe("the motion link", () => {
   });
 
   it("says hello again until a controller still booting answers, and still tells a restart after it", async () => {
-    const simulated = await controller({ bootMs: 1000, msPer: 1000 });
+    const simulated = await controller({ version: 2, bootMs: 1000, msPer: 1000 });
     const motion = link(simulated.socketPath);
     await motion.open();
     expect(motion.version).toBe(2);
@@ -539,7 +557,7 @@ describe("the motion link", () => {
   });
 
   it("sets the reflexes as it connects, reads the telemetry, and is stopped by a pickup", async () => {
-    const simulated = await controller({ msPer: 1000, batteryPct: 80 });
+    const simulated = await controller({ version: 2, msPer: 1000, batteryPct: 80 });
     const heard: unknown[] = [];
     let reflexes = { faceVoice: true, stopOnPickup: true, expressive: false };
     const motion = createMotionLink(simulated.socketPath, {
@@ -577,13 +595,13 @@ describe("the motion link", () => {
 
   it("opens the line again on its own when kept open", async () => {
     const socketPath = join(directories.create(), "c.sock");
-    const first = await startSimulatedController({ socketPath });
+    const first = await startSimulatedController({ version: 2, socketPath });
     const motion = createMotionLink(socketPath, { reconnectMs: 50 });
     cleanups.push(() => motion.close());
     await motion.open();
     await first.close();
     await waitFor(() => motion.limits === undefined);
-    const again = await controller({ socketPath });
+    const again = await controller({ version: 2, socketPath });
     await waitFor(() => again.said.includes("the owner said hello"));
     expect(motion.version).toBe(2);
   });
