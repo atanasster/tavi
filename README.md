@@ -288,7 +288,9 @@ lifting the device. A version 3 controller's head also moves a little on its
 own, a nod as you finish speaking, a look toward your voice and a sway with
 Tavi's own as it speaks, inside a small envelope (`expressive`, on by default); with `tavi config set motion.reflexes
 faceVoice,stopOnPickup,expressive` it turns fully toward whoever speaks:
-[Let Tavi move](docs/use-cases/run-and-maintain/let-tavi-move.md).
+[Let Tavi move](docs/use-cases/run-and-maintain/let-tavi-move.md). If you write the board's firmware yourself
+([DEVICE.md](docs/DEVICE.md#writing-a-controllers-firmware)), `tavi device check-controller /dev/ttyACM0` checks it against the protocol on the board and reports the
+numbers Tavi relies on, how fast it stops and how soon it stops on its own when Tavi falls silent.
 
 ## Commands
 
