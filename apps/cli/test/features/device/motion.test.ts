@@ -2,7 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VERSION, SPEECH_MAX_LEVELS } from "@tavi/contracts";
+import {
+  encodeMotionFrame,
+  motionChecksum,
+  motionLineReader,
+  MOTION_NO_LIMITS,
+  MOTION_PROTOCOL_VERSION,
+  SPEECH_MAX_LEVELS,
+} from "@tavi/contracts";
 import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -158,6 +165,50 @@ describe("the motion link", () => {
     const status = motion.status();
     expect(status).toMatchObject({ attached: true, version: 3, roundTripMs: expect.any(Number) });
     expect(status).not.toHaveProperty("deadmanMs");
+  });
+
+  it("takes a version 4 screen that names no limits as moving nothing, and a touch on it fails no goal", async () => {
+    const path = join(directories.create(), "v4.sock");
+    const display = {
+      catalog: ["face"],
+      face: "procedural",
+      width: 360,
+      height: 360,
+      shape: "round",
+      color: "rgb565",
+      update: "fast",
+      pointer: "coarse",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 2, columns: 20 },
+    } as const;
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      let seq = 0;
+      const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
+        seq += 1;
+        socket.write(`${encodeMotionFrame(seq, frame, version)}\n`);
+      };
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          if (line.includes(" hello ")) say({ type: "hello", version: 4, display }, 1);
+          const beat = /^4 \d+ beat \{"n":(\d+)\}/.exec(line);
+          if (beat !== null) say({ type: "beat", n: Number(beat[1]) }, 4);
+          const goal = /^4 \d+ goal .*"goalId":"([^"]+)"/.exec(line);
+          if (goal === null) return;
+          // A touch arrives while the goal runs; the goal still ends as the board says.
+          say({ type: "input", input: { inputId: "i1", rev: 0, action: "wake" } }, 4);
+          say({ type: "status", goalId: goal[1] as string, outcome: "limit" }, 4);
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const motion = link(path);
+    await motion.open();
+    expect(motion.limits).toEqual(MOTION_NO_LIMITS);
+    expect(motion.status()).toMatchObject({ attached: true, version: 4 });
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("limit");
   });
 
   it("says nothing of a round trip or a deadman for a version 2 controller", async () => {

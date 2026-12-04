@@ -7,6 +7,7 @@ import {
   MOTION_HELLO_RESEND_MS,
   MOTION_MAX_LINE,
   MOTION_PROTOCOL_MIN_VERSION,
+  MOTION_NO_LIMITS,
   MOTION_PROTOCOL_VERSION,
   MOTION_V3_MAX_DEADMAN_MS,
   type MotionEnvelope,
@@ -254,7 +255,9 @@ export async function checkController(path: string, options: ControllerCheckOpti
     }
     const helloMs = round(performance.now() - helloFrom);
     session.version = Math.min(hello.version, MOTION_PROTOCOL_VERSION);
-    const { limits, deadmanMs } = hello;
+    // A version 4 board with a screen and no motors names no limits: it moves nothing.
+    const { deadmanMs } = hello;
+    const limits = hello.limits ?? MOTION_NO_LIMITS;
     const wheels = limits.turnDeg > 0 || limits.moveCm > 0;
     const controller = {
       version: hello.version,

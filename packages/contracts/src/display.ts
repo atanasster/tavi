@@ -203,16 +203,24 @@ export const DisplaySceneSchema = z
   .refine((scene) => new Set(scene.cards.map((card) => card.cardId)).size === scene.cards.length, "card ids are unique");
 export type DisplayScene = z.infer<typeof DisplaySceneSchema>;
 
-/** What the owner sends a sink, on a serial line or as `display.*` events on the device's socket. */
-export const DisplayFrameSchema = z.discriminatedUnion("type", [
+/**
+ * The frames that carry the scene's own state, the same on every transport: on a serial line they follow version 3's
+ * `cue`, `attend` and `speech`, which a head is sent too.
+ */
+export const DISPLAY_STATE_FRAMES = [
   z.strictObject({ type: z.literal("scene"), scene: DisplaySceneSchema }),
-  z.strictObject({ type: z.literal("cue"), rev: RevSchema, cue: EmbodimentCueSchema, expressive: z.boolean() }),
-  z.strictObject({ type: z.literal("attend"), rev: RevSchema, gaze: EmbodimentGazeSchema }),
-  z.strictObject({ type: z.literal("speech"), rev: RevSchema, track: SpeechTrackSchema }),
   z.strictObject({ type: z.literal("caption"), caption: DisplayCaptionSchema }),
   z.strictObject({ type: z.literal("card"), card: DisplayCardSchema }),
   z.strictObject({ type: z.literal("status"), status: DisplayStatusSchema }),
   z.strictObject({ type: z.literal("clear"), clear: DisplayClearSchema }),
+] as const;
+
+/** What the owner sends a sink, on a serial line or as `display.*` events on the device's socket. */
+export const DisplayFrameSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("cue"), rev: RevSchema, cue: EmbodimentCueSchema, expressive: z.boolean() }),
+  z.strictObject({ type: z.literal("attend"), rev: RevSchema, gaze: EmbodimentGazeSchema }),
+  z.strictObject({ type: z.literal("speech"), rev: RevSchema, track: SpeechTrackSchema }),
+  ...DISPLAY_STATE_FRAMES,
 ]);
 export type DisplayFrame = z.infer<typeof DisplayFrameSchema>;
 export type DisplayFrameType = DisplayFrame["type"];

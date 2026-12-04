@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { utf8Bytes } from "./content-label.js";
+import { DISPLAY_DEFAULT_LINE, DisplayCapabilitiesSchema, DISPLAY_STATE_FRAMES, DisplayInputSchema } from "./display.js";
 import {
   EMBODIMENT_EXPRESSIONS,
   EMBODIMENT_LIFECYCLES,
@@ -53,8 +55,16 @@ import {
  * anything moves, which times the deadman) and `fault` (`stall`, `overheat`,
  * `undervoltage`: a current or torque limit, or a supply, tripped). Versions 1
  * and 2 keep working unchanged.
+ *
+ * Version 4 carries a screen on the same line (`display.ts`). The controller's `hello` may carry `display`, the
+ * screen's capabilities, and in version 4 `limits` is optional: a board with a screen and no motors sends none, and
+ * is offered no motion. A board with both sends both. The owner adds `scene`, `caption`, `card`, `status` and
+ * `clear`, each the display frame of that name under its own key; `cue`, `attend` and `speech` are version 3's. The
+ * controller adds `input`, a touch or a button on the screen. A line is at most the board's `maxLine`
+ * (`MOTION_MAX_LINE` unless it says more), counted in UTF-8 bytes. Beats, the resent hello and the checksum are
+ * unchanged, and versions 1 to 3 keep working unchanged.
  */
-export const MOTION_PROTOCOL_VERSION = 3;
+export const MOTION_PROTOCOL_VERSION = 4;
 /** The oldest version the owner speaks, and the one every `hello` is framed in. */
 export const MOTION_PROTOCOL_MIN_VERSION = 1;
 /** How often the owner says `hello` again until the controller answers. */
@@ -73,8 +83,8 @@ export const MOTION_V3_LIVENESS_MS = 1_000;
 export function motionBeatMs(deadmanMs: number | undefined): number {
   return deadmanMs === undefined ? MOTION_HEARTBEAT_MS : Math.max(1, Math.floor(deadmanMs / 3));
 }
-/** The longest line either side sends or reads, its newline excluded. */
-export const MOTION_MAX_LINE = 512;
+/** The longest line either side sends or reads, its newline excluded, unless a version 4 screen says it reads more. */
+export const MOTION_MAX_LINE = DISPLAY_DEFAULT_LINE;
 
 /** The goals the motion tools ask for: high-level, the controller works out the motors. */
 export const MOTION_GOALS = ["look_at", "turn", "move"] as const;
@@ -114,6 +124,11 @@ export const MOTION_TELEMETRY_PER_SECOND = 5;
 const VERSION_2_FRAMES: readonly string[] = ["reflex", "telemetry"];
 /** The frames versions 1 and 2 do not have. */
 const VERSION_3_FRAMES: readonly string[] = ["cue", "attend", "speech"];
+/**
+ * The frames versions 1 to 3 do not have: a screen's. The owner's `status` (the screen's marks) shares its name with
+ * the controller's (a goal's outcome), so it is told apart by its `status` field once read.
+ */
+const VERSION_4_FRAMES: readonly string[] = ["scene", "caption", "card", "clear", "input"];
 
 /** The longest deadman a version 3 controller may name while its wheels can move. */
 export const MOTION_V3_MAX_DEADMAN_MS = 500;
@@ -154,6 +169,8 @@ export const MotionLimitsSchema = z.strictObject({
   moveCm: z.number().min(0).max(500),
 });
 export type MotionLimits = z.infer<typeof MotionLimitsSchema>;
+/** The limits of a version 4 board that names none, a screen with no motors: it moves nothing. */
+export const MOTION_NO_LIMITS: MotionLimits = { panDeg: 0, tiltDeg: 0, turnDeg: 0, moveCm: 0 };
 
 const GoalIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 /** Version 3: arrive this long after the goal starts, on a minimum-jerk curve, rather than as fast as it can. */
@@ -204,22 +221,30 @@ export const OwnerMotionFrameSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("attend"), ...EmbodimentGazeSchema.shape }),
   z.strictObject({ type: z.literal("speech"), ...SpeechTrackSchema.shape }),
+  /** Version 4: a screen's scene, caption, card, status and clear. */
+  ...DISPLAY_STATE_FRAMES,
 ]);
 export type OwnerMotionFrame = z.infer<typeof OwnerMotionFrameSchema>;
 
 /** What the controller sends. */
 export const ControllerMotionFrameSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("hello"),
-    version: z.number().int().min(1),
-    limits: MotionLimitsSchema,
-    /** Version 3: how long it waits for a frame before it stops every motor. */
-    deadmanMs: z.number().int().min(100).max(1_000).optional(),
-    /** Version 3: the room it gives motion nobody asked for; absent, it makes none. */
-    envelope: MotionEnvelopeSchema.optional(),
-    /** Version 3: the cues it shows. */
-    cues: z.array(z.enum(MOTION_CUE_KINDS)).max(MOTION_CUE_KINDS.length).optional(),
-  }),
+  z
+    .strictObject({
+      type: z.literal("hello"),
+      version: z.number().int().min(1),
+      /** Required before version 4; from version 4, absent for a board with no motors. */
+      limits: MotionLimitsSchema.optional(),
+      /** Version 3: how long it waits for a frame before it stops every motor. */
+      deadmanMs: z.number().int().min(100).max(1_000).optional(),
+      /** Version 3: the room it gives motion nobody asked for; absent, it makes none. */
+      envelope: MotionEnvelopeSchema.optional(),
+      /** Version 3: the cues it shows. */
+      cues: z.array(z.enum(MOTION_CUE_KINDS)).max(MOTION_CUE_KINDS.length).optional(),
+      /** Version 4: the screen it drives, which makes it a display. */
+      display: DisplayCapabilitiesSchema.optional(),
+    })
+    .refine((hello) => hello.version >= 4 || hello.limits !== undefined, "a controller before version 4 names its limits")
+    .refine((hello) => hello.version >= 4 || hello.display === undefined, "only a version 4 controller has a screen"),
   /** Version 3: a beat answered, with its number. */
   z.strictObject({ type: z.literal("beat"), n: z.number().int().min(0) }),
   z.strictObject({ type: z.literal("status"), goalId: GoalIdSchema, outcome: z.enum(MOTION_OUTCOMES) }),
@@ -237,6 +262,8 @@ export const ControllerMotionFrameSchema = z.discriminatedUnion("type", [
     /** Version 3: a limit that tripped, said once as it trips. */
     fault: z.enum(MOTION_FAULTS).optional(),
   }),
+  /** Version 4: what a person did on the screen. */
+  z.strictObject({ type: z.literal("input"), input: DisplayInputSchema }),
 ]);
 export type ControllerMotionFrame = z.infer<typeof ControllerMotionFrameSchema>;
 
@@ -272,15 +299,16 @@ export type DecodedMotionLine<Frame> =
 
 /**
  * A line read as `schema`'s frame: refused for a wrong checksum, a version outside `MOTION_PROTOCOL_MIN_VERSION` to
- * `maxVersion`, a frame its version does not have, or anything malformed.
+ * `maxVersion`, a frame its version does not have, a line longer than `maxLine` UTF-8 bytes, or anything malformed.
  */
 export function decodeMotionLine<Frame>(
   line: string,
   schema: z.ZodType<Frame>,
   maxVersion: number = MOTION_PROTOCOL_VERSION,
+  maxLine: number = MOTION_MAX_LINE,
 ): DecodedMotionLine<Frame> {
   const star = line.lastIndexOf("*");
-  if (line.length > MOTION_MAX_LINE || star < 0) return { ok: false, error: "malformed" };
+  if (line.length > maxLine || star < 0 || utf8Bytes(line) > maxLine) return { ok: false, error: "malformed" };
   const body = line.slice(0, star);
   if (line.slice(star + 1).toUpperCase() !== motionChecksum(body)) return { ok: false, error: "checksum" };
   const match = /^(\d+) (\d+) ([a-z_]+) (\{.*\})$/.exec(body);
@@ -290,6 +318,7 @@ export function decodeMotionLine<Frame>(
   if (version < MOTION_PROTOCOL_MIN_VERSION || version > maxVersion) return { ok: false, error: "version", seq };
   if (version < 2 && VERSION_2_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
   if (version < 3 && VERSION_3_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
+  if (version < 4 && VERSION_4_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
   let fields: unknown;
   try {
     fields = JSON.parse(match[4] as string);
@@ -297,19 +326,21 @@ export function decodeMotionLine<Frame>(
     return { ok: false, error: "malformed", seq };
   }
   const parsed = schema.safeParse(typeof fields === "object" && fields !== null ? { ...fields, type: match[3] } : fields);
+  if (parsed.success && version < 4 && match[3] === "status" && typeof (parsed.data as { status?: unknown }).status === "object")
+    return { ok: false, error: "malformed", seq };
   return parsed.success ? { ok: true, seq, version, frame: parsed.data } : { ok: false, error: "malformed", seq };
 }
 
 /**
  * Cuts a stream of text into lines, as both ends read the line: each whole
  * line goes to `onLine` without its `\r\n` or `\n`. A line that grows past
- * `MOTION_MAX_LINE` is dropped whole, up to its newline, and never held: at
+ * `maxLine` characters is dropped whole, up to its newline, and never held: at
  * most one line's worth is ever buffered, whatever size the chunks come in.
+ * (Its bytes are counted as it is decoded.)
  */
-/** The longest line the reader holds: a frame, and the `\r` a CRLF line ends in before its newline. */
-const LONGEST_READ = MOTION_MAX_LINE + 1;
-
-export function motionLineReader(onLine: (line: string) => void): (chunk: string) => void {
+export function motionLineReader(onLine: (line: string) => void, maxLine: number = MOTION_MAX_LINE): (chunk: string) => void {
+  /** The longest line the reader holds: a frame, and the `\r` a CRLF line ends in before its newline. */
+  const LONGEST_READ = maxLine + 1;
   let buffered = "";
   /** The line now arriving is already too long: the rest of it, to its newline, is dropped. */
   let discarding = false;

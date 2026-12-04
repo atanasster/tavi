@@ -5,6 +5,7 @@ import {
   decodeMotionLine,
   encodeMotionFrame,
   MOTION_MAX_LINE,
+  MOTION_NO_LIMITS,
   motionChecksum,
   motionLineReader,
   OwnerMotionFrameSchema,
@@ -21,8 +22,8 @@ describe("the motion controller's line protocol", () => {
   it("reads back what it writes", () => {
     const goal = { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: -90 } } as const;
     const line = encodeMotionFrame(7, goal);
-    expect(line).toMatch(/^3 7 goal \{.*\}\*[0-9A-F]{4}$/);
-    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 7, version: 3, frame: goal });
+    expect(line).toMatch(/^4 7 goal \{.*\}\*[0-9A-F]{4}$/);
+    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 7, version: 4, frame: goal });
     const status = { type: "status", goalId: "g1", outcome: "limit" } as const;
     expect(decodeMotionLine(encodeMotionFrame(1, status, 1), ControllerMotionFrameSchema)).toEqual({
       ok: true,
@@ -40,7 +41,7 @@ describe("the motion controller's line protocol", () => {
     const line = encodeMotionFrame(3, { type: "stop" });
     const flipped = line.replace("stop", "stoq");
     expect(decodeMotionLine(flipped, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "checksum" });
-    const body = "4 3 stop {}";
+    const body = "5 3 stop {}";
     expect(decodeMotionLine(`${body}*${motionChecksum(body)}`, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "version", seq: 3 });
     // A version 1 controller reads no version 2 line, and a version 1 line has no telemetry.
     expect(decodeMotionLine(encodeMotionFrame(3, { type: "stop" }), OwnerMotionFrameSchema, 1)).toEqual({
@@ -125,5 +126,80 @@ describe("the motion controller's line protocol", () => {
     expect(decodeMotionLine(encodeMotionFrame(3, fault, 3), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: fault });
     const timed = { type: "goal", goal: { goal: "look_at", goalId: "g1", panDeg: 10, tiltDeg: 0, durationMs: 800 } } as const;
     expect(decodeMotionLine(encodeMotionFrame(13, timed, 3), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: timed });
+  });
+
+  it("carries a screen on version 4, and on no earlier line", () => {
+    const caption = {
+      type: "caption",
+      caption: { rev: 3, speaker: "agent", text: "Здравей.", lang: "bg", chunkId: "c1", final: true, ttlMs: 8_000 },
+    } as const;
+    expect(decodeMotionLine(encodeMotionFrame(5, caption, 4), OwnerMotionFrameSchema)).toEqual({
+      ok: true,
+      seq: 5,
+      version: 4,
+      frame: caption,
+    });
+    expect(decodeMotionLine(encodeMotionFrame(5, caption, 3), OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed", seq: 5 });
+    expect(decodeMotionLine(encodeMotionFrame(5, caption, 4), OwnerMotionFrameSchema, 3)).toEqual({ ok: false, error: "version", seq: 5 });
+    const marks = { type: "status", status: { rev: 4, muted: true, quiet: false } } as const;
+    expect(decodeMotionLine(encodeMotionFrame(6, marks, 4), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: marks });
+    expect(decodeMotionLine(encodeMotionFrame(6, marks, 3), OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed", seq: 6 });
+    const clear = { type: "clear", clear: { rev: 4, what: "all" } } as const;
+    expect(decodeMotionLine(encodeMotionFrame(6, clear, 4), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: clear });
+    const input = { type: "input", input: { inputId: "i1", rev: 4, action: "stop" } } as const;
+    expect(decodeMotionLine(encodeMotionFrame(7, input, 4), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: input });
+    expect(decodeMotionLine(encodeMotionFrame(7, input, 3), ControllerMotionFrameSchema)).toEqual({
+      ok: false,
+      error: "malformed",
+      seq: 7,
+    });
+    // The owner never sends an input, nor the controller a caption.
+    expect(decodeMotionLine(encodeMotionFrame(8, input, 4), OwnerMotionFrameSchema).ok).toBe(false);
+    expect(decodeMotionLine(encodeMotionFrame(8, caption, 4), ControllerMotionFrameSchema).ok).toBe(false);
+  });
+
+  it("lets a version 4 screen with no motors leave out its limits, and no earlier controller", () => {
+    const display = {
+      catalog: ["face", "caption"],
+      face: "procedural",
+      width: 360,
+      height: 360,
+      shape: "round",
+      color: "rgb565",
+      update: "fast",
+      pointer: "coarse",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 2, columns: 20 },
+      maxLine: 1024,
+    } as const;
+    const screen = { type: "hello", version: 4, display } as const;
+    expect(decodeMotionLine(encodeMotionFrame(1, screen, 1), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: screen });
+    expect(decodeMotionLine(encodeMotionFrame(1, { type: "hello", version: 3 }, 1), ControllerMotionFrameSchema).ok).toBe(false);
+    expect(
+      decodeMotionLine(encodeMotionFrame(1, { ...screen, version: 3, limits: MOTION_NO_LIMITS }, 1), ControllerMotionFrameSchema).ok,
+    ).toBe(false);
+    const both = { ...screen, limits: { panDeg: 90, tiltDeg: 30, turnDeg: 0, moveCm: 0 } } as const;
+    expect(decodeMotionLine(encodeMotionFrame(1, both, 1), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: both });
+  });
+
+  it("reads a line as long as the screen says, counted in bytes", () => {
+    const text = "я".repeat(280);
+    const caption = { type: "caption", caption: { rev: 3, speaker: "agent", text, lang: "bg", final: true, ttlMs: 8_000 } } as const;
+    const line = encodeMotionFrame(5, caption, 4);
+    // Fewer characters than the default line, more bytes.
+    expect(line.length).toBeLessThan(MOTION_MAX_LINE);
+    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed" });
+    expect(decodeMotionLine(line, OwnerMotionFrameSchema, 4, 1024)).toMatchObject({ ok: true, frame: caption });
+    const lines: string[] = [];
+    const read = motionLineReader((read) => lines.push(read), 1024);
+    read(`${"z".repeat(900)}\n`);
+    expect(lines).toEqual(["z".repeat(900)]);
+    // Past the screen's line it is dropped whole, and the reader reads on.
+    read(`${"w".repeat(1030)}\nafter\n`);
+    expect(lines).toEqual(["z".repeat(900), "after"]);
+    // Under the screen's line in characters, over it in bytes.
+    const longer = `${"я".repeat(520)}*0000`;
+    expect(longer.length).toBeLessThan(1024);
+    expect(decodeMotionLine(longer, OwnerMotionFrameSchema, 4, 1024)).toEqual({ ok: false, error: "malformed" });
   });
 });

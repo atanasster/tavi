@@ -10,6 +10,7 @@ import {
   MOTION_HELLO_RESEND_MS,
   motionLineReader,
   MOTION_PROTOCOL_MIN_VERSION,
+  MOTION_NO_LIMITS,
   MOTION_PROTOCOL_VERSION,
   MOTION_V3_LIVENESS_MS,
   MOTION_V3_MAX_DEADMAN_MS,
@@ -486,6 +487,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
           roundTripMs = Math.round(answeredMs - sentMs);
           for (const n of beatsSent.keys()) if (n <= frame.n) beatsSent.delete(n);
         }
+      } else if (frame.type === "input") {
+        // A touch on a version 4 board's screen: nothing here holds a screen to answer it, so it is dropped.
       } else if (frame.seq !== undefined && sentGoals.has(frame.seq)) {
         // A refused goal: the frame it names never reached the motors.
         const goalId = sentGoals.get(frame.seq) as string;
@@ -544,7 +547,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     }
     const deadmanMs = version >= 3 ? answer.deadmanMs : undefined;
     // Wheels that may run on this long after the owner falls silent: allowed, but said (check-controller fails it).
-    const wheels = answer.limits.turnDeg > 0 || answer.limits.moveCm > 0;
+    // A version 4 board with a screen and no motors names no limits: it moves nothing.
+    const limits = answer.limits ?? MOTION_NO_LIMITS;
+    const wheels = limits.turnDeg > 0 || limits.moveCm > 0;
     if (version >= 3 && wheels && (deadmanMs === undefined || deadmanMs > MOTION_V3_MAX_DEADMAN_MS))
       options.onDiagnostic?.("the motion controller's wheels run on too long after the owner falls silent", {
         deadmanMs: deadmanMs ?? "not named",
@@ -553,7 +558,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     answeredMs = performance.now();
     const made: Connected = {
       line,
-      limits: answer.limits,
+      limits,
       version,
       send,
       stop,
