@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { EmbodimentCueSchema, EmbodimentGazeSchema, RESTING_CUE, SPEECH_MAX_LEVELS, SpeechTrackSchema } from "../src/embodiment.js";
+import { DevicePayloadSchema } from "../src/device-ipc.js";
+import {
+  EmbodimentCueSchema,
+  EmbodimentGazeSchema,
+  MeasuredSpeechSchema,
+  RESTING_CUE,
+  SPEECH_MAX_LEVELS,
+  SpeechTrackSchema,
+} from "../src/embodiment.js";
 import { minimumJerk, type SpringLimits, springStep, type SpringState } from "../src/spring.js";
 
 describe("the agent's cues", () => {
@@ -19,6 +27,23 @@ describe("the agent's cues", () => {
     expect(SpeechTrackSchema.parse(track)).toEqual(track);
     expect(SpeechTrackSchema.safeParse({ ...track, levels: "1a" }).success).toBe(false);
     expect(SpeechTrackSchema.safeParse({ ...track, levels: "5".repeat(SPEECH_MAX_LEVELS + 1) }).success).toBe(false);
+  });
+
+  it("take the loudness a sidecar measured of a chunk with device spoken, never empty and within a frame", () => {
+    const spoken = {
+      action: "spoken",
+      taskId: "t1",
+      chunkIndex: 0,
+      chars: 0,
+      done: false,
+      started: true,
+      track: { frameMs: 40, levels: "1357" },
+    };
+    expect(DevicePayloadSchema.parse(spoken)).toEqual(spoken);
+    expect(MeasuredSpeechSchema.safeParse({ frameMs: 40, levels: "" }).success).toBe(false);
+    expect(MeasuredSpeechSchema.safeParse({ frameMs: 5, levels: "1" }).success).toBe(false);
+    expect(MeasuredSpeechSchema.safeParse({ frameMs: 40, levels: "5".repeat(SPEECH_MAX_LEVELS + 1) }).success).toBe(false);
+    expect(MeasuredSpeechSchema.safeParse({ frameMs: 40, levels: "1", ageMs: 0 }).success).toBe(false);
   });
 });
 

@@ -80,7 +80,7 @@ import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../fea
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
-import { derivedSpeechTrack } from "../features/device/speech-track.js";
+import { derivedSpeechTrack, speechTrackOf } from "../features/device/speech-track.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -1710,25 +1710,58 @@ function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: numb
   const now = monotonicMs();
   clock.sent(taskId, chunkIndex, now, text);
   if (chunkIndex === 0) refreshPlaybackLag(runtime);
-  dispatchSpeechTrack(runtime, taskId, chunkIndex, now);
+  dispatchSpeechTrack(runtime, taskId, chunkIndex);
 }
 
-/** The chunk's track, its age read from the playback clock at `nowMs`; nothing for a chunk never sent. */
-function dispatchSpeechTrack(runtime: object, taskId: string, chunkIndex: number, nowMs: number): void {
+/** The chunks whose track is to go to the bodies at the end of this tick, for each owner. */
+const speechTracksDue = new WeakMap<object, Map<string, { readonly taskId: string; readonly chunkIndex: number }>>();
+
+/**
+ * Sends the chunk's track to the bodies, at the end of this tick, so a `device spoken` that both measured the chunk
+ * and says it began sends one frame: the measured track if the device sent one, else one derived from its words,
+ * its age read from the playback clock then. Nothing for a chunk never sent.
+ */
+function dispatchSpeechTrack(runtime: object, taskId: string, chunkIndex: number): void {
+  let due = speechTracksDue.get(runtime);
+  if (due === undefined) {
+    const chunks = new Map<string, { readonly taskId: string; readonly chunkIndex: number }>();
+    due = chunks;
+    speechTracksDue.set(runtime, chunks);
+    queueMicrotask(() => {
+      speechTracksDue.delete(runtime);
+      const nowMs = monotonicMs();
+      for (const chunk of chunks.values()) sendSpeechTrack(runtime, chunk.taskId, chunk.chunkIndex, nowMs);
+    });
+  }
+  due.set(`${taskId}\u0000${String(chunkIndex)}`, { taskId, chunkIndex });
+}
+
+function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, nowMs: number): void {
   const clock = playbackOf(runtime);
   const start = clock.startOf(taskId, chunkIndex);
+  if (start === undefined) return;
+  const ageMs = nowMs - start.atMs;
+  const measured = clock.measuredOf(taskId, chunkIndex);
   const text = clock.textOf(taskId, chunkIndex);
-  if (start === undefined || text === undefined) return;
-  const track = derivedSpeechTrack({ taskId, chunkIndex, text, ageMs: nowMs - start.atMs });
-  if (track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
+  const track =
+    measured !== undefined
+      ? speechTrackOf({ taskId, chunkIndex, ageMs, ...measured })
+      : text === undefined
+        ? undefined
+        : derivedSpeechTrack({ taskId, chunkIndex, text, ageMs });
+  if (track !== undefined && track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
 }
 
-/** The owner's side of `device spoken`'s `started`: the clock knows, and the bodies are told the track's age again. */
-function playbackDepsOf(runtime: object): Pick<PlaybackClock, "started"> {
+/** The owner's side of `device spoken`'s `started` and `track`: the clock knows, and the bodies are told the track again. */
+function playbackDepsOf(runtime: object): Pick<PlaybackClock, "started" | "measured"> {
   return {
     started: (taskId, chunkIndex, atMs) => {
       playbackOf(runtime).started(taskId, chunkIndex, atMs);
-      dispatchSpeechTrack(runtime, taskId, chunkIndex, atMs);
+      dispatchSpeechTrack(runtime, taskId, chunkIndex);
+    },
+    measured: (taskId, chunkIndex, track) => {
+      playbackOf(runtime).measured(taskId, chunkIndex, track);
+      dispatchSpeechTrack(runtime, taskId, chunkIndex);
     },
   };
 }

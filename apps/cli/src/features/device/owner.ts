@@ -129,8 +129,8 @@ export interface DeviceCommandDependencies {
   readonly stopMotion: () => boolean;
   /** What happened, for the embodiment arbiter (`embodiment.ts`), which turns it into the agent's cues for its bodies. */
   readonly embody?: (event: EmbodimentEvent) => void;
-  /** When each chunk began to sound (`device spoken`'s `started`), for the speech track. */
-  readonly playback?: Pick<PlaybackClock, "started">;
+  /** When each chunk began to sound (`device spoken`'s `started`), and its measured loudness, for the speech track. */
+  readonly playback?: Pick<PlaybackClock, "started" | "measured">;
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
   readonly stopSpokenMove?: () => boolean;
   /** Whether Home has a turn running now. */
@@ -265,6 +265,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "spoken") {
     const { taskId, chunkIndex, chars, done } = input;
     const recorded = deps.spokenReplies.played(taskId, { chunkIndex, chars, done });
+    // What the device measured of the chunk's loudness: bodies are sent it in place of the one derived from its words.
+    if (input.track !== undefined && recorded) deps.playback?.measured(taskId, chunkIndex, input.track);
     // The chunk of the turn being said began to sound: a body moving with the voice is timed from now.
     if (input.started === true && recorded) {
       deps.playback?.started(taskId, chunkIndex, deps.monotonicMs());

@@ -1,4 +1,4 @@
-import { SPEECH_FRAME_MS, SPEECH_MAX_LEVELS, type SpeechTrack } from "@tavi/contracts";
+import { type MeasuredSpeech, SPEECH_FRAME_MS, SPEECH_MAX_LEVELS, type SpeechTrack } from "@tavi/contracts";
 
 /**
  * A chunk of speech's loudness track, derived from its text with nothing
@@ -73,10 +73,17 @@ export function derivedSpeechTrack(input: {
   readonly text: string;
   readonly ageMs: number;
 }): SpeechTrack {
+  return speechTrackOf({ ...input, frameMs: SPEECH_FRAME_MS, levels: derivedLevels(input.text) });
+}
+
+/** A chunk's track on the wire, from its levels (derived or measured): its id, and its age held to what a frame carries. */
+export function speechTrackOf(
+  input: MeasuredSpeech & { readonly taskId: string; readonly chunkIndex: number; readonly ageMs: number },
+): SpeechTrack {
   return {
     chunkId: speechChunkId(input.taskId, input.chunkIndex),
-    frameMs: SPEECH_FRAME_MS,
-    levels: derivedLevels(input.text),
+    frameMs: input.frameMs,
+    levels: input.levels,
     ageMs: Math.max(-60_000, Math.min(60_000, Math.round(input.ageMs))),
   };
 }

@@ -841,7 +841,20 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await device.request("device", started, "s1")).result).toEqual({ recorded: true });
     expect(clock.startOf(home, 1)).toMatchObject({ reported: true });
     // Said to have started: the track again, sounding from now.
-    expect(tracks.at(-1)).toMatchObject({ chunkId: speechChunkId(home, 1), ageMs: 0 });
+    expect(tracks.at(-1)?.chunkId).toBe(speechChunkId(home, 1));
+    expect(tracks.at(-1)?.ageMs).toBeGreaterThanOrEqual(0);
+    expect(tracks.at(-1)?.ageMs).toBeLessThan(50);
+    // Measured by the device, with its start: one frame, the measured levels in place of the derived.
+    const before = tracks.length;
+    const measured = { ...started, chunkIndex: 0, track: { frameMs: 40, levels: "1357531" } };
+    expect((await device.request("device", measured, "s3")).result).toEqual({ recorded: true });
+    expect(tracks.slice(before)).toEqual([{ chunkId: speechChunkId(home, 0), frameMs: 40, levels: "1357531", ageMs: expect.any(Number) }]);
+    expect(tracks.at(-1)?.ageMs).toBeLessThan(50);
+    expect(clock.measuredOf(home, 0)).toEqual({ frameMs: 40, levels: "1357531" });
+    // Measured alone, with no start said: sent at once, timed from the start the clock holds.
+    const alone = { action: "spoken", taskId: home, chunkIndex: 1, chars: 0, done: false, track: { frameMs: 50, levels: "2468" } };
+    expect((await device.request("device", alone, "s4")).result).toEqual({ recorded: true });
+    expect(tracks.at(-1)).toMatchObject({ chunkId: speechChunkId(home, 1), frameMs: 50, levels: "2468" });
     // A chunk still queued as the turn's stream ended is no new reply: the agent stays idle.
     expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
     // Nor is a chunk of a turn not being said: not recorded, and not timed.

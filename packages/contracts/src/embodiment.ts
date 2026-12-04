@@ -81,5 +81,16 @@ export const SpeechTrackSchema = z.strictObject({
 });
 export type SpeechTrack = z.infer<typeof SpeechTrackSchema>;
 
+/**
+ * A chunk's loudness as the sidecar measured it of the audio it synthesised (`device spoken`'s `track`): its frames
+ * and their levels, from the chunk's first sample, with no id or age, which the owner adds. It wins over the track
+ * the owner derives from the chunk's words.
+ */
+export const MeasuredSpeechSchema = z.strictObject({
+  frameMs: SpeechTrackSchema.shape.frameMs,
+  levels: z.string().regex(new RegExp(`^[0-9]{1,${String(SPEECH_MAX_LEVELS)}}$`)),
+});
+export type MeasuredSpeech = z.infer<typeof MeasuredSpeechSchema>;
+
 /** The cue every body starts from: nothing going on, nothing felt. */
 export const RESTING_CUE: EmbodimentCue = { lifecycle: "idle", affect: { expression: "neutral" } };

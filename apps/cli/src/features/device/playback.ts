@@ -1,3 +1,5 @@
+import type { MeasuredSpeech } from "@tavi/contracts";
+
 import type { DeviceTurnStages } from "./stages.js";
 
 /**
@@ -19,6 +21,10 @@ export interface PlaybackClock {
   startOf(taskId: string, chunkIndex: number): { readonly atMs: number; readonly reported: boolean } | undefined;
   /** What the chunk says, when it was sent with its words. */
   textOf(taskId: string, chunkIndex: number): string | undefined;
+  /** The device measured the chunk's loudness (`device spoken`'s `track`): it wins over one derived from the words. */
+  measured(taskId: string, chunkIndex: number, track: MeasuredSpeech): void;
+  /** The chunk's measured loudness, if the device sent it. */
+  measuredOf(taskId: string, chunkIndex: number): MeasuredSpeech | undefined;
   /** The turn is over: its chunks are forgotten. */
   forget(taskId: string): void;
 }
@@ -29,7 +35,7 @@ export const DEFAULT_PLAYBACK_LAG_MS = 400;
 const TURNS_KEPT = 8;
 
 export function createPlaybackClock(lagMs: () => number = () => DEFAULT_PLAYBACK_LAG_MS): PlaybackClock {
-  const turns = new Map<string, Map<number, { sentMs?: number; startedMs?: number; text?: string }>>();
+  const turns = new Map<string, Map<number, { sentMs?: number; startedMs?: number; text?: string; track?: MeasuredSpeech }>>();
   const chunk = (taskId: string, chunkIndex: number) => {
     let chunks = turns.get(taskId);
     if (chunks === undefined) {
@@ -53,6 +59,12 @@ export function createPlaybackClock(lagMs: () => number = () => DEFAULT_PLAYBACK
     },
     textOf(taskId, chunkIndex) {
       return turns.get(taskId)?.get(chunkIndex)?.text;
+    },
+    measured(taskId, chunkIndex, track) {
+      chunk(taskId, chunkIndex).track = track;
+    },
+    measuredOf(taskId, chunkIndex) {
+      return turns.get(taskId)?.get(chunkIndex)?.track;
     },
     started(taskId, chunkIndex, atMs) {
       chunk(taskId, chunkIndex).startedMs = atMs;

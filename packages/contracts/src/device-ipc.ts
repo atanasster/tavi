@@ -11,6 +11,7 @@ import {
   type DeviceChimeName,
   type SensorKind,
 } from "./sensor-kinds.js";
+import { MeasuredSpeechSchema } from "./embodiment.js";
 import type { DeviceFillersByLanguage } from "./voice-fillers.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
 
@@ -422,13 +423,17 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * With `started` (`chars` 0, `done` false), sent the moment the chunk
    * begins to sound: what a body moving with the voice is timed by. A
    * sidecar that does not send it is estimated from the last turns' first
-   * audio (`firstAudioMs`).
+   * audio (`firstAudioMs`). With `track`, the chunk's loudness as the
+   * sidecar measured it of the audio it made, one digit a frame from its
+   * first sample: a head sways with it in place of the track the owner
+   * derives from the words. Send it once a chunk, best with `started`.
    */
   z.strictObject({
     action: z.literal("spoken"),
     ...SpokenPositionShape,
     done: z.boolean(),
     started: z.literal(true).optional(),
+    track: MeasuredSpeechSchema.optional(),
   }),
   /**
    * What the device measured of an utterance's turn, on its own clock, in

@@ -21,6 +21,18 @@ describe("the playback clock", () => {
     expect(createPlaybackClock().startOf("t2", 0)).toBeUndefined();
   });
 
+  it("keeps a chunk's words and the loudness the device measured of it, until the turn is forgotten", () => {
+    const clock = createPlaybackClock();
+    clock.sent("t1", 0, 1000, "Hello there.");
+    clock.measured("t1", 0, { frameMs: 40, levels: "1357" });
+    expect(clock.textOf("t1", 0)).toBe("Hello there.");
+    expect(clock.measuredOf("t1", 0)).toEqual({ frameMs: 40, levels: "1357" });
+    expect(clock.measuredOf("t1", 1)).toBeUndefined();
+    clock.forget("t1");
+    expect(clock.textOf("t1", 0)).toBeUndefined();
+    expect(clock.measuredOf("t1", 0)).toBeUndefined();
+  });
+
   it("remembers a few turns only, the oldest forgotten first", () => {
     const clock = createPlaybackClock();
     for (let turn = 0; turn < 20; turn += 1) clock.sent(`t${String(turn)}`, 0, turn);
