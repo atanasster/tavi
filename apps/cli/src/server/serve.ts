@@ -159,6 +159,7 @@ import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { noteMotionPort } from "../features/doctor/motion-port.js";
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
+import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { displayHubOf } from "../features/device/display-hub.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
@@ -1246,6 +1247,9 @@ function openSubscription(
       if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
         notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text, out.lang);
     for (const event of embodimentOfSpeech(spoken.events, spoken.done)) embodimentOf(runtime).dispatch(event);
+    // An approval the device was asked is a card on its screens, until its call is decided or the turn ends.
+    for (const out of spoken.events)
+      if (out.kind === "approval.required" && spokenTask !== undefined) cardsOf(runtime).asked(spokenTask, out);
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
   };
@@ -1769,6 +1773,27 @@ function captionsOf(runtime: TaviRuntime): DisplayCaptions {
   );
 }
 
+const cardsByRuntime = new WeakMap<object, DisplayCards>();
+
+/** Each owner's cards and status marks, on its display hub; the marks follow the arbiter's mute and quiet hours. */
+function cardsOf(runtime: TaviRuntime): DisplayCards {
+  let cards = cardsByRuntime.get(runtime);
+  if (cards === undefined) {
+    const made = createDisplayCards(
+      displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields)),
+      embodimentOf(runtime),
+      (taskId, deliver) => {
+        const { subscription } = runtime.runEventBus.subscribe({ taskId, deliver });
+        return () => subscription.unsubscribe();
+      },
+    );
+    cards = made;
+    cardsByRuntime.set(runtime, made);
+    embodimentOf(runtime).attach(() => made.syncStatus());
+  }
+  return cards;
+}
+
 /** The owner's side of `device spoken`'s `started` and `track`: the clock knows, and the bodies are told the track again. */
 function playbackDepsOf(runtime: TaviRuntime): Pick<PlaybackClock, "started" | "measured"> {
   return {
@@ -1807,7 +1832,10 @@ function watchQuietHours(runtime: TaviRuntime, workspace: string): () => void {
       const hours = await deviceQuietHoursOf(runtime, workspace);
       const zone = await workspaceZoneOf(runtime.store.asPort().repositories.workspaceSettings)(workspace);
       const on = inSensorQuietHours(hours, new Date(runtime.clock.now()), zone);
-      if (embodimentOf(runtime).state.quietHours !== on) embodimentOf(runtime).dispatch({ kind: "quietHours", on });
+      if (embodimentOf(runtime).state.quietHours !== on) {
+        embodimentOf(runtime).dispatch({ kind: "quietHours", on });
+        cardsOf(runtime).syncStatus();
+      }
     } catch (error) {
       runtime.logger.warn("the quiet hours could not be read", { error: errorMessage(error) });
     }
@@ -3196,6 +3224,7 @@ async function dispatchCommand(
         embody: (event) => embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event),
         playback: playbackDepsOf(runtime),
         captions: captionsOf(runtime),
+        cards: cardsOf(runtime),
         stopSpokenMove: () => {
           if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
           // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.
@@ -3413,6 +3442,7 @@ async function dispatchCommand(
           });
           if (!answer.ok) return answer;
           state.deviceAsked.delete(row.approvalId);
+          cardsOf(runtime).decided(row.approvalId);
           return { ok: true };
         },
       };

@@ -2335,6 +2335,61 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     turn.off();
   });
 
+  it("shows a screen the approval the device was asked, as its title and never its input, and clears it once decided", async () => {
+    const { directory, handle, door } = await doorAwaitingApproval();
+    const approvalId = approvalIn(door.events)?.approvalId ?? "";
+    const screen = await attachDevice(directory);
+    const frames: ClientEvent[] = [];
+    screen.onEvent(({ event }) => frames.push(event));
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    await waitFor(() => frames.some((event) => event.kind === "display.scene"));
+    const scene = frames.find((event) => event.kind === "display.scene");
+    const card = scene?.kind === "display.scene" ? scene.scene.cards[0] : undefined;
+    expect(card).toMatchObject({ slot: "approval", kind: "approval", confirm: "tap", armMs: 300, tainted: false });
+    expect(card?.title).toBe(approvalIn(door.events)?.display?.title ?? approvalIn(door.events)?.summary);
+    expect(JSON.stringify(card)).not.toContain("room");
+    expect(displayHubOf(handle.runtime).state.cards[0]?.approvalId).toBe(approvalId);
+    const device = await attachDevice(directory);
+    const touched = await device.request("device", { action: "decide", approvalId, approved: true, by: "touch" }, "t1");
+    expect(touched.ok, JSON.stringify(touched.error)).toBe(true);
+    await waitFor(() => frames.some((event) => event.kind === "display.clear"));
+    expect(frames.find((event) => event.kind === "display.clear")).toMatchObject({ clear: { what: "card", cardId: card?.cardId } });
+    expect(displayHubOf(handle.runtime).state.cards).toEqual([]);
+  });
+
+  it("clears a screen's approval card decided on another client after the device that was asked went away", async () => {
+    const { directory, handle, door } = await doorAwaitingApproval();
+    const taskId = (door.response.result as { taskId: string }).taskId;
+    const hub = displayHubOf(handle.runtime);
+    // The device that was asked closed its connection: the approval still waits, and so does its card.
+    expect(hub.state.cards).toHaveLength(1);
+    const live = await findLiveOwner(directory);
+    if (live === undefined) throw new Error("no owner");
+    const owner = await createIpcClient({ ...live, maxAttempts: 1 });
+    running.push(() => owner.close());
+    const approved = await owner.request("approve", { taskId, workspaceId: "default", verdict: "approve" }, "a1");
+    expect(approved.ok, JSON.stringify(approved.error)).toBe(true);
+    await waitFor(() => hub.state.cards.length === 0);
+  });
+
+  it("marks on a screen the mute switch and a timer the device runs", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const screen = await attachDevice(directory);
+    const statuses: unknown[] = [];
+    screen.onEvent(({ event }) => {
+      if (event.kind === "display.status") statuses.push(event.status);
+    });
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const device = await attachDevice(directory);
+    const timer = await device.request("device", utterance("set a timer for 5 minutes", "u1"), "u1");
+    expect(timer.result).toMatchObject({ kind: "intent", effects: [{ kind: "timer.set", seconds: 300 }] });
+    await waitFor(() => statuses.length > 0);
+    expect(statuses.at(-1)).toMatchObject({ muted: false, timer: { endsInMs: expect.any(Number) } });
+    embodimentOf(handle.runtime).dispatch({ kind: "mute", on: true });
+    await waitFor(() => (statuses.at(-1) as { muted: boolean }).muted);
+  });
+
   it("frees a screen's place when it unsubscribes, is replaced or closes, and refuses one past the most it holds", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

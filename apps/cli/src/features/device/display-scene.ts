@@ -37,8 +37,14 @@ export type DisplaySceneEvent =
       readonly private?: boolean;
     }
   | { readonly kind: "clearCaption"; readonly atMs: number }
-  /** A card for its slot, replacing the one there. */
-  | { readonly kind: "card"; readonly atMs: number; readonly card: Omit<DisplayCard, "rev">; readonly private?: boolean }
+  /** A card for its slot, replacing the one there; an approval's names the approval row it answers, kept on the owner. */
+  | {
+      readonly kind: "card";
+      readonly atMs: number;
+      readonly card: Omit<DisplayCard, "rev">;
+      readonly private?: boolean;
+      readonly approvalId?: string;
+    }
   | { readonly kind: "clearCard"; readonly atMs: number; readonly cardId: string }
   | { readonly kind: "status"; readonly atMs: number; readonly muted: boolean; readonly quiet: boolean; readonly timerEndsAtMs?: number }
   /** Nothing happened but time: what ran out is cleared. */
@@ -51,6 +57,8 @@ interface Lasting<Shown> {
   readonly sentAtMs: number;
   readonly endsAtMs: number;
   readonly private: boolean;
+  /** An approval card's approval row: never sent to a screen. */
+  readonly approvalId?: string;
 }
 
 export interface DisplaySceneState {
@@ -175,7 +183,14 @@ export function reduceDisplayScene(
         ...next,
         cards: [
           ...next.cards.filter((card) => card.shown.slot !== shown.slot),
-          { shown, rev, sentAtMs: atMs, endsAtMs: atMs + ttlMs, private: isPrivate },
+          {
+            shown,
+            rev,
+            sentAtMs: atMs,
+            endsAtMs: atMs + ttlMs,
+            private: isPrivate,
+            ...(event.approvalId === undefined ? {} : { approvalId: event.approvalId }),
+          },
         ],
       };
       break;

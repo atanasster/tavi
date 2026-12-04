@@ -44,6 +44,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import type { DisplayCaptions } from "./display-captions.js";
+import type { DisplayCards } from "./display-cards.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type CameraFrame, type DeviceCamera } from "./camera.js";
@@ -134,6 +135,8 @@ export interface DeviceCommandDependencies {
   readonly embody?: (event: EmbodimentEvent) => void;
   /** The screens' captions: the person's words, and what a barge-in leaves of the reply's (`display-captions.ts`). */
   readonly captions?: Pick<DisplayCaptions, "person" | "bargeIn">;
+  /** The screens' marks: a timer the device was told to run (`display-cards.ts`). */
+  readonly cards?: Pick<DisplayCards, "timer">;
   /** When each chunk began to sound (`device spoken`'s `started`), and its measured loudness, for the speech track. */
   readonly playback?: Pick<PlaybackClock, "started" | "measured">;
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
@@ -442,6 +445,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     end: "intent",
   });
   if (intent.kind !== "stop") deps.embody?.({ kind: "spoken" });
+  // A timer the device now runs, or no longer does: a mark beside the face.
+  for (const effect of answer.effects) {
+    if (effect.kind === "timer.set") deps.cards?.timer(effect.seconds);
+    else if (effect.kind === "timer.cancel") deps.cards?.timer(undefined);
+  }
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
 }
 
