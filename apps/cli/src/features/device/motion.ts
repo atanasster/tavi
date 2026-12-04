@@ -307,6 +307,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       } else if (frame.type === "telemetry") {
         const { type: _type, ...telemetry } = frame;
         options.onTelemetry?.(telemetry);
+      } else if (frame.type === "beat") {
+        // A version 3 controller's answer to a beat: its liveness, read once beats are numbered.
       } else if (frame.seq !== undefined && sentGoals.has(frame.seq)) {
         // A refused goal: the frame it names never reached the motors.
         const goalId = sentGoals.get(frame.seq) as string;

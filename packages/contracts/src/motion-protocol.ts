@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import {
+  EMBODIMENT_EXPRESSIONS,
+  EMBODIMENT_LIFECYCLES,
+  EmbodimentGazeSchema,
+  EmbodimentGestureSchema,
+  SpeechTrackSchema,
+} from "./embodiment.js";
+
 /**
  * The line protocol between a device's owner and its actuator controller (a
  * microcontroller that runs the motor loops: an ESP32 or an RP2040 on USB
@@ -27,8 +35,25 @@ import { z } from "zod";
  * nearest obstacle, a pickup, tap or tilt, its battery), at most
  * `MOTION_TELEMETRY_PER_SECOND` a second, or sooner on an event. A version 1
  * controller keeps working with neither.
+ *
+ * Version 3 carries the agent's cues (`embodiment.ts`) to a head, and makes
+ * the controller's liveness something the owner can see. Its `hello` adds the
+ * controller's own deadman (`deadmanMs`, at most `MOTION_V3_MAX_DEADMAN_MS`
+ * while wheels can move), the envelope it keeps motion nobody asked for
+ * within (`envelope`), and which cues it shows (`cues`). The owner numbers
+ * each `beat` (`n`), beats at a third of the deadman, and the controller
+ * answers each with the same number, which gives the owner liveness and a
+ * round-trip time. The owner sends `cue` (lifecycle and mood, levels sent on
+ * change and again after a reconnect; a gesture, an event done once per id),
+ * `attend` (where to look and how much, at most
+ * `MOTION_ATTEND_PER_SECOND` a second, dropped rather than queued on a busy
+ * line) and `speech` (a chunk's loudness track and how long ago it began to
+ * play). A `goal` may carry `durationMs`. `telemetry` adds `moving` (whether
+ * anything moves, which times the deadman) and `fault` (`stall`, `overheat`,
+ * `undervoltage`: a current or torque limit, or a supply, tripped). Versions 1
+ * and 2 keep working unchanged.
  */
-export const MOTION_PROTOCOL_VERSION = 2;
+export const MOTION_PROTOCOL_VERSION = 3;
 /** The oldest version the owner speaks, and the one every `hello` is framed in. */
 export const MOTION_PROTOCOL_MIN_VERSION = 1;
 /** How often the owner says `hello` again until the controller answers. */
@@ -70,6 +95,27 @@ export type MotionTelemetryEvent = (typeof MOTION_TELEMETRY_EVENTS)[number];
 export const MOTION_TELEMETRY_PER_SECOND = 5;
 /** The frames version 1 does not have: on a version 1 line they are malformed. */
 const VERSION_2_FRAMES: readonly string[] = ["reflex", "telemetry"];
+/** The frames versions 1 and 2 do not have. */
+const VERSION_3_FRAMES: readonly string[] = ["cue", "attend", "speech"];
+
+/** The longest deadman a version 3 controller may name while its wheels can move. */
+export const MOTION_V3_MAX_DEADMAN_MS = 500;
+/** The most `attend` frames the owner sends a second. */
+export const MOTION_ATTEND_PER_SECOND = 10;
+/** What a version 3 controller's telemetry may say tripped. */
+export const MOTION_FAULTS = ["stall", "overheat", "undervoltage"] as const;
+export type MotionFault = (typeof MOTION_FAULTS)[number];
+/** The cues a version 3 controller may say it shows. */
+export const MOTION_CUE_KINDS = ["lifecycle", "expression", "gesture", "attend", "speech"] as const;
+export type MotionCueKind = (typeof MOTION_CUE_KINDS)[number];
+
+/** The room a version 3 controller gives motion nobody asked for (idle sway, nods, turning toward a voice): head only. */
+export const MotionEnvelopeSchema = z.strictObject({
+  panDeg: z.number().min(0).max(90),
+  tiltDeg: z.number().min(0).max(45),
+  speedDegS: z.number().positive().max(360),
+});
+export type MotionEnvelope = z.infer<typeof MotionEnvelopeSchema>;
 
 /** The furthest each goal may go, as the controller reports them: it holds a goal past them at the limit. */
 export const MotionLimitsSchema = z.strictObject({
@@ -81,6 +127,8 @@ export const MotionLimitsSchema = z.strictObject({
 export type MotionLimits = z.infer<typeof MotionLimitsSchema>;
 
 const GoalIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+/** Version 3: arrive this long after the goal starts, on a minimum-jerk curve, rather than as fast as it can. */
+const DurationSchema = z.number().int().min(50).max(60_000).optional();
 
 export const MotionGoalSchema = z.discriminatedUnion("goal", [
   z.strictObject({
@@ -88,25 +136,53 @@ export const MotionGoalSchema = z.discriminatedUnion("goal", [
     goalId: GoalIdSchema,
     panDeg: z.number().min(-180).max(180),
     tiltDeg: z.number().min(-90).max(90),
+    durationMs: DurationSchema,
   }),
-  z.strictObject({ goal: z.literal("turn"), goalId: GoalIdSchema, degrees: z.number().min(-360).max(360) }),
-  z.strictObject({ goal: z.literal("move"), goalId: GoalIdSchema, distanceCm: z.number().min(-1000).max(1000) }),
+  z.strictObject({ goal: z.literal("turn"), goalId: GoalIdSchema, degrees: z.number().min(-360).max(360), durationMs: DurationSchema }),
+  z.strictObject({
+    goal: z.literal("move"),
+    goalId: GoalIdSchema,
+    distanceCm: z.number().min(-1000).max(1000),
+    durationMs: DurationSchema,
+  }),
 ]);
 export type MotionGoal = z.infer<typeof MotionGoalSchema>;
 
 /** What the owner sends. */
 export const OwnerMotionFrameSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hello") }),
-  z.strictObject({ type: z.literal("beat") }),
+  /** `n` (version 3): the beat's number, which the controller answers with. */
+  z.strictObject({ type: z.literal("beat"), n: z.number().int().min(0).optional() }),
   z.strictObject({ type: z.literal("goal"), goal: MotionGoalSchema }),
   z.strictObject({ type: z.literal("stop") }),
   z.strictObject({ type: z.literal("reflex"), faceVoice: z.boolean(), stopOnPickup: z.boolean() }),
+  /** Version 3: the levels in force, and a gesture when one is asked for; each part absent is unchanged. */
+  z.strictObject({
+    type: z.literal("cue"),
+    lifecycle: z.enum(EMBODIMENT_LIFECYCLES).optional(),
+    expression: z.enum(EMBODIMENT_EXPRESSIONS).optional(),
+    gesture: EmbodimentGestureSchema.optional(),
+  }),
+  z.strictObject({ type: z.literal("attend"), ...EmbodimentGazeSchema.shape }),
+  z.strictObject({ type: z.literal("speech"), ...SpeechTrackSchema.shape }),
 ]);
 export type OwnerMotionFrame = z.infer<typeof OwnerMotionFrameSchema>;
 
 /** What the controller sends. */
 export const ControllerMotionFrameSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("hello"), version: z.number().int().min(1), limits: MotionLimitsSchema }),
+  z.strictObject({
+    type: z.literal("hello"),
+    version: z.number().int().min(1),
+    limits: MotionLimitsSchema,
+    /** Version 3: how long it waits for a frame before it stops every motor. */
+    deadmanMs: z.number().int().min(100).max(1_000).optional(),
+    /** Version 3: the room it gives motion nobody asked for; absent, it makes none. */
+    envelope: MotionEnvelopeSchema.optional(),
+    /** Version 3: the cues it shows. */
+    cues: z.array(z.enum(MOTION_CUE_KINDS)).max(MOTION_CUE_KINDS.length).optional(),
+  }),
+  /** Version 3: a beat answered, with its number. */
+  z.strictObject({ type: z.literal("beat"), n: z.number().int().min(0) }),
   z.strictObject({ type: z.literal("status"), goalId: GoalIdSchema, outcome: z.enum(MOTION_OUTCOMES) }),
   z.strictObject({ type: z.literal("error"), error: z.enum(MOTION_ERRORS), seq: z.number().int().min(0).optional() }),
   z.strictObject({
@@ -117,6 +193,10 @@ export const ControllerMotionFrameSchema = z.discriminatedUnion("type", [
     event: z.enum(MOTION_TELEMETRY_EVENTS).optional(),
     batteryPct: z.number().min(0).max(100).optional(),
     charging: z.boolean().optional(),
+    /** Version 3: whether any motor is moving now. */
+    moving: z.boolean().optional(),
+    /** Version 3: a limit that tripped, said once as it trips. */
+    fault: z.enum(MOTION_FAULTS).optional(),
   }),
 ]);
 export type ControllerMotionFrame = z.infer<typeof ControllerMotionFrameSchema>;
@@ -170,6 +250,7 @@ export function decodeMotionLine<Frame>(
   const version = Number(match[1]);
   if (version < MOTION_PROTOCOL_MIN_VERSION || version > maxVersion) return { ok: false, error: "version", seq };
   if (version < 2 && VERSION_2_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
+  if (version < 3 && VERSION_3_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
   let fields: unknown;
   try {
     fields = JSON.parse(match[4] as string);

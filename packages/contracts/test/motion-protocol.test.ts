@@ -19,8 +19,8 @@ describe("the motion controller's line protocol", () => {
   it("reads back what it writes", () => {
     const goal = { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: -90 } } as const;
     const line = encodeMotionFrame(7, goal);
-    expect(line).toMatch(/^2 7 goal \{.*\}\*[0-9A-F]{4}$/);
-    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 7, version: 2, frame: goal });
+    expect(line).toMatch(/^3 7 goal \{.*\}\*[0-9A-F]{4}$/);
+    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 7, version: 3, frame: goal });
     const status = { type: "status", goalId: "g1", outcome: "limit" } as const;
     expect(decodeMotionLine(encodeMotionFrame(1, status, 1), ControllerMotionFrameSchema)).toEqual({
       ok: true,
@@ -38,7 +38,7 @@ describe("the motion controller's line protocol", () => {
     const line = encodeMotionFrame(3, { type: "stop" });
     const flipped = line.replace("stop", "stoq");
     expect(decodeMotionLine(flipped, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "checksum" });
-    const body = "3 3 stop {}";
+    const body = "4 3 stop {}";
     expect(decodeMotionLine(`${body}*${motionChecksum(body)}`, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "version", seq: 3 });
     // A version 1 controller reads no version 2 line, and a version 1 line has no telemetry.
     expect(decodeMotionLine(encodeMotionFrame(3, { type: "stop" }), OwnerMotionFrameSchema, 1)).toEqual({
@@ -79,5 +79,31 @@ describe("the motion controller's line protocol", () => {
     expect(lines.slice(2)).toEqual(["after"]);
     read(`${"y".repeat(MOTION_MAX_LINE)}\n`);
     expect(lines.at(-1)).toBe("y".repeat(MOTION_MAX_LINE));
+  });
+
+  it("reads version 3's cues and answers only on a version 3 line", () => {
+    const cue = { type: "cue", lifecycle: "thinking", gesture: { kind: "nod", intensity: 0.4, id: "n1" } } as const;
+    expect(decodeMotionLine(encodeMotionFrame(9, cue, 3), OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 9, version: 3, frame: cue });
+    const attend = { type: "attend", azimuthDeg: -30, weight: 0.6 } as const;
+    expect(decodeMotionLine(encodeMotionFrame(10, attend, 3), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: attend });
+    const speech = { type: "speech", chunkId: "c1", frameMs: 50, levels: "0369", ageMs: 40 } as const;
+    expect(decodeMotionLine(encodeMotionFrame(11, speech, 3), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: speech });
+    expect(decodeMotionLine(encodeMotionFrame(12, cue, 2), OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed", seq: 12 });
+    expect(decodeMotionLine(encodeMotionFrame(12, cue, 3), OwnerMotionFrameSchema, 2)).toEqual({ ok: false, error: "version", seq: 12 });
+    const hello = {
+      type: "hello",
+      version: 3,
+      limits: { panDeg: 90, tiltDeg: 30, turnDeg: 0, moveCm: 0 },
+      deadmanMs: 300,
+      envelope: { panDeg: 20, tiltDeg: 10, speedDegS: 30 },
+      cues: ["lifecycle", "gesture", "attend"],
+    } as const;
+    expect(decodeMotionLine(encodeMotionFrame(1, hello, 1), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: hello });
+    const answered = { type: "beat", n: 42 } as const;
+    expect(decodeMotionLine(encodeMotionFrame(2, answered, 3), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: answered });
+    const fault = { type: "telemetry", moving: false, fault: "stall" } as const;
+    expect(decodeMotionLine(encodeMotionFrame(3, fault, 3), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: fault });
+    const timed = { type: "goal", goal: { goal: "look_at", goalId: "g1", panDeg: 10, tiltDeg: 0, durationMs: 800 } } as const;
+    expect(decodeMotionLine(encodeMotionFrame(13, timed, 3), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: timed });
   });
 });

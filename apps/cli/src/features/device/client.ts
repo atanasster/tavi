@@ -5,7 +5,6 @@ import {
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
-  MOTION_PROTOCOL_VERSION,
   TaviError,
   type DeviceSettingsResult,
   type DeviceSensorStatus,
@@ -33,7 +32,7 @@ import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
-import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
+import { SIMULATED_LIMITS, SIMULATED_VERSION, startSimulatedController } from "./motion-sim.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
 
@@ -543,7 +542,7 @@ async function simulateController(options: DeviceCliOptions, io: CliIo): Promise
     log: (line) => io.stdout(`${line}\n`),
   });
   io.stdout(
-    `a simulated controller listens on ${socketPath}: protocol ${String(MOTION_PROTOCOL_VERSION)}, ` +
+    `a simulated controller listens on ${socketPath}: protocol ${String(SIMULATED_VERSION)}, ` +
       `pan ±${String(limits.panDeg)}°, tilt ±${String(limits.tiltDeg)}°, turn ±${String(limits.turnDeg)}°, move ±${String(limits.moveCm)} cm\n`,
   );
   await new Promise<void>((done) => {

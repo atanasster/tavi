@@ -47,7 +47,7 @@ export interface SimulatedControllerOptions {
   /** A move longer than this many centimetres is blocked halfway, as by something in the way. */
   readonly blockAfterCm?: number;
   /**
-   * The highest protocol version it speaks, named in its hello (default this owner's). Past this owner's, every frame
+   * The highest protocol version it speaks, named in its hello (default 2). Past this owner's, every frame
    * it writes is framed in it: a controller the owner cannot read.
    */
   readonly version?: number;
@@ -62,6 +62,8 @@ export interface SimulatedControllerOptions {
 }
 
 export const SIMULATED_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
+/** The version it speaks unless told otherwise: 2, until it shows the agent's cues as version 3 asks. */
+export const SIMULATED_VERSION = 2;
 
 /** What a goal is, said for the log: "turn 90°", "move 30 cm", "look at 20°, -10°". */
 function goalText(goal: GoalRequest): string {
@@ -89,7 +91,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const log = options.log ?? (() => {});
   const sockets = new Set<Socket>();
   const restarts = new Set<() => void>();
-  const speaks = options.version ?? MOTION_PROTOCOL_VERSION;
+  const speaks = options.version ?? SIMULATED_VERSION;
   const pickups = new Set<() => void>();
   /** The scripted pickup (`pickupAfterMs`), counted from the owner's first hello. */
   let scripted: ReturnType<typeof setTimeout> | undefined;

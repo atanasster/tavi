@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { join } from "node:path";
 
-import { encodeMotionFrame, motionChecksum, motionLineReader } from "@tavi/contracts";
+import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VERSION } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -60,6 +60,13 @@ describe("the motion link", () => {
     expect(simulated.said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done", "look at 120°, 0°", "look at 120°, 0°: limit"]);
   });
 
+  it("agrees on version 3 with a controller that speaks it", async () => {
+    const simulated = await controller({ version: 3 });
+    const motion = link(simulated.socketPath);
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(motion.version).toBe(3);
+  });
+
   it("reports a move blocked on the way", async () => {
     const simulated = await controller({ blockAfterCm: 20 });
     await expect(link(simulated.socketPath).goal({ goal: "move", distanceCm: 50 }, { timeoutMs: 5000 })).resolves.toBe("blocked");
@@ -89,8 +96,8 @@ describe("the motion link", () => {
   it("stops the motors when the owner falls silent", async () => {
     const simulated = await controller({ msPer: 1000, heartbeatTimeoutMs: 150 });
     const line = await raw(simulated.socketPath);
-    line.write(encodeMotionFrame(1, { type: "hello" }));
-    line.write(encodeMotionFrame(2, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }));
+    line.write(encodeMotionFrame(1, { type: "hello" }, 1));
+    line.write(encodeMotionFrame(2, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }, 2));
     await waitFor(() => line.heard.some((heard) => heard.includes("status")));
     expect(line.heard.find((heard) => heard.includes("status"))).toContain('"outcome":"stopped"');
     expect(simulated.said.at(-1)).toBe("turn 90°: stopped (no heartbeat for 150 ms)");
@@ -157,8 +164,8 @@ describe("the motion link", () => {
   });
 
   it("refuses a controller of another version, one that is not there, and goals once it went away", async () => {
-    // A controller of protocol 3 frames every line as 3: its hello is refused before it is read.
-    const other = await controller({ version: 3 });
+    // A controller of a protocol past this owner's frames every line in it: its hello is refused before it is read.
+    const other = await controller({ version: MOTION_PROTOCOL_VERSION + 1 });
     await expect(link(other.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
       "speaks another protocol version",
     );
