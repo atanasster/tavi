@@ -1,10 +1,12 @@
+import { waitFor } from "@tavi/test-support";
 import { createServer, type Server, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 
-import type { SensorSourceEmission } from "@tavi/plugin-types";
-import { afterEach, describe, expect, it } from "vitest";
+import type { SensorSourceEmission } from "@tavi/contracts";
+import { describe, expect, it } from "vitest";
 
 import { createMqttSource, discoveredEntity, NO_SECRET_RETRY_MS, slugOf, stateOf, valueJsonKey } from "../src/index.js";
+import { collect, ignoring, servers, stopAtFirstWait } from "./support.js";
 import { encodeLength, MAX_PACKET_BYTES, packetReader } from "../src/mqtt-wire.js";
 
 const str = (buffer: Buffer, offset: number): [string, number] => {
@@ -107,18 +109,6 @@ async function scriptedBroker(retained: Readonly<Record<string, string>>, passwo
   };
 }
 
-const brokers: { close: () => Promise<void> }[] = [];
-afterEach(async () => {
-  for (const broker of brokers.splice(0)) await broker.close();
-});
-
-async function until(check: () => boolean): Promise<void> {
-  for (let waited = 0; !check(); waited += 10) {
-    if (waited > 5_000) throw new Error("timed out");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
-
 /** Zigbee2MQTT's discovery for a motion sensor's occupancy, and a door contact, in full and abbreviated names. */
 const RETAINED = {
   "homeassistant/binary_sensor/0x00158d0001/occupancy/config": JSON.stringify({
@@ -209,10 +199,7 @@ describe("the MQTT discovery reading", () => {
 describe("the MQTT source", () => {
   it("subscribes to the listed entities' state topics only, says their state and each change, and goes down when dropped", async () => {
     const broker = await scriptedBroker(RETAINED);
-    brokers.push(broker);
-    const emitted: SensorSourceEmission[] = [];
-    const down: string[][] = [];
-    const controller = new AbortController();
+    servers.push(broker);
     const source = createMqttSource({
       url: broker.url,
       entities: ["binary_sensor.hall_motion_occupancy", "binary_sensor.front_door_contact"],
@@ -221,11 +208,8 @@ describe("the MQTT source", () => {
       now: () => new Date("2026-12-03T12:00:00.000Z"),
       sleep: async () => {},
     });
-    const running = source.start(
-      { emit: (emission) => emitted.push(emission), down: (sensors) => down.push([...sensors]) },
-      controller.signal,
-    );
-    await until(() => emitted.length === 2);
+    const { emitted, down, controller, running } = collect(source);
+    await waitFor(() => emitted.length === 2);
     expect(broker.connects[0]).toEqual({ username: "tavi", password: "secret" });
     // The office sensor was not listed: its topic is never asked for.
     expect(broker.subscribed).not.toContain("zigbee2mqtt/Office");
@@ -238,34 +222,30 @@ describe("the MQTT source", () => {
     ]);
     expect(source.status()).toMatchObject({ state: "connected", sensors: 2, lastEventAt: "2026-12-03T12:00:00.000Z" });
     broker.send("zigbee2mqtt/Front door", JSON.stringify({ contact: false }));
-    await until(() => emitted.length === 3);
+    await waitFor(() => emitted.length === 3);
     expect(emitted[2]).toMatchObject({ sensor: "mqtt:binary_sensor.front_door_contact", kind: "contact.opened" });
     expect(JSON.stringify(emitted)).not.toContain("Ignore");
     broker.dropAll();
-    await until(() => down.length > 0);
+    await waitFor(() => down.length > 0);
     expect(down[0]).toEqual(["mqtt:binary_sensor.hall_motion_occupancy", "mqtt:binary_sensor.front_door_contact"]);
-    await until(() => emitted.length >= 5);
+    await waitFor(() => emitted.length >= 5);
     controller.abort();
     await running;
   });
 
   it("says a refused password and tries it again only after a long wait", async () => {
     const broker = await scriptedBroker(RETAINED);
-    brokers.push(broker);
-    const waits: number[] = [];
-    const controller = new AbortController();
+    servers.push(broker);
+    const { controller, waits, sleep } = stopAtFirstWait();
     const source = createMqttSource({
       url: broker.url,
       entities: ["binary_sensor.hall_motion_occupancy"],
       username: "tavi",
       password: async () => "wrong",
       now: () => new Date(),
-      sleep: async (ms) => {
-        waits.push(ms);
-        controller.abort();
-      },
+      sleep,
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(source.status()).toEqual({ state: "refused", sensors: 1, reason: "the user name or password was refused" });
     expect(waits).toEqual([300_000]);
   });
@@ -281,7 +261,7 @@ describe("the MQTT source", () => {
       }),
       "zigbee2mqtt/Desk": JSON.stringify({ action: "single" }),
     });
-    brokers.push(broker);
+    servers.push(broker);
     const emitted: SensorSourceEmission[] = [];
     const controller = new AbortController();
     const source = createMqttSource({
@@ -292,10 +272,10 @@ describe("the MQTT source", () => {
       sleep: async () => {},
     });
     const running = source.start({ emit: (emission) => emitted.push(emission), down: () => {} }, controller.signal);
-    await until(() => broker.subscribed.includes("zigbee2mqtt/Desk"));
+    await waitFor(() => broker.subscribed.includes("zigbee2mqtt/Desk"));
     broker.send("zigbee2mqtt/Desk", JSON.stringify({ action: "" }));
     broker.send("zigbee2mqtt/Desk", JSON.stringify({ action: "single" }));
-    await until(() => emitted.length === 1);
+    await waitFor(() => emitted.length === 1);
     expect(emitted[0]).toMatchObject({ sensor: "mqtt:event.desk_button", kind: "button.pressed" });
     controller.abort();
     await running;
@@ -304,7 +284,7 @@ describe("the MQTT source", () => {
 
   it("ends when the broker refuses a state topic", async () => {
     const broker = await scriptedBroker(RETAINED, "secret", ["zigbee2mqtt/Hall motion"]);
-    brokers.push(broker);
+    servers.push(broker);
     const controller = new AbortController();
     const source = createMqttSource({
       url: broker.url,
@@ -313,27 +293,23 @@ describe("the MQTT source", () => {
       now: () => new Date(),
       sleep: async () => controller.abort(),
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(source.status()).toMatchObject({ state: "down", reason: "the broker refused the subscription" });
   });
 
   it("waits for a password that is not stored yet, without connecting", async () => {
     const broker = await scriptedBroker(RETAINED);
-    brokers.push(broker);
-    const waits: number[] = [];
-    const controller = new AbortController();
+    servers.push(broker);
+    const { controller, waits, sleep } = stopAtFirstWait();
     const source = createMqttSource({
       url: broker.url,
       entities: ["binary_sensor.hall_motion_occupancy"],
       username: "tavi",
       password: async () => undefined,
       now: () => new Date(),
-      sleep: async (ms) => {
-        waits.push(ms);
-        controller.abort();
-      },
+      sleep,
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(source.status()).toMatchObject({ state: "refused", reason: "no password is stored" });
     expect(waits).toEqual([NO_SECRET_RETRY_MS]);
     expect(broker.connects).toEqual([]);
@@ -341,7 +317,7 @@ describe("the MQTT source", () => {
 
   it("ends on a malformed packet from the broker", async () => {
     const broker = await scriptedBroker(RETAINED);
-    brokers.push(broker);
+    servers.push(broker);
     const controller = new AbortController();
     const source = createMqttSource({
       url: broker.url,
@@ -350,8 +326,8 @@ describe("the MQTT source", () => {
       now: () => new Date(),
       sleep: async () => controller.abort(),
     });
-    const running = source.start({ emit: () => {}, down: () => {} }, controller.signal);
-    await until(() => broker.subscribed.includes("zigbee2mqtt/Hall motion"));
+    const running = source.start(ignoring, controller.signal);
+    await waitFor(() => broker.subscribed.includes("zigbee2mqtt/Hall motion"));
     broker.sendRaw(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01]));
     await running;
     expect(source.status()).toMatchObject({ state: "down", reason: "the broker sent a malformed packet length" });

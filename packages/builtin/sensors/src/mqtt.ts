@@ -1,12 +1,13 @@
+import { errorMessage } from "@tavi/contracts/util";
 import { connect as connectTcp, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 
 import { HOME_ASSISTANT_ENTITY_PATTERN } from "@tavi/contracts";
-import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/plugin-types";
+import type { SensorSource, SensorSourceEmission } from "@tavi/contracts";
 
 import { HOME_ASSISTANT_KINDS, homeAssistantObservation } from "./home-assistant.js";
 import { connectPacket, disconnectPacket, type InPacket, packetReader, pingPacket, pubackPacket, subscribePacket } from "./mqtt-wire.js";
-import { defaultSleep, type Ending, keepConnected } from "./reconnect.js";
+import { defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
 
 /**
  * MQTT as a sensor source, for a broker that carries Home Assistant's discovery messages (Zigbee2MQTT, ESPHome,
@@ -158,7 +159,7 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
   const open = options.open ?? defaultOpen;
   const sleep = options.sleep ?? defaultSleep;
   const clientId = options.clientId ?? `tavi-${Math.random().toString(36).slice(2, 10)}`;
-  let status: { -readonly [Key in keyof SensorSourceStatus]: SensorSourceStatus[Key] } = { state: "connecting", sensors: entities.length };
+  const status = sourceStatus(entities.length);
   let sent = 0;
 
   const once = (password: string | undefined, emit: (emission: SensorSourceEmission) => void, signal: AbortSignal): Promise<Ending> =>
@@ -213,7 +214,7 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
         );
         if (observation === undefined) return;
         sent += 1;
-        status = { ...status, lastEventAt: options.now().toISOString() };
+        status.set({ lastEventAt: options.now().toISOString() });
         emit({ eventId: `mqtt-${String(sent)}`, sensor: `${MQTT_SOURCE_ID}:${discovered.entity}`, ...observation });
       };
       const onPacket = (packet: InPacket): void => {
@@ -226,8 +227,7 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
             return;
           }
           authed = true;
-          status = { ...status, state: "connected" };
-          delete status.reason;
+          status.connected();
           subscribe([`${prefix}/+/+/config`, `${prefix}/+/+/+/config`]);
           return;
         }
@@ -268,7 +268,7 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
         socket = open(new URL(options.url));
       } catch (error) {
         clearInterval(pinger);
-        resolve({ refused: false, reason: error instanceof Error ? error.message : String(error), authed });
+        resolve({ refused: false, reason: errorMessage(error), authed });
         return;
       }
       signal.addEventListener("abort", abort, { once: true });
@@ -308,16 +308,11 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
         secretRequired: options.password !== undefined,
         missingReason: "no password is stored",
         once: async (password) => await once(password, handlers.emit, signal),
-        connecting: () => {
-          status = { ...status, state: "connecting" };
-        },
-        ended: (ending) => {
-          status = { ...status, state: ending.refused ? "refused" : "down", reason: ending.reason };
-        },
+        status,
         down: () => handlers.down(sensors),
         sleep,
       });
     },
-    status: () => ({ ...status }),
+    status: status.get,
   };
 }

@@ -1,10 +1,11 @@
+import { waitFor } from "@tavi/test-support";
 import type { AddressInfo } from "node:net";
 
-import type { SensorSourceEmission } from "@tavi/plugin-types";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 
 import { createHomeAssistantSource, homeAssistantObservation, homeAssistantSocketUrl, type SocketLike } from "../src/index.js";
+import { collect, ignoring, servers, stopAtFirstWait } from "./support.js";
 
 /**
  * A scripted Home Assistant in the test process: it asks for the token, refuses any but `good`, and answers
@@ -47,18 +48,6 @@ async function scriptedHomeAssistant(states: Readonly<Record<string, { s: string
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
-}
-
-const servers: { close: () => Promise<void> }[] = [];
-afterEach(async () => {
-  for (const server of servers.splice(0)) await server.close();
-});
-
-async function until(check: () => boolean): Promise<void> {
-  for (let waited = 0; !check(); waited += 10) {
-    if (waited > 5_000) throw new Error("timed out");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
 }
 
 describe("homeAssistantObservation", () => {
@@ -104,9 +93,6 @@ describe("the Home Assistant source", () => {
       "binary_sensor.hall": { s: "on", a: { device_class: "occupancy" } },
     });
     servers.push(ha);
-    const emitted: SensorSourceEmission[] = [];
-    const down: string[][] = [];
-    const controller = new AbortController();
     const source = createHomeAssistantSource({
       url: ha.url,
       entities: ["binary_sensor.front_door", "binary_sensor.hall"],
@@ -114,11 +100,8 @@ describe("the Home Assistant source", () => {
       now: () => new Date("2026-12-03T12:00:00.000Z"),
       sleep: async () => {},
     });
-    const running = source.start(
-      { emit: (emission) => emitted.push(emission), down: (sensors) => down.push([...sensors]) },
-      controller.signal,
-    );
-    await until(() => emitted.length === 2);
+    const { emitted, down, controller, running } = collect(source);
+    await waitFor(() => emitted.length === 2);
     expect(ha.asked).toContainEqual({ id: 1, type: "subscribe_entities", entity_ids: ["binary_sensor.front_door", "binary_sensor.hall"] });
     expect(emitted.map(({ sensor, kind }) => [sensor, kind])).toEqual([
       ["ha:binary_sensor.front_door", "contact.closed"],
@@ -128,13 +111,13 @@ describe("the Home Assistant source", () => {
     ha.push({ "binary_sensor.front_door": { "+": { s: "on", lc: 1 } } });
     // An attribute alone changing says nothing new.
     ha.push({ "binary_sensor.hall": { "+": { a: { friendly_name: "Hall" } } } });
-    await until(() => emitted.length === 3);
+    await waitFor(() => emitted.length === 3);
     expect(emitted[2]).toMatchObject({ sensor: "ha:binary_sensor.front_door", kind: "contact.opened" });
     ha.dropAll();
-    await until(() => down.length > 0);
+    await waitFor(() => down.length > 0);
     expect(down[0]).toEqual(["ha:binary_sensor.front_door", "ha:binary_sensor.hall"]);
     // It connects again on its own, and says the state again.
-    await until(() => emitted.length >= 5);
+    await waitFor(() => emitted.length >= 5);
     controller.abort();
     await running;
     expect(emitted.length).toBeGreaterThanOrEqual(5);
@@ -143,19 +126,15 @@ describe("the Home Assistant source", () => {
   it("says a refused token, and tries it again only after a long wait", async () => {
     const ha = await scriptedHomeAssistant({});
     servers.push(ha);
-    const waits: number[] = [];
-    const controller = new AbortController();
+    const { controller, waits, sleep } = stopAtFirstWait();
     const source = createHomeAssistantSource({
       url: ha.url,
       entities: ["binary_sensor.hall", "not an entity"],
       token: async () => "bad",
       now: () => new Date(),
-      sleep: async (ms) => {
-        waits.push(ms);
-        controller.abort();
-      },
+      sleep,
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(source.status()).toEqual({ state: "refused", sensors: 1, reason: "the token was refused" });
     expect(waits).toEqual([300_000]);
   });
@@ -184,7 +163,7 @@ describe("the Home Assistant source", () => {
       },
     });
     const controller2 = new AbortController();
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(source.status()).toMatchObject({ state: "refused", reason: "no token is stored" });
     // Asked again soon: the person was just told to store one.
     await again.start({ emit: () => {}, down: () => {} }, controller2.signal);
@@ -207,7 +186,7 @@ describe("the Home Assistant source", () => {
         if (waits.length === 8) controller.abort();
       },
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(waits).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]);
     expect(source.status()).toMatchObject({ state: "down", reason: "ECONNREFUSED" });
   });
@@ -228,7 +207,7 @@ describe("the Home Assistant source", () => {
         throw new Error("connected");
       },
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(connected).toBe(false);
   });
 
@@ -267,7 +246,7 @@ describe("the Home Assistant source", () => {
         },
         sleep: async () => controller.abort(),
       });
-      await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+      await source.start(ignoring, controller.signal);
       expect(source.status(), reason).toMatchObject({ state: "down", reason });
       expect(sent.map((data) => (JSON.parse(data) as { type: string }).type)).toEqual(["auth", "subscribe_entities"]);
     }

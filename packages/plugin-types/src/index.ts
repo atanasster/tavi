@@ -337,43 +337,5 @@ export interface ExternalPluginModule {
   stop?(): void | Promise<void>;
 }
 
-/** One observation a sensor source sends: a kind from the registry (`SENSOR_KINDS`) and its data, never free text it was told. */
-export interface SensorSourceEmission {
-  /** Unique per observation from this source. */
-  readonly eventId: string;
-  /** Which of its sensors saw it, kept as `<source id>:<sensor>`, such as `ha:binary_sensor.front_door`. */
-  readonly sensor: string;
-  readonly kind: string;
-  readonly data?: Readonly<Record<string, string | number | boolean>>;
-  /** How long it stays true; absent, its kind's default. */
-  readonly ttlMs?: number;
-}
-
-/** How a source is doing, for `tavi doctor`. */
-export interface SensorSourceStatus {
-  readonly state: "connecting" | "connected" | "down" | "refused";
-  /** The entities or sensors it reads. */
-  readonly sensors: number;
-  /** When it last sent an observation, as an ISO time. */
-  readonly lastEventAt?: string;
-  /** Why it is down or refused: the last error, in a few words. */
-  readonly reason?: string;
-}
-
-/**
- * A sensor source: a home system or a device's sidecar the owner reads observations from. It names the kinds it may
- * send and how often it expects to, starts on `start` and stops when `signal` aborts, reconnecting on its own while
- * it runs. `down` is called when it loses its connection, so what it said goes stale in the world state.
- */
-export interface SensorSource {
-  /** `ha`, `mqtt`, `matter`: the prefix of every sensor it names. */
-  readonly id: string;
-  readonly kinds: readonly string[];
-  /** How often it reports when nothing changes; absent, it reports only on change. */
-  readonly expectedIntervalMs?: number;
-  start(
-    handlers: { readonly emit: (emission: SensorSourceEmission) => void; readonly down: (sensors: readonly string[]) => void },
-    signal: AbortSignal,
-  ): Promise<void>;
-  status(): SensorSourceStatus;
-}
+/** A sensor source and what it sends: a home system or a device's sidecar the owner reads observations from. */
+export type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/contracts";

@@ -2722,9 +2722,11 @@ async function dispatchCommand(
               settings.sensorQuietHours,
               heartbeat?.config.enabled === true ? heartbeat.config.activeHours : undefined,
             ),
-            ...(settings.sensorDebounceMs === undefined ? {} : { debounceMs: settings.sensorDebounceMs }),
-            ...(settings.sensorTurnsPerHour === undefined ? {} : { turnsPerHour: settings.sensorTurnsPerHour }),
-            ...(settings.sensorDecide === undefined ? {} : { decide: settings.sensorDecide }),
+            ...definedOnly({
+              debounceMs: settings.sensorDebounceMs,
+              turnsPerHour: settings.sensorTurnsPerHour,
+              decide: settings.sensorDecide,
+            }),
             ...(settings.sensorLearn === "on" ? { learn: true } : {}),
           };
         },
@@ -2832,9 +2834,11 @@ async function dispatchCommand(
             }
           : {}),
         spokenReplies: runtime.spokenReplies,
-        ...(state.deviceStages === undefined ? {} : { logStages: state.deviceStages }),
-        ...(state.deviceDecisions === undefined ? {} : { logDecision: state.deviceDecisions }),
-        ...(state.deviceLearned === undefined ? {} : { learnedWeights: state.deviceLearned }),
+        ...definedOnly({
+          logStages: state.deviceStages,
+          logDecision: state.deviceDecisions,
+          learnedWeights: state.deviceLearned,
+        }),
         markHeard: async (home, operationKey, chars) => {
           // Saved already (a reply said after its turn ended); a turn still running is marked as it is saved.
           const admission = await repositories.tasks.getAdmission(home, operationKey);

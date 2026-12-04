@@ -194,6 +194,8 @@ const COMPOSITION: readonly CompositionOwner[] = [
   { packages: ["@tavi/plugin-desktop"], owners: { "features/desktop/host.ts": "any" } },
   { packages: ["@tavi/plugin-flights"], owners: { "features/flights/host.ts": "any" } },
   { packages: ["@tavi/plugin-collectors"], owners: { "features/collectors/host.ts": "any" } },
+  // The home systems' sensor sources are made where the owner keeps them, loaded only once one is configured.
+  { packages: ["@tavi/plugin-sensors"], owners: { "features/sensor/sources.ts": "any" } },
   { packages: ["@tavi/plugin-site-skills"], owners: { "features/browser/site-skills-host.ts": "any" } },
   { packages: ["@tavi/plugin-local"], owners: { "runtime/channels.ts": "any" } },
   // A spoken reply is cut into sentences where the device's speech stream is made.

@@ -1,5 +1,5 @@
 import { EXTERNAL_SAFETY_PER_HOUR, isSafetyKind, type SensorSourceAdapter, type SensorSources } from "@tavi/contracts";
-import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/plugin-types";
+import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/contracts";
 import { injectionPatternSignals } from "@tavi/runtime";
 
 import { sensorHubOf } from "../device/sensors.js";

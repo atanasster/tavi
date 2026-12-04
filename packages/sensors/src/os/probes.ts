@@ -1,3 +1,4 @@
+import { definedOnly } from "@tavi/contracts/util";
 import type { SensorOsProbe } from "@tavi/contracts";
 
 /**
@@ -142,11 +143,7 @@ async function power(host: OsProbeHost): Promise<OsProbeData> {
       .then((out) => /throttled=0x([0-9a-f]+)/i.exec(out)?.[1])
       .then((hex) => (hex === undefined ? undefined : (Number.parseInt(hex, 16) & 0b110) !== 0))
       .catch(() => undefined);
-    const data = {
-      ...(onBattery === undefined ? {} : { onBattery }),
-      ...(batteryPct === undefined ? {} : { batteryPct }),
-      ...(throttled === undefined ? {} : { throttled }),
-    };
+    const data = definedOnly({ onBattery, batteryPct, throttled });
     if (Object.keys(data).length === 0) throw new Error("no power supply or throttling to read");
     return data;
   }

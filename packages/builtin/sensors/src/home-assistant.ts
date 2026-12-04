@@ -1,7 +1,8 @@
+import { errorMessage } from "@tavi/contracts/util";
 import { HOME_ASSISTANT_ENTITY_PATTERN } from "@tavi/contracts";
-import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/plugin-types";
+import type { SensorSource, SensorSourceEmission } from "@tavi/contracts";
 
-import { defaultSleep, type Ending, keepConnected } from "./reconnect.js";
+import { defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
 
 /**
  * Home Assistant as a sensor source: its WebSocket API, one long-lived access token, and `subscribe_entities` for the
@@ -136,7 +137,7 @@ export function createHomeAssistantSource(options: HomeAssistantSourceOptions): 
   const sensors = entities.map((entity) => `${HOME_ASSISTANT_SOURCE_ID}:${entity}`);
   const connect = options.connect ?? defaultConnect;
   const sleep = options.sleep ?? defaultSleep;
-  let status: { -readonly [Key in keyof SensorSourceStatus]: SensorSourceStatus[Key] } = { state: "connecting", sensors: entities.length };
+  const status = sourceStatus(entities.length);
   let sent = 0;
 
   /** One connection, until it closes or `signal` aborts. */
@@ -164,7 +165,7 @@ export function createHomeAssistantSource(options: HomeAssistantSourceOptions): 
         const observation = homeAssistantObservation(entity, current.state, current.attributes, changed);
         if (observation === undefined) return;
         sent += 1;
-        status = { ...status, lastEventAt: options.now().toISOString() };
+        status.set({ lastEventAt: options.now().toISOString() });
         handlers.emit({ eventId: `ha-${String(sent)}`, sensor: `${HOME_ASSISTANT_SOURCE_ID}:${entity}`, ...observation });
       };
       const onEntities = (event: Record<string, unknown>): void => {
@@ -200,8 +201,7 @@ export function createHomeAssistantSource(options: HomeAssistantSourceOptions): 
             return;
           case "auth_ok":
             authed = true;
-            status = { ...status, state: "connected" };
-            delete status.reason;
+            status.connected();
             socket.send(JSON.stringify({ id: 1, type: "subscribe_entities", entity_ids: entities }));
             return;
           case "auth_invalid":
@@ -223,7 +223,7 @@ export function createHomeAssistantSource(options: HomeAssistantSourceOptions): 
       try {
         socket = connect(homeAssistantSocketUrl(options.url));
       } catch (error) {
-        resolve({ refused: false, reason: error instanceof Error ? error.message : String(error), authed });
+        resolve({ refused: false, reason: errorMessage(error), authed });
         return;
       }
       signal.addEventListener("abort", abort, { once: true });
@@ -250,16 +250,11 @@ export function createHomeAssistantSource(options: HomeAssistantSourceOptions): 
         secretRequired: true,
         missingReason: "no token is stored",
         once: async (token) => await once(token ?? "", handlers, signal),
-        connecting: () => {
-          status = { ...status, state: "connecting" };
-        },
-        ended: (ending) => {
-          status = { ...status, state: ending.refused ? "refused" : "down", reason: ending.reason };
-        },
+        status,
         down: () => handlers.down(sensors),
         sleep,
       });
     },
-    status: () => ({ ...status }),
+    status: status.get,
   };
 }

@@ -969,10 +969,10 @@ importers:
       '@tavi/contracts':
         specifier: workspace:*
         version: link:../../contracts
-      '@tavi/plugin-types':
-        specifier: workspace:*
-        version: link:../../plugin-types
     devDependencies:
+      '@tavi/test-support':
+        specifier: workspace:*
+        version: link:../../test-support
       '@types/ws':
         specifier: 'catalog:'
         version: 8.18.2

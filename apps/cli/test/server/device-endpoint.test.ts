@@ -113,6 +113,56 @@ async function setSettings(
 }
 
 /** A model that says `first` and then runs until its call is aborted. */
+/** Quiet hours from an hour ago to an hour from now on the workspace's wall clock, whenever the test runs, with an arrival prompt: the hours set. */
+async function quietAroundNow(handle: ServeHandle): Promise<{ readonly start: string; readonly end: string }> {
+  const hour = new Date().getUTCHours();
+  const at = (offset: number): string => `${String((hour + offset + 24) % 24).padStart(2, "0")}:00`;
+  const quiet = { start: at(-1), end: at(1) };
+  await setSettings(handle.runtime.store.asPort().repositories, {
+    timezone: "UTC",
+    sensorOnArrive: "Greet them.",
+    sensorQuietHours: quiet,
+  });
+  return quiet;
+}
+
+/** The owner's board at ease, whatever the machine running the test says (two readings settle it); `press` throttles it. */
+async function boardAtEase(
+  handle: ServeHandle,
+): Promise<{ readonly qos: ReturnType<typeof deviceQosOf>; readonly press: () => Promise<void> }> {
+  const qos = deviceQosOf(handle.runtime);
+  let reading = { availableRatio: 0.5, throttled: false };
+  qos.readWith(async () => reading);
+  await qos.check();
+  await qos.check();
+  return {
+    qos,
+    press: async () => {
+      reading = { availableRatio: 0.5, throttled: true };
+      await qos.check();
+    },
+  };
+}
+
+/** Watches with `sidecar`, and a look that answers the capture it asks for: each look's maximum edge. */
+async function glances(handle: ServeHandle, sidecar: IpcClient): Promise<() => Promise<number>> {
+  const asked: { readonly captureId: string; readonly maxEdge: number }[] = [];
+  sidecar.onEvent(({ event }) => {
+    if (event.kind === "camera.capture") asked.push({ captureId: event.captureId, maxEdge: event.maxEdge });
+  });
+  await sidecar.request("device", { action: "watch" }, "w");
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+  return async () => {
+    const look = handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
+    const before = asked.length;
+    await waitFor(() => asked.length === before + 1);
+    const { captureId, maxEdge } = asked[before] ?? { captureId: "", maxEdge: 0 };
+    await sidecar.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data: jpeg }, `f-${captureId}`);
+    await look;
+    return maxEdge;
+  };
+}
+
 function speaksThenWaits(first: string): ModelPort {
   const fixture = createFixtureModel({ turns: [{ text: first }] });
   return {
@@ -1297,21 +1347,14 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("starts no sensor turn in quiet hours, counts it, and shows the counts in tavi device status", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
-    // Quiet from an hour ago to an hour from now, on the workspace's wall clock, whenever the test runs.
-    const hour = new Date().getUTCHours();
-    const at = (offset: number): string => `${String((hour + offset + 24) % 24).padStart(2, "0")}:00`;
-    await setSettings(handle.runtime.store.asPort().repositories, {
-      timezone: "UTC",
-      sensorOnArrive: "Greet them.",
-      sensorQuietHours: { start: at(-1), end: at(1) },
-    });
+    const quiet = await quietAroundNow(handle);
     const device = await attachDevice(directory);
     const arrived = await device.request("device", { action: "sensor", event: "person.appeared", eventId: "q1", source: "cam0" }, "q1");
     expect(arrived.result).toEqual({ kind: "ignored", reason: "quiet-hours" });
     const settings = (await device.request("device", { action: "settings", capabilities: { kinds: ["presence.entered"] } }, "s1")).result;
     expect(settings).toMatchObject({
       sensors: {
-        quietHours: { start: at(-1), end: at(1) },
+        quietHours: quiet,
         capabilities: ["presence.entered"],
         sources: [{ source: "device:cam0", received: 1, started: 0, quiet: 1 }],
       },
@@ -1515,13 +1558,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("answers an alarm with a chime and words even in quiet hours, not again within half a minute, and logs it", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
-    const hour = new Date().getUTCHours();
-    const at = (offset: number): string => `${String((hour + offset + 24) % 24).padStart(2, "0")}:00`;
-    await setSettings(handle.runtime.store.asPort().repositories, {
-      timezone: "UTC",
-      sensorOnArrive: "Greet them.",
-      sensorQuietHours: { start: at(-1), end: at(1) },
-    });
+    await quietAroundNow(handle);
     const script = join(directory, "alarm.json");
     writeFileSync(
       script,
@@ -1924,30 +1961,11 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("asks for a glance sized to the board: 448 with no bench, one size smaller while the board conserves", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
-    const qos = deviceQosOf(handle.runtime);
-    let reading = { availableRatio: 0.5, throttled: false };
-    qos.readWith(async () => reading);
-    await qos.check();
-    await qos.check();
+    const board = await boardAtEase(handle);
     const sidecar = await attachDevice(directory);
-    const asked: { readonly captureId: string; readonly maxEdge: number }[] = [];
-    sidecar.onEvent(({ event }) => {
-      if (event.kind === "camera.capture") asked.push({ captureId: event.captureId, maxEdge: event.maxEdge });
-    });
-    await sidecar.request("device", { action: "watch" }, "w");
-    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
-    const lookOnce = async (): Promise<number> => {
-      const look = handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
-      const before = asked.length;
-      await waitFor(() => asked.length === before + 1);
-      const { captureId, maxEdge } = asked[before] ?? { captureId: "", maxEdge: 0 };
-      await sidecar.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data: jpeg }, `f-${captureId}`);
-      await look;
-      return maxEdge;
-    };
+    const lookOnce = await glances(handle, sidecar);
     expect(await lookOnce()).toBe(448);
-    reading = { availableRatio: 0.5, throttled: true };
-    await qos.check();
+    await board.press();
     expect(await lookOnce()).toBe(336);
   });
 
@@ -1964,26 +1982,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       }),
     });
     const handle = await startDevice(directory, undefined, true, [], undefined, localVision);
-    const qos = deviceQosOf(handle.runtime);
-    qos.readWith(async () => ({ availableRatio: 0.5, throttled: false }));
-    await qos.check();
-    await qos.check();
+    await boardAtEase(handle);
     const sidecar = await attachDevice(directory);
-    const asked: { readonly captureId: string; readonly maxEdge: number }[] = [];
-    sidecar.onEvent(({ event }) => {
-      if (event.kind === "camera.capture") asked.push({ captureId: event.captureId, maxEdge: event.maxEdge });
-    });
-    await sidecar.request("device", { action: "watch" }, "w");
-    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
-    const lookOnce = async (): Promise<number> => {
-      const look = handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
-      const before = asked.length;
-      await waitFor(() => asked.length === before + 1);
-      const { captureId, maxEdge } = asked[before] ?? { captureId: "", maxEdge: 0 };
-      await sidecar.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data: jpeg }, `f-${captureId}`);
-      await look;
-      return maxEdge;
-    };
+    const lookOnce = await glances(handle, sidecar);
     expect(await lookOnce()).toBe(768);
     // A budget of one second fits 336 (≈85 tokens, 0.4 s) and 448 (≈150 tokens, 0.75 s), not 560 (≈235, 1.2 s).
     const settings = handle.runtime.store.asPort().repositories.workspaceSettings;
@@ -2000,12 +2001,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("tells a watching sidecar the board's load, and a watch with no camera does not take the camera", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
-    // The board is at ease, whatever the machine running the test says: two readings settle it.
-    const qos = deviceQosOf(handle.runtime);
-    let reading = { availableRatio: 0.5, throttled: false };
-    qos.readWith(async () => reading);
-    await qos.check();
-    await qos.check();
+    const { qos, press } = await boardAtEase(handle);
     expect(qos.current.level).toBe("normal");
     const sidecar = await attachDevice(directory);
     const told: { subscriptionId: string | undefined; level: string; reasons: readonly string[] }[] = [];
@@ -2017,8 +2013,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const second = (await sidecar.request("device", { action: "watch", camera: false }, "w2")).result as { subscriptionId: string };
     expect(deviceCameraOf(handle.runtime).attached).toBe(false);
     expect(told).toEqual([]);
-    reading = { availableRatio: 0.5, throttled: true };
-    await qos.check();
+    await press();
     await waitFor(() => told.length === 1);
     expect(told).toEqual([{ subscriptionId: second.subscriptionId, level: "conserve", reasons: ["throttled"] }]);
     // A closed connection is told nothing more.

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { capture, delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
@@ -117,8 +117,7 @@ describe("tavi sensor review", () => {
     const prior = PRIOR_WEIGHTS.bias["presence.entered"] ?? 0;
     // The first call starts learning in the background; a later one reads what it wrote.
     await weights(7);
-    for (let tries = 0; tries < 50 && (await readLearned(folder)).shifts.length === 0; tries += 1)
-      await new Promise((resolve) => setTimeout(resolve, 10));
+    for (let tries = 0; tries < 50 && (await readLearned(folder)).shifts.length === 0; tries += 1) await delay(10);
     monotonic += 1_000;
     expect((await weights(7)).bias["presence.entered"]).toBeLessThan(prior);
     expect((await weights(12)).bias["presence.entered"]).toBe(prior);

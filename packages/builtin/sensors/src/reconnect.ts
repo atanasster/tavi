@@ -1,3 +1,5 @@
+import type { SensorSourceStatus } from "@tavi/contracts";
+
 /**
  * How a source stays connected: it connects, and when the connection ends it waits and connects again, a little
  * longer each time it fails (`RECONNECT_FIRST_MS` doubled up to `RECONNECT_MAX_MS`), much longer when its credential
@@ -19,6 +21,29 @@ export interface Ending {
   readonly reason: string;
   /** Whether it got as far as being let in: the next failure waits from the start again. */
   readonly authed: boolean;
+}
+
+/** A source's status for `tavi doctor`, changed as it connects, hears and ends. */
+export interface SourceStatus {
+  get(): SensorSourceStatus;
+  set(change: Partial<SensorSourceStatus>): void;
+  /** Connected: the reason it was last down is dropped. */
+  connected(): void;
+}
+
+/** A source's status, connecting at first, for the `sensors` it reads. */
+export function sourceStatus(sensors: number): SourceStatus {
+  let status: SensorSourceStatus = { state: "connecting", sensors };
+  return {
+    get: () => ({ ...status }),
+    set(change) {
+      status = { ...status, ...change };
+    },
+    connected() {
+      const { reason: _reason, ...rest } = status;
+      status = { ...rest, state: "connected" };
+    },
+  };
 }
 
 /** Waits `ms`, or less when `signal` aborts. */
@@ -43,8 +68,8 @@ export async function keepConnected(options: {
   readonly missingReason: string;
   /** One connection, until it ends or `signal` aborts. */
   readonly once: (secret: string | undefined) => Promise<Ending>;
-  readonly connecting: () => void;
-  readonly ended: (ending: Ending) => void;
+  /** Set connecting before each connection, and refused or down with its reason as one ends. */
+  readonly status: SourceStatus;
   /** What it said goes stale. */
   readonly down: () => void;
   readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -52,13 +77,13 @@ export async function keepConnected(options: {
   const { signal } = options;
   let wait = RECONNECT_FIRST_MS;
   while (!signal.aborted) {
-    options.connecting();
+    options.status.set({ state: "connecting" });
     const secret = await options.secret().catch(() => undefined);
     const missing = options.secretRequired && (secret === undefined || secret === "");
     const ending: Ending = missing ? { refused: true, reason: options.missingReason, authed: false } : await options.once(secret);
     if (signal.aborted) break;
     options.down();
-    options.ended(ending);
+    options.status.set({ state: ending.refused ? "refused" : "down", reason: ending.reason });
     if (ending.authed) wait = RECONNECT_FIRST_MS;
     await options.sleep(missing ? NO_SECRET_RETRY_MS : ending.refused ? REFUSED_RETRY_MS : wait, signal);
     if (!ending.refused) wait = Math.min(RECONNECT_MAX_MS, wait * 2);

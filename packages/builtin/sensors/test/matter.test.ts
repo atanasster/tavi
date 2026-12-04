@@ -1,10 +1,11 @@
+import { waitFor } from "@tavi/test-support";
 import type { AddressInfo } from "node:net";
 
-import type { SensorSourceEmission } from "@tavi/plugin-types";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 
 import { createMatterSource, matterObservation } from "../src/index.js";
+import { collect, ignoring, servers, stopAtFirstWait } from "./support.js";
 
 /** Node 4: an occupancy sensor on endpoint 1 and a contact sensor on endpoint 2. Node 7: a leak detector and a switch. */
 const NODES = [
@@ -76,18 +77,6 @@ async function scriptedMatterServer(options: { readonly fail?: boolean } = {}) {
   };
 }
 
-const servers: { close: () => Promise<void> }[] = [];
-afterEach(async () => {
-  for (const server of servers.splice(0)) await server.close();
-});
-
-async function until(check: () => boolean): Promise<void> {
-  for (let waited = 0; !check(); waited += 10) {
-    if (waited > 5_000) throw new Error("timed out");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
-
 describe("the Matter mapping", () => {
   const attributes = (entries: Record<string, unknown>) => new Map(Object.entries(entries));
 
@@ -130,20 +119,14 @@ describe("the Matter source", () => {
   it("listens after the server's information, says the listed endpoints' state and each change, and goes down when dropped", async () => {
     const server = await scriptedMatterServer();
     servers.push(server);
-    const emitted: SensorSourceEmission[] = [];
-    const down: string[][] = [];
-    const controller = new AbortController();
     const source = createMatterSource({
       url: server.url,
       endpoints: ["4/1", "4/2", "7/1", "7/2", "not-an-endpoint"],
       now: () => new Date("2026-12-03T12:00:00.000Z"),
       sleep: async () => {},
     });
-    const running = source.start(
-      { emit: (emission) => emitted.push(emission), down: (sensors) => down.push([...sensors]) },
-      controller.signal,
-    );
-    await until(() => emitted.length === 3);
+    const { emitted, down, controller, running } = collect(source);
+    await waitFor(() => emitted.length === 3);
     expect(server.commands).toEqual([{ message_id: "listen", command: "start_listening" }]);
     // 4/3's temperature was not listed; 7/1's dry leak detector and 7/2's switch at rest say nothing.
     expect(emitted.map(({ sensor, kind, data }) => [sensor, kind, data])).toEqual([
@@ -157,7 +140,7 @@ describe("the Matter source", () => {
     server.send({ event: "attribute_updated", data: [7, "2/59/1", 1] });
     server.send({ event: "attribute_updated", data: [7, "1/69/0", true] });
     server.send({ event: "attribute_updated", data: [4, "3/1026/0", 2500] });
-    await until(() => emitted.length === 6);
+    await waitFor(() => emitted.length === 6);
     expect(emitted.slice(3).map(({ sensor, kind }) => [sensor, kind])).toEqual([
       ["matter:4/2", "contact.opened"],
       ["matter:7/2", "button.pressed"],
@@ -167,19 +150,19 @@ describe("the Matter source", () => {
     // A quick press is an event, with or without its position seen changing; one on an endpoint not listed is not read.
     server.send({ event: "node_event", data: { node_id: 7, endpoint_id: 2, cluster_id: 59, event_id: 1, data: { newPosition: 1 } } });
     server.send({ event: "node_event", data: { node_id: 7, endpoint_id: 3, cluster_id: 59, event_id: 1, data: { newPosition: 1 } } });
-    await until(() => emitted.length === 7);
+    await waitFor(() => emitted.length === 7);
     expect(emitted[6]).toMatchObject({ sensor: "matter:7/2", kind: "button.pressed" });
 
     // A node that comes back says only what changed.
     server.send({ event: "node_updated", data: { ...NODES[0], attributes: { ...NODES[0]?.attributes, "1/1030/0": 0 } } });
-    await until(() => emitted.length >= 9);
+    await waitFor(() => emitted.length >= 9);
     expect(emitted.slice(7).map(({ sensor, kind }) => [sensor, kind])).toEqual([
       ["matter:4/1", "presence.left"],
       ["matter:4/2", "contact.closed"],
     ]);
 
     server.dropAll();
-    await until(() => down.length > 0);
+    await waitFor(() => down.length > 0);
     expect(down[0]).toEqual(["matter:4/1", "matter:4/2", "matter:7/1", "matter:7/2"]);
     controller.abort();
     await running;
@@ -188,18 +171,14 @@ describe("the Matter source", () => {
   it("says when the server will not listen, and tries again", async () => {
     const server = await scriptedMatterServer({ fail: true });
     servers.push(server);
-    const waits: number[] = [];
-    const controller = new AbortController();
+    const { controller, waits, sleep } = stopAtFirstWait();
     const source = createMatterSource({
       url: server.url,
       endpoints: ["4/1"],
       now: () => new Date(),
-      sleep: async (ms) => {
-        waits.push(ms);
-        controller.abort();
-      },
+      sleep,
     });
-    await source.start({ emit: () => {}, down: () => {} }, controller.signal);
+    await source.start(ignoring, controller.signal);
     expect(source.status()).toEqual({ state: "down", sensors: 1, reason: "the server refused to listen: not ready" });
     expect(waits).toEqual([1_000]);
   });

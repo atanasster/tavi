@@ -1,8 +1,9 @@
+import { errorMessage } from "@tavi/contracts/util";
 import { MATTER_ENDPOINT_PATTERN } from "@tavi/contracts";
-import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/plugin-types";
+import type { SensorSource, SensorSourceEmission } from "@tavi/contracts";
 
 import { MAX_MESSAGE_BYTES, type SocketLike } from "./home-assistant.js";
-import { defaultSleep, type Ending, keepConnected } from "./reconnect.js";
+import { defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
 
 /**
  * Matter as a sensor source, for a board with no Home Assistant: a client of matterjs-server's WebSocket API
@@ -153,7 +154,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
   const sensors = endpoints.map((endpoint) => `${MATTER_SOURCE_ID}:${endpoint}`);
   const connect = options.connect ?? defaultConnect;
   const sleep = options.sleep ?? defaultSleep;
-  let status: { -readonly [Key in keyof SensorSourceStatus]: SensorSourceStatus[Key] } = { state: "connecting", sensors: endpoints.length };
+  const status = sourceStatus(endpoints.length);
   let sent = 0;
 
   const once = (emit: (emission: SensorSourceEmission) => void, signal: AbortSignal): Promise<Ending> =>
@@ -186,7 +187,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
         const observation = matterObservation(attributes, endpoint, cluster, attribute, changed);
         if (observation === undefined) return;
         sent += 1;
-        status = { ...status, lastEventAt: options.now().toISOString() };
+        status.set({ lastEventAt: options.now().toISOString() });
         emit({ eventId: `matter-${String(sent)}`, sensor: `${MATTER_SOURCE_ID}:${key}`, ...observation });
       };
       /** A node as the server holds it: its attributes replace what was known, and each listed endpoint says its state. */
@@ -225,8 +226,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
             return;
           }
           listening = true;
-          status = { ...status, state: "connected" };
-          delete status.reason;
+          status.connected();
           for (const node of Array.isArray(message["result"]) ? message["result"] : []) onNode(node);
           return;
         }
@@ -249,7 +249,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
           const key = `${String(data["node_id"])}/${String(data["endpoint_id"])}`;
           if (!listed.has(key)) return;
           sent += 1;
-          status = { ...status, lastEventAt: options.now().toISOString() };
+          status.set({ lastEventAt: options.now().toISOString() });
           emit({ eventId: `matter-${String(sent)}`, sensor: `${MATTER_SOURCE_ID}:${key}`, kind: "button.pressed" });
           return;
         }
@@ -258,7 +258,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
       try {
         socket = connect(options.url);
       } catch (error) {
-        resolve({ refused: false, reason: error instanceof Error ? error.message : String(error), authed: false });
+        resolve({ refused: false, reason: errorMessage(error), authed: false });
         return;
       }
       signal.addEventListener("abort", abort, { once: true });
@@ -285,16 +285,11 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
         secretRequired: false,
         missingReason: "",
         once: async () => await once(handlers.emit, signal),
-        connecting: () => {
-          status = { ...status, state: "connecting" };
-        },
-        ended: (ending) => {
-          status = { ...status, state: "down", reason: ending.reason };
-        },
+        status,
         down: () => handlers.down(sensors),
         sleep,
       });
     },
-    status: () => ({ ...status }),
+    status: status.get,
   };
 }

@@ -1,3 +1,4 @@
+import { errorMessage } from "@tavi/contracts/util";
 import { OS_PROBE_KINDS, OsProbeUnsupported, readOsProbe, type OsProbeData, type OsProbeHost, type OsProbeName } from "./probes.js";
 
 /** How often the probes that are on are read: each read spawns a system tool. */
@@ -91,4 +92,4 @@ export function createOsProbes(options: {
   };
 }
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0]?.slice(0, 160) ?? "";
+const errorText = (error: unknown): string => errorMessage(error).split("\n")[0]?.slice(0, 160) ?? "";

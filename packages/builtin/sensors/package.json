@@ -31,10 +31,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tavi/contracts": "workspace:*",
-    "@tavi/plugin-types": "workspace:*"
+    "@tavi/contracts": "workspace:*"
   },
   "devDependencies": {
+    "@tavi/test-support": "workspace:*",
     "@types/ws": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

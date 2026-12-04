@@ -1,3 +1,4 @@
+import { definedOnly } from "@tavi/contracts/util";
 import type { MotionTelemetryEvent } from "@tavi/contracts";
 
 import type { StampedObservation } from "./ingress.js";
@@ -370,16 +371,18 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
       const onBattery = dataOf(power, "onBattery");
       const throttled = dataOf(power, "throttled") ?? facts.throttled;
       return {
-        ...(facts.muted === undefined ? {} : { muted: facts.muted }),
-        ...(facts.cameraAttached === undefined ? {} : { cameraAttached: facts.cameraAttached }),
-        ...(facts.controllerAttached === undefined ? {} : { controllerAttached: facts.controllerAttached }),
+        ...definedOnly({
+          muted: facts.muted,
+          cameraAttached: facts.cameraAttached,
+          controllerAttached: facts.controllerAttached,
+          pose: facts.pose,
+          obstacleCm: obstacle,
+          charging: facts.charging,
+          lastPickupMs: facts.lastPickupMs,
+        }),
         ...(typeof battery === "number" ? { batteryPct: battery } : {}),
         ...(typeof onBattery === "boolean" ? { onBattery } : {}),
         ...(typeof throttled === "boolean" ? { throttled } : {}),
-        ...(facts.pose === undefined ? {} : { pose: facts.pose }),
-        ...(obstacle === undefined ? {} : { obstacleCm: obstacle }),
-        ...(facts.charging === undefined ? {} : { charging: facts.charging }),
-        ...(facts.lastPickupMs === undefined ? {} : { lastPickupMs: facts.lastPickupMs }),
       };
     },
     snapshot() {
