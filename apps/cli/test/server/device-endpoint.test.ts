@@ -360,6 +360,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       scheduler: { idleMs: 30_000, maxDeferMs: 21_600_000, waiting: 0, preempted: 0, forced: 0 },
       // No heartbeat is on and the workspace set none: ten at night to eight.
       sensors: { sources: [], quietHours: { start: "22:00", end: "08:00" } },
+      // For the sidecar's own body, with no motion controller too.
+      reflexes: { faceVoice: false, stopOnPickup: true, expressive: true },
     });
     const repositories = handle.runtime.store.asPort().repositories;
     await setSettings(repositories, { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" });
@@ -2149,6 +2151,53 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(() => !qos.attached);
   });
 
+  it("tells a watching sidecar the agent's cue, as the watch opens and as it changes, and the reflexes with no controller", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    // The tests run at any hour: out of quiet hours, so the agent may move on its own.
+    await setSettings(handle.runtime.store.asPort().repositories, {});
+    await recheckQuietHours(handle.runtime);
+    const sidecar = await attachDevice(directory);
+    const cues: { subscriptionId: string | undefined; cue: unknown; expressive: boolean }[] = [];
+    sidecar.onEvent(({ subscriptionId, event }) => {
+      if (event.kind === "device.cue") cues.push({ subscriptionId, cue: event.cue, expressive: event.expressive });
+    });
+    const watch = (await sidecar.request("device", { action: "watch", camera: false }, "w1")).result as { subscriptionId: string };
+    await waitFor(() => cues.length === 1);
+    expect(cues[0]).toEqual({
+      subscriptionId: watch.subscriptionId,
+      cue: { lifecycle: "idle", affect: { expression: "neutral" } },
+      expressive: true,
+    });
+    expect((await sidecar.request("device", { action: "settings" }, "s1")).result).toMatchObject({
+      reflexes: { faceVoice: false, stopOnPickup: true, expressive: true },
+    });
+    await sidecar.request("device", { action: "partial", text: "what time", utteranceId: "p1", stable: false }, "p1");
+    await waitFor(() => cues.some((told) => (told.cue as { lifecycle: string }).lifecycle === "listening"));
+    // A fast intent is answered with a gesture, sent once.
+    await sidecar.request("device", utterance("what time is it", "u1"), "u1");
+    await waitFor(() => cues.some((told) => (told.cue as { gesture?: unknown }).gesture !== undefined));
+    expect(cues.filter((told) => (told.cue as { gesture?: unknown }).gesture !== undefined)).toHaveLength(1);
+    // A spoken stop holds the agent's own motion: the cue again, with expressive off, and no gesture.
+    await sidecar.request("device", utterance("stop", "u2"), "u2");
+    await waitFor(() => cues.at(-1)?.expressive === false);
+    expect(cues.at(-1)?.cue).not.toHaveProperty("gesture");
+    // Each cue comes with the hold it was sent under: the stop's never said moving first.
+    expect(cues.filter((told) => (told.cue as { lifecycle: string }).lifecycle === "idle").at(-1)?.expressive).toBe(false);
+    // The next utterance lifts the hold: its gesture comes with expressive on, so a body does it.
+    await sidecar.request("device", utterance("what time is it", "u3"), "u3");
+    await waitFor(() => cues.filter((told) => (told.cue as { gesture?: unknown }).gesture !== undefined).length === 2);
+    expect(cues.filter((told) => (told.cue as { gesture?: unknown }).gesture !== undefined).at(-1)?.expressive).toBe(true);
+    // Watched again, the earlier subscription is told nothing more: only the new one hears the next cue.
+    const again = (await sidecar.request("device", { action: "watch", camera: false }, "w2")).result as { subscriptionId: string };
+    await waitFor(() => cues.at(-1)?.subscriptionId === again.subscriptionId);
+    const before = cues.length;
+    embodimentOf(handle.runtime).dispatch({ kind: "mute", on: true });
+    await waitFor(() => cues.length > before);
+    await delay(50);
+    expect(cues.slice(before).map((told) => told.subscriptionId)).toEqual([again.subscriptionId]);
+  });
+
   it("loads the model and the voice prompt with one background call at start (serve's voiceWarmUpEnabled)", async () => {
     const directory = directories.create();
     const model = createFixtureModel({ turns: [{ text: "" }] });
@@ -2350,6 +2399,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
     const device = await attachDevice(directory);
+    // The tests run at any hour: out of quiet hours, so attention to the voice is not held.
+    await setSettings(handle.runtime.store.asPort().repositories, {});
+    await recheckQuietHours(handle.runtime);
     const told: unknown[] = [];
     embodimentOf(handle.runtime).attach((output) => told.push(output));
     await device.request("device", { action: "partial", text: "what time", utteranceId: "p1", stable: false }, "p1");

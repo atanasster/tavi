@@ -13,6 +13,7 @@ import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { CAMERA_ZONES } from "./sensor-kinds.js";
+import { EmbodimentCueSchema } from "./embodiment.js";
 import { CameraIdSchema, DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS, DeviceEffectSchema } from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
@@ -35,6 +36,7 @@ export const CLIENT_EVENT_KINDS = [
   "camera.capture",
   "device.qos",
   "device.effect",
+  "device.cue",
   "tool.started",
   "tool.completed",
   "tool.failed",
@@ -267,6 +269,19 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     text: z.string().max(EVENT_TEXT_BOUNDS.text),
     lang: z.enum(SUPPORTED_LOCALES),
     effects: z.array(DeviceEffectSchema).max(8),
+  }),
+  /**
+   * The agent's cue, for a body the sidecar drives itself (a light ring, a head on its own servos): what the agent is
+   * doing, its mood and a gesture done once per id, and whether motion nobody asked for may run now (`expressive`:
+   * off in quiet hours, on a stop or a pickup, asleep, and while the board is at `minimal`; whether such motion is
+   * wanted at all is `motion.reflexes`, in `device settings`). Sent when the watch opens and as either changes. On a device's watch subscription only, so no client
+   * protocol bump.
+   */
+  z.object({
+    ...envelope,
+    kind: z.literal("device.cue"),
+    cue: EmbodimentCueSchema,
+    expressive: z.boolean(),
   }),
   z.object({
     ...envelope,

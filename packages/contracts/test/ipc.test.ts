@@ -637,3 +637,20 @@ it("carries a released notice's effect on a device's watch, its effects checked"
   expect(ClientEventSchema.safeParse({ ...event, effects: [{ kind: "volume.set", level: 11 }] }).success).toBe(false);
   expect(ClientEventSchema.safeParse({ ...event, lang: "xx" }).success).toBe(false);
 });
+
+it("carries the agent's cue on a device's watch, and whether it may move on its own, from their closed sets", () => {
+  const event = {
+    protocolVersion: CLIENT_PROTOCOL_VERSION,
+    epoch: "camera",
+    sequence: 1,
+    runId: "camera",
+    attemptId: "camera",
+    at: "2026-12-04T00:00:00Z",
+    kind: "device.cue",
+    cue: { lifecycle: "thinking", affect: { expression: "neutral" }, gesture: { kind: "nod", intensity: 0.5, id: "g1" } },
+    expressive: true,
+  };
+  expect(ClientEventSchema.safeParse(event).success).toBe(true);
+  expect(ClientEventSchema.safeParse({ ...event, cue: { ...event.cue, lifecycle: "dancing" } }).success).toBe(false);
+  expect(ClientEventSchema.safeParse({ ...event, expressive: undefined }).success).toBe(false);
+});

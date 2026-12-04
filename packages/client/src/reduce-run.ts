@@ -817,7 +817,8 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
     case "camera.capture":
     case "device.qos":
     case "device.effect":
-      // A device's subscriptions only: what to say, a frame to take or the board's load, for the sidecar; never a transcript's.
+    case "device.cue":
+      // A device's subscriptions only: what to say, a frame to take, the board's load or the agent's cue, for the sidecar; never a transcript's.
       return base;
 
     case "resync.required":

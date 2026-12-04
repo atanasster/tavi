@@ -152,7 +152,7 @@ export interface DeviceCommandDependencies {
    * allows it (`voice.speculativePrefill`) and one is not already running: whether it started.
    */
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
-  /** The motion controller's reflexes in force, when one is attached: `faceVoice` off while muted. */
+  /** The reflexes in force, for the sidecar's own body and a motion controller: `faceVoice` off while muted. */
   readonly reflexesOf?: () => Promise<NonNullable<DeviceSettingsResult["reflexes"]>>;
   /** The person's presence or microphone may have changed: what the heartbeat held for them may be told now. */
   readonly presenceChanged?: () => void;

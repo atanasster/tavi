@@ -103,7 +103,7 @@ import {
   sharingOf,
 } from "../features/apps/sharing.js";
 import { routineAction, routineFromChat } from "../features/routines/actions.js";
-import type { RoutinesPayload } from "@tavi/contracts";
+import type { EmbodimentCue, RoutinesPayload } from "@tavi/contracts";
 import { chmodSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -154,7 +154,7 @@ import {
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { noteMotionPort } from "../features/doctor/motion-port.js";
-import { embodimentOf, embodimentOfSpeech } from "../features/device/embodiment.js";
+import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
@@ -830,6 +830,8 @@ export async function serve(
       });
       // Home, folded in the background once it has been idle `voice.sessionIdleMs`.
       startDeviceIdleFold(runtime, state);
+      // Quiet hours hold the agent's own motion in every body, the sidecar's included.
+      ensureQuietWatch(runtime, state.target.workspaceId);
       // A device's camera, through its sidecar: a frame for a local vision model, never kept.
       deviceCameraOffered.add(runtime);
       await offerCameraTool(runtime, state);
@@ -858,11 +860,8 @@ export async function serve(
         else if (output.kind === "expressive") link.expressive(output.on);
         else if (output.kind === "speech") link.speech(output.track);
       });
-      const stopQuietWatch = watchQuietHours(runtime, state.target.workspaceId);
-      motionBodies.set(runtime, () => {
-        stopQuietWatch();
-        detachHead();
-      });
+      ensureQuietWatch(runtime, state.target.workspaceId);
+      motionBodies.set(runtime, detachHead);
       registerMotionTools(runtime.tools, link);
       void link
         .open()
@@ -951,6 +950,8 @@ export async function serve(
         // The head is told the agent sleeps, so it parks and relaxes, before its line closes.
         embodimentOf(runtime).dispatch({ kind: "sleep", on: true });
         motionBodies.get(runtime)?.();
+        quietWatchStops.get(runtime)?.();
+        quietWatchStops.delete(runtime);
         motionLinks.get(runtime)?.close();
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
@@ -1766,12 +1767,20 @@ function playbackDepsOf(runtime: object): Pick<PlaybackClock, "started" | "measu
   };
 }
 
-/** Each owner's quiet-hours check, while a motion controller is attached. */
+/** Each owner's quiet-hours check, while its watch runs (a device or a motion controller attached). */
 const quietChecks = new WeakMap<object, () => Promise<void>>();
 
-/** Looks again whether the device is in its quiet hours, as their setting changed; nothing without a motion controller. */
+/** Looks again whether the device is in its quiet hours, as their setting changed; nothing while no watch runs. */
 export async function recheckQuietHours(runtime: object): Promise<void> {
   await quietChecks.get(runtime)?.();
+}
+
+/** Each owner's quiet-hours watch, once a device or a motion controller is attached: how to stop it. */
+const quietWatchStops = new WeakMap<object, () => void>();
+
+/** Starts the owner's quiet-hours watch, unless it already runs. */
+function ensureQuietWatch(runtime: TaviRuntime, workspace: string): void {
+  if (!quietWatchStops.has(runtime)) quietWatchStops.set(runtime, watchQuietHours(runtime, workspace));
 }
 
 /** Tells the arbiter now, and each minute after, whether the device is in its quiet hours; the answer stops it. */
@@ -3100,12 +3109,9 @@ async function dispatchCommand(
           return true;
         },
         presenceChanged: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
-        ...(motionLinks.has(runtime)
-          ? {
-              reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
-              refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes(),
-            }
-          : {}),
+        // The reflexes, for the sidecar's own body and for a motion controller.
+        reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
+        ...(motionLinks.has(runtime) ? { refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes() } : {}),
         spokenReplies: runtime.spokenReplies,
         ...definedOnly({
           logStages: state.deviceStages,
@@ -3202,7 +3208,28 @@ async function dispatchCommand(
               effects: [...effect.effects],
               ...definedOnly({ phrase: effect.phrase }),
             });
+          // The sidecar is a body of the agent too: its cue and whether it may move on its own, the levels as the watch
+          // opens and each change after; a gesture once, never repeated with a later change.
+          let levels: { cue: EmbodimentCue; expressive: boolean } | undefined;
+          let opening = true;
+          const showCue = (cue: EmbodimentCue) => {
+            if (levels !== undefined)
+              connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.cue", cue, expressive: levels.expressive });
+          };
+          const hub = embodimentOf(runtime);
+          const detachBody = hub.attach((output) => {
+            if (output.kind === "cue") {
+              // The hub's state is already the event's: a cue and the hold it comes with go out together, as one.
+              const { gesture: _gesture, ...level } = output.cue;
+              levels = { cue: level, expressive: expressiveAllowed(hub.state) };
+              if (!opening) showCue(output.cue);
+            } else if (output.kind === "expressive" && levels !== undefined && levels.expressive !== output.on) {
+              levels = { ...levels, expressive: output.on };
+              if (!opening) showCue(levels.cue);
+            }
+          });
           const release = () => {
+            detachBody();
             if (camera.detach(ask) && !camera.attached) loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: false });
             if (qos.sendIs(tell)) qos.attach(undefined);
             if (devicePushes.get(runtime) === push) devicePushes.delete(runtime);
@@ -3220,6 +3247,8 @@ async function dispatchCommand(
           }
           qos.attach(tell);
           devicePushes.set(runtime, push);
+          opening = false;
+          if (levels !== undefined) showCue(levels.cue);
           return { subscriptionId };
         },
         approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
