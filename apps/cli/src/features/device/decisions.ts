@@ -94,6 +94,7 @@ const STARTED_WORDS: Readonly<Record<string, string>> = {
 
 const RULE_WORDS: Readonly<Record<SensorRule, string>> = {
   muted: "the device is muted",
+  paused: "the sensors are paused",
   "quiet-hours": "quiet hours",
   busy: "busy in a conversation",
   debounced: "too soon after the last one",

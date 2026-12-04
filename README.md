@@ -241,7 +241,8 @@ walks through it.
 **Physical agent.** A small board with a microphone and a speaker becomes
 something you talk to, on its own local model: a sidecar program hears and
 speaks (not shipped with Tavi yet), and the owner answers a spoken turn a
-sentence at a time while the model still writes, stops when you talk over it
+sentence at a time while the model still writes (short commands such as "look
+left", "volume to six" or "pause the sensors" it reads itself, with no model), stops when you talk over it
 (a "mm-hm" only pauses it, and the model remembers only what you heard), and
 takes a spoken "yes" only for what a voice may approve, with a confirm button
 for the rest. It answers in the language you speak, English or Bulgarian, says

@@ -1750,6 +1750,82 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(said.at(-1)).toBe("move 50 cm: stopped (told to stop)");
   });
 
+  it("moves at once on a spoken command when a rule allows its tool, and asks Home otherwise", async () => {
+    const directory = directories.create();
+    const { controller, said } = await motionController(directory);
+    const handle = await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.toolPolicy.putRule({
+      ruleId: "look-freely",
+      toolPattern: "motion.look_at",
+      decision: "allow",
+      workspaceId: "default",
+      source: "operator",
+      createdBy: "operator",
+      createdVia: "cli",
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    const device = await attachDevice(directory);
+    const look = await device.request("device", utterance("could you look to your left", "l1"), "l1");
+    expect(look.result).toEqual({ kind: "intent", intent: "look", text: "Looking left.", lang: "en", effects: [] });
+    await waitFor(() => said.some((line) => line.startsWith("look") && line.endsWith("done")));
+    // A retry after a dropped connection is answered alike, and the head does not move again.
+    expect((await device.request("device", utterance("could you look to your left", "l1"), "l1-again")).result).toEqual(look.result);
+    expect(said.filter((line) => line.startsWith("look") && !line.includes(":"))).toHaveLength(1);
+    // No rule lets it turn: Home is asked, as before, and raises the approval in its turn.
+    const turn = await device.request("device", utterance("turn right please", "t1"), "t1");
+    expect(turn.result).toMatchObject({ kind: "turn" });
+    expect(said.some((line) => line.startsWith("turn"))).toBe(false);
+    // Once there is a Home, a command is saved in its history, as a fast intent is.
+    expect((await device.request("device", utterance("look straight ahead", "l2"), "l2")).result).toMatchObject({ text: "Looking ahead." });
+    const home = await repositories.tasks.homeOf("default", "operator");
+    await waitFor(async () => JSON.stringify(await repositories.transcripts.page(home ?? "", { limit: 10 })).includes("Looking ahead."));
+  });
+
+  it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorOnArrive: "Greet them." });
+    const device = await attachDevice(directory);
+    const say = async (text: string, id: string) => (await device.request("device", utterance(text, id), id)).result;
+    expect(await say("please set the volume to six", "v1")).toEqual({
+      kind: "intent",
+      intent: "volume.set",
+      text: "Volume 6.",
+      lang: "en",
+      effects: [{ kind: "volume.set", level: 6 }],
+    });
+    expect(await say("please mute yourself", "m1")).toMatchObject({
+      intent: "mute",
+      text: "Microphone off.",
+      effects: [{ kind: "mute", on: true }],
+    });
+    expect(await say("pause the sensors", "p1")).toMatchObject({ intent: "sensors.pause", text: "Sensors paused." });
+    const arrived = await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
+    expect(arrived.result).toEqual({ kind: "ignored", reason: "paused" });
+    // An alarm still passes.
+    const smoke = await device.request("device", { action: "sensor", kind: "safety.smoke", eventId: "s1" }, "s1");
+    expect(smoke.result).toMatchObject({ kind: "effect" });
+    expect(await say("resume the sensors", "p2")).toMatchObject({ intent: "sensors.resume", text: "Sensors on." });
+    expect(await say("pause the sensors", "p3")).toMatchObject({ intent: "sensors.pause" });
+    // Paused before a restart: still paused after it, and `tavi device status` says so.
+    await device.close();
+    await handle.shutdown("restart");
+    await startDevice(directory);
+    const back = await attachDevice(directory);
+    const settings = await back.request("device", { action: "settings" }, "st1");
+    expect(settings.result).toMatchObject({ sensors: { paused: true } });
+    const held = await back.request("device", { action: "sensor", event: "person.appeared", eventId: "a3" }, "a3");
+    expect(held.result).toEqual({ kind: "ignored", reason: "paused" });
+    const resume = await back.request("device", utterance("resume the sensors", "p4"), "p4");
+    expect(resume.result).toMatchObject({ intent: "sensors.resume" });
+    const again = await back.request("device", { action: "sensor", event: "person.appeared", eventId: "a2" }, "a2");
+    expect(again.result).toMatchObject({ kind: "turn" });
+    // A sentence that only shares a command's words goes to Home.
+    const home = await back.request("device", utterance("stop by the bakery on the way home", "n1"), "n1");
+    expect(home.result).toMatchObject({ kind: "turn" });
+  });
+
   it("stops the motors when a barge-in stops the turn, and when the owner shuts down", async () => {
     const directory = directories.create();
     const { controller, said } = await motionController(directory, 1000);

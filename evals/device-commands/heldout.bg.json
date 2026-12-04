@@ -1,0 +1,294 @@
+[
+ {
+  "text": "спри веднага моля",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "добре стоп",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "тави престани",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "колко е часът моля",
+  "cls": "time",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "time"
+   }
+  }
+ },
+ {
+  "text": "тави колко е часът сега",
+  "cls": "time",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "time"
+   }
+  }
+ },
+ {
+  "text": "коя дата сме",
+  "cls": "date",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "date"
+   }
+  }
+ },
+ {
+  "text": "кажи ми коя дата е днес",
+  "cls": "date",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "date"
+   }
+  }
+ },
+ {
+  "text": "пусни таймер за пет минути моля",
+  "cls": "timer.set",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.set",
+    "seconds": 300
+   }
+  }
+ },
+ {
+  "text": "засечи десет минути",
+  "cls": "timer.set",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.set",
+    "seconds": 600
+   }
+  }
+ },
+ {
+  "text": "откажи ми таймера моля",
+  "cls": "timer.cancel",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.cancel"
+   }
+  }
+ },
+ {
+  "text": "малко по-силно моля",
+  "cls": "volume.up",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "volume",
+    "step": 1
+   }
+  }
+ },
+ {
+  "text": "малко по-тихо моля",
+  "cls": "volume.down",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "volume",
+    "step": -1
+   }
+  }
+ },
+ {
+  "text": "сложи звука на шест",
+  "cls": "volume.set",
+  "expect": {
+   "kind": "volume.set",
+   "level": 6
+  }
+ },
+ {
+  "text": "повтори го моля",
+  "cls": "repeat",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "repeat"
+   }
+  }
+ },
+ {
+  "text": "погледни наляво моля",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": -30,
+   "tiltDeg": 0
+  }
+ },
+ {
+  "text": "погледни надясно",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 30,
+   "tiltDeg": 0
+  }
+ },
+ {
+  "text": "погледни нагоре",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 0,
+   "tiltDeg": 20
+  }
+ },
+ {
+  "text": "завий надясно моля",
+  "cls": "turn",
+  "expect": {
+   "kind": "turn",
+   "degrees": 90
+  }
+ },
+ {
+  "text": "обърни се наляво на 45 градуса",
+  "cls": "turn",
+  "expect": {
+   "kind": "turn",
+   "degrees": -45
+  }
+ },
+ {
+  "text": "мини напред петдесет сантиметра",
+  "cls": "move",
+  "expect": {
+   "kind": "move",
+   "distanceCm": 50
+  }
+ },
+ {
+  "text": "върни се назад 20 см",
+  "cls": "move",
+  "expect": {
+   "kind": "move",
+   "distanceCm": -20
+  }
+ },
+ {
+  "text": "изключи си микрофона моля",
+  "cls": "mute",
+  "expect": {
+   "kind": "mute"
+  }
+ },
+ {
+  "text": "включи си микрофона моля",
+  "cls": "unmute",
+  "expect": {
+   "kind": "unmute"
+  }
+ },
+ {
+  "text": "спри сензорите моля",
+  "cls": "sensors.pause",
+  "expect": {
+   "kind": "sensors.pause"
+  }
+ },
+ {
+  "text": "пусни сензорите пак",
+  "cls": "sensors.resume",
+  "expect": {
+   "kind": "sensors.resume"
+  }
+ },
+ {
+  "text": "какво виждаш сега",
+  "cls": "camera.look",
+  "expect": {
+   "kind": "camera.look"
+  }
+ },
+ {
+  "text": "отбий се до аптеката",
+  "cls": "none"
+ },
+ {
+  "text": "до колко часа е отворена аптеката",
+  "cls": "none"
+ },
+ {
+  "text": "напомни ми за зъболекаря",
+  "cls": "none"
+ },
+ {
+  "text": "включи лампата в хола",
+  "cls": "none"
+ },
+ {
+  "text": "потърси как се пече хляб",
+  "cls": "none"
+ },
+ {
+  "text": "премести срещата за понеделник",
+  "cls": "none"
+ },
+ {
+  "text": "пусни филма на пауза",
+  "cls": "none"
+ },
+ {
+  "text": "коя е столицата на испания",
+  "cls": "none"
+ },
+ {
+  "text": "какво ще е времето утре",
+  "cls": "none"
+ },
+ {
+  "text": "колко секунди има в един ден",
+  "cls": "none"
+ },
+ {
+  "text": "прочети ми съобщенията",
+  "cls": "none"
+ },
+ {
+  "text": "завий наляво на светофара",
+  "cls": "none"
+ },
+ {
+  "text": "кой е изобретил камерата",
+  "cls": "none"
+ },
+ {
+  "text": "ще го погледна по-късно",
+  "cls": "none"
+ }
+]

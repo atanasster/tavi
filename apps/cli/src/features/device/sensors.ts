@@ -7,18 +7,25 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import type { SensorEffect, SensorHub } from "@tavi/sensors";
 
+import type { DeviceAnswer } from "./owner.js";
+
 /**
  * What the owner remembers of a device's sensors between observations, beside
  * what they tell it (the world state, and how often each kind started
- * something, in `@tavi/sensors`): whether the device's mute switch is on. Only
- * the switch is kept across a restart (`DEVICE_MUTE_FILE`): a device muted
- * before it is never heard after, until the sidecar says the switch is off.
- * The rest is forgotten.
+ * something, in `@tavi/sensors`): whether the device's mute switch is on, and
+ * whether the person paused the sensors. Only those two are kept across a
+ * restart (`DEVICE_MUTE_FILE`): a device muted before it is never heard after,
+ * until the sidecar says the switch is off, and paused sensors stay paused
+ * until the person resumes them. The rest is forgotten.
  */
 export interface SensorState {
   muted: boolean;
+  /** The person said to pause the sensors ("pause the sensors"), until they say to resume them: only an alarm passes. */
+  paused: boolean;
   /** The effects the newest sensor events were answered with, by event: a retry is answered alike. */
   readonly effects: Map<string, SensorEffect>;
+  /** The answers the newest spoken commands were given, by operation key: a retry is answered alike and moves nothing. */
+  readonly commands: Map<string, DeviceAnswer>;
   /** The last turn a sensor started, until a person's next utterance: stopped then if it is still the one running. */
   lastTurn: { readonly home: string; readonly operationKey: string } | undefined;
   /** The kinds the sidecar said it can report (`settings`' `capabilities`), when it said. */
@@ -26,7 +33,7 @@ export interface SensorState {
 }
 
 export function createSensorState(): SensorState {
-  return { muted: false, effects: new Map(), lastTurn: undefined, capabilities: undefined };
+  return { muted: false, paused: false, effects: new Map(), commands: new Map(), lastTurn: undefined, capabilities: undefined };
 }
 
 /**
@@ -69,22 +76,29 @@ export function sensorStateOf(runtime: object): SensorState {
   return made;
 }
 
-/** Where the mute switch is kept in the device folder, mode `0600`: `{ "muted": true }`. */
+/** Where the mute switch and the sensor pause are kept in the device folder, mode `0600`: `{ "muted": true, "paused": false }`. */
 export const DEVICE_MUTE_FILE = "mute.json";
 
-/** Whether the device folder says the device was muted; false with no file or one that cannot be read. */
-export function readMuted(directory: string): boolean {
+/** The switches kept across a restart. */
+export interface DeviceSwitches {
+  readonly muted: boolean;
+  readonly paused: boolean;
+}
+
+/** What the device folder says of the switches; each off with no file, or one that cannot be read. */
+export function readSwitches(directory: string): DeviceSwitches {
   try {
-    return (JSON.parse(readFileSync(join(directory, DEVICE_MUTE_FILE), "utf8")) as { muted?: unknown }).muted === true;
+    const kept = JSON.parse(readFileSync(join(directory, DEVICE_MUTE_FILE), "utf8")) as { muted?: unknown; paused?: unknown };
+    return { muted: kept.muted === true, paused: kept.paused === true };
   } catch {
-    return false;
+    return { muted: false, paused: false };
   }
 }
 
-/** Keeps the mute switch in the device folder, replacing the file whole. */
-export async function saveMuted(directory: string, muted: boolean): Promise<void> {
+/** Keeps the switches in the device folder, replacing the file whole. */
+export async function saveSwitches(directory: string, switches: DeviceSwitches): Promise<void> {
   const path = join(directory, DEVICE_MUTE_FILE);
-  await writeFile(`${path}.tmp`, JSON.stringify({ muted }), { mode: 0o600 });
+  await writeFile(`${path}.tmp`, JSON.stringify({ muted: switches.muted, paused: switches.paused }), { mode: 0o600 });
   await rename(`${path}.tmp`, path);
 }
 

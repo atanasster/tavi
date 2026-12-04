@@ -285,6 +285,7 @@ export function sensorLines(sensors: DeviceSensorStatus, clockSynced: boolean | 
       : `sensors: quiet ${sensors.quietHours.start}-${sensors.quietHours.end}${clockSynced === false ? " (the clock is not synchronised, so these hours may be off)" : ""}`;
   return [
     quiet,
+    ...(sensors.paused === true ? ["  paused: only an alarm starts anything until you say to resume the sensors"] : []),
     ...(sensors.capabilities === undefined ? [] : [`  the sidecar reports: ${sensors.capabilities.join(", ") || "nothing"}`]),
     ...(sensors.sources.length === 0
       ? ["  nothing received yet"]

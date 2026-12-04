@@ -18,7 +18,7 @@ import type { AttentionSlice, PresenceSlice } from "./world-state.js";
 export type SensorAction = "react" | "defer" | "ignore";
 
 /** The rule that vetoed an observation, when one did. */
-export type SensorRule = "muted" | "quiet-hours" | "busy" | "debounced" | "rate-limited";
+export type SensorRule = "muted" | "paused" | "quiet-hours" | "busy" | "debounced" | "rate-limited";
 
 export interface SensorWeights {
   readonly version: number;

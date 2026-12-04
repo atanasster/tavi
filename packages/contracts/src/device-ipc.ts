@@ -82,6 +82,8 @@ export interface DeviceSensorStatus {
   readonly quietHours?: { readonly start: string; readonly end: string };
   /** The kinds the sidecar said it can report, when it said. */
   readonly capabilities?: readonly string[];
+  /** The person paused the sensors ("pause the sensors"): only an alarm starts anything until they resume them. */
+  readonly paused?: true;
 }
 
 /**
@@ -185,7 +187,7 @@ export const SENSOR_TURNS_PER_HOUR = 6;
 /**
  * Why a sensor's observation started nothing: `no-rule` (the workspace answers it with nothing), `debounced` and
  * `rate-limited` (too soon, too often), `busy` (Home is in a turn: a sensor never talks over the person), `muted`
- * (the device's switch is off), `quiet-hours` (`sensor.quietHours`), `not-wanted` (the decision model judged it
+ * (the device's switch is off), `paused` (the person said to pause the sensors; alarms still pass), `quiet-hours` (`sensor.quietHours`), `not-wanted` (the decision model judged it
  * not worth an interruption), `deferred` (held until the person is free), `flooded` (its source sent more than the
  * owner takes in a second), `unknown-kind` (a kind not in `SENSOR_KINDS`, or `data` its kind does not carry).
  */
@@ -195,6 +197,7 @@ export const SENSOR_IGNORED_REASONS = [
   "rate-limited",
   "busy",
   "muted",
+  "paused",
   "quiet-hours",
   "not-wanted",
   "deferred",
@@ -427,6 +430,8 @@ export type DeviceEffect =
   | { readonly kind: "volume.set"; readonly level: number }
   /** Play a cached chime (`DEVICE_CHIME_NAMES`). */
   | { readonly kind: "chime"; readonly name: DeviceChimeName }
+  /** Switch the microphone off (`on: true`) or on, as the mute switch does, and report it (`mute.on`, `mute.off`). */
+  | { readonly kind: "mute"; readonly on: boolean }
   | { readonly kind: "timer.set"; readonly seconds: number }
   | { readonly kind: "timer.cancel" };
 

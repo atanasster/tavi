@@ -35,7 +35,7 @@ A controller stops a move when something is in the way, and says so. In the cont
 
 ## 4. Let it look around without asking
 
-Pointing the camera is harmless enough to allow: `tavi permissions add --tool motion.look_at --decision allow --note "Look around without asking"`. Make `up.wav` ("Look up at the ceiling") and run `tavi device simulate up.wav --out speech`: the device looks up with no button. Turning and driving still wait for it, and `tavi permissions rm <rule-id>` takes the rule away again ([Review what Tavi is allowed to do](saved-permissions.md)).
+Pointing the camera is harmless enough to allow: `tavi permissions add --tool motion.look_at --decision allow --note "Look around without asking"`. Make `up.wav` ("Look up at the ceiling") and run `tavi device simulate up.wav --out speech`: the device looks up with no button. A short command such as "look left" or "look 60 degrees to the right" no longer waits for the model either: the device reads it itself, looks, and says "Looking left." Turning and driving still wait for the button, and `tavi permissions rm <rule-id>` takes the rule away again ([Review what Tavi is allowed to do](saved-permissions.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/let-tavi-move/04-let-it-look-around-without-asking-dark.svg">

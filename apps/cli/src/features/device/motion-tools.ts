@@ -1,4 +1,4 @@
-import type { MotionOutcome } from "@tavi/contracts";
+import { evaluateGate, type MotionOutcome, type ToolRule } from "@tavi/contracts";
 import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
@@ -14,7 +14,26 @@ import type { GoalRequest, MotionLink } from "./motion.js";
  */
 export const MOTION_TOOL_IDS = ["motion.look_at", "motion.turn", "motion.move", "motion.stop"] as const;
 /** How long a goal may take before the owner tells the controller to stop. */
-const MOTION_GOAL_TIMEOUT_MS = 30_000;
+export const MOTION_GOAL_TIMEOUT_MS = 30_000;
+
+/**
+ * Whether `rules` let a turn on the device run `toolId` with no approval, as the approval gate would decide it for
+ * a call from the device's own connection (`ipc`), in a clean conversation: what a spoken command reads before it
+ * moves the device itself. Anything but `allow` — a rule that asks, or none — is a no.
+ */
+export function motionAllowedBy(rules: readonly ToolRule[], toolId: string): boolean {
+  return (
+    evaluateGate({
+      toolId,
+      effect: "mutating",
+      rules,
+      sessionGrants: [],
+      gatedEffects: new Set(["mutating", "external"]),
+      tainted: false,
+      origin: "ipc",
+    }).decision === "allow"
+  );
+}
 
 const NOTES: Readonly<Record<MotionOutcome, string>> = {
   done: "Done.",

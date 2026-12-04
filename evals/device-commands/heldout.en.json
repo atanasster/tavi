@@ -1,0 +1,552 @@
+[
+ {
+  "text": "stop it now please",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "okay stop right now",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "tavi halt",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "whoa stop",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "just be quiet for a second",
+  "cls": "stop",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "stop"
+   }
+  }
+ },
+ {
+  "text": "what's the time please",
+  "cls": "time",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "time"
+   }
+  }
+ },
+ {
+  "text": "tavi what time is it right now",
+  "cls": "time",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "time"
+   }
+  }
+ },
+ {
+  "text": "could you tell me the time",
+  "cls": "time",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "time"
+   }
+  }
+ },
+ {
+  "text": "what's today's date please",
+  "cls": "date",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "date"
+   }
+  }
+ },
+ {
+  "text": "which day is today",
+  "cls": "date",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "date"
+   }
+  }
+ },
+ {
+  "text": "can you tell me what the date is",
+  "cls": "date",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "date"
+   }
+  }
+ },
+ {
+  "text": "set a five minute timer",
+  "cls": "timer.set",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.set",
+    "seconds": 300
+   }
+  }
+ },
+ {
+  "text": "please set a timer for ten minutes",
+  "cls": "timer.set",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.set",
+    "seconds": 600
+   }
+  }
+ },
+ {
+  "text": "start a timer for 90 seconds",
+  "cls": "timer.set",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.set",
+    "seconds": 90
+   }
+  }
+ },
+ {
+  "text": "could you time three minutes",
+  "cls": "timer.set",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.set",
+    "seconds": 180
+   }
+  }
+ },
+ {
+  "text": "tavi cancel my timer",
+  "cls": "timer.cancel",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.cancel"
+   }
+  }
+ },
+ {
+  "text": "please turn off the timer",
+  "cls": "timer.cancel",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "timer.cancel"
+   }
+  }
+ },
+ {
+  "text": "can you speak a little louder",
+  "cls": "volume.up",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "volume",
+    "step": 1
+   }
+  }
+ },
+ {
+  "text": "turn it up a bit please",
+  "cls": "volume.up",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "volume",
+    "step": 1
+   }
+  }
+ },
+ {
+  "text": "a little quieter please",
+  "cls": "volume.down",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "volume",
+    "step": -1
+   }
+  }
+ },
+ {
+  "text": "could you lower your voice",
+  "cls": "volume.down",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "volume",
+    "step": -1
+   }
+  }
+ },
+ {
+  "text": "set volume to six",
+  "cls": "volume.set",
+  "expect": {
+   "kind": "volume.set",
+   "level": 6
+  }
+ },
+ {
+  "text": "volume to 3 please",
+  "cls": "volume.set",
+  "expect": {
+   "kind": "volume.set",
+   "level": 3
+  }
+ },
+ {
+  "text": "put the volume to maximum",
+  "cls": "volume.set",
+  "expect": {
+   "kind": "volume.set",
+   "level": 10
+  }
+ },
+ {
+  "text": "can you say that again please",
+  "cls": "repeat",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "repeat"
+   }
+  }
+ },
+ {
+  "text": "sorry what did you say",
+  "cls": "repeat",
+  "expect": {
+   "kind": "intent",
+   "intent": {
+    "kind": "repeat"
+   }
+  }
+ },
+ {
+  "text": "look to your left",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": -30,
+   "tiltDeg": 0
+  }
+ },
+ {
+  "text": "look right please",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 30,
+   "tiltDeg": 0
+  }
+ },
+ {
+  "text": "can you look up",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 0,
+   "tiltDeg": 20
+  }
+ },
+ {
+  "text": "tavi look down",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 0,
+   "tiltDeg": -20
+  }
+ },
+ {
+  "text": "look straight ahead please",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 0,
+   "tiltDeg": 0
+  }
+ },
+ {
+  "text": "look 60 degrees to the right",
+  "cls": "look",
+  "expect": {
+   "kind": "look",
+   "panDeg": 60,
+   "tiltDeg": 0
+  }
+ },
+ {
+  "text": "look lift",
+  "cls": "look"
+ },
+ {
+  "text": "turn right please",
+  "cls": "turn",
+  "expect": {
+   "kind": "turn",
+   "degrees": 90
+  }
+ },
+ {
+  "text": "turn left 45 degrees",
+  "cls": "turn",
+  "expect": {
+   "kind": "turn",
+   "degrees": -45
+  }
+ },
+ {
+  "text": "please turn around",
+  "cls": "turn",
+  "expect": {
+   "kind": "turn",
+   "degrees": 180
+  }
+ },
+ {
+  "text": "rotate to the right by thirty degrees",
+  "cls": "turn",
+  "expect": {
+   "kind": "turn",
+   "degrees": 30
+  }
+ },
+ {
+  "text": "move forward fifty centimeters",
+  "cls": "move",
+  "expect": {
+   "kind": "move",
+   "distanceCm": 50
+  }
+ },
+ {
+  "text": "go back 20 cm",
+  "cls": "move",
+  "expect": {
+   "kind": "move",
+   "distanceCm": -20
+  }
+ },
+ {
+  "text": "drive forward one meter",
+  "cls": "move",
+  "expect": {
+   "kind": "move",
+   "distanceCm": 100
+  }
+ },
+ {
+  "text": "move forward",
+  "cls": "move"
+ },
+ {
+  "text": "please mute yourself",
+  "cls": "mute",
+  "expect": {
+   "kind": "mute"
+  }
+ },
+ {
+  "text": "turn your microphone off",
+  "cls": "mute",
+  "expect": {
+   "kind": "mute"
+  }
+ },
+ {
+  "text": "unmute please",
+  "cls": "unmute",
+  "expect": {
+   "kind": "unmute"
+  }
+ },
+ {
+  "text": "turn your microphone back on",
+  "cls": "unmute",
+  "expect": {
+   "kind": "unmute"
+  }
+ },
+ {
+  "text": "pause sensors",
+  "cls": "sensors.pause",
+  "expect": {
+   "kind": "sensors.pause"
+  }
+ },
+ {
+  "text": "stop watching for people",
+  "cls": "sensors.pause",
+  "expect": {
+   "kind": "sensors.pause"
+  }
+ },
+ {
+  "text": "resume sensors",
+  "cls": "sensors.resume",
+  "expect": {
+   "kind": "sensors.resume"
+  }
+ },
+ {
+  "text": "turn the sensors on again",
+  "cls": "sensors.resume",
+  "expect": {
+   "kind": "sensors.resume"
+  }
+ },
+ {
+  "text": "what can you see",
+  "cls": "camera.look",
+  "expect": {
+   "kind": "camera.look"
+  }
+ },
+ {
+  "text": "tell me what's in front of you",
+  "cls": "camera.look",
+  "expect": {
+   "kind": "camera.look"
+  }
+ },
+ {
+  "text": "stop by the bakery on the way home",
+  "cls": "none"
+ },
+ {
+  "text": "what time does the pharmacy open",
+  "cls": "none"
+ },
+ {
+  "text": "what time is the game tonight",
+  "cls": "none"
+ },
+ {
+  "text": "set a reminder for my dentist appointment",
+  "cls": "none"
+ },
+ {
+  "text": "turn on the living room lamp",
+  "cls": "none"
+ },
+ {
+  "text": "look up how to bake bread",
+  "cls": "none"
+ },
+ {
+  "text": "look up the news",
+  "cls": "none"
+ },
+ {
+  "text": "move the meeting to monday",
+  "cls": "none"
+ },
+ {
+  "text": "how loud can a lion roar",
+  "cls": "none"
+ },
+ {
+  "text": "mute the conversation in the group chat",
+  "cls": "none"
+ },
+ {
+  "text": "pause the movie",
+  "cls": "none"
+ },
+ {
+  "text": "what's the capital of spain",
+  "cls": "none"
+ },
+ {
+  "text": "tell me about the weather tomorrow",
+  "cls": "none"
+ },
+ {
+  "text": "turn the oven to 200 degrees",
+  "cls": "none"
+ },
+ {
+  "text": "go back to what we talked about",
+  "cls": "none"
+ },
+ {
+  "text": "how many seconds are in a day",
+  "cls": "none"
+ },
+ {
+  "text": "i think the timer app is great",
+  "cls": "none"
+ },
+ {
+  "text": "read my messages",
+  "cls": "none"
+ },
+ {
+  "text": "what's my schedule this afternoon",
+  "cls": "none"
+ },
+ {
+  "text": "turn left at the lights",
+  "cls": "none"
+ },
+ {
+  "text": "the volume knob is broken",
+  "cls": "none"
+ },
+ {
+  "text": "stop sign",
+  "cls": "none"
+ },
+ {
+  "text": "who invented the camera",
+  "cls": "none"
+ },
+ {
+  "text": "repeat the alarm every day",
+  "cls": "none"
+ },
+ {
+  "text": "i'll look into it later",
+  "cls": "none"
+ }
+]

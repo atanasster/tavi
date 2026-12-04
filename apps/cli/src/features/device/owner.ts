@@ -3,6 +3,7 @@ import {
   IPC_NOT_PENDING,
   type ApprovalRecord,
   type DeviceDecideResult,
+  type DeviceEffect,
   type DeviceInterruptResult,
   type DevicePartialResult,
   type DeviceSettingsResult,
@@ -30,6 +31,7 @@ import {
   type TranscriptRepositoryPort,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
+import type { CoreKey } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -38,10 +40,12 @@ import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
-import { sensorEffectOf, sensorOperationKey, type SensorState } from "./sensors.js";
+import { sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
 import type { SensorDecision, SensorEffect, SensorHub, SensorRule } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
+import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
+import type { GoalRequest } from "./motion.js";
 
 /**
  * A spoken device's `device` command, on the owner: an utterance is a fast
@@ -125,12 +129,18 @@ export interface DeviceCommandDependencies {
    * allows it (`voice.speculativePrefill`) and one is not already running: whether it started.
    */
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
-  /** Keeps the mute switch across a restart (`DEVICE_MUTE_FILE`); a failure is only reported. */
-  readonly saveMuted?: (muted: boolean) => Promise<void>;
+  /** Keeps the mute switch and the sensor pause across a restart (`DEVICE_MUTE_FILE`); a failure is only reported. */
+  readonly saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** The owner's log of spoken turns' stages (`stages.jsonl`), when it keeps one: fast intents and the device's own timings. */
   readonly logStages?: (line: DeviceTurnStages | DeviceEngineLine) => void;
   /** The device's mute switch, and the last turn a sensor started. */
   readonly sensors: SensorState;
+  /**
+   * Sends a motion command's goal to the controller when the workspace's permission rules allow its tool outright,
+   * as they would the same call in a turn: true when it was sent. Absent, or false (a rule that asks or blocks, no
+   * controller), the utterance goes to Home.
+   */
+  readonly motionCommand?: (workspaceId: string, motion: MotionCommand) => Promise<boolean>;
   /** The owner's log of sensor decisions (`decisions.jsonl`), when it keeps one. */
   readonly logDecision?: (line: SensorDecisionLine) => void;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
@@ -151,6 +161,13 @@ export interface DeviceCommandDependencies {
     readonly approved: boolean;
     readonly decidedBy: string;
   }) => Promise<{ readonly ok: true } | DeviceRefusal>;
+}
+
+/** A motion command as the permission rules and the controller see it: the tool a turn would call, and the goal. */
+export interface MotionCommand {
+  readonly toolId: "motion.look_at" | "motion.turn" | "motion.move";
+  readonly input: Readonly<Record<string, number>>;
+  readonly goal: GoalRequest;
 }
 
 /** A workspace's sensor rules, as the owner reads them for an observation. */
@@ -255,7 +272,17 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       ok: true,
       result: { kind: "intent", intent: "didNotCatch", text: devicePhrasesIn(heardIn).didNotCatch, lang: heardIn, effects: [] },
     };
-  const matched = matchedIntent(input.text, heardIn, locale);
+  const fast = matchedIntent(input.text, heardIn, locale);
+  // Not a fast intent: perhaps a command said another way, read with no model (`commands.ts`).
+  const command = fast === undefined ? await matchedCommand(deps, input.text, heardIn, locale) : undefined;
+  // A retry after a dropped connection: answered as the first time, and nothing moves again.
+  const answered = deps.sensors.commands.get(operationKey);
+  if (answered !== undefined) return answered;
+  if (command !== undefined && command.command.kind !== "intent" && command.command.kind !== "camera.look") {
+    const done = await commandOnDevice(deps, principalId, operationKey, input.text, command.command, command.locale);
+    if (done !== undefined) return done;
+  }
+  const matched = fast ?? (command?.command.kind === "intent" ? { intent: command.command.intent, locale: command.locale } : undefined);
   if (matched === undefined) {
     await yieldSensorTurn(deps);
     let answer = await deps.startTurn({ prompt: input.text, workspaceId, principalId, operationKey, locale: heardIn });
@@ -305,6 +332,113 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
 }
 
+/** A device command in `first`, else in `then`, and the language it was read in: none while nothing is known of the model. */
+async function matchedCommand(
+  deps: DeviceCommandDependencies,
+  text: string,
+  first: Locale,
+  then: Locale,
+): Promise<{ readonly command: DeviceCommand; readonly locale: Locale } | undefined> {
+  const azimuthDeg = (await deps.sensorHub()).world.ambient().azimuthDeg;
+  for (const locale of first === then ? [first] : [first, then]) {
+    const command = await matchDeviceCommand(text, locale, definedOnly({ azimuthDeg }));
+    if (command !== undefined) return { command, locale };
+  }
+  return undefined;
+}
+
+/** A motion command's tool, its input, and what it asks the controller for. */
+function motionOf(command: Extract<DeviceCommand, { kind: "look" | "turn" | "move" }>): MotionCommand {
+  switch (command.kind) {
+    case "look":
+      return {
+        toolId: "motion.look_at",
+        input: { panDeg: command.panDeg, tiltDeg: command.tiltDeg },
+        goal: { goal: "look_at", panDeg: command.panDeg, tiltDeg: command.tiltDeg },
+      };
+    case "turn":
+      return { toolId: "motion.turn", input: { degrees: command.degrees }, goal: { goal: "turn", degrees: command.degrees } };
+    case "move":
+      return { toolId: "motion.move", input: { distanceCm: command.distanceCm }, goal: { goal: "move", distanceCm: command.distanceCm } };
+  }
+}
+
+/** What a motion command says as it starts. */
+function motionWords(command: Extract<DeviceCommand, { kind: "look" | "turn" | "move" }>): CoreKey {
+  if (command.kind === "turn") return command.degrees < 0 ? "command.turn.left" : "command.turn.right";
+  if (command.kind === "move") return command.distanceCm < 0 ? "command.move.back" : "command.move.forward";
+  if (command.toward === "me") return "command.look.me";
+  if (command.panDeg !== 0) return command.panDeg < 0 ? "command.look.left" : "command.look.right";
+  if (command.tiltDeg !== 0) return command.tiltDeg < 0 ? "command.look.down" : "command.look.up";
+  return "command.look.ahead";
+}
+
+/**
+ * A command read with no model, done as a fast intent is: said, its effects done, and saved in Home's history. A move
+ * is sent to the controller only when the workspace's permission rules allow its tool outright (`motionCommand`);
+ * anything else — a rule that asks, no controller — answers undefined, and the utterance goes to Home unchanged,
+ * which raises the approval as before. No approval is made outside a turn.
+ */
+async function commandOnDevice(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  operationKey: string,
+  prompt: string,
+  command: Exclude<DeviceCommand, { kind: "intent" | "camera.look" }>,
+  locale: Locale,
+): Promise<DeviceAnswer | undefined> {
+  const asked = deps.now();
+  const t = coreIn(locale);
+  let answer: { readonly text: string; readonly effects: readonly DeviceEffect[] };
+  switch (command.kind) {
+    case "volume.set":
+      answer = { text: t("command.volumeSet", { level: String(command.level) }), effects: [{ kind: "volume.set", level: command.level }] };
+      break;
+    case "mute":
+    case "unmute": {
+      const phrases = devicePhrasesIn(locale);
+      answer = {
+        text: command.kind === "mute" ? phrases.muted : phrases.unmuted,
+        effects: [{ kind: "mute", on: command.kind === "mute" }],
+      };
+      break;
+    }
+    case "sensors.pause":
+    case "sensors.resume":
+      deps.sensors.paused = command.kind === "sensors.pause";
+      await deps.saveSwitches?.({ muted: deps.sensors.muted, paused: deps.sensors.paused });
+      answer = { text: t(deps.sensors.paused ? "command.sensorsPaused" : "command.sensorsResumed"), effects: [] };
+      break;
+    default: {
+      const sent = await deps.motionCommand?.(deps.workspaceId, motionOf(command));
+      if (sent !== true) return undefined;
+      answer = { text: t(motionWords(command)), effects: [] };
+    }
+  }
+  const home = await deps.homeOf(deps.workspaceId, principalId);
+  if (home !== undefined)
+    await recordFastIntentTurn(deps.transcripts, {
+      taskId: home,
+      admissionId: operationKey,
+      prompt,
+      answer,
+      createdAt: deps.now().toISOString(),
+    });
+  deps.logStages?.({
+    at: asked.toISOString(),
+    key: operationKey,
+    intent: true,
+    doneMs: deps.now().getTime() - asked.getTime(),
+    end: "intent",
+  });
+  const done: DeviceAnswer = {
+    ok: true,
+    result: { kind: "intent", intent: command.kind, text: answer.text, lang: locale, effects: answer.effects },
+  };
+  remember(deps.sensors.commands, operationKey, done);
+  return done;
+}
+
 /** What `tavi device status` shows of the sensors: each source's counts, the quiet hours in force, the sidecar's kinds. */
 async function sensorStatus(deps: DeviceCommandDependencies): Promise<DeviceSensorStatus> {
   const { quietHours } = await deps.sensorRulesOf(deps.workspaceId);
@@ -313,6 +447,7 @@ async function sensorStatus(deps: DeviceCommandDependencies): Promise<DeviceSens
     sources: (await deps.sensorHub()).ingress.sources(),
     ...(quietHours === undefined ? {} : { quietHours }),
     ...(capabilities === undefined ? {} : { capabilities }),
+    ...(deps.sensors.paused ? { paused: true } : {}),
   };
 }
 
@@ -341,6 +476,9 @@ async function partialOnDevice(
   const backchannel = isBackchannel(text, heardIn) || (heardIn !== locale && isBackchannel(text, locale));
   if (deps.sensors.muted || !input.stable || text === "" || backchannel || matchedIntent(text, heardIn, locale) !== undefined)
     return { backchannel, prefilling: false };
+  // A command the device may do itself is not read ahead either; "what do you see" is a turn, and is.
+  const command = await matchedCommand(deps, text, heardIn, locale);
+  if (command !== undefined && command.command.kind !== "camera.look") return { backchannel, prefilling: false };
   const home = await deps.homeOf(deps.workspaceId, principalId);
   if (home !== undefined && deps.homeBusy(home)) return { backchannel, prefilling: false };
   return { backchannel, prefilling: await deps.prefill(deps.workspaceId, text) };
@@ -384,7 +522,7 @@ async function sensorOnDevice(
   world.observe(accepted.observation);
   if (kind === "mute.on" || kind === "mute.off") {
     sensors.muted = kind === "mute.on";
-    await deps.saveMuted?.(sensors.muted);
+    await deps.saveSwitches?.({ muted: sensors.muted, paused: sensors.paused });
     return { ok: true, result: { kind: "noted", muted: sensors.muted } };
   }
   const response = await sensorResponseOf(deps, kind, input.data, locale);
@@ -466,7 +604,7 @@ async function sensorOnDevice(
     log("effect");
     hub.limiter.started(kind, nowMs);
     ingress.count(source, "started");
-    rememberEffect(sensors, input.eventId, response.effect);
+    remember(sensors.effects, input.eventId, response.effect);
     return { ok: true, result: response.effect };
   }
   // More than one person there: the turn asks for nothing personal.
@@ -527,6 +665,7 @@ function sensorRuleOf(
     kind,
     nowMs,
     muted: deps.sensors.muted,
+    paused: deps.sensors.paused,
     quiet: inSensorQuietHours(rules.quietHours, deps.now(), input.zone),
     busy: input.busy,
     limits: sensorLimitsOf(kind, rules.debounceMs, rules.turnsPerHour),
@@ -581,15 +720,15 @@ async function releaseHeld(
   return { ok: true, result: released.item.effect };
 }
 
-/** How many effects' answers are kept for a retry of their event. */
-const EFFECTS_KEPT = 32;
+/** How many effects' and commands' answers are kept for a retry. */
+const ANSWERS_KEPT = 32;
 
-/** Keeps an effect's answer under its event, so a retry is answered alike; the oldest go first. */
-function rememberEffect(sensors: SensorState, eventId: string, effect: SensorEffect): void {
-  sensors.effects.set(eventId, effect);
-  for (const oldest of sensors.effects.keys()) {
-    if (sensors.effects.size <= EFFECTS_KEPT) break;
-    sensors.effects.delete(oldest);
+/** Keeps an answer under its key, so a retry is answered alike; the oldest go first. */
+function remember<Value>(answers: Map<string, Value>, key: string, value: Value): void {
+  answers.set(key, value);
+  for (const oldest of answers.keys()) {
+    if (answers.size <= ANSWERS_KEPT) break;
+    answers.delete(oldest);
   }
 }
 

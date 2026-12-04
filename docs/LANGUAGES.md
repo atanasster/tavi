@@ -318,6 +318,7 @@ What a spoken device covers on Tavi's side, by language:
 | | English | Bulgarian |
 | :--- | :--- | :--- |
 | Fast intents ([DEVICE.md](DEVICE.md#fast-intents)) | yes | yes |
+| Commands without the model ([DEVICE.md](DEVICE.md#commands-without-the-model)) | yes | yes (its held-out set awaits a native speaker's review) |
 | Numbers, dates, times, money and units said in words before the voice reads them | yes | yes |
 | Turn-taking words, the approval prompt and what the device says on its own | yes | yes |
 | `tavi doctor`'s board checks | yes | yes |

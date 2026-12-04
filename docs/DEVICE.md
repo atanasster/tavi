@@ -129,7 +129,7 @@ Under the device profile the owner opens the device endpoint in a folder of its 
 | `device.json` | `0640` | Where the socket is, and which owner bound it (`DeviceDiscoverySchema`). |
 | `stages.jsonl` | `0600` | How long the last 50 spoken turns and fast intents took, the owner's timings and the sidecar's (`timing`) side by side: timings only, never what was said. The owner's alone, and kept across restarts; `tavi device status` reads it. |
 | `decisions.jsonl` | `0600` | What the owner decided of each sensor observation that could start something: the numbers the decision model read, its score, the rule that fired, what it chose and what came of it. Never a transcript or a word a sensor sent. Up to 5 MiB, then moved aside to `decisions.jsonl.1` once. The owner's alone; `tavi device status --decisions` reads it. |
-| `mute.json` | `0600` | Whether the mute switch was on, so a device muted before a restart stays muted after it until the sidecar says the switch is off. The owner's alone. |
+| `mute.json` | `0600` | Whether the mute switch was on, so a device muted before a restart stays muted after it until the sidecar says the switch is off, and whether the sensors were paused. The owner's alone. |
 
 The folder is made `0750` when it is missing, and the owner refuses to start on one that is someone else's, that other users can enter, or that its group can write. Who may talk to the owner is the folder's group: give it the sidecar's group (`chgrp tavi-device /run/tavi-device`) and add no one else. The owner gives its three files the folder's group, so it must be a member of that group itself.
 
@@ -137,7 +137,7 @@ A connection on the device endpoint may send two commands, `device` and `unsubsc
 
 ## A spoken turn
 
-The sidecar sends each final transcript as an `utterance`, with the language it heard it in when its recogniser knows (the wake phrase heard, or the recogniser that answered). The owner matches it against the [fast intents](#fast-intents) first, in that language and then the workspace's:
+The sidecar sends each final transcript as an `utterance`, with the language it heard it in when its recogniser knows (the wake phrase heard, or the recogniser that answered). The owner matches it against the [fast intents](#fast-intents) first, then the [command model](#commands-without-the-model), in that language and then the workspace's:
 
 - **An intent** is answered at once, with the words to say and what to do (`effects`). It is saved in Home's history, once Home exists.
 - **Anything else** is a turn in the person's Home, as if they had typed it there, so the web UI shows it too. The answer names the turn and a subscription. On that subscription the reply arrives as `speech.chunk` events, each a piece to say as soon as it comes, never as raw text. The subscription ends with the turn's end, and a later Home turn, typed or spoken, is never said on it. A tool's input and output never reach the sidecar.
@@ -152,7 +152,7 @@ The device wakes on its wake word, hears what you say, and answers. Four setting
 - **`voice.followUpMs`** (default 6000 ms): once the device has finished speaking, it keeps listening this long without the wake word, so a follow-up ("and tomorrow?") needs none. `0` asks for the wake word every time.
 - **`voice.endpointMs`** (default 600 ms): how long a silence ends what you say. A slow speaker may want more. After the device asked a question, its last piece ending in a question mark, the answer is usually short ("yes", "at five"), so it waits 60% of this, never under 200 ms.
 - **`voice.sessionIdleMs`** (default 10 minutes, under `--profile device`): once Home has been quiet this long, its conversation is folded into a summary in the background, so the next thing you say starts on a short context and the small model answers faster. The fold is made while no turn runs, and a turn that starts while it is being made cancels it and keeps the conversation as it was. The next turn picks it up with nothing to wait for, and the memory the fold may suggest is drafted behind that turn, at background priority. `0` turns it off.
-- **`voice.speculativePrefill`** (default off, under `--profile device`): a recogniser that streams words as you speak sends them (`partial`). Once the words so far are stable, the owner starts the model reading the prompt they would make: the last reply's call, that reply, and your words. The model server keeps what it read, so when you finish and the turn starts, most of its prompt is already done. It is one call at a time, never while a turn runs, and never for a backchannel or a [fast intent](#fast-intents), which need no model. With a recogniser that gives no partials, as for Bulgarian, it does nothing.
+- **`voice.speculativePrefill`** (default off, under `--profile device`): a recogniser that streams words as you speak sends them (`partial`). Once the words so far are stable, the owner starts the model reading the prompt they would make: the last reply's call, that reply, and your words. The model server keeps what it read, so when you finish and the turn starts, most of its prompt is already done. It is one call at a time, never while a turn runs, and never for a backchannel, a [fast intent](#fast-intents) or a [command](#commands-without-the-model), which need no model. With a recogniser that gives no partials, as for Bulgarian, it does nothing.
 
 The sidecar asks for these when it connects (`device settings`), with the language to listen and speak in and [what it says on its own](#what-the-device-says-on-its-own), and again after a reconnect, so a change applies from its next connection.
 
@@ -211,6 +211,23 @@ A match is a whole utterance: a wake word before it ("Tavi, …" / „Тави, 
 An answered intent is saved in the chat's history as a turn of its own, marked `purpose: "intent"`, so the chat shows what was asked and answered. A "stop" is a control, not an exchange, and is not saved. The model's own history holds only the turns it answered, so it does not read the intent turns, and memory's idle review leaves them out. A bare word ("time", „датата“) is not an intent: it may be the answer to a question the device just asked.
 
 The owner answers an intent, and stops the running turn itself on a "stop". The sidecar does what the `effects` say (flush its speech, the volume, the timer); [Talking over the device](#talking-over-the-device) says how its speech is flushed.
+
+### Commands without the model
+
+What the fast intents' phrases miss, a small command model reads next, still with no model call (`commands.ts`): the same intents said another way ("could you stop now", "tavi what time is it right now", "could you time three minutes"), and a few commands of their own:
+
+| Command | English | Bulgarian | What the device does |
+| --- | --- | --- | --- |
+| Look | "look to your left", "look up", "look 60 degrees to the right", "look straight ahead", "look at me" | „погледни наляво“, „погледни нагоре“, „гледай напред“, „погледни ме“ | Points its head or camera, 30° (or 20° up or down) unless you say how far; "at me" toward where your voice came from, when the sidecar reported it. Says "Looking left." |
+| Turn | "turn right", "turn left 45 degrees", "turn around" | „завий надясно“, „обърни се наляво на 45 градуса“, „направи кръгом“ | Turns on the spot, 90° unless you say how far. |
+| Move | "move forward fifty centimeters", "go back 20 cm", "drive forward half a meter" | „мини напред петдесет сантиметра“, „върни се назад 20 см“ | Drives that far; with no distance said it is not a command. |
+| Volume | "set the volume to six", "volume to max" | „сложи звука на шест“ | Sets the volume, 0 to 10 (`volume.set`). |
+| Microphone | "mute yourself", "turn your microphone off" | „изключи си микрофона“ | Switches the microphone off, as the mute switch does (`mute`), and says "Microphone off." |
+| Sensors | "pause the sensors", "resume the sensors" | „спри сензорите“, „пусни пак сензорите“ | Until you resume them, a sensor starts nothing (`paused`) but an alarm. The pause is kept across a restart (`mute.json`), and `tavi device status` shows it. |
+
+"What do you see" is read too, but it is a turn in Home, which is offered `camera.look`. A move goes through the same permission rules as the tool the model would call: only when a rule allows `motion.look_at`, `motion.turn` or `motion.move` outright does the device move at once and say so; otherwise the words go to Home unchanged, which asks for the button as before. No approval is ever made outside a turn. A command is saved in Home's history as a fast intent is, and a retried utterance is answered alike without moving again. It is refused while muted, as every utterance is: "unmute yourself" is read only so it never reaches the model, and switches nothing back on, since a muted device hears nothing; the mute switch turns the microphone on.
+
+The model is a linear classifier over the utterance's characters and words, one weight file per language under 300 KB (`command-weights/`), trained from templates by `node scripts/train-device-commands.ts`. It abstains below a threshold, and a class is taken only when every word of the utterance is one its templates use, so "stop by the shop later", "turn the lights on" or "look up the weather" go to the model as before; a direction, a number or a unit it cannot read cleanly does too, and so does a number written with a separator ("0.5 meters", "1,5 метра"). A wrong command is worse than a slow answer: the [held-out eval](../evals/device-commands/README.md) gates on none.
 
 ## Approving on the device
 

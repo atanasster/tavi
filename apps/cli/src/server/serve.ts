@@ -37,11 +37,11 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { monotonicMs, readMuted, saveMuted, sensorHubOf, sensorStateOf } from "../features/device/sensors.js";
+import { monotonicMs, readSwitches, saveSwitches, sensorHubOf, sensorStateOf, type DeviceSwitches } from "../features/device/sensors.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink } from "../features/device/motion.js";
-import { registerMotionTools } from "../features/device/motion-tools.js";
+import { MOTION_GOAL_TIMEOUT_MS, motionAllowedBy, registerMotionTools } from "../features/device/motion-tools.js";
 import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
 import { startHomeIdleFold } from "../features/device/idle-fold.js";
 import { deviceCommand } from "../features/device/owner.js";
@@ -720,17 +720,21 @@ export async function serve(
           dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
       });
-      // Muted before the restart: still muted, until the sidecar says the switch is off.
-      sensorStateOf(runtime).muted = readMuted(deviceDirectoryOf(options));
+      // Muted before the restart: still muted, until the sidecar says the switch is off; paused sensors stay paused.
+      const switches = readSwitches(deviceDirectoryOf(options));
+      sensorStateOf(runtime).muted = switches.muted;
+      sensorStateOf(runtime).paused = switches.paused;
       // The device's sensors are its owner's: the hub is loaded now, and starts knowing whether the switch is on.
       (await sensorHubOf(runtime)).world.note({ kind: "muted", muted: sensorStateOf(runtime).muted });
       // One save at a time, in order: a switch flipped quickly leaves the file as it was last set.
-      let savingMute: Promise<void> = Promise.resolve();
-      state.saveMuted = async (muted) => {
-        savingMute = savingMute
-          .then(async () => await saveMuted(deviceDirectoryOf(options), muted))
-          .catch((error: unknown) => runtime.logger.warn("the device's mute switch could not be saved", { error: errorMessage(error) }));
-        await savingMute;
+      let savingSwitches: Promise<void> = Promise.resolve();
+      state.saveSwitches = async (kept) => {
+        savingSwitches = savingSwitches
+          .then(async () => await saveSwitches(deviceDirectoryOf(options), kept))
+          .catch((error: unknown) =>
+            runtime.logger.warn("the device's mute switch and sensor pause could not be saved", { error: errorMessage(error) }),
+          );
+        await savingSwitches;
       };
       // Each spoken turn's time to its first word and to its end, for `tavi device status`.
       state.deviceStages = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
@@ -951,8 +955,8 @@ interface DispatchState {
   deviceStages?: (stages: DeviceTurnStages | DeviceEngineLine) => void;
   /** A device owner's log of its sensor decisions (`decisions.jsonl` in the device folder), set once it opens. */
   deviceDecisions?: (line: SensorDecisionLine) => void;
-  /** Keeps a device owner's mute switch in its folder (`DEVICE_MUTE_FILE`), set once it opens. */
-  saveMuted?: (muted: boolean) => Promise<void>;
+  /** Keeps a device owner's mute switch and sensor pause in its folder (`DEVICE_MUTE_FILE`), set once it opens. */
+  saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -2574,6 +2578,18 @@ async function dispatchCommand(
             speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) &&
             runtime.voicePrefill(workspace, text, (taskId, messageId) => runtime.spokenReplies.heardText(taskId, messageId)),
           homeBusy: (home) => runtime.abortRegistry.has(home),
+          motionCommand: async (workspace, motion) => {
+            const link = motionLinks.get(runtime);
+            if (link === undefined) return false;
+            if (!motionAllowedBy(await runtime.toolRulesInForce(workspace), motion.toolId)) return false;
+            // Said as it starts; how it ends is the controller's, as a stop stops it.
+            link
+              .goal(motion.goal, { timeoutMs: MOTION_GOAL_TIMEOUT_MS })
+              .catch((error: unknown) =>
+                runtime.logger.warn("a spoken motion command did not reach the controller", { error: errorMessage(error) }),
+              );
+            return true;
+          },
           stopTurnOf: async (home, operationKey) => {
             // The running turn's controller, read before and after the admission: unchanged, it is that admission's.
             const running = runtime.abortRegistry.signalFor(home);
@@ -2586,7 +2602,7 @@ async function dispatchCommand(
             (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
           sensors: sensorStateOf(runtime),
           sensorHub: async () => await sensorHubOf(runtime),
-          ...(state.saveMuted === undefined ? {} : { saveMuted: state.saveMuted }),
+          ...(state.saveSwitches === undefined ? {} : { saveSwitches: state.saveSwitches }),
           camera: deviceCameraOf(runtime),
           // The camera is this connection's from now on, until it closes or another watch takes it.
           watchCamera: () => {

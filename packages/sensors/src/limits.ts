@@ -43,6 +43,8 @@ export interface HardRuleInput {
   readonly nowMs: number;
   /** The device's mute switch is on. */
   readonly muted: boolean;
+  /** The person paused the sensors ("pause the sensors"): only an alarm passes. */
+  readonly paused?: boolean;
   /** It is quiet hours on the workspace's wall clock. */
   readonly quiet: boolean;
   /** Home is in a turn, for a kind that would start one. */
@@ -59,6 +61,7 @@ export interface HardRuleInput {
 export function hardRuleOf(limiter: KindLimiter, input: HardRuleInput): SensorRule | undefined {
   const safety = isSafetyKind(input.kind);
   if (input.muted) return "muted";
+  if (!safety && input.paused === true) return "paused";
   if (!safety && input.quiet) return "quiet-hours";
   if (input.busy) return "busy";
   const limits = safety ? { debounceMs: SAFETY_REPEAT_MS, turnsPerHour: Number.POSITIVE_INFINITY } : input.limits;

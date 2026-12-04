@@ -38,7 +38,8 @@ export interface FastIntentAnswer {
 /** The longest timer a fast intent sets: a day. A longer one is a reminder, which the model sets. */
 export const FAST_INTENT_TIMER_MAX_SECONDS = 24 * 60 * 60;
 
-const NUMBER_WORDS: Readonly<Record<Locale, Readonly<Record<string, number>>>> = {
+/** Number words a person says, per language: what a fast intent and a command read amounts from. */
+export const NUMBER_WORDS: Readonly<Record<Locale, Readonly<Record<string, number>>>> = {
   en: {
     a: 1,
     an: 1,
@@ -286,7 +287,8 @@ export async function recordFastIntentTurn(
     readonly admissionId: string;
     /** The person's words as heard. */
     readonly prompt: string;
-    readonly answer: FastIntentAnswer;
+    /** What was said back: a fast intent's answer, or a command's. */
+    readonly answer: Pick<FastIntentAnswer, "text">;
     readonly createdAt: string;
     readonly first?: boolean;
   },
