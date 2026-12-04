@@ -3,6 +3,7 @@ import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 
 import {
+  type DisplayCapabilities,
   encodeMotionFrame,
   motionChecksum,
   motionLineReader,
@@ -169,7 +170,7 @@ describe("the motion link", () => {
 
   it("takes a version 4 screen that names no limits as moving nothing, and a touch on it fails no goal", async () => {
     const path = join(directories.create(), "v4.sock");
-    const display = {
+    const display: DisplayCapabilities = {
       catalog: ["face"],
       face: "procedural",
       width: 360,
@@ -180,7 +181,7 @@ describe("the motion link", () => {
       pointer: "coarse",
       buttons: 0,
       text: { scripts: ["latin"], lines: 2, columns: 20 },
-    } as const;
+    };
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
       let seq = 0;

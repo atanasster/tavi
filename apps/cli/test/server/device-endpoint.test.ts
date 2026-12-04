@@ -9,7 +9,16 @@ import {
   type DeviceUtteranceResult,
   defaultHeartbeatConfig,
 } from "@tavi/contracts";
-import type { ApprovalRecord, ClientEvent, ModelEvent, ModelOutcome, ModelPort, SpeechTrack, ToolEffect } from "@tavi/contracts";
+import type {
+  ApprovalRecord,
+  ClientEvent,
+  DeviceDecider,
+  ModelEvent,
+  ModelOutcome,
+  ModelPort,
+  SpeechTrack,
+  ToolEffect,
+} from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -971,7 +980,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const repositories = handle.runtime.store.asPort().repositories;
     // A spoken chat is offered its voice tools only.
     await setSettings(repositories, { voiceCore: ["house.door", "house.lamp"] });
-    const decide = async (approvalId: string, approved: boolean, by: "button" | "voice", id: string) =>
+    const decide = async (approvalId: string, approved: boolean, by: DeviceDecider, id: string) =>
       await device.request("device", { action: "decide", approvalId, approved, by }, id);
 
     const door = await requestWithSubscription(device, "device", utterance("Open the door", "d1"), "d1");
@@ -1028,6 +1037,16 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const first = pair[0]?.kind === "approval.required" ? pair[0].approvalId : "";
     expect((await decide(first, true, "button", "b3")).error?.code).toBe("INVALID_INPUT");
     expect((await repositories.approvals.get(first))?.state).toBe("pending");
+  });
+
+  it("approves by a touch on the device's own screen what voice may not, recorded as a touch", async () => {
+    const { directory, handle, door } = await doorAwaitingApproval();
+    const approvalId = approvalIn(door.events)?.approvalId ?? "";
+    expect(approvalIn(door.events)?.voiceApprovable).toBeUndefined();
+    const device = await attachDevice(directory);
+    const touched = await device.request("device", { action: "decide", approvalId, approved: true, by: "touch" }, "t1");
+    expect(touched.ok, JSON.stringify(touched.error)).toBe(true);
+    expect(await handle.runtime.store.asPort().repositories.approvals.get(approvalId)).toMatchObject({ decidedBy: "device:touch" });
   });
 
   it("asks again on a retry while the turn waits on an approval, and says the reply once it is pressed", async () => {

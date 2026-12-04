@@ -773,3 +773,23 @@ describe("plugin state", () => {
     expect(state.pluginState).toEqual({ "acme.mod": { plan: ["a", "b"], done: false } });
   });
 });
+
+it("folds a screen's frames as nothing: they are a device's, never a transcript's", () => {
+  const start = fixture("two-call-round")[0]!;
+  const before = reduceRun(initialRunState(), start);
+  const at = { ...start, sequence: start.sequence + 1 };
+  const frames: ClientEvent[] = [
+    {
+      ...at,
+      kind: "display.scene",
+      scene: { epoch: "e", rev: 1, cue: { lifecycle: "idle", affect: { expression: "neutral" } }, expressive: true, cards: [] },
+    },
+    { ...at, kind: "display.attend", rev: 2, gaze: { azimuthDeg: 10, weight: 1 } },
+    { ...at, kind: "display.caption", caption: { rev: 3, speaker: "agent", text: "Hi", lang: "en", final: true, ttlMs: 1_000 } },
+    { ...at, kind: "display.clear", clear: { rev: 4, what: "all" } },
+  ];
+  for (const frame of frames) {
+    expect(ClientEventSchema.safeParse(frame).success, frame.kind).toBe(true);
+    expect(reduceRun(before, frame).transcript, frame.kind).toEqual(before.transcript);
+  }
+});

@@ -11,6 +11,7 @@ import {
   type DeviceChimeName,
   type SensorKind,
 } from "./sensor-kinds.js";
+import { DisplayCapabilitiesSchema, DisplayInputSchema } from "./display.js";
 import { MeasuredSpeechSchema } from "./embodiment.js";
 import type { DeviceFillersByLanguage } from "./voice-fillers.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
@@ -316,6 +317,23 @@ export interface DeviceWatchResult {
   readonly subscriptionId: string;
 }
 
+/** What `device display` answers: the subscription the screen's `display.*` events, and `device.cue`, arrive on. */
+export interface DeviceDisplayResult {
+  readonly subscriptionId: string;
+}
+
+/**
+ * Why the owner refused a screen's input: the screen may only show (`readonly`), or may not do that (`not-allowed`:
+ * a screen on the LAN answering an approval); the card it answered is gone or was replaced (`stale`); an approval
+ * the device was not asked (`not-asked`); a card that cannot be tapped yet (`unarmed`); a hold card let go too soon
+ * (`too-short`).
+ */
+export const DISPLAY_INPUT_REFUSALS = ["readonly", "not-allowed", "stale", "not-asked", "unarmed", "too-short"] as const;
+export type DisplayInputRefusal = (typeof DISPLAY_INPUT_REFUSALS)[number];
+
+/** What `device input` answers: done, or refused and why. An input sent again (the same `inputId`) answers alike. */
+export type DeviceInputResult = { readonly accepted: true } | { readonly accepted: false; readonly reason: DisplayInputRefusal };
+
 /** What `device frame` answers: whether a `camera.look` was waiting for it. */
 export interface DeviceFrameResult {
   readonly accepted: boolean;
@@ -357,6 +375,10 @@ export interface DeviceTimingResult {
 export interface DeviceSpokenResult {
   readonly recorded: boolean;
 }
+
+/** How the person at the device answered an approval: the confirm button, a spoken yes or no, or a touch on its screen. */
+export const DEVICE_DECIDERS = ["button", "voice", "touch"] as const;
+export type DeviceDecider = (typeof DEVICE_DECIDERS)[number];
 
 export const DevicePayloadSchema = z.discriminatedUnion("action", [
   /**
@@ -472,15 +494,16 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
-   * confirm button, or by voice ("yes", "no"). Voice may always say no, and
-   * may say yes only to a call marked `voiceApprovable` on the event
-   * (`isVoiceApprovableCall`); anything else is approved with the button.
+   * confirm button, by voice ("yes", "no"), or by touch on the device's own
+   * screen. Voice may always say no, and may say yes only to a call marked
+   * `voiceApprovable` on the event (`isVoiceApprovableCall`); anything else is
+   * approved with the button or the screen.
    */
   z.strictObject({
     action: z.literal("decide"),
     approvalId: ApprovalRowIdSchema,
     approved: z.boolean(),
-    by: z.enum(["button", "voice"]),
+    by: z.enum(DEVICE_DECIDERS),
   }),
   /**
    * How the device takes turns, in the workspace's language (`DeviceSettingsResult`): asked at start and after a
@@ -507,6 +530,16 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
       .refine((cameras) => new Set(cameras.map((camera) => camera.id)).size === cameras.length, "camera ids are unique")
       .optional(),
   }),
+  /**
+   * A screen attaches, saying what it can show (`DisplayCapabilitiesSchema`). Answered with a subscription that carries
+   * `display.scene` at once, then `device.cue`, `display.attend`, `display.speech`, `display.caption`, `display.card`,
+   * `display.status` and `display.clear` as the scene changes: what fits the screen and what it may show. It is apart
+   * from `watch`, so the sidecar keeps its effects, its camera and its load. A connection that has sent `display` may
+   * send only `display`, `input` and `unsubscribe` from then on: a screen cannot speak as the sidecar.
+   */
+  z.strictObject({ action: z.literal("display"), capabilities: DisplayCapabilitiesSchema }),
+  /** What a person did on the screen (`DisplayInputSchema`), through the owner's one gate (`DeviceInputResult`). */
+  z.strictObject({ action: z.literal("input"), input: DisplayInputSchema }),
   /**
    * The frame a `camera.capture` asked for: a JPEG or PNG, base64, at most `DEVICE_MAX_FRAME_BYTES`, one frame per
    * message. `width` and `height` are its pixels as sent; `ageMs`, how old the picture was when it was sent (one over
@@ -581,7 +614,9 @@ export type DeviceEffect =
   /** Switch the microphone off (`on: true`) or on, as the mute switch does, and report it (`mute.on`, `mute.off`). */
   | { readonly kind: "mute"; readonly on: boolean }
   | { readonly kind: "timer.set"; readonly seconds: number }
-  | { readonly kind: "timer.cancel" };
+  | { readonly kind: "timer.cancel" }
+  /** Listen now, as if the wake word was heard: a touch woke the device. Nothing changes while the mute switch is on. */
+  | { readonly kind: "listen" };
 
 /** `DeviceEffect` checked, for an effect that reaches the sidecar as an event (`device.effect`). */
 export const DeviceEffectSchema = z.discriminatedUnion("kind", [
@@ -592,6 +627,7 @@ export const DeviceEffectSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("mute"), on: z.boolean() }),
   z.strictObject({ kind: z.literal("timer.set"), seconds: z.number().int().positive() }),
   z.strictObject({ kind: z.literal("timer.cancel") }),
+  z.strictObject({ kind: z.literal("listen") }),
 ]);
 
 /**

@@ -13,7 +13,8 @@ import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { CAMERA_ZONES } from "./sensor-kinds.js";
-import { EmbodimentCueSchema } from "./embodiment.js";
+import { EmbodimentCueSchema, EmbodimentGazeSchema, SpeechTrackSchema } from "./embodiment.js";
+import { DisplayCaptionSchema, DisplayCardSchema, DisplayClearSchema, DisplaySceneSchema, DisplayStatusSchema } from "./display.js";
 import { CameraIdSchema, DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS, DeviceEffectSchema } from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
@@ -37,6 +38,13 @@ export const CLIENT_EVENT_KINDS = [
   "device.qos",
   "device.effect",
   "device.cue",
+  "display.scene",
+  "display.attend",
+  "display.speech",
+  "display.caption",
+  "display.card",
+  "display.status",
+  "display.clear",
   "tool.started",
   "tool.completed",
   "tool.failed",
@@ -282,7 +290,21 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("device.cue"),
     cue: EmbodimentCueSchema,
     expressive: z.boolean(),
+    /** On a screen's subscription (`device display`): the scene's rev the cue was made at. */
+    rev: z.number().int().nonnegative().optional(),
   }),
+  /**
+   * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
+   * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
+   * with the scene's `rev`. No other subscription carries them, so no client protocol bump.
+   */
+  z.object({ ...envelope, kind: z.literal("display.scene"), scene: DisplaySceneSchema }),
+  z.object({ ...envelope, kind: z.literal("display.attend"), rev: z.number().int().nonnegative(), gaze: EmbodimentGazeSchema }),
+  z.object({ ...envelope, kind: z.literal("display.speech"), rev: z.number().int().nonnegative(), track: SpeechTrackSchema }),
+  z.object({ ...envelope, kind: z.literal("display.caption"), caption: DisplayCaptionSchema }),
+  z.object({ ...envelope, kind: z.literal("display.card"), card: DisplayCardSchema }),
+  z.object({ ...envelope, kind: z.literal("display.status"), status: DisplayStatusSchema }),
+  z.object({ ...envelope, kind: z.literal("display.clear"), clear: DisplayClearSchema }),
   z.object({
     ...envelope,
     kind: z.literal("tool.started"),

@@ -319,6 +319,9 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
+  // No screen is held yet: a display attaching, or its input, is refused.
+  if (input.action === "display" || input.action === "input")
+    return { ok: false, error: { code: "UNSUPPORTED", message: "this owner holds no screen" } };
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };
@@ -1053,7 +1056,10 @@ async function decideOnDevice(
   if (input.approved && input.by === "voice" && !deps.voiceApprovable(row.toolId, row.inputs)) {
     return {
       ok: false,
-      error: { code: "NOT_AUTHORIZED", message: `this ${row.toolId} call is approved with the device's confirm button, not by voice` },
+      error: {
+        code: "NOT_AUTHORIZED",
+        message: `this ${row.toolId} call is approved with the device's confirm button or on its screen, not by voice`,
+      },
     };
   }
   const decided = await deps.decide({ home, row, approved: input.approved, decidedBy: `device:${input.by}` });
