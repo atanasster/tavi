@@ -291,6 +291,8 @@ describe("desktop CLI tools and assessors", () => {
   it("drives the generic loop by the app's tree, answers every call of a turn, shows only the newest screenshot, and leaves typing to desktop.act", async () => {
     const acted: string[] = [];
     let refuse = false;
+    // Each action changes the screen: a new picture every capture.
+    let frame = 0;
     const desktop = keepingTrees({
       apps: async () => [],
       tree: async (app: string) => ({
@@ -298,7 +300,7 @@ describe("desktop CLI tools and assessors", () => {
         nodes: [{ ref: "ax-1", role: "AXButton", title: "Bold", bounds: { x: 0, y: 0, width: 10, height: 10 } }],
       }),
       capture: async () => ({
-        data: "eA==",
+        data: Buffer.from(`frame-${String((frame += 1))}`).toString("base64"),
         mediaType: "image/jpeg",
         scale: { logicalWidth: 100, logicalHeight: 100, imageWidth: 100, imageHeight: 100 },
       }),
@@ -387,6 +389,160 @@ describe("desktop CLI tools and assessors", () => {
     const typing = await run([[{ action: "type", text: "rm -rf" }]], untrustedLabel("web", { confidentiality: "personal" }));
     expect(typing.outcome).toMatchObject({ done: false, summary: expect.stringMatching(/go through desktop\.act/) });
     expect(acted).toEqual([]);
+  });
+
+  it("says in words when an action left the screen as it was, boxes what changed, and zooms by a real crop", async () => {
+    const captures: { readonly region?: unknown }[] = [];
+    const tiles = (changed: number): string[] => Array.from({ length: 160 }, (_, index) => (index === changed ? "new" : "old"));
+    // The first two captures are the same screen; the third changed its top-left tile; the last is a zoom's crop.
+    const frames = [
+      { data: "c2FtZQ==", tileHashes: tiles(-1) },
+      { data: "c2FtZQ==", tileHashes: tiles(-1) },
+      { data: "bW92ZWQ=", tileHashes: tiles(0) },
+      { data: "Y3JvcA==" },
+    ];
+    const desktop = keepingTrees({
+      apps: async () => [],
+      tree: async (app: string) => ({ app: { bundleId: app, name: "TextEdit", pid: 1 }, nodes: [] }),
+      capture: async (_target: unknown, options: { readonly region?: unknown } = {}) => {
+        captures.push(options);
+        const frame = frames[captures.length - 1] ?? frames[0]!;
+        return {
+          ...frame,
+          mediaType: "image/jpeg",
+          scale:
+            options.region === undefined
+              ? { logicalWidth: 1600, logicalHeight: 1000, imageWidth: 1280, imageHeight: 800 }
+              : { logicalWidth: 400, logicalHeight: 250, imageWidth: 800, imageHeight: 500 },
+        };
+      },
+      act: async () => ({ status: "accepted" as const }),
+      handleGlobalHotkey: async () => false,
+      resetAbort: () => undefined,
+    }) as unknown as GatedDesktopPort;
+    // Zoom is the native tool's own: the loop runs on Anthropic's.
+    const turns = [
+      { action: "scroll", coordinate: [10, 10], scroll_direction: "down", scroll_amount: 3 },
+      { action: "left_click", coordinate: [20, 20] },
+      { action: "zoom", region: [320, 80, 640, 280] },
+    ];
+    const requests: ModelRequest[] = [];
+    const models = partialFake<ModelPort>({
+      stream: async (request: ModelRequest) => {
+        requests.push(request);
+        const input = turns[requests.length - 1];
+        return {
+          status: "completed",
+          attemptId: request.attemptId,
+          text: input === undefined ? "Done." : "",
+          toolCalls: input === undefined ? [] : [{ id: `tu-${String(requests.length)}`, name: "computer", input }],
+          usage: {},
+        };
+      },
+    });
+    const stored: string[] = [];
+    const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
+    registerDesktopTools(
+      {
+        register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
+          void registered.set(tool.id, tool),
+      } as unknown as Parameters<typeof registerDesktopTools>[0],
+      {
+        desktop: () => desktop,
+        models,
+        target: async () => ({ connectionId: "c", model: "m" }),
+        nativeVendor: () => "anthropic",
+        artifacts: { putArtifact: async (artifact) => (stored.push(artifact.artifactId ?? ""), { artifactId: artifact.artifactId ?? "" }) },
+      },
+    );
+    await registered.get("desktop.computer_use")!.handler({
+      input: { app: "com.apple.TextEdit", goal: "find the setting" },
+      context: { runId: "r", workspaceId: "w", principalId: "p", caller: "chat" },
+      signal: new AbortController().signal,
+      executionPolicy: { mode: "attended" },
+    });
+    const lastResult = (request: ModelRequest | undefined) =>
+      (request?.messages ?? []).flatMap((message) => message.toolResults ?? []).at(-1)?.output as Record<string, unknown>;
+    // The scroll changed nothing: no image, nothing stored.
+    expect(lastResult(requests[1])).toEqual({ status: "accepted", screen: "The screen did not change after that action" });
+    // The click changed the top-left tile: 80×80 of the 1280×800 screenshot.
+    expect(lastResult(requests[2])).toMatchObject({ changedRegion: { x: 0, y: 0, width: 80, height: 80 }, taviMedia: expect.anything() });
+    // The zoom's region, in the screenshot's pixels, is taken in the display's points.
+    expect(captures[3]).toEqual({ region: { x: 400, y: 100, width: 400, height: 250 } });
+    expect(lastResult(requests[3])).toMatchObject({ status: "accepted", taviMedia: expect.anything() });
+    // Stored: the first screen, the changed one and the crop; never the unchanged one.
+    expect(stored).toHaveLength(3);
+  });
+
+  it("keeps the last screenshot shown when an unchanged screen is answered in words, and always answers OpenAI with one", async () => {
+    const desktop = keepingTrees({
+      apps: async () => [],
+      tree: async (app: string) => ({
+        app: { bundleId: app, name: "TextEdit", pid: 1 },
+        nodes: [{ ref: "ax-1", role: "AXButton", title: "Bold", bounds: { x: 0, y: 0, width: 10, height: 10 } }],
+      }),
+      // The screen never changes.
+      capture: async () => ({
+        data: "c2FtZQ==",
+        mediaType: "image/jpeg",
+        scale: { logicalWidth: 100, logicalHeight: 100, imageWidth: 100, imageHeight: 100 },
+      }),
+      act: async () => ({ status: "accepted" as const }),
+      handleGlobalHotkey: async () => false,
+      resetAbort: () => undefined,
+    }) as unknown as GatedDesktopPort;
+    const run = async (vendor: "openai" | undefined, call: { readonly name: string; readonly input: unknown }) => {
+      const requests: ModelRequest[] = [];
+      const models = partialFake<ModelPort>({
+        stream: async (request: ModelRequest) => {
+          requests.push(request);
+          const first = requests.length === 1;
+          return {
+            status: "completed",
+            attemptId: request.attemptId,
+            text: first ? "" : "Done.",
+            toolCalls: first
+              ? [{ id: "c1", ...call }]
+              : vendor === undefined
+                ? [{ id: "c2", name: "browser.vision_act", input: { action: "done", summary: "ok" } }]
+                : [],
+            usage: {},
+          };
+        },
+      });
+      const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
+      registerDesktopTools(
+        {
+          register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
+            void registered.set(tool.id, tool),
+        } as unknown as Parameters<typeof registerDesktopTools>[0],
+        {
+          desktop: () => desktop,
+          models,
+          target: async () => ({ connectionId: "c", model: "m" }),
+          ...(vendor === undefined ? {} : { nativeVendor: () => vendor }),
+          artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
+        },
+      );
+      await registered.get("desktop.computer_use")!.handler({
+        input: { app: "com.apple.TextEdit", goal: "make it bold" },
+        context: { runId: "r", workspaceId: "w", principalId: "p", caller: "chat" },
+        signal: new AbortController().signal,
+        executionPolicy: { mode: "attended" },
+      });
+      return (requests[1]?.messages ?? [])
+        .flatMap((message) => message.toolResults ?? [])
+        .map((result) => result.output as Record<string, unknown>);
+    };
+    // The generic loop shows one screenshot: the first stays shown, and the unchanged answer lists the elements beside it.
+    const generic = await run(undefined, { name: "browser.vision_act", input: { action: "click_ref", ref: "ax-1" } });
+    expect(generic[0]).toHaveProperty("taviMedia");
+    expect(generic.at(-1)).toMatchObject({ screen: "The screen did not change after that action", elements: expect.anything() });
+    expect(generic.at(-1)).not.toHaveProperty("taviMedia");
+    // OpenAI's computer output is a screenshot, always.
+    const openai = await run("openai", { name: "computer", input: { action: { type: "click", x: 10, y: 10 } } });
+    expect(openai.at(-1)).toHaveProperty("taviMedia");
+    expect(openai.at(-1)).not.toHaveProperty("screen");
   });
 
   it("answers every call of a native turn in order, each with the screen as it stands, the ones after a refusal as not run", async () => {

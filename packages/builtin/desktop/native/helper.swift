@@ -621,7 +621,8 @@ func captureScreen(
   maxWidth: Int,
   quality: Double,
   includeBundleIds: Set<String>,
-  excludeBundleIds: Set<String>
+  excludeBundleIds: Set<String>,
+  region: CGRect? = nil
 ) async throws -> [String: Any] {
   let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
   guard !content.displays.isEmpty else {
@@ -705,17 +706,32 @@ func captureScreen(
     filter = SCContentFilter(display: display, including: apps, exceptingWindows: [])
   }
 
-  let logicalWidth = max(1, display.width)
-  let logicalHeight = max(1, display.height)
-  let targetWidth = min(logicalWidth, max(160, maxWidth))
-  let targetHeight = max(1, Int(round(Double(logicalHeight) * Double(targetWidth) / Double(logicalWidth))))
-
+  var logicalWidth = max(1, display.width)
+  var logicalHeight = max(1, display.height)
+  var targetWidth = min(logicalWidth, max(160, maxWidth))
   let config = SCStreamConfiguration()
+  var cropped: CGRect?
+  if let region = region {
+    // A region in the display's points, taken at the display's own pixels (a zoom), up to `maxWidth` across.
+    let bounds = CGRect(x: 0, y: 0, width: CGFloat(display.width), height: CGFloat(display.height))
+    let crop = region.integral.intersection(bounds)
+    guard !crop.isNull, crop.width >= 1, crop.height >= 1 else {
+      throw HelperError(message: "The region is outside the display")
+    }
+    let pixelScale = CGDisplayCopyDisplayMode(display.displayID).map { Double($0.pixelWidth) / Double(max(1, display.width)) } ?? 1
+    config.sourceRect = crop
+    logicalWidth = Int(crop.width)
+    logicalHeight = Int(crop.height)
+    targetWidth = max(1, min(maxWidth, Int(round(Double(logicalWidth) * max(1, pixelScale)))))
+    cropped = crop
+  }
+  let targetHeight = max(1, Int(round(Double(logicalHeight) * Double(targetWidth) / Double(logicalWidth))))
   config.width = targetWidth
   config.height = targetHeight
   config.showsCursor = false
 
   let cgImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+  let tiles = tileHashes(cgImage)
   let rep = NSBitmapImageRep(cgImage: cgImage)
   let compression = min(1.0, max(0.05, quality / 100.0))
   guard let jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: compression]) else {
@@ -732,10 +748,48 @@ func captureScreen(
       "imageHeight": targetHeight,
     ],
   ]
+  if !tiles.isEmpty {
+    result["tileHashes"] = tiles
+  }
+  if let crop = cropped {
+    result["region"] = ["x": Int(crop.minX), "y": Int(crop.minY), "width": Int(crop.width), "height": Int(crop.height)]
+  }
   if let appInfo = appInfo {
     result["app"] = appInfo
   }
   return result
+}
+
+/// A hash (FNV-1a, hex) per tile of a `columns` × `rows` grid over the image's own pixels, row by row: two captures
+/// whose tiles hash alike show the same screen there. Empty when the image's bytes cannot be read.
+func tileHashes(_ image: CGImage, columns: Int = 16, rows: Int = 10) -> [String] {
+  guard let data = image.dataProvider?.data, let base = CFDataGetBytePtr(data) else { return [] }
+  let length = CFDataGetLength(data)
+  let bytesPerRow = image.bytesPerRow
+  let bytesPerPixel = max(1, image.bitsPerPixel / 8)
+  let width = image.width
+  let height = image.height
+  var hashes: [String] = []
+  hashes.reserveCapacity(columns * rows)
+  for row in 0..<rows {
+    let top = row * height / rows
+    let bottom = (row + 1) * height / rows
+    for column in 0..<columns {
+      let left = column * width / columns * bytesPerPixel
+      let right = (column + 1) * width / columns * bytesPerPixel
+      var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+      for y in top..<bottom {
+        let start = y * bytesPerRow
+        guard start + right <= length else { break }
+        for index in (start + left)..<(start + right) {
+          hash ^= UInt64(base[index])
+          hash = hash &* 0x0000_0100_0000_01b3
+        }
+      }
+      hashes.append(String(hash, radix: 16))
+    }
+  }
+  return hashes
 }
 
 // MARK: - Apps and trees
@@ -819,6 +873,23 @@ func getTree(appQuery: String) -> [String: Any] {
 /// A finite number from the request, clamped to `range`; an absent value is `fallback`, a non-number or
 /// non-finite value is an error. Converting out-of-range doubles to integers would trap, so nothing reaches
 /// an integer conversion unclamped.
+/// A `{ x, y, width, height }` box in display points, or nil when absent; refused when not four finite numbers with a
+/// positive size.
+func regionParam(_ params: [String: AnyCodable]?, _ key: String) throws -> CGRect? {
+  guard let raw = params?[key]?.value, !(raw is NSNull) else { return nil }
+  guard let box = raw as? [String: Any] else { throw HelperError(message: "Parameter '\(key)' must be an object") }
+  func number(_ field: String) throws -> Double {
+    let value = (box[field] as? Double) ?? (box[field] as? Int).map(Double.init)
+    guard let value = value, value.isFinite, abs(value) <= 100_000 else {
+      throw HelperError(message: "Parameter '\(key).\(field)' must be a number")
+    }
+    return value
+  }
+  let rect = CGRect(x: try number("x"), y: try number("y"), width: try number("width"), height: try number("height"))
+  guard rect.width > 0, rect.height > 0 else { throw HelperError(message: "Parameter '\(key)' must have a positive size") }
+  return rect
+}
+
 func numParam(
   _ params: [String: AnyCodable]?,
   _ key: String,
@@ -939,6 +1010,7 @@ func handleRequest(_ req: BridgeRequest, generation: UInt64) throws -> Any {
     let quality = try numParam(params, "quality", default: 72, range: 0...100)
     let included = Set(stringListParam(params, "includeBundleIds").map { $0.lowercased() })
     let excluded = Set(stringListParam(params, "excludeBundleIds").map { $0.lowercased() })
+    let region = try regionParam(params, "region")
     let sem = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var outcome: Result<[String: Any], Error> = .failure(HelperError(message: "Capture did not finish"))
     Task {
@@ -948,7 +1020,8 @@ func handleRequest(_ req: BridgeRequest, generation: UInt64) throws -> Any {
           maxWidth: maxWidth,
           quality: quality,
           includeBundleIds: included,
-          excludeBundleIds: excluded
+          excludeBundleIds: excluded,
+          region: region
         ))
       } catch {
         outcome = .failure(error)

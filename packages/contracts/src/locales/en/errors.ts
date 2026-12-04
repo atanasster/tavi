@@ -405,6 +405,7 @@ export const errors = {
   "error.settings.wholeNumber": "{value} is not a whole number from {min} to {max}",
   "error.settings.videoDays": "{value} is not a number of days from 1 to {max}",
   "error.settings.vision": "{value} is not a vision engine: {engines}",
+  "error.settings.visionMarks": "{value} is not a marks mode: {modes}",
   "error.settings.deferral": "{value} is not a tool deferral: {deferrals}",
   "error.settings.tasksHome": "{value} is not a task home: tavi, or mcp:<server> (for example mcp:todoist)",
   "error.settings.promptLayout": "{value} is not a prompt layout: {layouts}",

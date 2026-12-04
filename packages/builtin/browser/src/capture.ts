@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import {
   type BrowserCaptureOptions,
   TaviError,
@@ -265,10 +267,13 @@ export async function captureForModel(
       ...(clip === undefined ? {} : { clip }),
     }),
   );
+  const contentHash = createHash("sha256").update(bytes).digest("hex");
+  const since = clip === undefined ? captureOptions?.unchangedSince : undefined;
+  const unchanged = since !== undefined && since.contentHash === contentHash;
   let marks: BrowserCaptureMark[] | undefined;
-  if (captureOptions?.marks === true && clip === undefined) {
+  if (!unchanged && (captureOptions?.marks === true || captureOptions?.listMarks === true) && clip === undefined) {
     marks = await collectRefMarks(session);
-    bytes = await drawMarksOnScreenshot(session.page, bytes, marks, "image/jpeg");
+    if (captureOptions.marks === true) bytes = await drawMarksOnScreenshot(session.page, bytes, marks, "image/jpeg");
   }
   const vpSize =
     typeof (session.page as { readonly viewportSize?: unknown }).viewportSize === "function" ? session.page.viewportSize() : null;
@@ -284,6 +289,18 @@ export async function captureForModel(
   // Checked again after: a page that moved on, or filled in, while it was taken is not kept.
   const after = await refusal();
   if (after !== undefined) refuse(after);
+  // The same picture as the one last shown is not kept twice.
+  if (unchanged)
+    return {
+      sessionId,
+      artifactId: since.artifactId,
+      capturedAt: ctx.now(),
+      forModel: true,
+      contentType: "image/jpeg",
+      scale,
+      contentHash,
+      unchanged: true,
+    };
   const artifactId = prefixedId("art");
   const artifact = await artifacts.putArtifact({
     artifactId,
@@ -303,6 +320,7 @@ export async function captureForModel(
     forModel: true,
     contentType: "image/jpeg",
     scale,
+    contentHash,
     ...(marks === undefined ? {} : { marks }),
   };
 }

@@ -5,6 +5,7 @@ import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
   type BrowserCaptureScale,
+  DESKTOP_TILE_GRID,
   type DesktopAction,
   type DesktopActionOutcome,
   type DesktopActOptions,
@@ -13,6 +14,7 @@ import {
   type DesktopCaptureResult,
   type DesktopCaptureTarget,
   type DesktopNode,
+  type DesktopRegion,
   type DesktopPort,
   type DesktopResolvedElement,
   type DesktopTreeResult,
@@ -737,6 +739,7 @@ export class SwiftDesktopBridge implements DesktopPort {
         quality: options.quality ?? 72,
         includeBundleIds: options.includeBundleIds ?? [],
         excludeBundleIds: options.excludeBundleIds ?? [],
+        ...(options.region === undefined ? {} : { region: options.region }),
       },
       options.signal === undefined ? {} : { signal: options.signal },
     );
@@ -765,12 +768,16 @@ export class SwiftDesktopBridge implements DesktopPort {
           }
         : resolveDisplayDims(logicalWidth, logicalHeight, maxWidth);
     const app = normalizeResolvedElement({ app: raw["app"] })?.app;
+    const tileHashes = tileHashesOf(raw["tileHashes"]);
+    const region = regionOf(raw["region"]);
 
     return {
       data,
       mediaType,
       scale,
       ...(app === undefined ? {} : { app }),
+      ...(tileHashes === undefined ? {} : { tileHashes }),
+      ...(region === undefined ? {} : { region }),
     };
   }
 
@@ -910,3 +917,21 @@ export class SwiftDesktopBridge implements DesktopPort {
 }
 
 export { toLogicalPoint };
+
+/** The helper's tile hashes, kept only when there is one string per tile of the grid. */
+function tileHashesOf(raw: unknown): readonly string[] | undefined {
+  const tiles = DESKTOP_TILE_GRID.columns * DESKTOP_TILE_GRID.rows;
+  return Array.isArray(raw) && raw.length === tiles && raw.every((hash) => typeof hash === "string")
+    ? (raw as readonly string[])
+    : undefined;
+}
+
+/** The box a region capture took, when the helper said it as four numbers. */
+function regionOf(raw: unknown): DesktopRegion | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const box = raw as Record<string, unknown>;
+  const { x, y, width, height } = box;
+  return typeof x === "number" && typeof y === "number" && typeof width === "number" && typeof height === "number"
+    ? { x, y, width, height }
+    : undefined;
+}

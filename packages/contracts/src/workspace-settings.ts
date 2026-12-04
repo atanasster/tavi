@@ -154,6 +154,15 @@ export const BrowserVisionEngineSchema = z.enum(BROWSER_VISION_ENGINES);
 export type BrowserVisionEngine = (typeof BROWSER_VISION_ENGINES)[number];
 
 /**
+ * Whether acting by sight draws Set-of-Marks ref badges on its screenshots: `auto` draws them for a local model that
+ * is not a pointing model and sends everything else a clean screenshot with the marked elements as a list; `on` and
+ * `off` decide it for every model.
+ */
+export const VISION_MARKS_MODES = ["auto", "on", "off"] as const;
+export const VisionMarksSchema = z.enum(VISION_MARKS_MODES);
+export type VisionMarks = (typeof VISION_MARKS_MODES)[number];
+
+/**
  * How a model call's prompt is laid out for prompt caching (`models.promptLayout`):
  * `v2`, the cache-stable default; `v1`, the earlier layout, kept as the
  * rollback.
@@ -437,6 +446,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   desktopGrantedApps: z.array(z.string().min(1).max(200)).max(DESKTOP_GRANTED_APPS_MAX).optional(),
   /** What drives acting by sight (`BROWSER_VISION_ENGINES`). Absent: `generic`. */
   browserVisionEngine: BrowserVisionEngineSchema.optional(),
+  /** Whether acting by sight draws ref badges on its screenshots (`VISION_MARKS_MODES`). Absent: `auto`. */
+  browserVisionMarks: VisionMarksSchema.optional(),
   /**
    * Whether `travel.flights_search` points the agent at Google Flights — an
    * unofficial, best-effort back end — to confirm a fare or when the search
@@ -622,6 +633,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "browserSessionIdleMinutes",
   "browserDownloadMaxMiB",
   "browserVisionEngine",
+  "browserVisionMarks",
   "desktopGrantedApps",
   "uiRoles",
   "uiPlacements",
@@ -760,6 +772,11 @@ export function browserSessionIdleMinutes(settings: WorkspaceSettings): number {
 /** What drives the workspace's acting by sight. */
 export function browserVisionEngineOf(settings: WorkspaceSettings): BrowserVisionEngine {
   return settings.browserVisionEngine ?? "generic";
+}
+
+/** Whether the workspace's acting by sight draws ref badges (`VISION_MARKS_MODES`). */
+export function visionMarksOf(settings: WorkspaceSettings): VisionMarks {
+  return settings.browserVisionMarks ?? "auto";
 }
 
 /** The largest browser download the workspace keeps, in MiB. */

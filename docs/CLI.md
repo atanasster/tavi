@@ -2520,6 +2520,10 @@ Keys:
 - `browser.visionEngine`: `generic` or `native` — what drives acting by sight:
   Tavi's own loop, or (experimental) the model's native computer-use tool on a
   connection that offers one. Unset: generic.
+- `browser.visionMarks`: `auto`, `on` or `off` — whether acting by sight draws
+  ref badges on its screenshots: under `auto` for a local model that is not a
+  pointing model only; any other model gets a clean screenshot with the
+  elements listed beside it. Unset: auto.
 - `desktop.grantedApps`: comma-separated bundle ids or app names, or `none` —
   the apps experimental desktop control may see and act in, each at its
   built-in tier; see [DESKTOP.md](DESKTOP.md). Unset: none.
@@ -2702,7 +2706,7 @@ prints every setting. The text output is one line per key —
 `activity.summaryModel = the fast role when bound, else the task's own model (default)`,
 `browser.noThumbnailHosts = mail.google.com,…,*.bank (default)`,
 `browser.sessionIdleMinutes = 30 minutes (default)`, `browser.downloadMaxMiB = 256 MiB (default)`,
-`browser.visionEngine = generic (default)`,
+`browser.visionEngine = generic (default)`, `browser.visionMarks = auto (default)`,
 `ui.roles = built-in (default)`, `ui.placements = each manifest's own (default)`,
 `chat.home = on (default)`, `chat.home-dm = off (default)` — and
 `--format json` prints the answer described below.

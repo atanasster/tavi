@@ -739,8 +739,12 @@ export interface BrowserCaptureResult {
   readonly contentType?: string;
   /** Declared coordinate scale between the captured image and the logical CSS viewport. */
   readonly scale?: BrowserCaptureScale;
-  /** Set-of-Marks boxes and ref labels drawn onto the screenshot copy. */
+  /** Set-of-Marks boxes and refs: drawn onto the screenshot copy (`marks`), or only listed (`listMarks`). */
   readonly marks?: readonly BrowserCaptureMark[];
+  /** A hash of the page's pixels as taken, before any marks: equal hashes, the same picture. */
+  readonly contentHash?: string;
+  /** The page looked as it did at `unchangedSince`: nothing was stored, and `artifactId` is that capture's. */
+  readonly unchanged?: true;
 }
 
 /**
@@ -876,6 +880,13 @@ export interface BrowserCaptureOptions {
   readonly forModel?: boolean;
   /** Draw Set-of-Marks boxes and ref labels onto the screenshot copy (never mutating the page). */
   readonly marks?: boolean;
+  /** Collect the marks' boxes and refs without drawing them: a clean screenshot with its elements as a list. */
+  readonly listMarks?: boolean;
+  /**
+   * The last capture shown, by its `contentHash` and artifact: a page whose pixels hash the same is not stored again,
+   * and the answer is `unchanged` with that artifact.
+   */
+  readonly unchangedSince?: { readonly contentHash: string; readonly artifactId: string };
   /** Element ref from the current observation to crop at full resolution (`zoom`). */
   readonly ref?: string;
   /** Epoch for `ref` when cropping an element. */

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
-import { TaviError, isRefusedEarly } from "@tavi/contracts";
+import { DESKTOP_TILE_GRID, TaviError, isRefusedEarly } from "@tavi/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DESKTOP_HELPER_READY_TIMEOUT_MS,
@@ -371,6 +371,24 @@ describe("SwiftDesktopBridge results", () => {
     const shot = await bridge.capture({ kind: "display" }, { maxWidth: 800, quality: 55, includeBundleIds: ["com.apple.TextEdit"] });
     expect(shot.scale).toEqual(resolveDisplayDims(1440, 900, 800));
     expect(helpers[0]?.requests.at(-1)?.params).toMatchObject({ quality: 55, includeBundleIds: ["com.apple.TextEdit"] });
+    await bridge.dispose();
+  });
+
+  it("asks the helper for a region, and keeps its tile hashes only when there is one per tile", async () => {
+    const tiles = Array.from({ length: DESKTOP_TILE_GRID.columns * DESKTOP_TILE_GRID.rows }, (_, index) => `h${String(index)}`);
+    let reply: Record<string, unknown> = { ...fakeCapture(1280), tileHashes: tiles, region: { x: 10, y: 20, width: 300, height: 200 } };
+    const { spawnTransport, helpers } = createFakeHelpers({ respond: () => ({ result: reply }) });
+    const bridge = new SwiftDesktopBridge({ spawnTransport });
+
+    const crop = await bridge.capture({ kind: "display" }, { region: { x: 10, y: 20, width: 300, height: 200 } });
+    expect(helpers[0]?.requests.at(-1)?.params).toMatchObject({ region: { x: 10, y: 20, width: 300, height: 200 } });
+    expect(crop.tileHashes).toEqual(tiles);
+    expect(crop.region).toEqual({ x: 10, y: 20, width: 300, height: 200 });
+
+    reply = { ...fakeCapture(1280), tileHashes: ["only-one"] };
+    const partial = await bridge.capture({ kind: "display" });
+    expect(partial.tileHashes).toBeUndefined();
+    expect(helpers[0]?.requests.at(-1)?.params).not.toHaveProperty("region");
     await bridge.dispose();
   });
 

@@ -419,6 +419,7 @@ export const errors = {
   "error.settings.wholeNumber": "{value} не е цяло число от {min} до {max}",
   "error.settings.videoDays": "{value} не е брой дни от 1 до {max}",
   "error.settings.vision": "{value} не е механизъм за зрение: {engines}",
+  "error.settings.visionMarks": "{value} не е режим за отметки: {modes}",
   "error.settings.deferral": "{value} не е начин за отлагане на инструменти: {deferrals}",
   "error.settings.tasksHome": "{value} не е място за задачите: tavi или mcp:<server> (например mcp:todoist)",
   "error.settings.promptLayout": "{value} не е подредба на инструкциите: {layouts}",

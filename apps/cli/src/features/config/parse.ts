@@ -22,6 +22,7 @@ const CONFIG_KEYS = [
   "browser.sessionIdleMinutes",
   "browser.downloadMaxMiB",
   "browser.visionEngine",
+  "browser.visionMarks",
   "desktop.grantedApps",
   "ui.roles",
   "ui.placements",
@@ -115,6 +116,9 @@ Keys:
   browser.visionEngine       generic or native: what acts by sight — Tavi's own
                              loop, or the model's native computer-use tool where
                              its connection offers one (experimental). Default: generic
+  browser.visionMarks        auto, on or off: whether acting by sight draws ref
+                             badges on its screenshots — auto for a local model
+                             that is not a pointing model only. Default: auto
   desktop.grantedApps        Comma-separated bundle ids or app names desktop
                              control may see and act in, each at its built-in
                              tier (browsers view-only, terminals click-only,

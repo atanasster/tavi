@@ -3,7 +3,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 import { partialFake } from "@tavi/test-support";
 
-import { pointerActionOf, registerBrowserVisionTool, runVisionLoop } from "../../src/features/browser/vision.js";
+import { marksFor, pointerActionOf, registerBrowserVisionTool, runVisionLoop } from "../../src/features/browser/vision.js";
 import { parseAnthropicComputerAction, parseOpenAiComputerCall } from "../../src/features/computer-use/index.js";
 
 /** The context an assessor is given with a call; these tools do not read it. */
@@ -122,6 +122,8 @@ describe("browser.vision_act", () => {
         browser,
         models,
         target: async () => ({ connectionId: "main", model: "vision" }),
+        // A local model that is not a pointing model: its screenshots carry ref badges.
+        localTarget: () => true,
         newId: () => "1",
         now: () => "2026-10-08T12:00:00.000Z",
       },
@@ -152,6 +154,87 @@ describe("browser.vision_act", () => {
     ]);
     // (2500, -20) in 2000x1000 image scaled to 1000x500 logical and clamped to [0, 999] x [0, 499]
     expect(pointed).toEqual([{ kind: "click", x: 999, y: 0 }]);
+  });
+
+  it("lists the elements beside a clean screenshot for a cloud model, and says in words when an action changed nothing", async () => {
+    const asked: unknown[] = [];
+    const requests: ModelRequest[] = [];
+    let shots = 0;
+    const browser = partialFake<BrowserPort>({
+      observe: async (sessionId: string) => ({ sessionId, epoch: 4, url: "https://example.com", elements: [] }),
+      act: async (input) => ({
+        status: "accepted",
+        page: { sessionId: input.sessionId, epoch: 5, url: "https://example.com", elements: [] },
+      }),
+      capture: async (sessionId: string, opts) => {
+        asked.push(opts);
+        // The page never changes: every capture after the first is the first's picture.
+        if (opts?.unchangedSince !== undefined)
+          return {
+            sessionId,
+            artifactId: opts.unchangedSince.artifactId,
+            capturedAt: "t",
+            forModel: true,
+            contentHash: "same",
+            unchanged: true,
+          };
+        shots += 1;
+        return {
+          sessionId,
+          artifactId: `shot-${String(shots)}`,
+          capturedAt: "t",
+          forModel: true,
+          contentType: "image/jpeg",
+          contentHash: "same",
+          marks: [{ ref: "el-0", x: 1, y: 2, width: 3, height: 4 }],
+        };
+      },
+    });
+    const replies = [
+      { action: "click", x: 10, y: 10 },
+      { action: "done", summary: "nothing to do" },
+    ];
+    const models = partialFake<ModelPort>({
+      stream: async (request: ModelRequest) => {
+        requests.push(request);
+        const input = replies[requests.length - 1];
+        return {
+          status: "completed",
+          attemptId: request.attemptId,
+          text: "",
+          toolCalls: input === undefined ? [] : [{ id: `c${String(requests.length)}`, name: "browser.vision_act", input }],
+          usage: {},
+        };
+      },
+    });
+    await runVisionLoop(
+      { browser, models, target: async () => ({ connectionId: "cloud", model: "vision" }), newId: () => "1", now: () => "t" },
+      async () => ({ status: "accepted" }),
+      context,
+      "s1",
+      "look around",
+      5,
+      new AbortController().signal,
+    );
+    expect(asked[0]).toMatchObject({ forModel: true, listMarks: true });
+    expect(asked[0]).not.toHaveProperty("marks");
+    const results = (request: ModelRequest | undefined) => (request?.messages ?? []).flatMap((message) => message.toolResults ?? []);
+    expect(results(requests[0])[0]?.output).toMatchObject({ elements: [{ ref: "el-0" }] });
+    expect(asked[1]).toMatchObject({ unchangedSince: { contentHash: "same", artifactId: "shot-1" } });
+    const afterClick = results(requests[1]).at(-1)?.output as Record<string, unknown>;
+    expect(afterClick).toMatchObject({ screen: "The screen did not change after that action" });
+    expect(afterClick).not.toHaveProperty(TOOL_MEDIA_KEY);
+    expect(shots).toBe(1);
+  });
+
+  it("draws marks for a local model that is not a pointing model; the workspace setting decides it for every model", () => {
+    const generic = { vendor: "generic" as const, local: true, name: "qwen3.5-2b" };
+    expect(marksFor("auto", generic)).toBe("draw");
+    expect(marksFor("auto", { ...generic, name: "UI-TARS-1.5-7B" })).toBe("list");
+    expect(marksFor("auto", { ...generic, local: false })).toBe("list");
+    expect(marksFor("auto", { ...generic, vendor: "anthropic", local: false })).toBe("none");
+    expect(marksFor("off", generic)).toBe("list");
+    expect(marksFor("on", { ...generic, vendor: "openai", local: false })).toBe("draw");
   });
 
   it("never clicks a slider's mark, which would set it to its middle: the model is told to type its value or drag its thumb", async () => {

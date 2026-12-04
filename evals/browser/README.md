@@ -85,6 +85,13 @@ defaults, set the roles in the template
 (`TAVI_DATA_DIR=<template> tavi models set-role extraction --connection … --model …`)
 and run the suite once per setting with its own `--label`.
 
+Acting by sight's ref badges are compared the same way: run the `actions`
+tasks once per `browser.visionMarks` mode set in the template
+(`TAVI_DATA_DIR=<template> tavi config set browser.visionMarks on`, then
+`off`), each with its own `--label`, on the same vision model, and compare
+their pass rates, `turnsPerAction` and `tokens` with `--compare`. `auto` is
+`on` for a local model that is not a pointing model and `off` for any other.
+
 ## Reading a report
 
 Each run records the effective workspace taint mode (`taintMode`: `enforce`,

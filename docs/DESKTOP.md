@@ -224,6 +224,17 @@ handed them by reference.
   - **Every call answered.** Every call of a turn is answered in order, with
     the screen as it stands; one after a refused action is answered as not
     run. Only the newest screenshot and elements are shown.
+  - **No picture when nothing changed.** After an action the helper's capture
+    is compared with the last one shown: the same bytes, or the same hash on
+    every tile of a 16×10 grid, and the answer is "The screen did not change
+    after that action", with no image and nothing stored. A changed screen
+    carries `changedRegion`, the box around the tiles that differ, in the
+    screenshot's pixels. A helper that hashes no tiles (any but the macOS one
+    today) is compared by its bytes alone. OpenAI's computer tool is always
+    answered with a screenshot.
+  - **A real zoom.** Claude's `zoom` takes the region again at the display's
+    own pixels (`region` on the capture, in points), and the model keeps
+    acting in the full screenshot's coordinates.
   - **Refused, never acknowledged.** A vendor's safety confirmation stops the
     loop and is never acknowledged on your behalf; an action with keys held
     down is refused; no step is approved as a commit or for a warning-tier

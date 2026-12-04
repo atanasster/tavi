@@ -31,6 +31,8 @@ import {
   parseWholeNumberIn,
   BROWSER_VISION_ENGINES,
   BrowserVisionEngineSchema,
+  VISION_MARKS_MODES,
+  VisionMarksSchema,
   MAX_BROWSER_DOWNLOAD_MAX_MIB,
   MAX_BROWSER_SESSION_IDLE_MINUTES,
   MAX_PARALLEL_READS,
@@ -829,6 +831,12 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const parsed = BrowserVisionEngineSchema.safeParse(value.trim());
       if (!parsed.success)
         throw refused("error.settings.vision", { value: JSON.stringify(value), engines: eitherOf(BROWSER_VISION_ENGINES) }, key);
+      return parsed.data;
+    }
+    case "browserVisionMarks": {
+      const parsed = VisionMarksSchema.safeParse(value.trim());
+      if (!parsed.success)
+        throw refused("error.settings.visionMarks", { value: JSON.stringify(value), modes: VISION_MARKS_MODES.join(", ") }, key);
       return parsed.data;
     }
     case "toolDeferral": {

@@ -35,6 +35,14 @@ change behaviour or stored data.
   `camera` and fetches one snapshot through Home Assistant's camera proxy, on
   any owner with a local vision model, kept in memory only and labelled
   untrusted. Listed cameras are off while the sensors are paused.
+- Acting by sight, in the browser and on the desktop, no longer sends a
+  screenshot when an action left the screen as it was: the model reads "The
+  screen did not change after that action", and nothing is stored. On the Mac
+  a changed screen says which part changed (`changedRegion`), and Claude's
+  `zoom` on the desktop now takes the region again at the display's own
+  pixels. The browser draws ref badges only for a local model that is not a
+  pointing model and lists the elements beside a clean screenshot for any
+  other; `browser.visionMarks` (`auto`, `on`, `off`) decides it.
 
 ## 0.5.0 — 2026-11-23
 

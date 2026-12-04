@@ -543,11 +543,19 @@ A step the vision model calls done after acting is checked against the page:
 when its address, title and controls (values included, compared and never
 shown) are as they were before it acted, the result is `done: false`, its
 summary beginning "not confirmed", and the agent looks at the page itself.
-Each whole-page screenshot it sees carries Set-of-Marks: a box and ref label
-drawn on every listed element, so it clicks or types into a marked control by its ref
-(`click_ref`, `type_ref`, run as `browser.act` with the same checks) and uses
-pixel coordinates only for what has no mark; it can zoom into a region of the
-screenshot at full resolution, unmarked. The vision model sees only the newest
+Each whole-page screenshot it sees names the page's elements by ref, so it
+clicks or types into one by its ref (`click_ref`, `type_ref`, run as
+`browser.act` with the same checks) and uses pixel coordinates only for what
+has none; it can zoom into a region of the screenshot at full resolution.
+`browser.visionMarks` (`auto` by default) chooses how: under `auto` a local
+model that is not a pointing model (GUI-Owl, MAI-UI, UI-Venus, Holo2,
+UI-TARS) sees Set-of-Marks, a box and ref label drawn on every element, and
+any other model a clean screenshot with the elements listed beside it, each
+with its box; a vendor's native tool gets the clean screenshot alone. `on`
+draws the marks for every model, `off` for none. When an action leaves the
+page's pixels as they were, the model is told "The screen did not change after
+that action", with no image, and nothing is stored (OpenAI's computer tool is
+always answered with a screenshot). The vision model sees only the newest
 screenshot: each earlier one is described as earlier once a newer one comes,
 and keeps that description, so every step's request matches the last one's up
 to its newest result.
@@ -645,7 +653,11 @@ listed element (`marks` in the result gives each one's box), drawn where the
 page's own scripts cannot reach and on the copy only, never the page. `ref`
 (with its `epoch`) or `region` (`{x, y, width, height}` in CSS pixels) crops
 the screenshot to that element or area at full resolution, to zoom in; a crop
-carries no marks.
+carries no marks. `listMarks: true` gives the boxes in `marks` without drawing
+them. Each screenshot for the model has a `contentHash` of its pixels as
+taken; `unchangedSince` (an earlier capture's hash and artifact) answers
+`unchanged: true` with that artifact when the page looks the same, and stores
+nothing.
 
 ### How the model is told to browse
 

@@ -11,6 +11,7 @@ import {
   videoToolsOn,
   googleFlightsOn,
   browserVisionEngineOf,
+  visionMarksOf,
   presetOf,
   type PdfEnginePort,
   type VideoDecoderPort,
@@ -136,6 +137,11 @@ export async function composeTools(composed: ChannelsContext) {
           readsImages,
           await localChat(context),
         ),
+      visionMarks: async (workspaceId) => visionMarksOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
+      localTarget: async (target) => {
+        const connection = await persistencePort.repositories.modelConfig.getConnection(target.connectionId);
+        return connection !== undefined && connectionLocality(connection) === "local";
+      },
       // The model's own computer-use tool, only where the workspace chose it and the connection speaks it.
       nativeVendor: async (target, workspaceId) => {
         const settings = (await readMemos.workspaceSettings.get(workspaceId)).settings;

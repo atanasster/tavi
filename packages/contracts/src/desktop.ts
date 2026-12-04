@@ -295,13 +295,34 @@ export interface DesktopCaptureOptions {
   readonly excludeBundleIds?: readonly string[];
   /** The apps whose windows a capture may show, an allowlist: the gate's granted apps. */
   readonly includeBundleIds?: readonly string[];
+  /** Only this box of the display, in its logical points, taken at the display's own pixels (a zoom). */
+  readonly region?: DesktopRegion;
 }
+
+/** A box on a display, in logical points. */
+export interface DesktopRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The grid a capture's `tileHashes` are taken over: columns across, rows down, read row by row. */
+export const DESKTOP_TILE_GRID = { columns: 16, rows: 10 } as const;
 
 export interface DesktopCaptureResult {
   readonly data: string;
   readonly mediaType: "image/jpeg" | "image/png";
+  /** For a `region` capture, the region's own size in points and the crop's pixels. */
   readonly scale: BrowserCaptureScale;
   readonly app?: DesktopAppInfo;
+  /**
+   * A hash per tile of `DESKTOP_TILE_GRID` over the captured pixels, when the helper computes them (the macOS helper
+   * does): equal hashes, an unchanged tile. Without them, two captures compare by their bytes.
+   */
+  readonly tileHashes?: readonly string[];
+  /** The box a `region` capture took, clamped to the display. */
+  readonly region?: DesktopRegion;
 }
 
 /**

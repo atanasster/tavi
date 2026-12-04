@@ -1848,7 +1848,7 @@ describe("createPlaywrightBrowser — capture", () => {
 
     const marked = await adapter.capture(session.sessionId, { forModel: true, marks: true });
     expect(marked.marks).toEqual([{ ref: "el-0", x: 12, y: 34, width: 120, height: 40 }]);
-    expect(marked.scale).toEqual({ logicalWidth: 1280, logicalHeight: 720, imageWidth: 1280, imageHeight: 720 });
+    expect(marked.scale).toEqual({ logicalWidth: 1280, logicalHeight: 800, imageWidth: 1280, imageHeight: 800 });
 
     const zoomedByRef = await adapter.capture(session.sessionId, { forModel: true, ref: "el-0", epoch: obs.epoch });
     expect(zoomedByRef.scale).toEqual({ logicalWidth: 120, logicalHeight: 40, imageWidth: 120, imageHeight: 40 });
@@ -1864,6 +1864,40 @@ describe("createPlaywrightBrowser — capture", () => {
       clip: { x: 5, y: 10, width: 200, height: 150 },
       scale: "device",
     });
+  });
+
+  it("lists marks without drawing them, and keeps no second copy of a page whose pixels are the last shown's", async () => {
+    const artifacts = fixtureArtifacts();
+    const put = vi.spyOn(artifacts, "putArtifact");
+    const loc = fakeLocator({ boundingBox: vi.fn(async () => ({ x: 12, y: 34, width: 120, height: 40 })) });
+    let picture = "first-jpeg";
+    const page = fakePage({
+      url: "https://example.com/map",
+      locators: [loc],
+      elements: [{ role: "button", text: "Zoom In" }],
+      screenshot: async () => Buffer.from(picture),
+    });
+    Object.assign(page, { evaluate: vi.fn(async () => false) });
+    const adapter = createPlaywrightBrowser({ stagingDirectory: tmpdir(), launch: async () => fakeBrowser(fakeContext(page)), artifacts });
+    const session = await adapter.createSession({ workspaceId: "w1" });
+    await adapter.observe(session.sessionId);
+
+    const listed = await adapter.capture(session.sessionId, { forModel: true, listMarks: true });
+    expect(listed.marks).toEqual([{ ref: "el-0", x: 12, y: 34, width: 120, height: 40 }]);
+    expect(Buffer.from((await artifacts.readArtifactBody(listed.artifactId)) ?? []).toString()).toBe("first-jpeg");
+    expect(listed.contentHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(put).toHaveBeenCalledTimes(1);
+
+    const since = { contentHash: listed.contentHash ?? "", artifactId: listed.artifactId };
+    const same = await adapter.capture(session.sessionId, { forModel: true, listMarks: true, unchangedSince: since });
+    expect(same).toMatchObject({ artifactId: listed.artifactId, unchanged: true, contentHash: listed.contentHash });
+    expect(put).toHaveBeenCalledTimes(1);
+
+    picture = "second-jpeg";
+    const moved = await adapter.capture(session.sessionId, { forModel: true, listMarks: true, unchangedSince: since });
+    expect(moved.unchanged).toBeUndefined();
+    expect(moved.artifactId).not.toBe(listed.artifactId);
+    expect(put).toHaveBeenCalledTimes(2);
   });
 });
 

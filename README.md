@@ -45,7 +45,9 @@ fresh install, with the model's waits sped up.
 - **Work with your files and code.** Each chat has its own folder, or attaches
   one of yours. Tavi edits files with a diff you approve and runs builds and
   tests in a sandbox.
-- **Use the web.** Search, fetch pages, or drive a real browser. When a site
+- **Use the web.** Search, fetch pages, or drive a real browser, by sight where
+  a page needs it (a screenshot only when an action changed the page;
+  `browser.visionMarks` chooses whether it carries ref badges). When a site
   needs a sign-in or a CAPTCHA, you take over the page and hand it back.
 - **Read documents, photos, video and voice.** PDFs, scanned pages and forms;
   video frames, transcripts and movement, and voice messages you send from a

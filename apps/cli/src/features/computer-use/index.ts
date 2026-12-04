@@ -473,6 +473,8 @@ export interface ComputerUseAdapter {
   readonly vendor: "generic" | "anthropic" | "openai";
   readonly toolName: string;
   readonly maxShownScreenshots: number;
+  /** Whether a call may be answered in words alone (an unchanged screen); OpenAI's computer output is always a screenshot. */
+  readonly answersWithoutImage: boolean;
   seedInitialScreenshot(
     messages: ModelMessage[],
     image: { readonly artifactId: string; readonly mediaType: string },
@@ -491,6 +493,7 @@ const genericComputerAdapter: ComputerUseAdapter = {
   vendor: "generic",
   toolName: GENERIC_VISION_TOOL_ID,
   maxShownScreenshots: 1,
+  answersWithoutImage: true,
   seedInitialScreenshot(messages, image, newId, now) {
     const first = newId("look");
     messages.push({
@@ -539,6 +542,7 @@ const anthropicComputerAdapter: ComputerUseAdapter = {
   vendor: "anthropic",
   toolName: NATIVE_COMPUTER_TOOL_ID,
   maxShownScreenshots: 3,
+  answersWithoutImage: true,
   seedInitialScreenshot(messages, image, newId, now) {
     const first = newId("look");
     messages.push({
@@ -586,6 +590,7 @@ const openaiComputerAdapter: ComputerUseAdapter = {
   vendor: "openai",
   toolName: NATIVE_COMPUTER_TOOL_ID,
   maxShownScreenshots: 3,
+  answersWithoutImage: false,
   seedInitialScreenshot(messages, image, _newId, _now) {
     const userIdx = messages.findIndex((m) => m.role === "user");
     if (userIdx >= 0) {
