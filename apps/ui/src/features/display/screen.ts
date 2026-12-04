@@ -16,6 +16,8 @@ import { type FaceInputs, faceMarks } from "@tavi/contracts/face";
  * owner said at a time, and returns what the face is to be told.
  */
 export const DISPLAY_SOCKET_PATH = "/display/socket";
+/** `DISPLAY_LIVENESS_MS`, written here so the page imports none of the contracts' schemas: the owner beats faster. */
+export const LIVENESS_MS = 3_000;
 
 export interface ShownCard {
   readonly card: DisplayCard;

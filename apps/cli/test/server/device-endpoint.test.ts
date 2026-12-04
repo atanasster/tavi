@@ -904,7 +904,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const directory = directories.create();
     const handle = await startDevice(
       directory,
-      createFixtureModel({ turns: [{ text: SUNNY }, { text: "Rain later, take an umbrella." }] }),
+      createFixtureModel({ turns: [{ text: SUNNY }, { text: "Rain later, take an umbrella." }, { text: "Fine." }] }),
     );
     const tracks: SpeechTrack[] = [];
     embodimentOf(handle.runtime).attach((output) => {
@@ -954,6 +954,23 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(clock.textOf(home, 0)).toBe("Rain later, take an umbrella.");
     expect(clock.startOf(home, 0)).toMatchObject({ reported: false });
     expect(clock.measuredOf(home, 0)).toBeUndefined();
+    // This device says when its words sound: the turn's end waits for its last chunk to be said, and the face speaks on.
+    const lastOf = (events: readonly ClientEvent[]) =>
+      events.flatMap((event) => (event.kind === "speech.chunk" && event.filler === undefined ? [event.chunkIndex] : [])).at(-1) ?? 0;
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("speaking");
+    // Asked again before it was said: the held end comes first, then the new turn, which it never overwrites.
+    const lifecycles: string[] = [];
+    embodimentOf(handle.runtime).attach((output) => {
+      if (output.kind === "cue") lifecycles.push(output.cue.lifecycle);
+    });
+    const third = await requestWithSubscription(device, "device", utterance("Thanks", "t3"), "t3");
+    await waitFor(() => ended(third.events));
+    third.off();
+    // As it attaches, the body is told where it stands: still speaking the last reply.
+    expect(lifecycles.slice(0, 3)).toEqual(["speaking", "idle", "thinking"]);
+    expect(lifecycles.at(-1)).toBe("speaking");
+    await device.request("device", { action: "spoken", taskId: home, chunkIndex: lastOf(third.events), done: true }, "s5");
+    expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
   });
 
   it("keeps in the reply's context only what the person heard before talking over it, and repeats only that", async () => {

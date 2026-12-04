@@ -94,8 +94,12 @@ export type DisplayLanClientMessage = z.infer<typeof DisplayLanClientMessageSche
 export const DISPLAY_LAN_REFUSALS = ["unpaired", "bad-code", "unavailable", "full", "malformed"] as const;
 export type DisplayLanRefusal = (typeof DISPLAY_LAN_REFUSALS)[number];
 
-/** What the owner's side says to a screen beside the frames: paired, attached, refused, or how an input went. */
+/**
+ * What the owner's side says to a screen beside the frames: paired, attached, refused, how an input went, or a beat,
+ * sent while it is attached so that a screen that hears nothing for `DISPLAY_LIVENESS_MS` knows it lost the owner.
+ */
 export const DisplayLanServerMessageSchema = z.union([
+  z.strictObject({ type: z.literal("beat") }),
   z.strictObject({ type: z.literal("paired"), name: DisplayScreenNameSchema, token: ScreenTokenSchema }),
   z.strictObject({ type: z.literal("attached"), name: DisplayScreenNameSchema }),
   z.strictObject({ type: z.literal("refused"), reason: z.enum(DISPLAY_LAN_REFUSALS), message: z.string().max(500) }),

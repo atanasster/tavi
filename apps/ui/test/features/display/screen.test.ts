@@ -1,4 +1,4 @@
-import { DISPLAY_LAN_PATH, type DisplayCard, DisplayCapabilitiesSchema, type DisplayScene } from "@tavi/contracts";
+import { DISPLAY_LAN_PATH, DISPLAY_LIVENESS_MS, type DisplayCard, DisplayCapabilitiesSchema, type DisplayScene } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,6 +10,7 @@ import {
   frameInputs,
   INITIAL_SCREEN,
   inputOf,
+  LIVENESS_MS,
   marksOf,
   pageCapabilities,
   take,
@@ -41,6 +42,12 @@ const question = (rev: number, cardId = "q1"): DisplayCard => ({
 describe("the face page's screen", () => {
   it("connects where the owner's relay listens", () => {
     expect(DISPLAY_SOCKET_PATH).toBe(DISPLAY_LAN_PATH);
+  });
+
+  it("takes the owner as lost after the contract's liveness time, and a beat as changing nothing", () => {
+    expect(LIVENESS_MS).toBe(DISPLAY_LIVENESS_MS);
+    const state = take(INITIAL_SCREEN, { type: "scene", scene: scene(5) }, 0).state;
+    expect(take(state, { type: "beat" }, 10)).toEqual({ state, face: {} });
   });
 
   it("drops a frame at a rev it has seen, and starts again with a new epoch's scene", () => {

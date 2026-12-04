@@ -192,7 +192,7 @@ import {
   pairedCapabilities,
   pairedScreensPath,
 } from "../features/device/display-lan.js";
-import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
+import { type EmbodimentEvent, embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
@@ -1302,6 +1302,8 @@ function openSubscription(
   }
   /** The device turn's task, once the subscription is attached: what its chunks are timed under. */
   let spokenTask: string | undefined;
+  /** The last chunk of words the turn sent the device: what it has said all of once it reports that chunk done. */
+  let lastChunk: number | undefined;
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
@@ -1309,7 +1311,14 @@ function openSubscription(
     for (const out of spoken.events)
       if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
         notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text, out.lang);
-    for (const event of embodimentOfSpeech(spoken.events, spoken.done)) embodimentOf(runtime).dispatch(event);
+    for (const out of spoken.events)
+      if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined) lastChunk = out.chunkIndex;
+    for (const event of embodimentOfSpeech(spoken.events, spoken.done)) {
+      // The turn is over, but its last words may still be queued on the device: the bodies go idle as they end.
+      if ((event.kind === "spoken" || event.kind === "turnFailed") && spokenTask !== undefined && lastChunk !== undefined)
+        holdUntilSaid(runtime, spokenTask, lastChunk, event);
+      else embodimentOf(runtime).dispatch(event);
+    }
     // An approval the device was asked is a card on its screens, until its call is decided or the turn ends.
     for (const out of spoken.events)
       if (out.kind === "approval.required" && spokenTask !== undefined) cardsOf(runtime).asked(spokenTask, out);
@@ -1983,9 +1992,10 @@ function cardsOf(runtime: TaviRuntime): DisplayCards {
 }
 
 /** The owner's side of `device spoken`'s `started` and `track`: the clock knows, and the bodies are told the track again. */
-function playbackDepsOf(runtime: TaviRuntime): Pick<PlaybackClock, "started" | "measured"> {
+function playbackDepsOf(runtime: TaviRuntime): NonNullable<DeviceCommandDependencies["playback"]> {
   return {
     started: (taskId, chunkIndex, atMs) => {
+      reportsPlayback.add(runtime);
       playbackOf(runtime).started(taskId, chunkIndex, atMs);
       captionsOf(runtime).started(taskId, chunkIndex);
       dispatchSpeechTrack(runtime, taskId, chunkIndex);
@@ -1994,7 +2004,58 @@ function playbackDepsOf(runtime: TaviRuntime): Pick<PlaybackClock, "started" | "
       playbackOf(runtime).measured(taskId, chunkIndex, track);
       dispatchSpeechTrack(runtime, taskId, chunkIndex);
     },
+    ended: (taskId, chunkIndex) => {
+      const said = saidThrough.get(runtime);
+      if (said === undefined || said.taskId !== taskId || chunkIndex > said.chunkIndex) saidThrough.set(runtime, { taskId, chunkIndex });
+      const held = endsHeld.get(runtime);
+      if (held !== undefined && held.taskId === taskId && chunkIndex >= held.lastChunk) releaseSaid(runtime);
+    },
   };
+}
+
+/** The events that begin what comes after a turn: a held end is dispatched before them, so it never overwrites them. */
+const TURN_OPENERS: ReadonlySet<EmbodimentEvent["kind"]> = new Set(["wake", "partial", "utterance", "bargeIn", "stop"]);
+
+/** Each owner's furthest chunk of the current device turn the device said to its end. */
+const saidThrough = new WeakMap<object, { readonly taskId: string; readonly chunkIndex: number }>();
+
+/** Owners whose device has said when a chunk began to sound: it says, too, when each was said to its end. */
+const reportsPlayback = new WeakSet<object>();
+
+/** How long a turn's end waits on the device to say its last words, at most: a device that went quiet is not waited on. */
+const SAID_WAIT_MS = 30_000;
+
+/** Each owner's turn end that waits on the device to finish saying it: dispatched once it has, or a new turn begins. */
+const endsHeld = new WeakMap<
+  object,
+  { readonly taskId: string; readonly lastChunk: number; readonly event: EmbodimentEvent; readonly timer: NodeJS.Timeout }
+>();
+
+/**
+ * The end of the turn in `taskId` (`spoken`, or `turnFailed`), held until the device reports chunk `lastChunk` said
+ * to its end, so a face does not go idle while the voice still speaks; dispatched at once while the device has not
+ * reported when a chunk began to sound (`device spoken`'s `started`), as an older sidecar does not.
+ */
+function holdUntilSaid(runtime: TaviRuntime, taskId: string, lastChunk: number, event: EmbodimentEvent): void {
+  releaseSaid(runtime);
+  const said = saidThrough.get(runtime);
+  // A device that reports nothing of its playback, or has said the last chunk already: the end comes now.
+  if (!reportsPlayback.has(runtime) || (said?.taskId === taskId && said.chunkIndex >= lastChunk)) {
+    embodimentOf(runtime).dispatch(event);
+    return;
+  }
+  const timer = setTimeout(() => releaseSaid(runtime), SAID_WAIT_MS);
+  timer.unref();
+  endsHeld.set(runtime, { taskId, lastChunk, event, timer });
+}
+
+/** Dispatches the turn end held for `runtime`, if one is. */
+function releaseSaid(runtime: object): void {
+  const held = endsHeld.get(runtime);
+  if (held === undefined) return;
+  endsHeld.delete(runtime);
+  clearTimeout(held.timer);
+  embodimentOf(runtime).dispatch(held.event);
 }
 
 /** Each owner's quiet-hours check, while its watch runs (a device or a motion controller attached). */
@@ -2491,6 +2552,8 @@ function spokenOptions(
             // forgotten as its first words come, so this one's are timed and tracked from their own words. A device
             // rejoining a turn under way names no operation key, and keeps what was noted of it.
             playbackOf(runtime).forget(taskId);
+            // What the device said of the last turn's chunks is not this turn's: they are numbered from 0 again.
+            saidThrough.delete(runtime);
             return runtime.spokenReplies.begin(taskId, operationKey);
           },
         }),
@@ -3666,7 +3729,11 @@ async function dispatchCommand(
           spokenMoveStops.delete(runtime);
           return motionLinks.get(runtime)?.stop() ?? false;
         },
-        embody: (event) => embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event),
+        embody: (event) => {
+          // A new turn, or the person over the voice: the last turn's end, still waiting on its words, comes first.
+          if (TURN_OPENERS.has(event.kind)) releaseSaid(runtime);
+          embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event);
+        },
         playback: playbackDepsOf(runtime),
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),

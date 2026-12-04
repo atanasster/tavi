@@ -149,6 +149,8 @@ describe("a screen on the LAN", () => {
       { type: "answer", inputId: "i1", accepted: false, reason: "not-allowed" },
       { type: "answer", inputId: "i2", accepted: true },
     ]);
+    // Beaten while attached, so that silence means the owner was lost.
+    await waitFor(() => lan.said.some((message) => message.type === "beat"));
     expect((await person(directory, { action: "list" })).result).toEqual({
       action: "list",
       screens: [{ name: "kitchen", pairedAt: expect.any(Number), captions: false, cards: false, attached: true }],

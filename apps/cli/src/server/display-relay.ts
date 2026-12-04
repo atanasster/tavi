@@ -6,6 +6,7 @@ import {
   type DisplayFrame,
   type DisplayResult,
   displayFrameOfEvent,
+  DISPLAY_LIVENESS_MS,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { Connection } from "@tavi/client/node";
@@ -25,6 +26,8 @@ export interface DisplayRelayOptions {
   readonly helloMs?: number;
   /** How often an attached screen asks the owner whether it still holds it. Default 15 s. */
   readonly checkMs?: number;
+  /** How often an attached screen is sent a beat. Default a third of `DISPLAY_LIVENESS_MS`. */
+  readonly beatMs?: number;
 }
 
 /** Codes a socket may try before it is closed: the owner counts wrong ones across every socket too. */
@@ -33,6 +36,8 @@ const PAIR_TRIES_PER_SOCKET = 3;
 const SCREEN_BUFFER_BYTES = 256 * 1024;
 const HELLO_MS = 30_000;
 const CHECK_MS = 15_000;
+/** How often an attached screen is sent a beat: three to each `DISPLAY_LIVENESS_MS`. */
+const BEAT_MS = DISPLAY_LIVENESS_MS / 3;
 /** Messages a screen may have waiting before it is closed: it is one person's touches, not a stream. */
 const QUEUED_MAX = 16;
 
@@ -65,6 +70,7 @@ export function relayDisplayScreen(socket: WebSocket, options: DisplayRelayOptio
     closed = true;
     clearTimeout(silence);
     clearInterval(check);
+    clearInterval(beat);
     socket.close(code, reason);
     owner?.close();
   };
@@ -87,6 +93,11 @@ export function relayDisplayScreen(socket: WebSocket, options: DisplayRelayOptio
     });
   }, options.checkMs ?? CHECK_MS);
   check.unref();
+  // A beat while attached, a few to each liveness time: a screen that hears none knows it lost the owner (rule 6).
+  const beat = setInterval(() => {
+    if (attached) send({ type: "beat" });
+  }, options.beatMs ?? BEAT_MS);
+  beat.unref();
 
   const ownerConnection = async (): Promise<Connection | undefined> => {
     if (owner !== undefined && !owner.closed) return owner;
@@ -204,6 +215,7 @@ export function relayDisplayScreen(socket: WebSocket, options: DisplayRelayOptio
     closed = true;
     clearTimeout(silence);
     clearInterval(check);
+    clearInterval(beat);
     owner?.close();
   });
   socket.on("error", () => undefined);

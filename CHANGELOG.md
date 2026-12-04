@@ -48,6 +48,12 @@ change behaviour or stored data.
   input and you approve that version. `tavi plugins show` says which.
   `examples/plugins/acme-eink` is one: an e-ink frame that polls
   `/frame.svg` for the state, the mood and the last caption it may show.
+- A face, a head and every screen go idle once the device has said the reply's
+  last words, rather than as the turn's text ends, when its sidecar reports when
+  each chunk begins to sound.
+- A screen on the network is sent a beat every second while it is attached;
+  the tablet's page shows it lost the owner after three seconds of silence,
+  and no longer shows a dismiss button a paired screen could not use.
 - `display.show` and `display.ask`: while a screen that can show them is
   attached, the agent may show a short message, or ask a question with two to
   four choices, answered by a tap or by saying the choice, whichever comes

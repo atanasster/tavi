@@ -156,7 +156,10 @@ export interface DeviceCommandDependencies {
   /** The screens' marks: a timer the device was told to run (`display-cards.ts`). */
   readonly cards?: Pick<DisplayCards, "timer">;
   /** When each chunk began to sound (`device spoken`'s `started`), and its measured loudness, for the speech track. */
-  readonly playback?: Pick<PlaybackClock, "started" | "measured">;
+  readonly playback?: Pick<PlaybackClock, "started" | "measured"> & {
+    /** Chunk `chunkIndex` of the turn in `taskId` was said to its end (`device spoken`'s `done`). */
+    readonly ended?: (taskId: string, chunkIndex: number) => void;
+  };
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
   readonly stopSpokenMove?: () => boolean;
   /** Whether Home has a turn running now. */
@@ -304,6 +307,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       deps.playback?.started(taskId, chunkIndex, deps.monotonicMs());
       deps.embody?.({ kind: "playbackStarted" });
     }
+    if (done && recorded) deps.playback?.ended?.(taskId, chunkIndex);
     return { ok: true, result: { recorded } };
   }
   if (input.action === "timing") {

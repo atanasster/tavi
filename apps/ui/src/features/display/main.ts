@@ -11,6 +11,7 @@ import {
   frameInputs,
   INITIAL_SCREEN,
   inputOf,
+  LIVENESS_MS,
   marksOf,
   pageCapabilities,
   type ScreenState,
@@ -42,8 +43,6 @@ const WORDS = {
     quiet: "quiet hours",
     minutes: (count: number) => `${String(count)} min`,
     face: "Tavi's face: tap to wake, or to stop",
-    cancel: "Cancel",
-    close: "Close",
   },
   bg: {
     pair: "Въведете кода от tavi display pair",
@@ -58,8 +57,6 @@ const WORDS = {
     quiet: "тихи часове",
     minutes: (count: number) => `${String(count)} мин`,
     face: "Лицето на Tavi: докоснете за събуждане или спиране",
-    cancel: "Отказ",
-    close: "Затвори",
   },
 } as const;
 const words = WORDS[navigator.language.toLowerCase().startsWith("bg") ? "bg" : "en"];
@@ -91,6 +88,10 @@ let attempts = 0;
 let shownCards = "";
 /** Why the owner refused this screen, kept so the close after it does not hide it. */
 let refusedWith: string | undefined;
+/** When the owner's side was last heard from: silent for `LIVENESS_MS`, the screen has lost it (rule 6). */
+let heardAt = 0;
+/** Whether the open socket's screen is attached: only then does silence mean the owner was lost. */
+let attachedNow = false;
 const lightScheme = window.matchMedia("(prefers-color-scheme: light)");
 let ink = getComputedStyle(canvas).color;
 lightScheme.addEventListener("change", () => {
@@ -123,6 +124,7 @@ function connect(): void {
   if (refusedWith === undefined) say(words.connecting);
   const opened = new WebSocket(socketUrl());
   socket = opened;
+  heardAt = performance.now();
   opened.addEventListener("open", () => {
     send({ type: "hello", token, capabilities: pageCapabilities(window.innerWidth, window.innerHeight, reducedMotion.matches) });
   });
@@ -130,6 +132,7 @@ function connect(): void {
   opened.addEventListener("close", (event) => {
     if (socket !== opened) return;
     socket = undefined;
+    attachedNow = false;
     lose();
     if (event.code === 4401 && localStorage.getItem(TOKEN_KEY) === null) return;
     say(refusedWith ?? words.lost);
@@ -140,6 +143,8 @@ function connect(): void {
 }
 
 function receive(message: DisplayLanServerMessage): void {
+  heardAt = performance.now();
+  if (message.type === "beat") return;
   if (message.type === "refused") {
     if (message.reason === "unpaired") {
       localStorage.removeItem(TOKEN_KEY);
@@ -160,6 +165,7 @@ function receive(message: DisplayLanServerMessage): void {
   if (message.type === "attached") {
     // Only an attached screen counts as connected: one refused at once keeps backing off.
     attempts = 0;
+    attachedNow = true;
     refusedWith = undefined;
     canvas.classList.remove("away");
     say("");
@@ -201,28 +207,28 @@ function showCard(card: DisplayCard | undefined): void {
     body.textContent = card.body;
     cardBox.append(body);
   }
+  // A screen on the LAN is paired: it answers a question with a choice, and dismisses nothing (a card goes in its time).
+  if (card.choices === undefined) return;
   const buttons = document.createElement("div");
   buttons.className = "choices";
-  const answer = (action: "select" | "cancel", choiceId?: string) => {
-    const shown = screen.cards.find((entry) => entry.card.cardId === card.cardId);
-    if (shown === undefined || !armed(shown, performance.now())) return;
-    send({ type: "input", input: inputOf(screen, { action, cardId: card.cardId, ...(choiceId === undefined ? {} : { choiceId }) }) });
-  };
-  for (const choice of card.choices ?? []) {
+  for (const choice of card.choices) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = choice.label;
-    button.addEventListener("click", () => answer("select", choice.id));
+    button.addEventListener("click", () => {
+      const shown = screen.cards.find((entry) => entry.card.cardId === card.cardId);
+      if (shown === undefined || !armed(shown, performance.now())) return;
+      send({ type: "input", input: inputOf(screen, { action: "select", cardId: card.cardId, choiceId: choice.id }) });
+    });
     buttons.append(button);
   }
-  const dismiss = document.createElement("button");
-  dismiss.type = "button";
-  dismiss.className = "quiet";
-  dismiss.textContent = card.kind === "choice" ? words.cancel : words.close;
-  dismiss.addEventListener("click", () => answer("cancel"));
-  buttons.append(dismiss);
   cardBox.append(buttons);
 }
+
+// Heard nothing for the liveness time while attached: the socket is closed, so the face sleeps and it attaches again.
+setInterval(() => {
+  if (attachedNow && socket?.readyState === WebSocket.OPEN && performance.now() - heardAt > LIVENESS_MS) socket.close();
+}, LIVENESS_MS / 3);
 
 pairForm.addEventListener("submit", (event) => {
   event.preventDefault();
