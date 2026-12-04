@@ -46,10 +46,10 @@
  * model; default the platform), as `scripts/profile-linux.sh` does.
  */
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { availableParallelism, homedir, loadavg, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -424,6 +424,102 @@ export function smapsRollupSummary(fields) {
   };
 }
 
+/** `/proc/<pid>/smaps` as one entry per mapping: its address range, permissions, path (or `""`) and sizes in kB. */
+export function parseSmaps(text) {
+  const mappings = [];
+  let current;
+  for (const line of text.split("\n")) {
+    const header = /^([0-9a-f]+)-([0-9a-f]+)\s+(\S{4})\s+\S+\s+\S+\s+\d+\s*(.*)$/.exec(line);
+    if (header !== null) {
+      current = {
+        start: BigInt(`0x${header[1]}`),
+        end: BigInt(`0x${header[2]}`),
+        perms: header[3],
+        path: header[4].trim(),
+        sizeKb: 0,
+        rssKb: 0,
+        pssKb: 0,
+      };
+      mappings.push(current);
+      continue;
+    }
+    const field = /^(Size|Rss|Pss):\s+(\d+)\s+kB$/.exec(line.trim());
+    if (field !== null && current !== undefined) current[`${field[1].toLowerCase()}Kb`] = Number(field[2]);
+  }
+  return mappings;
+}
+
+const MIB = 1024n * 1024n;
+/** glibc reserves each extra malloc arena as a 64 MiB-aligned region of 64 MiB, committed from its start. */
+const ARENA_BYTES = 64n * MIB;
+/** A thread stack's guard: a page on x64, up to 64 KiB on arm64. A larger no-access mapping is a reservation. */
+const THREAD_GUARD_BYTES = 64n * 1024n;
+/** V8 allocates its heap in 256 KiB-aligned pages. */
+const V8_PAGE_BYTES = 256n * 1024n;
+
+/**
+ * What each mapping is, by what smaps says about it. Named mappings by name: the `node` binary (`executable`'s
+ * basename), each `.node` add-on, other shared libraries, other files, the main arena (`[heap]`) and the main stack.
+ * Anonymous mappings by shape, which is a heuristic: executable ones are V8's generated code; a readable and writable
+ * one of 1 to 16 MiB right after a no-access guard of at most 64 KiB is a thread's stack; one starting a 64 MiB-aligned region that the
+ * next no-access mapping completes is a malloc arena; one aligned to and sized in 256 KiB is a V8 heap page; the rest
+ * is other anonymous memory.
+ */
+export function mappingKind(mapping, previous, next, executable) {
+  const { path, perms } = mapping;
+  if (path !== "") {
+    const base = path.split("/").at(-1) ?? path;
+    if (base === executable) return "node binary";
+    if (base.endsWith(".node")) return `add-on ${base}`;
+    if (/\.so(\.|$)/.test(base)) return "shared libraries";
+    if (path === "[heap]") return "malloc main arena ([heap])";
+    if (path === "[stack]") return "main thread stack";
+    if (path.startsWith("[")) return "kernel ([vdso], [vvar])";
+    return "other files";
+  }
+  if (perms.includes("x")) return "V8 code (anonymous, executable)";
+  const size = mapping.end - mapping.start;
+  if (
+    perms.startsWith("rw") &&
+    previous?.path === "" &&
+    previous.perms.startsWith("---") &&
+    previous.end === mapping.start &&
+    previous.end - previous.start <= THREAD_GUARD_BYTES &&
+    size >= MIB &&
+    size <= 16n * MIB
+  )
+    return "thread stacks";
+  if (
+    perms.startsWith("rw") &&
+    mapping.start % ARENA_BYTES === 0n &&
+    next?.path === "" &&
+    next.perms.startsWith("---") &&
+    next.start === mapping.end &&
+    next.end - mapping.start === ARENA_BYTES
+  )
+    return "malloc arenas";
+  if (mapping.start % V8_PAGE_BYTES === 0n && size % V8_PAGE_BYTES === 0n) return "V8 heap pages (anonymous, 256 KiB)";
+  return "anonymous, other";
+}
+
+/** smaps grouped by `mappingKind`, largest RSS first, in MB, with each group's count of resident mappings. */
+export function rssByMapping(mappings, executable = "node") {
+  const groups = new Map();
+  mappings.forEach((mapping, index) => {
+    // A guard page or an untouched reservation holds nothing.
+    if (mapping.rssKb === 0) return;
+    const kind = mappingKind(mapping, mappings[index - 1], mappings[index + 1], executable);
+    const group = groups.get(kind) ?? { kind, mappings: 0, rssKb: 0, pssKb: 0 };
+    group.mappings += 1;
+    group.rssKb += mapping.rssKb;
+    group.pssKb += mapping.pssKb;
+    groups.set(kind, group);
+  });
+  return [...groups.values()]
+    .sort((a, b) => b.rssKb - a.rssKb)
+    .map(({ kind, mappings: count, rssKb, pssKb }) => ({ kind, mappings: count, rssMb: round(rssKb / 1024), pssMb: round(pssKb / 1024) }));
+}
+
 function smapsRollupOf(pid) {
   if (process.platform !== "linux") return null;
   try {
@@ -739,8 +835,24 @@ async function collectedSample(pid, control) {
     externalMb: mb(stats.memoryUsage.external),
     arrayBuffersMb: mb(stats.memoryUsage.arrayBuffers),
     heapLimitMb: mb(stats.heapStatistics.heap_size_limit),
+    // What V8 itself says it holds, to set beside the mappings below.
+    v8PhysicalMb: mb(stats.heapStatistics.total_physical_size),
+    v8MallocedMb: mb(stats.heapStatistics.malloced_memory),
     smaps: smapsRollupOf(pid),
+    threads: sample?.threads ?? null,
+    rssByMapping: rssByMappingOf(pid),
   };
+}
+
+/** Linux only: the owner's RSS grouped by what its mappings are. */
+function rssByMappingOf(pid) {
+  if (process.platform !== "linux") return null;
+  try {
+    // The owner's own binary: it is started as `node` from PATH, which need not be the profiler's.
+    return rssByMapping(parseSmaps(readFileSync(`/proc/${pid}/smaps`, "utf8")), basename(readlinkSync(`/proc/${pid}/exe`)));
+  } catch {
+    return null;
+  }
 }
 
 /** The 1-minute load average and core count now; `noisy` when the load exceeds half the cores. */
@@ -1395,6 +1507,9 @@ async function main() {
       (entry) =>
         `| Watched ${entry.command ?? "process"} (pid ${entry.pid}) RSS idle / peak | ${entry.idleRssMb ?? "gone"} MB / ${entry.peakRssMb ?? "gone"} MB |`,
     ),
+    ...(runs.at(-1)?.collected?.rssByMapping ?? [])
+      .slice(0, 8)
+      .map((group) => `| RSS in ${group.kind} (${group.mappings} mappings) | ${group.rssMb} MB |`),
     `| Load at start (1 min / cores) | ${load.loadAvg1m} / ${load.cores}${load.noisy ? " (noisy)" : ""} |`,
     `\nSaved: ${relative(root, outPath)}\n`,
   ];

@@ -105,3 +105,31 @@ export function waitForOwner<Client>(
 
 /** Stops an owner with SIGTERM, and SIGKILL after `graceMs`; true when it had to be killed. */
 export function stopOwner(owner: OwnerProcess, graceMs?: number): Promise<boolean>;
+
+/** One mapping of `/proc/<pid>/smaps`. */
+export interface SmapsMapping {
+  readonly start: bigint;
+  readonly end: bigint;
+  readonly perms: string;
+  readonly path: string;
+  readonly sizeKb: number;
+  readonly rssKb: number;
+  readonly pssKb: number;
+}
+
+/** `/proc/<pid>/smaps` as one entry per mapping. */
+export function parseSmaps(text: string): SmapsMapping[];
+
+/** What a mapping is: by name for a named one, by shape (a heuristic) for an anonymous one. */
+export function mappingKind(
+  mapping: SmapsMapping,
+  previous: SmapsMapping | undefined,
+  next: SmapsMapping | undefined,
+  executable: string,
+): string;
+
+/** smaps grouped by kind, largest RSS first, in MB. */
+export function rssByMapping(
+  mappings: readonly SmapsMapping[],
+  executable?: string,
+): { kind: string; mappings: number; rssMb: number; pssMb: number }[];

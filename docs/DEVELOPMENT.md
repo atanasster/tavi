@@ -473,7 +473,17 @@ loads a preload (`scripts/profile/gc-preload.mjs`) into the owner that, on
 `/proc/<pid>/smaps_rollup` (PSS split into anonymous and file-backed memory,
 private dirty pages, swap), as `collected` and the `collected*` medians.
 That is the memory figure targets are compared with: RSS sampled without it
-includes garbage not yet collected. `--heap-snapshot` goes through the same
+includes garbage not yet collected. On Linux, `collected.rssByMapping` says
+what the rest of RSS is, from `/proc/<pid>/smaps`: the `node` binary, each
+`.node` add-on (`better-sqlite3`, `koffi`, the keyring), other shared
+libraries and files, glibc's main arena (`[heap]`) and its other arenas,
+thread stacks, V8's generated code and heap pages, and other anonymous
+memory, each with its RSS, PSS and count of resident mappings. Anonymous
+mappings are told apart by shape, so those groups are estimates: a thread
+stack is 1 to 16 MiB right after a no-access guard of at most 64 KiB, an arena starts a 64 MiB
+region, a V8 page is aligned to and sized in 256 KiB. Beside them are the
+thread count and V8's own `total_physical_size` and `malloced_memory`, with
+`process.memoryUsage()`'s `external` and `arrayBuffers`. `--heap-snapshot` goes through the same
 preload. `--executable` and `--client` profile an installed release tree (its
 `node_modules/@tavi/cli/dist/executable.mjs` and
 `node_modules/@tavi/client/dist/node.mjs`) instead of this checkout's build.

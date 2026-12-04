@@ -10,7 +10,9 @@ import {
   loadState,
   ownerEnvironment,
   packageOfScript,
+  parseSmaps,
   parseSmapsRollup,
+  rssByMapping,
   smapsRollupSummary,
   stringAttribution,
   summarize,
@@ -211,5 +213,49 @@ describe("profile-serve's package attribution", () => {
     const [largest] = stringAttribution(snapshot).other.largest;
     expect(largest?.preview.startsWith("<repo>/")).toBe(true);
     expect(largest?.preview).not.toContain(root.slice(0, 12));
+  });
+});
+
+describe("profile-serve's memory by mapping", () => {
+  /** A recorded smaps, cut down: one mapping of each kind an owner on Linux arm64 has, with their sizes. */
+  const mapping = (range: string, perms: string, path: string, rssKb: number, sizeKb = rssKb): string =>
+    `${range} ${perms} 00000000 00:00 0 ${path}\nSize: ${sizeKb} kB\nRss: ${rssKb} kB\nPss: ${Math.round(rssKb / 2)} kB\nAnonymous: 0 kB`;
+  const smaps = [
+    mapping("00400000-06680000", "r-xp", "/usr/local/bin/node", 32448, 100864),
+    mapping("2c3c2000-2c59b000", "rw-p", "[heap]", 1892),
+    mapping("abfa00000-abfa40000", "rw-p", "", 256),
+    mapping("10006cc0000-10006cd9000", "rw-p", "", 100),
+    mapping("ffff70003000-ffff7003f000", "rwxp", "", 240),
+    mapping("ffff80000000-ffff80021000", "rw-p", "", 132),
+    mapping("ffff80021000-ffff84000000", "---p", "", 0),
+    mapping("ffff85d30000-ffff85d40000", "---p", "", 0),
+    mapping("ffff85d40000-ffff86540000", "rw-p", "", 48, 8192),
+    mapping("ffff90000000-ffff90200000", "r-xp", "/app/node_modules/better-sqlite3/build/Release/better_sqlite3.node", 900),
+    mapping("ffff91000000-ffff91100000", "r-xp", "/usr/lib/aarch64-linux-gnu/libc.so.6", 700),
+    mapping("fffff0000000-fffff0021000", "rw-p", "[stack]", 132),
+  ].join("\n");
+
+  it("parses each mapping and groups them by what they are", () => {
+    const mappings = parseSmaps(smaps);
+    expect(mappings).toHaveLength(12);
+    expect(mappings[0]).toMatchObject({ perms: "r-xp", path: "/usr/local/bin/node", sizeKb: 100864, rssKb: 32448, pssKb: 16224 });
+    const groups = Object.fromEntries(rssByMapping(mappings, "node").map((group) => [group.kind, group]));
+    expect(groups["node binary"]?.rssMb).toBe(31.69);
+    expect(groups["malloc main arena ([heap])"]?.mappings).toBe(1);
+    expect(groups["V8 heap pages (anonymous, 256 KiB)"]?.mappings).toBe(1);
+    expect(groups["anonymous, other"]?.mappings).toBe(1);
+    expect(groups["V8 code (anonymous, executable)"]?.mappings).toBe(1);
+    expect(groups["malloc arenas"]?.mappings).toBe(1);
+    expect(groups["thread stacks"]?.mappings).toBe(1);
+    expect(groups["add-on better_sqlite3.node"]?.mappings).toBe(1);
+    expect(groups["shared libraries"]?.mappings).toBe(1);
+    expect(groups["main thread stack"]?.mappings).toBe(1);
+    // Memory after a large no-access reservation is not a thread's stack, whatever its size.
+    const afterReservation = parseSmaps(
+      [mapping("7f0000000000-7f0004000000", "---p", "", 0), mapping("7f0004000000-7f0004400000", "rw-p", "", 4096)].join("\n"),
+    );
+    expect(rssByMapping(afterReservation).map((group) => group.kind)).toEqual(["V8 heap pages (anonymous, 256 KiB)"]);
+    // Mappings with nothing resident (the guards, the arena's reservation) are not listed.
+    expect(Object.values(groups).every((group) => group.rssMb > 0)).toBe(true);
   });
 });
