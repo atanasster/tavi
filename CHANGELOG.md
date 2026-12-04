@@ -46,6 +46,8 @@ change behaviour or stored data.
   matrix is sent the scene fitted to what its manifest declares, never an
   approval or what is private, and only shows unless its manifest asks for
   input and you approve that version. `tavi plugins show` says which.
+  `examples/plugins/acme-eink` is one: an e-ink frame that polls
+  `/frame.svg` for the state, the mood and the last caption it may show.
 - `tavi device simulate-controller --display <profile>` stands in for a
   version 4 board with a screen (`--screen-only` for one with no head,
   `--touch` for a simulated person at it), and `tavi device check-display`

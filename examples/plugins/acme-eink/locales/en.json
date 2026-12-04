@@ -1,0 +1,14 @@
+{
+  "messages": {
+    "state.idle": "Ready",
+    "state.listening": "Listening",
+    "state.thinking": "Thinking",
+    "state.speaking": "Speaking",
+    "state.muted": "Muted",
+    "state.asleep": "Asleep",
+    "state.error": "Something went wrong",
+    "state.away": "Not connected",
+    "mark.quiet": "quiet hours",
+    "mark.timer": "timer: {minutes} min"
+  }
+}

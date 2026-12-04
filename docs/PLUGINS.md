@@ -1023,6 +1023,43 @@ shape a screen's hello carries (`catalog`, `face`, `width`, `height`,
 `tavi plugins show` and the review say what the screen is shown and whether a
 person may answer on it.
 
+#### Worked example: an e-ink frame
+
+[`examples/plugins/acme-eink`](../examples/plugins/acme-eink/) is a screen an
+e-ink frame polls for, a few lines of plain JavaScript with no dependencies.
+Its manifest declares a mono 800×480 panel that updates only when polled
+(`update: "none"`), shows the face as a glyph, the caption and the marks, and
+takes no input. Its `frame` keeps what the panel should show now: the state,
+the mood, the last caption with when its lifetime ends, and the marks. Its
+`start` opens a small HTTP server whose `/frame.svg` answers each poll with
+that picture in the workspace's language (its words are in its language
+packs), and says *Not connected* once the owner lets it go, never a face that
+looks alive.
+
+1. Install it: `tavi plugins install examples/plugins/acme-eink`. The review
+   says it is a screen that only shows the face, the state, the caption and
+   the marks.
+2. Approve it to run in the owner's process:
+   `tavi plugins approve acme.eink 0.1.0 --in-process`.
+3. Set where the frame polls, if not `127.0.0.1:8791`: for a frame beside
+   the machine, its address on your network,
+   `tavi plugins config acme.eink --set host=192.168.1.20 --set port=8791`.
+   On the network, give it a token too, stored as a credential
+   (`tavi credentials set plugins.acme.eink.token --file <file>`, then
+   `tavi plugins config acme.eink --set token=plugins.acme.eink.token`): the picture is then at `/<token>/frame.svg`, and a guess at the
+   address shows nothing. Without one, anyone on your network can read the
+   state and the last caption, and the owner's log warns.
+4. Enable it and restart the owner: `tavi plugins enable acme.eink`. The
+   owner's log says the address the frame polls.
+5. Point the frame (or a browser, to try it) at
+   `http://<address>:<port>/frame.svg` (`/<token>/frame.svg` with a token). Talk to the device: the next poll
+   shows *Thinking* while it thinks, then the reply's last sentence while it
+   lasts. What you said never shows: a plugin's screen is never sent it.
+
+A frame that takes a bitmap rather than SVG converts the picture where it
+polls, or the plugin renders the bitmap itself; the scene it is sent is the
+same.
+
 ## Diagnostics
 
 `tavi doctor` reports each plugin under `pluginRegistry`. With no owner running, it

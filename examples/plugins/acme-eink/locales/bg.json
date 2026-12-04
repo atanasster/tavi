@@ -1,0 +1,14 @@
+{
+  "messages": {
+    "state.idle": "Готов",
+    "state.listening": "Слуша",
+    "state.thinking": "Мисли",
+    "state.speaking": "Говори",
+    "state.muted": "Без звук",
+    "state.asleep": "Спи",
+    "state.error": "Нещо се обърка",
+    "state.away": "Няма връзка",
+    "mark.quiet": "тихи часове",
+    "mark.timer": "таймер: {minutes} мин"
+  }
+}

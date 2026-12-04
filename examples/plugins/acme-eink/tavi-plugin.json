@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 3,
+  "abi": "tavi.providers/1",
+  "provenance": { "format": "bundled-esm", "packages": [] },
+  "id": "acme.eink",
+  "version": "0.1.0",
+  "name": "ACME e-ink frame",
+  "description": "An e-ink frame that polls for an image: the agent's state, its mood and the last caption it may show.",
+  "entry": "index.mjs",
+  "locales": { "en": "locales/en.json", "bg": "locales/bg.json" },
+  "isolation": "in-process",
+  "provides": ["display"],
+  "display": {
+    "capabilities": {
+      "catalog": ["face", "caption", "status"],
+      "face": "glyph",
+      "width": 800,
+      "height": 480,
+      "shape": "rect",
+      "color": "mono",
+      "update": "none",
+      "pointer": "none",
+      "buttons": 0,
+      "text": { "scripts": ["latin", "cyrillic"], "lines": 4, "columns": 40 }
+    }
+  },
+  "config": {
+    "port": { "type": "number", "label": "Port", "description": "The port the frame polls, at /frame.svg. Default 8791." },
+    "host": {
+      "type": "string",
+      "label": "Address",
+      "advanced": true,
+      "description": "The address it listens on: 127.0.0.1 (default) for a frame on this machine, or this machine's address on your network for one beside it."
+    },
+    "token": {
+      "type": "credential",
+      "label": "Token",
+      "advanced": true,
+      "description": "A secret the frame's address carries (/<token>/frame.svg). Set one when it listens on your network: without it, anyone there can read the state and the last caption."
+    }
+  }
+}
