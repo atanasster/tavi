@@ -7,11 +7,13 @@ import {
   decodeMotionLine,
   encodeMotionFrame,
   MOTION_HEARTBEAT_MS,
+  MOTION_ATTEND_PER_SECOND,
   MOTION_HELLO_RESEND_MS,
   motionLineReader,
   MOTION_PROTOCOL_MIN_VERSION,
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
+  type EmbodimentGaze,
   type MotionGoal,
   type MotionLimits,
   type MotionOutcome,
@@ -55,6 +57,13 @@ export interface MotionLink {
   open(): Promise<void>;
   /** Read the reflexes again (`reflexesOf`) and send them, when connected to a version 2 controller. */
   refreshReflexes(): Promise<void>;
+  /**
+   * Where the agent attends (version 3): the voice's direction, which the controller's `faceVoice` and expressive
+   * motion turn toward. At most `MOTION_ATTEND_PER_SECOND` a second, only the latest kept between; one the line is
+   * too busy for is dropped, not queued. The latest is said again as a version 3 line opens. A controller of an older
+   * version is told nothing.
+   */
+  attend(gaze: EmbodimentGaze): void;
   /** Stop every motor, refuse every goal from now on, and close the line: the owner is shutting down. */
   close(): void;
 }
@@ -103,6 +112,8 @@ interface Line {
  * a turn for the goal's whole timeout.
  */
 const STOP_ANSWER_MS = 500;
+/** The shortest gap between two `attend` frames (`MOTION_ATTEND_PER_SECOND`). */
+const ATTEND_GAP_MS = 1_000 / MOTION_ATTEND_PER_SECOND;
 
 /** How soon a `stop` the line was too busy to take is written again. */
 const STOP_RETRY_MS = 5;
@@ -188,6 +199,40 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   let closed = false;
   /** The controller's frames lost on lines already dropped. */
   let lostBefore = 0;
+  /** Where the agent attends now, said again on each new version 3 line; and when it was last sent, and a send waiting. */
+  let gazeNow: EmbodimentGaze | undefined;
+  let gazeSentMs: number | undefined;
+  let gazeLater: ReturnType<typeof setTimeout> | undefined;
+
+  /** The gaze last written, and the line it went on: said once per line. */
+  let gazeSent: { readonly link: Connected; readonly gaze: EmbodimentGaze } | undefined;
+
+  /**
+   * The one place an `attend` is sent: where the agent attends now, on a version 3 line, once per line, and never
+   * sooner than the rate cap allows; too soon, or dropped by a busy line, the latest is tried again when the gap has
+   * passed, so nothing queues and the controller still ends up told the latest.
+   */
+  const offerGaze = () => {
+    const link = connected;
+    if (gazeNow === undefined || link === undefined || link.version < 3 || gazeLater !== undefined) return;
+    if (gazeSent?.link === link && gazeSent.gaze === gazeNow) return;
+    const sinceMs = gazeSentMs === undefined ? ATTEND_GAP_MS : performance.now() - gazeSentMs;
+    if (sinceMs >= ATTEND_GAP_MS) {
+      gazeSentMs = performance.now();
+      if (link.send({ type: "attend", ...gazeNow }) !== undefined) {
+        gazeSent = { link, gaze: gazeNow };
+        return;
+      }
+    }
+    gazeLater = setTimeout(
+      () => {
+        gazeLater = undefined;
+        offerGaze();
+      },
+      Math.max(0, ATTEND_GAP_MS - (performance.now() - (gazeSentMs ?? 0))),
+    );
+    gazeLater.unref();
+  };
 
   const drop = (reason: Error) => {
     const was = connected;
@@ -371,6 +416,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     beat.unref();
     options.onAttached?.(true);
     await sendReflexes(made);
+    offerGaze();
     return made;
   };
 
@@ -404,6 +450,10 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
         keepOpen();
         throw error;
       }
+    },
+    attend(gaze) {
+      gazeNow = gaze;
+      offerGaze();
     },
     async refreshReflexes() {
       if (connected !== undefined) await sendReflexes(connected);
@@ -459,6 +509,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       closed = true;
       if (reconnect !== undefined) clearTimeout(reconnect);
       reconnect = undefined;
+      if (gazeLater !== undefined) clearTimeout(gazeLater);
+      gazeLater = undefined;
       connected?.stop();
       drop(new TaviError("UNAVAILABLE", "the owner is closing"));
     },

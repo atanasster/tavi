@@ -115,6 +115,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     /** The version it answers in: the one the owner last wrote in, up to its own. */
     let version = MOTION_PROTOCOL_MIN_VERSION;
     let stopOnPickup = true;
+    let faceVoice = false;
     let pose = { panDeg: 0, tiltDeg: 0 };
     const bootedAt = performance.now() + (options.bootMs ?? 0);
     const send = (frame: ControllerMotionFrame) => {
@@ -174,8 +175,18 @@ export async function startSimulatedController(options: SimulatedControllerOptio
           send(helloFrame);
         } else if (frame.type === "goal") start(frame.goal);
         else if (frame.type === "stop") end("stopped", "told to stop");
-        else if (frame.type === "reflex") {
+        else if (frame.type === "attend") {
+          // Version 3: where the voice came from. With faceVoice on, the head turns to it, within its pan limit.
+          log(`attend ${String(frame.azimuthDeg)}° (weight ${String(frame.weight)})`);
+          if (faceVoice && frame.weight > 0 && running === undefined) {
+            const panDeg = Math.max(-limits.panDeg, Math.min(limits.panDeg, frame.azimuthDeg));
+            pose = { ...pose, panDeg };
+            log(`facing the voice at ${String(panDeg)}°`);
+            report();
+          }
+        } else if (frame.type === "reflex") {
           stopOnPickup = frame.stopOnPickup;
+          faceVoice = frame.faceVoice;
           log(`reflexes: faceVoice ${frame.faceVoice ? "on" : "off"}, stopOnPickup ${frame.stopOnPickup ? "on" : "off"}`);
           report();
         }

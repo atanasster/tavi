@@ -843,6 +843,13 @@ export async function serve(
         ...(options.motionBaud === undefined ? {} : { baud: options.motionBaud }),
       });
       motionLinks.set(runtime, link);
+      // The head is a body of the agent: a version 3 controller is told where to attend (an older one hears none of it).
+      motionBodies.set(
+        runtime,
+        embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).attach((output) => {
+          if (output.kind === "attend") link.attend(output.gaze);
+        }),
+      );
       registerMotionTools(runtime.tools, link);
       void link
         .open()
@@ -928,6 +935,7 @@ export async function serve(
         clearToken(options.dataDirectory);
         device?.clear();
         // The motors stop before anything else winds down, and no turn still draining moves them again.
+        motionBodies.get(runtime)?.();
         motionLinks.get(runtime)?.close();
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
@@ -1522,6 +1530,8 @@ function fillerChooserOf(runtime: TaviRuntime): (toolId: string) => DeviceFiller
 
 /** Each owner's line to its actuator controller (`--motion-controller`), so "stop" reaches it without the model. */
 const motionLinks = new WeakMap<object, MotionLink>();
+/** Detaches the motion controller from the embodiment arbiter, as the owner stops. */
+const motionBodies = new WeakMap<object, () => void>();
 
 /** Starts, changes or stops the OS probes the target workspace turned on (`sensor.os`); a device's owner runs none. */
 async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Promise<void> {

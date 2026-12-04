@@ -67,6 +67,49 @@ describe("the motion link", () => {
     expect(motion.version).toBe(3);
   });
 
+  it("says where to attend to a version 3 controller, the latest only, ten a second at most, and again after a reconnect", async () => {
+    const socketPath = join(directories.create(), "c.sock");
+    const said: string[] = [];
+    const first = await startSimulatedController({ socketPath, version: 3, log: (line) => said.push(line) });
+    const motion = createMotionLink(socketPath, {
+      reflexesOf: async () => ({ faceVoice: true, stopOnPickup: true }),
+      reconnectMs: 50,
+    });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    await waitFor(() => said.some((line) => line.startsWith("reflexes")));
+    for (const azimuthDeg of [-40, -30, -20, -10]) motion.attend({ azimuthDeg, weight: 1 });
+    await waitFor(() => said.includes("attend -10° (weight 1)"));
+    expect(said.filter((line) => line.startsWith("attend"))).toEqual(["attend -40° (weight 1)", "attend -10° (weight 1)"]);
+    expect(said).toContain("facing the voice at -10°");
+    await first.close();
+    await waitFor(() => motion.limits === undefined);
+    const again: string[] = [];
+    const second = await startSimulatedController({ socketPath, version: 3, log: (line) => again.push(line) });
+    cleanups.push(() => second.close());
+    await waitFor(() => again.includes("attend -10° (weight 1)"));
+    // Said once on the new line, though a send was due on the old one as it dropped.
+    motion.attend({ azimuthDeg: 5, weight: 1 });
+    motion.attend({ azimuthDeg: 6, weight: 1 });
+    await second.close();
+    await waitFor(() => motion.limits === undefined);
+    const third: string[] = [];
+    const last = await startSimulatedController({ socketPath, version: 3, log: (line) => third.push(line) });
+    cleanups.push(() => last.close());
+    await waitFor(() => third.includes("attend 6° (weight 1)"));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(third.filter((line) => line.startsWith("attend"))).toEqual(["attend 6° (weight 1)"]);
+  });
+
+  it("tells a controller older than version 3 nowhere to attend", async () => {
+    const simulated = await controller();
+    const motion = link(simulated.socketPath);
+    await motion.open();
+    motion.attend({ azimuthDeg: 30, weight: 1 });
+    await expect(motion.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(simulated.said.some((line) => line.startsWith("attend") || line.startsWith("refused"))).toBe(false);
+  });
+
   it("reports a move blocked on the way", async () => {
     const simulated = await controller({ blockAfterCm: 20 });
     await expect(link(simulated.socketPath).goal({ goal: "move", distanceCm: 50 }, { timeoutMs: 5000 })).resolves.toBe("blocked");

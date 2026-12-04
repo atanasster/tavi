@@ -244,11 +244,12 @@ const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] 
   events.flatMap((event) => (event.kind === "speech.chunk" && event.text !== undefined ? [event.text] : []));
 
 /** A simulated motion controller in `directory`, closed after the test; each line it says is kept in `said`. */
-async function motionController(directory: string, msPer?: number) {
+async function motionController(directory: string, msPer?: number, version?: number) {
   const said: string[] = [];
   const controller = await startSimulatedController({
     socketPath: join(directory, "motion.sock"),
     ...(msPer === undefined ? {} : { msPer }),
+    ...(version === undefined ? {} : { version }),
     log: (line) => said.push(line),
   });
   running.push(() => controller.close());
@@ -2318,6 +2319,16 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(embodimentOf(handle.runtime).state.holdStill).toBe(true);
     await device.request("device", { action: "sensor", kind: "mute.on", eventId: "m1" }, "m1");
     expect(embodimentOf(handle.runtime).state.lifecycle).toBe("muted");
+  });
+
+  it("tells a version 3 motion controller where the voice came from", async () => {
+    const directory = directories.create();
+    const { controller, said } = await motionController(directory, undefined, 3);
+    await startDevice(directory, undefined, true, undefined, controller.socketPath);
+    const device = await attachDevice(directory);
+    await vi.waitFor(() => expect(said.some((line) => line.startsWith("reflexes"))).toBe(true), { timeout: 5000 });
+    await device.request("device", { action: "sensor", kind: "audio.direction", eventId: "d1", data: { azimuthDeg: 25 } }, "d1");
+    await vi.waitFor(() => expect(said).toContain("attend 25° (weight 1)"), { timeout: 5000 });
   });
 
   it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {
