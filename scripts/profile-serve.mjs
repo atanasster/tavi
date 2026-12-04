@@ -42,7 +42,8 @@
  * runs the owner with the `NODE_OPTIONS` and `UV_THREADPOOL_SIZE` a low-memory service unit sets. `--gc` has the owner
  * collect twice once idle (a preload, `scripts/profile/gc-preload.mjs`, answers `SIGUSR2`) and records RSS, the heap
  * and, on Linux, `/proc/<pid>/smaps_rollup` after it. `--executable` and `--client` profile an installed release
- * tree instead of this checkout's build.
+ * tree instead of this checkout's build. `--machine <label>` names what ran it in the report (`docker-arm64`, a board's
+ * model; default the platform), as `scripts/profile-linux.sh` does.
  */
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -118,6 +119,7 @@ function parseArgs(argv) {
     unitFlags: false,
     gc: false,
     compileCache: "on",
+    machine: undefined,
     executable: join(root, "apps", "cli", "dist", "executable.mjs"),
     client: join(root, "packages", "client", "dist", "node.mjs"),
   };
@@ -141,7 +143,8 @@ function parseArgs(argv) {
       const value = argv[++i];
       if (value !== "on" && value !== "off") throw new Error("--compile-cache takes on or off");
       options.compileCache = value;
-    } else if (arg === "--executable") options.executable = resolve(argv[++i] ?? "");
+    } else if (arg === "--machine") options.machine = argv[++i];
+    else if (arg === "--executable") options.executable = resolve(argv[++i] ?? "");
     else if (arg === "--client") options.client = resolve(argv[++i] ?? "");
     else if (arg === "--slice") options.slice = resolve(argv[++i] ?? "");
     else if (arg === "--model-url") options.modelUrl = argv[++i];
@@ -1321,6 +1324,8 @@ async function main() {
     method: PROFILE_METHOD,
     recordedAt: new Date().toISOString(),
     platform: `${process.platform}-${process.arch}`,
+    // What ran it: `docker-arm64` for a container, a board's model, else the platform. A container is not a board.
+    machine: options.machine ?? `${process.platform}-${process.arch}`,
     node: process.versions.node,
     load,
     noisy: load.noisy,

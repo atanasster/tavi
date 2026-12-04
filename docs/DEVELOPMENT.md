@@ -399,7 +399,7 @@ node scripts/profile-serve.mjs --label <name> [--baseline <name>] [--serve-arg=<
   [--workload default|voice] [--prefill-ms-per-token <ms>] [--decode-ms-per-token <ms>] \
   [--heap-snapshot] [--gc] [--unit-flags] [--compile-cache on|off] [--iterations <n>] [--out-dir <dir>] \
   [--model-url <url> [--model <id>]] [--warmup-minutes <n>] [--watch-pid <pid>]... \
-  [--executable <tavi executable.mjs> --client <@tavi/client node.mjs>]
+  [--executable <tavi executable.mjs> --client <@tavi/client node.mjs>] [--machine <label>]
 node scripts/profile-serve.mjs --slice <slice.jsonl>
 ```
 
@@ -477,6 +477,32 @@ includes garbage not yet collected. `--heap-snapshot` goes through the same
 preload. `--executable` and `--client` profile an installed release tree (its
 `node_modules/@tavi/cli/dist/executable.mjs` and
 `node_modules/@tavi/client/dist/node.mjs`) instead of this checkout's build.
+
+### Linux arm64
+
+```bash
+scripts/profile-linux.sh [docker|board] [--label <name>] [-- <profiler args>...]
+```
+
+Runs the owner profile and the load listing on Linux arm64 and writes them
+to `reports/tier0/` (`OUT` to change it) as `<label>-<machine>.json` and
+`serve-loads-<machine>.json`. The profiler's arguments default to
+`--unit-flags --gc --serve-arg=--profile --serve-arg=device`.
+
+- `docker` (the default) builds a `node:<version>-bookworm` image for
+  `linux/arm64` (`NODE_VERSION`), limits the container to the board class it
+  imitates (`BOARD_MEMORY`, default `4g`; `BOARD_CPUS`, default `4`), copies
+  this tree in read-only, installs it with `--frozen-lockfile`, builds it and
+  profiles it. Its reports name the machine `docker-arm64`: a container on
+  Apple silicon is not a board, and its figures are not a board's.
+- `board`, or a run with `TAVI_BOARD_HOST=<ssh host>` set that does not name
+  `docker`, copies the
+  release in `release/<version>/` (`pnpm run build`, then
+  `node scripts/pack-release.mjs`) and the profiling scripts to that host,
+  installs the release with `install.sh` into a throwaway `TAVI_HOME` there,
+  profiles that install with `--executable` and `--client`, and copies the
+  reports back. They name the machine `BOARD_MODEL`, else by its device-tree
+  model (a Raspberry Pi's), else by the host's architecture.
 
 ### What the owner loads
 
