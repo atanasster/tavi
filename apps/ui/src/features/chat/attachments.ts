@@ -63,8 +63,18 @@ function headIs(media: UploadAttachment["media"], head: Uint8Array): boolean {
   return ascii(4, "ftyp") || (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3);
 }
 
-/** JPEG quality a shrunk photo is written at. */
-const SHRUNK_PHOTO_QUALITY = 0.9;
+/** JPEG quality a shrunk photo, or a camera's picture, is written at. */
+export const SHRUNK_PHOTO_QUALITY = 0.9;
+
+/** A picture's size within `longEdge` on its longer side, never larger than it was. */
+export function sizeWithin(width: number, height: number, longEdge: number): { readonly width: number; readonly height: number } {
+  const scale = Math.min(1, longEdge / Math.max(width, height, 1));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Why a photo is not sent: over the upload's cap. */
+export const photoTooBig = (name: string): Error =>
+  new Error(translateNow("chat.attach.tooBig.image", { name, size: String(ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES / 1_000_000) }));
 
 /**
  * A photo as it is sent: drawn upright (its EXIF orientation applied) in a canvas no longer on its longer side than
@@ -83,9 +93,7 @@ export async function shrinkPhoto(file: File, longEdge: number = imageBudgetOf()
   try {
     const longer = Math.max(bitmap.width, bitmap.height);
     if (longer <= longEdge && file.type === "image/png" && file.size <= ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES) return file;
-    const scale = Math.min(1, longEdge / longer);
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const { width, height } = sizeWithin(bitmap.width, bitmap.height, longEdge);
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext("2d");
     if (context === null) return file;
@@ -125,15 +133,15 @@ export async function readAttachment(chosen: File): Promise<Attachment> {
         : media === "image"
           ? ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES
           : ATTACHMENT_UPLOAD_VIDEO_MAX_BYTES;
-    if (file.size > cap)
+    if (file.size > cap) {
+      if (media === "image") throw photoTooBig(file.name);
       throw new Error(
-        media === "image"
-          ? translateNow("chat.attach.tooBig.image", { name: file.name, size: String(cap / 1_000_000) })
-          : translateNow(
-              media === "pdf" ? "chat.attach.tooBig.pdf" : media === "audio" ? "chat.attach.tooBig.audio" : "chat.attach.tooBig.video",
-              { name: file.name, size: String(cap / 1024 / 1024) },
-            ),
+        translateNow(
+          media === "pdf" ? "chat.attach.tooBig.pdf" : media === "audio" ? "chat.attach.tooBig.audio" : "chat.attach.tooBig.video",
+          { name: file.name, size: String(cap / 1024 / 1024) },
+        ),
       );
+    }
     // Only its head is read now: the rest is read a slice at a time as it is sent.
     const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
     if (!headIs(media, head))

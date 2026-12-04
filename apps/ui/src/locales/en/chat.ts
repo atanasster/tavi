@@ -16,6 +16,16 @@ export const chat = {
   "chat.composer.attach": "Attach PDF, photo, video, GIF, audio, text and code files",
   "chat.composer.attachTip":
     "Attach PDFs (up to 20 MB), photos (up to 5 MB), videos, GIFs and audio (up to 50 MB), or text and code files (up to 48 KB each)",
+  "chat.camera.open": "Take a picture",
+  "chat.camera.tip": "Take a picture with the camera and attach it",
+  "chat.camera.title": "Take a picture",
+  "chat.camera.preview": "Camera preview",
+  "chat.camera.take": "Take",
+  "chat.camera.cancel": "Cancel",
+  "chat.camera.choose": "Choose a photo",
+  "chat.camera.refused": "The camera was not allowed. Choose a photo instead, or allow the camera in the browser's site settings.",
+  "chat.camera.failed": "The camera could not take a picture.",
+  "chat.camera.none": "No camera was found. Choose a photo instead.",
   "chat.composer.model.title":
     "Owner model. Open model settings; changes may require restarting the owner. Responses show the model actually used.",
   "chat.composer.model.configure": "Configure model",

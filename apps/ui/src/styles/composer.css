@@ -345,3 +345,13 @@
     max-width: var(--width-select-min);
   }
 }
+
+/* The camera's preview: the picture as the camera sees it, within the dialog. */
+.camera-preview {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  border-radius: var(--radius-lg);
+  background: hsl(var(--muted));
+  object-fit: contain;
+}

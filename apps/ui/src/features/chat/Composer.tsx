@@ -21,6 +21,8 @@ import {
   type UploadAttachment,
 } from "./attachments.js";
 import { Button } from "../../ui/Button.js";
+import { CameraButton } from "./CameraButton.js";
+import { cameraAttachment } from "./camera.js";
 
 export function Composer({
   modelTarget,
@@ -113,6 +115,24 @@ export function Composer({
   // A slash word being typed: the commands it may begin, until a space ends the word.
   const slash = /^\/(\S*)$/.exec(prompt)?.[1]?.toLowerCase();
   const offered = slash === undefined ? [] : (commands ?? []).filter((command) => command.name.toLowerCase().startsWith(slash));
+  /** Files chosen, or a picture taken: read and added, unless they would make too many. */
+  const addFiles = (files: readonly File[], read: (file: File) => Promise<Attachment>): void => {
+    if (!files.length) return;
+    if (attachments.length + files.length > MAX_ATTACHMENTS) {
+      setFileError(t("chat.composer.tooMany", { count: MAX_ATTACHMENTS }));
+      return;
+    }
+    setReading(true);
+    setFileError("");
+    void Promise.all(files.map(read))
+      .then((added) => {
+        const next = [...attachments, ...added];
+        composePrompt(prompt, next);
+        setAttachments(next);
+      })
+      .catch((error: unknown) => setFileError(errorMessage(error)))
+      .finally(() => setReading(false));
+  };
   /** A command picked from the list: in the box with a space after it, the caret at the end, for its arguments. */
   const pickCommand = (name: string): void => {
     const text = `/${name} `;
@@ -270,21 +290,7 @@ export function Composer({
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = "";
-              if (!files.length) return;
-              if (attachments.length + files.length > MAX_ATTACHMENTS) {
-                setFileError(t("chat.composer.tooMany", { count: MAX_ATTACHMENTS }));
-                return;
-              }
-              setReading(true);
-              setFileError("");
-              void Promise.all(files.map(readAttachment))
-                .then((added) => {
-                  const next = [...attachments, ...added];
-                  composePrompt(prompt, next);
-                  setAttachments(next);
-                })
-                .catch((error: unknown) => setFileError(errorMessage(error)))
-                .finally(() => setReading(false));
+              addFiles(files, readAttachment);
             }}
           />
           <IconButton
@@ -295,6 +301,13 @@ export function Composer({
             tooltip={reading ? t("chat.composer.reading") : t("chat.composer.attachTip")}
             onClick={() => fileInput.current?.click()}
           />
+          {onUpload === undefined ? null : (
+            <CameraButton
+              disabled={disabled || reading}
+              onPicture={(file) => addFiles([file], async (picture) => cameraAttachment(picture))}
+              onPhoto={(files) => addFiles(files, readAttachment)}
+            />
+          )}
           {modelPicker ?? (
             <Button
               variant="ghost"

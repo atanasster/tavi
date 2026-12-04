@@ -8,6 +8,11 @@ change behaviour or stored data.
 
 ### Changed
 
+- The web chat's message box has a camera button (**Take a picture**): a preview,
+  one picture on **Take**, shrunk to the photo budget and attached as a photo,
+  and the camera off at once after it, on **Cancel** and on an error. Without a
+  secure context (the UI opened over HTTP by LAN address) or once the camera is
+  refused, it opens the phone's own camera through a file input.
 - Reading text and codes, locally: the OCR add-on reads Bulgarian with English
   when `workspace.locale` is `bg` (scanned PDFs, and the camera's text); a
   device's `camera.look` takes `read: "text"` (OCR on the owner, the text
