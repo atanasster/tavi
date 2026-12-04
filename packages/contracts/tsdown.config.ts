@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/i18n.ts",
+    "src/face.ts",
     "src/inbound-parts.ts",
     "src/locales/core.ts",
     "src/locales/core-bg.ts",

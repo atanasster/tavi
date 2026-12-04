@@ -16,7 +16,7 @@
   "type": "module",
   "description": "The tavi web canvas: a static bundle `tavi ui` serves, shipped inside @tavi/cli (never installed as a package)",
   "scripts": {
-    "build": "vite build && node scripts/copy-plugins.mjs && pnpm --workspace-root run notices . dist/THIRD-PARTY-NOTICES.txt \"Third-party software bundled into the web canvas.\"",
+    "build": "vite build && vite build -c vite.display.config.ts && node scripts/copy-plugins.mjs && pnpm --workspace-root run notices . dist/THIRD-PARTY-NOTICES.txt \"Third-party software bundled into the web canvas.\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint:css": "stylelint \"src/styles/**/*.css\"",
     "analyze": "pnpm run build && node scripts/analyze.mjs",

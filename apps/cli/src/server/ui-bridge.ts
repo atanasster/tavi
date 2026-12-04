@@ -531,7 +531,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     }
     // A route is answered with the built entry point; its assets are absolute
     // (`/assets/…`), so the page loads the same from any path.
-    const file = files.get(path) ?? files.get("/index.html") ?? { body: PLACEHOLDER, type: CONTENT_TYPES[".html"] ?? "text/html" };
+    // The face page a screen on the network opens (`/display/`) is a page of its own, not a route of the canvas.
+    const file = files.get(path) ??
+      (path === "/display" || path === "/display/" ? files.get("/display/index.html") : undefined) ??
+      files.get("/index.html") ?? { body: PLACEHOLDER, type: CONTENT_TYPES[".html"] ?? "text/html" };
     // A page gets a fresh style nonce each time it is served; an asset is served as it is.
     const nonce = file.type.startsWith("text/html") ? randomBytes(16).toString("base64") : undefined;
     const body = nonce === undefined ? file.body : withStyleNonce(file.body, nonce);

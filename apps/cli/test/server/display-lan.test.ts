@@ -8,7 +8,10 @@ import {
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { connect } from "node:net";
+import { join } from "node:path";
 
 import { WebSocket } from "ws";
 
@@ -245,5 +248,40 @@ describe("a screen on the LAN", () => {
     fourth.send({ type: "hello", token: paired.token, capabilities: TABLET });
     expect(await fourth.closed).toBe(4401);
     expect(fourth.said.at(-1)).toMatchObject({ type: "refused", reason: "full" });
+  });
+
+  it("serves the face page a tablet opens at /display/, apart from the canvas", async () => {
+    const built = directories.create();
+    mkdirSync(join(built, "display"), { recursive: true });
+    writeFileSync(join(built, "index.html"), "<!doctype html><title>canvas</title>");
+    writeFileSync(join(built, "display", "index.html"), "<!doctype html><title>face</title>");
+    const bridge = await startUiBridge({ dataDirectory: directories.create(), staticDirectory: built });
+    running.push(() => bridge.close());
+    for (const path of ["/display/", "/display"]) {
+      // A browser's own navigation: `fetch` would not send these headers.
+      const answer = await new Promise<{ status: number; body: string; csp: string }>((resolve, reject) => {
+        const asked = request(
+          {
+            host: "127.0.0.1",
+            port: bridge.port,
+            path,
+            headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", "sec-fetch-site": "none" },
+          },
+          (response) => {
+            let body = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk: string) => (body += chunk));
+            response.on("end", () =>
+              resolve({ status: response.statusCode ?? 0, body, csp: String(response.headers["content-security-policy"] ?? "") }),
+            );
+          },
+        );
+        asked.on("error", reject);
+        asked.end();
+      });
+      expect(answer.status, path).toBe(200);
+      expect(answer.body, path).toContain("<title>face</title>");
+      expect(answer.csp, path).toContain("script-src 'self'");
+    }
   });
 });

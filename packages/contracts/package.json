@@ -27,6 +27,11 @@
       "types": "./dist/i18n.d.mts",
       "import": "./dist/i18n.mjs"
     },
+    "./face": {
+      "development": "./src/face.ts",
+      "types": "./dist/face.d.mts",
+      "import": "./dist/face.mjs"
+    },
     "./inbound-parts": {
       "development": "./src/inbound-parts.ts",
       "types": "./dist/inbound-parts.d.mts",

@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import { LOCALE_NAMES } from "@tavi/contracts/i18n";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -83,5 +84,25 @@ describe.skipIf(!built)("web canvas bundle budget", () => {
           .map((run) => `${file}: ${run.slice(0, 60)}`),
       );
     expect(stray, "Bulgarian words in the first load: import the bg catalogue lazily").toEqual([]);
+  });
+});
+
+/**
+ * The face page a screen on the network opens (`/display/`), built apart from the canvas (`vite.display.config.ts`):
+ * everything it loads, gzipped, within 10 KiB, and none of the canvas's React. Measured at 6.8 KiB when it was set.
+ */
+const FACE_PAGE_GZIP_BUDGET = 10 * KIB;
+const facePage = join(dist, "display");
+
+describe.skipIf(!built)("the face page's budget", () => {
+  it("loads within 10 KiB gzipped, with no React", () => {
+    const assets = readdirSync(join(facePage, "assets"));
+    const files = [join(facePage, "index.html"), ...assets.map((name) => join(facePage, "assets", name))];
+    const gzipped = files.reduce((total, file) => total + gzipSync(readFileSync(file)).byteLength, 0);
+    expect(gzipped, `the face page is ${(gzipped / KIB).toFixed(1)} KiB gzipped`).toBeLessThanOrEqual(FACE_PAGE_GZIP_BUDGET);
+    for (const name of assets.filter((file) => file.endsWith(".js")))
+      expect(readFileSync(join(facePage, "assets", name), "utf8"), name).not.toMatch(
+        /react\.(?:production|development)|__SECRET_INTERNALS/,
+      );
   });
 });

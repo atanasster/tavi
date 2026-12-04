@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>tavi</title>
+    <link rel="stylesheet" href="../src/features/display/display.css" />
+  </head>
+  <body>
+    <main>
+      <canvas id="face" role="button" tabindex="0" aria-label="Tavi's face"></canvas>
+      <p id="marks" aria-live="polite"></p>
+      <p id="caption" aria-live="polite" hidden></p>
+      <div id="card" role="dialog" aria-labelledby="card-title" hidden></div>
+      <form id="pair" hidden>
+        <label id="code-label" for="code"></label>
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+        <button id="pair-button" type="submit"></button>
+      </form>
+      <p id="notice" hidden></p>
+    </main>
+    <script type="module" src="../src/features/display/main.ts"></script>
+  </body>
+</html>

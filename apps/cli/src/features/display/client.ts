@@ -46,7 +46,8 @@ export async function displayCliCommand(options: ResolvedDataDirectory<DisplayCl
       case "pair":
         io.stdout(
           `Pairing code for ${result.name}: ${result.code}\n` +
-            `Type it on the screen within ${String(Math.round(result.expiresInMs / 60_000))} minutes. It works once.\n`,
+            `Type it on the screen within ${String(Math.round(result.expiresInMs / 60_000))} minutes; it works once. On a tablet, open\n` +
+            `/display/ on the address tavi device ui --listen printed.\n`,
         );
         break;
       case "list":

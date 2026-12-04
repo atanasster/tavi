@@ -3297,7 +3297,7 @@ tavi display <action> [options]
 ```
 
 #### Actions
-- `pair <name>`: A one-time code of six digits for a screen of this name (lowercase letters, digits and dashes, at most 32), for ten minutes; the screen sends it on `/display/socket`. Five wrong codes void every code waiting. Pairing a name again gives it a new token, and the old one stops working; what it was set to show stays. At most sixteen screens are paired.
+- `pair <name>`: A one-time code of six digits for a screen of this name (lowercase letters, digits and dashes, at most 32), for ten minutes; type it on the face page a tablet opens (`/display/` on the canvas's address), or a board sends it on `/display/socket`. Five wrong codes void every code waiting. Pairing a name again gives it a new token, and the old one stops working; what it was set to show stays. At most sixteen screens are paired.
 - `list`: The screens paired, whether each is attached now, and what it shows.
 - `remove <name>`: Unpair a screen: it is let go at once, and its token no longer attaches it.
 - `set <name>`: What a screen shows beside the face and the state, with `--captions` and `--cards`; attached, it is sent the scene again as it now is.

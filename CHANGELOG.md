@@ -34,6 +34,9 @@ change behaviour or stored data.
   is a screen at the device: it is sent the scene on its line, and a touch on
   it answers what the device was asked as the confirm button does. A board
   with a screen and no limits is offered no motion tools.
+- The face as a page a tablet opens: `/display/` on the web canvas's address
+  draws the agent's face from the reference numbers, with the captions and
+  questions it is allowed, under 10 kB gzipped and still with reduced motion.
 - A screen on your network: a tablet's page or a Wi-Fi board connects to the
   web canvas's `/display/socket`, is paired once with a code from
   `tavi display pair <name>`, and is sent the face and the state (captions and

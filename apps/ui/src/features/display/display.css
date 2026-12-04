@@ -1,0 +1,136 @@
+/* The face page a tablet opens: the face fills the screen, the caption and the marks beneath it, a card over it. */
+:root {
+  color-scheme: dark light;
+  --ink: #f2f2f2;
+  --paper: #101114;
+  --card: #23252b;
+  font-family: system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --ink: #15161a;
+    --paper: #f6f6f4;
+    --card: #ffffff;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+main {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  height: 100%;
+  overflow: hidden;
+}
+
+#face {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--ink);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#face.away {
+  opacity: 0.35;
+}
+
+#marks {
+  margin: 0;
+  text-align: center;
+  font-size: 1.1rem;
+  opacity: 0.7;
+  min-height: 1.4em;
+}
+
+#caption {
+  margin: 0 1rem 1.5rem;
+  text-align: center;
+  font-size: clamp(1.2rem, 4vw, 2.2rem);
+  line-height: 1.3;
+}
+
+#card {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: var(--card);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
+}
+
+#card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+button {
+  font: inherit;
+  font-size: 1.2rem;
+  min-height: 3rem;
+  padding: 0 1.25rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ink);
+}
+
+button.quiet {
+  border-color: transparent;
+  opacity: 0.75;
+}
+
+#pair {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  background: var(--paper);
+  text-align: center;
+}
+
+#pair[hidden],
+#card[hidden],
+#caption[hidden],
+#notice[hidden] {
+  display: none;
+}
+
+#code {
+  font: inherit;
+  font-size: 2.5rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+  width: 8ch;
+  justify-self: center;
+  padding: 0.5rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ink);
+}
+
+#notice {
+  position: fixed;
+  inset: 0.75rem 0.75rem auto;
+  margin: 0;
+  text-align: center;
+  opacity: 0.8;
+}
