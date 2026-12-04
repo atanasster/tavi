@@ -5,6 +5,7 @@ import { ToolRegistry } from "@tavi/runtime";
 
 import {
   worldPortOf,
+  othersPresent,
   registerSensorsSnapshotTool,
   SENSORS_SNAPSHOT_TOOL_ID,
   seenLine,
@@ -130,5 +131,18 @@ describe("what the sensors say beside the device", () => {
     expect(await run()).toEqual({ note: "No sensor has reported yet." });
     loaded = hubAt().hub;
     expect(await run()).toMatchObject({ world: { presence: { state: "unknown" } } });
+  });
+});
+
+describe("whether others may read the device's screen", () => {
+  it("is so only while presence counts more than one", () => {
+    const { hub, observe, advance } = hubAt();
+    expect(othersPresent(undefined)).toBe(false);
+    expect(othersPresent(hub)).toBe(false);
+    observe("presence.entered");
+    expect(othersPresent(hub)).toBe(false);
+    advance(1);
+    observe("presence.entered", { count: 2 });
+    expect(othersPresent(hub)).toBe(true);
   });
 });

@@ -13,6 +13,15 @@ import type { RuntimeWorldPort } from "../../runtime/types.js";
 
 export const SENSORS_SNAPSHOT_TOOL_ID = "sensors.snapshot";
 
+/**
+ * Whether a room may be reading the device's screen beyond the person it speaks with: presence counts more than one.
+ * A count no source gives is one person, as a device on a desk is.
+ */
+export function othersPresent(hub: SensorHub | undefined): boolean {
+  const presence = hub?.world.presence();
+  return presence?.state === "present" && (presence.count ?? 1) > 1;
+}
+
 /** Seconds from a time on the owner's monotonic clock to `nowMs`. */
 const secondsSince = (atMs: number, nowMs: number): number => Math.max(0, Math.round((nowMs - atMs) / 1000));
 

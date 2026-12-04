@@ -27,8 +27,8 @@ import { assertOwnership, createIpcServer, type IpcServer, type IpcServerOptions
  * group, so the owner must be in it.
  */
 
-/** Connections the device endpoint takes: the sidecar and a reconnect overlapping it. */
-const DEVICE_MAX_CONNECTIONS = 2;
+/** Connections the device endpoint takes: the sidecar, a reconnect overlapping it, and the device's screen. */
+const DEVICE_MAX_CONNECTIONS = 3;
 
 export interface DeviceEndpoint {
   readonly endpoint: string;

@@ -155,3 +155,31 @@ describe("the device's scene", () => {
     expect(shownCard(carded.state, "m1", 3)?.rev).toBe(2);
   });
 });
+
+describe("the approval slot", () => {
+  it("takes an approval only, and never content from outside", () => {
+    const base = {
+      cardId: "c1",
+      title: "Send it?",
+      confirm: "hold",
+      armMs: 300,
+      ttlMs: 60_000,
+    } as const;
+    const empty = initialDisplayScene("e");
+    for (const card of [
+      { ...base, slot: "approval", kind: "approval", tainted: true },
+      { ...base, slot: "approval", kind: "message", tainted: false },
+      { ...base, slot: "main", kind: "approval", tainted: false },
+    ] as const) {
+      const reduced = reduceDisplayScene(empty, { kind: "card", atMs: 0, card });
+      expect(reduced.frames).toEqual([]);
+      expect(reduced.state.cards).toEqual([]);
+    }
+    const asked = reduceDisplayScene(empty, {
+      kind: "card",
+      atMs: 0,
+      card: { ...base, slot: "approval", kind: "approval", tainted: false },
+    });
+    expect(asked.state.cards).toHaveLength(1);
+  });
+});

@@ -347,6 +347,19 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(await findLiveOwner(directory)).toBeDefined();
   });
 
+  it("takes the sidecar, a reconnect overlapping it and the device's screen, and refuses a fourth connection", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const held = [await attachDevice(directory), await attachDevice(directory), await attachDevice(directory)];
+    for (const [index, client] of held.entries())
+      expect((await client.request("device", { action: "settings" }, `s${String(index)}`)).ok).toBe(true);
+    const fourth = await attachDevice(directory).then(
+      async (client) => (await client.request("device", { action: "settings" }, "s4")).ok,
+      () => false,
+    );
+    expect(fourth).toBe(false);
+  });
+
   it("refuses the owner's cookie, and the owner's endpoint refuses the device's", async () => {
     const directory = directories.create();
     await startDevice(directory);
@@ -2459,6 +2472,35 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(statuses.at(-1)).toMatchObject({ muted: false, timer: { endsInMs: expect.any(Number) } });
     embodimentOf(handle.runtime).dispatch({ kind: "mute", on: true });
     await waitFor(() => (statuses.at(-1) as { muted: boolean }).muted);
+  });
+
+  it("sends no screen the person's words while two people are present, and takes them off as the second arrives", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const screen = await attachDevice(directory);
+    const frames: ClientEvent[] = [];
+    screen.onEvent(({ event }) => frames.push(event));
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const device = await attachDevice(directory);
+    await device.request("device", { action: "sensor", kind: "presence.entered", data: { count: 1 }, eventId: "p1" }, "p1");
+    await device.request("device", { action: "partial", text: "call my doctor", utteranceId: "u1", stable: false }, "u1");
+    await waitFor(() => frames.some((event) => event.kind === "display.caption"));
+    // A second person: the caption leaves every screen, and nothing private is drawn again while they are there.
+    await device.request("device", { action: "sensor", kind: "presence.entered", data: { count: 2 }, eventId: "p2" }, "p2");
+    await waitFor(() => frames.some((event) => event.kind === "display.clear"));
+    expect(displayHubOf(handle.runtime).state.caption).toBeUndefined();
+    await device.request("device", { action: "partial", text: "and my bank", utteranceId: "u2", stable: false }, "u2");
+    await waitFor(() => displayHubOf(handle.runtime).state.caption?.shown.text === "and my bank");
+    await delay(50);
+    expect(JSON.stringify(frames)).not.toContain("my bank");
+    // A screen that attaches now is not given it either.
+    const late = await attachDevice(directory);
+    const scene: ClientEvent[] = [];
+    late.onEvent(({ event }) => scene.push(event));
+    await late.request("device", { action: "display", capabilities: SCREEN }, "d2");
+    await waitFor(() => scene.length > 0);
+    expect(JSON.stringify(scene)).not.toContain("my bank");
+    expect(displayHubOf(handle.runtime).state.caption?.shown.text).toBe("and my bank");
   });
 
   it("frees a screen's place when it unsubscribes, is replaced or closes, and refuses one past the most it holds", async () => {

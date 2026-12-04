@@ -1,7 +1,14 @@
 import { DISPLAY_MAX_SINKS, type DisplayCapabilities, type DisplayFrame } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { attachToArbiter, createDisplayHub, displayHubOf, type HeldSink } from "../../../src/features/device/display-hub.js";
+import {
+  attachToArbiter,
+  createDisplayHub,
+  displayHubOf,
+  type HeldSink,
+  screenPrivacy,
+  withholdPrivate,
+} from "../../../src/features/device/display-hub.js";
 import { createEmbodimentHub, embodimentOf } from "../../../src/features/device/embodiment.js";
 
 const PANEL: DisplayCapabilities = {
@@ -177,5 +184,56 @@ describe("each owner's display hub", () => {
     expect(JSON.stringify(lan.frames)).not.toContain("secret");
     embodimentOf(runtime).dispatch({ kind: "wake" });
     expect(lan.frames.at(-1)).toMatchObject({ type: "cue", cue: { lifecycle: "listening" } });
+  });
+});
+
+describe("the owner's privacy rule", () => {
+  it("sends what is private only to a screen at the device, and only while no one else is present", () => {
+    let others = false;
+    const rule = screenPrivacy(() => others);
+    const local = sink("local");
+    const lan: HeldSink = { ...sink("lan"), trust: "paired" };
+    expect(rule(local, true)).toBe(true);
+    expect(rule(lan, true)).toBe(false);
+    expect(rule(lan, false)).toBe(true);
+    others = true;
+    expect(rule(local, true)).toBe(false);
+    expect(rule(local, false)).toBe(true);
+  });
+
+  it("takes only what is private off the screens as someone else arrives", () => {
+    const hub = createDisplayHub({ epoch: "e1", now: () => 0 });
+    const panel = sink("panel");
+    hub.attach(panel);
+    const message = {
+      cardId: "m1",
+      slot: "main",
+      kind: "message",
+      title: "From Ana",
+      body: "the test results",
+      confirm: "tap",
+      armMs: 0,
+      ttlMs: 60_000,
+      tainted: true,
+    } as const;
+    hub.dispatch({
+      kind: "caption",
+      atMs: 0,
+      speaker: "person",
+      text: "call my doctor",
+      lang: "en",
+      final: true,
+      ttlMs: 5_000,
+      private: true,
+    });
+    hub.dispatch({ kind: "card", atMs: 0, card: message, private: true });
+    withholdPrivate(hub);
+    expect(hub.state.caption).toBeUndefined();
+    expect(hub.state.cards).toEqual([]);
+    expect(panel.frames.slice(-2).map((frame) => frame.type)).toEqual(["clear", "clear"]);
+    // What is not private stays.
+    hub.dispatch({ kind: "caption", atMs: 1, speaker: "agent", text: "Calling.", lang: "en", final: true, ttlMs: 5_000 });
+    withholdPrivate(hub);
+    expect(hub.state.caption?.shown.text).toBe("Calling.");
   });
 });

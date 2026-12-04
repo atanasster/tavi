@@ -52,6 +52,7 @@ import {
   SENSORS_SNAPSHOT_TOOL_ID,
   seenLine,
   sensorSignalsSource,
+  othersPresent,
 } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { createDeviceQos, type DeviceQos, qosLevelOf, type QosSend } from "../features/device/qos.js";
@@ -161,7 +162,7 @@ import { noteMotionPort } from "../features/doctor/motion-port.js";
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
-import { displayHubOf } from "../features/device/display-hub.js";
+import { type DisplayHub, displayHubOf, screenPrivacy, withholdPrivate } from "../features/device/display-hub.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
@@ -1573,7 +1574,7 @@ async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Prom
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   await startOsProbes(runtime, settings.sensorOs ?? [], {
     now: () => new Date(runtime.clock.now()),
-    onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
+    onNoted: () => presenceChangedOn(runtime, workspaceId),
   });
   offerSnapshotTool(runtime);
 }
@@ -1646,7 +1647,7 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     now: () => new Date(runtime.clock.now()),
     monotonicMs,
     readSecret: runtime.readSecret,
-    onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
+    onNoted: () => presenceChangedOn(runtime, workspaceId),
   });
   offerSnapshotTool(runtime);
   // The home's cameras go through the same connection: offered, or taken back, with it.
@@ -1766,12 +1767,30 @@ function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, no
   if (track !== undefined && track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
 }
 
+/**
+ * Presence changed, whichever source said so: the heartbeat is told, and if someone else came into the room, what is
+ * private leaves every screen.
+ */
+function presenceChangedOn(runtime: TaviRuntime, workspaceId: string): void {
+  runtime.heartbeat.host()?.presenceChanged(workspaceId);
+  if (othersPresent(loadedSensorHub(runtime))) withholdPrivate(screensOf(runtime));
+}
+
+/**
+ * Each owner's display hub, reporting to its log, with the owner's privacy rule: nothing private to a screen a room
+ * may read.
+ */
+function screensOf(runtime: TaviRuntime): DisplayHub {
+  return displayHubOf(
+    runtime,
+    (message, fields) => runtime.logger.warn(message, fields),
+    screenPrivacy(() => othersPresent(loadedSensorHub(runtime))),
+  );
+}
+
 /** Each owner's captions, on its display hub, which reports to the owner's log. */
 function captionsOf(runtime: TaviRuntime): DisplayCaptions {
-  return displayCaptionsOf(
-    runtime,
-    displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields)),
-  );
+  return displayCaptionsOf(runtime, screensOf(runtime));
 }
 
 const inputGates = new WeakMap<object, DisplayInputGate>();
@@ -1792,14 +1811,10 @@ const cardsByRuntime = new WeakMap<object, DisplayCards>();
 function cardsOf(runtime: TaviRuntime): DisplayCards {
   let cards = cardsByRuntime.get(runtime);
   if (cards === undefined) {
-    const made = createDisplayCards(
-      displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields)),
-      embodimentOf(runtime),
-      (taskId, deliver) => {
-        const { subscription } = runtime.runEventBus.subscribe({ taskId, deliver });
-        return () => subscription.unsubscribe();
-      },
-    );
+    const made = createDisplayCards(screensOf(runtime), embodimentOf(runtime), (taskId, deliver) => {
+      const { subscription } = runtime.runEventBus.subscribe({ taskId, deliver });
+      return () => subscription.unsubscribe();
+    });
     cards = made;
     cardsByRuntime.set(runtime, made);
     embodimentOf(runtime).attach(() => made.syncStatus());
@@ -3249,8 +3264,8 @@ async function dispatchCommand(
                 id: `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`,
                 trust: "local" as const,
                 gate: inputGateOf(runtime),
-                scene: () => displayHubOf(runtime).state,
-                now: () => displayHubOf(runtime).now(),
+                scene: () => screensOf(runtime).state,
+                now: () => screensOf(runtime).now(),
                 listen: (lang: Locale) =>
                   devicePushes.get(runtime)?.({ kind: "effect", text: "", lang, effects: [{ kind: "listen" }] }) ?? false,
               },
@@ -3263,7 +3278,7 @@ async function dispatchCommand(
           spokenMoveStops.delete(runtime);
           return true;
         },
-        presenceChanged: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
+        presenceChanged: () => presenceChangedOn(runtime, workspaceId),
         // The reflexes, for the sidecar's own body and for a motion controller.
         reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
         ...(motionLinks.has(runtime) ? { refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes() } : {}),
@@ -3408,7 +3423,7 @@ async function dispatchCommand(
           return { subscriptionId };
         },
         attachDisplay: (capabilities) => {
-          const hub = displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields));
+          const hub = screensOf(runtime);
           const subscriptionId = prefixedId("sub");
           let sequence = 0;
           const sink: DisplaySink = {

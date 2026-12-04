@@ -114,6 +114,21 @@ export function createDisplayHub(options: DisplayHubOptions = {}): DisplayHub {
   };
 }
 
+/**
+ * The owner's privacy rule for its screens: something private (the person's own words, a message's body) goes only to
+ * a screen at the device (`local`), and only while no one else may be reading it (`othersPresent`).
+ */
+export function screenPrivacy(othersPresent: () => boolean): PrivacyRule {
+  return (sink, isPrivate) => !isPrivate || (sink.trust === "local" && !othersPresent());
+}
+
+/** Takes what is private off every screen, as someone else came into the room: it is not drawn again for them. */
+export function withholdPrivate(hub: DisplayHub): void {
+  const atMs = hub.now();
+  if (hub.state.caption?.private === true) hub.dispatch({ kind: "clearCaption", atMs });
+  for (const card of hub.state.cards) if (card.private) hub.dispatch({ kind: "clearCard", atMs, cardId: card.shown.cardId });
+}
+
 /** Makes `hub` a body of the arbiter: each cue, attention, expressive change and speech track becomes a scene event. */
 export function attachToArbiter(hub: DisplayHub, arbiter: EmbodimentHub): () => void {
   return arbiter.attach((output) => hub.dispatch({ kind: "embodiment", atMs: hub.now(), output }));

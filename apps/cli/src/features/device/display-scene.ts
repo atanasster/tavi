@@ -176,6 +176,9 @@ export function reduceDisplayScene(
       }
       break;
     case "card": {
+      // Content from outside never takes the approval slot, and only an approval is put there.
+      if ((event.card.slot === "approval") !== (event.card.kind === "approval") || (event.card.slot === "approval" && event.card.tainted))
+        break;
       const { ttlMs, ...shown } = event.card;
       const isPrivate = event.private === true;
       const rev = send((at) => ({ type: "card", card: { ...event.card, rev: at } }), isPrivate);
