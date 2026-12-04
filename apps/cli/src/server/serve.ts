@@ -158,6 +158,7 @@ import {
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { noteMotionPort } from "../features/doctor/motion-port.js";
+import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { displayHubOf } from "../features/device/display-hub.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
@@ -1243,7 +1244,7 @@ function openSubscription(
     // When each chunk of the reply went to the device: it sounds a little later (`playback.ts`).
     for (const out of spoken.events)
       if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
-        notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text);
+        notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text, out.lang);
     for (const event of embodimentOfSpeech(spoken.events, spoken.done)) embodimentOf(runtime).dispatch(event);
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
@@ -1711,10 +1712,12 @@ const playbackLogWarned = new WeakSet<object>();
  * A chunk of `taskId`'s reply went to the device now: its loudness track, derived from its words (`speech-track.ts`),
  * goes to every body at once, timed by when it will begin to sound.
  */
-function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number, text: string): void {
+function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number, text: string, lang: Locale): void {
   const clock = playbackOf(runtime);
   const now = monotonicMs();
   clock.sent(taskId, chunkIndex, now, text);
+  // Its caption is shown as it begins to sound.
+  captionsOf(runtime).sent(taskId, chunkIndex, text, lang);
   if (chunkIndex === 0) refreshPlaybackLag(runtime);
   dispatchSpeechTrack(runtime, taskId, chunkIndex);
 }
@@ -1758,11 +1761,20 @@ function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, no
   if (track !== undefined && track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
 }
 
+/** Each owner's captions, on its display hub, which reports to the owner's log. */
+function captionsOf(runtime: TaviRuntime): DisplayCaptions {
+  return displayCaptionsOf(
+    runtime,
+    displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields)),
+  );
+}
+
 /** The owner's side of `device spoken`'s `started` and `track`: the clock knows, and the bodies are told the track again. */
-function playbackDepsOf(runtime: object): Pick<PlaybackClock, "started" | "measured"> {
+function playbackDepsOf(runtime: TaviRuntime): Pick<PlaybackClock, "started" | "measured"> {
   return {
     started: (taskId, chunkIndex, atMs) => {
       playbackOf(runtime).started(taskId, chunkIndex, atMs);
+      captionsOf(runtime).started(taskId, chunkIndex);
       dispatchSpeechTrack(runtime, taskId, chunkIndex);
     },
     measured: (taskId, chunkIndex, track) => {
@@ -3183,6 +3195,7 @@ async function dispatchCommand(
         },
         embody: (event) => embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event),
         playback: playbackDepsOf(runtime),
+        captions: captionsOf(runtime),
         stopSpokenMove: () => {
           if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
           // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.

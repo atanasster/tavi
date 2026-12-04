@@ -43,6 +43,7 @@ import type { PlaybackClock } from "./playback.js";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
+import type { DisplayCaptions } from "./display-captions.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type CameraFrame, type DeviceCamera } from "./camera.js";
@@ -131,6 +132,8 @@ export interface DeviceCommandDependencies {
   readonly stopMotion: () => boolean;
   /** What happened, for the embodiment arbiter (`embodiment.ts`), which turns it into the agent's cues for its bodies. */
   readonly embody?: (event: EmbodimentEvent) => void;
+  /** The screens' captions: the person's words, and what a barge-in leaves of the reply's (`display-captions.ts`). */
+  readonly captions?: Pick<DisplayCaptions, "person" | "bargeIn">;
   /** When each chunk began to sound (`device spoken`'s `started`), and its measured loudness, for the speech track. */
   readonly playback?: Pick<PlaybackClock, "started" | "measured">;
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
@@ -300,6 +303,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (!deps.sensors.muted && input.text.trim() !== "") {
       (await deps.sensorHub()).world.note({ kind: "speaking", speaking: true });
       deps.embody?.({ kind: "partial" });
+      deps.captions?.person(input.text, input.lang ?? locale, false);
     }
     return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
   }
@@ -318,7 +322,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     // The person talked over the device: a barge-in when it stopped a turn or a move, else only someone speaking.
     // Muted, nothing.
     if (!deps.sensors.muted) (await deps.sensorHub()).world.note(stopped ? { kind: "bargeIn" } : { kind: "speaking", speaking: true });
-    if (stopped) deps.embody?.({ kind: "bargeIn" });
+    if (stopped) {
+      deps.embody?.({ kind: "bargeIn" });
+      deps.captions?.bargeIn(heard);
+    }
     // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
     if (turnStopped) deps.stopMotion();
     if (stopped) await noteDismissal(deps);
@@ -356,6 +363,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       ok: true,
       result: { kind: "intent", intent: "didNotCatch", text: devicePhrasesIn(heardIn).didNotCatch, lang: heardIn, effects: [] },
     };
+  deps.captions?.person(input.text, heardIn, true);
   const fast = matchedIntent(input.text, heardIn, locale);
   // Not a fast intent: perhaps a command said another way, read with no model (`commands.ts`).
   const command = fast === undefined ? await matchedCommand(deps, input.text, heardIn, locale) : undefined;

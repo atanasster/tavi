@@ -2268,6 +2268,73 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await sidecar.request("device", { action: "display", capabilities: SCREEN }, "d-side")).error?.code).toBe("NOT_AUTHORIZED");
   });
 
+  it("shows a screen the reply's captions as each chunk sounds, and the person's words as they are heard", async () => {
+    const directory = directories.create();
+    await startDevice(directory, createFixtureModel({ turns: [{ text: SUNNY }] }));
+    const screen = await attachDevice(directory);
+    const captions: unknown[] = [];
+    screen.onEvent(({ event }) => {
+      if (event.kind === "display.caption") captions.push(event.caption);
+    });
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "t1"), "t1");
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const home = (turn.response.result as { taskId: string }).taskId;
+    // The person's words, as said; the reply's not yet, since nothing of it has sounded.
+    await waitFor(() => captions.length === 1);
+    expect(captions[0]).toMatchObject({ speaker: "person", text: "What is the weather like?", final: true });
+    const first = turn.events.find((event) => event.kind === "speech.chunk");
+    const started = { action: "spoken", taskId: home, chunkIndex: 0, chars: 0, done: false, started: true };
+    expect((await device.request("device", started, "s1")).result).toEqual({ recorded: true });
+    await waitFor(() => captions.length === 2);
+    expect(captions[1]).toMatchObject({
+      speaker: "agent",
+      text: first?.kind === "speech.chunk" ? first.text : "",
+      chunkId: speechChunkId(home, 0),
+      final: true,
+    });
+    await device.request("device", { action: "partial", text: "and tomorrow", utteranceId: "p1", stable: false }, "p1");
+    await waitFor(() => captions.length === 3);
+    expect(captions[2]).toMatchObject({ speaker: "person", text: "and tomorrow", final: false });
+  });
+
+  it("shows a screen only what the person heard of the reply they talked over, and nothing of an interruption that stopped nothing", async () => {
+    const directory = directories.create();
+    const fixture = createFixtureModel({ turns: [] });
+    const model: ModelPort = {
+      ...fixture,
+      stream: async (request, options): Promise<ModelOutcome> =>
+        await saysUntilAborted(request.attemptId, options, "Sure. It is sunny today. "),
+    };
+    await startDevice(directory, model);
+    const screen = await attachDevice(directory);
+    const captions: { text: string; speaker: string }[] = [];
+    screen.onEvent(({ event }) => {
+      if (event.kind === "display.caption") captions.push(event.caption);
+    });
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "r1"), "r1");
+    await waitFor(() => turn.events.filter((event) => event.kind === "speech.chunk").length === 2);
+    const home = (turn.response.result as { taskId: string }).taskId;
+    await device.request("device", { action: "spoken", taskId: home, chunkIndex: 1, chars: 0, done: false, started: true }, "s1");
+    await waitFor(() => captions.at(-1)?.text === "It is sunny today.");
+    // Only a backchannel: nothing stopped, and the caption stands.
+    const shown = captions.length;
+    const backchannel = { action: "interrupt", speechMs: 300, transcript: "mm-hm", heard: { taskId: home, chunkIndex: 1, chars: 3 } };
+    expect((await device.request("device", backchannel, "r2")).result).toMatchObject({ interrupted: false });
+    await delay(50);
+    expect(captions).toHaveLength(shown);
+    const interrupt = { action: "interrupt", speechMs: 900, transcript: "Wait", heard: { taskId: home, chunkIndex: 1, chars: 6 } };
+    expect((await device.request("device", interrupt, "r3")).result).toEqual({ interrupted: true });
+    await waitFor(() => captions.at(-1)?.text === "It is…");
+    expect(captions.at(-1)).toMatchObject({ speaker: "agent" });
+    await waitFor(() => ended(turn.events));
+    turn.off();
+  });
+
   it("frees a screen's place when it unsubscribes, is replaced or closes, and refuses one past the most it holds", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
