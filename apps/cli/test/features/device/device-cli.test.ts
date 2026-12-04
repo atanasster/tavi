@@ -117,7 +117,15 @@ describe("tavi device", () => {
       baud: 115_200,
       reboot: true,
     });
+    expect(parseArgs(["device", "check-display", "/run/screen.sock", "--format", "json"]).device).toEqual({
+      action: "check-display",
+      controllerPath: "/run/screen.sock",
+      format: "json",
+    });
     for (const bad of [
+      ["device", "check-display"],
+      ["device", "check-display", "a", "b"],
+      ["device", "check-display", "/dev/ttyACM1", "--reboot"],
       ["device", "check-controller"],
       ["device", "check-controller", "a", "b"],
       ["device", "check-controller", "/dev/ttyACM0", "--baud", "1234"],
@@ -447,5 +455,28 @@ describe("tavi device status's sensor lines", () => {
     } finally {
       await slow.close();
     }
+  }, 30_000);
+
+  it("checks a screen, failing a board that names none, and refuses a path it cannot open", async () => {
+    const data = directories.create();
+    // A head with no screen: its hello names none, so the check ends at the handshake.
+    const head = await startSimulatedController({ socketPath: join(data, "head.sock") });
+    try {
+      const io = capture();
+      expect(await deviceCliCommand(optionsOf(["check-display", head.socketPath], data), io.io, hostWith())).toBe(EXIT.unavailable);
+      expect(io.out()).toContain("FAIL handshake: version 3, naming no screen");
+      expect(io.out()).toContain("It does not conform");
+      expect(io.err()).toBe("saying hello\n");
+      const json = capture();
+      await deviceCliCommand(optionsOf(["check-display", head.socketPath, "--format", "json"], data), json.io, hostWith());
+      expect(JSON.parse(json.out())).toMatchObject({ ok: false, checks: [{ name: "handshake", result: "fail" }] });
+    } finally {
+      await head.close();
+    }
+    const missing = capture();
+    expect(await deviceCliCommand(optionsOf(["check-display", join(data, "nothing")], data), missing.io, hostWith())).toBe(
+      EXIT.unavailable,
+    );
+    expect(missing.err()).toContain("cannot be opened");
   }, 30_000);
 });

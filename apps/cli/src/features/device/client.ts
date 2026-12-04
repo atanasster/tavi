@@ -35,6 +35,7 @@ import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest,
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, SIMULATED_VERSION, startSimulatedController } from "./motion-sim.js";
 import { checkController, controllerReportText } from "./controller-check.js";
+import { checkDisplay, displayReportText } from "./display-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SIMULATED_SCREEN_CAPABILITIES, touchOf } from "./display-sim.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
@@ -82,6 +83,8 @@ export async function deviceCliCommand(
         return await simulateController(options, io);
       case "check-controller":
         return await checkControllerCommand(options, io);
+      case "check-display":
+        return await checkDisplayCommand(options, io);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -574,6 +577,18 @@ async function checkControllerCommand(options: DeviceCliOptions, io: CliIo): Pro
     say: (line) => io.stderr(`${line}\n`),
   });
   print(io, options, report, `${controllerReportText(report)}\n`);
+  return report.ok ? EXIT.ok : EXIT.unavailable;
+}
+
+/** `tavi device check-display <path>`: a screen's conformance, as a person touches it when asked; exit 4 when it does not conform. */
+async function checkDisplayCommand(options: DeviceCliOptions, io: CliIo): Promise<number> {
+  const path = resolve(options.controllerPath ?? "");
+  const report = await checkDisplay(path, {
+    ...(options.baud === undefined ? {} : { baud: options.baud }),
+    // What it is doing, and what it asks of the person at the screen, goes to stderr: --format json's stdout stays one document.
+    say: (line, ask) => io.stderr(`${ask === undefined ? line : `> ${line}`}\n`),
+  });
+  print(io, options, report, `${displayReportText(report)}\n`);
   return report.ok ? EXIT.ok : EXIT.unavailable;
 }
 

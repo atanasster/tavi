@@ -11,7 +11,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|check-controller|ui`: a spoken device's own checks, run on the device. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|check-controller|check-display|ui`: a spoken device's own checks, run on the device. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -20,6 +20,7 @@ const DEVICE_ACTIONS = [
   "simulate",
   "simulate-controller",
   "check-controller",
+  "check-display",
   "ui",
 ] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
@@ -78,6 +79,13 @@ Actions:
                              the limits the controller declares (a board with
                              no head is turned, or driven a little: give it
                              room); run it with no owner attached
+  check-display <path>       Check a screen on its line (a serial device, or a
+                             simulated board's socket) against the rules every
+                             screen keeps: the hello, a scene, a stale frame,
+                             arming, a hold, expiry, silence and a reconnect.
+                             It asks you to touch the screen as it goes; a
+                             check no one answers is skipped. Run it with no
+                             owner attached
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -149,8 +157,9 @@ Options:
   --pickup-after <ms>        (simulate-controller) Be picked up once, this long
                              after the owner first says hello: it stops what it
                              is doing (stopOnPickup) and reports the pickup
-  --baud <rate>              (check-controller) The serial line's rate, for a
-                             board behind a UART bridge (native USB ignores it)
+  --baud <rate>              (check-controller, check-display) The serial
+                             line's rate, for a board behind a UART bridge
+                             (native USB ignores it)
   --reboot                   (check-controller) Also check a reset mid-goal:
                              press the board's reset button when asked
   --protocol <1|2|3>         (simulate-controller) The protocol version it
@@ -199,7 +208,7 @@ export interface DeviceCliOptions {
   readonly pickupAfterMs?: number;
   /** (simulate-controller) The protocol version it speaks (default 3); 2 keeps the one before cues. */
   readonly protocol?: number;
-  /** (check-controller) The controller's serial device or socket, its line's rate, and whether to check a reset. */
+  /** (check-controller, check-display) The board's serial device or socket, its line's rate, and (check-controller) whether to check a reset. */
   readonly controllerPath?: string;
   readonly baud?: number;
   readonly reboot?: true;
@@ -276,6 +285,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     ],
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol"],
     "check-controller": ["--baud", "--format"],
+    "check-display": ["--baud", "--format"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
@@ -291,10 +301,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
             : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
-      action === "check-controller"
+      action === "check-controller" || action === "check-display"
         ? taken.length === 0
           ? undefined
-          : "device check-controller takes one path"
+          : `device ${action} takes one path`
         : action !== "simulate"
           ? `device ${action} takes no positional arguments`
           : taken.length >= MAX_SIMULATED_UTTERANCES
@@ -365,6 +375,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (protocolFlag !== undefined && !/^[1-3]$/.test(protocolFlag)) throw new UsageError("--protocol must be 1, 2 or 3", DEVICE_USAGE);
   if (action === "check-controller" && positionals.length === 0)
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
+  if (action === "check-display" && positionals.length === 0)
+    throw new UsageError("device check-display needs the screen's path, such as /dev/ttyACM1", DEVICE_USAGE);
   const baudFlag = flags.get("--baud");
   if (baudFlag !== undefined && !(SERIAL_BAUD_RATES as readonly number[]).includes(Number(baudFlag)))
     throw new UsageError(`--baud must be one of ${SERIAL_BAUD_RATES.join(", ")}`, DEVICE_USAGE);
@@ -384,7 +396,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         seconds,
         alsaDevice,
         utterances: action === "simulate" ? positionals : undefined,
-        controllerPath: action === "check-controller" ? positionals[0] : undefined,
+        controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         baud: baudFlag === undefined ? undefined : Number(baudFlag),
         reboot: switches.has("--reboot") ? (true as const) : undefined,
         outDirectory,
