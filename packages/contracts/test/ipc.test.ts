@@ -569,3 +569,23 @@ describe("approvalCallsOf", () => {
     expect(approvalCallsOf([record])[0]?.inputs).toEqual({ content: "key AKIAIOSFODNN7EXAMPLE" });
   });
 });
+
+it("carries the board's load on a device's watch, and a watch may leave the camera", () => {
+  const event = {
+    protocolVersion: CLIENT_PROTOCOL_VERSION,
+    epoch: "camera",
+    sequence: 1,
+    runId: "camera",
+    attemptId: "camera",
+    at: "2026-12-03T00:00:00Z",
+    kind: "device.qos",
+    level: "conserve",
+    reasons: ["throttled", "memory"],
+  };
+  expect(ClientEventSchema.safeParse(event).success).toBe(true);
+  expect(ClientEventSchema.safeParse({ ...event, level: "low" }).success).toBe(false);
+  expect(ClientEventSchema.safeParse({ ...event, reasons: ["heat"] }).success).toBe(false);
+  expect(parseCommandPayload("device", { action: "watch", camera: false }).ok).toBe(true);
+  expect(parseCommandPayload("device", { action: "watch" }).ok).toBe(true);
+  expect(parseCommandPayload("device", { action: "watch", camera: "no" }).ok).toBe(false);
+});

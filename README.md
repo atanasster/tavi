@@ -253,7 +253,9 @@ restart. Turning on `voice.shortFirstChunk`, and for English
 sooner. `tavi device simulate` tries the whole conversation with no hardware
 (`--script` adds timing, talking over it, and sensor readings with their
 details, such as `{"sensor": "audio.direction", "data": {"azimuthDeg": 45}}`), and `tavi device ui` opens its
-web UI for setup and approvals, over SSH or on the local network. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
+web UI for setup and approvals, over SSH or on the local network. When the board
+runs hot or short of memory, the owner asks its sidecar to ease off (`device.qos`,
+which the simulator prints). [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees and greet whoever comes in
 (never in its quiet hours, `sensor.quietHours`, which follow your heartbeat's

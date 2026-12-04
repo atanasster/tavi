@@ -154,8 +154,11 @@ export interface DeviceCommandDependencies {
   readonly learnedWeights?: (localHour: number) => Promise<SensorWeights | undefined>;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
   readonly sensorHub: () => Promise<SensorHub>;
-  /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
-  readonly watchCamera: () => DeviceWatchResult;
+  /**
+   * Opens this connection's watch subscription (`device watch`): it is told the board's load (`device.qos`), and,
+   * when `camera` is true, given the camera.
+   */
+  readonly watchCamera: (camera: boolean) => DeviceWatchResult;
   readonly camera: DeviceCamera;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
@@ -273,7 +276,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "report") return await reportedByPerson(deps, input);
-  if (input.action === "watch") return { ok: true, result: deps.watchCamera() };
+  if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false) };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };

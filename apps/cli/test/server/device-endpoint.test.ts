@@ -29,7 +29,7 @@ import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../..
 import { sensorCliCommand } from "../../src/features/sensor/client.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
-import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
+import { deviceCameraOf, deviceDirectoryOf, deviceQosOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 import { ended, requestWithSubscription } from "../support/ipc-run.js";
 
@@ -1746,6 +1746,35 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await second.close();
     await waitFor(() => !deviceCameraOf(handle.runtime).attached);
     await expect(handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never)).rejects.toThrow("no camera is attached");
+  });
+
+  it("tells a watching sidecar the board's load, and a watch with no camera does not take the camera", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    // The board is at ease, whatever the machine running the test says: two readings settle it.
+    const qos = deviceQosOf(handle.runtime);
+    let reading = { availableRatio: 0.5, throttled: false };
+    qos.readWith(async () => reading);
+    await qos.check();
+    await qos.check();
+    expect(qos.current.level).toBe("normal");
+    const sidecar = await attachDevice(directory);
+    const told: { subscriptionId: string | undefined; level: string; reasons: readonly string[] }[] = [];
+    sidecar.onEvent(({ subscriptionId, event }) => {
+      if (event.kind === "device.qos") told.push({ subscriptionId, level: event.level, reasons: event.reasons });
+    });
+    await sidecar.request("device", { action: "watch", camera: false }, "w1");
+    // A repeated watch replaces the subscription the load is told on.
+    const second = (await sidecar.request("device", { action: "watch", camera: false }, "w2")).result as { subscriptionId: string };
+    expect(deviceCameraOf(handle.runtime).attached).toBe(false);
+    expect(told).toEqual([]);
+    reading = { availableRatio: 0.5, throttled: true };
+    await qos.check();
+    await waitFor(() => told.length === 1);
+    expect(told).toEqual([{ subscriptionId: second.subscriptionId, level: "conserve", reasons: ["throttled"] }]);
+    // A closed connection is told nothing more.
+    await sidecar.close();
+    await waitFor(() => !qos.attached);
   });
 
   it("loads the model and the voice prompt with one background call at start (serve's voiceWarmUpEnabled)", async () => {

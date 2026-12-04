@@ -11,6 +11,8 @@ import {
   type ClientEvent,
   type DeviceInterruptResult,
   type DeviceSensorResult,
+  type DeviceQosLevel,
+  type DeviceQosReason,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
   type DeviceSettingsResult,
@@ -47,6 +49,14 @@ export interface SpeechEngines {
 
 /** How long the fake voice takes per character: about the pace of speech. */
 const SPOKEN_MS_PER_CHAR = 60;
+
+/** How the simulated sidecar notes what the owner says of the board's load (`device.qos`). */
+export function qosLine(level: DeviceQosLevel, reasons: readonly DeviceQosReason[]): string {
+  const why = reasons.length === 0 ? "" : ` (${reasons.join(", ")})`;
+  if (level === "normal") return `* the owner says the board is at ease${why}: detector and sound events at full rate`;
+  if (level === "conserve") return `* the owner asks to conserve${why}: the detector runs less often, sound events are dropped`;
+  return `* the owner asks for the minimum${why}: only the wake word and safety are kept`;
+}
 
 export const fakeSpeechEngines: SpeechEngines = {
   hear: async (path) => {
@@ -309,16 +319,20 @@ export async function simulateDevice(
   const picture = options.camera === undefined ? undefined : cameraPictureOf(options.camera);
   const settings = await ask<DeviceSettingsResult>({ action: "settings" });
   let looks = 0;
-  let stopWatching = (): void => {};
-  if (picture !== undefined) {
-    const watch = await ask<DeviceWatchResult>({ action: "watch" });
-    stopWatching = client.onEvent((frame) => {
-      if (frame.subscriptionId !== watch.subscriptionId || frame.event.kind !== "camera.capture") return;
-      looks += 1;
-      log.push("* the camera took a picture");
-      void ask({ action: "frame", captureId: frame.event.captureId, ...picture }).catch(() => {});
-    });
-  }
+  // The simulated sidecar listens as a real one does: for the board's load always, for the camera when it has a picture.
+  const watch = await ask<DeviceWatchResult>({ action: "watch", camera: picture !== undefined });
+  const stopWatching = client.onEvent((frame) => {
+    if (frame.subscriptionId !== watch.subscriptionId) return;
+    const { event } = frame;
+    if (event.kind === "device.qos") {
+      log.push(qosLine(event.level, event.reasons));
+      return;
+    }
+    if (event.kind !== "camera.capture" || picture === undefined) return;
+    looks += 1;
+    log.push("* the camera took a picture");
+    void ask({ action: "frame", captureId: event.captureId, ...picture }).catch(() => {});
+  });
   const start: Int16Array[] = [];
   await say(start, settings.phrases.startingUp);
   record("00-start.wav", start);

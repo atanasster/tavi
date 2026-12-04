@@ -1,0 +1,134 @@
+import { freemem, totalmem } from "node:os";
+
+import type { DeviceQosLevel, DeviceQosReason } from "@tavi/contracts";
+
+import { parseThrottled, readThrottledFile } from "../doctor/board.js";
+
+/**
+ * How hard a device's board is pressed, as its owner tells the sidecar (`device.qos` on its watch subscription): from
+ * whether the CPU is throttled or capped now (a Raspberry Pi firmware's `get_throttled`, read from sysfs, never by
+ * running a tool) and how much memory is available. Pressed harder at once; eased only after two readings in a row
+ * say so, so a level does not flap.
+ */
+
+/** How often the board is read. */
+export const DEVICE_QOS_INTERVAL_MS = 30_000;
+/** Below this share of memory available, the sidecar is asked to conserve. */
+export const QOS_CONSERVE_AVAILABLE = 0.15;
+/** Below this share, or throttled with less than `QOS_CONSERVE_AVAILABLE`, only the wake word and safety are kept. */
+export const QOS_MINIMAL_AVAILABLE = 0.05;
+/** Readings in a row that must say "less" before the level eases. */
+const EASE_AFTER_READINGS = 2;
+
+export interface QosReading {
+  /** The share of memory available, 0 to 1. */
+  readonly availableRatio: number;
+  /** Whether the CPU is throttled, capped or at its soft temperature limit now. */
+  readonly throttled: boolean;
+}
+
+export interface QosState {
+  readonly level: DeviceQosLevel;
+  readonly reasons: readonly DeviceQosReason[];
+}
+
+const RANK: Readonly<Record<DeviceQosLevel, number>> = { normal: 0, conserve: 1, minimal: 2 };
+
+/** The level one reading calls for, and why. */
+export function qosLevelOf(reading: QosReading): QosState {
+  const short = reading.availableRatio < QOS_CONSERVE_AVAILABLE;
+  const reasons: DeviceQosReason[] = [...(reading.throttled ? (["throttled"] as const) : []), ...(short ? (["memory"] as const) : [])];
+  if (reading.availableRatio < QOS_MINIMAL_AVAILABLE || (reading.throttled && short)) return { level: "minimal", reasons };
+  return { level: reasons.length > 0 ? "conserve" : "normal", reasons };
+}
+
+/** Sends the sidecar the level; false when it could not be sent. */
+export type QosSend = (state: QosState) => boolean;
+
+export interface DeviceQos {
+  /** The level the sidecar was last told, or would be. */
+  readonly current: QosState;
+  /**
+   * The sidecar that listens, by its subscription; `undefined` when it stops. It starts at `normal`, so it is told the
+   * level at once only when the board is pressed.
+   */
+  attach(send: QosSend | undefined): void;
+  /** Reads the board with `read` from now on. */
+  readWith(read: () => Promise<QosReading>): void;
+  /** Whether a sidecar listens now. */
+  readonly attached: boolean;
+  /** Whether `send` is the one attached now: a closing connection lets go only of its own. */
+  sendIs(send: QosSend): boolean;
+  /** Reads the board once, and tells the sidecar when the level changed. */
+  check(): Promise<void>;
+  /** Reads the board every `DEVICE_QOS_INTERVAL_MS` until `stop`. */
+  start(): void;
+  stop(): void;
+}
+
+/**
+ * This board's reading on Linux: the memory available (the kernel's MemAvailable), and throttling from the Pi
+ * firmware's sysfs file. Elsewhere, at ease: a board is a Linux one, and macOS counts only free pages as free.
+ */
+export async function readBoard(platform: NodeJS.Platform = process.platform): Promise<QosReading> {
+  if (platform !== "linux") return { availableRatio: 1, throttled: false };
+  const now = parseThrottled((await readThrottledFile()) ?? "")?.now ?? [];
+  return {
+    availableRatio: freemem() / totalmem(),
+    throttled: now.some((state) => state === "throttled" || state === "frequency-capped" || state === "soft-temperature-limit"),
+  };
+}
+
+export function createDeviceQos(
+  initialRead: () => Promise<QosReading> = async () => await readBoard(),
+  intervalMs = DEVICE_QOS_INTERVAL_MS,
+): DeviceQos {
+  let read = initialRead;
+  let current: QosState = { level: "normal", reasons: [] };
+  let send: QosSend | undefined;
+  let easing = 0;
+  /** The level last set could not be sent: the next reading tries again. */
+  let unsent = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const same = (a: QosState, b: QosState): boolean => a.level === b.level && a.reasons.join() === b.reasons.join();
+  return {
+    get current() {
+      return current;
+    },
+    get attached() {
+      return send !== undefined;
+    },
+    attach(next) {
+      send = next;
+      unsent = false;
+      if (current.level !== "normal") unsent = send?.(current) === false;
+    },
+    readWith(next) {
+      read = next;
+    },
+    sendIs(candidate) {
+      return send === candidate;
+    },
+    async check() {
+      const next = qosLevelOf(await read().catch(() => ({ availableRatio: 1, throttled: false })));
+      if (RANK[next.level] < RANK[current.level]) {
+        easing += 1;
+        if (easing < EASE_AFTER_READINGS) return;
+      }
+      easing = 0;
+      if (same(next, current) && !unsent) return;
+      current = next;
+      unsent = send?.(current) === false;
+    },
+    start() {
+      if (timer !== undefined) return;
+      timer = setInterval(() => void this.check(), intervalMs);
+      timer.unref?.();
+      void this.check();
+    },
+    stop() {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+    },
+  };
+}

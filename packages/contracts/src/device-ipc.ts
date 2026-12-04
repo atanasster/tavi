@@ -233,7 +233,18 @@ export type DeviceSensorResult =
 /** The largest frame a device sends (`device frame`), in bytes: a small vision model's 768-pixel JPEG is far less, and it fits one IPC frame. */
 export const DEVICE_MAX_FRAME_BYTES = 512 * 1024;
 
-/** What `device watch` answers: the subscription `camera.capture` events arrive on. */
+/**
+ * How hard the board is pressed, as the owner tells the sidecar (`device.qos`): `normal`; `conserve`, the board
+ * throttled or short of memory, when the sidecar runs its detector less often and drops sound events; `minimal`, very
+ * short of memory, when it keeps only the wake word and the safety kinds.
+ */
+export const DEVICE_QOS_LEVELS = ["normal", "conserve", "minimal"] as const;
+export type DeviceQosLevel = (typeof DEVICE_QOS_LEVELS)[number];
+/** Why the board is pressed: its CPU throttled or capped, or too little memory available. */
+export const DEVICE_QOS_REASONS = ["throttled", "memory"] as const;
+export type DeviceQosReason = (typeof DEVICE_QOS_REASONS)[number];
+
+/** What `device watch` answers: the subscription `camera.capture` and `device.qos` events arrive on. */
 export interface DeviceWatchResult {
   readonly subscriptionId: string;
 }
@@ -389,12 +400,12 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     capabilities: z.strictObject({ kinds: z.array(z.string().regex(SENSOR_KIND_PATTERN)).max(SENSOR_MAX_CAPABILITIES) }).optional(),
   }),
   /**
-   * The sidecar holds a camera: the owner may ask it for a frame. Answered
-   * with a subscription that carries a `camera.capture` event each time
-   * `camera.look` runs, for as long as the connection lasts; a second watch
-   * takes the camera over from the first.
+   * The sidecar listens to the owner. Answered with a subscription, for as long as the connection lasts, that carries a
+   * `device.qos` event at once when the board is already pressed and each time its load changes, and, unless `camera` is false, a
+   * `camera.capture` event each time `camera.look` runs: the sidecar holds a camera, and a second watch takes it over
+   * from the first.
    */
-  z.strictObject({ action: z.literal("watch") }),
+  z.strictObject({ action: z.literal("watch"), camera: z.boolean().optional() }),
   /** The frame a `camera.capture` asked for: a JPEG or PNG, base64, at most `DEVICE_MAX_FRAME_BYTES`. */
   z.strictObject({
     action: z.literal("frame"),

@@ -12,7 +12,7 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
-import { DEVICE_PHRASE_NAMES } from "./device-ipc.js";
+import { DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -32,6 +32,7 @@ export const CLIENT_EVENT_KINDS = [
   "text.delta",
   "speech.chunk",
   "camera.capture",
+  "device.qos",
   "tool.started",
   "tool.completed",
   "tool.failed",
@@ -228,6 +229,17 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("camera.capture"),
     captureId: IdSchema,
     maxEdge: z.number().int().min(64).max(4096),
+  }),
+  /**
+   * How hard the board is pressed (`DEVICE_QOS_LEVELS`), on a device's watch subscription only (`device watch`): sent
+   * when it opens if the board is already pressed, and each time the level changes, with why. No other subscription carries it, so no client protocol
+   * bump.
+   */
+  z.object({
+    ...envelope,
+    kind: z.literal("device.qos"),
+    level: z.enum(DEVICE_QOS_LEVELS),
+    reasons: z.array(z.enum(DEVICE_QOS_REASONS)).max(DEVICE_QOS_REASONS.length),
   }),
   z.object({
     ...envelope,

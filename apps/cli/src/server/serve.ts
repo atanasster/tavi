@@ -48,6 +48,7 @@ import {
 } from "../features/device/sensors.js";
 import { worldPortOf, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
+import { createDeviceQos, type DeviceQos, type QosSend } from "../features/device/qos.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink, type MotionReflexState, type MotionTelemetry } from "../features/device/motion.js";
 import { MOTION_GOAL_TIMEOUT_MS, motionAllowedBy, registerMotionTools } from "../features/device/motion-tools.js";
@@ -767,6 +768,8 @@ export async function serve(
       );
       if (!runtime.tools.has(SENSORS_SNAPSHOT_TOOL_ID))
         registerSensorsSnapshotTool(runtime.tools, { hub: () => loadedSensorHub(runtime), monotonicMs });
+      // The board's load is read from now on, and told to the sidecar when it watches.
+      deviceQosOf(runtime).start();
       // One save at a time, in order: a switch flipped quickly leaves the file as it was last set.
       let savingSwitches: Promise<void> = Promise.resolve();
       state.saveSwitches = async (kept) => {
@@ -894,6 +897,7 @@ export async function serve(
         // The motors stop before anything else winds down, and no turn still draining moves them again.
         motionLinks.get(runtime)?.close();
         osProbesOf(runtime)?.stop();
+        deviceQoses.get(runtime)?.stop();
         stopSensorSources(runtime);
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
@@ -1540,6 +1544,16 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
 
 /** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
 const cameraWatchOf = new WeakMap<object, string>();
+
+/** Each owner's reading of its board's load, told to whichever sidecar connection watches (`device watch`). */
+const deviceQoses = new WeakMap<object, DeviceQos>();
+export function deviceQosOf(runtime: object): DeviceQos {
+  const known = deviceQoses.get(runtime);
+  if (known !== undefined) return known;
+  const made = createDeviceQos();
+  deviceQoses.set(runtime, made);
+  return made;
+}
 
 /** Each owner's device camera, reached through whichever sidecar connection watches it (`device watch`). */
 const deviceCameras = new WeakMap<object, DeviceCamera>();
@@ -2742,11 +2756,26 @@ async function dispatchCommand(
           sensorHub: async () => await sensorHubOf(runtime),
           ...(state.saveSwitches === undefined ? {} : { saveSwitches: state.saveSwitches }),
           camera: deviceCameraOf(runtime),
-          // The camera is this connection's from now on, until it closes or another watch takes it.
-          watchCamera: () => {
+          // The camera is this connection's from now on, until it closes or another watch takes it; so is the board's load.
+          watchCamera: (withCamera) => {
             const camera = deviceCameraOf(runtime);
+            const qos = deviceQosOf(runtime);
             const subscriptionId = prefixedId("sub");
             let sequence = 0;
+            const tell: QosSend = ({ level, reasons }) => {
+              sequence += 1;
+              return connection.sendEvent(subscriptionId, {
+                protocolVersion: CLIENT_PROTOCOL_VERSION,
+                epoch: "camera",
+                sequence,
+                runId: "camera",
+                attemptId: "camera",
+                at: runtime.clock.now(),
+                kind: "device.qos",
+                level,
+                reasons: [...reasons],
+              });
+            };
             const ask: CaptureRequest = (captureId) => {
               sequence += 1;
               return connection.sendEvent(subscriptionId, {
@@ -2763,6 +2792,7 @@ async function dispatchCommand(
             };
             const release = () => {
               if (camera.requestIs(ask)) camera.attach(undefined);
+              if (qos.sendIs(tell)) qos.attach(undefined);
             };
             // A connection watches once: a repeated watch replaces its earlier subscription rather than holding both.
             const earlier = cameraWatchOf.get(connection);
@@ -2771,7 +2801,8 @@ async function dispatchCommand(
             cameraWatchOf.set(connection, subscriptionId);
             // A closed connection drops its subscriptions without `onDropped`: it lets go of the camera here.
             connection.onClose(release);
-            camera.attach(ask);
+            if (withCamera) camera.attach(ask);
+            qos.attach(tell);
             return { subscriptionId };
           },
           approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),

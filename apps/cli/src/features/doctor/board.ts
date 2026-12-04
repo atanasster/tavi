@@ -44,7 +44,7 @@ const runCommand: BoardCommand = (command, args) =>
  * anyone, unlike `vcgencmd`, which needs the `video` group the owner's account
  * is not in.
  */
-const readThrottledFile: ThrottledFile = async () => {
+export const readThrottledFile: ThrottledFile = async () => {
   const platform = "/sys/devices/platform";
   try {
     for (const soc of (await readdir(platform)).filter((name) => name.startsWith("soc"))) {

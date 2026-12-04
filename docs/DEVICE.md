@@ -294,6 +294,28 @@ Some observations answer without a turn: a smoke, CO or water alarm chimes and s
 
 **Home sensors.** An owner, a device's or any other, can also read the Home Assistant entities you list (`tavi sensor source add home-assistant`, `mqtt` for a broker such as Zigbee2MQTT's with no Home Assistant, or `matter` for a matterjs-server you run; [Connect your home's sensors](use-cases/run-and-maintain/connect-your-homes-sensors.md)): presence, doors and windows, smoke, CO and water alarms, readings, buttons and doorbells, kept as `ha:<entity id>` (or `mqtt:<entity id>`, `matter:<node id>/<endpoint>`) beside the device's own sensors. They are an outside system's: only their kind and numbers are kept, never a name or text Home Assistant sends, at most three alarms an hour are taken from it, and what it said goes stale while its connection is down. They inform the world state, Home's step note and the heartbeat; nothing from Home Assistant starts a spoken turn.
 
+### The sidecar's sensors
+
+What follows is the specification a sidecar's sensing should meet: the owner works with less, and none of it is in this repository's code. The figures are the makers' or a third party's, not measured on a Tavi board yet.
+
+| Need | What to use | Size, speed | Licence |
+| :--- | :--- | :--- | :--- |
+| Presence, a seated person too | An HLK-LD2410C or LD2412 radar on UART, with a sensitivity per gate. It is the always-on gate | about 79 mA | — |
+| Someone facing the device | BlazeFace short-range, on a face seen from the front | 128×128 input | Apache-2.0 |
+| How many people | YOLOX-Nano or -Tiny, or NanoDet-Plus | 0.9 M or 5 M parameters | Apache-2.0 |
+| A wave | Hand landmarks, with the wave decided over time: a hand raised and moving side to side over several frames, not one frame | 22–28 frames a second on a Pi 5 with a Hailo-8L | Apache-2.0 |
+| Sound events: a doorbell, an alarm, a knock | CED-tiny through sherpa-onnx | 6 MB int8 | Apache-2.0 |
+| A voice | Silero VAD, as the engine already uses | about 2 MB | MIT |
+| Where a voice came from | The XVF3800 array's direction, read over USB vendor control transfers (`AEC_AZIMUTH_VALUES`, `AEC_SPENERGY_VALUES`, or Seeed's firmware's `DOA_VALUE` in degrees) about ten times a second | — | — |
+| A scene question | A small vision model on demand, only through `camera.look` | not assumed sub-second on a Pi 5 | Apache-2.0 |
+
+- **The camera follows the radar.** The camera's detector runs only while the radar or a voice says someone is there; with nobody there, the camera is off.
+- **An indicator light wired to the camera's power**, so it is lit whenever the camera can see, whatever the software does.
+- **Permissive licences only.** Not YOLO11, YOLO26 or YOLOE (AGPL-3.0), YOLO-World (GPL-3.0), InsightFace's pretrained weights (non-commercial), TEN VAD (extra conditions), LFM2-VL or FastVLM (restricted).
+- **The reflexes the sidecar owns**, because only it has the state: a wave silences a ringing timer at once, with no turn; and `faceVoice` reads its direction from the array, so the head turns to a voice before the owner hears it.
+- **What `confidence` means**, from 0 to 1, and the least worth sending, 0.6: below it the sidecar sends nothing, so the owner's model is not fed noise. For presence and a person's arrival or leaving, how sure the radar and detector together are that someone is there; for a wave, how sure the temporal check is that it was a wave; for a sound event, the classifier's score for that label; for a voice's direction, the share of the array's speech energy in that beam. An alarm is sent whatever its confidence.
+- **Easing off when the board is pressed.** The sidecar watches (`device watch`, with `camera: false` when it has no camera), and the owner sends it `device.qos` when it opens, if the board is already pressed, and each time the level changes: `normal`; `conserve` when the CPU is throttled or capped, or less than 15% of memory is available, when the sidecar runs its detector less often and drops sound events; and `minimal` when less than 5% is available, or the board is both throttled and short of memory, when it keeps only the wake word and the safety kinds. The owner reads the board every 30 seconds, from the kernel and the Raspberry Pi firmware's files, never by running a tool, presses harder at once and eases only after two readings say so. `tavi device simulate` prints what it is told.
+
 ### Looking through the camera
 
 When you ask "what do you see?", Home can call `camera.look`: the owner asks the sidecar for one picture (shrunk to 768 pixels on its longer side) and shows it to the model. A spoken turn is offered it while a sidecar watches the camera. A workspace that lists its own tools (`tools.voiceCore`, at most eight) is offered those alone: add `camera.look` to them. The picture is kept in the owner's memory only, ten minutes at most and four at a time, and never written to the database or a file: Home's history keeps only that the tool ran. It is shown only to a model on a local connection (at 127.0.0.1 or `localhost`, or marked `--local-only`); a model anywhere else is told the image was not shown. While the mute switch is on, the camera is off too and the tool is refused, as it is when no sidecar is watching or none answers within five seconds. The sidecar takes a picture only when asked. Try it with `tavi device simulate what.wav --out speech --camera table.jpg`, where the simulated camera answers each look with `table.jpg`. [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) walks through it.
