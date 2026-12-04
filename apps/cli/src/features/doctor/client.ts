@@ -197,6 +197,22 @@ function motionPortLines(port: Record<string, unknown>, t: CoreT): string[] {
   return lines.length > 0 ? lines : [`✓ ${t("cli.doctor.motionPort.ok", { path })}`];
 }
 
+/** The board's screen, once the display has an account: its panel and touch screen, and what to do when one is shut. */
+function displayLines(display: Record<string, unknown>, t: CoreT): string[] {
+  if (typeof display["account"] !== "string") return [];
+  const account = display["account"];
+  const panel = recordOf(display["panel"]);
+  const touch = recordOf(display["touch"]);
+  const lines: string[] = [];
+  if (typeof panel["path"] !== "string") lines.push(`✗ ${t("cli.doctor.display.noPanel", { account })}`);
+  else if (panel["open"] === true) lines.push(`✓ ${t("cli.doctor.display.panel", { path: panel["path"], account })}`);
+  else lines.push(`✗ ${t("cli.doctor.display.panelShut", { path: panel["path"], account })}`);
+  if (typeof touch["path"] !== "string") lines.push(`– ${t("cli.doctor.display.noTouch")}`);
+  else if (touch["open"] === true) lines.push(`✓ ${t("cli.doctor.display.touch", { path: touch["path"], account })}`);
+  else lines.push(`✗ ${t("cli.doctor.display.touchShut", { path: touch["path"], account })}`);
+  return lines;
+}
+
 /** Under the device profile on Linux: the board's clock and, on a Raspberry Pi, its power supply and CPU. */
 function boardLines(board: Record<string, unknown>, t: CoreT): string[] {
   const lines: string[] = [];
@@ -290,6 +306,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
           ...boardLines(recordOf(runtime["board"]), t),
           ...motionPortLines(recordOf(runtime["motionController"]), t),
+          ...displayLines(recordOf(runtime["display"]), t),
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...osProbeLines(runtime["osProbes"], t),
           ...sensorSourceLines(runtime["sensorSources"], t),

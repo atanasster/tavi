@@ -25,6 +25,8 @@ change behaviour or stored data.
 - `tavi service unit --display` renders a board's screen unit (`tavi-display`):
   its own account in the device folder's group, with the panel and the touch
   screen only (udev rules in its header), no sound, no camera, no network.
+- `tavi doctor` on a board with a display account checks its panel and touch
+  screen, and names the fix when either is missing or not open to it.
 - `tavi device check-controller <path>`: checks a motion controller's firmware
   on the board against the protocol and prints what it measured: the
   handshake, a beat's round trip, a stop's round trip, garbage refused, a goal

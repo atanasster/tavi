@@ -3,6 +3,7 @@ import { loadedSensorHub } from "../device/sensors.js";
 import { osProbesOf } from "../sensor/os.js";
 import { type SensorSourceReport, sensorSourceReports } from "../sensor/sources.js";
 import { boardHealth } from "./board.js";
+import { type DisplayPanelReport, displayPanelReport } from "./display-panel.js";
 import { type MotionPortReport, motionPortOf, motionPortReport } from "./motion-port.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
 import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
@@ -281,6 +282,8 @@ export interface DoctorDocument {
     readonly deviceProfile?: true;
     /** The motion controller's port (`--motion-controller`), when the owner has one: whether it is set up to last. */
     readonly motionController?: MotionPortReport;
+    /** Under the device profile on Linux, once the display's account exists: its panel and touch screen. */
+    readonly display?: DisplayPanelReport;
     readonly persistenceMode: "worker" | "in-process";
     readonly sqliteCacheKb: number;
     readonly sqliteMmapBytes: number;
@@ -898,6 +901,10 @@ export async function buildDoctorDocument(
   const defaultWorkspaceSettings = await runtime.store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID);
   const toolProfile = runtime.memoryProfile.toolProfileOverride ?? toolProfileOf(defaultWorkspaceSettings.settings);
   const motionPort = motionPortOf(runtime);
+  const displayOf = async () => {
+    const display = await displayPanelReport();
+    return display === undefined ? {} : { display };
+  };
   return {
     buildId: runtime.host.buildId,
     node: nodeVersionReport(),
@@ -910,6 +917,7 @@ export async function buildDoctorDocument(
         : { osProbes: osProbesOf(runtime)?.status() ?? [] }),
       sensorSources: sensorSourceReports(runtime),
       ...(motionPort === undefined ? {} : { motionController: await motionPortReport(motionPort) }),
+      ...(runtime.memoryProfile.deviceProfile ? await displayOf() : {}),
       persistenceMode: runtime.memoryProfile.persistenceMode,
       sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,

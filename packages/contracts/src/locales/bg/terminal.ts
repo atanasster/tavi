@@ -872,6 +872,15 @@ export const terminal = {
     "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте {byId}",
   "cli.doctor.motionPort.unstable":
     "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте пътя ѝ в /dev/serial/by-id/ или udev правило, което я именува",
+  "cli.doctor.display.panel": "Екран: панелът {path}, достъпен за {account}",
+  "cli.doctor.display.noPanel":
+    "Екран: {account} има акаунт, но няма панел (в /dev/dri няма карта); проверете кабела на панела и дали драйверът му е включен за платката",
+  "cli.doctor.display.panelShut":
+    "Екран: панелът {path} не е достъпен за {account}; инсталирайте udev правилата от заглавката на tavi service unit --display, после sudo udevadm control --reload && sudo udevadm trigger",
+  "cli.doctor.display.touch": "Екран: сензорният екран {path}, достъпен за {account}",
+  "cli.doctor.display.noTouch": "Екран: няма сензорен екран; екранът показва агента, а докосване не отговаря на нищо",
+  "cli.doctor.display.touchShut":
+    "Екран: сензорният екран {path} не е достъпен за {account}; инсталирайте udev правилата от заглавката на tavi service unit --display, после sudo udevadm control --reload && sudo udevadm trigger",
   "cli.doctor.board.clockSynced": "Часовник: синхронизиран",
   "cli.doctor.board.clockNotSynced":
     "Часовник: не е синхронизиран, затова напомнянията и рутините може да се задействат в грешно време (платка без часовник за реално време има нужда от мрежа при стартиране: timedatectl)",

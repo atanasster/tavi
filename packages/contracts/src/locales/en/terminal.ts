@@ -853,6 +853,15 @@ export const terminal = {
     "Motion controller: {path} may change name when the board is replugged or the device reboots; use {byId}",
   "cli.doctor.motionPort.unstable":
     "Motion controller: {path} may change name when the board is replugged or the device reboots; use its /dev/serial/by-id/ path, or a udev rule that names it",
+  "cli.doctor.display.panel": "Screen: the panel {path}, open to {account}",
+  "cli.doctor.display.noPanel":
+    "Screen: {account} has an account but there is no panel (/dev/dri has no card); check the panel's cable and that its driver is enabled for the board",
+  "cli.doctor.display.panelShut":
+    "Screen: the panel {path} is not open to {account}; install the udev rules the header of tavi service unit --display prints, then sudo udevadm control --reload && sudo udevadm trigger",
+  "cli.doctor.display.touch": "Screen: the touch screen {path}, open to {account}",
+  "cli.doctor.display.noTouch": "Screen: no touch screen found; the screen shows the agent, and a touch answers nothing",
+  "cli.doctor.display.touchShut":
+    "Screen: the touch screen {path} is not open to {account}; install the udev rules the header of tavi service unit --display prints, then sudo udevadm control --reload && sudo udevadm trigger",
   "cli.doctor.board.clockSynced": "Clock: synchronised",
   "cli.doctor.board.clockNotSynced":
     "Clock: not synchronised, so reminders and routines may fire at the wrong time (a board with no real-time clock needs the network at boot: timedatectl)",
