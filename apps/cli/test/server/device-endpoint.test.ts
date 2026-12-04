@@ -7,6 +7,7 @@ import {
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
+  DISPLAY_LIVENESS_MS,
   DISPLAY_MAX_SINKS,
   type DeviceUtteranceResult,
   encodeMotionFrame,
@@ -1270,6 +1271,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const handle = await startDevice(directory, callsInTurn(["house.door"], "Door open."), true, ["mutating"]);
     registerHouseTool(handle, "house.door", false);
     await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.door"] });
+    // The tests run at any hour: out of quiet hours, so the face at rest is neutral.
+    await recheckQuietHours(handle.runtime);
     const device = await attachDevice(directory);
     const screen = await attachDevice(directory);
     const out = join(directory, "out");
@@ -2764,6 +2767,26 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(() => scene.length > 0);
     expect(JSON.stringify(scene)).not.toContain("my bank");
     expect(displayHubOf(handle.runtime).state.caption?.shown.text).toBe("and my bank");
+  });
+
+  it("beats a screen on its subscription while the scene is still, and stops once it lets the screen go", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const screen = await attachDevice(directory);
+    const beats: (string | undefined)[] = [];
+    screen.onEvent(({ subscriptionId, event }) => {
+      if (event.kind === "display.beat") beats.push(subscriptionId);
+    });
+    const { subscriptionId } = (await screen.request("device", { action: "display", capabilities: SCREEN }, "d1")).result as {
+      subscriptionId: string;
+    };
+    // Nothing changes, and it hears the owner a few times to each liveness time all the same.
+    await waitFor(() => beats.length >= 2, 5_000);
+    expect(beats.every((beat) => beat === subscriptionId)).toBe(true);
+    expect((await screen.request("unsubscribe", { subscriptionId }, "u1")).result).toEqual({ unsubscribed: true });
+    const heard = beats.length;
+    await delay(DISPLAY_LIVENESS_MS / 2);
+    expect(beats).toHaveLength(heard);
   });
 
   it("frees a screen's place when it unsubscribes, is replaced or closes, and refuses one past the most it holds", async () => {

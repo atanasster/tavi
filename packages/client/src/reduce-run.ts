@@ -825,6 +825,7 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
     case "display.card":
     case "display.status":
     case "display.clear":
+    case "display.beat":
       // A device's subscriptions only: what to say, a frame to take, the board's load, the agent's cue or a screen's
       // frames, for the sidecar and the device's screens; never a transcript's.
       return base;

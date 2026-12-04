@@ -17,7 +17,8 @@ change behaviour or stored data.
   anything an untrusted screen sends. What you say is never shown while
   someone else is in the room. `tavi device simulate --display
   <panel|round|mono|eink>` tries it, with `--approve tap|hold|stale-tap` and
-  `touch:wake`.
+  `touch:wake`. The owner beats each screen on the socket every second, so a
+  screen shows that it lost the owner when it hangs, not only when it closes.
 - The agent's cue carries a mood from what happened, for a face and a head
   alike: sad after a turn that failed, happy as a long one ends, surprised
   when the device is lifted, each for a few seconds, and relaxed in quiet

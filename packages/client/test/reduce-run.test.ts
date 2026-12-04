@@ -787,6 +787,7 @@ it("folds a screen's frames as nothing: they are a device's, never a transcript'
     { ...at, kind: "display.attend", rev: 2, gaze: { azimuthDeg: 10, weight: 1 } },
     { ...at, kind: "display.caption", caption: { rev: 3, speaker: "agent", text: "Hi", lang: "en", final: true, ttlMs: 1_000 } },
     { ...at, kind: "display.clear", clear: { rev: 4, what: "all" } },
+    { ...at, kind: "display.beat" },
   ];
   for (const frame of frames) {
     expect(ClientEventSchema.safeParse(frame).success, frame.kind).toBe(true);

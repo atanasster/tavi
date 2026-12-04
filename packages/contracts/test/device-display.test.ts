@@ -77,6 +77,7 @@ describe("a screen's events", () => {
       },
       { kind: "display.status", status: { rev: 6, muted: false, quiet: true } },
       { kind: "display.clear", clear: { rev: 7, what: "caption" } },
+      { kind: "display.beat" },
     ];
     for (const event of events) expect(ClientEventSchema.safeParse({ ...envelope, ...event }).success, event.kind).toBe(true);
     expect(ClientEventSchema.safeParse({ ...envelope, kind: "display.attend", gaze: { azimuthDeg: 30, weight: 0.5 } }).success).toBe(false);

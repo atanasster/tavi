@@ -132,6 +132,7 @@ import {
   type ScheduleRecord,
   type ClientEvent,
   type DeviceDisplayResult,
+  DISPLAY_LIVENESS_MS,
   DISPLAY_MAX_SINKS,
   DISPLAY_PAIRED_MAX,
   DISPLAY_PERSON_ACTIONS,
@@ -2190,18 +2191,24 @@ function displayEventOf(
   }
 }
 
+/** How often a screen on the device socket is sent `display.beat`: three to each `DISPLAY_LIVENESS_MS`. */
+const SOCKET_SCREEN_BEAT_MS = DISPLAY_LIVENESS_MS / 3;
+
 /**
  * A connection's screen, of the id and trust `make` gives it: subscribed for its frames and held by the display hub.
  * With `keepSubscription`, a screen the connection holds already is held again on the subscription it has, as it is
  * now (a paired screen set to show more or less): a subscription is opened only by the request its screen sent.
+ * With `beat`, it is sent `display.beat` while it is held, so it hears the owner even while the scene is still (a
+ * screen on the LAN is beaten by its relay instead).
  */
 function attachConnectionScreen(
   runtime: TaviRuntime,
   connection: IpcConnection,
   requestId: string,
   make: (subscriptionId: string) => Pick<DisplaySink, "id" | "trust" | "capabilities">,
-  keepSubscription = false,
+  options: { readonly keepSubscription?: boolean; readonly beat?: boolean } = {},
 ): { readonly ok: true; readonly subscriptionId: string } | IpcRefusal {
+  const keepSubscription = options.keepSubscription ?? false;
   const hub = screensOf(runtime);
   const earlier = displayHeldOf.get(connection);
   const kept = keepSubscription ? earlier?.subscriptionId : undefined;
@@ -2209,19 +2216,21 @@ function attachConnectionScreen(
   const made = make(subscriptionId);
   let sequence = 0;
   let handedOver = false;
+  const envelope = () => {
+    sequence += 1;
+    return {
+      protocolVersion: CLIENT_PROTOCOL_VERSION,
+      epoch: "display",
+      sequence,
+      runId: "display",
+      attemptId: "display",
+      at: runtime.clock.now(),
+    } as const;
+  };
   const sink: DisplaySink = {
     ...made,
     send: (frame) => {
-      sequence += 1;
-      const at = {
-        protocolVersion: CLIENT_PROTOCOL_VERSION,
-        epoch: "display",
-        sequence,
-        runId: "display",
-        attemptId: "display",
-        at: runtime.clock.now(),
-      } as const;
-      connection.sendEvent(subscriptionId, displayEventOf(frame, at));
+      connection.sendEvent(subscriptionId, displayEventOf(frame, envelope()));
     },
     // The hub lets go of a screen that failed: its subscription goes with it, unless a screen took it over.
     close: () => {
@@ -2236,7 +2245,9 @@ function attachConnectionScreen(
     if (kept === undefined) connection.dropSubscription(earlier.subscriptionId);
   }
   let detach: (() => void) | undefined;
+  let beat: ReturnType<typeof setInterval> | undefined;
   const release = () => {
+    clearInterval(beat);
     detach?.();
     if (displayHeldOf.get(connection)?.release === release) displayHeldOf.delete(connection);
   };
@@ -2255,6 +2266,10 @@ function attachConnectionScreen(
     };
   }
   detach = attached.detach;
+  if (options.beat === true) {
+    beat = setInterval(() => connection.sendEvent(subscriptionId, { ...envelope(), kind: "display.beat" }), SOCKET_SCREEN_BEAT_MS);
+    beat.unref();
+  }
   displayConnections.add(connection);
   displayHeldOf.set(connection, {
     subscriptionId,
@@ -2397,7 +2412,7 @@ function attachLanScreen(
     connection,
     requestId,
     () => ({ id: `lan:${screen.name}`, trust: "paired", capabilities: pairedCapabilities(capabilities, screen) }),
-    earlierName === screen.name,
+    { keepSubscription: earlierName === screen.name },
   );
   if (!attached.ok) {
     lanScreenOf.delete(connection);
@@ -3905,11 +3920,13 @@ async function dispatchCommand(
           return { subscriptionId };
         },
         attachDisplay: (capabilities) => {
-          const attached = attachConnectionScreen(runtime, connection, requestId, (subscriptionId) => ({
-            id: `socket:${subscriptionId}`,
-            trust: "local",
-            capabilities,
-          }));
+          const attached = attachConnectionScreen(
+            runtime,
+            connection,
+            requestId,
+            (subscriptionId) => ({ id: `socket:${subscriptionId}`, trust: "local", capabilities }),
+            { beat: true },
+          );
           return attached.ok ? { ok: true, result: { subscriptionId: attached.subscriptionId } satisfies DeviceDisplayResult } : attached;
         },
         approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),

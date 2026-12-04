@@ -42,6 +42,7 @@ export const DISPLAY_EVENT_KINDS = [
   "display.card",
   "display.status",
   "display.clear",
+  "display.beat",
 ] as const;
 
 export const CLIENT_EVENT_KINDS = [
@@ -313,6 +314,11 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
   z.object({ ...envelope, kind: z.literal("display.card"), card: DisplayCardSchema }),
   z.object({ ...envelope, kind: z.literal("display.status"), status: DisplayStatusSchema }),
   z.object({ ...envelope, kind: z.literal("display.clear"), clear: DisplayClearSchema }),
+  /**
+   * Sent on a screen's subscription a few times to each `DISPLAY_LIVENESS_MS`, whether or not the scene changes: a
+   * screen that hears nothing on it for that long knows it lost the owner, even while the connection stays open.
+   */
+  z.object({ ...envelope, kind: z.literal("display.beat") }),
   z.object({
     ...envelope,
     kind: z.literal("tool.started"),
