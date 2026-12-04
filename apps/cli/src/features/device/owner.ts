@@ -13,6 +13,7 @@ import {
   type DeviceTimingResult,
   type DeviceFrameResult,
   type DeviceCameraSpec,
+  type DisplayCapabilities,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
   DEFAULT_SENSOR_DECIDE,
@@ -183,6 +184,11 @@ export interface DeviceCommandDependencies {
    * when `camera` is true, given its cameras (`cameras`; none named: the one, `DEFAULT_CAMERA_ID`).
    */
   readonly watchCamera: (camera: boolean, cameras?: readonly DeviceCameraSpec[]) => DeviceWatchResult;
+  /**
+   * Attaches this connection as a screen (`device display`): a subscription carrying the scene, fitted to
+   * `capabilities`. Refused when the owner holds as many screens as it may. Absent: the owner holds no screens.
+   */
+  readonly attachDisplay?: (capabilities: DisplayCapabilities) => DeviceAnswer;
   readonly camera: DeviceCamera;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
@@ -319,9 +325,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
-  // No screen is held yet: a display attaching, or its input, is refused.
-  if (input.action === "display" || input.action === "input")
-    return { ok: false, error: { code: "UNSUPPORTED", message: "this owner holds no screen" } };
+  if (input.action === "display")
+    return deps.attachDisplay?.(input.capabilities) ?? { ok: false, error: { code: "UNSUPPORTED", message: "this owner holds no screen" } };
+  // No input gate yet: a screen's input is refused.
+  if (input.action === "input") return { ok: false, error: { code: "UNSUPPORTED", message: "this owner takes no input from a screen" } };
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };

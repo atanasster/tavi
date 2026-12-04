@@ -6,6 +6,7 @@ import {
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
+  DISPLAY_MAX_SINKS,
   type DeviceUtteranceResult,
   defaultHeartbeatConfig,
 } from "@tavi/contracts";
@@ -13,6 +14,7 @@ import type {
   ApprovalRecord,
   ClientEvent,
   DeviceDecider,
+  DisplayCapabilities,
   ModelEvent,
   ModelOutcome,
   ModelPort,
@@ -31,6 +33,7 @@ import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
+import { displayHubOf } from "../../src/features/device/display-hub.js";
 import { recordVisionBench } from "../../src/features/models/vision-bench.js";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
@@ -61,6 +64,20 @@ import { ended, requestWithSubscription } from "../support/ipc-run.js";
  * cookie of its own, in a folder the sidecar's group may read, that takes
  * `device` and `unsubscribe` and refuses everything else.
  */
+
+/** A touch panel on the board, as a screen attaches. */
+const SCREEN: DisplayCapabilities = {
+  catalog: ["face", "caption", "card.approval", "card.choice", "card.message", "status"],
+  face: "procedural",
+  width: 480,
+  height: 480,
+  shape: "rect",
+  color: "rgb888",
+  update: "fast",
+  pointer: "coarse",
+  buttons: 0,
+  text: { scripts: ["latin", "cyrillic"], lines: 3, columns: 30 },
+};
 
 const directories = temporaryDirectories({ prefix: "tavi-device-" });
 /** What each test leaves running, undone last first: clients closed before their owner stops. */
@@ -2207,6 +2224,72 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // A closed connection is told nothing more.
     await sidecar.close();
     await waitFor(() => !qos.attached);
+  });
+
+  it("attaches a screen beside a watching sidecar, leaving the sidecar its camera and its load, and lets the screen speak only as a screen", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const { press } = await boardAtEase(handle);
+    const sidecar = await attachDevice(directory);
+    const told: string[] = [];
+    sidecar.onEvent(({ event }) => told.push(event.kind));
+    await sidecar.request("device", { action: "watch" }, "w1");
+    expect(deviceCameraOf(handle.runtime).attached).toBe(true);
+
+    const screen = await attachDevice(directory);
+    const shown: { kind: string; subscriptionId: string | undefined; event: unknown }[] = [];
+    screen.onEvent(({ subscriptionId, event }) => shown.push({ kind: event.kind, subscriptionId, event }));
+    const attached = await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    expect(attached.ok, JSON.stringify(attached.error)).toBe(true);
+    const { subscriptionId } = attached.result as { subscriptionId: string };
+    await waitFor(() => shown.some((frame) => frame.kind === "display.scene"));
+    expect(shown[0]).toMatchObject({ kind: "display.scene", subscriptionId, event: { scene: { cue: { lifecycle: "idle" }, cards: [] } } });
+
+    // The sidecar keeps its camera and is still told the board's load; the screen is not.
+    expect(deviceCameraOf(handle.runtime).attached).toBe(true);
+    await press();
+    await waitFor(() => told.includes("device.qos"));
+    expect(shown.map((frame) => frame.kind)).not.toContain("device.qos");
+
+    // A cue reaches the screen, with the scene's rev.
+    await sidecar.request("device", { action: "partial", text: "what time", utteranceId: "p1", stable: false }, "p1");
+    await waitFor(() => shown.some((frame) => frame.kind === "device.cue"));
+    expect(shown.find((frame) => frame.kind === "device.cue")?.event).toMatchObject({
+      cue: { lifecycle: "listening" },
+      rev: expect.any(Number),
+    });
+
+    // A screen's connection cannot speak as the sidecar.
+    for (const payload of [{ action: "watch", camera: false }, utterance("open the door", "u1"), { action: "settings" }]) {
+      expect((await screen.request("device", payload, `x-${String(payload.action)}`)).error?.code).toBe("NOT_AUTHORIZED");
+    }
+    expect(deviceCameraOf(handle.runtime).attached).toBe(true);
+    // Nor can the sidecar's connection become a screen.
+    expect((await sidecar.request("device", { action: "display", capabilities: SCREEN }, "d-side")).error?.code).toBe("NOT_AUTHORIZED");
+  });
+
+  it("frees a screen's place when it unsubscribes, is replaced or closes, and refuses one past the most it holds", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const hub = displayHubOf(handle.runtime);
+    const screen = await attachDevice(directory);
+    const first = (await screen.request("device", { action: "display", capabilities: SCREEN }, "d1")).result as { subscriptionId: string };
+    expect(hub.sinks).toHaveLength(1);
+    // A second display on the connection replaces the first.
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d2");
+    await waitFor(() => hub.sinks.length === 1 && hub.sinks[0]?.id !== `socket:${first.subscriptionId}`);
+    const second = hub.sinks[0]?.id.replace("socket:", "") ?? "";
+    expect((await screen.request("unsubscribe", { subscriptionId: second }, "u1")).result).toEqual({ unsubscribed: true });
+    expect(hub.sinks).toHaveLength(0);
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d3");
+    expect(hub.sinks).toHaveLength(1);
+    await screen.close();
+    await waitFor(() => hub.sinks.length === 0);
+    // Held full by other screens, the owner refuses one more.
+    for (let index = 0; index < DISPLAY_MAX_SINKS; index += 1)
+      hub.attach({ id: `fake:${String(index)}`, trust: "readonly", capabilities: SCREEN, send: () => undefined, close: () => undefined });
+    const another = await attachDevice(directory);
+    expect((await another.request("device", { action: "display", capabilities: SCREEN }, "d4")).error?.code).toBe("UNAVAILABLE");
   });
 
   it("tells a watching sidecar the agent's cue, as the watch opens and as it changes, and the reflexes with no controller", async () => {

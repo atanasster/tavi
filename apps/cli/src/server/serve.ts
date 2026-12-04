@@ -129,6 +129,10 @@ import {
   toolResultRedactionOn,
   type ScheduleRecord,
   type ClientEvent,
+  type DeviceDisplayResult,
+  DISPLAY_MAX_SINKS,
+  type DisplayFrame,
+  type DisplaySink,
   isVoiceApprovableCall,
   voiceSessionIdleMsOf,
   speculativePrefillOn,
@@ -154,6 +158,7 @@ import {
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { noteMotionPort } from "../features/doctor/motion-port.js";
+import { displayHubOf } from "../features/device/display-hub.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
@@ -1859,6 +1864,34 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
 
 /** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
 const cameraWatchOf = new WeakMap<object, string>();
+/** The connections that attached as a screen (`device display`), and each one's subscription and its release. */
+const displayConnections = new WeakSet<object>();
+const displayHeldOf = new WeakMap<object, { readonly subscriptionId: string; readonly release: () => void }>();
+
+/** A display frame as the event a screen's subscription carries. */
+function displayEventOf(
+  frame: DisplayFrame,
+  at: Pick<ClientEvent, "protocolVersion" | "epoch" | "sequence" | "runId" | "attemptId" | "at">,
+): ClientEvent {
+  switch (frame.type) {
+    case "scene":
+      return { ...at, kind: "display.scene", scene: frame.scene };
+    case "cue":
+      return { ...at, kind: "device.cue", cue: frame.cue, expressive: frame.expressive, rev: frame.rev };
+    case "attend":
+      return { ...at, kind: "display.attend", rev: frame.rev, gaze: frame.gaze };
+    case "speech":
+      return { ...at, kind: "display.speech", rev: frame.rev, track: frame.track };
+    case "caption":
+      return { ...at, kind: "display.caption", caption: frame.caption };
+    case "card":
+      return { ...at, kind: "display.card", card: frame.card };
+    case "status":
+      return { ...at, kind: "display.status", status: frame.status };
+    case "clear":
+      return { ...at, kind: "display.clear", clear: frame.clear };
+  }
+}
 
 /** Each device owner's timer that scores its held notices again. */
 const heldRescoring = new WeakMap<object, ReturnType<typeof setInterval>>();
@@ -2405,12 +2438,16 @@ async function dispatchCommand(
         runtime.liveHub.unwatch(connection, input.subscriptionId);
         return { ok: true, result: { unsubscribed: true } };
       }
+      // A screen's subscription frees its place in the owner's display hub.
+      const screen = displayHeldOf.get(connection);
+      const isScreen = screen?.subscriptionId === input.subscriptionId;
+      if (isScreen) screen.release();
       const registry = state.busSubscriptions.get(connection);
       const bus = registry?.get(input.subscriptionId);
       connection.dropSubscription(input.subscriptionId);
       bus?.unsubscribe();
       registry?.delete(input.subscriptionId);
-      return { ok: true, result: { unsubscribed: bus !== undefined } };
+      return { ok: true, result: { unsubscribed: bus !== undefined || isScreen } };
     },
     run: async (value) => {
       // A device turn's first words cut short, when its workspace asks (`voice.shortFirstChunk`).
@@ -3009,7 +3046,18 @@ async function dispatchCommand(
       // A spoken device's utterance: a fast intent answered at once, else a turn in Home whose
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
-      noteSidecar(runtime, connection, (value as { readonly action?: string }).action);
+      const action = (value as { readonly action?: string }).action;
+      // A screen's connection speaks as a screen only: never as the sidecar.
+      if (displayConnections.has(connection) && action !== "display" && action !== "input")
+        return {
+          ok: false,
+          error: { code: "NOT_AUTHORIZED", message: "a screen's connection may send only display, input and unsubscribe" },
+        };
+      // Nor does the sidecar's connection become a screen: it keeps its camera, its load and its effects.
+      const sidecar = cameraWatchOf.has(connection) || liveSidecars.get(runtime)?.has(connection) === true;
+      if (action === "display" && !displayConnections.has(connection) && sidecar)
+        return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the sidecar's connection cannot attach as a screen" } };
+      noteSidecar(runtime, connection, action);
       const motionLink = motionLinks.get(runtime);
       const deps: DeviceCommandDependencies = {
         workspaceId,
@@ -3285,6 +3333,56 @@ async function dispatchCommand(
           opening = false;
           if (levels !== undefined) showCue(levels.cue);
           return { subscriptionId };
+        },
+        attachDisplay: (capabilities) => {
+          const hub = displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields));
+          const subscriptionId = prefixedId("sub");
+          let sequence = 0;
+          const sink: DisplaySink = {
+            id: `socket:${subscriptionId}`,
+            trust: "local",
+            capabilities,
+            send: (frame) => {
+              sequence += 1;
+              const at = {
+                protocolVersion: CLIENT_PROTOCOL_VERSION,
+                epoch: "display",
+                sequence,
+                runId: "display",
+                attemptId: "display",
+                at: runtime.clock.now(),
+              } as const;
+              connection.sendEvent(subscriptionId, displayEventOf(frame, at));
+            },
+            // The hub lets go of a screen that failed: its subscription goes with it.
+            close: () => connection.dropSubscription(subscriptionId),
+          };
+          // A connection is one screen: a second `display` replaces its earlier subscription, and frees its place.
+          // Dropping a subscription does not call its `onDropped`, so the earlier one is released here.
+          const earlier = displayHeldOf.get(connection);
+          if (earlier !== undefined) {
+            earlier.release();
+            connection.dropSubscription(earlier.subscriptionId);
+          }
+          let detach: (() => void) | undefined;
+          const release = () => {
+            detach?.();
+            if (displayHeldOf.get(connection)?.subscriptionId === subscriptionId) displayHeldOf.delete(connection);
+          };
+          connection.createSubscription({ subscriptionId, requestId, onDropped: release });
+          connection.onClose(release);
+          const attached = hub.attach(sink);
+          if (!attached.ok) {
+            connection.dropSubscription(subscriptionId);
+            return {
+              ok: false,
+              error: { code: "UNAVAILABLE", message: `the owner holds as many screens as it may (${String(DISPLAY_MAX_SINKS)})` },
+            };
+          }
+          detach = attached.detach;
+          displayConnections.add(connection);
+          displayHeldOf.set(connection, { subscriptionId, release });
+          return { ok: true, result: { subscriptionId } satisfies DeviceDisplayResult };
         },
         approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
         voiceApprovable: voiceApprovableOn(runtime),
