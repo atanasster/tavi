@@ -136,7 +136,9 @@ import {
   type DeviceFillerName,
   type DeviceSensorResult,
   voiceTurnTakingOf,
+  inSensorQuietHours,
   sensorQuietHoursOf,
+  type SensorQuietHours,
   DEFAULT_MOTION_REFLEXES,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
@@ -843,13 +845,18 @@ export async function serve(
         ...(options.motionBaud === undefined ? {} : { baud: options.motionBaud }),
       });
       motionLinks.set(runtime, link);
-      // The head is a body of the agent: a version 3 controller is told where to attend (an older one hears none of it).
-      motionBodies.set(
-        runtime,
-        embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).attach((output) => {
-          if (output.kind === "attend") link.attend(output.gaze);
-        }),
-      );
+      // The head is a body of the agent: a version 3 controller is told what the agent is doing, where to attend
+      // and whether it may move on its own (an older one hears none of it); quiet hours hold that motion.
+      const detachHead = embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).attach((output) => {
+        if (output.kind === "attend") link.attend(output.gaze);
+        else if (output.kind === "cue") link.cue(output.cue);
+        else if (output.kind === "expressive") link.expressive(output.on);
+      });
+      const stopQuietWatch = watchQuietHours(runtime, state.target.workspaceId);
+      motionBodies.set(runtime, () => {
+        stopQuietWatch();
+        detachHead();
+      });
       registerMotionTools(runtime.tools, link);
       void link
         .open()
@@ -935,6 +942,8 @@ export async function serve(
         clearToken(options.dataDirectory);
         device?.clear();
         // The motors stop before anything else winds down, and no turn still draining moves them again.
+        // The head is told the agent sleeps, so it parks and relaxes, before its line closes.
+        embodimentOf(runtime).dispatch({ kind: "sleep", on: true });
         motionBodies.get(runtime)?.();
         motionLinks.get(runtime)?.close();
         osProbesOf(runtime)?.stop();
@@ -1628,12 +1637,58 @@ const MOTION_RECONNECT_MS = 5_000;
 const PICKUP_AFTER_GOAL_MS = 1_000;
 
 /** The controller's reflexes in force for `workspace` (`motion.reflexes`): a muted device turns toward no voice. */
+/** A workspace's quiet hours for its device: its own, else the hours its owner's heartbeat is not active. */
+async function deviceQuietHoursOf(runtime: TaviRuntime, workspace: string): Promise<SensorQuietHours | undefined> {
+  const { repositories } = runtime.store.asPort();
+  const { settings } = await repositories.workspaceSettings.get(workspace);
+  const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+  const heartbeat =
+    settings.sensorQuietHours === undefined && principal !== undefined
+      ? await repositories.heartbeats.get(workspace, principal)
+      : undefined;
+  return sensorQuietHoursOf(settings.sensorQuietHours, heartbeat?.config.enabled === true ? heartbeat.config.activeHours : undefined);
+}
+
+/** How often the owner looks whether quiet hours began or ended, for the embodiment arbiter. */
+const QUIET_HOURS_CHECK_MS = 60_000;
+
+/** Each owner's quiet-hours check, while a motion controller is attached. */
+const quietChecks = new WeakMap<object, () => Promise<void>>();
+
+/** Looks again whether the device is in its quiet hours, as their setting changed; nothing without a motion controller. */
+export async function recheckQuietHours(runtime: object): Promise<void> {
+  await quietChecks.get(runtime)?.();
+}
+
+/** Tells the arbiter now, and each minute after, whether the device is in its quiet hours; the answer stops it. */
+function watchQuietHours(runtime: TaviRuntime, workspace: string): () => void {
+  const check = async () => {
+    try {
+      const hours = await deviceQuietHoursOf(runtime, workspace);
+      const zone = await workspaceZoneOf(runtime.store.asPort().repositories.workspaceSettings)(workspace);
+      const on = inSensorQuietHours(hours, new Date(runtime.clock.now()), zone);
+      if (embodimentOf(runtime).state.quietHours !== on) embodimentOf(runtime).dispatch({ kind: "quietHours", on });
+    } catch (error) {
+      runtime.logger.warn("the quiet hours could not be read", { error: errorMessage(error) });
+    }
+  };
+  quietChecks.set(runtime, check);
+  void check();
+  const timer = setInterval(() => void check(), QUIET_HOURS_CHECK_MS);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+    quietChecks.delete(runtime);
+  };
+}
+
 async function motionReflexesOf(runtime: TaviRuntime, workspace: string): Promise<MotionReflexState> {
   const reflexes =
     (await runtime.store.asPort().repositories.workspaceSettings.get(workspace)).settings.motionReflexes ?? DEFAULT_MOTION_REFLEXES;
   return {
     faceVoice: reflexes.includes("faceVoice") && !sensorStateOf(runtime).muted,
     stopOnPickup: reflexes.includes("stopOnPickup"),
+    expressive: reflexes.includes("expressive"),
   };
 }
 
@@ -2539,6 +2594,9 @@ async function dispatchCommand(
       const answer = await workspaceSettingsCommand(configDependencies(runtime, state, state.target, connection), value);
       // The controller is told at once, not at its next reconnect.
       if (answer.ok && value.key === "motionReflexes" && value.action !== "get") await motionLinks.get(runtime)?.refreshReflexes();
+      // New quiet hours (or a zone they are read in) hold, or free, the head's own motion at once, not at the next minute.
+      if (answer.ok && (value.key === "sensorQuietHours" || value.key === "timezone") && value.action !== "get")
+        await recheckQuietHours(runtime);
       // The OS probes turned on or off are read, or not, from now.
       if (answer.ok && value.key === "sensorOs" && value.action !== "get" && !runtime.memoryProfile.deviceProfile)
         await refreshOsProbes(runtime, state);
@@ -2627,8 +2685,9 @@ async function dispatchCommand(
       );
     },
     heartbeat: async (value) => {
-      // The operator's heartbeat: Check now reaches this owner's host.
-      return await heartbeatCommand(
+      // The operator's heartbeat: Check now reaches this owner's host. Its active hours are a device's quiet hours
+      // when it has none of its own, so the head's own motion is held or freed at once as they change.
+      const answer = await heartbeatCommand(
         {
           repositories,
           principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
@@ -2646,6 +2705,8 @@ async function dispatchCommand(
         },
         value,
       );
+      await recheckQuietHours(runtime);
+      return answer;
     },
     ideas: async (value) => {
       // Ideas: the tab, the empty chat's suggested prompts and `tavi ideas`.
@@ -2805,17 +2866,8 @@ async function dispatchCommand(
         monotonicMs,
         sensorRulesOf: async (workspace) => {
           const { settings } = await repositories.workspaceSettings.get(workspace);
-          // With no quiet hours of its own, a workspace's are the hours its owner's heartbeat is not active.
-          const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
-          const heartbeat =
-            settings.sensorQuietHours === undefined && principal !== undefined
-              ? await repositories.heartbeats.get(workspace, principal)
-              : undefined;
           return {
-            quietHours: sensorQuietHoursOf(
-              settings.sensorQuietHours,
-              heartbeat?.config.enabled === true ? heartbeat.config.activeHours : undefined,
-            ),
+            quietHours: await deviceQuietHoursOf(runtime, workspace),
             ...definedOnly({
               debounceMs: settings.sensorDebounceMs,
               turnsPerHour: settings.sensorTurnsPerHour,

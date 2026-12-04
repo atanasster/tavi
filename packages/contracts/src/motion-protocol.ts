@@ -90,14 +90,20 @@ export const MOTION_ERRORS = ["checksum", "version", "malformed", "busy"] as con
 /**
  * The controller's own behaviours, which run with no owner in the loop (version 2): `faceVoice` turns the head
  * toward the direction a voice came from, within its pan and tilt limits (never a turn or a move); `stopOnPickup`
- * stops every motor when the device is lifted. The owner only turns them on or off (`reflex`).
+ * stops every motor when the device is lifted. Version 3 adds `expressive`: motion nobody asked for (idle sway, a
+ * nod, turning toward a voice), head only and inside the smaller of the controller's envelope and the owner's
+ * (`MOTION_EXPRESSIVE_CAP`); only for a controller that declares an envelope. The owner only turns them on or off
+ * (`reflex`).
  */
-export const MOTION_REFLEXES = ["faceVoice", "stopOnPickup"] as const;
+export const MOTION_REFLEXES = ["faceVoice", "stopOnPickup", "expressive"] as const;
 export type MotionReflex = (typeof MOTION_REFLEXES)[number];
 /** `motion.reflexes`: the reflexes a workspace turns on; the rest are off. */
 export const MotionReflexesSchema = z.array(z.enum(MOTION_REFLEXES)).max(MOTION_REFLEXES.length);
-/** With a controller attached, a lifted device stops; it turns toward no voice until asked to. */
-export const DEFAULT_MOTION_REFLEXES: readonly MotionReflex[] = ["stopOnPickup"];
+/**
+ * With a controller attached, a lifted device stops, and a version 3 head moves a little on its own inside its
+ * envelope; it turns fully toward a voice only when asked to (`faceVoice`).
+ */
+export const DEFAULT_MOTION_REFLEXES: readonly MotionReflex[] = ["stopOnPickup", "expressive"];
 
 /** What a controller's telemetry may say happened to it (version 2). */
 export const MOTION_TELEMETRY_EVENTS = ["pickup", "tap", "tilt"] as const;
@@ -127,6 +133,18 @@ export const MotionEnvelopeSchema = z.strictObject({
   speedDegS: z.number().positive().max(360),
 });
 export type MotionEnvelope = z.infer<typeof MotionEnvelopeSchema>;
+
+/** The owner's own cap on expressive motion, a setting to tune on a real head: the controller's envelope is held within it. */
+export const MOTION_EXPRESSIVE_CAP: MotionEnvelope = { panDeg: 20, tiltDeg: 10, speedDegS: 30 };
+
+/** The smaller of the controller's envelope and the owner's cap, each bound on its own. */
+export function expressiveEnvelope(declared: MotionEnvelope, cap: MotionEnvelope = MOTION_EXPRESSIVE_CAP): MotionEnvelope {
+  return {
+    panDeg: Math.min(declared.panDeg, cap.panDeg),
+    tiltDeg: Math.min(declared.tiltDeg, cap.tiltDeg),
+    speedDegS: Math.min(declared.speedDegS, cap.speedDegS),
+  };
+}
 
 /** The furthest each goal may go, as the controller reports them: it holds a goal past them at the limit. */
 export const MotionLimitsSchema = z.strictObject({
@@ -166,7 +184,17 @@ export const OwnerMotionFrameSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("beat"), n: z.number().int().min(0).optional() }),
   z.strictObject({ type: z.literal("goal"), goal: MotionGoalSchema }),
   z.strictObject({ type: z.literal("stop") }),
-  z.strictObject({ type: z.literal("reflex"), faceVoice: z.boolean(), stopOnPickup: z.boolean() }),
+  /**
+   * Version 3 adds `expressive` (whether motion nobody asked for may run now: the reflex on, and nothing holding it,
+   * such as a stop, quiet hours or sleep) and the `envelope` it keeps within; a version 2 line carries neither.
+   */
+  z.strictObject({
+    type: z.literal("reflex"),
+    faceVoice: z.boolean(),
+    stopOnPickup: z.boolean(),
+    expressive: z.boolean().optional(),
+    envelope: MotionEnvelopeSchema.optional(),
+  }),
   /** Version 3: the levels in force, and a gesture when one is asked for; each part absent is unchanged. */
   z.strictObject({
     type: z.literal("cue"),

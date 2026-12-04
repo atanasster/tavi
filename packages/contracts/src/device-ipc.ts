@@ -66,9 +66,10 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
   readonly sensors?: DeviceSensorStatus;
   /**
    * The reflexes in force when a motion controller is attached (`motion.reflexes`, `faceVoice` off while muted): what
-   * the controller is told too (`reflex`). A sidecar that points a head of its own follows `faceVoice`.
+   * the controller is told too (`reflex`). A sidecar that points a head of its own follows `faceVoice`, and
+   * `expressive` (motion nobody asked for, inside a small envelope).
    */
-  readonly reflexes?: { readonly faceVoice: boolean; readonly stopOnPickup: boolean };
+  readonly reflexes?: { readonly faceVoice: boolean; readonly stopOnPickup: boolean; readonly expressive: boolean };
   /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
   readonly motion?: DeviceMotionStatus;
 }

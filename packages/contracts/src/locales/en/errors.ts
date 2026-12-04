@@ -377,7 +377,7 @@ export const errors = {
     "{value} is not a list of kind=number, such as presence.entered=120000, each a sensor kind and a whole number up to {max}, or none",
   "error.settings.sensorDecide": "{value} is not off, shadow or on",
   "error.settings.motionReflexes":
-    "{value} is not a list of motion reflexes: give faceVoice, stopOnPickup or both, comma-separated, or none",
+    "{value} is not a list of motion reflexes: give any of faceVoice, stopOnPickup and expressive, comma-separated, or none",
   "error.settings.cameraListed":
     "{value} is not a list of cameras: add one with tavi camera add home-assistant --entity camera.<id> --name <name>",
   "error.settings.sensorOs": "{value} is not a list of OS probes: give any of idle, mic, power and focus, comma-separated, or none",

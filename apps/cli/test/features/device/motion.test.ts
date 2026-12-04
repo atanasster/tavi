@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { createConnection, createServer } from "node:net";
+import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 
 import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VERSION } from "@tavi/contracts";
@@ -72,7 +72,7 @@ describe("the motion link", () => {
     const said: string[] = [];
     const first = await startSimulatedController({ socketPath, version: 3, log: (line) => said.push(line) });
     const motion = createMotionLink(socketPath, {
-      reflexesOf: async () => ({ faceVoice: true, stopOnPickup: true }),
+      reflexesOf: async () => ({ faceVoice: true, stopOnPickup: true, expressive: false }),
       reconnectMs: 50,
     });
     cleanups.push(() => motion.close());
@@ -166,6 +166,100 @@ describe("the motion link", () => {
     await motion.open();
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(motion.status()).toEqual({ attached: true, version: 2, lostFrames: 0 });
+  });
+
+  it("lets a version 3 head that declared an envelope move on its own inside the owner's cap, and holds it on the arbiter's word", async () => {
+    const socketPath = join(directories.create(), "c.sock");
+    const said: string[] = [];
+    const first = await startSimulatedController({ socketPath, version: 3, log: (line) => said.push(line) });
+    const motion = createMotionLink(socketPath, {
+      reflexesOf: async () => ({ faceVoice: false, stopOnPickup: true, expressive: true }),
+      reconnectMs: 50,
+    });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    const within = "within ±20° pan, ±10° tilt, 30°/s";
+    await waitFor(() => said.includes(`reflexes: faceVoice off, stopOnPickup on, expressive on ${within}`));
+    motion.cue({ lifecycle: "thinking", affect: { expression: "neutral" }, gesture: { kind: "acknowledge", intensity: 0.5, id: "g1" } });
+    await waitFor(() => said.includes("cue thinking neutral, acknowledge g1"));
+    // Held (a stop, quiet hours): told so, and a gesture is not sent, though the levels are.
+    motion.expressive(false);
+    await waitFor(() => said.includes(`reflexes: faceVoice off, stopOnPickup on, expressive off ${within}`));
+    motion.cue({ lifecycle: "speaking", affect: { expression: "neutral" }, gesture: { kind: "nod", intensity: 0.5, id: "g2" } });
+    await waitFor(() => said.includes("cue speaking neutral"));
+    expect(said.some((line) => line.includes("g2"))).toBe(false);
+    // The levels are said again on a new line; the gesture already past is not.
+    await first.close();
+    await waitFor(() => motion.limits === undefined);
+    const again: string[] = [];
+    const second = await startSimulatedController({ socketPath, version: 3, log: (line) => again.push(line) });
+    cleanups.push(() => second.close());
+    await waitFor(() => again.includes("cue speaking neutral"));
+    expect(again).toContain(`reflexes: faceVoice off, stopOnPickup on, expressive off ${within}`);
+    expect(again.some((line) => line.includes("g1") || line.includes("g2"))).toBe(false);
+  });
+
+  it("never loses a hold or the latest levels on a busy line: both are written once it drains", async () => {
+    // A head that answers hello, then stops reading for a while, as a busy board does.
+    const path = join(directories.create(), "busy.sock");
+    const heard: string[] = [];
+    let held: Socket | undefined;
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          heard.push(line);
+          if (line.includes(" hello "))
+            socket.write(
+              `${encodeMotionFrame(1, { type: "hello", version: 3, limits: SIMULATED_LIMITS, envelope: { panDeg: 30, tiltDeg: 15, speedDegS: 60 } }, 1)}\n`,
+            );
+        }),
+      );
+      held = socket;
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const motion = createMotionLink(path, { reflexesOf: async () => ({ faceVoice: false, stopOnPickup: true, expressive: true }) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    await waitFor(() => heard.some((line) => line.includes(" reflex ")));
+    held?.pause();
+    // Fill the line until it refuses: alternate levels, each a frame.
+    const lifecycles = ["thinking", "speaking"] as const;
+    for (let index = 0; index < 20_000; index += 1)
+      motion.cue({ lifecycle: lifecycles[index % 2] ?? "idle", affect: { expression: "neutral" } });
+    motion.cue({ lifecycle: "listening", affect: { expression: "happy" } });
+    motion.expressive(false);
+    held?.resume();
+    await waitFor(
+      () =>
+        heard
+          .filter((line) => line.includes(" reflex "))
+          .at(-1)
+          ?.includes('"expressive":false') === true,
+      10_000,
+    );
+    await waitFor(() => heard.some((line) => line.includes('"lifecycle":"listening","expression":"happy"')), 10_000);
+  });
+
+  it("keeps a version 3 head that declares no envelope still, and tells a version 2 one nothing of it", async () => {
+    const reflexesOf = async () => ({ faceVoice: false, stopOnPickup: true, expressive: true });
+    const still = await controller({ version: 3, envelope: null });
+    const head = createMotionLink(still.socketPath, { reflexesOf });
+    cleanups.push(() => head.close());
+    await head.open();
+    await waitFor(() => still.said.includes("reflexes: faceVoice off, stopOnPickup on, expressive off"));
+    head.cue({ lifecycle: "thinking", affect: { expression: "neutral" }, gesture: { kind: "nod", intensity: 0.5, id: "g1" } });
+    await waitFor(() => still.said.includes("cue thinking neutral"));
+    const older = await controller();
+    const old = createMotionLink(older.socketPath, { reflexesOf });
+    cleanups.push(() => old.close());
+    await old.open();
+    old.cue({ lifecycle: "thinking", affect: { expression: "neutral" } });
+    await expect(old.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(older.said).toContain("reflexes: faceVoice off, stopOnPickup on");
+    expect(older.said.some((line) => line.startsWith("cue") || line.startsWith("refused"))).toBe(false);
   });
 
   it("tells a controller older than version 3 nowhere to attend", async () => {
@@ -433,7 +527,7 @@ describe("the motion link", () => {
     const old = await controller({ version: 1 });
     const heard: unknown[] = [];
     const motion = createMotionLink(old.socketPath, {
-      reflexesOf: async () => ({ faceVoice: true, stopOnPickup: true }),
+      reflexesOf: async () => ({ faceVoice: true, stopOnPickup: true, expressive: false }),
       onTelemetry: (telemetry) => heard.push(telemetry),
     });
     cleanups.push(() => motion.close());
@@ -447,7 +541,7 @@ describe("the motion link", () => {
   it("sets the reflexes as it connects, reads the telemetry, and is stopped by a pickup", async () => {
     const simulated = await controller({ msPer: 1000, batteryPct: 80 });
     const heard: unknown[] = [];
-    let reflexes = { faceVoice: true, stopOnPickup: true };
+    let reflexes = { faceVoice: true, stopOnPickup: true, expressive: false };
     const motion = createMotionLink(simulated.socketPath, {
       reflexesOf: async () => reflexes,
       onTelemetry: (telemetry) => heard.push(telemetry),
@@ -456,7 +550,7 @@ describe("the motion link", () => {
     await motion.open();
     expect(motion.version).toBe(2);
     await waitFor(() => simulated.said.includes("reflexes: faceVoice on, stopOnPickup on"));
-    reflexes = { faceVoice: false, stopOnPickup: true };
+    reflexes = { faceVoice: false, stopOnPickup: true, expressive: false };
     await motion.refreshReflexes();
     await waitFor(() => simulated.said.includes("reflexes: faceVoice off, stopOnPickup on"));
     const moving = motion.goal({ goal: "look_at", panDeg: 20, tiltDeg: 0 }, { timeoutMs: 60_000 });

@@ -37,6 +37,7 @@ import {
   deviceDirectoryOf,
   deviceQosOf,
   findLiveOwner,
+  recheckQuietHours,
   rescoreHeldNotices,
   serve,
   type ServeHandle,
@@ -2324,7 +2325,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("tells a version 3 motion controller where the voice came from", async () => {
     const directory = directories.create();
     const { controller, said } = await motionController(directory, undefined, 3);
-    await startDevice(directory, undefined, true, undefined, controller.socketPath);
+    const handle = await startDevice(directory, undefined, true, undefined, controller.socketPath);
+    // The tests run at any hour: out of quiet hours, so attention to the voice is not held.
+    await setSettings(handle.runtime.store.asPort().repositories, {});
+    await recheckQuietHours(handle.runtime);
     const device = await attachDevice(directory);
     await vi.waitFor(() => expect(said.some((line) => line.startsWith("reflexes"))).toBe(true), { timeout: 5000 });
     await device.request("device", { action: "sensor", kind: "audio.direction", eventId: "d1", data: { azimuthDeg: 25 } }, "d1");
@@ -2340,6 +2344,14 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         }),
       { timeout: 5000 },
     );
+    // Quiet hours hold the head's own motion, and its attention.
+    await quietAroundNow(handle);
+    await recheckQuietHours(handle.runtime);
+    await vi.waitFor(() => expect(said.at(-1)).toBe("attend 25° (weight 0)"), { timeout: 5000 });
+    expect(said.filter((line) => line.startsWith("reflexes")).at(-1)).toContain("expressive off");
+    // Shutting down, the head is told the agent sleeps before its line closes.
+    await handle.shutdown("test");
+    await vi.waitFor(() => expect(said).toContain("cue asleep neutral"), { timeout: 2000 });
   });
 
   it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {

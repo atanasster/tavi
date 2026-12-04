@@ -15,6 +15,11 @@ import {
   motionBeatMs,
   type ControllerMotionFrame,
   type DeviceMotionStatus,
+  type EmbodimentCue,
+  type EmbodimentExpression,
+  type EmbodimentLifecycle,
+  expressiveEnvelope,
+  type MotionEnvelope,
   type EmbodimentGaze,
   type MotionGoal,
   type MotionLimits,
@@ -71,6 +76,17 @@ export interface MotionLink {
    * version is told nothing.
    */
   attend(gaze: EmbodimentGaze): void;
+  /**
+   * Whether motion nobody asked for may run now (the arbiter's gate: not after a stop, in quiet hours, asleep...):
+   * with the `expressive` reflex on, a version 3 controller that declared an envelope is told it again (`reflex`).
+   */
+  expressive(on: boolean): void;
+  /**
+   * What the agent is doing (version 3): its lifecycle and mood, levels said again as a line opens and kept as the
+   * latest only when the line is busy; a gesture, done once and never replayed, only while expressive motion may
+   * run. A controller of an older version is told nothing.
+   */
+  cue(cue: EmbodimentCue): void;
   /** Stop every motor, refuse every goal from now on, and close the line: the owner is shutting down. */
   close(): void;
 }
@@ -82,6 +98,8 @@ export type GoalRequest = MotionGoal extends infer Goal ? (Goal extends MotionGo
 export interface MotionReflexState {
   readonly faceVoice: boolean;
   readonly stopOnPickup: boolean;
+  /** Version 3: motion nobody asked for, inside the envelope. */
+  readonly expressive: boolean;
 }
 
 /** What a version 2 controller reports of itself. */
@@ -119,6 +137,8 @@ interface Line {
  * a turn for the goal's whole timeout.
  */
 const STOP_ANSWER_MS = 500;
+/** How soon a frame a busy line refused is tried again. */
+const BUSY_RETRY_MS = 20;
 /** The shortest gap between two `attend` frames (`MOTION_ATTEND_PER_SECOND`). */
 const ATTEND_GAP_MS = 1_000 / MOTION_ATTEND_PER_SECOND;
 
@@ -193,6 +213,8 @@ interface Connected {
   readonly lost: () => number;
   /** The deadman a version 3 controller named; absent for an older one. */
   readonly deadmanMs?: number;
+  /** The room a version 3 controller gives motion nobody asked for; absent, it makes none. */
+  readonly envelope?: MotionEnvelope;
   /** Beats (numbered on a version 3 line): what it says the owner is alive, and how long since it last answered one. */
   readonly beat: () => void;
   readonly silentMs: () => number;
@@ -218,6 +240,15 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   let gazeSentMs: number | undefined;
   let gazeLater: ReturnType<typeof setTimeout> | undefined;
 
+  /** The reflexes as last read, and the arbiter's gate on motion nobody asked for. */
+  let reflexesNow: MotionReflexState | undefined;
+  let expressiveGate = true;
+  /** The reflexes a busy line refused, written again shortly. */
+  let reflexLater: ReturnType<typeof setTimeout> | undefined;
+  /** The cue's levels in force (lifecycle and mood), the ones last written and on which line, and a retry waiting. */
+  let levelsNow: { readonly lifecycle: EmbodimentLifecycle; readonly expression: EmbodimentExpression } | undefined;
+  let levelsSent: { readonly link: Connected; readonly levels: NonNullable<typeof levelsNow> } | undefined;
+  let levelsLater: ReturnType<typeof setTimeout> | undefined;
   /** The gaze last written, and the line it went on: said once per line. */
   let gazeSent: { readonly link: Connected; readonly gaze: EmbodimentGaze } | undefined;
 
@@ -292,15 +323,59 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     reconnect.unref();
   };
 
-  /** The reflexes, sent on a version 2 line; a failure to read them is reported and nothing is sent. */
+  /** Whether expressive motion may run now, on a version 3 line to a controller that declared an envelope. */
+  const expressiveNow = (link: Connected) =>
+    link.version >= 3 && link.envelope !== undefined && reflexesNow?.expressive === true && expressiveGate;
+
+  /**
+   * The reflexes as last read, written on `link`: on a version 3 line, whether motion nobody asked for may run, and its
+   * envelope. A busy line takes them a moment later, as it takes a stop: a hold must never be lost.
+   */
+  const writeReflexes = (link: Connected) => {
+    if (reflexesNow === undefined || connected !== link) return;
+    if (reflexLater !== undefined) clearTimeout(reflexLater);
+    reflexLater = undefined;
+    const { faceVoice, stopOnPickup } = reflexesNow;
+    const sent = link.send({
+      type: "reflex",
+      faceVoice,
+      stopOnPickup,
+      ...(link.version >= 3 ? { expressive: expressiveNow(link) } : {}),
+      ...(link.version >= 3 && link.envelope !== undefined ? { envelope: expressiveEnvelope(link.envelope) } : {}),
+    });
+    if (sent !== undefined) return;
+    reflexLater = setTimeout(() => {
+      reflexLater = undefined;
+      if (connected !== undefined) writeReflexes(connected);
+    }, BUSY_RETRY_MS);
+    reflexLater.unref();
+  };
+
+  /** The reflexes, read and sent on a version 2 line; a failure to read them is reported and nothing is sent. */
   const sendReflexes = async (link: Connected) => {
     if (link.version < 2 || options.reflexesOf === undefined) return;
     try {
-      const reflexes = await options.reflexesOf();
-      if (connected === link) link.send({ type: "reflex", faceVoice: reflexes.faceVoice, stopOnPickup: reflexes.stopOnPickup });
+      reflexesNow = await options.reflexesOf();
+      writeReflexes(link);
     } catch (error) {
       options.onDiagnostic?.("the motion controller's reflexes could not be read", { error: errorMessage(error) });
     }
+  };
+
+  /** The cue's levels, said on a version 3 line until written: the latest only, tried again after a busy line. */
+  const offerLevels = () => {
+    const link = connected;
+    if (levelsNow === undefined || link === undefined || link.version < 3 || levelsLater !== undefined) return;
+    if (levelsSent?.link === link && levelsSent.levels === levelsNow) return;
+    if (link.send({ type: "cue", ...levelsNow }) !== undefined) {
+      levelsSent = { link, levels: levelsNow };
+      return;
+    }
+    levelsLater = setTimeout(() => {
+      levelsLater = undefined;
+      offerLevels();
+    }, BUSY_RETRY_MS);
+    levelsLater.unref();
   };
 
   const connect = async (): Promise<Connected> => {
@@ -448,6 +523,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       sentGoals,
       lost: () => lost,
       ...(deadmanMs === undefined ? {} : { deadmanMs }),
+      ...(version >= 3 && answer.envelope !== undefined ? { envelope: answer.envelope } : {}),
       beat: () => {
         if (version < 3) {
           send({ type: "beat" });
@@ -472,6 +548,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     beat.unref();
     options.onAttached?.(true);
     await sendReflexes(made);
+    offerLevels();
     offerGaze();
     return made;
   };
@@ -523,6 +600,23 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     attend(gaze) {
       gazeNow = gaze;
       offerGaze();
+    },
+    expressive(on) {
+      if (on === expressiveGate) return;
+      expressiveGate = on;
+      if (connected !== undefined && connected.version >= 3) writeReflexes(connected);
+    },
+    cue(cue) {
+      const levels = { lifecycle: cue.lifecycle, expression: cue.affect.expression };
+      const changed = levelsNow?.lifecycle !== levels.lifecycle || levelsNow.expression !== levels.expression;
+      if (changed) levelsNow = levels;
+      const link = connected;
+      // A gesture is motion nobody asked for: sent once, with the levels, only while it may run; never replayed.
+      if (cue.gesture !== undefined && link !== undefined && expressiveNow(link) && levelsLater === undefined) {
+        if (link.send({ type: "cue", ...levels, gesture: cue.gesture }) !== undefined) levelsSent = { link, levels: levelsNow ?? levels };
+        return;
+      }
+      if (changed) offerLevels();
     },
     async refreshReflexes() {
       if (connected !== undefined) await sendReflexes(connected);
@@ -580,6 +674,10 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       reconnect = undefined;
       if (gazeLater !== undefined) clearTimeout(gazeLater);
       gazeLater = undefined;
+      if (levelsLater !== undefined) clearTimeout(levelsLater);
+      levelsLater = undefined;
+      if (reflexLater !== undefined) clearTimeout(reflexLater);
+      reflexLater = undefined;
       connected?.stop();
       drop(new TaviError("UNAVAILABLE", "the owner is closing"));
     },

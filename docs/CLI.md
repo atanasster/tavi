@@ -2607,8 +2607,9 @@ Keys:
   Unset: none.
 - `sensor.sources`: JSON — the home systems Tavi reads sensors from, set with
   `tavi sensor source add`. Unset: none.
-- `motion.reflexes`: `faceVoice,stopOnPickup` or `none` — the motion
-  controller's own reflexes that are on. Unset: `stopOnPickup`.
+- `motion.reflexes`: any of `faceVoice,stopOnPickup,expressive`, or `none` —
+  the motion controller's own reflexes that are on. Unset:
+  `stopOnPickup,expressive`.
 - `memory`: JSON, the whole memory section, such as `{"enabled":false}` or
   `{"capture":"off","limits":{"evidence":4}}` (docs/MEMORY.md B.3).
   Unset: memory on, the model may suggest memory, the default limits.

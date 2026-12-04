@@ -272,11 +272,14 @@ Keys:
   sensor.sources             The home systems Tavi reads sensors from, set
                              with tavi sensor source add (JSON here).
                              Default: none
-  motion.reflexes            faceVoice,stopOnPickup or none: the motion
-                             controller's own reflexes that are on. faceVoice
-                             turns the head toward a voice (off while muted);
-                             stopOnPickup stops the motors when the device is
-                             lifted. Default: stopOnPickup
+  motion.reflexes            Any of faceVoice,stopOnPickup,expressive, or none:
+                             the motion controller's own reflexes that are on.
+                             faceVoice turns the head toward a voice (off while
+                             muted); stopOnPickup stops the motors when the
+                             device is lifted; expressive lets a version 3 head
+                             move a little on its own (a sway, a nod, a look
+                             toward a voice), inside a small envelope.
+                             Default: stopOnPickup,expressive
   memory                     JSON: the whole memory section, such as
                              {"enabled":false}; tavi memory config changes one
                              key of it at a time. Default: memory on, the model

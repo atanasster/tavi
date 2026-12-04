@@ -8,6 +8,7 @@ import {
   motionChecksum,
   motionLineReader,
   OwnerMotionFrameSchema,
+  expressiveEnvelope,
   motionBeatMs,
 } from "../src/motion-protocol.js";
 
@@ -80,6 +81,18 @@ describe("the motion controller's line protocol", () => {
     expect(lines.slice(2)).toEqual(["after"]);
     read(`${"y".repeat(MOTION_MAX_LINE)}\n`);
     expect(lines.at(-1)).toBe("y".repeat(MOTION_MAX_LINE));
+  });
+
+  it("holds expressive motion inside the smaller of the controller's envelope and the owner's cap", () => {
+    expect(expressiveEnvelope({ panDeg: 30, tiltDeg: 5, speedDegS: 60 })).toEqual({ panDeg: 20, tiltDeg: 5, speedDegS: 30 });
+    const reflex = {
+      type: "reflex",
+      faceVoice: false,
+      stopOnPickup: true,
+      expressive: true,
+      envelope: { panDeg: 20, tiltDeg: 10, speedDegS: 30 },
+    } as const;
+    expect(decodeMotionLine(encodeMotionFrame(2, reflex, 3), OwnerMotionFrameSchema, 3)).toMatchObject({ ok: true, frame: reflex });
   });
 
   it("beats at a third of a version 3 controller's deadman, and every 200 ms for an older one", () => {

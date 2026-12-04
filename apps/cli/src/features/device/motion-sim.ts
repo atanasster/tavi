@@ -10,6 +10,7 @@ import {
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
   type MotionGoal,
+  type MotionEnvelope,
   type MotionLimits,
   type MotionOutcome,
   OwnerMotionFrameSchema,
@@ -60,6 +61,8 @@ export interface SimulatedControllerOptions {
   readonly heartbeatTimeoutMs?: number;
   /** Version 3: the deadman it names in its hello and keeps (default 300 ms); older versions keep `heartbeatTimeoutMs`. */
   readonly deadmanMs?: number;
+  /** Version 3: the envelope it declares for motion nobody asked for (default `SIMULATED_ENVELOPE`); null, none. */
+  readonly envelope?: MotionEnvelope | null;
   /** Deaf for this long after each connection opens, as a board that resets when its port opens is while it boots. */
   readonly bootMs?: number;
   readonly log?: (line: string) => void;
@@ -68,6 +71,8 @@ export interface SimulatedControllerOptions {
 export const SIMULATED_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
 /** The version it speaks unless told otherwise: 2, until it shows the agent's cues as version 3 asks. */
 export const SIMULATED_VERSION = 2;
+/** The room a version 3 simulated controller gives motion nobody asked for: wider than the owner's cap, so the cap shows. */
+export const SIMULATED_ENVELOPE: MotionEnvelope = { panDeg: 30, tiltDeg: 15, speedDegS: 60 };
 /** The deadman a version 3 simulated controller names: inside `MOTION_V3_MAX_DEADMAN_MS`, as one with wheels must. */
 export const SIMULATED_DEADMAN_MS = 300;
 
@@ -106,7 +111,14 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const pickupAll = () => {
     for (const pickup of pickups) pickup();
   };
-  const helloFrame: ControllerMotionFrame = { type: "hello", version: speaks, limits, ...(deadmanMs === undefined ? {} : { deadmanMs }) };
+  const envelope = speaks >= 3 ? (options.envelope === undefined ? SIMULATED_ENVELOPE : (options.envelope ?? undefined)) : undefined;
+  const helloFrame: ControllerMotionFrame = {
+    type: "hello",
+    version: speaks,
+    limits,
+    ...(deadmanMs === undefined ? {} : { deadmanMs }),
+    ...(envelope === undefined ? {} : { envelope }),
+  };
   // A frame of a version past the owner's: the same body under that version's header, and its checksum.
   const framed = (line: string): string => {
     if (speaks <= MOTION_PROTOCOL_VERSION) return line;
@@ -186,6 +198,10 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         // Version 3: each numbered beat answered with its number, which times the round trip.
         else if (frame.type === "beat") {
           if (frame.n !== undefined && version >= 3) send({ type: "beat", n: frame.n });
+        } else if (frame.type === "cue") {
+          // Version 3: what the agent is doing, said as it changes; a gesture once per id.
+          const gesture = frame.gesture === undefined ? "" : `, ${frame.gesture.kind} ${frame.gesture.id}`;
+          log(`cue ${frame.lifecycle ?? "-"} ${frame.expression ?? "-"}${gesture}`);
         } else if (frame.type === "attend") {
           // Version 3: where the voice came from. With faceVoice on, the head turns to it, within its pan limit.
           log(`attend ${String(frame.azimuthDeg)}° (weight ${String(frame.weight)})`);
@@ -198,7 +214,11 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         } else if (frame.type === "reflex") {
           stopOnPickup = frame.stopOnPickup;
           faceVoice = frame.faceVoice;
-          log(`reflexes: faceVoice ${frame.faceVoice ? "on" : "off"}, stopOnPickup ${frame.stopOnPickup ? "on" : "off"}`);
+          const expressive =
+            frame.expressive === undefined
+              ? ""
+              : `, expressive ${frame.expressive ? "on" : "off"}${frame.envelope === undefined ? "" : ` within ±${String(frame.envelope.panDeg)}° pan, ±${String(frame.envelope.tiltDeg)}° tilt, ${String(frame.envelope.speedDegS)}°/s`}`;
+          log(`reflexes: faceVoice ${frame.faceVoice ? "on" : "off"}, stopOnPickup ${frame.stopOnPickup ? "on" : "off"}${expressive}`);
           report();
         }
       }),

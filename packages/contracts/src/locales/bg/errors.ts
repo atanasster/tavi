@@ -388,7 +388,7 @@ export const errors = {
     "{value} не е списък от вид=число, например presence.entered=120000, всеки със сензорен вид и цяло число до {max}, или none",
   "error.settings.sensorDecide": "{value} не е off, shadow или on",
   "error.settings.motionReflexes":
-    "{value} не е списък с рефлекси на движението: дай faceVoice, stopOnPickup или двата, разделени със запетая, или none",
+    "{value} не е списък с рефлекси на движението: дай някои от faceVoice, stopOnPickup и expressive, разделени със запетая, или none",
   "error.settings.cameraListed":
     "{value} не е списък с камери: добави такава с tavi camera add home-assistant --entity camera.<id> --name <име>",
   "error.settings.sensorOs":

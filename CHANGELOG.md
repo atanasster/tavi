@@ -8,6 +8,18 @@ change behaviour or stored data.
 
 ### Changed
 
+- **A version 3 motion controller's head now moves on its own.** The new
+  `expressive` reflex, on by default, lets a head that declares an envelope nod
+  as you finish speaking, glance away while Tavi thinks and look toward your
+  voice: head only, within ±20° pan, ±10° tilt and 30° a second (or the
+  controller's own envelope when smaller), never after a "stop" or a barge-in
+  until the next turn, while lifted, in quiet hours, asleep or at `minimal`
+  board load, and never from the model's text. `tavi config set
+  motion.reflexes stopOnPickup` turns it off. A version 1 or 2 controller moves
+  exactly as before. Protocol version 3 also numbers and answers beats (the
+  round trip and the controller's deadman are in `tavi device status`, and a
+  hung controller is dropped after a second), and carries where to attend, so
+  `faceVoice` works with a sidecar's microphone array.
 - `tavi setup vision`: the small vision model for this machine's memory
   (Qwen3.5 0.8B, Qwen3.5 2B, Gemma 4 E2B or Qwen3.5 4B, all Apache-2.0), each
   file pinned by size and SHA-256, with the commands that fetch, check, serve

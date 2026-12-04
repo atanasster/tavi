@@ -150,7 +150,7 @@ export interface DeviceCommandDependencies {
    */
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
   /** The motion controller's reflexes in force, when one is attached: `faceVoice` off while muted. */
-  readonly reflexesOf?: () => Promise<{ readonly faceVoice: boolean; readonly stopOnPickup: boolean }>;
+  readonly reflexesOf?: () => Promise<NonNullable<DeviceSettingsResult["reflexes"]>>;
   /** The person's presence or microphone may have changed: what the heartbeat held for them may be told now. */
   readonly presenceChanged?: () => void;
   /** Tells the motion controller its reflexes again, after the mute switch moved. */
