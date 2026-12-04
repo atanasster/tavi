@@ -23,8 +23,10 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { join, resolve } from "node:path";
+import { totalmem } from "node:os";
 import { probeVideoDecoder } from "../video/host.js";
 import { benchVisionAndRecord } from "./vision-bench.js";
+import { visionSetupLines, visionSetupPlan } from "./vision-setup.js";
 import { modelsSuggestCommand } from "./suggest-command.js";
 import { modelsSyncCommand } from "./sync-command.js";
 import { modelsReplaceCommand } from "./replace-command.js";
@@ -54,6 +56,35 @@ export async function modelsCommand(
   if (options.action === "sync") return modelsSyncCommand(options, io, runtimeFactory);
   // It reads every use and may write a routine revision each: a whole runtime offline, its own path.
   if (options.action === "replace") return modelsReplaceCommand(options, io, runtimeFactory);
+  // `tavi setup vision`: read from the machine; with a connection, then the bench as `models bench --vision` runs it.
+  if (options.action === "vision-setup") {
+    const plan = visionSetupPlan({
+      totalBytes: totalmem(),
+      platform: process.platform,
+      arch: process.arch,
+      dataDirectory: options.dataDirectory,
+      ...(options.visionTier === undefined ? {} : { tier: options.visionTier }),
+    });
+    if (options.json !== true) {
+      io.stdout(`${visionSetupLines(plan).join("\n")}\n`);
+      if (options.connectionId === undefined) return EXIT.ok;
+      io.stdout("\n");
+      return await modelsCommand({ ...options, action: "bench" }, io, runtimeFactory);
+    }
+    if (options.connectionId === undefined) {
+      emitJson(io, plan);
+      return EXIT.ok;
+    }
+    // One JSON document: the plan, and the bench's own answer beside it.
+    let benched = "";
+    const code = await modelsCommand(
+      { ...options, action: "bench" },
+      { ...io, stdout: (chunk) => void (benched += chunk) },
+      runtimeFactory,
+    );
+    emitJson(io, { ...plan, bench: benched.trim() === "" ? null : (JSON.parse(benched) as unknown) });
+    return code;
+  }
   // Asked for by its flag, before an owner is looked for, so both paths say it alike.
   // A local connection may leave --credential out: it gets a placeholder of its own.
   if (
@@ -259,7 +290,8 @@ function modelsOnOwner(options: ResolvedDataDirectory<ModelsCommandOptions>, io:
     ...(options.action === "bench" ? { timeoutMs: 13 * 60_000 } : {}),
     build: () => {
       // `suggest` and `sync` never reach here: each has its own path (`suggest-command.ts`, `sync-command.ts`).
-      if (options.action === "suggest" || options.action === "sync" || options.action === "replace") return EXIT.usage;
+      if (options.action === "suggest" || options.action === "sync" || options.action === "replace" || options.action === "vision-setup")
+        return EXIT.usage;
       // The owner resolves a connection's credential through its own chain;
       // a file handed to this process would be ignored, so it is refused.
       if (options.credentialFile !== undefined) {

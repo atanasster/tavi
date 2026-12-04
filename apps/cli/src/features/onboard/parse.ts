@@ -1,8 +1,38 @@
-import { ONBOARDING_STEP_KINDS, type OnboardingStepKind } from "@tavi/contracts";
+import { ONBOARDING_STEP_KINDS, VISION_TIERS, type OnboardingStepKind, type VisionTier } from "@tavi/contracts";
 import { UsageError, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 // ------------------------------------------------------------------ onboard and setup
+/** `tavi setup vision`: a models action, since it names a model and benches a connection, and needs no owner. */
+function parseSetupVision(argv: readonly string[]): ParsedCommand {
+  const usage = SETUP_USAGE;
+  const parsed = parseFlags(argv, {
+    usage,
+    valued: ["--data-dir", "--tier", "--connection", "--model", "--credential-file"],
+    switches: ["--json"],
+    positional: () => "setup vision takes no other argument",
+  });
+  if (parsed === "help") return { command: "help", usage };
+  const tier = parsed.flags.get("--tier");
+  if (tier !== undefined && !(VISION_TIERS as readonly string[]).includes(tier))
+    throw new UsageError(`Unknown --tier ${JSON.stringify(tier)}; expected one of ${VISION_TIERS.join(", ")}`, usage);
+  const connectionId = parsed.flags.get("--connection");
+  for (const flag of ["--model", "--credential-file"])
+    if (parsed.flags.has(flag) && connectionId === undefined) throw new UsageError(`${flag} goes with --connection`, usage);
+  return {
+    command: "models",
+    usage,
+    models: {
+      action: "vision-setup",
+      ...(tier === undefined ? {} : { visionTier: tier as VisionTier }),
+      ...(connectionId === undefined ? {} : { connectionId }),
+      ...(parsed.flags.get("--model") === undefined ? {} : { model: parsed.flags.get("--model") as string }),
+      ...(parsed.flags.get("--credential-file") === undefined ? {} : { credentialFile: parsed.flags.get("--credential-file") as string }),
+      ...(parsed.flags.get("--data-dir") === undefined ? {} : { dataDirectory: parsed.flags.get("--data-dir") as string }),
+      ...(parsed.switches.has("--json") ? { json: true } : {}),
+    },
+  };
+}
 
 const ONBOARD_ACTIONS = ["status", "provider", "reset", "import"] as const;
 
@@ -113,6 +143,14 @@ Goes through every setup step (or one: model, about, search, apps, tasks,
 channels, voice, service, ideas), showing what is set now and keeping it on Enter. The only
 command that changes a step that is done. See also: tavi onboard.
 
+  tavi setup vision [--tier 2gb|4gb|8gb|16gb] [--connection <id> [--model <id>]
+                    [--credential-file <path>]] [--json] [--data-dir <path>]
+             The small vision model for this machine's memory: the commands
+             that fetch it, check its SHA-256, serve it with llama-server and
+             connect it. Nothing is downloaded or started. With --connection,
+             then benches that local connection (tavi models bench --vision),
+             which sizes a device's camera glance.
+
 Headless (no prompt at all):
   tavi setup --non-interactive --preset <id> [--base-url <url>]
              (--key-file <path> | --key-stdin)
@@ -197,6 +235,7 @@ export function parseOnboard(argv: readonly string[]): ParsedCommand {
 
 export function parseSetup(argv: readonly string[]): ParsedCommand {
   const usage = SETUP_USAGE;
+  if (argv[0] === "vision") return parseSetupVision(argv.slice(1));
   const parsed = parseFlags(argv, {
     usage,
     valued: [

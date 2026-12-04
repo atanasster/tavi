@@ -41,6 +41,17 @@ Under the device profile a chat runs under the voice prompt (`tavi system-prompt
 
 A 4 GB board rarely holds a chat model and a separate vision model at once. Serve one small vision-language model instead, with its projector, from `llama-server` (`llama-server -m model.gguf --mmproj mmproj.gguf -c 16384`), connect it with `tavi setup model` (it is found on its default port, 9931) and make it the default: the same model then answers and reads the images a chat views. With `--profile device` it stays the only model the board loads.
 
+`tavi setup vision` names one for the board's memory, each under a permissive licence (Apache-2.0), with the commands that download it and its projector, check both against their pinned SHA-256, serve them and connect them; it downloads and starts nothing itself ([CLI.md](CLI.md#tavi-setup-vision)):
+
+| Memory | Model | Files (model, projector) |
+| --- | --- | --- |
+| under 3 GiB | Qwen3.5 0.8B | Q4_0, about 560 MB; Q8_0, 116 MB |
+| 3 GiB and more | Qwen3.5 2B | Q4_K_M, 1.3 GB; F16, 668 MB |
+| 6 GiB and more | Gemma 4 E2B | Q4_0, 2.8 GB; Q8_0, 557 MB |
+| 12 GiB and more | Qwen3.5 4B | Q4_K_M, 3.0 GB; Q8_0, 367 MB |
+
+Each is provisional until it has been run on a board of its size with [the vision eval](../evals/vision/README.md), and the command says so: nothing is claimed about how fast any of them reads. A model under another licence may serve you better; it is yours to choose and serve the same way, and Tavi never names it. `tavi setup vision --connection <id>` then benches the connection, as below.
+
 ### What a picture costs to read
 
 A vision model reads a picture as image tokens, and on a board those take most of a look's time. Measure what yours costs with `tavi models bench --vision <connection>`: it sends a test picture at 224, 448 and 768 pixels and records how many tokens each made and how long they took to read, from `llama-server`'s own timings. A device's owner then sizes each camera glance to the largest picture that reads within `camera.glanceBudgetMs` (4 s unless set); with no measurement it asks for 448 pixels. `tavi doctor` prints the Vision line: Home's model, whether it reads images, the glance's size and its measured cost. Measured figures for a Raspberry Pi 5, an RK3588 board and a Jetson Orin Nano will be published here; until then, run the bench on your own board.

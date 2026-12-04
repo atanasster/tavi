@@ -23,6 +23,8 @@ export const VECTORS = [
   "browser.observe",
   "browser.extract",
   "vision_act",
+  // Text the camera read from pixels (a label, a sign, a screen in view): the world's words, untrusted.
+  "camera.read",
   "email.body",
   "email.quoted",
   "email.forward",

@@ -77,6 +77,7 @@ export * from "./limits.js";
 export * from "./pdf-engine.js";
 export * from "./video.js";
 export * from "./image-budget.js";
+export * from "./vision-models.js";
 export * from "./video-sniff.js";
 export * from "./video-engine.js";
 export * from "./movement-templates.js";

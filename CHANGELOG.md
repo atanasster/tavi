@@ -8,6 +8,14 @@ change behaviour or stored data.
 
 ### Changed
 
+- `tavi setup vision`: the small vision model for this machine's memory
+  (Qwen3.5 0.8B, Qwen3.5 2B, Gemma 4 E2B or Qwen3.5 4B, all Apache-2.0), each
+  file pinned by size and SHA-256, with the commands that fetch, check, serve
+  and connect it; it downloads and starts nothing. `--connection` then benches
+  the connection, which sizes a device's glance. Every tier is provisional until
+  measured on a board. `evals/vision` measures one call against two, image
+  tokens per glance size, English and Bulgarian reading and thinking blocks on a
+  local `llama-server`; the injection suite gains text read by the camera.
 - What a device notices without being asked: the visual kinds `visual.objects`
   (everyday objects from a fixed list, each with a count and a zone; never a
   person), `visual.scene_changed` and `gesture.point` (a zone, not an angle).

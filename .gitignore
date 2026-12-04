@@ -36,6 +36,8 @@ evals/pdf/results/
 # Generated video fixtures and trial reports (evals/video/README.md)
 evals/video/fixtures/out/
 evals/video/results/
+# Vision eval reports (evals/vision/README.md)
+evals/vision/results/
 
 # The sandbox matrix's raw job logs (scripts/sandbox-matrix.sh).
 reports/sandbox-matrix/

@@ -22,6 +22,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
 - [Command Reference](#command-reference)
   - [`tavi onboard`](#tavi-onboard)
   - [`tavi setup`](#tavi-setup)
+    - [`tavi setup vision`](#tavi-setup-vision)
   - [`tavi run`](#tavi-run)
   - [`tavi run` under a live owner](#tavi-run-under-a-live-owner)
   - [`tavi abort`](#tavi-abort)
@@ -542,7 +543,7 @@ tavi onboard import [--from openclaw|hermes] [--dry-run] [--with-secrets] [--jso
 
 ### `tavi setup`
 
-Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). The only command that changes a step that is done.
+Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`; `vision` is [its own](#tavi-setup-vision)), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). The only command that changes a step that is done.
 
 ```bash
 tavi setup [<step>] [--workspace <id>] [--data-dir <path>] [--plain] [--paste]
@@ -570,6 +571,20 @@ tavi setup --non-interactive --preset <id> [--base-url <url>] (--key-file <path>
 With `--channel-secret`, that channel is added and tested on a running owner (an id or field its catalog does not list is refused, `INVALID_INPUT`, before any file is read), and pairing is left open with `next: "tavi channels pair <channel>"` (channels are optional, so the exit ignores it); with no owner running it exits `4`, since a channel lives in the owner (`tavi serve`).
 
 A required step left open exits `3`, naming the flag it needs (`--json`: `{ "exit": 3, "missing": "--key-file", "next": …, "ignored": […], "status": … }`).
+
+#### `tavi setup vision`
+
+The small vision model for this machine, and how to serve it. Nothing is downloaded or started: it prints the commands.
+
+```bash
+tavi setup vision [--tier 2gb|4gb|8gb|16gb] [--connection <id> [--model <id>] [--credential-file <path>]] [--json] [--data-dir <path>]
+```
+
+It reads the machine's memory and platform and names the default for its tier, each a GGUF model and its projector under a permissive licence (Apache-2.0): Qwen3.5 0.8B below 3 GiB, Qwen3.5 2B from 3 GiB, Gemma 4 E2B from 6 GiB and Qwen3.5 4B from 12 GiB. Then come the commands that fetch both files from Hugging Face, check each against its pinned SHA-256 (`sha256sum -c`, `shasum -a 256 -c` on a Mac), serve them (`llama-server -m … --mmproj … -c 16384` on a 2 or 4 GB board, whose device profile has compact tools, and `-c 65536` above, where Tavi's full tools need 48K or more) and connect them (`tavi setup model --preset llamacpp`). On Windows the commands are PowerShell's (`New-Item`, `curl.exe`, `Get-FileHash`). A tier no board has yet been measured on is called provisional, and nothing is claimed about how fast it reads ([evals/vision](../evals/vision/README.md)). A model under another licence is yours to serve the same way; it is never named here.
+
+- `--tier <tier>`: Name the tier instead of reading it from the machine's memory.
+- `--connection <id>`: Once the model is served and connected, bench it: `tavi models bench --vision <id>`, whose figures size a device's camera glance within `camera.glanceBudgetMs`. `--model` and `--credential-file` are the bench's.
+- `--json`: The plan as JSON (`{ tier, tierFrom, memoryGiB, platform, choice, directory, contextTokens, commands }`), and with `--connection` the bench's answer under `bench`, in one document.
 
 ### `tavi run`
 

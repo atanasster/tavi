@@ -6,6 +6,7 @@ import {
   type ModelTarget,
   type PdfEngine,
   type PdfInput,
+  type VisionTier,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -35,10 +36,15 @@ const MODELS_ACTIONS = [
   "sync",
   "replace",
 ] as const;
-type ModelsAction = (typeof MODELS_ACTIONS)[number];
+/** `vision-setup` is `tavi setup vision`'s: not a `tavi models` action. */
+type ModelsAction = (typeof MODELS_ACTIONS)[number] | "vision-setup";
 
 export interface ModelsCommandOptions {
   readonly action: ModelsAction;
+  /** `vision-setup`: the tier named with `--tier`, in place of the machine's memory. */
+  readonly visionTier?: VisionTier;
+  /** `vision-setup`: the plan as JSON. */
+  readonly json?: boolean;
   readonly connectionId?: string;
   readonly label?: string;
   readonly baseUrl?: string;
@@ -198,6 +204,8 @@ export function parseModels(argv: readonly string[]): ParsedCommand {
     suggest: ["--data-dir"],
     sync: ["--data-dir"],
     replace: ["--data-dir", "--with", "--connection", "--yes"],
+    // `tavi setup vision`'s, parsed there: never reached here.
+    "vision-setup": [],
   };
   const allowed = allowedFlags[action as ModelsAction];
 

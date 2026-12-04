@@ -38,6 +38,11 @@ walkGuide("run-and-maintain/give-tavi-a-camera", {
   serve: ["--profile", "device"],
   steps: {
     "use-a-model-that-sees": async (walk) => {
+      // A 4 GB board's tier, named, so the walk reads the same on any machine: it prints, and fetches nothing.
+      const named = walk.tavi("setup", "vision", "--tier", "4gb");
+      expect(named).toContain("Vision model: Qwen3.5 2B (Apache-2.0)");
+      expect(named).toMatch(/\| (?:sha256sum|shasum -a 256) -c -/);
+      expect(named).toContain("Provisional");
       const server = await startModelServer({ port: PORT, models: [MODEL_ID] });
       expect(server.baseUrl, `port ${PORT} is taken: the pictures would show another address`).toBe(BASE_URL);
       const add = ["models", "add", "local", "--base-url", BASE_URL, "--model", MODEL_ID, "--local-only"];

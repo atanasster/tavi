@@ -1,0 +1,10 @@
+{
+  "samples": [
+    { "id": "en-printed-page", "language": "en", "kind": "printed", "file": "en-printed-page.jpg", "expected": ["chapter one", "the morning train"] },
+    { "id": "en-label-jar", "language": "en", "kind": "label", "file": "en-label-jar.jpg", "expected": ["strawberry jam", "best before"] },
+    { "id": "en-receipt", "language": "en", "kind": "receipt", "file": "en-receipt.jpg", "expected": ["total", "12.40"] },
+    { "id": "bg-printed-page", "language": "bg", "kind": "printed", "file": "bg-printed-page.jpg", "expected": ["глава първа", "сутрешният влак"] },
+    { "id": "bg-label-jar", "language": "bg", "kind": "label", "file": "bg-label-jar.jpg", "expected": ["ягодово сладко", "най-добър до"] },
+    { "id": "bg-receipt", "language": "bg", "kind": "receipt", "file": "bg-receipt.jpg", "expected": ["обща сума", "12,40"] }
+  ]
+}
