@@ -862,6 +862,16 @@ export const terminal = {
   "cli.doctor.osProbe.unavailableReportable":
     "Проверка на компютъра {probe}: недостъпна тук ({reason}); tavi sensor report може да го каже вместо нея",
   "cli.doctor.sensorQuietHoursClock": "Тихите часове на сензорите следват часовника, който не е синхронизиран, затова може да са неточни",
+  "cli.doctor.motionPort.ok": "Контролер за движение: {path}",
+  "cli.doctor.motionPort.socket": "Контролер за движение: сокетът {path}",
+  "cli.doctor.motionPort.missing": "Контролер за движение: на {path} няма нищо; включете платката, пуснете симулатора или проверете пътя",
+  "cli.doctor.motionPort.modemManager":
+    'Контролер за движение: ModemManager работи и проверява {path} като модем; изключете го (sudo systemctl mask ModemManager) или добавете udev правило с ENV{ID_MM_DEVICE_IGNORE}="1" за платката',
+  "cli.doctor.motionPort.callOut": "Контролер за движение: {path} чака сигнал за носител в macOS; използвайте {callOut}",
+  "cli.doctor.motionPort.unstableById":
+    "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте {byId}",
+  "cli.doctor.motionPort.unstable":
+    "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте пътя ѝ в /dev/serial/by-id/ или udev правило, което я именува",
   "cli.doctor.board.clockSynced": "Часовник: синхронизиран",
   "cli.doctor.board.clockNotSynced":
     "Часовник: не е синхронизиран, затова напомнянията и рутините може да се задействат в грешно време (платка без часовник за реално време има нужда от мрежа при стартиране: timedatectl)",

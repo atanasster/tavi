@@ -32,7 +32,7 @@ export type ThrottledFile = () => Promise<string | undefined>;
 
 const STATES: readonly ThrottleState[] = ["under-voltage", "frequency-capped", "throttled", "soft-temperature-limit"];
 
-const runCommand: BoardCommand = (command, args) =>
+export const runCommand: BoardCommand = (command, args) =>
   new Promise((resolve) => {
     execFile(command, [...args], { timeout: 2000, encoding: "utf8" }, (error, stdout) => resolve(error ? undefined : stdout));
   });

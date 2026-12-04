@@ -178,6 +178,24 @@ function sensorSourceLines(sources: unknown, t: CoreT): string[] {
   });
 }
 
+/** The motion controller's port, when the owner has one: what would make it unreliable, and what to do. */
+function motionPortLines(port: Record<string, unknown>, t: CoreT): string[] {
+  if (typeof port["path"] !== "string") return [];
+  const path = port["path"];
+  if (port["missing"] === true) return [`✗ ${t("cli.doctor.motionPort.missing", { path })}`];
+  if (port["socket"] === true) return [`✓ ${t("cli.doctor.motionPort.socket", { path })}`];
+  const lines: string[] = [];
+  if (port["modemManager"] === true) lines.push(`– ${t("cli.doctor.motionPort.modemManager", { path })}`);
+  if (typeof port["callOut"] === "string") lines.push(`– ${t("cli.doctor.motionPort.callOut", { path, callOut: port["callOut"] })}`);
+  if (port["stable"] === false)
+    lines.push(
+      typeof port["byId"] === "string"
+        ? `– ${t("cli.doctor.motionPort.unstableById", { path, byId: port["byId"] })}`
+        : `– ${t("cli.doctor.motionPort.unstable", { path })}`,
+    );
+  return lines.length > 0 ? lines : [`✓ ${t("cli.doctor.motionPort.ok", { path })}`];
+}
+
 /** Under the device profile on Linux: the board's clock and, on a Raspberry Pi, its power supply and CPU. */
 function boardLines(board: Record<string, unknown>, t: CoreT): string[] {
   const lines: string[] = [];
@@ -270,6 +288,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           }`,
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
           ...boardLines(recordOf(runtime["board"]), t),
+          ...motionPortLines(recordOf(runtime["motionController"]), t),
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...osProbeLines(runtime["osProbes"], t),
           ...sensorSourceLines(runtime["sensorSources"], t),

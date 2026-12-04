@@ -149,6 +149,7 @@ import {
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
+import { noteMotionPort } from "../features/doctor/motion-port.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
@@ -828,6 +829,7 @@ export async function serve(
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
     // world state and its reflexes are set before anything moves.
     if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
+      noteMotionPort(runtime, options.motionController);
       const link: MotionLink = createMotionLink(options.motionController, {
         reflexesOf: async () => await motionReflexesOf(runtime, state.target.workspaceId),
         onTelemetry: (telemetry) =>

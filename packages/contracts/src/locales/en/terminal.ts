@@ -843,6 +843,16 @@ export const terminal = {
   "cli.doctor.osProbe.unavailable": "OS probe {probe}: unavailable here ({reason})",
   "cli.doctor.osProbe.unavailableReportable": "OS probe {probe}: unavailable here ({reason}); tavi sensor report can say it instead",
   "cli.doctor.sensorQuietHoursClock": "Sensor quiet hours follow the clock, which is not synchronised, so they may be off",
+  "cli.doctor.motionPort.ok": "Motion controller: {path}",
+  "cli.doctor.motionPort.socket": "Motion controller: the socket {path}",
+  "cli.doctor.motionPort.missing": "Motion controller: nothing is at {path}; plug the board in, start the simulator, or check the path",
+  "cli.doctor.motionPort.modemManager":
+    'Motion controller: ModemManager is running and probes {path} as a modem; mask it (sudo systemctl mask ModemManager), or add a udev rule with ENV{ID_MM_DEVICE_IGNORE}="1" for the board',
+  "cli.doctor.motionPort.callOut": "Motion controller: {path} waits for a carrier on macOS; use {callOut}",
+  "cli.doctor.motionPort.unstableById":
+    "Motion controller: {path} may change name when the board is replugged or the device reboots; use {byId}",
+  "cli.doctor.motionPort.unstable":
+    "Motion controller: {path} may change name when the board is replugged or the device reboots; use its /dev/serial/by-id/ path, or a udev rule that names it",
   "cli.doctor.board.clockSynced": "Clock: synchronised",
   "cli.doctor.board.clockNotSynced":
     "Clock: not synchronised, so reminders and routines may fire at the wrong time (a board with no real-time clock needs the network at boot: timedatectl)",
