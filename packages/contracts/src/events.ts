@@ -30,6 +30,20 @@ import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 /** Client v3 adds task.spawned, v4 wait.settled, v5 browser.controlled, v6 turn.steered, v7 plugin.status, plugin.notice, plugin.state and turn.suggested, v8 task.stopped, v9 a device sensor's `effect` answer and `volume.set` and `chime` effects; older strict event consumers are refused at handshake. IPC frames version separately. */
 export const CLIENT_PROTOCOL_VERSION = 9;
 
+/**
+ * A screen's frames: sent only on a device's `display` subscription, never into a run's stream, whose bus refuses
+ * them.
+ */
+export const DISPLAY_EVENT_KINDS = [
+  "display.scene",
+  "display.attend",
+  "display.speech",
+  "display.caption",
+  "display.card",
+  "display.status",
+  "display.clear",
+] as const;
+
 export const CLIENT_EVENT_KINDS = [
   "run.started",
   "text.delta",
@@ -38,13 +52,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.qos",
   "device.effect",
   "device.cue",
-  "display.scene",
-  "display.attend",
-  "display.speech",
-  "display.caption",
-  "display.card",
-  "display.status",
-  "display.clear",
+  ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
   "tool.failed",

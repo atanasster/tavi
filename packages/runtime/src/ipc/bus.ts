@@ -1,6 +1,7 @@
 import {
   CLIENT_PROTOCOL_VERSION,
   ClientEventSchema,
+  DISPLAY_EVENT_KINDS,
   type ClientEvent,
   TaviError,
   type IpcCursor,
@@ -469,7 +470,14 @@ export function createRunEventBus(options: RunEventBusOptions): RunEventBus {
     return { event: carriesPayload ? (JSON.parse(encoded) as ClientEvent) : validated, encoded };
   };
 
+  const displayKinds: ReadonlySet<string> = new Set(DISPLAY_EVENT_KINDS);
   const publish = (taskId: string, event: UnsequencedClientEvent): ClientEvent => {
+    // A screen's frames go to a device's display subscription alone: no run's stream carries them to its subscribers.
+    if (displayKinds.has(event.kind))
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${event.kind} is a screen's frame: it is sent on a device's display subscription, never in a run`,
+      );
     const ring = ringFor(taskId);
     const { event: envelope, encoded } = envelopeOf(ring.sequence, event);
     ring.sequence += 1;

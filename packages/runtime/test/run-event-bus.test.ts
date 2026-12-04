@@ -78,6 +78,16 @@ describe("sequencing", () => {
     const events = bus();
     expect(() => events.publish("task-1", { kind: "text.delta", runId: "task-1" } as never)).toThrow();
   });
+
+  it("refuses a screen's frame, which only a device's display subscription carries, and sends it to no subscriber", () => {
+    const events = bus();
+    const seen: ClientEvent[] = [];
+    events.subscribe({ taskId: "task-1", deliver: (event) => seen.push(event) });
+    const clear = { kind: "display.clear", runId: "task-1", attemptId: "a1", clear: { rev: 1, what: "all" } } as const;
+    expect(() => events.publish("task-1", clear)).toThrow(/a screen's frame/);
+    expect(seen).toEqual([]);
+    expect(events.retains("task-1")).toBe(false);
+  });
 });
 
 describe("subscriptions and cursors", () => {
