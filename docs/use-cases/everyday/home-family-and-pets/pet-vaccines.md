@@ -27,7 +27,7 @@ Run `tavi reminders list`, or open **Center → Schedule**, to see each reminder
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../../assets/use-cases/everyday/home-family-and-pets/pet-vaccines/03-check-the-reminder-dark.svg">
-  <img src="../../../assets/use-cases/everyday/home-family-and-pets/pet-vaccines/03-check-the-reminder.svg" alt="tavi reminders list: a reminder to renew Biscuit's leptospirosis on Monday 16 November, and one for the DHP vaccination">
+  <img src="../../../assets/use-cases/everyday/home-family-and-pets/pet-vaccines/03-check-the-reminder.svg" alt="tavi reminders list: a reminder to renew Biscuit's leptospirosis on Tuesday 15 December, and one for the DHP vaccination">
 </picture>
 
 ## What this is not
