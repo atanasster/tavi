@@ -36,6 +36,17 @@ describe("backing off", () => {
     expect(limiter.backoff("presence.entered")).toBe(1);
   });
 
+  it("keeps a fading rate of what each kind started that was let stand", () => {
+    const limiter = createKindLimiter();
+    expect(limiter.acceptRate("presence.entered", 0)).toBeUndefined();
+    limiter.started("presence.entered", 0);
+    expect(limiter.acceptRate("presence.entered", DISMISS_WINDOW_MS)).toBe(1);
+    limiter.started("presence.entered", 100_000);
+    limiter.dismissed(101_000);
+    expect(limiter.acceptRate("presence.entered", 101_000)).toBeCloseTo(0.7);
+    expect(limiter.acceptRate("gesture.wave", 101_000)).toBeUndefined();
+  });
+
   it("keeps each kind's start apart, so a wave right after a greeting neither hides nor takes its dismissal", () => {
     const limiter = createKindLimiter();
     limiter.started("presence.entered", 0);

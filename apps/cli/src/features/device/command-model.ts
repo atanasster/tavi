@@ -73,7 +73,7 @@ function hashOf(text: string): number {
 }
 
 /** The hashed features of an utterance (`commandText`), L2-normalised: bucket → value. */
-export function commandFeatures(text: string, dim: number): Map<number, number> {
+function commandFeatures(text: string, dim: number): Map<number, number> {
   const features = new Map<number, number>();
   const add = (key: string): void => {
     const bucket = hashOf(key) % dim;
@@ -114,7 +114,7 @@ function probabilities(
 }
 
 /** The likeliest class of `text` (already `commandText`) and its probability. */
-export function classifyCommand(weights: CommandWeights, text: string): { readonly cls: string; readonly p: number } {
+function classifyCommand(weights: CommandWeights, text: string): { readonly cls: string; readonly p: number } {
   const features = commandFeatures(text, weights.dim);
   const probs = probabilities(
     features,

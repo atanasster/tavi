@@ -106,7 +106,7 @@ export function sensorDataProblem(kind: SensorKind, data: Readonly<Record<string
 }
 
 /** Who an observation comes from, which decides what it may do: the device's own sidecar, this computer, or a home system. */
-export const SENSOR_TRUSTS = ["device", "local-os", "external"] as const;
+const SENSOR_TRUSTS = ["device", "local-os", "external"] as const;
 export type SensorTrust = (typeof SENSOR_TRUSTS)[number];
 
 /**

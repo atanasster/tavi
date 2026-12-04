@@ -33,7 +33,7 @@ export interface CommandContext {
 }
 
 /** How far a look goes with no number said: a glance, not a full turn of the head. */
-export const LOOK_PAN_DEG = 30;
+const LOOK_PAN_DEG = 30;
 export const LOOK_TILT_DEG = 20;
 /** How far a turn goes with no number said. */
 export const TURN_DEG = 90;

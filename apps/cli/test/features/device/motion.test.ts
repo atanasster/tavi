@@ -6,7 +6,7 @@ import { encodeMotionFrame, motionChecksum } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createMotionLink, type MotionLink } from "../../../src/features/device/motion.js";
+import { createMotionLink, createTelemetryGate, type MotionLink } from "../../../src/features/device/motion.js";
 import {
   SIMULATED_LIMITS,
   startSimulatedController,
@@ -261,5 +261,15 @@ describe("the motion link", () => {
     writeFileSync(file, "keep me");
     await expect(startSimulatedController({ socketPath: file })).rejects.toThrow("is not a socket");
     expect(readFileSync(file, "utf8")).toBe("keep me");
+  });
+});
+
+describe("the controller's telemetry rate", () => {
+  it("keeps five frames a second, drops the rest, and keeps every frame that carries an event", () => {
+    const gate = createTelemetryGate();
+    const kept = [0, 100, 200, 300, 400, 500, 600].map((atMs) => gate({ panDeg: 0 }, atMs));
+    expect(kept).toEqual([true, true, true, true, true, false, false]);
+    expect(gate({ event: "pickup" }, 700)).toBe(true);
+    expect(gate({ panDeg: 0 }, 1_000)).toBe(true);
   });
 });

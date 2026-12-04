@@ -19,6 +19,12 @@ const ALARM_TITLES: Readonly<Record<string, string>> = {
   "safety.water": "A water leak alarm is sounding",
 };
 
+/**
+ * The longest the digest is, in characters: about 40 tokens of English. Past it the least needed parts are left out,
+ * the temperature first and an alarm last.
+ */
+export const WORLD_DIGEST_MAX_CHARS = 160;
+
 /** How long a door or window is open before the heartbeat hears of it. */
 export const OPEN_TOO_LONG_MS = 10 * 60_000;
 /** Below this, a battery not charging is nearly empty. */
@@ -31,26 +37,37 @@ export const BATTERY_LOW_PCT = 15;
  */
 export function worldDigest(world: WorldSnapshot): string | undefined {
   if (world.sources.live.length === 0) return undefined;
-  const parts: string[] = [];
+  /** Each part with how much it is needed: the lowest goes first when the line is too long. */
+  const parts: { readonly text: string; readonly need: number }[] = [];
+  const push = (need: number, text: string): void => {
+    parts.push({ text, need });
+  };
   const { presence, attention, ambient } = world;
   if (presence.state === "present")
-    parts.push(
+    push(
+      5,
       presence.count !== undefined && presence.count > 1
         ? "More than one person is here."
         : attention.facing === true
           ? "Someone is here, facing the device."
           : "Someone is here.",
     );
-  else if (presence.state === "away") parts.push("Nobody is here.");
-  else if (presence.state === "unknown" && attention.idle === "away") parts.push("Nobody has used the computer for a while.");
-  if (attention.micInUse === true) parts.push("They are on a call.");
-  if (attention.busy === true) parts.push("They asked not to be disturbed.");
+  else if (presence.state === "away") push(5, "Nobody is here.");
+  else if (presence.state === "unknown" && attention.idle === "away") push(5, "Nobody has used the computer for a while.");
+  if (attention.micInUse === true) push(4, "They are on a call.");
+  if (attention.busy === true) push(3, "They asked not to be disturbed.");
   const alarms = ambient.alarms.flatMap((kind) => ALARM_WORDS[kind] ?? []);
-  if (alarms.length > 0) parts.push(`Sounding: ${alarms.join(", ")}.`);
-  if (ambient.open.length > 0) parts.push(ambient.open.length === 1 ? "A door or window is open." : "Doors or windows are open.");
+  if (alarms.length > 0) push(6, `Sounding: ${alarms.join(", ")}.`);
+  if (ambient.open.length > 0) push(2, ambient.open.length === 1 ? "A door or window is open." : "Doors or windows are open.");
   const temperature = ambient.readings["temperatureC"];
-  if (temperature !== undefined && Number.isFinite(temperature)) parts.push(`${String(Math.round(temperature))}°C.`);
-  return parts.length === 0 ? undefined : parts.join(" ");
+  if (temperature !== undefined && Number.isFinite(temperature)) push(1, `${String(Math.round(temperature))}°C.`);
+  const line = (kept: readonly { readonly text: string }[]): string => kept.map((part) => part.text).join(" ");
+  let kept = parts;
+  while (kept.length > 1 && line(kept).length > WORLD_DIGEST_MAX_CHARS) {
+    const least = Math.min(...kept.map((part) => part.need));
+    kept = kept.filter((part) => part.need !== least);
+  }
+  return kept.length === 0 ? undefined : line(kept);
 }
 
 /** A heartbeat signal the world state raises: its key, a hash that changes when it does, and a fixed title. */

@@ -6,6 +6,7 @@ import {
   MAX_COUNTED_SOURCES,
   OBSTACLE_HOLDS_MS,
   OPEN_TOO_LONG_MS,
+  WORLD_DIGEST_MAX_CHARS,
   worldDigest,
   worldSignals,
   createSensorHub,
@@ -272,6 +273,30 @@ describe("the world in words", () => {
     world.observe(stamp("os.idle", { seconds: 900 }, "os"));
     world.observe(stamp("os.focus", { on: true }, "report"));
     expect(worldDigest(world.snapshot())).toBe("Nobody has used the computer for a while. They asked not to be disturbed.");
+  });
+
+  it("stays within about 40 tokens, leaving out the temperature and an open door before an alarm", () => {
+    const time = clock();
+    const { world, stamp } = live(time);
+    world.observe(stamp("presence.entered", { count: 3 }));
+    world.observe(stamp("os.mic", { inUse: true }, "os"));
+    world.observe(stamp("os.focus", { on: true }, "report"));
+    world.observe(stamp("safety.smoke", undefined, "ha:binary_sensor.smoke"));
+    world.observe(stamp("safety.co", undefined, "ha:binary_sensor.co"));
+    world.observe(stamp("safety.water", undefined, "ha:binary_sensor.leak"));
+    world.observe(stamp("contact.opened", undefined, "ha:binary_sensor.door"));
+    world.observe(stamp("env.reading", { quantity: "temperatureC", value: 21 }, "ha:sensor.t"));
+    const digest = worldDigest(world.snapshot()) ?? "";
+    expect(digest.length).toBeLessThanOrEqual(WORLD_DIGEST_MAX_CHARS);
+    expect(digest).toContain("Sounding: the smoke alarm, the carbon monoxide alarm, a water leak alarm.");
+    expect(digest).toContain("More than one person is here.");
+    expect(digest).not.toContain("°C");
+  });
+
+  it("keeps whether the board is throttled when the owner reads it itself", () => {
+    const world = createWorldState(clock());
+    world.note({ kind: "throttled", throttled: true });
+    expect(world.device()).toMatchObject({ throttled: true });
   });
 
   it("raises an alarm, a door open too long and a low battery as heartbeat signals", () => {

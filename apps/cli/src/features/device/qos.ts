@@ -14,9 +14,9 @@ import { parseThrottled, readThrottledFile } from "../doctor/board.js";
 /** How often the board is read. */
 export const DEVICE_QOS_INTERVAL_MS = 30_000;
 /** Below this share of memory available, the sidecar is asked to conserve. */
-export const QOS_CONSERVE_AVAILABLE = 0.15;
+const QOS_CONSERVE_AVAILABLE = 0.15;
 /** Below this share, or throttled with less than `QOS_CONSERVE_AVAILABLE`, only the wake word and safety are kept. */
-export const QOS_MINIMAL_AVAILABLE = 0.05;
+const QOS_MINIMAL_AVAILABLE = 0.05;
 /** Readings in a row that must say "less" before the level eases. */
 const EASE_AFTER_READINGS = 2;
 
@@ -82,6 +82,8 @@ export async function readBoard(platform: NodeJS.Platform = process.platform): P
 export function createDeviceQos(
   initialRead: () => Promise<QosReading> = async () => await readBoard(),
   intervalMs = DEVICE_QOS_INTERVAL_MS,
+  /** Each reading, as it is taken: the owner's world state keeps whether the board is throttled. */
+  onReading?: (reading: QosReading) => void,
 ): DeviceQos {
   let read = initialRead;
   let current: QosState = { level: "normal", reasons: [] };
@@ -110,7 +112,15 @@ export function createDeviceQos(
       return send === candidate;
     },
     async check() {
-      const next = qosLevelOf(await read().catch(() => ({ availableRatio: 1, throttled: false })));
+      // A board that could not be read is at ease, but whether it is throttled stays unknown.
+      const reading = await read().then(
+        (taken) => {
+          onReading?.(taken);
+          return taken;
+        },
+        () => ({ availableRatio: 1, throttled: false }),
+      );
+      const next = qosLevelOf(reading);
       if (RANK[next.level] < RANK[current.level]) {
         easing += 1;
         if (easing < EASE_AFTER_READINGS) return;

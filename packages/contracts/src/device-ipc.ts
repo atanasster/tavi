@@ -2,7 +2,14 @@ import { z } from "zod";
 
 import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
-import { REPORTABLE_SENSOR_KINDS, SENSOR_KIND_PATTERN, SensorDetailsShape, type DeviceChimeName, type SensorKind } from "./sensor-kinds.js";
+import {
+  DEVICE_CHIME_NAMES,
+  REPORTABLE_SENSOR_KINDS,
+  SENSOR_KIND_PATTERN,
+  SensorDetailsShape,
+  type DeviceChimeName,
+  type SensorKind,
+} from "./sensor-kinds.js";
 import type { DeviceFillersByLanguage } from "./voice-fillers.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
 
@@ -460,6 +467,17 @@ export type DeviceEffect =
   | { readonly kind: "mute"; readonly on: boolean }
   | { readonly kind: "timer.set"; readonly seconds: number }
   | { readonly kind: "timer.cancel" };
+
+/** `DeviceEffect` checked, for an effect that reaches the sidecar as an event (`device.effect`). */
+export const DeviceEffectSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("interrupt") }),
+  z.strictObject({ kind: z.literal("volume"), step: z.union([z.literal(1), z.literal(-1)]) }),
+  z.strictObject({ kind: z.literal("volume.set"), level: z.number().int().min(0).max(10) }),
+  z.strictObject({ kind: z.literal("chime"), name: z.enum(DEVICE_CHIME_NAMES) }),
+  z.strictObject({ kind: z.literal("mute"), on: z.boolean() }),
+  z.strictObject({ kind: z.literal("timer.set"), seconds: z.number().int().positive() }),
+  z.strictObject({ kind: z.literal("timer.cancel") }),
+]);
 
 /**
  * What `device utterance` answers.

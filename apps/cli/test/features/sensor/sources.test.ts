@@ -1,4 +1,5 @@
 import type { SensorSource, SensorSourceEmission } from "@tavi/plugin-types";
+import { waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { loadedSensorHub } from "../../../src/features/device/sensors.js";
@@ -114,6 +115,32 @@ describe("the owner's home sensor sources", () => {
     expect(made[1]?.stopped()).toBe(false);
     stopSensorSources(runtime);
     expect(made[1]?.stopped()).toBe(true);
+  });
+
+  it("keeps out a kind the source did not declare, and marks a scheduled source stale after twice its interval", async () => {
+    const runtime = {};
+    // The hub keeps the owner's own monotonic clock: a short interval, and a short real wait.
+    const source = { ...drivenSource(), expectedIntervalMs: 50 };
+    await startSensorSources(
+      runtime,
+      { "home-assistant": HOME },
+      {
+        now: () => new Date("2026-12-03T12:00:00.000Z"),
+        monotonicMs: () => 0,
+        readSecret: async () => "token",
+        onNoted: () => {},
+        make: async () => source,
+      },
+    );
+    const hub = loadedSensorHub(runtime);
+    source.send({ sensor: "ha:binary_sensor.hall", kind: "presence.entered" });
+    expect(hub?.world.presence().state).not.toBe("present");
+    expect(hub?.ingress.sources()).toContainEqual(expect.objectContaining({ source: "ha:binary_sensor.hall", notWanted: 1 }));
+    source.send({ sensor: "ha:binary_sensor.front_door", kind: "contact.opened" });
+    expect(hub?.world.ambient().open).toEqual(["ha:binary_sensor.front_door"]);
+    await waitFor(() => hub?.world.snapshot().sources.stale.includes("ha:binary_sensor.front_door") === true);
+    expect(hub?.world.ambient().open).toEqual([]);
+    stopSensorSources(runtime);
   });
 
   it("loads nothing on an owner with no source", async () => {

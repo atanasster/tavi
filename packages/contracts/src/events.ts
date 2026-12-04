@@ -12,7 +12,7 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
-import { DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
+import { DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS, DeviceEffectSchema } from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -33,6 +33,7 @@ export const CLIENT_EVENT_KINDS = [
   "speech.chunk",
   "camera.capture",
   "device.qos",
+  "device.effect",
   "tool.started",
   "tool.completed",
   "tool.failed",
@@ -240,6 +241,19 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("device.qos"),
     level: z.enum(DEVICE_QOS_LEVELS),
     reasons: z.array(z.enum(DEVICE_QOS_REASONS)).max(DEVICE_QOS_REASONS.length),
+  }),
+  /**
+   * What a sensor's held notice comes to once the owner releases it outside any answer to the sidecar (a doorbell held
+   * through a call, said once the call ends): say `phrase` by name from the cache, else `text`, and do `effects`, as
+   * a sensor's `effect` answer. On a device's watch subscription only, so no client protocol bump.
+   */
+  z.object({
+    ...envelope,
+    kind: z.literal("device.effect"),
+    phrase: z.enum(DEVICE_PHRASE_NAMES).optional(),
+    text: z.string().max(EVENT_TEXT_BOUNDS.text),
+    lang: z.enum(SUPPORTED_LOCALES),
+    effects: z.array(DeviceEffectSchema).max(8),
   }),
   z.object({
     ...envelope,

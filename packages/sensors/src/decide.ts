@@ -111,7 +111,7 @@ function probability(kind: string, features: Partial<Record<SensorFeature, numbe
 }
 
 /** The benefit, interruption cost and longest hold of `kind`; safety kinds are never held. */
-export function utilityOf(kind: string, weights: SensorWeights = PRIOR_WEIGHTS): { benefit: number; cost: number; holdMs: number } {
+function utilityOf(kind: string, weights: SensorWeights = PRIOR_WEIGHTS): { benefit: number; cost: number; holdMs: number } {
   const utility = weights.utility[kind] ?? weights.default;
   return { benefit: utility.benefit, cost: utility.cost, holdMs: isSafetyKind(kind) ? 0 : utility.holdMs };
 }

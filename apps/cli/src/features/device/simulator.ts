@@ -328,6 +328,14 @@ export async function simulateDevice(
       log.push(qosLine(event.level, event.reasons));
       return;
     }
+    // A notice the owner held, released now that the person is free.
+    if (event.kind === "device.effect") {
+      log.push(
+        `* the owner released a held notice${event.effects.length === 0 ? "" : ` (${event.effects.map((effect) => effect.kind).join(", ")})`}`,
+      );
+      log.push(`< ${event.text}`);
+      return;
+    }
     if (event.kind !== "camera.capture" || picture === undefined) return;
     looks += 1;
     log.push("* the camera took a picture");

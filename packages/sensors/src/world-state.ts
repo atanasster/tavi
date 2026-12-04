@@ -101,6 +101,8 @@ export type OwnerFact =
   | { readonly kind: "muted"; readonly muted: boolean }
   | { readonly kind: "cameraAttached"; readonly attached: boolean }
   | { readonly kind: "controllerAttached"; readonly attached: boolean }
+  /** The board's own reading of whether its CPU is throttled (a device's owner reads it; it runs no OS probe). */
+  | { readonly kind: "throttled"; readonly throttled: boolean }
   | { readonly kind: "telemetry"; readonly telemetry: ControllerTelemetry };
 
 export interface WorldState {
@@ -179,6 +181,7 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     muted?: boolean;
     cameraAttached?: boolean;
     controllerAttached?: boolean;
+    throttled?: boolean;
     pose?: { panDeg: number; tiltDeg: number };
     obstacle?: { cm: number; atMs: number };
     controllerBatteryPct?: number;
@@ -281,6 +284,9 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         case "cameraAttached":
           facts.cameraAttached = fact.attached;
           break;
+        case "throttled":
+          facts.throttled = fact.throttled;
+          break;
         case "controllerAttached":
           facts.controllerAttached = fact.attached;
           // What a controller that went away last said is no longer so.
@@ -362,7 +368,7 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
       const battery = dataOf(power, "batteryPct") ?? facts.controllerBatteryPct;
       const obstacle = facts.obstacle !== undefined && nowMs - facts.obstacle.atMs < OBSTACLE_HOLDS_MS ? facts.obstacle.cm : undefined;
       const onBattery = dataOf(power, "onBattery");
-      const throttled = dataOf(power, "throttled");
+      const throttled = dataOf(power, "throttled") ?? facts.throttled;
       return {
         ...(facts.muted === undefined ? {} : { muted: facts.muted }),
         ...(facts.cameraAttached === undefined ? {} : { cameraAttached: facts.cameraAttached }),

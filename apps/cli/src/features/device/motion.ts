@@ -368,3 +368,21 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     },
   };
 }
+
+/** The most telemetry frames a second the owner keeps from its controller (motion protocol 2). */
+const TELEMETRY_PER_SECOND = 5;
+
+/** Whether a telemetry frame received at `nowMs` (a monotonic clock) is kept. */
+export type TelemetryGate = (telemetry: MotionTelemetry, nowMs: number) => boolean;
+
+/** Keeps at most five frames a second; more are dropped, but never one that carries an event. */
+export function createTelemetryGate(): TelemetryGate {
+  let recent: number[] = [];
+  return (telemetry, nowMs) => {
+    if (telemetry.event !== undefined) return true;
+    recent = recent.filter((atMs) => nowMs - atMs < 1_000);
+    if (recent.length >= TELEMETRY_PER_SECOND) return false;
+    recent.push(nowMs);
+    return true;
+  };
+}

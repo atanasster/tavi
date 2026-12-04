@@ -816,6 +816,7 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
     case "speech.chunk":
     case "camera.capture":
     case "device.qos":
+    case "device.effect":
       // A device's subscriptions only: what to say, a frame to take or the board's load, for the sidecar; never a transcript's.
       return base;
 

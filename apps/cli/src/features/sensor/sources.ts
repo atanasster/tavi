@@ -126,8 +126,10 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
       refusedText: 0,
     };
     running.set(adapter, entry);
+    const kinds: ReadonlySet<string> = new Set(source.kinds);
     const emit = (emission: SensorSourceEmission): void => {
       if (entry.controller.signal.aborted) return;
+
       const strings = Object.values(emission.data ?? {}).filter((value): value is string => typeof value === "string");
       if (strings.some((text) => injectionPatternSignals(text).length > 0)) {
         entry.refusedText += 1;
@@ -145,6 +147,11 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
         options.now().toISOString(),
       );
       if (!accepted.ok) return;
+      // A source says only the kinds it declares: another is counted and kept out.
+      if (!kinds.has(emission.kind)) {
+        hub.ingress.count(emission.sensor, "notWanted");
+        return;
+      }
       if (isSafetyKind(emission.kind)) {
         const nowMs = options.monotonicMs();
         while (alarms.length > 0 && nowMs - (alarms[0] ?? 0) >= HOUR_MS) alarms.shift();
@@ -156,6 +163,8 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
         alarms.push(nowMs);
       }
       hub.world.observe(accepted.observation);
+      // A source that reports on a schedule goes stale after twice its interval with nothing from it.
+      if (source.expectedIntervalMs !== undefined) hub.world.expect(emission.sensor, source.expectedIntervalMs);
       options.onNoted();
     };
     // A source keeps itself going and settles only once stopped; a fault in one never reaches the owner.

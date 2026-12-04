@@ -206,7 +206,7 @@ export function homeAssistantUrlProblem(url: string): string | undefined {
   return undefined;
 }
 
-export const HomeAssistantSourceSchema = z.strictObject({
+const HomeAssistantSourceSchema = z.strictObject({
   url: z
     .string()
     .max(512)
@@ -238,7 +238,7 @@ export function mqttUrlProblem(url: string): string | undefined {
 /** An MQTT topic level a discovery prefix may be: no wildcards, no slashes. */
 export const MQTT_PREFIX_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-export const MqttSourceSchema = z.strictObject({
+const MqttSourceSchema = z.strictObject({
   url: z
     .string()
     .max(512)
@@ -273,7 +273,7 @@ export function matterUrlProblem(url: string): string | undefined {
 /** A Matter endpoint the person lists: `<node id>/<endpoint>`, such as `4/1`. */
 export const MATTER_ENDPOINT_PATTERN = /^\d{1,10}\/\d{1,5}$/;
 
-export const MatterSourceSchema = z.strictObject({
+const MatterSourceSchema = z.strictObject({
   url: z
     .string()
     .max(512)

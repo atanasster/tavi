@@ -50,11 +50,18 @@ import { worldPortOf, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sen
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { createDeviceQos, type DeviceQos, type QosSend } from "../features/device/qos.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
-import { createMotionLink, type MotionLink, type MotionReflexState, type MotionTelemetry } from "../features/device/motion.js";
+import {
+  createMotionLink,
+  createTelemetryGate,
+  type MotionLink,
+  type MotionReflexState,
+  type MotionTelemetry,
+  type TelemetryGate,
+} from "../features/device/motion.js";
 import { MOTION_GOAL_TIMEOUT_MS, motionAllowedBy, registerMotionTools } from "../features/device/motion-tools.js";
 import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
 import { startHomeIdleFold } from "../features/device/idle-fold.js";
-import { deviceCommand } from "../features/device/owner.js";
+import { type DeviceCommandDependencies, deviceCommand, HELD_RESCORE_MS, rescoreHeld } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpeechTransform, type SpokenEvents } from "../features/device/speech-stream.js";
 import { fillerChooser } from "../features/device/fillers.js";
 import { deviceDecisionsLog, type SensorDecisionLine } from "../features/device/decisions.js";
@@ -118,6 +125,7 @@ import {
   FILLER_DELAY_MS,
   STILL_WORKING_AFTER_MS,
   type DeviceFillerName,
+  type DeviceSensorResult,
   voiceTurnTakingOf,
   sensorQuietHoursOf,
   DEFAULT_MOTION_REFLEXES,
@@ -766,10 +774,16 @@ export async function serve(
           () => loadedSensorHub(runtime),
         ),
       );
-      if (!runtime.tools.has(SENSORS_SNAPSHOT_TOOL_ID))
-        registerSensorsSnapshotTool(runtime.tools, { hub: () => loadedSensorHub(runtime), monotonicMs });
+      offerSnapshotTool(runtime);
       // The board's load is read from now on, and told to the sidecar when it watches.
       deviceQosOf(runtime).start();
+      const rescoring = setInterval(() => {
+        rescoreHeldNotices(runtime).catch((error: unknown) =>
+          runtime.logger.warn("held sensor notices could not be scored again", { error: errorMessage(error) }),
+        );
+      }, HELD_RESCORE_MS);
+      rescoring.unref();
+      heldRescoring.set(runtime, rescoring);
       // One save at a time, in order: a switch flipped quickly leaves the file as it was last set.
       let savingSwitches: Promise<void> = Promise.resolve();
       state.saveSwitches = async (kept) => {
@@ -898,6 +912,7 @@ export async function serve(
         motionLinks.get(runtime)?.close();
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
+        clearInterval(heldRescoring.get(runtime));
         stopSensorSources(runtime);
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
@@ -1496,6 +1511,13 @@ async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Prom
     now: () => new Date(runtime.clock.now()),
     onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
   });
+  offerSnapshotTool(runtime);
+}
+
+/** Once any sensor is read, the model may read the whole world state (`sensors.snapshot`); with none, it is not offered. */
+function offerSnapshotTool(runtime: TaviRuntime): void {
+  if (loadedSensorHub(runtime) === undefined || runtime.tools.has(SENSORS_SNAPSHOT_TOOL_ID)) return;
+  registerSensorsSnapshotTool(runtime.tools, { hub: () => loadedSensorHub(runtime), monotonicMs });
 }
 
 /**
@@ -1512,7 +1534,11 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     readSecret: runtime.readSecret,
     onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
   });
+  offerSnapshotTool(runtime);
 }
+
+/** Each owner's cap on its controller's telemetry frames. */
+const telemetryGates = new WeakMap<object, TelemetryGate>();
 
 /** How long after the controller's line dropped the owner opens it again, so its telemetry comes back with it. */
 const MOTION_RECONNECT_MS = 5_000;
@@ -1534,6 +1560,9 @@ async function motionReflexesOf(runtime: TaviRuntime, workspace: string): Promis
  * the device stops that turn as a barge-in does, and its motors, so the model does not move it again.
  */
 async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: MotionLink, telemetry: MotionTelemetry): Promise<void> {
+  const gate = telemetryGates.get(runtime) ?? createTelemetryGate();
+  telemetryGates.set(runtime, gate);
+  if (!gate(telemetry, monotonicMs())) return;
   (await sensorHubOf(runtime)).world.note({ kind: "telemetry", telemetry });
   if (telemetry.event !== "pickup" || !link.movedWithin(PICKUP_AFTER_GOAL_MS)) return;
   const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
@@ -1545,12 +1574,61 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
 /** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
 const cameraWatchOf = new WeakMap<object, string>();
 
+/** Each device owner's timer that scores its held notices again. */
+const heldRescoring = new WeakMap<object, ReturnType<typeof setInterval>>();
+
+/** What the device's latest request was given: the held notices are scored again with it between requests. */
+const deviceDepsOf = new WeakMap<object, DeviceCommandDependencies>();
+
+/** Sends the watching sidecar a released notice's effect (`device.effect`); false when it could not be sent. */
+type EffectPush = (effect: Extract<DeviceSensorResult, { kind: "effect" }>) => boolean;
+/** Each owner's watching sidecar, by the push its watch subscription gives. */
+const devicePushes = new WeakMap<object, EffectPush>();
+
+/** Scores the held notices again and sends what is released to the watching sidecar; nothing while none watches. */
+export async function rescoreHeldNotices(runtime: TaviRuntime): Promise<void> {
+  const deps = deviceDepsOf.get(runtime);
+  const push = devicePushes.get(runtime);
+  if (deps === undefined || push === undefined) return;
+  const effect = await rescoreHeld(deps);
+  if (effect !== undefined && !push(effect)) throw new Error("the released notice could not be sent to the device");
+}
+
+/** The sidecar connections open now, by owner: a request that only a sidecar sends marks its connection as one. */
+const liveSidecars = new WeakMap<object, Set<object>>();
+const SIDECAR_ACTIONS: ReadonlySet<string | undefined> = new Set(["sensor", "watch", "utterance", "partial"]);
+
+/**
+ * Notes a sidecar's connection. When the last one closes, what the device's sensors said goes stale, as a home
+ * system's does while its connection is down: presence is unknown, not the last thing seen, until one reports again.
+ */
+function noteSidecar(runtime: object, connection: { onClose(listener: () => void): unknown }, action: string | undefined): void {
+  if (!SIDECAR_ACTIONS.has(action)) return;
+  const live = liveSidecars.get(runtime) ?? new Set<object>();
+  liveSidecars.set(runtime, live);
+  if (live.has(connection)) return;
+  live.add(connection);
+  connection.onClose(() => {
+    live.delete(connection);
+    if (live.size > 0) return;
+    const hub = loadedSensorHub(runtime);
+    hub?.world.down(
+      hub.ingress
+        .sources()
+        .map(({ source }) => source)
+        .filter((source) => source === "device" || source.startsWith("device:")),
+    );
+  });
+}
+
 /** Each owner's reading of its board's load, told to whichever sidecar connection watches (`device watch`). */
 const deviceQoses = new WeakMap<object, DeviceQos>();
 export function deviceQosOf(runtime: object): DeviceQos {
   const known = deviceQoses.get(runtime);
   if (known !== undefined) return known;
-  const made = createDeviceQos();
+  const made = createDeviceQos(undefined, undefined, (reading) =>
+    loadedSensorHub(runtime)?.world.note({ kind: "throttled", throttled: reading.throttled }),
+  );
   deviceQoses.set(runtime, made);
   return made;
 }
@@ -2596,236 +2674,252 @@ async function dispatchCommand(
       // A spoken device's utterance: a fast intent answered at once, else a turn in Home whose
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
-      return await deviceCommand(
-        {
-          workspaceId,
-          principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
-          localeOf: workspaceLocaleOf(repositories.workspaceSettings),
-          turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
-          schedulerStatus: () => runtime.modelScheduler?.status(),
-          zoneOf: workspaceZoneOf(repositories.workspaceSettings),
-          now: () => new Date(runtime.clock.now()),
-          monotonicMs,
-          sensorRulesOf: async (workspace) => {
-            const { settings } = await repositories.workspaceSettings.get(workspace);
-            // With no quiet hours of its own, a workspace's are the hours its owner's heartbeat is not active.
-            const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
-            const heartbeat =
-              settings.sensorQuietHours === undefined && principal !== undefined
-                ? await repositories.heartbeats.get(workspace, principal)
-                : undefined;
-            return {
-              quietHours: sensorQuietHoursOf(
-                settings.sensorQuietHours,
-                heartbeat?.config.enabled === true ? heartbeat.config.activeHours : undefined,
-              ),
-              ...(settings.sensorDebounceMs === undefined ? {} : { debounceMs: settings.sensorDebounceMs }),
-              ...(settings.sensorTurnsPerHour === undefined ? {} : { turnsPerHour: settings.sensorTurnsPerHour }),
-              ...(settings.sensorDecide === undefined ? {} : { decide: settings.sensorDecide }),
-              ...(settings.sensorLearn === "on" ? { learn: true } : {}),
-            };
-          },
-          homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
-          transcripts: repositories.transcripts,
-          startTurn: async (turn) => {
-            const answer = await dispatchCommand(
-              runtime,
-              "run",
-              {
-                prompt: turn.prompt,
-                workspaceId: turn.workspaceId,
-                principal: turn.principalId,
-                operationKey: turn.operationKey,
-                // A round waits for a person: on the device (`device decide`) or on the web UI.
-                approval: "client",
-                target: "home",
-              } satisfies IpcPayload<"run">,
-              connection,
-              requestId,
-              requestShutdown,
-              state,
-              turn.locale,
-            );
-            return answer.ok
-              ? { ok: true, result: answer.result as RunResult }
-              : { ok: false, error: answer.error ?? { code: "INTERNAL", message: "the turn was not admitted" } };
-          },
-          followTurn: async ({ home, operationKey, locale }) => {
-            const admission = await repositories.tasks.getAdmission(home, operationKey);
-            if (admission === undefined) return undefined;
-            const shortFirst = shortFirstChunkOn((await repositories.workspaceSettings.get(workspaceId)).settings);
-            const replay = { taskId: home, created: false, replay: true } as const;
-            if (admission.state === "committed") {
-              // Waiting on a person: the device is asked again, from Home's replayed events, and says the reply.
-              const waitingOn = new Set(
-                (await repositories.approvals.listForTask(home))
-                  .filter((row) => row.admissionId === admission.admissionId && row.state === "pending")
-                  .map((row) => row.approvalId),
-              );
-              if (waitingOn.size > 0) {
-                // Joined partway: what the person heard of it cannot be known, so the reply stands whole.
-                runtime.spokenReplies.forget(home);
-                const options = spokenOptions(runtime, state, false, shortFirst);
-                let askedAgain = false;
-                const subscription = openSubscription(
-                  runtime,
-                  state,
-                  connection,
-                  requestId,
-                  speechStream(locale, {
-                    ...options,
-                    waitingOn,
-                    asked: (approvalId) => {
-                      askedAgain = true;
-                      options.asked(approvalId);
-                    },
-                  }),
-                );
-                subscription.attach(home, "beginning");
-                // Home's events no longer hold the request (the owner restarted, or they were let go): it is asked
-                // on the web UI, and the subscription, which would never start, is not kept.
-                if (askedAgain) return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
-                subscription.release();
-              }
-            }
-            // Over (answered, failed or refused): nothing left on its way to say.
-            if (admission.state !== "pending" && admission.state !== "claimed") return { ok: true, result: replay };
-            // Queued behind another Home turn, it is said from its start, and noted as said; running, from where it
-            // is now, joined partway, so the reply stands whole.
-            const queued = admission.state === "pending";
-            if (!queued) runtime.spokenReplies.forget(home);
-            const subscription = openSubscription(
-              runtime,
-              state,
-              connection,
-              requestId,
-              speechStream(
-                locale,
-                queued ? spokenOptions(runtime, state, true, shortFirst, operationKey) : spokenOptions(runtime, state, false, shortFirst),
-              ),
-            );
-            subscription.attach(home);
-            return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
-          },
-          // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
-          stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
-          stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
-          presenceChanged: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
-          ...(motionLinks.has(runtime)
-            ? {
-                reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
-                refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes(),
-              }
-            : {}),
-          spokenReplies: runtime.spokenReplies,
-          ...(state.deviceStages === undefined ? {} : { logStages: state.deviceStages }),
-          ...(state.deviceDecisions === undefined ? {} : { logDecision: state.deviceDecisions }),
-          ...(state.deviceLearned === undefined ? {} : { learnedWeights: state.deviceLearned }),
-          markHeard: async (home, operationKey, chars) => {
-            // Saved already (a reply said after its turn ended); a turn still running is marked as it is saved.
-            const admission = await repositories.tasks.getAdmission(home, operationKey);
-            if (admission !== undefined) await repositories.transcripts.markHeard(home, admission.admissionId, chars);
-          },
-          prefill: async (workspace, text) =>
-            speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) &&
-            runtime.voicePrefill(workspace, text, (taskId, messageId) => runtime.spokenReplies.heardText(taskId, messageId)),
-          homeBusy: (home) => runtime.abortRegistry.has(home),
-          motionCommand: async (workspace, motion) => {
-            const link = motionLinks.get(runtime);
-            if (link === undefined) return false;
-            if (!motionAllowedBy(await runtime.toolRulesInForce(workspace), motion.toolId)) return false;
-            // Said as it starts; how it ends is the controller's, as a stop stops it.
-            link
-              .goal(motion.goal, { timeoutMs: MOTION_GOAL_TIMEOUT_MS })
-              .catch((error: unknown) =>
-                runtime.logger.warn("a spoken motion command did not reach the controller", { error: errorMessage(error) }),
-              );
-            return true;
-          },
-          stopTurnOf: async (home, operationKey) => {
-            // The running turn's controller, read before and after the admission: unchanged, it is that admission's.
-            const running = runtime.abortRegistry.signalFor(home);
-            if (running === undefined) return false;
-            const admission = await repositories.tasks.getAdmission(home, operationKey);
-            if (admission?.state !== "claimed" || runtime.abortRegistry.signalFor(home) !== running) return false;
-            return runtime.abortRegistry.abort(home, { bargeIn: true });
-          },
-          sensorPromptOf: async (workspace, event) =>
-            (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
-          sensors: sensorStateOf(runtime),
-          sensorHub: async () => await sensorHubOf(runtime),
-          ...(state.saveSwitches === undefined ? {} : { saveSwitches: state.saveSwitches }),
-          camera: deviceCameraOf(runtime),
-          // The camera is this connection's from now on, until it closes or another watch takes it; so is the board's load.
-          watchCamera: (withCamera) => {
-            const camera = deviceCameraOf(runtime);
-            const qos = deviceQosOf(runtime);
-            const subscriptionId = prefixedId("sub");
-            let sequence = 0;
-            const tell: QosSend = ({ level, reasons }) => {
-              sequence += 1;
-              return connection.sendEvent(subscriptionId, {
-                protocolVersion: CLIENT_PROTOCOL_VERSION,
-                epoch: "camera",
-                sequence,
-                runId: "camera",
-                attemptId: "camera",
-                at: runtime.clock.now(),
-                kind: "device.qos",
-                level,
-                reasons: [...reasons],
-              });
-            };
-            const ask: CaptureRequest = (captureId) => {
-              sequence += 1;
-              return connection.sendEvent(subscriptionId, {
-                protocolVersion: CLIENT_PROTOCOL_VERSION,
-                epoch: "camera",
-                sequence,
-                runId: "camera",
-                attemptId: "camera",
-                at: runtime.clock.now(),
-                kind: "camera.capture",
-                captureId,
-                maxEdge: CAMERA_FRAME_MAX_EDGE,
-              });
-            };
-            const release = () => {
-              if (camera.requestIs(ask)) camera.attach(undefined);
-              if (qos.sendIs(tell)) qos.attach(undefined);
-            };
-            // A connection watches once: a repeated watch replaces its earlier subscription rather than holding both.
-            const earlier = cameraWatchOf.get(connection);
-            if (earlier !== undefined) connection.dropSubscription(earlier);
-            connection.createSubscription({ subscriptionId, requestId, onDropped: release });
-            cameraWatchOf.set(connection, subscriptionId);
-            // A closed connection drops its subscriptions without `onDropped`: it lets go of the camera here.
-            connection.onClose(release);
-            if (withCamera) camera.attach(ask);
-            qos.attach(tell);
-            return { subscriptionId };
-          },
-          approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
-          voiceApprovable: voiceApprovableOn(runtime),
-          asked: (approvalId) => state.deviceAsked.has(approvalId),
-          // By the row, so the decision is for exactly the request the device was asked, in the round it was asked in.
-          decide: async ({ home, row, approved, decidedBy }) => {
-            const answer = await decideRound(decisionDependencies(runtime, await ownerTarget()), {
-              taskId: home,
-              workspaceId,
-              approvalId: row.approvalId,
-              expectedSteps: row.steps,
-              verdict: approved ? "approve" : "reject",
-              decidedBy,
-              via: "device",
-            });
-            if (!answer.ok) return answer;
-            state.deviceAsked.delete(row.approvalId);
-            return { ok: true };
-          },
+      noteSidecar(runtime, connection, (value as { readonly action?: string }).action);
+      const deps: DeviceCommandDependencies = {
+        workspaceId,
+        principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
+        localeOf: workspaceLocaleOf(repositories.workspaceSettings),
+        turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
+        schedulerStatus: () => runtime.modelScheduler?.status(),
+        zoneOf: workspaceZoneOf(repositories.workspaceSettings),
+        now: () => new Date(runtime.clock.now()),
+        monotonicMs,
+        sensorRulesOf: async (workspace) => {
+          const { settings } = await repositories.workspaceSettings.get(workspace);
+          // With no quiet hours of its own, a workspace's are the hours its owner's heartbeat is not active.
+          const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+          const heartbeat =
+            settings.sensorQuietHours === undefined && principal !== undefined
+              ? await repositories.heartbeats.get(workspace, principal)
+              : undefined;
+          return {
+            quietHours: sensorQuietHoursOf(
+              settings.sensorQuietHours,
+              heartbeat?.config.enabled === true ? heartbeat.config.activeHours : undefined,
+            ),
+            ...(settings.sensorDebounceMs === undefined ? {} : { debounceMs: settings.sensorDebounceMs }),
+            ...(settings.sensorTurnsPerHour === undefined ? {} : { turnsPerHour: settings.sensorTurnsPerHour }),
+            ...(settings.sensorDecide === undefined ? {} : { decide: settings.sensorDecide }),
+            ...(settings.sensorLearn === "on" ? { learn: true } : {}),
+          };
         },
-        value,
-      );
+        homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
+        transcripts: repositories.transcripts,
+        startTurn: async (turn) => {
+          const answer = await dispatchCommand(
+            runtime,
+            "run",
+            {
+              prompt: turn.prompt,
+              workspaceId: turn.workspaceId,
+              principal: turn.principalId,
+              operationKey: turn.operationKey,
+              // A round waits for a person: on the device (`device decide`) or on the web UI.
+              approval: "client",
+              target: "home",
+            } satisfies IpcPayload<"run">,
+            connection,
+            requestId,
+            requestShutdown,
+            state,
+            turn.locale,
+          );
+          return answer.ok
+            ? { ok: true, result: answer.result as RunResult }
+            : { ok: false, error: answer.error ?? { code: "INTERNAL", message: "the turn was not admitted" } };
+        },
+        followTurn: async ({ home, operationKey, locale }) => {
+          const admission = await repositories.tasks.getAdmission(home, operationKey);
+          if (admission === undefined) return undefined;
+          const shortFirst = shortFirstChunkOn((await repositories.workspaceSettings.get(workspaceId)).settings);
+          const replay = { taskId: home, created: false, replay: true } as const;
+          if (admission.state === "committed") {
+            // Waiting on a person: the device is asked again, from Home's replayed events, and says the reply.
+            const waitingOn = new Set(
+              (await repositories.approvals.listForTask(home))
+                .filter((row) => row.admissionId === admission.admissionId && row.state === "pending")
+                .map((row) => row.approvalId),
+            );
+            if (waitingOn.size > 0) {
+              // Joined partway: what the person heard of it cannot be known, so the reply stands whole.
+              runtime.spokenReplies.forget(home);
+              const options = spokenOptions(runtime, state, false, shortFirst);
+              let askedAgain = false;
+              const subscription = openSubscription(
+                runtime,
+                state,
+                connection,
+                requestId,
+                speechStream(locale, {
+                  ...options,
+                  waitingOn,
+                  asked: (approvalId) => {
+                    askedAgain = true;
+                    options.asked(approvalId);
+                  },
+                }),
+              );
+              subscription.attach(home, "beginning");
+              // Home's events no longer hold the request (the owner restarted, or they were let go): it is asked
+              // on the web UI, and the subscription, which would never start, is not kept.
+              if (askedAgain) return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
+              subscription.release();
+            }
+          }
+          // Over (answered, failed or refused): nothing left on its way to say.
+          if (admission.state !== "pending" && admission.state !== "claimed") return { ok: true, result: replay };
+          // Queued behind another Home turn, it is said from its start, and noted as said; running, from where it
+          // is now, joined partway, so the reply stands whole.
+          const queued = admission.state === "pending";
+          if (!queued) runtime.spokenReplies.forget(home);
+          const subscription = openSubscription(
+            runtime,
+            state,
+            connection,
+            requestId,
+            speechStream(
+              locale,
+              queued ? spokenOptions(runtime, state, true, shortFirst, operationKey) : spokenOptions(runtime, state, false, shortFirst),
+            ),
+          );
+          subscription.attach(home);
+          return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
+        },
+        // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
+        stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
+        stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
+        presenceChanged: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
+        ...(motionLinks.has(runtime)
+          ? {
+              reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
+              refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes(),
+            }
+          : {}),
+        spokenReplies: runtime.spokenReplies,
+        ...(state.deviceStages === undefined ? {} : { logStages: state.deviceStages }),
+        ...(state.deviceDecisions === undefined ? {} : { logDecision: state.deviceDecisions }),
+        ...(state.deviceLearned === undefined ? {} : { learnedWeights: state.deviceLearned }),
+        markHeard: async (home, operationKey, chars) => {
+          // Saved already (a reply said after its turn ended); a turn still running is marked as it is saved.
+          const admission = await repositories.tasks.getAdmission(home, operationKey);
+          if (admission !== undefined) await repositories.transcripts.markHeard(home, admission.admissionId, chars);
+        },
+        prefill: async (workspace, text) =>
+          speculativePrefillOn((await repositories.workspaceSettings.get(workspace)).settings) &&
+          runtime.voicePrefill(workspace, text, (taskId, messageId) => runtime.spokenReplies.heardText(taskId, messageId)),
+        homeBusy: (home) => runtime.abortRegistry.has(home),
+        motionCommand: async (workspace, motion) => {
+          const link = motionLinks.get(runtime);
+          if (link === undefined) return false;
+          if (!motionAllowedBy(await runtime.toolRulesInForce(workspace), motion.toolId)) return false;
+          // Said as it starts; how it ends is the controller's, as a stop stops it.
+          link
+            .goal(motion.goal, { timeoutMs: MOTION_GOAL_TIMEOUT_MS })
+            .catch((error: unknown) =>
+              runtime.logger.warn("a spoken motion command did not reach the controller", { error: errorMessage(error) }),
+            );
+          return true;
+        },
+        stopTurnOf: async (home, operationKey) => {
+          // The running turn's controller, read before and after the admission: unchanged, it is that admission's.
+          const running = runtime.abortRegistry.signalFor(home);
+          if (running === undefined) return false;
+          const admission = await repositories.tasks.getAdmission(home, operationKey);
+          if (admission?.state !== "claimed" || runtime.abortRegistry.signalFor(home) !== running) return false;
+          return runtime.abortRegistry.abort(home, { bargeIn: true });
+        },
+        sensorPromptOf: async (workspace, event) =>
+          (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
+        sensors: sensorStateOf(runtime),
+        sensorHub: async () => await sensorHubOf(runtime),
+        ...(state.saveSwitches === undefined ? {} : { saveSwitches: state.saveSwitches }),
+        camera: deviceCameraOf(runtime),
+        // The camera is this connection's from now on, until it closes or another watch takes it; so is the board's load.
+        watchCamera: (withCamera) => {
+          const camera = deviceCameraOf(runtime);
+          const qos = deviceQosOf(runtime);
+          const subscriptionId = prefixedId("sub");
+          let sequence = 0;
+          /** The next event's envelope on this subscription. */
+          const envelope = () => {
+            sequence += 1;
+            return {
+              protocolVersion: CLIENT_PROTOCOL_VERSION,
+              epoch: "camera",
+              sequence,
+              runId: "camera",
+              attemptId: "camera",
+              at: runtime.clock.now(),
+            } as const;
+          };
+          const tell: QosSend = ({ level, reasons }) =>
+            connection.sendEvent(subscriptionId, {
+              ...envelope(),
+              kind: "device.qos",
+              level,
+              reasons: [...reasons],
+            });
+          const ask: CaptureRequest = (captureId) =>
+            connection.sendEvent(subscriptionId, {
+              ...envelope(),
+              kind: "camera.capture",
+              captureId,
+              maxEdge: CAMERA_FRAME_MAX_EDGE,
+            });
+          const push: EffectPush = (effect) =>
+            connection.sendEvent(subscriptionId, {
+              ...envelope(),
+              kind: "device.effect",
+              text: effect.text,
+              lang: effect.lang,
+              effects: [...effect.effects],
+              ...definedOnly({ phrase: effect.phrase }),
+            });
+          const release = () => {
+            if (camera.requestIs(ask)) {
+              camera.attach(undefined);
+              loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: false });
+            }
+            if (qos.sendIs(tell)) qos.attach(undefined);
+            if (devicePushes.get(runtime) === push) devicePushes.delete(runtime);
+          };
+          // A connection watches once: a repeated watch replaces its earlier subscription rather than holding both.
+          const earlier = cameraWatchOf.get(connection);
+          if (earlier !== undefined) connection.dropSubscription(earlier);
+          connection.createSubscription({ subscriptionId, requestId, onDropped: release });
+          cameraWatchOf.set(connection, subscriptionId);
+          // A closed connection drops its subscriptions without `onDropped`: it lets go of the camera here.
+          connection.onClose(release);
+          if (withCamera) {
+            camera.attach(ask);
+            loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: true });
+          }
+          qos.attach(tell);
+          devicePushes.set(runtime, push);
+          return { subscriptionId };
+        },
+        approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
+        voiceApprovable: voiceApprovableOn(runtime),
+        asked: (approvalId) => state.deviceAsked.has(approvalId),
+        // By the row, so the decision is for exactly the request the device was asked, in the round it was asked in.
+        decide: async ({ home, row, approved, decidedBy }) => {
+          const answer = await decideRound(decisionDependencies(runtime, await ownerTarget()), {
+            taskId: home,
+            workspaceId,
+            approvalId: row.approvalId,
+            expectedSteps: row.steps,
+            verdict: approved ? "approve" : "reject",
+            decidedBy,
+            via: "device",
+          });
+          if (!answer.ok) return answer;
+          state.deviceAsked.delete(row.approvalId);
+          return { ok: true };
+        },
+      };
+      // The held notices are scored again between requests with what the device's requests are given.
+      deviceDepsOf.set(runtime, deps);
+      return await deviceCommand(deps, value);
     },
     browse: async (value) => {
       // The canvas's attach picker: folders under the roots, each by a token issued on this connection (I-web).

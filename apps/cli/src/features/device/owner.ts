@@ -554,7 +554,12 @@ async function sensorOnDevice(
   const response = await sensorResponseOf(deps, kind, input.data, locale);
   // A kind that only informs (a direction, a reading) starts nothing, but may free the person for what was held.
   if (response === undefined)
-    return (await releaseHeld(deps, hub, kind, nowMs)) ?? { ok: true, result: { kind: "noted", muted: sensors.muted } };
+    return (
+      (releasesHeld(kind) ? await releaseHeld(deps, hub, nowMs) : undefined) ?? {
+        ok: true,
+        result: { kind: "noted", muted: sensors.muted },
+      }
+    );
   // A retry follows the turn the event started, whatever changed since.
   const operationKey = sensorOperationKey(input.eventId);
   const home = await deps.homeOf(workspaceId, principalId);
@@ -583,7 +588,12 @@ async function sensorOnDevice(
       attention: world.attention(),
       localHour: local.hour,
       nowMs,
-      ...definedOnly({ confidence: input.confidence, rule, lastDismissedMs: hub.limiter.lastDismissedMs(kind) }),
+      ...definedOnly({
+        confidence: input.confidence,
+        rule,
+        lastDismissedMs: hub.limiter.lastDismissedMs(kind),
+        acceptRate: hub.limiter.acceptRate(kind, nowMs),
+      }),
     },
     await learnedWeightsOf(deps, rules, local.hour),
   );
@@ -612,7 +622,7 @@ async function sensorOnDevice(
   if (action === "ignore") {
     log("ignored");
     ingress.count(source, "notWanted");
-    return (await releaseHeld(deps, hub, kind, nowMs)) ?? ignored("not-wanted");
+    return (releasesHeld(kind) ? await releaseHeld(deps, hub, nowMs) : undefined) ?? ignored("not-wanted");
   }
   if (action === "defer") {
     // Only an effect is held: a turn kind is acted on or dropped.
@@ -734,17 +744,17 @@ function sensorRuleOf(
   });
 }
 
+/** Whether an observation of `kind` (presence, attention, the computer's state) may free what was held. */
+function releasesHeld(kind: string): boolean {
+  return RELEASED_BY.some((prefix) => kind.startsWith(prefix));
+}
+
 /**
- * Presence or attention changed (`kind`): the first held item the model would now act on, said, when the model
- * decides (`sensor.decide` `on`) and the rules let it; undefined when none.
+ * Presence or attention changed: the first held item the model would now act on, said, when the model decides
+ * (`sensor.decide` `on`) and the rules let it; undefined when none.
  */
-async function releaseHeld(
-  deps: DeviceCommandDependencies,
-  hub: SensorHub,
-  kind: string,
-  nowMs: number,
-): Promise<DeviceAnswer | undefined> {
-  if (hub.held.size === 0 || !RELEASED_BY.some((prefix) => kind.startsWith(prefix))) return undefined;
+async function releaseHeld(deps: DeviceCommandDependencies, hub: SensorHub, nowMs: number): Promise<DeviceAnswer | undefined> {
+  if (hub.held.size === 0) return undefined;
   const rules = await deps.sensorRulesOf(deps.workspaceId);
   if ((rules.decide ?? DEFAULT_SENSOR_DECIDE) !== "on") return undefined;
   const zone = await deps.zoneOf(deps.workspaceId);
@@ -761,7 +771,11 @@ async function releaseHeld(
         attention: hub.world.attention(),
         localHour: local.hour,
         nowMs,
-        ...definedOnly({ confidence: held.item.confidence, lastDismissedMs: hub.limiter.lastDismissedMs(held.kind) }),
+        ...definedOnly({
+          confidence: held.item.confidence,
+          lastDismissedMs: hub.limiter.lastDismissedMs(held.kind),
+          acceptRate: hub.limiter.acceptRate(held.kind, nowMs),
+        }),
       },
       weights,
     );
@@ -793,6 +807,22 @@ async function releaseHeld(
 function logDecision(deps: DeviceCommandDependencies, line: SensorDecisionLine): void {
   if (ACTED_OUTCOMES.has(line.outcome) && !isSafetyKind(line.kind)) deps.sensors.lastActed = line;
   deps.logDecision?.(line);
+}
+
+/** How often the owner scores its held notices again, for a change no observation from the sidecar brings. */
+export const HELD_RESCORE_MS = 15_000;
+
+/**
+ * Scores the held notices again outside any request from the sidecar: what changed is the owner's own (the person
+ * stopped speaking) or came from elsewhere (a report, a probe, a home system). The released notice's effect, for the
+ * owner to send the sidecar (`device.effect`); undefined when nothing is held or nothing may be said yet.
+ */
+export async function rescoreHeld(deps: DeviceCommandDependencies): Promise<Extract<DeviceSensorResult, { kind: "effect" }> | undefined> {
+  const hub = await deps.sensorHub();
+  if (hub.held.size === 0 || deps.sensors.muted || deps.sensors.paused) return undefined;
+  const answer = await releaseHeld(deps, hub, deps.monotonicMs());
+  const result = answer?.ok === true ? (answer.result as DeviceSensorResult) : undefined;
+  return result?.kind === "effect" ? result : undefined;
 }
 
 const ACTED_OUTCOMES: ReadonlySet<SensorOutcome> = new Set(["started", "effect", "released"]);

@@ -59,6 +59,23 @@ describe("the board's load", () => {
     expect(tries).toEqual([false, true]);
   });
 
+  it("tells the owner each reading taken, and nothing when the board could not be read", async () => {
+    const readings: QosReading[] = [];
+    let fails = false;
+    const qos = createDeviceQos(
+      async () => {
+        if (fails) throw new Error("unreadable");
+        return { availableRatio: 0.5, throttled: true };
+      },
+      60_000,
+      (reading) => readings.push(reading),
+    );
+    await qos.check();
+    fails = true;
+    await qos.check();
+    expect(readings).toEqual([{ availableRatio: 0.5, throttled: true }]);
+  });
+
   it("is at ease off Linux, without reading anything", async () => {
     expect(await readBoard("darwin")).toEqual({ availableRatio: 1, throttled: false });
     expect(await readBoard("win32")).toEqual({ availableRatio: 1, throttled: false });

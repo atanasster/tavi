@@ -589,3 +589,22 @@ it("carries the board's load on a device's watch, and a watch may leave the came
   expect(parseCommandPayload("device", { action: "watch" }).ok).toBe(true);
   expect(parseCommandPayload("device", { action: "watch", camera: "no" }).ok).toBe(false);
 });
+
+it("carries a released notice's effect on a device's watch, its effects checked", () => {
+  const event = {
+    protocolVersion: CLIENT_PROTOCOL_VERSION,
+    epoch: "camera",
+    sequence: 2,
+    runId: "camera",
+    attemptId: "camera",
+    at: "2026-12-03T00:00:00Z",
+    kind: "device.effect",
+    text: "Someone is at the door.",
+    lang: "en",
+    effects: [{ kind: "chime", name: "doorbell" }],
+  };
+  expect(ClientEventSchema.safeParse(event).success).toBe(true);
+  expect(ClientEventSchema.safeParse({ ...event, effects: [{ kind: "chime", name: "siren" }] }).success).toBe(false);
+  expect(ClientEventSchema.safeParse({ ...event, effects: [{ kind: "volume.set", level: 11 }] }).success).toBe(false);
+  expect(ClientEventSchema.safeParse({ ...event, lang: "xx" }).success).toBe(false);
+});

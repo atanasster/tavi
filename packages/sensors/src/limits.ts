@@ -24,6 +24,11 @@ export interface KindLimiter {
   lastDismissedMs(kind: string): number | undefined;
   /** How many times `kind`'s debounce is multiplied now: 1 unless it was dismissed. */
   backoff(kind: string): number;
+  /**
+   * How often the person lets what `kind` starts stand, 0 to 1, each outcome weighing `ACCEPT_RATE_WEIGHT` and the
+   * older ones fading; undefined before the first one since the owner started.
+   */
+  acceptRate(kind: string, nowMs: number): number | undefined;
 }
 
 const HOUR_MS = 3_600_000;
@@ -33,6 +38,8 @@ export const DISMISS_WINDOW_MS = 10_000;
 export const BACKOFF_MAX_MS = 86_400_000;
 /** The most a debounce is multiplied, so the factor stays a small number whatever the debounce. */
 const BACKOFF_MAX_FACTOR = 2 ** 16;
+/** How much the newest let-stand or dismissal moves a kind's accept rate. */
+export const ACCEPT_RATE_WEIGHT = 0.3;
 
 export function createKindLimiter(): KindLimiter {
   const turns = new Map<string, number[]>();
@@ -42,6 +49,12 @@ export function createKindLimiter(): KindLimiter {
   const dismissedAt = new Map<string, number>();
   /** Each kind's newest start not yet let stand or dismissed. */
   const pending = new Map<string, number>();
+  const rates = new Map<string, number>();
+  const outcome = (kind: string, stood: boolean): void => {
+    const before = rates.get(kind);
+    const value = stood ? 1 : 0;
+    rates.set(kind, before === undefined ? value : before * (1 - ACCEPT_RATE_WEIGHT) + value * ACCEPT_RATE_WEIGHT);
+  };
   const recentOf = (kind: string, nowMs: number): number[] => {
     const recent = (turns.get(kind) ?? []).filter((at) => nowMs - at < HOUR_MS);
     turns.set(kind, recent);
@@ -52,6 +65,7 @@ export function createKindLimiter(): KindLimiter {
     for (const [kind, atMs] of pending) {
       if (nowMs - atMs < DISMISS_WINDOW_MS) continue;
       pending.delete(kind);
+      outcome(kind, true);
       const factor = factors.get(kind) ?? 1;
       if (factor > 1) factors.set(kind, factor / 2);
     }
@@ -85,12 +99,17 @@ export function createKindLimiter(): KindLimiter {
         }
       if (kind === undefined) return undefined;
       pending.delete(kind);
+      outcome(kind, false);
       factors.set(kind, Math.min(BACKOFF_MAX_FACTOR, (factors.get(kind) ?? 1) * 2));
       dismissedAt.set(kind, nowMs);
       return kind;
     },
     lastDismissedMs: (kind) => dismissedAt.get(kind),
     backoff: (kind) => factors.get(kind) ?? 1,
+    acceptRate(kind, nowMs) {
+      settle(nowMs);
+      return rates.get(kind);
+    },
   };
 }
 

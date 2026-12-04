@@ -29,7 +29,15 @@ import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../..
 import { sensorCliCommand } from "../../src/features/sensor/client.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
-import { deviceCameraOf, deviceDirectoryOf, deviceQosOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
+import {
+  deviceCameraOf,
+  deviceDirectoryOf,
+  deviceQosOf,
+  findLiveOwner,
+  rescoreHeldNotices,
+  serve,
+  type ServeHandle,
+} from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 import { ended, requestWithSubscription } from "../support/ipc-run.js";
 
@@ -1586,6 +1594,46 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
     // Said once: nothing is left to release.
     expect(await sense("os.mic", "m3", { inUse: false })).toEqual({ kind: "noted", muted: false });
+  });
+
+  it("says a held doorbell through the watch once the call ends with no word from the sidecar", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorDecide: "on" });
+    const device = await attachDevice(directory);
+    const released: unknown[] = [];
+    device.onEvent(({ event }) => {
+      if (event.kind === "device.effect") released.push({ text: event.text, effects: event.effects });
+    });
+    await device.request("device", { action: "watch", camera: false }, "w");
+    // The call ends on its own: what said it holds only a moment.
+    await device.request("device", { action: "sensor", kind: "os.mic", eventId: "m1", data: { inUse: true }, ttlMs: 300 }, "m1");
+    const rang = await device.request(
+      "device",
+      { action: "sensor", kind: "audio.event", eventId: "d1", data: { label: "doorbell" } },
+      "d1",
+    );
+    expect(rang.result).toEqual({ kind: "ignored", reason: "deferred" });
+    await rescoreHeldNotices(handle.runtime);
+    expect(released).toEqual([]);
+    await waitFor(() => loadedSensorHub(handle.runtime)?.world.attention().micInUse !== true);
+    await rescoreHeldNotices(handle.runtime);
+    await waitFor(() => released.length === 1);
+    expect(released).toEqual([{ text: "Someone is at the door.", effects: [{ kind: "chime", name: "doorbell" }] }]);
+  });
+
+  it("forgets who the device's sensors saw once its sidecar's connection closes, and keeps that the camera is attached", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const device = await attachDevice(directory);
+    const world = () => loadedSensorHub(handle.runtime)?.world;
+    await device.request("device", { action: "watch" }, "w");
+    expect(world()?.device()).toMatchObject({ cameraAttached: true });
+    await device.request("device", { action: "sensor", kind: "presence.entered", eventId: "p1" }, "p1");
+    expect(world()?.presence().state).toBe("present");
+    await device.close();
+    await waitFor(() => world()?.presence().state === "unknown");
+    expect(world()?.device()).toMatchObject({ cameraAttached: false });
   });
 
   it("tells a sensor's turn when more than one person is there, so it asks for nothing personal", async () => {
