@@ -16,7 +16,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Provisional until the `windows` job's first run names every file that needs POSIX (its workspace tests
 // do not fail the job until then); from that run on, this only comes down.
 // 12: the device endpoint (a Unix socket a Windows owner never opens) came after the first run.
-const MAX_POSIX_ONLY = 12;
+// 13: the motion controller's serial line (a POSIX terminal device; Windows reaches a controller by socket).
+const MAX_POSIX_ONLY = 13;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

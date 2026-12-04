@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { createConnection } from "node:net";
-import { isatty, ReadStream, WriteStream } from "node:tty";
 
 import {
   ControllerMotionFrameSchema,
@@ -19,6 +18,8 @@ import {
   TaviError,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+
+import { openSerialLine } from "./serial-line.js";
 
 /**
  * The owner's end of the line to a device's actuator controller
@@ -76,47 +77,28 @@ export interface MotionLinkOptions {
   /** Open the line again this long after it dropped, or failed to open, until the link is closed. */
   readonly reconnectMs?: number;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
+  /** A serial line's rate (`--motion-baud`), for a board behind a UART bridge; native USB and a socket ignore it. */
+  readonly baud?: number;
 }
 
 /** How long the controller has to answer hello. */
 const HELLO_TIMEOUT_MS = 3_000;
 
 interface Line {
-  write(text: string): void;
+  /** False when the frame could not be written now: the line is busy or gone. */
+  write(text: string): boolean;
   onLine(listener: (line: string) => void): void;
   onClose(listener: () => void): void;
   destroy(): void;
+  /** A serial device, not a socket. */
+  readonly serial: boolean;
 }
 
-/** `path` opened as a line: a unix socket (the simulated controller), else a serial device in raw mode. */
-async function openLine(path: string): Promise<Line> {
-  let reader: NodeJS.ReadableStream & { destroy(): void };
-  let write: (text: string) => void;
-  let release = () => {};
-  if (statSync(path).isSocket()) {
-    const socket = createConnection(path);
-    await new Promise<void>((resolve, reject) => {
-      socket.once("connect", resolve);
-      socket.once("error", reject);
-    });
-    reader = socket;
-    write = (text) => void socket.write(text);
-  } else {
-    const fd = openSync(path, "r+");
-    if (!isatty(fd)) {
-      closeSync(fd);
-      throw new TaviError("INVALID_INPUT", `${path} is neither a serial device nor a socket`);
-    }
-    const input = new ReadStream(fd);
-    input.setRawMode(true);
-    const output = new WriteStream(fd);
-    reader = input;
-    write = (text) => void output.write(text);
-    release = () => output.destroy();
-    // An unplugged board fails the next write: that closes the line, never the owner.
-    output.on("error", () => reader.destroy());
-  }
-  reader.setEncoding("utf8");
+/** How soon a `stop` the line was too busy to take is written again. */
+const STOP_RETRY_MS = 5;
+
+/** `path` opened as a line: a unix socket (the simulated controller), else a serial device (`serial-line.ts`). */
+async function openLine(path: string, baud: number | undefined): Promise<Line> {
   const lineListeners: ((line: string) => void)[] = [];
   const closeListeners: (() => void)[] = [];
   let closed = false;
@@ -125,26 +107,46 @@ async function openLine(path: string): Promise<Line> {
     closed = true;
     for (const listener of closeListeners) listener();
   };
-  reader.on(
-    "data",
-    motionLineReader((line) => {
-      for (const listener of lineListeners) listener(line);
-    }),
-  );
-  reader.on("close", close);
-  reader.on("end", close);
-  reader.on("error", close);
+  const onData = motionLineReader((line) => {
+    for (const listener of lineListeners) listener(line);
+  });
+  let write: (text: string) => boolean;
+  let release: () => void;
+  const serial = !statSync(path).isSocket();
+  if (!serial) {
+    const socket = createConnection(path);
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve);
+      socket.once("error", reject);
+    });
+    socket.setEncoding("utf8");
+    socket.on("data", onData);
+    socket.on("close", close);
+    socket.on("end", close);
+    socket.on("error", close);
+    // A socket that has not drained is busy, as a full serial buffer is.
+    write = (text) => {
+      if (socket.writableNeedDrain || socket.destroyed) return false;
+      socket.write(text);
+      return true;
+    };
+    release = () => socket.destroy();
+  } else {
+    const serial = await openSerialLine(path, baud === undefined ? {} : { baud });
+    serial.onData(onData);
+    serial.onClose(close);
+    write = (text) => serial.write(text);
+    release = () => serial.destroy();
+  }
   return {
-    write: (text) => {
-      if (!closed) write(text);
-    },
+    write: (text) => !closed && write(text),
     onLine: (listener) => lineListeners.push(listener),
     onClose: (listener) => closeListeners.push(listener),
     destroy: () => {
-      reader.destroy();
       release();
       close();
     },
+    serial,
   };
 }
 
@@ -153,7 +155,10 @@ interface Connected {
   readonly limits: MotionLimits;
   /** The version both sides speak: the lower of the two. */
   readonly version: number;
-  readonly send: (frame: OwnerMotionFrame) => number;
+  /** The frame's sequence number, or undefined when the line was too busy to take it. */
+  readonly send: (frame: OwnerMotionFrame) => number | undefined;
+  /** `stop`, written again every few milliseconds until the line takes it or closes. */
+  readonly stop: () => void;
   readonly waiting: Map<string, (outcome: MotionOutcome | Error) => void>;
   readonly sentGoals: Map<number, string>;
 }
@@ -207,17 +212,27 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   const connect = async (): Promise<Connected> => {
     let line: Line;
     try {
-      line = await openLine(path);
+      line = await openLine(path, options.baud);
     } catch (error) {
       throw new TaviError("UNAVAILABLE", `the motion controller at ${path} cannot be reached: ${errorMessage(error)}`);
     }
     let seq = 0;
     // Hello in the oldest version, which every controller reads; the rest in the version both speak.
     let version = MOTION_PROTOCOL_MIN_VERSION;
-    const send = (frame: OwnerMotionFrame): number => {
+    let lineClosed = false;
+    // A frame the line could not take keeps its number unused, so the controller sees no gap for it.
+    const send = (frame: OwnerMotionFrame): number | undefined => {
+      if (!line.write(`${encodeMotionFrame(seq + 1, frame, version)}\n`)) return undefined;
       seq += 1;
-      line.write(`${encodeMotionFrame(seq, frame, version)}\n`);
       return seq;
+    };
+    // The one frame never dropped: a busy line takes it a moment later.
+    const stop = () => {
+      if (send({ type: "stop" }) !== undefined) return;
+      const retry = setInterval(() => {
+        if (lineClosed || send({ type: "stop" }) !== undefined) clearInterval(retry);
+      }, STOP_RETRY_MS);
+      retry.unref();
     };
     const waiting = new Map<string, (outcome: MotionOutcome | Error) => void>();
     const sentGoals = new Map<number, string>();
@@ -250,18 +265,24 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       } else {
         // A frame refused that the owner cannot name (its checksum failed, so its number is unknown): it may
         // have been a stop. Stop again, and fail every goal waiting, rather than guess which one it was.
-        send({ type: "stop" });
+        stop();
         for (const settle of waiting.values())
           settle(new TaviError("UNAVAILABLE", `the motion controller refused a frame (${frame.error})`));
         waiting.clear();
       }
     });
     line.onClose(() => {
+      lineClosed = true;
       if (connected?.line === line) drop(new TaviError("UNAVAILABLE", "the motion controller went away"));
       hello?.(new TaviError("UNAVAILABLE", "the motion controller closed the line"));
     });
     const answer = await new Promise<Extract<ControllerMotionFrame, { type: "hello" }> | Error>((resolve) => {
-      const timer = setTimeout(() => resolve(new TaviError("UNAVAILABLE", "the motion controller did not say hello")), HELLO_TIMEOUT_MS);
+      // On a serial port, an owner killed without closing can leave its `cat` reader behind; it exits on the
+      // next byte it cannot hand on, but may take the controller's answer with it.
+      const silent = line.serial
+        ? `the motion controller did not say hello (if another process still reads ${path}, such as a leftover cat, stop it)`
+        : "the motion controller did not say hello";
+      const timer = setTimeout(() => resolve(new TaviError("UNAVAILABLE", silent)), HELLO_TIMEOUT_MS);
       hello = (frame) => {
         clearTimeout(timer);
         hello = undefined;
@@ -278,7 +299,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       line.destroy();
       throw new TaviError("UNAVAILABLE", "the owner is closing");
     }
-    const made: Connected = { line, limits: answer.limits, version, send, waiting, sentGoals };
+    const made: Connected = { line, limits: answer.limits, version, send, stop, waiting, sentGoals };
     connected = made;
     beat = setInterval(() => send({ type: "beat" }), MOTION_HEARTBEAT_MS);
     beat.unref();
@@ -338,16 +359,21 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
         };
         const timer = setTimeout(() => {
           link.waiting.delete(goalId);
-          link.send({ type: "stop" });
+          link.stop();
           finish(
             new TaviError("UNAVAILABLE", `the motion controller did not finish within ${String(timeoutMs)} ms, so it was told to stop`),
           );
         }, timeoutMs);
         // A stopped turn stops its motion: the controller answers the goal `stopped`.
-        const stopOnAbort = () => link.send({ type: "stop" });
+        const stopOnAbort = () => link.stop();
         signal?.addEventListener("abort", stopOnAbort, { once: true });
         link.waiting.set(goalId, finish);
         const seq = link.send({ type: "goal", goal: { ...request, goalId } as MotionGoal });
+        if (seq === undefined) {
+          link.waiting.delete(goalId);
+          finish(new TaviError("UNAVAILABLE", "the motion controller's line is busy, so the goal was not sent"));
+          return;
+        }
         link.sentGoals.set(seq, goalId);
         for (const old of [...link.sentGoals.keys()].slice(0, Math.max(0, link.sentGoals.size - 64))) link.sentGoals.delete(old);
       });
@@ -355,7 +381,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     stop() {
       stops += 1;
       if (connected === undefined) return false;
-      connected.send({ type: "stop" });
+      connected.stop();
       return true;
     },
     close() {
@@ -363,7 +389,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       closed = true;
       if (reconnect !== undefined) clearTimeout(reconnect);
       reconnect = undefined;
-      connected?.send({ type: "stop" });
+      connected?.stop();
       drop(new TaviError("UNAVAILABLE", "the owner is closing"));
     },
   };

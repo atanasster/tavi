@@ -265,6 +265,8 @@ export interface ServeOptions {
   readonly deviceDirectory?: string;
   /** The device's actuator controller (`--motion-controller`): a USB serial device or a socket. Its motion tools are offered only with it. */
   readonly motionController?: string;
+  /** `--motion-baud`: the serial line's rate, for a controller behind a UART bridge. */
+  readonly motionBaud?: number;
 }
 
 /** The device folder `options` names, from `TAVI_DEVICE_DIR`, or `<data>/device`. */
@@ -834,6 +836,7 @@ export async function serve(
         onAttached: (attached) => void sensorHubOf(runtime).then((hub) => hub.world.note({ kind: "controllerAttached", attached })),
         reconnectMs: MOTION_RECONNECT_MS,
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+        ...(options.motionBaud === undefined ? {} : { baud: options.motionBaud }),
       });
       motionLinks.set(runtime, link);
       registerMotionTools(runtime.tools, link);

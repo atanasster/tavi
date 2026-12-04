@@ -17,6 +17,7 @@ import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../cli/a
 import { requireBindingShape } from "../cli/parse-flags.js";
 import type { ParsedCommand } from "../cli/parse.js";
 import type { FolderRetentionOptions } from "../features/folders/parse.js";
+import { SERIAL_BAUD_RATES } from "../features/device/serial-line.js";
 import { readRootProblem } from "../features/sandbox/parse.js";
 import { parentProxyProblem } from "../features/sandbox/parent-proxy.js";
 
@@ -60,6 +61,8 @@ export interface ServeCommandOptions {
   readonly profile?: "device";
   /** `--motion-controller <path>`: the device's actuator controller (a USB serial device, or the simulated controller's socket); its motion tools are offered. */
   readonly motionController?: string;
+  /** `--motion-baud <rate>`: the serial line's rate, for a controller behind a UART bridge (a standard rate). */
+  readonly motionBaud?: number;
   /** `--background-model-idle <seconds>`: background model calls wait for this much idle time on their model. */
   readonly backgroundModelIdleSeconds?: number;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
@@ -257,6 +260,10 @@ Options:
                            tavi device simulate-controller. Offers the
                            motion tools (motion.look_at, motion.turn,
                            motion.move, motion.stop)
+  --motion-baud <rate>     The serial line's rate, for a controller behind a
+                           UART bridge: 9600, 19200, 38400, 57600, 115200,
+                           230400, 460800 or 921600. A microcontroller's
+                           native USB ignores it
   --background-model-idle <seconds>
                            Background model calls (memory review, summaries,
                            heartbeat, ideas, routines) wait until their model
@@ -415,6 +422,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--background-model-idle",
       "--profile",
       "--motion-controller",
+      "--motion-baud",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -614,6 +622,16 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   }
   const motionController = flags.get("--motion-controller");
   if (motionController === "") throw new UsageError("--motion-controller needs a path", SERVE_USAGE);
+  const motionBaudRaw = flags.get("--motion-baud");
+  const motionBaud = motionBaudRaw === undefined ? undefined : Number(motionBaudRaw);
+  if (motionBaud !== undefined && !(SERIAL_BAUD_RATES as readonly number[]).includes(motionBaud)) {
+    throw new UsageError(
+      `--motion-baud must be one of ${SERIAL_BAUD_RATES.join(", ")}, received ${JSON.stringify(motionBaudRaw)}`,
+      SERVE_USAGE,
+    );
+  }
+  if (motionBaud !== undefined && motionController === undefined)
+    throw new UsageError("--motion-baud needs --motion-controller", SERVE_USAGE);
   const backgroundModelIdleRaw = flags.get("--background-model-idle");
   const backgroundModelIdleSeconds = backgroundModelIdleRaw === undefined ? undefined : Number(backgroundModelIdleRaw);
   if (
@@ -645,7 +663,15 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(retentionSweepArtifacts ? { retentionSweepArtifacts: true } : {}),
       ...(args.switches.has("--low-memory") ? { lowMemory: true } : {}),
       // `as const`: each flag's checked values, not widened back to `string`.
-      ...definedOnly({ persistenceMode, toolProfile, localKeepAlive, backgroundModelIdleSeconds, profile, motionController } as const),
+      ...definedOnly({
+        persistenceMode,
+        toolProfile,
+        localKeepAlive,
+        backgroundModelIdleSeconds,
+        profile,
+        motionController,
+        motionBaud,
+      } as const),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
       drainDeadlineMs,

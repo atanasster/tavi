@@ -162,6 +162,14 @@ describe("Tier 1 low-memory presets", () => {
     expect(() => parseServe(["--motion-controller", ""])).toThrow(/needs a path/);
   });
 
+  it("takes --motion-baud at a standard rate, and only beside --motion-controller", () => {
+    const parsed = parseServe(["--motion-controller", "/dev/ttyUSB0", "--motion-baud", "115200"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.motionBaud).toBe(115_200);
+    expect(() => parseServe(["--motion-controller", "/dev/ttyUSB0", "--motion-baud", "12345"])).toThrow(/must be one of 9600/);
+    expect(() => parseServe(["--motion-baud", "115200"])).toThrow(/needs --motion-controller/);
+  });
+
   it("parses --background-model-idle within 0-3600 seconds, and falls back to TAVI_BACKGROUND_MODEL_IDLE", () => {
     const parsed = parseServe(["--background-model-idle", "30"]);
     if (parsed.command !== "serve") throw new Error("expected serve");
