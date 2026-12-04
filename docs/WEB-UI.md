@@ -417,6 +417,15 @@ Attach up to five files:
 | Photos (PNG, JPEG, WebP) | 5 MB each after shrinking | Drawn upright and shrunk to 1,568 pixels on the longer side in the browser, then uploaded when you send; the chat looks at it with `artifacts.view_image` |
 | Videos (MP4, MOV, M4V, WebM) and GIFs | 50 MiB each | Uploaded when you send; see [VIDEO.md](VIDEO.md) |
 
+The camera button (**Take a picture**) opens a preview from your device's
+camera; **Take** attaches one picture as a photo, shrunk as above, and the
+camera turns off at once after it, on **Cancel** and on an error. Where the
+browser offers no camera (the UI opened over plain HTTP by its LAN address),
+the button opens the phone's own camera through a file picker instead. If the
+camera is refused or none is found, the dialog says so and offers **Choose a
+photo**, and from then on the button opens the file picker. No picture is
+taken until you press **Take**, or pick one yourself.
+
 An uploaded file is checked by its bytes (a file merely renamed `.pdf` is
 refused), kept as an untrusted attachment, and named in the message as a
 channel attachment is, so the chat reads it with its tools. It goes when the

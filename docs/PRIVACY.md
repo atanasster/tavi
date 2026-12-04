@@ -148,7 +148,13 @@ picture, a face or who it was. The camera takes a picture only when Home
 calls `camera.look` and the mute switch is off. That picture is kept in the
 owner's memory, ten minutes at most, never written to disk, and shown only
 to a model on a local connection (at 127.0.0.1 or `localhost`, or one you
-marked `--local-only`). The owner writes what it decided about each sensor
+marked `--local-only`). Text it is asked to read is read on the owner (OCR) or
+by the device itself (a barcode or QR code), and only the text goes to the
+model. A home camera you list by hand (`tavi camera add home-assistant`) is
+asked for one snapshot only when Home looks through it, follows the same
+rules, and is off while the sensors are paused. The camera button in the web
+chat takes a picture only when you press **Take**, and it becomes an ordinary
+photo attachment. The owner writes what it decided about each sensor
 event to `decisions.jsonl` in the device folder (the kind, its source, the
 decision and its numbers; a full 5 MiB log moves to `decisions.jsonl.1`, so
 at most two are kept), and, with `sensor.learn on`, what it learned from them to

@@ -562,7 +562,8 @@ untrusted taints nothing, and a block holding a notice Tavi cannot trace to a
 chat — a reminder's text, "Earlier chats" — taints that turn alone), a side
 chat's background when its parent read untrusted content (it starts with the
 parent's label, no more), a past chat a `sessions.search` found, routine
-output, heartbeat signals and page excerpts, and `sandbox.run` output while
+output, heartbeat signals and page excerpts, text a camera read (`camera.look` with `read`), a home camera's snapshot,
+and `sandbox.run` output while
 `downloads/` holds files or after a run whose request reached a granted
 domain (its `requests` show an `allowedCount` above 0, or it failed after
 one did). A chat's folder is marked too: what a tainted chat
