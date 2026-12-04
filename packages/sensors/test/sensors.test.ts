@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   ABSENCE_BEFORE_AWAY_MS,
   MAX_COUNTED_SOURCES,
+  OBSTACLE_HOLDS_MS,
   createSensorHub,
   createSensorIngress,
   createWorldState,
@@ -74,6 +75,27 @@ describe("the sensor ingress", () => {
 });
 
 describe("the world state", () => {
+  it("keeps the controller's pose, battery, obstacle and last pickup from its telemetry", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.note({ kind: "telemetry", telemetry: { panDeg: 20, tiltDeg: -5, batteryPct: 60, charging: true, obstacleCm: 30 } });
+    expect(world.device()).toEqual({
+      controllerAttached: true,
+      pose: { panDeg: 20, tiltDeg: -5 },
+      batteryPct: 60,
+      charging: true,
+      obstacleCm: 30,
+    });
+    // A pan alone keeps the tilt; an obstacle not said again goes stale.
+    time.advance(OBSTACLE_HOLDS_MS);
+    world.note({ kind: "telemetry", telemetry: { panDeg: -10, event: "pickup" } });
+    expect(world.device()).toMatchObject({ pose: { panDeg: -10, tiltDeg: -5 }, lastPickupMs: time.monotonicMs() });
+    expect(world.device().obstacleCm).toBeUndefined();
+    // A controller that went away says nothing more of its pose or battery.
+    world.note({ kind: "controllerAttached", attached: false });
+    expect(world.device()).toEqual({ controllerAttached: false, lastPickupMs: time.monotonicMs() });
+  });
+
   const stamped = (time: { monotonicMs: () => number }, kind: string, more: Partial<SensorObservation> = {}): StampedObservation => ({
     ...observation(kind, more),
     arrivedMs: time.monotonicMs(),

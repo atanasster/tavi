@@ -239,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nvoice.shortFirstChunk = off (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nsensor.quietHours = default (default)\nsensor.debounceMs = default (default)\nsensor.turnsPerHour = default (default)\nsensor.decide = shadow (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nvoice.shortFirstChunk = off (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nsensor.quietHours = default (default)\nsensor.debounceMs = default (default)\nsensor.turnsPerHour = default (default)\nsensor.decide = shadow (default)\nmotion.reflexes = stopOnPickup (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -439,6 +439,16 @@ describe("tavi config offline", () => {
     const badMode = await run("config", "set", "sensor.decide", "always");
     expect(badMode.code).toBe(EXIT.usage);
     expect(badMode.err).toContain("is not off, shadow or on");
+    expect((await run("config", "set", "motion.reflexes", "faceVoice, stopOnPickup")).out).toBe(
+      "motion.reflexes = faceVoice,stopOnPickup (set)\n",
+    );
+    expect((await run("config", "set", "motion.reflexes", "none")).out).toBe("motion.reflexes = none (set)\n");
+    for (const bad of ["dance", "faceVoice,faceVoice", ""]) {
+      const refused = await run("config", "set", "motion.reflexes", bad);
+      expect(refused.code, bad).toBe(EXIT.usage);
+      expect(refused.err, bad).toContain("is not a list of motion reflexes");
+    }
+    expect((await run("config", "unset", "motion.reflexes")).out).toBe("motion.reflexes = stopOnPickup (default)\n");
   });
 
   it("sets and clears the apps desktop control may act in, and refuses a list it cannot hold", async () => {

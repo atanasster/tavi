@@ -9,15 +9,25 @@ import { z } from "zod";
  * the `*`, as four upper-case hex digits. A frame that fails its checksum, or
  * of another version, is refused, never half-read.
  *
- * The owner sends `hello` once, then `beat` every `MOTION_HEARTBEAT_MS`, and
- * `goal` and `stop` as the motion tools call them. The controller answers
- * `hello` with its version and limits, `status` for each goal as it ends, and
- * `error` for a frame it refused. It stops every motor when no frame has come
- * for `MOTION_HEARTBEAT_TIMEOUT_MS`: an owner that hangs or is killed stops
- * the device. Its emergency stop cuts the motors' power in hardware, with no
- * software in the way.
+ * The owner sends `hello` once, framed as version 1 so any controller reads
+ * it, then `beat` every `MOTION_HEARTBEAT_MS`, and `goal` and `stop` as the
+ * motion tools call them. The controller answers `hello` in the version the
+ * hello came in, naming the highest version it speaks and its limits; from
+ * then on both sides speak the lower of the two versions. It sends `status`
+ * for each goal as it ends, and `error` for a frame it refused. It stops every
+ * motor when no frame has come for `MOTION_HEARTBEAT_TIMEOUT_MS`: an owner
+ * that hangs or is killed stops the device. Its emergency stop cuts the
+ * motors' power in hardware, with no software in the way.
+ *
+ * Version 2 adds `reflex` (owner: which of the controller's own behaviours
+ * are on, `MOTION_REFLEXES`) and `telemetry` (controller: its pose, the
+ * nearest obstacle, a pickup, tap or tilt, its battery), at most
+ * `MOTION_TELEMETRY_PER_SECOND` a second, or sooner on an event. A version 1
+ * controller keeps working with neither.
  */
-export const MOTION_PROTOCOL_VERSION = 1;
+export const MOTION_PROTOCOL_VERSION = 2;
+/** The oldest version the owner speaks, and the one every `hello` is framed in. */
+export const MOTION_PROTOCOL_MIN_VERSION = 1;
 /** How often the owner tells the controller it is alive. */
 export const MOTION_HEARTBEAT_MS = 200;
 /** How long the controller waits for any frame before it stops every motor. */
@@ -35,6 +45,26 @@ export type MotionOutcome = (typeof MOTION_OUTCOMES)[number];
 
 /** Why the controller refused a frame. */
 export const MOTION_ERRORS = ["checksum", "version", "malformed", "busy"] as const;
+
+/**
+ * The controller's own behaviours, which run with no owner in the loop (version 2): `faceVoice` turns the head
+ * toward the direction a voice came from, within its pan and tilt limits (never a turn or a move); `stopOnPickup`
+ * stops every motor when the device is lifted. The owner only turns them on or off (`reflex`).
+ */
+export const MOTION_REFLEXES = ["faceVoice", "stopOnPickup"] as const;
+export type MotionReflex = (typeof MOTION_REFLEXES)[number];
+/** `motion.reflexes`: the reflexes a workspace turns on; the rest are off. */
+export const MotionReflexesSchema = z.array(z.enum(MOTION_REFLEXES)).max(MOTION_REFLEXES.length);
+/** With a controller attached, a lifted device stops; it turns toward no voice until asked to. */
+export const DEFAULT_MOTION_REFLEXES: readonly MotionReflex[] = ["stopOnPickup"];
+
+/** What a controller's telemetry may say happened to it (version 2). */
+export const MOTION_TELEMETRY_EVENTS = ["pickup", "tap", "tilt"] as const;
+export type MotionTelemetryEvent = (typeof MOTION_TELEMETRY_EVENTS)[number];
+/** The most telemetry frames a controller sends a second, an event aside. */
+export const MOTION_TELEMETRY_PER_SECOND = 5;
+/** The frames version 1 does not have: on a version 1 line they are malformed. */
+const VERSION_2_FRAMES: readonly string[] = ["reflex", "telemetry"];
 
 /** The furthest each goal may go, as the controller reports them: it holds a goal past them at the limit. */
 export const MotionLimitsSchema = z.strictObject({
@@ -65,6 +95,7 @@ export const OwnerMotionFrameSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("beat") }),
   z.strictObject({ type: z.literal("goal"), goal: MotionGoalSchema }),
   z.strictObject({ type: z.literal("stop") }),
+  z.strictObject({ type: z.literal("reflex"), faceVoice: z.boolean(), stopOnPickup: z.boolean() }),
 ]);
 export type OwnerMotionFrame = z.infer<typeof OwnerMotionFrameSchema>;
 
@@ -73,6 +104,15 @@ export const ControllerMotionFrameSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hello"), version: z.number().int().min(1), limits: MotionLimitsSchema }),
   z.strictObject({ type: z.literal("status"), goalId: GoalIdSchema, outcome: z.enum(MOTION_OUTCOMES) }),
   z.strictObject({ type: z.literal("error"), error: z.enum(MOTION_ERRORS), seq: z.number().int().min(0).optional() }),
+  z.strictObject({
+    type: z.literal("telemetry"),
+    panDeg: z.number().min(-180).max(180).optional(),
+    tiltDeg: z.number().min(-90).max(90).optional(),
+    obstacleCm: z.number().min(0).max(10_000).optional(),
+    event: z.enum(MOTION_TELEMETRY_EVENTS).optional(),
+    batteryPct: z.number().min(0).max(100).optional(),
+    charging: z.boolean().optional(),
+  }),
 ]);
 export type ControllerMotionFrame = z.infer<typeof ControllerMotionFrameSchema>;
 
@@ -86,19 +126,30 @@ export function motionChecksum(text: string): string {
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
 
-/** One frame as its line, without the newline. */
-export function encodeMotionFrame(seq: number, frame: OwnerMotionFrame | ControllerMotionFrame): string {
+/** One frame as its line in `version` (this owner's own by default), without the newline. */
+export function encodeMotionFrame(
+  seq: number,
+  frame: OwnerMotionFrame | ControllerMotionFrame,
+  version: number = MOTION_PROTOCOL_VERSION,
+): string {
   const { type, ...fields } = frame;
-  const body = `${String(MOTION_PROTOCOL_VERSION)} ${String(seq)} ${type} ${JSON.stringify(fields)}`;
+  const body = `${String(version)} ${String(seq)} ${type} ${JSON.stringify(fields)}`;
   return `${body}*${motionChecksum(body)}`;
 }
 
 export type DecodedMotionLine<Frame> =
-  | { readonly ok: true; readonly seq: number; readonly frame: Frame }
+  | { readonly ok: true; readonly seq: number; readonly version: number; readonly frame: Frame }
   | { readonly ok: false; readonly error: (typeof MOTION_ERRORS)[number]; readonly seq?: number };
 
-/** A line read as `schema`'s frame: refused for a wrong checksum, another version, or anything malformed. */
-export function decodeMotionLine<Frame>(line: string, schema: z.ZodType<Frame>): DecodedMotionLine<Frame> {
+/**
+ * A line read as `schema`'s frame: refused for a wrong checksum, a version outside `MOTION_PROTOCOL_MIN_VERSION` to
+ * `maxVersion`, a frame its version does not have, or anything malformed.
+ */
+export function decodeMotionLine<Frame>(
+  line: string,
+  schema: z.ZodType<Frame>,
+  maxVersion: number = MOTION_PROTOCOL_VERSION,
+): DecodedMotionLine<Frame> {
   const star = line.lastIndexOf("*");
   if (line.length > MOTION_MAX_LINE || star < 0) return { ok: false, error: "malformed" };
   const body = line.slice(0, star);
@@ -106,7 +157,9 @@ export function decodeMotionLine<Frame>(line: string, schema: z.ZodType<Frame>):
   const match = /^(\d+) (\d+) ([a-z_]+) (\{.*\})$/.exec(body);
   if (match === null) return { ok: false, error: "malformed" };
   const seq = Number(match[2]);
-  if (Number(match[1]) !== MOTION_PROTOCOL_VERSION) return { ok: false, error: "version", seq };
+  const version = Number(match[1]);
+  if (version < MOTION_PROTOCOL_MIN_VERSION || version > maxVersion) return { ok: false, error: "version", seq };
+  if (version < 2 && VERSION_2_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
   let fields: unknown;
   try {
     fields = JSON.parse(match[4] as string);
@@ -114,7 +167,7 @@ export function decodeMotionLine<Frame>(line: string, schema: z.ZodType<Frame>):
     return { ok: false, error: "malformed", seq };
   }
   const parsed = schema.safeParse(typeof fields === "object" && fields !== null ? { ...fields, type: match[3] } : fields);
-  return parsed.success ? { ok: true, seq, frame: parsed.data } : { ok: false, error: "malformed", seq };
+  return parsed.success ? { ok: true, seq, version, frame: parsed.data } : { ok: false, error: "malformed", seq };
 }
 
 /**

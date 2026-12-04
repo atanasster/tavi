@@ -51,7 +51,9 @@ Actions:
   simulate-controller        Stand in for the device's actuator controller on a
                              socket, until stopped (Ctrl-C): tavi serve
                              --motion-controller <socket> moves it, and it says
-                             each goal and how it ended
+                             each goal and how it ended. It speaks motion
+                             protocol 2: it reports its pose and takes the
+                             owner's reflexes
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -98,6 +100,9 @@ Options:
   --port <n>                 (ui) Listen on this port (default: any free one)
   --block-after-cm <n>       (simulate-controller) Block a move longer than n cm
                              halfway, as something in the way would
+  --pickup-after <ms>        (simulate-controller) Be picked up once, this long
+                             after the owner first says hello: it stops what it
+                             is doing (stopOnPickup) and reports the pickup
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -126,6 +131,8 @@ export interface DeviceCliOptions {
   readonly listen?: string;
   /** (simulate-controller) A move longer than this is blocked halfway. */
   readonly blockAfterCm?: number;
+  /** (simulate-controller) Picked up once, this long after the owner first says hello. */
+  readonly pickupAfterMs?: number;
   /** (status) The owner's last sensor decisions in words, from `decisions.jsonl`. */
   readonly decisions?: true;
   readonly format?: "text" | "json";
@@ -184,7 +191,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "test-mic": ["--seconds", "--alsa-device", "--format"],
     "test-speaker": ["--alsa-device", "--format"],
     simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--script", "--format", "--data-dir"],
-    "simulate-controller": ["--listen", "--block-after-cm"],
+    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
@@ -228,6 +235,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const blockFlag = flags.get("--block-after-cm");
   if (blockFlag !== undefined && !/^[1-9]\d{0,2}$/.test(blockFlag))
     throw new UsageError("--block-after-cm must be a whole number of centimetres from 1 to 999", DEVICE_USAGE);
+  const pickupFlag = flags.get("--pickup-after");
+  if (pickupFlag !== undefined && !/^[1-9]\d{0,6}$/.test(pickupFlag))
+    throw new UsageError("--pickup-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
   const outDirectory = flags.get("--out");
   const script = flags.get("--script");
   if (action === "simulate" && ((positionals.length === 0) === (script === undefined) || outDirectory === undefined))
@@ -251,6 +261,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         script,
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
+        pickupAfterMs: pickupFlag === undefined ? undefined : Number(pickupFlag),
         format: format as "text" | "json" | undefined,
         decisions: switches.has("--decisions") ? (true as const) : undefined,
       }),

@@ -55,6 +55,7 @@ const CONFIG_KEYS = [
   "sensor.debounceMs",
   "sensor.turnsPerHour",
   "sensor.decide",
+  "motion.reflexes",
   "memory",
   "security.taint",
   "security.injectionDetector",
@@ -241,6 +242,11 @@ Keys:
                              chooses if a sensor's event is worth acting on
                              now, later or not at all; shadow logs what it
                              would do and acts as off. Default: shadow
+  motion.reflexes            faceVoice,stopOnPickup or none: the motion
+                             controller's own reflexes that are on. faceVoice
+                             turns the head toward a voice (off while muted);
+                             stopOnPickup stops the motors when the device is
+                             lifted. Default: stopOnPickup
   memory                     JSON: the whole memory section, such as
                              {"enabled":false}; tavi memory config changes one
                              key of it at a time. Default: memory on, the model

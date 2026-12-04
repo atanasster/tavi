@@ -81,6 +81,7 @@ import {
   MAX_SENSOR_TURNS_PER_HOUR,
   SensorDebounceSchema,
   SensorDecideSchema,
+  MotionReflexesSchema,
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
   parseSensorQuietHours,
@@ -623,6 +624,14 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const mode = SensorDecideSchema.safeParse(value);
       if (!mode.success) throw refused("error.settings.sensorDecide", { value: JSON.stringify(value) }, key);
       return mode.data;
+    }
+    case "motionReflexes": {
+      // `none`, or names comma-separated, each once.
+      const names = value.trim() === "none" ? [] : value.split(",").map((name) => name.trim());
+      const reflexes = MotionReflexesSchema.safeParse(names);
+      if (!reflexes.success || new Set(names).size !== names.length)
+        throw refused("error.settings.motionReflexes", { value: JSON.stringify(value) }, key);
+      return reflexes.data;
     }
     case "operatorName": {
       const name = OperatorNameSchema.safeParse(value);

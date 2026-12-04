@@ -1,3 +1,5 @@
+import type { MotionTelemetryEvent } from "@tavi/contracts";
+
 import type { StampedObservation } from "./ingress.js";
 
 /**
@@ -56,9 +58,28 @@ export interface DeviceSlice {
   readonly muted?: boolean;
   readonly cameraAttached?: boolean;
   readonly controllerAttached?: boolean;
+  /** The computer's battery (`os.power`), else the controller's (its telemetry). */
   readonly batteryPct?: number;
   readonly onBattery?: boolean;
   readonly throttled?: boolean;
+  /** Where the head points, from the controller's telemetry. */
+  readonly pose?: { readonly panDeg: number; readonly tiltDeg: number };
+  /** The nearest obstacle the controller sees, while fresh. */
+  readonly obstacleCm?: number;
+  /** Whether the controller is charging. */
+  readonly charging?: boolean;
+  /** When the device was last picked up, on the owner's monotonic clock. */
+  readonly lastPickupMs?: number;
+}
+
+/** What a motion controller reports of itself (its telemetry), each field when it says. */
+export interface ControllerTelemetry {
+  readonly panDeg?: number | undefined;
+  readonly tiltDeg?: number | undefined;
+  readonly obstacleCm?: number | undefined;
+  readonly event?: MotionTelemetryEvent | undefined;
+  readonly batteryPct?: number | undefined;
+  readonly charging?: boolean | undefined;
 }
 
 export interface WorldSnapshot {
@@ -77,7 +98,8 @@ export type OwnerFact =
   | { readonly kind: "bargeIn" }
   | { readonly kind: "muted"; readonly muted: boolean }
   | { readonly kind: "cameraAttached"; readonly attached: boolean }
-  | { readonly kind: "controllerAttached"; readonly attached: boolean };
+  | { readonly kind: "controllerAttached"; readonly attached: boolean }
+  | { readonly kind: "telemetry"; readonly telemetry: ControllerTelemetry };
 
 export interface WorldState {
   /** An observation that passed the ingress. */
@@ -101,6 +123,8 @@ export const SPEAKING_HOLDS_MS = 5_000;
 export const MAX_WORLD_ENTRIES = 512;
 /** The most sources whose last report is remembered: past it the one heard from longest ago is forgotten. */
 export const MAX_WORLD_SOURCES = 256;
+/** How long an obstacle the controller reported stays true: it reports again on change, and at least this often. */
+export const OBSTACLE_HOLDS_MS = 5_000;
 
 /** How long a kind's value stays true when its observation does not say (`ttlMs`); absent here, until replaced. */
 const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
@@ -148,6 +172,11 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     muted?: boolean;
     cameraAttached?: boolean;
     controllerAttached?: boolean;
+    pose?: { panDeg: number; tiltDeg: number };
+    obstacle?: { cm: number; atMs: number };
+    controllerBatteryPct?: number;
+    charging?: boolean;
+    lastPickupMs?: number;
   } = {};
   /** The presence state as last derived, so `sinceMs` says when it changed and absence is counted from the leaving. */
   let presence: { readonly state: PresenceState; readonly sinceMs?: number } = { state: "unknown" };
@@ -240,7 +269,28 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
           break;
         case "controllerAttached":
           facts.controllerAttached = fact.attached;
+          // What a controller that went away last said is no longer so.
+          if (!fact.attached) {
+            delete facts.pose;
+            delete facts.obstacle;
+            delete facts.controllerBatteryPct;
+            delete facts.charging;
+          }
           break;
+        case "telemetry": {
+          const { telemetry } = fact;
+          facts.controllerAttached = true;
+          if (telemetry.panDeg !== undefined || telemetry.tiltDeg !== undefined)
+            facts.pose = {
+              panDeg: telemetry.panDeg ?? facts.pose?.panDeg ?? 0,
+              tiltDeg: telemetry.tiltDeg ?? facts.pose?.tiltDeg ?? 0,
+            };
+          if (telemetry.obstacleCm !== undefined) facts.obstacle = { cm: telemetry.obstacleCm, atMs: nowMs };
+          if (telemetry.batteryPct !== undefined) facts.controllerBatteryPct = telemetry.batteryPct;
+          if (telemetry.charging !== undefined) facts.charging = telemetry.charging;
+          if (telemetry.event === "pickup") facts.lastPickupMs = nowMs;
+          break;
+        }
       }
     },
     expect(source, intervalMs) {
@@ -289,7 +339,8 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     device() {
       const nowMs = options.monotonicMs();
       const power = latest(nowMs, "os.power");
-      const battery = dataOf(power, "batteryPct");
+      const battery = dataOf(power, "batteryPct") ?? facts.controllerBatteryPct;
+      const obstacle = facts.obstacle !== undefined && nowMs - facts.obstacle.atMs < OBSTACLE_HOLDS_MS ? facts.obstacle.cm : undefined;
       const onBattery = dataOf(power, "onBattery");
       const throttled = dataOf(power, "throttled");
       return {
@@ -299,6 +350,10 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         ...(typeof battery === "number" ? { batteryPct: battery } : {}),
         ...(typeof onBattery === "boolean" ? { onBattery } : {}),
         ...(typeof throttled === "boolean" ? { throttled } : {}),
+        ...(facts.pose === undefined ? {} : { pose: facts.pose }),
+        ...(obstacle === undefined ? {} : { obstacleCm: obstacle }),
+        ...(facts.charging === undefined ? {} : { charging: facts.charging }),
+        ...(facts.lastPickupMs === undefined ? {} : { lastPickupMs: facts.lastPickupMs }),
       };
     },
     snapshot() {

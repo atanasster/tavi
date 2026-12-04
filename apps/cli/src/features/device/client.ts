@@ -526,6 +526,7 @@ async function simulateController(options: DeviceCliOptions, io: CliIo): Promise
   const controller = await startSimulatedController({
     socketPath,
     ...(options.blockAfterCm === undefined ? {} : { blockAfterCm: options.blockAfterCm }),
+    ...(options.pickupAfterMs === undefined ? {} : { pickupAfterMs: options.pickupAfterMs }),
     log: (line) => io.stdout(`${line}\n`),
   });
   io.stdout(

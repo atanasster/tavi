@@ -18,18 +18,38 @@ describe("the motion controller's line protocol", () => {
   it("reads back what it writes", () => {
     const goal = { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: -90 } } as const;
     const line = encodeMotionFrame(7, goal);
-    expect(line).toMatch(/^1 7 goal \{.*\}\*[0-9A-F]{4}$/);
-    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 7, frame: goal });
+    expect(line).toMatch(/^2 7 goal \{.*\}\*[0-9A-F]{4}$/);
+    expect(decodeMotionLine(line, OwnerMotionFrameSchema)).toEqual({ ok: true, seq: 7, version: 2, frame: goal });
     const status = { type: "status", goalId: "g1", outcome: "limit" } as const;
-    expect(decodeMotionLine(encodeMotionFrame(1, status), ControllerMotionFrameSchema)).toEqual({ ok: true, seq: 1, frame: status });
+    expect(decodeMotionLine(encodeMotionFrame(1, status, 1), ControllerMotionFrameSchema)).toEqual({
+      ok: true,
+      seq: 1,
+      version: 1,
+      frame: status,
+    });
+    const telemetry = { type: "telemetry", panDeg: 20, tiltDeg: -5, event: "pickup", batteryPct: 80, charging: false } as const;
+    expect(decodeMotionLine(encodeMotionFrame(2, telemetry), ControllerMotionFrameSchema)).toMatchObject({ ok: true, frame: telemetry });
+    const reflex = { type: "reflex", faceVoice: false, stopOnPickup: true } as const;
+    expect(decodeMotionLine(encodeMotionFrame(3, reflex), OwnerMotionFrameSchema)).toMatchObject({ ok: true, frame: reflex });
   });
 
   it("refuses a line whose checksum fails, of another version, or malformed", () => {
     const line = encodeMotionFrame(3, { type: "stop" });
     const flipped = line.replace("stop", "stoq");
     expect(decodeMotionLine(flipped, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "checksum" });
-    const body = "2 3 stop {}";
+    const body = "3 3 stop {}";
     expect(decodeMotionLine(`${body}*${motionChecksum(body)}`, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "version", seq: 3 });
+    // A version 1 controller reads no version 2 line, and a version 1 line has no telemetry.
+    expect(decodeMotionLine(encodeMotionFrame(3, { type: "stop" }), OwnerMotionFrameSchema, 1)).toEqual({
+      ok: false,
+      error: "version",
+      seq: 3,
+    });
+    expect(decodeMotionLine(encodeMotionFrame(4, { type: "telemetry", panDeg: 0 }, 1), ControllerMotionFrameSchema)).toEqual({
+      ok: false,
+      error: "malformed",
+      seq: 4,
+    });
     for (const bad of ["1 3 dance {}", '1 3 goal {"goal":"fly"}', "1 x stop {}", "1 3 stop [1]"])
       expect(decodeMotionLine(`${bad}*${motionChecksum(bad)}`, OwnerMotionFrameSchema), bad).toMatchObject({
         ok: false,

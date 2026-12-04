@@ -24,7 +24,7 @@ import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/
 import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
 import { modelStateOf } from "../../src/features/device/models.js";
-import { loadedSensorHub } from "../../src/features/device/sensors.js";
+import { loadedSensorHub, sensorHubOf } from "../../src/features/device/sensors.js";
 import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../../src/features/device/decisions.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
@@ -1719,9 +1719,12 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     };
     // A spoken "yes" never moves the device: it asks for the button, which nobody pressed.
     expect(await simulateWith("voice")).toEqual([{ tool: "motion.turn", approved: false, by: "voice" }]);
-    expect(said).toEqual([]);
+    // The owner opened the line as it started, and set the reflexes: nothing moved.
+    const moves = () => said.filter((line) => line.startsWith("turn"));
+    await waitFor(() => said.includes("reflexes: faceVoice off, stopOnPickup on"));
+    expect(moves()).toEqual([]);
     expect(await simulateWith("button")).toEqual([{ tool: "motion.turn", approved: true, by: "button" }]);
-    expect(said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done"]);
+    expect(moves()).toEqual(["turn -90°", "turn -90°: done"]);
     // A deny rule on the motion tools refuses the move before anyone is asked, and the controller is given nothing.
     await repositories.toolPolicy.putRule({
       ruleId: "no-motion",
@@ -1734,7 +1737,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       createdAt: "2026-12-02T00:00:00.000Z",
     });
     expect(await simulateWith("button")).toEqual([]);
-    expect(said).toEqual(["the owner said hello", "turn -90°", "turn -90°: done"]);
+    expect(moves()).toEqual(["turn -90°", "turn -90°: done"]);
   });
 
   it("stops the motors on a spoken stop, with no model and no approval", async () => {
@@ -1849,6 +1852,35 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // Told to stop by the owner, not stopped because its socket went away.
     await waitFor(() => said.some((line) => line.startsWith("move 40 cm: stopped")));
     expect(said.filter((line) => line.startsWith("move 40 cm: stopped"))).toEqual(["move 40 cm: stopped (told to stop)"]);
+  });
+
+  it("stops Home's moving turn when the device is picked up, and turns toward no voice while muted", async () => {
+    const directory = directories.create();
+    const { controller, said } = await motionController(directory, 1000);
+    const handle = await startDevice(directory, speaksThenWaits("Let me move over there. "), true, ["mutating"], controller.socketPath);
+    await setSettings(handle.runtime.store.asPort().repositories, { motionReflexes: ["faceVoice", "stopOnPickup"] });
+    const device = await attachDevice(directory);
+    // The sidecar is told the reflexes too, and the controller once it reads them again.
+    expect((await device.request("device", { action: "settings" }, "s1")).result).toMatchObject({
+      reflexes: { faceVoice: true, stopOnPickup: true },
+    });
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    await waitFor(() => said.at(-1) === "reflexes: faceVoice off, stopOnPickup on");
+    await device.request("device", { action: "sensor", event: "mute.off", eventId: "m2" }, "m2");
+    await waitFor(() => said.at(-1) === "reflexes: faceVoice on, stopOnPickup on");
+    const turn = await requestWithSubscription(device, "device", utterance("Come here", "move"), "move");
+    await waitFor(() => chunksOf(turn.events).length > 0);
+    const moving = handle.runtime.tools.get("motion.move")?.handler({ input: { distanceCm: 50 } } as never);
+    await waitFor(() => said.includes("move 50 cm"));
+    controller.pickup();
+    await expect(moving).resolves.toMatchObject({ outcome: "stopped" });
+    expect(said).toContain("move 50 cm: stopped (picked up)");
+    // The turn that moved it is stopped, as a barge-in stops it, and the world state knows the device was lifted.
+    const home = await handle.runtime.store.asPort().repositories.tasks.homeOf("default", "operator");
+    await waitFor(() => !handle.runtime.abortRegistry.has(home ?? ""));
+    expect((await sensorHubOf(handle.runtime)).world.device()).toMatchObject({ pose: { panDeg: 0, tiltDeg: 0 } });
+    expect((await sensorHubOf(handle.runtime)).world.device().lastPickupMs).toBeTypeOf("number");
+    turn.off();
   });
 
   it("says why a simulated turn failed, and exits 4", async () => {

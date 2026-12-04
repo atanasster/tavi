@@ -87,7 +87,7 @@ describe("the motion link", () => {
     line.write(encodeMotionFrame(1, { type: "hello" }));
     line.write(encodeMotionFrame(2, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }));
     await waitFor(() => line.heard.some((heard) => heard.includes("status")));
-    expect(line.heard.at(-1)).toContain('"outcome":"stopped"');
+    expect(line.heard.find((heard) => heard.includes("status"))).toContain('"outcome":"stopped"');
     expect(simulated.said.at(-1)).toBe("turn 90°: stopped (no heartbeat for 150 ms)");
   });
 
@@ -95,7 +95,7 @@ describe("the motion link", () => {
     const simulated = await controller();
     const line = await raw(simulated.socketPath);
     line.write(encodeMotionFrame(1, { type: "goal", goal: { goal: "turn", goalId: "g1", degrees: 90 } }).replace("90", "91"));
-    const other = "2 2 stop {}";
+    const other = "3 2 stop {}";
     line.write(`${other}*${motionChecksum(other)}`);
     await waitFor(() => line.heard.length === 2);
     expect(line.heard[0]).toContain('"error":"checksum"');
@@ -104,14 +104,11 @@ describe("the motion link", () => {
   });
 
   it("refuses a controller of another version, one that is not there, and goals once it went away", async () => {
-    // A controller of protocol 2 frames every line as 2: its hello is refused before it is read.
-    const other = await controller({ version: 2 });
+    // A controller of protocol 3 frames every line as 3: its hello is refused before it is read.
+    const other = await controller({ version: 3 });
     await expect(link(other.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
       "speaks another protocol version",
     );
-    // One that frames its lines as 1 and names 2 in its hello.
-    const named = await controller({ helloVersion: 2 });
-    await expect(link(named.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("protocol 2, not 1");
     await expect(link(join(directories.create(), "none.sock")).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
       "cannot be reached",
     );
@@ -180,6 +177,71 @@ describe("the motion link", () => {
     cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
     await expect(link(path).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("refused a frame (checksum)");
     await waitFor(() => heard.some((line) => line.includes(" stop ")));
+  });
+
+  it("speaks version 1 to a version 1 controller: no reflexes, no telemetry", async () => {
+    const old = await controller({ version: 1 });
+    const heard: unknown[] = [];
+    const motion = createMotionLink(old.socketPath, {
+      reflexesOf: async () => ({ faceVoice: true, stopOnPickup: true }),
+      onTelemetry: (telemetry) => heard.push(telemetry),
+    });
+    cleanups.push(() => motion.close());
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(motion.version).toBe(1);
+    expect(old.said.some((line) => line.startsWith("reflexes"))).toBe(false);
+    expect(old.said.some((line) => line.startsWith("refused"))).toBe(false);
+    expect(heard).toEqual([]);
+  });
+
+  it("sets the reflexes as it connects, reads the telemetry, and is stopped by a pickup", async () => {
+    const simulated = await controller({ msPer: 1000, batteryPct: 80 });
+    const heard: unknown[] = [];
+    let reflexes = { faceVoice: true, stopOnPickup: true };
+    const motion = createMotionLink(simulated.socketPath, {
+      reflexesOf: async () => reflexes,
+      onTelemetry: (telemetry) => heard.push(telemetry),
+    });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    expect(motion.version).toBe(2);
+    await waitFor(() => simulated.said.includes("reflexes: faceVoice on, stopOnPickup on"));
+    reflexes = { faceVoice: false, stopOnPickup: true };
+    await motion.refreshReflexes();
+    await waitFor(() => simulated.said.includes("reflexes: faceVoice off, stopOnPickup on"));
+    const moving = motion.goal({ goal: "look_at", panDeg: 20, tiltDeg: 0 }, { timeoutMs: 60_000 });
+    await waitFor(() => simulated.said.includes("look at 20°, 0°"));
+    expect(motion.movedWithin(0)).toBe(true);
+    simulated.pickup();
+    await expect(moving).resolves.toBe("stopped");
+    await waitFor(() => heard.some((telemetry) => (telemetry as { event?: string }).event === "pickup"));
+    expect(simulated.said).toContain("look at 20°, 0°: stopped (picked up)");
+    expect(heard.at(-1)).toEqual({ panDeg: 0, tiltDeg: 0, batteryPct: 80, event: "pickup" });
+  });
+
+  it("is picked up once, when scripted, after the owner says hello, and says when the controller comes and goes", async () => {
+    const simulated = await controller({ msPer: 1000, pickupAfterMs: 50 });
+    const attached: boolean[] = [];
+    const motion = createMotionLink(simulated.socketPath, { onAttached: (now) => attached.push(now) });
+    cleanups.push(() => motion.close());
+    await expect(motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000 })).resolves.toBe("stopped");
+    expect(simulated.said).toEqual(["the owner said hello", "turn 90°", "picked up", "turn 90°: stopped (picked up)"]);
+    await simulated.close();
+    await waitFor(() => attached.length === 2);
+    expect(attached).toEqual([true, false]);
+  });
+
+  it("opens the line again on its own when kept open", async () => {
+    const socketPath = join(directories.create(), "c.sock");
+    const first = await startSimulatedController({ socketPath });
+    const motion = createMotionLink(socketPath, { reconnectMs: 50 });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    await first.close();
+    await waitFor(() => motion.limits === undefined);
+    const again = await controller({ socketPath });
+    await waitFor(() => again.said.includes("the owner said hello"));
+    expect(motion.version).toBe(2);
   });
 
   it("connects again to a controller that came back", async () => {

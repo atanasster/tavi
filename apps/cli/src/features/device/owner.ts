@@ -129,6 +129,10 @@ export interface DeviceCommandDependencies {
    * allows it (`voice.speculativePrefill`) and one is not already running: whether it started.
    */
   readonly prefill: (workspaceId: string, text: string) => Promise<boolean>;
+  /** The motion controller's reflexes in force, when one is attached: `faceVoice` off while muted. */
+  readonly reflexesOf?: () => Promise<{ readonly faceVoice: boolean; readonly stopOnPickup: boolean }>;
+  /** Tells the motion controller its reflexes again, after the mute switch moved. */
+  readonly refreshReflexes?: () => Promise<void>;
   /** Keeps the mute switch and the sensor pause across a restart (`DEVICE_MUTE_FILE`); a failure is only reported. */
   readonly saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** The owner's log of spoken turns' stages (`stages.jsonl`), when it keeps one: fast intents and the device's own timings. */
@@ -220,6 +224,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         resumeWithinMs: BARGE_IN_RESUME_MAX_MS,
         ...(scheduler === undefined ? {} : { scheduler }),
         sensors: await sensorStatus(deps),
+        ...(deps.reflexesOf === undefined ? {} : { reflexes: await deps.reflexesOf() }),
       },
     };
   }
@@ -523,6 +528,8 @@ async function sensorOnDevice(
   if (kind === "mute.on" || kind === "mute.off") {
     sensors.muted = kind === "mute.on";
     await deps.saveSwitches?.({ muted: sensors.muted, paused: sensors.paused });
+    // A muted device turns toward no voice.
+    await deps.refreshReflexes?.();
     return { ok: true, result: { kind: "noted", muted: sensors.muted } };
   }
   const response = await sensorResponseOf(deps, kind, input.data, locale);

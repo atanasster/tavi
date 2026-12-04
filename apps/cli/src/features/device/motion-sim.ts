@@ -6,6 +6,7 @@ import {
   MOTION_HEARTBEAT_TIMEOUT_MS,
   motionChecksum,
   motionLineReader,
+  MOTION_PROTOCOL_MIN_VERSION,
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
   type MotionGoal,
@@ -24,12 +25,17 @@ import type { GoalRequest } from "./motion.js";
  * version is refused with `error`, a goal past its limits is held at the
  * limit, a new goal stops the one before it, and when no frame comes for
  * `MOTION_HEARTBEAT_TIMEOUT_MS` it stops. Each goal takes `msPer` per degree
- * or centimetre. It says what happens, a line at a time, through `log`.
+ * or centimetre. Speaking version 2, it reports its pose as each goal ends
+ * (`telemetry`), takes the owner's reflexes, and stops when picked up while
+ * `stopOnPickup` is on, as it is until the owner says otherwise. It says what
+ * happens, a line at a time, through `log`.
  */
 export interface SimulatedController {
   readonly socketPath: string;
   /** Restart as a controller does whose USB line stays open: what it was doing stops, and it says hello unasked. */
   restart(): void;
+  /** Lifted off the desk: it stops what it is doing when `stopOnPickup` is on, and reports the pickup. */
+  pickup(): void;
   close(): Promise<void>;
 }
 
@@ -40,10 +46,15 @@ export interface SimulatedControllerOptions {
   readonly msPer?: number;
   /** A move longer than this many centimetres is blocked halfway, as by something in the way. */
   readonly blockAfterCm?: number;
-  /** Speaks this protocol version, in every frame it writes: how a controller of another version is tried. */
+  /**
+   * The highest protocol version it speaks, named in its hello (default this owner's). Past this owner's, every frame
+   * it writes is framed in it: a controller the owner cannot read.
+   */
   readonly version?: number;
-  /** Names this version in its hello alone, its frames still the owner's version. */
-  readonly helloVersion?: number;
+  /** Its battery, reported in its telemetry. */
+  readonly batteryPct?: number;
+  /** Picked up once, this long after the owner first says hello. */
+  readonly pickupAfterMs?: number;
   readonly heartbeatTimeoutMs?: number;
   readonly log?: (line: string) => void;
 }
@@ -76,15 +87,18 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const log = options.log ?? (() => {});
   const sockets = new Set<Socket>();
   const restarts = new Set<() => void>();
-  const helloFrame: ControllerMotionFrame = {
-    type: "hello",
-    version: options.helloVersion ?? options.version ?? MOTION_PROTOCOL_VERSION,
-    limits,
+  const speaks = options.version ?? MOTION_PROTOCOL_VERSION;
+  const pickups = new Set<() => void>();
+  /** The scripted pickup (`pickupAfterMs`), counted from the owner's first hello. */
+  let scripted: ReturnType<typeof setTimeout> | undefined;
+  const pickupAll = () => {
+    for (const pickup of pickups) pickup();
   };
-  // A frame of another protocol version: the same body under that version's header, and its checksum.
+  const helloFrame: ControllerMotionFrame = { type: "hello", version: speaks, limits };
+  // A frame of a version past the owner's: the same body under that version's header, and its checksum.
   const framed = (line: string): string => {
-    if (options.version === undefined || options.version === MOTION_PROTOCOL_VERSION) return line;
-    const body = `${String(options.version)}${line.slice(line.indexOf(" "), line.lastIndexOf("*"))}`;
+    if (speaks <= MOTION_PROTOCOL_VERSION) return line;
+    const body = `${String(speaks)}${line.slice(line.indexOf(" "), line.lastIndexOf("*"))}`;
     return `${body}*${motionChecksum(body)}`;
   };
 
@@ -94,9 +108,23 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     let seq = 0;
     let running: { readonly goal: MotionGoal; readonly timer: ReturnType<typeof setTimeout> } | undefined;
     let silence: ReturnType<typeof setTimeout> | undefined;
+    /** The version it answers in: the one the owner last wrote in, up to its own. */
+    let version = MOTION_PROTOCOL_MIN_VERSION;
+    let stopOnPickup = true;
+    let pose = { panDeg: 0, tiltDeg: 0 };
     const send = (frame: ControllerMotionFrame) => {
       seq += 1;
-      if (!socket.destroyed) socket.write(`${framed(encodeMotionFrame(seq, frame))}\n`);
+      if (!socket.destroyed) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
+    };
+    /** Its pose (and battery), and what happened, on a version 2 line. */
+    const report = (event?: "pickup") => {
+      if (version < 2) return;
+      send({
+        type: "telemetry",
+        ...pose,
+        ...(options.batteryPct === undefined ? {} : { batteryPct: options.batteryPct }),
+        ...(event === undefined ? {} : { event }),
+      });
     };
     const end = (outcome: MotionOutcome, why?: string) => {
       if (running === undefined) return;
@@ -105,6 +133,9 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       clearTimeout(timer);
       log(`${goalText(goal)}: ${outcome}${why === undefined ? "" : ` (${why})`}`);
       send({ type: "status", goalId: goal.goalId, outcome });
+      // Where the head ended: reached when done, else held where it was (the simulation does not go partway).
+      if (goal.goal === "look_at" && outcome === "done") pose = { panDeg: goal.panDeg, tiltDeg: goal.tiltDeg };
+      report();
     };
     const heard = () => {
       if (silence !== undefined) clearTimeout(silence);
@@ -122,18 +153,25 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       "data",
       motionLineReader((line) => {
         heard();
-        const decoded = decodeMotionLine(line, OwnerMotionFrameSchema);
+        const decoded = decodeMotionLine(line, OwnerMotionFrameSchema, Math.min(speaks, MOTION_PROTOCOL_VERSION));
         if (!decoded.ok) {
           log(`refused a frame (${decoded.error})`);
           send({ type: "error", error: decoded.error, ...(decoded.seq === undefined ? {} : { seq: decoded.seq }) });
           return;
         }
         const { frame } = decoded;
+        version = decoded.version;
         if (frame.type === "hello") {
           log("the owner said hello");
+          if (options.pickupAfterMs !== undefined && scripted === undefined) scripted = setTimeout(pickupAll, options.pickupAfterMs);
           send(helloFrame);
         } else if (frame.type === "goal") start(frame.goal);
         else if (frame.type === "stop") end("stopped", "told to stop");
+        else if (frame.type === "reflex") {
+          stopOnPickup = frame.stopOnPickup;
+          log(`reflexes: faceVoice ${frame.faceVoice ? "on" : "off"}, stopOnPickup ${frame.stopOnPickup ? "on" : "off"}`);
+          report();
+        }
       }),
     );
     const restart = () => {
@@ -141,12 +179,21 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       if (running !== undefined) clearTimeout(running.timer);
       running = undefined;
       seq = 0;
+      version = MOTION_PROTOCOL_MIN_VERSION;
+      stopOnPickup = true;
       log("restarted");
       send(helloFrame);
     };
+    const pickup = () => {
+      log("picked up");
+      if (stopOnPickup) end("stopped", "picked up");
+      report("pickup");
+    };
     restarts.add(restart);
+    pickups.add(pickup);
     socket.on("close", () => {
       restarts.delete(restart);
+      pickups.delete(pickup);
       sockets.delete(socket);
       if (silence !== undefined) clearTimeout(silence);
       end("stopped", "the owner went away");
@@ -166,7 +213,9 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     restart: () => {
       for (const restart of restarts) restart();
     },
+    pickup: pickupAll,
     close: async () => {
+      if (scripted !== undefined) clearTimeout(scripted);
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       discardStaleSocket(options.socketPath);

@@ -2,7 +2,7 @@
 
 Give a spoken device motors: it turns, drives and points its camera when you ask, through a small controller board that keeps every motor within its limits. Each move waits for a press of the device's button, and saying "stop" stops everything at once. Try it on your computer with a simulated controller first. About ten minutes.
 
-> **Uses:** the simulated controller (`tavi device simulate-controller --listen motion.sock`) · the controller flag (`tavi serve --profile device --motion-controller motion.sock`) · the motion tools (`motion.look_at`, `motion.turn`, `motion.move`, `motion.stop`) · a permission rule (`tavi permissions add --tool motion.look_at --decision allow`)
+> **Uses:** the simulated controller (`tavi device simulate-controller --listen motion.sock`) · the reflexes (`tavi config set motion.reflexes`) · the controller flag (`tavi serve --profile device --motion-controller motion.sock`) · the motion tools (`motion.look_at`, `motion.turn`, `motion.move`, `motion.stop`) · a permission rule (`tavi permissions add --tool motion.look_at --decision allow`)
 > **Before you start:** [Talk to Tavi on a small device](talk-on-a-small-device.md), whose WAV files and simulated device this guide uses
 
 ## 1. Ask it to turn
@@ -44,7 +44,7 @@ Pointing the camera is harmless enough to allow: `tavi permissions add --tool mo
 
 ## What Tavi will and won't do
 
-Tavi never drives a motor itself: it asks the controller for a goal (look at, turn, move) and is told how it ended, done, blocked by something in the way, held at a limit, or stopped. Every move waits for the device's button or the web UI unless you add a rule for it, and a spoken "yes" never approves one. Saying "stop", or talking over the device while it moves, stops the motors at once with no model, tool or approval in the way; `motion.stop` itself never needs approval. The controller stops on its own when Tavi goes silent for a second, and its emergency stop button cuts the motors' power in hardware. The controller's firmware is not shipped with Tavi: [DEVICE.md](../../DEVICE.md#moving) has the line protocol it follows.
+Tavi never drives a motor itself: it asks the controller for a goal (look at, turn, move) and is told how it ended, done, blocked by something in the way, held at a limit, or stopped. Every move waits for the device's button or the web UI unless you add a rule for it, and a spoken "yes" never approves one. Saying "stop", or talking over the device while it moves, stops the motors at once with no model, tool or approval in the way; `motion.stop` itself never needs approval. Lifting the device stops it too: the controller stops its motors on its own (`stopOnPickup`, on by default) and Tavi ends the turn that was moving it; try it with `tavi device simulate-controller --listen ~/voice/motion.sock --pickup-after 3000`. With `tavi config set motion.reflexes faceVoice,stopOnPickup` the controller also turns the head toward whoever speaks, by itself and never while the device is muted. The controller stops on its own when Tavi goes silent for a second, and its emergency stop button cuts the motors' power in hardware. The controller's firmware is not shipped with Tavi: [DEVICE.md](../../DEVICE.md#moving) has the line protocol it follows.
 
 ## Related
 

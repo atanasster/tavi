@@ -263,7 +263,9 @@ off a call (`tavi device status --decisions` says what it decided and why), and
 its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
 it turns, drives and points its camera when you ask: each move waits for its
-button, and "stop" stops everything at once without the model:
+button, and "stop" stops everything at once without the model, as does
+lifting the device; with `tavi config set motion.reflexes faceVoice,stopOnPickup`
+its controller also turns toward whoever speaks, on its own:
 [Let Tavi move](docs/use-cases/run-and-maintain/let-tavi-move.md).
 
 ## Commands

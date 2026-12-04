@@ -40,7 +40,7 @@ import { deviceDirectoryOf } from "../features/device/folder.js";
 import { monotonicMs, readSwitches, saveSwitches, sensorHubOf, sensorStateOf, type DeviceSwitches } from "../features/device/sensors.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
-import { createMotionLink, type MotionLink } from "../features/device/motion.js";
+import { createMotionLink, type MotionLink, type MotionReflexState, type MotionTelemetry } from "../features/device/motion.js";
 import { MOTION_GOAL_TIMEOUT_MS, motionAllowedBy, registerMotionTools } from "../features/device/motion-tools.js";
 import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
 import { startHomeIdleFold } from "../features/device/idle-fold.js";
@@ -106,6 +106,7 @@ import {
   type DeviceFillerName,
   voiceTurnTakingOf,
   sensorQuietHoursOf,
+  DEFAULT_MOTION_REFLEXES,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
   type IpcCommand,
@@ -746,11 +747,24 @@ export async function serve(
       if (!runtime.tools.has(CAMERA_LOOK_TOOL_ID))
         registerCameraTool(runtime.tools, { camera: deviceCameraOf(runtime), muted: () => sensorStateOf(runtime).muted });
     }
-    // A device's motors, through its actuator controller: connected when a motion tool first needs it.
+    // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
+    // world state and its reflexes are set before anything moves.
     if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
-      const link = createMotionLink(options.motionController);
+      const link: MotionLink = createMotionLink(options.motionController, {
+        reflexesOf: async () => await motionReflexesOf(runtime, state.target.workspaceId),
+        onTelemetry: (telemetry) =>
+          void motionTelemetry(runtime, state.target.workspaceId, link, telemetry).catch((error: unknown) =>
+            runtime.logger.warn("the motion controller's telemetry could not be taken in", { error: errorMessage(error) }),
+          ),
+        onAttached: (attached) => void sensorHubOf(runtime).then((hub) => hub.world.note({ kind: "controllerAttached", attached })),
+        reconnectMs: MOTION_RECONNECT_MS,
+        onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+      });
       motionLinks.set(runtime, link);
       registerMotionTools(runtime.tools, link);
+      void link
+        .open()
+        .catch((error: unknown) => runtime.logger.warn("the motion controller is not reachable yet", { error: errorMessage(error) }));
     }
     // A spoken chat may look through a watched camera, and stop the motors, unless the workspace lists its own tools.
     setAttachedDeviceTools(runtime.tools, () => [
@@ -1419,6 +1433,34 @@ function fillerChooserOf(runtime: TaviRuntime): (toolId: string) => DeviceFiller
 
 /** Each owner's line to its actuator controller (`--motion-controller`), so "stop" reaches it without the model. */
 const motionLinks = new WeakMap<object, MotionLink>();
+
+/** How long after the controller's line dropped the owner opens it again, so its telemetry comes back with it. */
+const MOTION_RECONNECT_MS = 5_000;
+/** A pickup this soon after a goal ended still stops the turn that moved it: the controller's own stop came first. */
+const PICKUP_AFTER_GOAL_MS = 1_000;
+
+/** The controller's reflexes in force for `workspace` (`motion.reflexes`): a muted device turns toward no voice. */
+async function motionReflexesOf(runtime: TaviRuntime, workspace: string): Promise<MotionReflexState> {
+  const reflexes =
+    (await runtime.store.asPort().repositories.workspaceSettings.get(workspace)).settings.motionReflexes ?? DEFAULT_MOTION_REFLEXES;
+  return {
+    faceVoice: reflexes.includes("faceVoice") && !sensorStateOf(runtime).muted,
+    stopOnPickup: reflexes.includes("stopOnPickup"),
+  };
+}
+
+/**
+ * A controller's telemetry into the world state (its pose, battery, obstacle). A pickup while Home's turn is moving
+ * the device stops that turn as a barge-in does, and its motors, so the model does not move it again.
+ */
+async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: MotionLink, telemetry: MotionTelemetry): Promise<void> {
+  (await sensorHubOf(runtime)).world.note({ kind: "telemetry", telemetry });
+  if (telemetry.event !== "pickup" || !link.movedWithin(PICKUP_AFTER_GOAL_MS)) return;
+  const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+  const home = principal === undefined ? undefined : await runtime.store.asPort().repositories.tasks.homeOf(workspace, principal);
+  link.stop();
+  if (home !== undefined && runtime.abortRegistry.has(home)) runtime.abortRegistry.abort(home, { bargeIn: true });
+}
 
 /** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
 const cameraWatchOf = new WeakMap<object, string>();
@@ -2208,7 +2250,10 @@ async function dispatchCommand(
     },
     "workspace-settings": async (value) => {
       // `connection` for the same reason: it attributes a Settings save to the page.
-      return await workspaceSettingsCommand(configDependencies(runtime, state, state.target, connection), value);
+      const answer = await workspaceSettingsCommand(configDependencies(runtime, state, state.target, connection), value);
+      // The controller is told at once, not at its next reconnect.
+      if (answer.ok && value.key === "motionReflexes" && value.action !== "get") await motionLinks.get(runtime)?.refreshReflexes();
+      return answer;
     },
     center: async (value) => {
       // A `watch` may wait up to 25 s: it ends early when its client goes
@@ -2566,6 +2611,12 @@ async function dispatchCommand(
           // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
           stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
           stopMotion: () => motionLinks.get(runtime)?.stop() ?? false,
+          ...(motionLinks.has(runtime)
+            ? {
+                reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
+                refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes(),
+              }
+            : {}),
           spokenReplies: runtime.spokenReplies,
           ...(state.deviceStages === undefined ? {} : { logStages: state.deviceStages }),
           ...(state.deviceDecisions === undefined ? {} : { logDecision: state.deviceDecisions }),
