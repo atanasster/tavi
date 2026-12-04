@@ -12,16 +12,8 @@ import {
   type ModelRequest,
   type ToolRegistryPort,
 } from "@tavi/contracts";
-import {
-  createInMemoryApprovalRepository,
-  createInMemoryCancellationRepository,
-  createInMemoryEffectRepository,
-  createInMemoryExecutionRepository,
-  createInMemoryReceiptRepository,
-  createInMemorySaver,
-  createInMemoryTaskRepository,
-} from "@tavi/test-support/fakes";
-import { createWorkflowAdapter } from "@tavi/agent-host/workflow";
+
+import { inMemoryWorkflowAdapter } from "./support/in-memory-adapter.js";
 
 /**
  * `firstCalls`: tools a turn runs before its first model step, through the round a model's call takes, so the
@@ -105,27 +97,13 @@ async function turn(options: {
     },
   };
   let counter = 0;
-  const adapter = createWorkflowAdapter({
-    checkpointSaver: createInMemorySaver().saver,
+  const adapter = inMemoryWorkflowAdapter(context, {
     models: model,
     tools: registry,
-    tasks: createInMemoryTaskRepository(),
-    executions: createInMemoryExecutionRepository(),
-    effects: createInMemoryEffectRepository(),
-    receipts: createInMemoryReceiptRepository(),
-    approvals: createInMemoryApprovalRepository(),
-    cancellations: createInMemoryCancellationRepository(),
-    ownerSession: "test-session",
-    connectionId: "fixture",
-    model: "fixture-model",
-    systemPrompt: "test system prompt",
-    access: { resolveWorkspace: () => ({ principalId: context.principalId }), missingPermissions: () => [] },
-    toolPolicy: { rules: async () => [], sessionGrants: async () => [] },
     // The same ids on every adapter, so two runs' requests compare byte for byte.
     newId: (prefix) => (prefix === "first" ? "first-1" : `${prefix}-${String((counter += 1))}`),
-    now: () => "2026-01-01T00:00:00.000Z",
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
-  } as Parameters<typeof createWorkflowAdapter>[0]);
+  });
   const result = await adapter.admit({
     context,
     operationKey: "op-1",

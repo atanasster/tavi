@@ -16,6 +16,20 @@ import {
   registerDesktopTools,
 } from "../../src/features/desktop/tools.js";
 
+type Registered = Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>;
+
+/** The desktop tools registered with `deps`, by id. */
+function registerFor(deps: Parameters<typeof registerDesktopTools>[1]): Registered {
+  const registered: Registered = new Map();
+  registerDesktopTools(
+    {
+      register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) => void registered.set(tool.id, tool),
+    } as unknown as Parameters<typeof registerDesktopTools>[0],
+    deps,
+  );
+  return registered;
+}
+
 /** A fake port whose trees are kept as the gate keeps them: by the name asked for, the bundle id and the name. */
 function keepingTrees<T extends { tree(app: string): Promise<DesktopTreeResult> }>(
   port: T,
@@ -159,21 +173,14 @@ describe("desktop CLI tools and assessors", () => {
       focusedElement: async () => undefined,
       tree: async () => ({ app: { bundleId: "com.apple.Notes", name: appName, pid: 1 }, nodes: [] }),
     }) as unknown as GatedDesktopPort;
-    const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
-    registerDesktopTools(
-      {
-        register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
-          void registered.set(tool.id, tool),
-      } as unknown as Parameters<typeof registerDesktopTools>[0],
-      {
-        desktop: () => desktop,
-        refresh: async (workspaceId) => {
-          refreshed.push(workspaceId);
-          grants["ws-1"] = ["com.apple.Notes", "TextEdit"];
-        },
-        grantedApps: (workspaceId) => grants[workspaceId] ?? [],
+    const registered = registerFor({
+      desktop: () => desktop,
+      refresh: async (workspaceId) => {
+        refreshed.push(workspaceId);
+        grants["ws-1"] = ["com.apple.Notes", "TextEdit"];
       },
-    );
+      grantedApps: (workspaceId) => grants[workspaceId] ?? [],
+    });
     const context: InvocationContext = { runId: "run-1", workspaceId: "ws-1", principalId: "user-1", caller: "chat" };
     const signal = new AbortController().signal;
     const observe = registered.get("desktop.observe")!.handler;
@@ -240,18 +247,11 @@ describe("desktop CLI tools and assessors", () => {
     }) as unknown as GatedDesktopPort;
     let language: "eng" | "bul+eng" = "eng";
     const ocr: { readonly image: string; readonly language: string }[] = [];
-    const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
-    registerDesktopTools(
-      {
-        register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
-          void registered.set(tool.id, tool),
-      } as unknown as Parameters<typeof registerDesktopTools>[0],
-      {
-        desktop: () => desktop,
-        ocrLanguage: async () => language,
-        readImageText: async (image, chosen) => (ocr.push({ image: Buffer.from(image).toString(), language: chosen }), "Фактура"),
-      },
-    );
+    const registered = registerFor({
+      desktop: () => desktop,
+      ocrLanguage: async () => language,
+      readImageText: async (image, chosen) => (ocr.push({ image: Buffer.from(image).toString(), language: chosen }), "Фактура"),
+    });
     const context: InvocationContext = { runId: "run-1", workspaceId: "ws-1", principalId: "user-1", caller: "chat" };
     const observe = (input: Record<string, unknown>) =>
       registered.get("desktop.observe")!.handler({ input, context, signal: new AbortController().signal });
@@ -382,19 +382,12 @@ describe("desktop CLI tools and assessors", () => {
           };
         },
       });
-      const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
-      registerDesktopTools(
-        {
-          register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
-            void registered.set(tool.id, tool),
-        } as unknown as Parameters<typeof registerDesktopTools>[0],
-        {
-          desktop: () => desktop,
-          models,
-          target: async () => ({ connectionId: "c", model: "m" }),
-          artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
-        },
-      );
+      const registered = registerFor({
+        desktop: () => desktop,
+        models,
+        target: async () => ({ connectionId: "c", model: "m" }),
+        artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
+      });
       const outcome = await registered.get("desktop.computer_use")!.handler({
         input: { app: "com.apple.TextEdit", goal: "make it bold" },
         context: { runId: "r", workspaceId: "w", principalId: "p", caller: "chat" },
@@ -492,20 +485,13 @@ describe("desktop CLI tools and assessors", () => {
       },
     });
     const stored: string[] = [];
-    const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
-    registerDesktopTools(
-      {
-        register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
-          void registered.set(tool.id, tool),
-      } as unknown as Parameters<typeof registerDesktopTools>[0],
-      {
-        desktop: () => desktop,
-        models,
-        target: async () => ({ connectionId: "c", model: "m" }),
-        nativeVendor: () => "anthropic",
-        artifacts: { putArtifact: async (artifact) => (stored.push(artifact.artifactId ?? ""), { artifactId: artifact.artifactId ?? "" }) },
-      },
-    );
+    const registered = registerFor({
+      desktop: () => desktop,
+      models,
+      target: async () => ({ connectionId: "c", model: "m" }),
+      nativeVendor: () => "anthropic",
+      artifacts: { putArtifact: async (artifact) => (stored.push(artifact.artifactId ?? ""), { artifactId: artifact.artifactId ?? "" }) },
+    });
     await registered.get("desktop.computer_use")!.handler({
       input: { app: "com.apple.TextEdit", goal: "find the setting" },
       context: { runId: "r", workspaceId: "w", principalId: "p", caller: "chat" },
@@ -561,20 +547,13 @@ describe("desktop CLI tools and assessors", () => {
           };
         },
       });
-      const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
-      registerDesktopTools(
-        {
-          register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
-            void registered.set(tool.id, tool),
-        } as unknown as Parameters<typeof registerDesktopTools>[0],
-        {
-          desktop: () => desktop,
-          models,
-          target: async () => ({ connectionId: "c", model: "m" }),
-          ...(vendor === undefined ? {} : { nativeVendor: () => vendor }),
-          artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
-        },
-      );
+      const registered = registerFor({
+        desktop: () => desktop,
+        models,
+        target: async () => ({ connectionId: "c", model: "m" }),
+        ...(vendor === undefined ? {} : { nativeVendor: () => vendor }),
+        artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
+      });
       await registered.get("desktop.computer_use")!.handler({
         input: { app: "com.apple.TextEdit", goal: "make it bold" },
         context: { runId: "r", workspaceId: "w", principalId: "p", caller: "chat" },
@@ -630,22 +609,15 @@ describe("desktop CLI tools and assessors", () => {
           : { status: "completed", attemptId: request.attemptId, text: "Done.", toolCalls: [], usage: {} };
       },
     });
-    const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
-    registerDesktopTools(
-      {
-        register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
-          void registered.set(tool.id, tool),
-      } as unknown as Parameters<typeof registerDesktopTools>[0],
-      {
-        desktop: () => desktop,
-        models,
-        target: async () => ({ connectionId: "c", model: "claude-opus-5-5" }),
-        nativeVendor: () => "anthropic",
-        // The workspace's v2 layout: the loop's screenshots go in stable strides.
-        promptLayout: async () => "v2",
-        artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
-      },
-    );
+    const registered = registerFor({
+      desktop: () => desktop,
+      models,
+      target: async () => ({ connectionId: "c", model: "claude-opus-5-5" }),
+      nativeVendor: () => "anthropic",
+      // The workspace's v2 layout: the loop's screenshots go in stable strides.
+      promptLayout: async () => "v2",
+      artifacts: { putArtifact: async (artifact) => ({ artifactId: artifact.artifactId ?? "" }) },
+    });
     await registered.get("desktop.computer_use")!.handler({
       input: { app: "com.apple.TextEdit", goal: "click twice" },
       context: { runId: "r", workspaceId: "w", principalId: "p", caller: "chat" },

@@ -1557,6 +1557,33 @@ it("classifies only explicit structured provider retirement, never transient fai
   expect(toModelError(error(503, "model_retired"))).toMatchObject({ code: "provider", retryable: true });
 });
 
+/** One `artifacts.view_image` call and its result, image `img<index>`: a picture a chat viewed. */
+function viewedImage(index: number): ModelMessage[] {
+  return [
+    {
+      id: `a${index}`,
+      role: "assistant",
+      text: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      toolCalls: [{ id: `c${index}`, name: "artifacts.view_image", input: {} }],
+    },
+    {
+      id: `t${index}`,
+      role: "tool",
+      text: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      toolResults: [
+        {
+          toolCallId: `c${index}`,
+          toolName: "artifacts.view_image",
+          isError: false,
+          output: { taviMedia: { artifactId: `img${index}`, mediaType: "image/png" } },
+        },
+      ],
+    },
+  ];
+}
+
 describe("an image only for a model that reads one", () => {
   it("knows the vision families, ignores a provider prefix, and treats an unknown model as text-only", () => {
     for (const model of [
@@ -1952,29 +1979,7 @@ describe("an image only for a model that reads one", () => {
     expect([1, 2, 3, 4, 5].map((count) => firstShownImage(count, DEVICE_IMAGE_WINDOW))).toEqual([0, 0, 2, 2, 4]);
     // A local model: four, the oldest two dropped at once.
     expect([4, 5, 6, 7].map((count) => firstShownImage(count, LOCAL_IMAGE_WINDOW))).toEqual([0, 2, 2, 4]);
-    const looks: ModelMessage[] = [1, 2, 3].flatMap((index): ModelMessage[] => [
-      {
-        id: `a${index}`,
-        role: "assistant",
-        text: "",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        toolCalls: [{ id: `c${index}`, name: "artifacts.view_image", input: {} }],
-      },
-      {
-        id: `t${index}`,
-        role: "tool",
-        text: "",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        toolResults: [
-          {
-            toolCallId: `c${index}`,
-            toolName: "artifacts.view_image",
-            isError: false,
-            output: { taviMedia: { artifactId: `img${index}`, mediaType: "image/png" } },
-          },
-        ],
-      },
-    ]);
+    const looks = [1, 2, 3].flatMap(viewedImage);
     const resolveMedia = vi.fn((_id: string) => ({ mediaType: "image/png", data: new Uint8Array([1]) }));
     await toSdkMessages(looks, new Map(), resolveMedia, undefined, undefined, true, undefined, true, DEVICE_IMAGE_WINDOW);
     expect(resolveMedia.mock.calls.map(([id]) => id)).toEqual(["img3"]);
@@ -1984,29 +1989,7 @@ describe("an image only for a model that reads one", () => {
     // Up to six shown; past that the oldest three go at once.
     expect([1, 6, 7, 8, 9, 10, 13].map((count) => firstShownImage(count, CLOUD_IMAGE_WINDOW_STABLE))).toEqual([0, 0, 3, 3, 3, 6, 9]);
     expect(firstShownImage(7, CLOUD_IMAGE_WINDOW)).toBe(4);
-    const shot = (index: number): ModelMessage[] => [
-      {
-        id: `a${index}`,
-        role: "assistant",
-        text: "",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        toolCalls: [{ id: `c${index}`, name: "artifacts.view_image", input: {} }],
-      },
-      {
-        id: `t${index}`,
-        role: "tool",
-        text: "",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        toolResults: [
-          {
-            toolCallId: `c${index}`,
-            toolName: "artifacts.view_image",
-            isError: false,
-            output: { taviMedia: { artifactId: `img${index}`, mediaType: "image/png" } },
-          },
-        ],
-      },
-    ];
+    const shot = viewedImage;
     const user: ModelMessage = { id: "u", role: "user", text: "look", createdAt: "2026-01-01T00:00:00.000Z" };
     const resolveMedia = vi.fn((artifactId: string) => ({ mediaType: "image/png", data: new Uint8Array([artifactId.length]) }));
     const sent = async (count: number) =>
