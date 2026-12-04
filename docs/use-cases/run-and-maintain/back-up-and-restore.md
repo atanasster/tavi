@@ -53,7 +53,7 @@ Start `tavi serve` again, then look for what you lost: `tavi todos list` shows t
 
 ## What Tavi will and won't do
 
-A backup never copies the key that unlocks your saved credentials (`credentials.key`), so keep it apart from the snapshot and put it back beside `credentials/` when you restore onto another machine. Logs, the agent browser's sign-ins and host folders a chat attached aren't backed up either: those folders are yours to back up. On a spoken device, the speech models in `/var/lib/tavi-device` aren't in the snapshot either: `tavi device setup --manifest models.json` fetches them again, each checked against its checksum. A restore refuses a snapshot from a newer version of Tavi and never writes over the data directory it's copying from. See [OPERATIONS.md](../../OPERATIONS.md#backups).
+A backup never copies the key that unlocks your saved credentials (`credentials.key`), so keep it apart from the snapshot and put it back beside `credentials/` when you restore onto another machine. Logs, the agent browser's sign-ins and host folders a chat attached aren't backed up either: those folders are yours to back up. On a spoken device, the speech models in `/var/lib/tavi-device` aren't in the snapshot either, nor is the device folder's own log of what it decided about sensor events (`decisions.jsonl`, removed with the folder): `tavi device setup --manifest models.json` fetches them again, each checked against its checksum. A restore refuses a snapshot from a newer version of Tavi and never writes over the data directory it's copying from. See [OPERATIONS.md](../../OPERATIONS.md#backups).
 
 ## Related
 

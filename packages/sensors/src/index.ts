@@ -1,15 +1,50 @@
+import type { DeviceSensorResult } from "@tavi/contracts";
+
+import { decideSensor } from "./decide.js";
+import { createHeldItems, type HeldItems } from "./held.js";
 import { createSensorIngress, type SensorIngress } from "./ingress.js";
+import { createKindLimiter, hardRuleOf, type HardRuleInput, type KindLimiter } from "./limits.js";
 import { createWorldState, type WorldState } from "./world-state.js";
 
+export * from "./decide.js";
+export * from "./held.js";
 export * from "./ingress.js";
+export * from "./limits.js";
 export * from "./world-state.js";
 
-/** One owner's sensors: the ingress every observation enters by, and the world state it builds. */
+/** What a sensor's observation does with no turn: a phrase or words said, and a chime. */
+export type SensorEffect = Extract<DeviceSensorResult, { kind: "effect" }>;
+
+/** An observation the decision model held until the person is free: what it would do, and what it was. */
+export interface HeldSensor {
+  readonly source: string;
+  readonly confidence?: number;
+  readonly effect: SensorEffect;
+}
+
+/**
+ * One owner's sensors: the ingress every observation enters by, the world state it builds, how often each kind has
+ * started something, and what the decision model holds until the person is free.
+ */
 export interface SensorHub {
   readonly ingress: SensorIngress;
   readonly world: WorldState;
+  readonly limiter: KindLimiter;
+  readonly held: HeldItems<HeldSensor>;
+  /** The decision model (`decideSensor`), with the prior weights. */
+  readonly decide: typeof decideSensor;
+  /** The first hard rule that keeps an observation from acting now (`hardRuleOf`), against this hub's limiter. */
+  readonly ruleOf: (input: HardRuleInput) => ReturnType<typeof hardRuleOf>;
 }
 
 export function createSensorHub(options: { readonly monotonicMs: () => number }): SensorHub {
-  return { ingress: createSensorIngress(options), world: createWorldState(options) };
+  const limiter = createKindLimiter();
+  return {
+    ingress: createSensorIngress(options),
+    world: createWorldState(options),
+    limiter,
+    held: createHeldItems<HeldSensor>(),
+    decide: decideSensor,
+    ruleOf: (input) => hardRuleOf(limiter, input),
+  };
 }

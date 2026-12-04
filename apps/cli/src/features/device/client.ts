@@ -28,6 +28,7 @@ import {
   type Level,
 } from "./audio.js";
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
+import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
@@ -209,6 +210,13 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
     (error: unknown) => ({ ok: false as const, error: errorMessage(error) }),
   );
   const stages = logged.ok ? logged.summary : { error: logged.error };
+  const decided =
+    options.decisions === true
+      ? await readDeviceDecisions(path, DECISIONS_SHOWN).then(
+          (decisions) => ({ ok: true as const, decisions }),
+          (error: unknown) => ({ ok: false as const, error: errorMessage(error) }),
+        )
+      : undefined;
   const board = await host.board();
   const lines = [
     `device folder ${path}: ${folder.exists ? `mode ${folder.mode ?? "?"}, group ${folder.group ?? "?"}` : "missing"}${folder.problem === undefined || !folder.exists ? "" : ` — ${folder.problem}`}`,
@@ -229,6 +237,7 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
           `model scheduler: background calls wait ${String(settings.scheduler.idleMs / 1000)} s after a chat; ${String(settings.scheduler.waiting)} waiting, ${String(settings.scheduler.preempted)} taken back by a chat, ${String(settings.scheduler.forced)} run past their longest wait`,
         ]),
     ...(settings?.sensors === undefined ? [] : sensorLines(settings.sensors, board.clockSynced)),
+    ...(decided === undefined ? [] : decisionLines(decided)),
     ...(board.clockSynced === undefined ? [] : [`clock: ${board.clockSynced ? "synchronised" : "not synchronised"}`]),
     ...(board.power === undefined
       ? []
@@ -239,11 +248,33 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
   print(
     io,
     options,
-    { folder, endpoint, stages, board, ...(options.manifest === undefined ? {} : { models, modelsDirectory }) },
+    {
+      folder,
+      endpoint,
+      stages,
+      board,
+      ...(options.manifest === undefined ? {} : { models, modelsDirectory }),
+      ...(decided === undefined ? {} : { decisions: decided.ok ? decided.decisions : { error: decided.error } }),
+    },
     `${lines.join("\n")}\n`,
   );
   const healthy = folder.exists && folder.problem === undefined && endpoint.answers && models.every((model) => model.state === "ok");
   return healthy ? EXIT.ok : EXIT.unavailable;
+}
+
+/** How many of the owner's last sensor decisions `tavi device status --decisions` shows. */
+const DECISIONS_SHOWN = 20;
+
+/** The owner's last sensor decisions, in words, as `tavi device status --decisions` prints them. */
+function decisionLines(
+  decided: { readonly ok: true; readonly decisions: readonly SensorDecisionLine[] } | { readonly ok: false; readonly error: string },
+): readonly string[] {
+  if (!decided.ok) return [`sensor decisions: the owner's log could not be read (${decided.error})`];
+  if (decided.decisions.length === 0) return ["sensor decisions: none yet"];
+  return [
+    `sensor decisions (the last ${String(decided.decisions.length)}):`,
+    ...decided.decisions.map((line) => `  ${decisionWords(line)}`),
+  ];
 }
 
 /** What the device's sensors sent, per source, and the quiet hours, as `tavi device status` prints them. */

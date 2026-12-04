@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "days": [
+    {
+      "id": "workday",
+      "note": "At the desk: a greeting, someone pacing in the doorway, a call with a wave and the doorbell during it, a doubtful wave, a goodbye and a smoke alarm.",
+      "events": [
+        {
+          "atMs": 0,
+          "localHour": 9,
+          "kind": "presence.entered",
+          "confidence": 0.95,
+          "wanted": true
+        },
+        {
+          "atMs": 30000,
+          "localHour": 9,
+          "kind": "presence.entered",
+          "confidence": 0.9,
+          "wanted": false
+        },
+        {
+          "atMs": 600000,
+          "localHour": 9,
+          "kind": "os.mic",
+          "source": "os",
+          "data": {
+            "inUse": true
+          }
+        },
+        {
+          "atMs": 610000,
+          "localHour": 9,
+          "kind": "gesture.wave",
+          "confidence": 0.9,
+          "wanted": false
+        },
+        {
+          "atMs": 620000,
+          "localHour": 9,
+          "kind": "audio.event",
+          "source": "device:array",
+          "data": {
+            "label": "doorbell"
+          },
+          "wanted": true
+        },
+        {
+          "atMs": 900000,
+          "localHour": 9,
+          "kind": "os.mic",
+          "source": "os",
+          "data": {
+            "inUse": false
+          }
+        },
+        {
+          "atMs": 3600000,
+          "localHour": 10,
+          "kind": "gesture.wave",
+          "confidence": 0.1,
+          "wanted": false
+        },
+        {
+          "atMs": 3700000,
+          "localHour": 10,
+          "kind": "gesture.wave",
+          "confidence": 0.9,
+          "wanted": true
+        },
+        {
+          "atMs": 30000000,
+          "localHour": 17,
+          "kind": "presence.left",
+          "confidence": 0.9,
+          "wanted": true
+        },
+        {
+          "atMs": 30050000,
+          "localHour": 17,
+          "kind": "safety.smoke",
+          "source": "ha:binary_sensor.kitchen_smoke",
+          "wanted": true
+        }
+      ]
+    },
+    {
+      "id": "evening",
+      "note": "At home: a greeting, the doorbell, a wave while muted, someone up in quiet hours, and a CO alarm said once.",
+      "events": [
+        {
+          "atMs": 0,
+          "localHour": 19,
+          "kind": "presence.entered",
+          "confidence": 0.9,
+          "wanted": true
+        },
+        {
+          "atMs": 120000,
+          "localHour": 19,
+          "kind": "audio.event",
+          "source": "device:array",
+          "data": {
+            "label": "doorbell"
+          },
+          "wanted": true
+        },
+        {
+          "atMs": 200000,
+          "localHour": 19,
+          "kind": "mute.on"
+        },
+        {
+          "atMs": 210000,
+          "localHour": 19,
+          "kind": "gesture.wave",
+          "confidence": 0.9,
+          "wanted": false
+        },
+        {
+          "atMs": 300000,
+          "localHour": 19,
+          "kind": "mute.off"
+        },
+        {
+          "atMs": 14400000,
+          "localHour": 23,
+          "kind": "presence.entered",
+          "confidence": 0.9,
+          "wanted": false
+        },
+        {
+          "atMs": 14500000,
+          "localHour": 23,
+          "kind": "safety.co",
+          "source": "ha:binary_sensor.hall_co",
+          "wanted": true
+        },
+        {
+          "atMs": 14510000,
+          "localHour": 23,
+          "kind": "safety.co",
+          "source": "ha:binary_sensor.hall_co",
+          "wanted": false
+        }
+      ]
+    }
+  ]
+}

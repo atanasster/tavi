@@ -54,6 +54,7 @@ const CONFIG_KEYS = [
   "sensor.quietHours",
   "sensor.debounceMs",
   "sensor.turnsPerHour",
+  "sensor.decide",
   "memory",
   "security.taint",
   "security.injectionDetector",
@@ -236,6 +237,10 @@ Keys:
   sensor.turnsPerHour        kind=n,...: the most turns one sensor kind starts
                              in an hour, such as gesture.wave=3; none clears
                              it. Default: 6 for each kind
+  sensor.decide              off, shadow or on: whether the decision model
+                             chooses if a sensor's event is worth acting on
+                             now, later or not at all; shadow logs what it
+                             would do and acts as off. Default: shadow
   memory                     JSON: the whole memory section, such as
                              {"enabled":false}; tavi memory config changes one
                              key of it at a time. Default: memory on, the model

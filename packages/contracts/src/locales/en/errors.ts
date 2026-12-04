@@ -375,6 +375,7 @@ export const errors = {
   "error.settings.sensorQuietHours": "{value} is not quiet hours: give HH:MM-HH:MM, such as 22:00-08:00, or off",
   "error.settings.sensorLimits":
     "{value} is not a list of kind=number, such as presence.entered=120000, each a sensor kind and a whole number up to {max}, or none",
+  "error.settings.sensorDecide": "{value} is not off, shadow or on",
   "error.settings.operatorName": 'operator.name takes one line of up to {max} characters, such as "Robin"',
   "error.settings.locale": "{value} is not a language Tavi speaks; use one of {locales}",
   "error.settings.onOff": "{value} is not on or off",

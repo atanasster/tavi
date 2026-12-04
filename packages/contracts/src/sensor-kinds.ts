@@ -38,6 +38,9 @@ const onOff = z.strictObject({ on: z.boolean() });
 /** The quantities an `env.reading` measures, each in its SI or customary unit. */
 export const ENV_QUANTITIES = ["temperatureC", "humidityPct", "illuminanceLux", "co2Ppm", "airQualityIndex", "noiseDb"] as const;
 
+/** The sounds the sidecar's classifier names (`audio.event`'s `label`) that mean someone is at the door. */
+export const DOOR_SOUND_LABELS: readonly string[] = ["doorbell", "knock"];
+
 export const SENSOR_KINDS = {
   /** Someone arrived; `count` when the source can tell how many are there now. */
   "presence.entered": { class: "presence", data: z.strictObject({ count: z.number().int().min(0).max(100).optional() }) },

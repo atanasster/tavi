@@ -25,6 +25,7 @@ import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
 import { modelStateOf } from "../../src/features/device/models.js";
 import { loadedSensorHub } from "../../src/features/device/sensors.js";
+import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../../src/features/device/decisions.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -1389,6 +1390,105 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const waved = await device.request("device", { action: "sensor", event: "gesture.wave", eventId: "w1" }, "w1");
     expect(waved.result).toEqual({ kind: "ignored", reason: "busy" });
     turn.off();
+  });
+
+  it("answers an alarm with a chime and words even in quiet hours, not again within half a minute, and logs it", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const hour = new Date().getUTCHours();
+    const at = (offset: number): string => `${String((hour + offset + 24) % 24).padStart(2, "0")}:00`;
+    await setSettings(handle.runtime.store.asPort().repositories, {
+      timezone: "UTC",
+      sensorOnArrive: "Greet them.",
+      sensorQuietHours: { start: at(-1), end: at(1) },
+    });
+    const script = join(directory, "alarm.json");
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { sensor: "safety.smoke", source: "smoke" },
+        { sensor: "safety.smoke", source: "smoke" },
+        { sensor: "presence.entered" },
+        { sensor: "audio.event", data: { label: "doorbell" } },
+      ]),
+    );
+    const io = capture();
+    const options = { action: "simulate", script, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    expect(io.out()).toContain(
+      [
+        "01 sensed safety.smoke: answered with no turn (chime)",
+        '   said "The smoke alarm is going off."',
+        "02 sensed safety.smoke: started nothing (debounced)",
+        "03 sensed presence.entered: started nothing (quiet-hours)",
+        "04 sensed audio.event: started nothing (quiet-hours)",
+      ].join("\n"),
+    );
+    // What was decided, in words, and nothing a source said beyond its kind.
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    await waitFor(
+      () =>
+        existsSync(join(folder, DEVICE_DECISIONS_FILE)) && readFileSync(join(folder, DEVICE_DECISIONS_FILE), "utf8").split("\n").length > 4,
+    );
+    expect((await readDeviceDecisions(folder, 10)).map((line) => decisionWords(line).slice(6))).toEqual([
+      "the smoke alarm: said so at once (the model would act now)",
+      "the smoke alarm: too soon after the last one",
+      "someone arrived: quiet hours",
+      "a sound: quiet hours",
+    ]);
+    expect(readFileSync(join(folder, DEVICE_DECISIONS_FILE), "utf8")).not.toContain("doorbell");
+    if (process.platform !== "win32") expect(statSync(join(folder, DEVICE_DECISIONS_FILE)).mode & 0o777).toBe(0o600);
+    const status = capture();
+    expect(await deviceCliCommand({ action: "status", dataDirectory: directory, decisions: true }, status.io)).toBe(EXIT.ok);
+    expect(status.out()).toContain("sensor decisions (the last 4):");
+    expect(status.out()).toMatch(/ {2}\d\d:\d\d the smoke alarm: too soon after the last one/);
+  });
+
+  it("says a retried alarm again, though it is too soon for a new one", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    const smoke = { action: "sensor", kind: "safety.smoke", eventId: "smoke1" } as const;
+    const first = (await device.request("device", smoke, "r1")).result;
+    expect(first).toMatchObject({ kind: "effect", effects: [{ kind: "chime", name: "alarm" }] });
+    expect((await device.request("device", smoke, "r2")).result).toEqual(first);
+    expect((await device.request("device", { ...smoke, eventId: "smoke2" }, "r3")).result).toEqual({
+      kind: "ignored",
+      reason: "debounced",
+    });
+  });
+
+  it("with the model on, holds a doorbell while the person is on a call and says it once they are free", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorDecide: "on", sensorOnArrive: "Greet them." });
+    const device = await attachDevice(directory);
+    const sense = async (kind: string, eventId: string, data?: Record<string, string | number | boolean>) =>
+      (await device.request("device", { action: "sensor", kind, eventId, ...(data === undefined ? {} : { data }) }, eventId)).result;
+    expect(await sense("os.mic", "m1", { inUse: true })).toEqual({ kind: "noted", muted: false });
+    expect(await sense("audio.event", "d1", { label: "doorbell" })).toEqual({ kind: "ignored", reason: "deferred" });
+    // Off the call: the doorbell is said now.
+    expect(await sense("os.mic", "m2", { inUse: false })).toEqual({
+      kind: "effect",
+      text: "Someone is at the door.",
+      lang: "en",
+      effects: [{ kind: "chime", name: "doorbell" }],
+    });
+    // Said once: nothing is left to release.
+    expect(await sense("os.mic", "m3", { inUse: false })).toEqual({ kind: "noted", muted: false });
+  });
+
+  it("tells a sensor's turn when more than one person is there, so it asks for nothing personal", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorOnArrive: "Greet them." });
+    const device = await attachDevice(directory);
+    const arrived = await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1", data: { count: 3 } }, "a1");
+    expect(arrived.result).toMatchObject({ kind: "turn" });
+    const home = (arrived.result as { taskId: string }).taskId;
+    await waitFor(async () => (await handle.runtime.store.asPort().repositories.transcripts.page(home, { limit: 10 })).entries.length > 0);
+    const page = await handle.runtime.store.asPort().repositories.transcripts.page(home, { limit: 10 });
+    expect(JSON.stringify(page)).toContain("More than one person is here");
   });
 
   it("stops a sensor's turn when a person speaks, so they never wait behind it", async () => {

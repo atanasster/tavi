@@ -52,4 +52,11 @@ export const device = {
   "sensor.person.appeared": "(The device's camera saw someone arrive.)",
   "sensor.person.left": "(The device's camera saw someone leave.)",
   "sensor.gesture.wave": "(Someone waved at the device's camera.)",
+  /** Added to a sensor's turn when more than one person is there. */
+  "sensor.crowd": "(More than one person is here: ask for nothing personal and say nothing personal.)",
+  /** What the device says, with a chime and no turn, when an alarm or the doorbell is heard. */
+  "sensor.say.safety.smoke": "The smoke alarm is going off.",
+  "sensor.say.safety.co": "The carbon monoxide alarm is going off.",
+  "sensor.say.safety.water": "A water leak sensor went off.",
+  "sensor.say.doorbell": "Someone is at the door.",
 } as const;

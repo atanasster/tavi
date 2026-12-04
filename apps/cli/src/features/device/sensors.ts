@@ -2,59 +2,37 @@ import { readFileSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { SENSOR_EVENTS, isSensorKind, type SensorLimits } from "@tavi/contracts";
-import type { SensorHub } from "@tavi/sensors";
+import { DOOR_SOUND_LABELS, SENSOR_EVENTS, isSensorKind, type DeviceChimeName } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
+import { coreIn } from "@tavi/contracts/locales/core-server";
+import type { SensorEffect, SensorHub } from "@tavi/sensors";
 
 /**
  * What the owner remembers of a device's sensors between observations, beside
- * what they tell it (the world state, `@tavi/sensors`): whether the device's
- * mute switch is on, and when each kind last started a turn. Only the switch
- * is kept across a restart (`DEVICE_MUTE_FILE`): a device muted before it is
- * never heard after, until the sidecar says the switch is off. The rest is
- * forgotten.
- *
- * Every time here is the owner's monotonic clock (`performance.now()`), so a
- * wall clock stepped by a time sync never lets a kind start early or holds it
- * back.
+ * what they tell it (the world state, and how often each kind started
+ * something, in `@tavi/sensors`): whether the device's mute switch is on. Only
+ * the switch is kept across a restart (`DEVICE_MUTE_FILE`): a device muted
+ * before it is never heard after, until the sidecar says the switch is off.
+ * The rest is forgotten.
  */
 export interface SensorState {
   muted: boolean;
-  /** Why `kind` may not start a turn at `nowMs` under `limits`; undefined when it may. */
-  refusal(kind: string, nowMs: number, limits: SensorLimits): "debounced" | "rate-limited" | undefined;
-  /** `kind` started a turn at `nowMs`: counted against the next ones. */
-  started(kind: string, nowMs: number): void;
+  /** The effects the newest sensor events were answered with, by event: a retry is answered alike. */
+  readonly effects: Map<string, SensorEffect>;
   /** The last turn a sensor started, until a person's next utterance: stopped then if it is still the one running. */
   lastTurn: { readonly home: string; readonly operationKey: string } | undefined;
   /** The kinds the sidecar said it can report (`settings`' `capabilities`), when it said. */
   capabilities: readonly string[] | undefined;
 }
 
-const HOUR_MS = 3_600_000;
-
 export function createSensorState(): SensorState {
-  const turns = new Map<string, number[]>();
-  const recentOf = (kind: string, nowMs: number): number[] => {
-    const recent = (turns.get(kind) ?? []).filter((at) => nowMs - at < HOUR_MS);
-    turns.set(kind, recent);
-    return recent;
-  };
-  return {
-    muted: false,
-    lastTurn: undefined,
-    capabilities: undefined,
-    refusal(kind, nowMs, limits) {
-      const recent = recentOf(kind, nowMs);
-      const last = recent.at(-1);
-      if (last !== undefined && nowMs - last < limits.debounceMs) return "debounced";
-      return recent.length >= limits.turnsPerHour ? "rate-limited" : undefined;
-    },
-    started(kind, nowMs) {
-      recentOf(kind, nowMs).push(nowMs);
-    },
-  };
+  return { muted: false, effects: new Map(), lastTurn: undefined, capabilities: undefined };
 }
 
-/** The owner's monotonic clock: what every sensor time is counted on. */
+/**
+ * The owner's monotonic clock: what every sensor time is counted on, so a wall clock stepped by a time sync never
+ * lets a kind start early or holds it back.
+ */
 export const monotonicMs = (): number => performance.now();
 
 /**
@@ -121,3 +99,26 @@ export function sensorOf(entry: string): string | undefined {
 
 /** The operation key of a sensor event's turn: one per event, whatever the retries. */
 export const sensorOperationKey = (eventId: string): string => `sensor:${eventId}`;
+
+/**
+ * What an observation does with no turn, when it does something: an alarm chimes `alarm` and says which, a doorbell
+ * or a knock chimes `doorbell` and says someone is at the door. Undefined for every other kind and sound.
+ */
+export function sensorEffectOf(
+  kind: string,
+  data: Readonly<Record<string, unknown>> | undefined,
+  locale: Locale,
+): SensorEffect | undefined {
+  const say = coreIn(locale);
+  const effect = (chime: DeviceChimeName, text: string): SensorEffect => ({
+    kind: "effect",
+    text,
+    lang: locale,
+    effects: [{ kind: "chime", name: chime }],
+  });
+  if (kind === "safety.smoke" || kind === "safety.co" || kind === "safety.water") return effect("alarm", say(`sensor.say.${kind}`));
+  const label = data?.["label"];
+  if (kind === "audio.event" && typeof label === "string" && DOOR_SOUND_LABELS.includes(label))
+    return effect("doorbell", say("sensor.say.doorbell"));
+  return undefined;
+}

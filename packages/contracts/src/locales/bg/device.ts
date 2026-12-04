@@ -39,4 +39,9 @@ export const device = {
   "sensor.person.appeared": "(Камерата на устройството видя някой да влиза.)",
   "sensor.person.left": "(Камерата на устройството видя някой да излиза.)",
   "sensor.gesture.wave": "(Някой помаха на камерата на устройството.)",
+  "sensor.crowd": "(Тук има повече от един човек: не питай за нищо лично и не казвай нищо лично.)",
+  "sensor.say.safety.smoke": "Алармата за дим се задейства.",
+  "sensor.say.safety.co": "Алармата за въглероден оксид се задейства.",
+  "sensor.say.safety.water": "Сензорът за теч на вода се задейства.",
+  "sensor.say.doorbell": "Някой е на вратата.",
 } as const satisfies CatalogFor<typeof en>;

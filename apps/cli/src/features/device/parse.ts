@@ -64,6 +64,9 @@ Options:
   --group <name>             (setup) The sidecar's group, given the folder
   --manifest <file>          (setup, status) A JSON list of models:
                              {"models":[{"name","url","sha256","file"}]}
+  --decisions                (status) The owner's last sensor decisions in
+                             words, such as "14:02 someone arrived: greeted",
+                             from decisions.jsonl in the device folder
   --models <path>            (setup, status) Where the models are kept
                              (default: /var/lib/tavi-device/models)
   --seconds <n>              (test-mic) How long to listen, 1-${String(MAX_MIC_TEST_SECONDS)} (default: ${String(DEFAULT_MIC_TEST_SECONDS)})
@@ -123,6 +126,8 @@ export interface DeviceCliOptions {
   readonly listen?: string;
   /** (simulate-controller) A move longer than this is blocked halfway. */
   readonly blockAfterCm?: number;
+  /** (status) The owner's last sensor decisions in words, from `decisions.jsonl`. */
+  readonly decisions?: true;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -185,7 +190,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(rest, {
     usage: DEVICE_USAGE,
     valued: [...valued[action as DeviceActionName]],
-    switches: [],
+    switches: action === "status" ? ["--decisions"] : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       action !== "simulate"
@@ -197,7 +202,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
             : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind), received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
-  const { flags, positionals } = args;
+  const { flags, positionals, switches } = args;
   if (action === "ui") return deviceUi(flags);
   const format = flags.get("--format");
   if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", DEVICE_USAGE);
@@ -247,6 +252,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         format: format as "text" | "json" | undefined,
+        decisions: switches.has("--decisions") ? (true as const) : undefined,
       }),
       ...dataDirectoryFlag(flags),
     },

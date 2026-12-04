@@ -6,17 +6,20 @@ import {
   type DeviceInterruptResult,
   type DevicePartialResult,
   type DeviceSettingsResult,
-  type DeviceSensorResult,
   type DeviceSensorStatus,
   type DeviceSpokenResult,
   type DeviceTimingResult,
   type DeviceFrameResult,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
+  DEFAULT_SENSOR_DECIDE,
+  type DeviceSensorResult,
   SENSOR_EVENT_KINDS,
   SENSOR_KIND_EVENTS,
   inSensorQuietHours,
-  quietHoursApplyTo,
+  localDateTime,
+  type SensorDecideMode,
+  type SensorIgnoredReason,
   sensorLimitsOf,
   type SensorQuietHours,
   type SensorTurnEvent,
@@ -35,8 +38,9 @@ import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
-import { sensorOperationKey, type SensorState } from "./sensors.js";
-import type { SensorHub } from "@tavi/sensors";
+import { sensorEffectOf, sensorOperationKey, type SensorState } from "./sensors.js";
+import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
+import type { SensorDecision, SensorEffect, SensorHub, SensorRule } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 
 /**
@@ -125,8 +129,10 @@ export interface DeviceCommandDependencies {
   readonly saveMuted?: (muted: boolean) => Promise<void>;
   /** The owner's log of spoken turns' stages (`stages.jsonl`), when it keeps one: fast intents and the device's own timings. */
   readonly logStages?: (line: DeviceTurnStages | DeviceEngineLine) => void;
-  /** The device's mute switch, and when each sensor event last started a turn. */
+  /** The device's mute switch, and the last turn a sensor started. */
   readonly sensors: SensorState;
+  /** The owner's log of sensor decisions (`decisions.jsonl`), when it keeps one. */
+  readonly logDecision?: (line: SensorDecisionLine) => void;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
   readonly sensorHub: () => Promise<SensorHub>;
   /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
@@ -150,6 +156,8 @@ export interface DeviceCommandDependencies {
 /** A workspace's sensor rules, as the owner reads them for an observation. */
 interface SensorRules {
   readonly quietHours: SensorQuietHours | undefined;
+  /** `sensor.decide`; absent: `DEFAULT_SENSOR_DECIDE`. */
+  readonly decide?: SensorDecideMode;
   readonly debounceMs?: Readonly<Record<string, number>>;
   readonly turnsPerHour?: Readonly<Record<string, number>>;
 }
@@ -341,10 +349,13 @@ async function partialOnDevice(
 /**
  * A sensor observation: one of a kind the owner does not know is counted and
  * dropped (`unknown-kind`); the mute switch is noted, and so is a kind that only
- * informs; a turn kind (arrived, left, waved) starts the turn the workspace's
- * rule for it asks for, in Home, unless the device is muted, Home is busy (a
- * sensor never talks over a person), or it is too soon or too often
- * (`SensorState`). A retried event follows the turn it started.
+ * informs. A kind that answers (`sensorResponseOf`) is put to the hard rules —
+ * muted, quiet hours, Home busy (a sensor never talks over a person), too soon
+ * or too often — and to the decision model (`decideSensor`, `sensor.decide`): a
+ * turn kind (arrived, left, waved) starts the turn the workspace's rule for it
+ * asks for, in Home; an alarm or a doorbell answers with an effect and no turn,
+ * or is held until the person is free. A retried event follows the turn it
+ * started.
  */
 async function sensorOnDevice(
   deps: DeviceCommandDependencies,
@@ -353,12 +364,9 @@ async function sensorOnDevice(
   input: Extract<DevicePayload, { action: "sensor" }>,
 ): Promise<DeviceAnswer> {
   const { workspaceId, sensors } = deps;
-  const { ingress, world } = await deps.sensorHub();
+  const hub = await deps.sensorHub();
+  const { ingress, world } = hub;
   const source = input.source === undefined ? "device" : `device:${input.source}`;
-  const ignored = (reason: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"]): DeviceAnswer => ({
-    ok: true,
-    result: { kind: "ignored", reason },
-  });
   const nowMs = deps.monotonicMs();
   const kind = input.event === undefined ? (input.kind ?? "") : SENSOR_EVENT_KINDS[input.event];
   // Counted, limited (never the mute switch or an alarm), checked against the registry and stamped on arrival.
@@ -379,41 +387,214 @@ async function sensorOnDevice(
     await deps.saveMuted?.(sensors.muted);
     return { ok: true, result: { kind: "noted", muted: sensors.muted } };
   }
-  // A kind that only informs (a direction, a reading) starts nothing.
-  const event: SensorTurnEvent | undefined = Object.hasOwn(SENSOR_KIND_EVENTS, kind)
-    ? SENSOR_KIND_EVENTS[kind as keyof typeof SENSOR_KIND_EVENTS]
-    : undefined;
-  if (event === undefined) return { ok: true, result: { kind: "noted", muted: sensors.muted } };
+  const response = await sensorResponseOf(deps, kind, input.data, locale);
+  // A kind that only informs (a direction, a reading) starts nothing, but may free the person for what was held.
+  if (response === undefined)
+    return (await releaseHeld(deps, hub, kind, nowMs)) ?? { ok: true, result: { kind: "noted", muted: sensors.muted } };
   // A retry follows the turn the event started, whatever changed since.
   const operationKey = sensorOperationKey(input.eventId);
   const home = await deps.homeOf(workspaceId, principalId);
-  const followed = home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale });
-  if (followed !== undefined) return turnAnswer(followed);
-  if (sensors.muted) return ignored("muted");
-  const instruction = await deps.sensorPromptOf(workspaceId, event);
-  if (instruction === undefined) return ignored("no-rule");
+  if (response.kind === "turn") {
+    const followed = home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale });
+    if (followed !== undefined) return turnAnswer(followed);
+  }
+  if (response.kind === "none") return ignored(sensors.muted ? "muted" : "no-rule");
+  // A retried effect is said again: the device may not have said it the first time.
+  const answered = response.kind === "effect" ? sensors.effects.get(input.eventId) : undefined;
+  if (answered !== undefined) return { ok: true, result: answered };
   const rules = await deps.sensorRulesOf(workspaceId);
-  // Quiet hours are read on the workspace's wall clock: only a safety kind passes them.
-  if (quietHoursApplyTo(kind) && inSensorQuietHours(rules.quietHours, deps.now(), await deps.zoneOf(workspaceId))) {
-    ingress.count(source, "quiet");
-    return ignored("quiet-hours");
+  const zone = await deps.zoneOf(workspaceId);
+  const local = localDateTime(deps.now(), zone);
+  const rule = sensorRuleOf(deps, hub, {
+    kind,
+    nowMs,
+    rules,
+    zone,
+    busy: response.kind === "turn" && home !== undefined && deps.homeBusy(home),
+  });
+  const decision = hub.decide({
+    kind,
+    presence: world.presence(),
+    attention: world.attention(),
+    localHour: local.hour,
+    nowMs,
+    ...definedOnly({ confidence: input.confidence, rule }),
+  });
+  const mode = rules.decide ?? DEFAULT_SENSOR_DECIDE;
+  const log = (outcome: SensorOutcome): void =>
+    deps.logDecision?.({
+      at: deps.now().toISOString(),
+      local: clockOf(local),
+      kind,
+      source,
+      mode,
+      p: decision.p,
+      action: decision.action,
+      ...definedOnly({ rule: decision.rule }),
+      outcome,
+      features: decision.features,
+    });
+  if (rule !== undefined) {
+    log("ignored");
+    if (rule === "quiet-hours") ingress.count(source, "quiet");
+    else if (rule === "debounced" || rule === "rate-limited") ingress.count(source, rule === "debounced" ? "debounced" : "rateLimited");
+    return ignored(rule);
   }
-  if (home !== undefined && deps.homeBusy(home)) return ignored("busy");
-  const refusal = sensors.refusal(kind, nowMs, sensorLimitsOf(kind, rules.debounceMs, rules.turnsPerHour));
-  if (refusal !== undefined) {
-    ingress.count(source, refusal === "debounced" ? "debounced" : "rateLimited");
-    return ignored(refusal);
+  // `off` and `shadow` act on the rules alone; `on` on the model.
+  const action = mode === "on" ? decision.action : "react";
+  if (action === "ignore") {
+    log("ignored");
+    ingress.count(source, "notWanted");
+    return (await releaseHeld(deps, hub, kind, nowMs)) ?? ignored("not-wanted");
   }
-  const prompt = `${coreIn(locale)(`sensor.${event}`)} ${instruction}`;
+  if (action === "defer") {
+    // Only an effect is held: a turn kind is acted on or dropped.
+    if (response.kind !== "effect") {
+      log("ignored");
+      ingress.count(source, "notWanted");
+      return ignored("not-wanted");
+    }
+    log("held");
+    hub.held.hold(
+      kind,
+      { source, effect: response.effect, ...definedOnly({ confidence: input.confidence }) },
+      nowMs + (decision.holdMs ?? 0),
+    );
+    return ignored("deferred");
+  }
+  if (response.kind === "effect") {
+    log("effect");
+    hub.limiter.started(kind, nowMs);
+    ingress.count(source, "started");
+    rememberEffect(sensors, input.eventId, response.effect);
+    return { ok: true, result: response.effect };
+  }
+  // More than one person there: the turn asks for nothing personal.
+  const crowd = (world.presence().count ?? 0) > 1 ? ` ${coreIn(locale)("sensor.crowd")}` : "";
+  const prompt = `${coreIn(locale)(`sensor.${response.event}`)}${crowd} ${response.instruction}`;
   const answer = await deps.startTurn({ prompt, workspaceId, principalId, operationKey, locale });
   // Counted once it started: a turn Home refused leaves the next event free to try.
+  log(answer.ok ? "started" : "refused");
   if (answer.ok) {
-    sensors.started(kind, nowMs);
+    hub.limiter.started(kind, nowMs);
     ingress.count(source, "started");
     sensors.lastTurn = { home: answer.result.taskId, operationKey };
   }
   return turnAnswer(answer);
 }
+
+const ignored = (reason: SensorIgnoredReason): DeviceAnswer => ({ ok: true, result: { kind: "ignored", reason } });
+
+/** `HH:MM` of a local time. */
+const clockOf = (local: { readonly hour: number; readonly minute: number }): string =>
+  `${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")}`;
+
+/**
+ * What an observation of `kind` would do: a turn kind, the turn the workspace's rule asks for (`none` when it has
+ * none); an alarm or a doorbell, its effect (`sensorEffectOf`); undefined for a kind that only informs.
+ */
+async function sensorResponseOf(
+  deps: DeviceCommandDependencies,
+  kind: string,
+  data: Readonly<Record<string, unknown>> | undefined,
+  locale: Locale,
+): Promise<
+  | { readonly kind: "turn"; readonly event: SensorTurnEvent; readonly instruction: string }
+  | { readonly kind: "effect"; readonly effect: SensorEffect }
+  | { readonly kind: "none" }
+  | undefined
+> {
+  if (Object.hasOwn(SENSOR_KIND_EVENTS, kind)) {
+    const event = SENSOR_KIND_EVENTS[kind as keyof typeof SENSOR_KIND_EVENTS];
+    const instruction = await deps.sensorPromptOf(deps.workspaceId, event);
+    return instruction === undefined ? { kind: "none" } : { kind: "turn", event, instruction };
+  }
+  const effect = sensorEffectOf(kind, data, locale);
+  return effect === undefined ? undefined : { kind: "effect", effect };
+}
+
+/**
+ * The first hard rule that keeps `kind` from acting now (`hardRuleOf`); undefined when none does. Quiet hours are
+ * read on the workspace's wall clock.
+ */
+function sensorRuleOf(
+  deps: DeviceCommandDependencies,
+  hub: SensorHub,
+  input: { readonly kind: string; readonly nowMs: number; readonly rules: SensorRules; readonly zone: string; readonly busy: boolean },
+): SensorRule | undefined {
+  const { kind, nowMs, rules } = input;
+  return hub.ruleOf({
+    kind,
+    nowMs,
+    muted: deps.sensors.muted,
+    quiet: inSensorQuietHours(rules.quietHours, deps.now(), input.zone),
+    busy: input.busy,
+    limits: sensorLimitsOf(kind, rules.debounceMs, rules.turnsPerHour),
+  });
+}
+
+/**
+ * Presence or attention changed (`kind`): the first held item the model would now act on, said, when the model
+ * decides (`sensor.decide` `on`) and the rules let it; undefined when none.
+ */
+async function releaseHeld(
+  deps: DeviceCommandDependencies,
+  hub: SensorHub,
+  kind: string,
+  nowMs: number,
+): Promise<DeviceAnswer | undefined> {
+  if (hub.held.size === 0 || !RELEASED_BY.some((prefix) => kind.startsWith(prefix))) return undefined;
+  const rules = await deps.sensorRulesOf(deps.workspaceId);
+  if ((rules.decide ?? DEFAULT_SENSOR_DECIDE) !== "on") return undefined;
+  const zone = await deps.zoneOf(deps.workspaceId);
+  const local = localDateTime(deps.now(), zone);
+  // The rules again, as for a new observation, then the model.
+  let decision: SensorDecision | undefined;
+  const released = hub.held.release(nowMs, (held) => {
+    if (sensorRuleOf(deps, hub, { kind: held.kind, nowMs, rules, zone, busy: false }) !== undefined) return false;
+    const now = hub.decide({
+      kind: held.kind,
+      presence: hub.world.presence(),
+      attention: hub.world.attention(),
+      localHour: local.hour,
+      nowMs,
+      ...definedOnly({ confidence: held.item.confidence }),
+    });
+    if (now.action !== "react") return false;
+    decision = now;
+    return true;
+  });
+  if (released === undefined || decision === undefined) return undefined;
+  deps.logDecision?.({
+    at: deps.now().toISOString(),
+    local: clockOf(local),
+    kind: released.kind,
+    source: released.item.source,
+    mode: "on",
+    p: decision.p,
+    action: "react",
+    outcome: "released",
+    features: decision.features,
+  });
+  hub.limiter.started(released.kind, nowMs);
+  hub.ingress.count(released.item.source, "started");
+  return { ok: true, result: released.item.effect };
+}
+
+/** How many effects' answers are kept for a retry of their event. */
+const EFFECTS_KEPT = 32;
+
+/** Keeps an effect's answer under its event, so a retry is answered alike; the oldest go first. */
+function rememberEffect(sensors: SensorState, eventId: string, effect: SensorEffect): void {
+  sensors.effects.set(eventId, effect);
+  for (const oldest of sensors.effects.keys()) {
+    if (sensors.effects.size <= EFFECTS_KEPT) break;
+    sensors.effects.delete(oldest);
+  }
+}
+
+/** The kinds whose observation may mean the person is free now: who is there, and what they attend to. */
+const RELEASED_BY = ["presence.", "attention.", "os."] as const;
 
 /**
  * A person spoke: the turn a sensor started, if it is still running, gives way

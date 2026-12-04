@@ -386,6 +386,7 @@ export const errors = {
   "error.settings.sensorQuietHours": "{value} не са тихи часове: напишете ЧЧ:ММ-ЧЧ:ММ, например 22:00-08:00, или off",
   "error.settings.sensorLimits":
     "{value} не е списък от вид=число, например presence.entered=120000, всеки със сензорен вид и цяло число до {max}, или none",
+  "error.settings.sensorDecide": "{value} не е off, shadow или on",
   "error.settings.operatorName": "operator.name приема един ред с до {max} знака, например „Робин“",
   "error.settings.locale": "{value} не е език, който Tavi говори; използвай някой от: {locales}",
   "error.settings.onOff": "{value} не е on или off",

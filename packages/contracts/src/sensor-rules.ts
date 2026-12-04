@@ -135,6 +135,17 @@ export function sensorLimitsOf(
   };
 }
 
+/**
+ * `sensor.decide`: whether the decision model (`@tavi/sensors`' `decideSensor`) chooses what a sensor's observation
+ * does: `off` (the hard rules alone), `shadow` (the model decides and its decision is logged, but the device acts as
+ * with `off`), or `on`.
+ */
+export const SENSOR_DECIDE_MODES = ["off", "shadow", "on"] as const;
+export type SensorDecideMode = (typeof SENSOR_DECIDE_MODES)[number];
+export const SensorDecideSchema = z.enum(SENSOR_DECIDE_MODES);
+/** The model decides and logs, but acts on nothing, until replayed real use shows it is right. */
+export const DEFAULT_SENSOR_DECIDE: SensorDecideMode = "shadow";
+
 /** How much one source may send: `SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`. More is dropped (`flooded`). */
 export const SENSOR_FLOOD_PER_SECOND = 20;
 export const SENSOR_FLOOD_BURST = 50;

@@ -1,4 +1,4 @@
-import { SensorDebounceSchema, SensorQuietHoursSchema, SensorTurnsPerHourSchema } from "./sensor-rules.js";
+import { SensorDebounceSchema, SensorDecideSchema, SensorQuietHoursSchema, SensorTurnsPerHourSchema } from "./sensor-rules.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
 import type { SensorTurnEvent } from "./device-ipc.js";
@@ -473,6 +473,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorDebounceMs: SensorDebounceSchema.optional(),
   /** `sensor.turnsPerHour`: the most turns one kind starts in an hour, per kind. Absent: `SENSOR_TURNS_PER_HOUR` each. */
   sensorTurnsPerHour: SensorTurnsPerHourSchema.optional(),
+  /** `sensor.decide`: `off`, `shadow` or `on` (`SENSOR_DECIDE_MODES`). Absent: `DEFAULT_SENSOR_DECIDE`. */
+  sensorDecide: SensorDecideSchema.optional(),
   /**
    * The memory section: on or paused,
    * whether the model may suggest memory, and its limits. Absent: the defaults,
@@ -597,6 +599,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorQuietHours",
   "sensorDebounceMs",
   "sensorTurnsPerHour",
+  "sensorDecide",
   "memory",
   "securityTaint",
   "securityInjectionDetector",

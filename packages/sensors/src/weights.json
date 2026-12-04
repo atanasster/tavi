@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "bias": {
+    "presence.entered": 2,
+    "presence.left": 2,
+    "gesture.wave": 2.5,
+    "audio.event": 1.5,
+    "safety.smoke": 4,
+    "safety.co": 4,
+    "safety.water": 4
+  },
+  "weights": {
+    "confidence": 4,
+    "speaking": -4,
+    "micInUse": -4,
+    "busy": -3,
+    "facing": 1,
+    "spokeRecently": 0.5,
+    "dismissedRecently": -2,
+    "night": -0.5,
+    "crowd": 0,
+    "idleAway": -0.5,
+    "acceptRate": 1
+  },
+  "utility": {
+    "presence.entered": { "benefit": 2, "cost": 1, "holdMs": 0 },
+    "presence.left": { "benefit": 2, "cost": 1, "holdMs": 0 },
+    "gesture.wave": { "benefit": 2, "cost": 1, "holdMs": 0 },
+    "audio.event": { "benefit": 2, "cost": 1, "holdMs": 1800000 },
+    "contact.opened": { "benefit": 2, "cost": 1, "holdMs": 1800000 },
+    "safety.smoke": { "benefit": 1000, "cost": 1, "holdMs": 0 },
+    "safety.co": { "benefit": 1000, "cost": 1, "holdMs": 0 },
+    "safety.water": { "benefit": 1000, "cost": 1, "holdMs": 0 }
+  },
+  "default": { "bias": 0, "benefit": 1, "cost": 1, "holdMs": 0 }
+}
