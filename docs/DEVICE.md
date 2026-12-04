@@ -49,7 +49,8 @@ A script tries what a list of WAVs cannot: timing and overlap. `tavi device simu
 ]
 ```
 
-- `say`: a WAV, or a `sensor:<event>`.
+- `say`: a WAV, or a `sensor:<event>` (any sensor kind too, such as `sensor:audio.direction`).
+- `sensor`: in place of `say`, a sensor kind, with, optionally, `data` (what the kind carries, such as `{"azimuthDeg": 45}`), `confidence`, `source`, `ageMs` and `ttlMs`. A sensor step takes none of `lang`, `over`, `spoken` or `timing`, and a speech step none of `data`, `confidence`, `source`, `ageMs` or `ttlMs`.
 - `over`: speech heard over the reply, `chars` characters into reply chunk `chunk`. The device pauses there and sends an `interrupt` with that place as `heard`. On a backchannel or speech too short it resumes from the very character it paused at; otherwise it falls silent and reports the chunk as said to that character. `speechMs` sets how long the speech had lasted (default: the WAV's length).
 - `spoken`: when the device reports how far it said the reply: `now`, as each chunk ends (the default); `late`, after the turn has ended, the last report first; or `none`.
 - `timing`: what the engine measured of the turn (`endpointMs`, `sttMs`, `firstAudioMs`, `flushMs`), sent as a `timing` report once the turn is done, for `tavi device status`.

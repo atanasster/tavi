@@ -140,12 +140,26 @@ never receives audio: the device endpoint takes the words of each utterance,
 which are kept as your Home chat's messages, as typed ones are. `tavi device
 test-mic` hears into memory and keeps nothing. `tavi device simulate` writes
 the device's replies, as tones, to the folder you name, with
-`transcript.txt`, the words it heard and said. The device's camera reports
-only that someone arrived, left or waved, and takes a picture only when Home
+`transcript.txt`, the words it heard and said. The device's sensors
+report only what kind of thing happened and its numbers: that someone arrived
+or left and how many are there, whether someone faces the device, a wave, a
+sound it named (a doorbell, a knock), the direction a voice came from; never a
+picture, a face or who it was. The camera takes a picture only when Home
 calls `camera.look` and the mute switch is off. That picture is kept in the
 owner's memory, ten minutes at most, never written to disk, and shown only
 to a model on a local connection (at 127.0.0.1 or `localhost`, or one you
-marked `--local-only`).
+marked `--local-only`). The owner writes what it decided about each sensor
+event to `decisions.jsonl` in the device folder (the kind, its source, the
+decision and its numbers; a full 5 MiB log moves to `decisions.jsonl.1`, so
+at most two are kept), and, with `sensor.learn on`, what it learned from them to
+`learned.json` beside it.
+
+The home systems you add (`tavi sensor source add`) are read over the network
+from the one address you gave: Home Assistant, an MQTT broker or a Matter
+server. Their token or password is kept in the credential store, and of what
+they send Tavi keeps only the kind of thing that happened and its numbers,
+never a name or other text; it sends them only its token or password and
+what it subscribes to.
 
 The OS probes you turn on (`tavi config set sensor.os idle,mic,power,focus`)
 read only an answer from this computer's own tools: idle seconds, whether the

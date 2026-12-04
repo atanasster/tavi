@@ -74,6 +74,7 @@ owner:
 | `tavi.browser`, `tavi.pdf`, `tavi.video` | no | The browser, PDF and video engines: disabled, their `browser.*`, `pdf.*` and `video.*` tools are not offered from the next start. Disable-only: a replacement engine is an embedder's composition option (`browserOverride`, `pdfOverride`, `videoDecoderOverride`), never a plugin |
 | `tavi.sandbox`, `tavi.limits`, `tavi.worker` | yes | The confinement every plugin worker, `sandbox.run`, the PDF parser and video reads run under, with its limits: listed so it is seen, and never disabled or replaced by a plugin, since it confines every plugin |
 | `tavi.flights` | no | `travel.flights_search` (`@tavi/plugin-flights`): flight search over Kiwi.com's public MCP server, through the owner's own MCP client, and Google Flights beside it (SerpApi with a stored key, else Google's own page), before browsing; disabled, the tool is not composed |
+| `tavi.sensors` | no | The home systems' sensor sources (`@tavi/plugin-sensors`): Home Assistant, an MQTT broker and a Matter server, as `sensor.sources` lists them ([Connect your home's sensors](use-cases/run-and-maintain/connect-your-homes-sensors.md)); disabled, none is started, and enabling it again starts them at once |
 | `tavi.desktop` | no | Experimental, macOS only, off until `tavi plugins enable tavi.desktop`: the `desktop.*` tools that see and act in the apps a workspace grants, each action asked about in an attended run; its helper is built once on the Mac it runs on (see [DESKTOP.md](DESKTOP.md)) |
 | `tavi.guard` | no | A first-party mod, off until `tavi plugins enable tavi.guard`: asks before a shell command that deletes or overwrites files, says what it would touch, and refuses it in a run nobody can approve (see [Mods](#mods-hooks-into-the-turn)) |
 | `tavi.reminders` | no | Fires reminders when they are due, with their buttons; a text-only reminder needs no model connection |
@@ -89,7 +90,7 @@ A disabled non-core plugin is left out when the owner next starts; its own
 settings stay with its command (`tavi schedules`, `tavi channels`).
 Disabling `tavi.router` in a running owner also stops its routing at once, so
 no further task data is sent; the restart only unloads its code.
-`tavi.flights`, `tavi.desktop`, `tavi.router`, `tavi.guard` and the
+`tavi.flights`, `tavi.sensors`, `tavi.desktop`, `tavi.router`, `tavi.guard` and the
 channels (`tavi.telegram`, `tavi.mailgun`, `tavi.gmail`) are not even loaded
 while they are disabled: the owner imports their code only when their plugin
 starts, so a disabled one costs no memory (about 1.4 MB of heap for flights).

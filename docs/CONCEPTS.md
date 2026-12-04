@@ -126,7 +126,7 @@ in one of three ways:
 Without an owner, database-backed commands take the directory's lock, work on
 the data directory directly, and release it.
 
-A client and an owner must speak the same IPC protocol (currently 7). Running
+A client and an owner must speak the same IPC protocol (currently 9). Running
 it as a service, shutdown, recovery after a crash and upgrading are in
 [OPERATIONS.md](OPERATIONS.md#running-the-owner).
 

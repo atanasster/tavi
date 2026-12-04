@@ -133,9 +133,9 @@ depends on `@tavi/contracts` at most.
 | `packages/node-kit` | `@tavi/node-kit` | Node-only helpers on Node's built-ins alone: SHA-256, atomic file writes, reads that never follow a link, abortable sleeps, prefixed ids, opening a URL, bounded bodies and security headers. | [WORKING-FOLDERS.md#architecture](WORKING-FOLDERS.md#architecture) |
 | `packages/jobs-kit` | `@tavi/jobs-kit` | The jobs domain's library: source adapters, normalisation, deduplication, matching and the store's schema. No network, no runtime imports. | [JOBS.md#architecture](JOBS.md#architecture) |
 | `packages/places-kit` | `@tavi/places-kit` | The places domain's library: source adapters, entity resolution, opening hours and the store's schema. | [PLACES.md#architecture](PLACES.md#architecture) |
-| `packages/sensors` | `@tavi/sensors` | What the owner knows from sensors: the ingress every observation enters by (counted per source, flood-limited, checked against the kind registry, stamped on the owner's monotonic clock) and the world state built from them (presence, attention, the room, the device). Pure TypeScript on contracts alone, memory only, imported only when a device or a sensor source is configured. | [DEVICE.md#what-the-device-sees](DEVICE.md#what-the-device-sees) |
+| `packages/sensors` | `@tavi/sensors` | What the owner knows from sensors: the ingress every observation enters by (counted per source, flood-limited, checked against the kind registry, stamped on the owner's monotonic clock) and the world state built from them (presence, attention, the room, the device), its one-line digest for Home's step note, the decision model and what it learns from dismissals (`decide.ts`, `learn.ts`, `weights.json`), the per-kind limits and held notices, and the OS probes (`os/`, each OS's own tools through an injected host). Pure TypeScript on contracts alone, memory only, imported only when a device, a sensor source or an OS probe (`sensor.os`) is configured. | [DEVICE.md#what-the-device-sees](DEVICE.md#what-the-device-sees) |
 | `packages/trends-kit` | `@tavi/trends-kit` | The trends domain's library: source adapters, the velocity engine, clustering, the brief checker and the store's schema. | [TRENDS.md#architecture](TRENDS.md#architecture) |
-| `packages/plugin-types` | `@tavi/plugin-types` | Types for writing a Tavi plugin: the context its module is handed, its hooks and their results. | [PLUGINS.md#architecture](PLUGINS.md#architecture), [MODS.md#architecture](MODS.md#architecture) |
+| `packages/plugin-types` | `@tavi/plugin-types` | Types for writing a Tavi plugin: the context its module is handed, its hooks and their results, and the contract a built-in sensor source meets (`SensorSource`). | [PLUGINS.md#architecture](PLUGINS.md#architecture), [MODS.md#architecture](MODS.md#architecture) |
 | `packages/test-support` | `@tavi/test-support` | Private, tests only (a devDependency, never packed): temporary directories, polling waits, free ports, CLI output capture, an OpenAI-compatible stub, site fixture servers, a fake Discord, the fixture model, messaging and sandbox fixtures, and in-memory repositories. | [DEVELOPMENT.md](DEVELOPMENT.md) |
 
 ### Built-in plugins and adapters
@@ -144,6 +144,7 @@ Composed into the owner by `apps/cli`.
 
 | Path | Package | Role | Subsystem Architecture |
 | --- | --- | --- | --- |
+| `packages/builtin/sensors` | `@tavi/plugin-sensors` | The home systems' sensor sources behind `tavi.sensors`, each a `SensorSource` (in `@tavi/plugin-types`): Home Assistant's WebSocket API, a subscribe-only MQTT 3.1.1 client of Home Assistant's discovery topics, and a client of matterjs-server's WebSocket, with one reconnect loop. Imported only when a source is configured. | [DEVICE.md#what-the-device-sees](DEVICE.md#what-the-device-sees) |
 | `packages/builtin/browser` | `@tavi/plugin-browser` | `BrowserPort` adapters: a Playwright adapter (Playwright an optional peer; Chromium installed separately); its tests' scripted fixture is in `test/support`. | [BROWSER.md#architecture](BROWSER.md#architecture) |
 | `packages/builtin/browser-view` | `@tavi/plugin-browser-view` | The live browser view (`tavi.browserview`): a UI-only plugin the canvas frames in a sandboxed iframe. | [BROWSER.md#architecture](BROWSER.md#architecture), [WEB-UI.md#architecture](WEB-UI.md#architecture) |
 | `packages/builtin/sandbox` | `@tavi/plugin-sandbox` | `SandboxPort` over `@anthropic-ai/sandbox-runtime`: Seatbelt on macOS, bubblewrap with seccomp on Linux. | [SANDBOX.md#architecture](SANDBOX.md#architecture) |
@@ -234,7 +235,7 @@ only once that process is gone. The owner publishes:
 - `runtime/ipc.token` — the authentication cookie, `0600`;
 - `runtime/ipc.sock` — the Unix domain socket clients connect to.
 
-The IPC protocol is versioned (`IPC_PROTOCOL_VERSION`, now 8, in
+The IPC protocol is versioned (`IPC_PROTOCOL_VERSION`, now 9, in
 `packages/contracts/src/ipc.ts`); a client of another version is refused. An
 owner serves at most 16 connections, at most 4 of them still authenticating (so
 peers that never send the cookie cannot take an attached client's slot), each with at most 64 subscriptions, and
@@ -409,7 +410,7 @@ Step by step in the codebase:
 `packages/contracts/src/` is the zero-dependency foundation of the monorepo. It exports:
 
 - **17 port contracts** (`packages/contracts/src/ports/`): `agent-delegation.ts`, `approvals.ts`, `artifacts.ts`, `checkpoint-query.ts`, `effects.ts`, `execution.ts`, `host.ts`, `invocation.ts`, `memory-repository.ts`, `memory-service.ts`, `model.ts`, `persistence.ts`, `skills.ts`, `tasks.ts`, `tools.ts`, `workflow-interrupts.ts`, and `workflow.ts`.
-- **IPC & client event protocol**: `ipc.ts` (`IPC_PROTOCOL_VERSION = 8`), `ipc-limits.ts`, `events.ts`, `errors.ts`, `ids.ts`, and per-feature `*-ipc.ts` payload schemas (`browser-ipc.ts`, `channels-ipc.ts`, `folder-ipc.ts`, `heartbeat-ipc.ts`, `ideas-ipc.ts`, `mcp-ipc.ts`, `memory-ipc.ts`, `onboarding-ipc.ts`, `reminders-ipc.ts`), plus `connected-apps.ts`, `app-connect.ts`, and `app-basics.ts`.
+- **IPC & client event protocol**: `ipc.ts` (`IPC_PROTOCOL_VERSION = 9`), `ipc-limits.ts`, `events.ts`, `errors.ts`, `ids.ts`, and per-feature `*-ipc.ts` payload schemas (`browser-ipc.ts`, `channels-ipc.ts`, `folder-ipc.ts`, `heartbeat-ipc.ts`, `ideas-ipc.ts`, `mcp-ipc.ts`, `memory-ipc.ts`, `onboarding-ipc.ts`, `reminders-ipc.ts`), plus `connected-apps.ts`, `app-connect.ts`, and `app-basics.ts`.
 - **Security & governance schemas**: `execution-policy.ts`, `tool-policy.ts`, `content-label.ts`, `untrusted-envelope.ts`, `argument-provenance.ts`, `provenance-display.ts`, `protected-fields.ts`, `commit-guard.ts`, `approval-card.ts`, `approval-rounds.ts`, `approval-inbox.ts`, `redaction.ts`, `known-url.ts`, and `sandbox.ts`.
 - **Domain & plugin schemas**: `memory.ts`, `memory-settings.ts`, `memory-provider.ts`, `skills.ts`, `skill-rollout.ts`, `plugin.ts`, `plugin-sdk.ts`, `plugin-registry.ts`, `plugin-isolation.ts`, `plugin-ui.ts`, `mods.ts`, `mcp-manifest.ts`, `mcp-store.ts`, `channels.ts`, `messaging.ts`, `routines.ts`, `schedules.ts`, `reminders.ts`, `heartbeat.ts`, `ideas.ts`, `onboarding.ts`, `browser.ts`, `pdf.ts`, `video.ts`, `router.ts`, `models-config.ts`, `language-model.ts`, `web-search.ts`, `workspace-settings.ts`, and `system-prompts.ts`.
 
