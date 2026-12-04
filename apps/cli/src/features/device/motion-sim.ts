@@ -36,6 +36,8 @@ export interface SimulatedController {
   restart(): void;
   /** Lifted off the desk: it stops what it is doing when `stopOnPickup` is on, and reports the pickup. */
   pickup(): void;
+  /** Frozen, as a controller whose firmware hangs with its USB line still open: it reads and answers nothing more. */
+  freeze(): void;
   close(): Promise<void>;
 }
 
@@ -56,6 +58,8 @@ export interface SimulatedControllerOptions {
   /** Picked up once, this long after the owner first says hello. */
   readonly pickupAfterMs?: number;
   readonly heartbeatTimeoutMs?: number;
+  /** Version 3: the deadman it names in its hello and keeps (default 300 ms); older versions keep `heartbeatTimeoutMs`. */
+  readonly deadmanMs?: number;
   /** Deaf for this long after each connection opens, as a board that resets when its port opens is while it boots. */
   readonly bootMs?: number;
   readonly log?: (line: string) => void;
@@ -64,6 +68,8 @@ export interface SimulatedControllerOptions {
 export const SIMULATED_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
 /** The version it speaks unless told otherwise: 2, until it shows the agent's cues as version 3 asks. */
 export const SIMULATED_VERSION = 2;
+/** The deadman a version 3 simulated controller names: inside `MOTION_V3_MAX_DEADMAN_MS`, as one with wheels must. */
+export const SIMULATED_DEADMAN_MS = 300;
 
 /** What a goal is, said for the log: "turn 90°", "move 30 cm", "look at 20°, -10°". */
 function goalText(goal: GoalRequest): string {
@@ -87,18 +93,20 @@ function extentOf(goal: MotionGoal, limits: MotionLimits): { readonly units: num
 export async function startSimulatedController(options: SimulatedControllerOptions): Promise<SimulatedController> {
   const limits = options.limits ?? SIMULATED_LIMITS;
   const msPer = options.msPer ?? 5;
-  const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? MOTION_HEARTBEAT_TIMEOUT_MS;
   const log = options.log ?? (() => {});
   const sockets = new Set<Socket>();
   const restarts = new Set<() => void>();
   const speaks = options.version ?? SIMULATED_VERSION;
+  const deadmanMs = speaks >= 3 ? (options.deadmanMs ?? SIMULATED_DEADMAN_MS) : undefined;
+  const heartbeatTimeoutMs = deadmanMs ?? options.heartbeatTimeoutMs ?? MOTION_HEARTBEAT_TIMEOUT_MS;
+  let frozen = false;
   const pickups = new Set<() => void>();
   /** The scripted pickup (`pickupAfterMs`), counted from the owner's first hello. */
   let scripted: ReturnType<typeof setTimeout> | undefined;
   const pickupAll = () => {
     for (const pickup of pickups) pickup();
   };
-  const helloFrame: ControllerMotionFrame = { type: "hello", version: speaks, limits };
+  const helloFrame: ControllerMotionFrame = { type: "hello", version: speaks, limits, ...(deadmanMs === undefined ? {} : { deadmanMs }) };
   // A frame of a version past the owner's: the same body under that version's header, and its checksum.
   const framed = (line: string): string => {
     if (speaks <= MOTION_PROTOCOL_VERSION) return line;
@@ -120,7 +128,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     const bootedAt = performance.now() + (options.bootMs ?? 0);
     const send = (frame: ControllerMotionFrame) => {
       seq += 1;
-      if (!socket.destroyed) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
+      if (!socket.destroyed && !frozen) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
     };
     /** Its pose (and battery), and what happened, on a version 2 line. */
     const report = (event?: "pickup") => {
@@ -159,7 +167,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       "data",
       motionLineReader((line) => {
         // Still booting: what came is lost, as bytes sent to a board in its bootloader are.
-        if (performance.now() < bootedAt) return;
+        if (performance.now() < bootedAt || frozen) return;
         heard();
         const decoded = decodeMotionLine(line, OwnerMotionFrameSchema, Math.min(speaks, MOTION_PROTOCOL_VERSION));
         if (!decoded.ok) {
@@ -175,7 +183,10 @@ export async function startSimulatedController(options: SimulatedControllerOptio
           send(helloFrame);
         } else if (frame.type === "goal") start(frame.goal);
         else if (frame.type === "stop") end("stopped", "told to stop");
-        else if (frame.type === "attend") {
+        // Version 3: each numbered beat answered with its number, which times the round trip.
+        else if (frame.type === "beat") {
+          if (frame.n !== undefined && version >= 3) send({ type: "beat", n: frame.n });
+        } else if (frame.type === "attend") {
           // Version 3: where the voice came from. With faceVoice on, the head turns to it, within its pan limit.
           log(`attend ${String(frame.azimuthDeg)}° (weight ${String(frame.weight)})`);
           if (faceVoice && frame.weight > 0 && running === undefined) {
@@ -232,6 +243,10 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       for (const restart of restarts) restart();
     },
     pickup: pickupAll,
+    freeze: () => {
+      frozen = true;
+      log("frozen");
+    },
     close: async () => {
       if (scripted !== undefined) clearTimeout(scripted);
       for (const socket of sockets) socket.destroy();

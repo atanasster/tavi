@@ -76,6 +76,8 @@ export interface DeviceCommandDependencies {
   readonly turnTakingOf: (workspaceId: string) => Promise<VoiceTurnTaking>;
   /** The model-call scheduler's state, when one runs (`DeviceSettingsResult.scheduler`). */
   readonly schedulerStatus?: () => NonNullable<DeviceSettingsResult["scheduler"]> | undefined;
+  /** The motion controller's line, when the owner has one (`DeviceSettingsResult.motion`). */
+  readonly motionStatus?: () => NonNullable<DeviceSettingsResult["motion"]>;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   readonly now: () => Date;
   /** The owner's monotonic clock, in milliseconds (`performance.now()`): what sensor debounce and caps are counted on. */
@@ -253,6 +255,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         ...(scheduler === undefined ? {} : { scheduler }),
         sensors: await sensorStatus(deps),
         ...(deps.reflexesOf === undefined ? {} : { reflexes: await deps.reflexesOf() }),
+        ...(deps.motionStatus === undefined ? {} : { motion: deps.motionStatus() }),
       },
     };
   }

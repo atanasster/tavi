@@ -43,7 +43,8 @@ import {
  * within (`envelope`), and which cues it shows (`cues`). The owner numbers
  * each `beat` (`n`), beats at a third of the deadman, and the controller
  * answers each with the same number, which gives the owner liveness and a
- * round-trip time. The owner sends `cue` (lifecycle and mood, levels sent on
+ * round-trip time: one that answers nothing for `MOTION_V3_LIVENESS_MS` is
+ * dropped. The owner sends `cue` (lifecycle and mood, levels sent on
  * change and again after a reconnect; a gesture, an event done once per id),
  * `attend` (where to look and how much, at most
  * `MOTION_ATTEND_PER_SECOND` a second, dropped rather than queued on a busy
@@ -62,6 +63,16 @@ export const MOTION_HELLO_RESEND_MS = 250;
 export const MOTION_HEARTBEAT_MS = 200;
 /** How long the controller waits for any frame before it stops every motor. */
 export const MOTION_HEARTBEAT_TIMEOUT_MS = 1_000;
+/**
+ * How long a version 3 controller may leave the owner's beats unanswered before the owner takes it for gone and drops
+ * the line: its goals fail at once instead of at their timeout, and the line is opened again.
+ */
+export const MOTION_V3_LIVENESS_MS = 1_000;
+
+/** How often the owner beats: at a third of a version 3 controller's own deadman, else every `MOTION_HEARTBEAT_MS`. */
+export function motionBeatMs(deadmanMs: number | undefined): number {
+  return deadmanMs === undefined ? MOTION_HEARTBEAT_MS : Math.max(1, Math.floor(deadmanMs / 3));
+}
 /** The longest line either side sends or reads, its newline excluded. */
 export const MOTION_MAX_LINE = 512;
 

@@ -8,6 +8,7 @@ import {
   motionChecksum,
   motionLineReader,
   OwnerMotionFrameSchema,
+  motionBeatMs,
 } from "../src/motion-protocol.js";
 
 describe("the motion controller's line protocol", () => {
@@ -79,6 +80,12 @@ describe("the motion controller's line protocol", () => {
     expect(lines.slice(2)).toEqual(["after"]);
     read(`${"y".repeat(MOTION_MAX_LINE)}\n`);
     expect(lines.at(-1)).toBe("y".repeat(MOTION_MAX_LINE));
+  });
+
+  it("beats at a third of a version 3 controller's deadman, and every 200 ms for an older one", () => {
+    expect(motionBeatMs(undefined)).toBe(200);
+    expect(motionBeatMs(300)).toBe(100);
+    expect(motionBeatMs(500)).toBe(166);
   });
 
   it("reads version 3's cues and answers only on a version 3 line", () => {

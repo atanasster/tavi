@@ -2329,6 +2329,17 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await vi.waitFor(() => expect(said.some((line) => line.startsWith("reflexes"))).toBe(true), { timeout: 5000 });
     await device.request("device", { action: "sensor", kind: "audio.direction", eventId: "d1", data: { azimuthDeg: 25 } }, "d1");
     await vi.waitFor(() => expect(said).toContain("attend 25° (weight 1)"), { timeout: 5000 });
+    // For tavi device status: the line, its version, the controller's deadman and a beat's round trip.
+    await vi.waitFor(
+      async () =>
+        expect(((await device.request("device", { action: "settings" }, "s1")).result as { motion?: unknown }).motion).toMatchObject({
+          attached: true,
+          version: 3,
+          deadmanMs: 300,
+          roundTripMs: expect.any(Number),
+        }),
+      { timeout: 5000 },
+    );
   });
 
   it("reads other commands with no model: a volume level, the microphone, and pausing the sensors", async () => {

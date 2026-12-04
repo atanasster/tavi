@@ -69,7 +69,24 @@ export interface DeviceSettingsResult extends VoiceTurnTaking {
    * the controller is told too (`reflex`). A sidecar that points a head of its own follows `faceVoice`.
    */
   readonly reflexes?: { readonly faceVoice: boolean; readonly stopOnPickup: boolean };
+  /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
+  readonly motion?: DeviceMotionStatus;
 }
+
+/** How the owner's line to its motion controller is: attached or not, and on a version 3 line its liveness. */
+export type DeviceMotionStatus =
+  | {
+      readonly attached: true;
+      /** The protocol version agreed. */
+      readonly version: number;
+      /** The last answered beat's round trip, in ms (version 3). */
+      readonly roundTripMs?: number;
+      /** The deadman the controller named (version 3); older ones stop after `MOTION_HEARTBEAT_TIMEOUT_MS`. */
+      readonly deadmanMs?: number;
+      /** The controller's frames that never arrived, since the owner started. */
+      readonly lostFrames: number;
+    }
+  | { readonly attached: false; readonly lostFrames: number };
 
 /**
  * How one sensor source's observations went since the owner started: received, and of those, how many started

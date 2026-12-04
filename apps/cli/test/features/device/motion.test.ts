@@ -101,6 +101,73 @@ describe("the motion link", () => {
     expect(third.filter((line) => line.startsWith("attend"))).toEqual(["attend 6° (weight 1)"]);
   });
 
+  it("beats a version 3 controller at a third of its deadman, numbered, and knows the round trip", async () => {
+    const simulated = await controller({ version: 3, deadmanMs: 150 });
+    const motion = link(simulated.socketPath);
+    await motion.open();
+    await waitFor(() => "roundTripMs" in motion.status());
+    expect(motion.status()).toMatchObject({ attached: true, version: 3, deadmanMs: 150, lostFrames: 0 });
+    // Beaten every 50 ms, inside its 150 ms deadman: a goal longer than it is not stopped for silence.
+    await expect(motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 5000 })).resolves.toBe("done");
+  });
+
+  it("drops a version 3 controller that stops answering its beats, and fails its goals at once", async () => {
+    const simulated = await controller({ version: 3, msPer: 1000 });
+    const motion = link(simulated.socketPath);
+    await motion.open();
+    const going = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 30_000 });
+    await waitFor(() => simulated.said.includes("turn 90°"));
+    simulated.freeze();
+    const started = performance.now();
+    await expect(going).rejects.toThrow("the motion controller stopped answering");
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(motion.status().attached).toBe(false);
+  });
+
+  it("beats a version 3 controller that names no deadman every 200 ms, numbered, and keeps one that answers every second beat", async () => {
+    const path = join(directories.create(), "v3.sock");
+    const beats: { readonly n: number; readonly atMs: number }[] = [];
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      let seq = 0;
+      const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
+        seq += 1;
+        socket.write(`${encodeMotionFrame(seq, frame, version)}\n`);
+      };
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          if (line.includes(" hello ")) say({ type: "hello", version: 3, limits: SIMULATED_LIMITS }, 1);
+          const beat = /^3 \d+ beat \{"n":(\d+)\}/.exec(line);
+          if (beat === null) return;
+          const n = Number(beat[1]);
+          beats.push({ n, atMs: performance.now() });
+          // Every second beat answered: the answer covers the one skipped.
+          if (n % 2 === 0) say({ type: "beat", n }, 3);
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const motion = link(path);
+    await motion.open();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(beats.map((beat) => beat.n).slice(0, 4)).toEqual([1, 2, 3, 4]);
+    const gaps = beats.slice(1).map((beat, index) => beat.atMs - (beats[index]?.atMs ?? 0));
+    expect(Math.min(...gaps)).toBeGreaterThan(150);
+    const status = motion.status();
+    expect(status).toMatchObject({ attached: true, version: 3, roundTripMs: expect.any(Number) });
+    expect(status).not.toHaveProperty("deadmanMs");
+  });
+
+  it("says nothing of a round trip or a deadman for a version 2 controller", async () => {
+    const simulated = await controller();
+    const motion = link(simulated.socketPath);
+    await motion.open();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(motion.status()).toEqual({ attached: true, version: 2, lostFrames: 0 });
+  });
+
   it("tells a controller older than version 3 nowhere to attend", async () => {
     const simulated = await controller();
     const motion = link(simulated.socketPath);

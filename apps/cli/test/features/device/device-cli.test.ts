@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EXIT } from "../../../src/cli/exit.js";
 import { parseArgs } from "../../../src/cli/parse.js";
 import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
-import { deviceCliCommand, sensorLines, type DeviceCliHost } from "../../../src/features/device/client.js";
+import { deviceCliCommand, motionLine, sensorLines, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
 import { deviceFillers, devicePhrasesIn } from "../../../src/features/device/fillers.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
@@ -353,6 +353,18 @@ describe("tavi device", () => {
     });
     expect(await deviceCliCommand(optionsOf(["test-mic"], "/x"), missing.io, noTools)).toBe(EXIT.unavailable);
     expect(missing.err()).toContain("apt install alsa-utils");
+  });
+});
+
+describe("tavi device status's motion controller line", () => {
+  it("says whether it is attached, its version, and on version 3 its round trip and deadman", () => {
+    expect(motionLine({ attached: true, version: 3, roundTripMs: 2, deadmanMs: 300, lostFrames: 0 })).toBe(
+      "motion controller: attached, protocol version 3, a beat answered in 2 ms, stops on its own after 300 ms of silence",
+    );
+    expect(motionLine({ attached: true, version: 2, lostFrames: 4 })).toBe(
+      "motion controller: attached, protocol version 2; 4 of its frames lost",
+    );
+    expect(motionLine({ attached: false, lostFrames: 0 })).toBe("motion controller: not attached");
   });
 });
 

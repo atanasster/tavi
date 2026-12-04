@@ -2792,12 +2792,14 @@ async function dispatchCommand(
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
       noteSidecar(runtime, connection, (value as { readonly action?: string }).action);
+      const motionLink = motionLinks.get(runtime);
       const deps: DeviceCommandDependencies = {
         workspaceId,
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
         schedulerStatus: () => runtime.modelScheduler?.status(),
+        ...(motionLink === undefined ? {} : { motionStatus: () => motionLink.status() }),
         zoneOf: workspaceZoneOf(repositories.workspaceSettings),
         now: () => new Date(runtime.clock.now()),
         monotonicMs,

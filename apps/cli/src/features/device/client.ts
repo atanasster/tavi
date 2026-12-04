@@ -6,6 +6,7 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
   TaviError,
+  type DeviceMotionStatus,
   type DeviceSettingsResult,
   type DeviceSensorStatus,
 } from "@tavi/contracts";
@@ -235,6 +236,7 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
       : [
           `model scheduler: background calls wait ${String(settings.scheduler.idleMs / 1000)} s after a chat; ${String(settings.scheduler.waiting)} waiting, ${String(settings.scheduler.preempted)} taken back by a chat, ${String(settings.scheduler.forced)} run past their longest wait`,
         ]),
+    ...(settings?.motion === undefined ? [] : [motionLine(settings.motion)]),
     ...(settings?.sensors === undefined ? [] : sensorLines(settings.sensors, board.clockSynced)),
     ...(decided === undefined ? [] : decisionLines(decided)),
     ...(board.clockSynced === undefined ? [] : [`clock: ${board.clockSynced ? "synchronised" : "not synchronised"}`]),
@@ -259,6 +261,16 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
   );
   const healthy = folder.exists && folder.problem === undefined && endpoint.answers && models.every((model) => model.state === "ok");
   return healthy ? EXIT.ok : EXIT.unavailable;
+}
+
+/** The motion controller's line as `tavi device status` prints it: attached, its version, and on version 3 its liveness. */
+export function motionLine(motion: DeviceMotionStatus): string {
+  const lost = motion.lostFrames > 0 ? `; ${String(motion.lostFrames)} of its frames lost` : "";
+  if (!motion.attached) return `motion controller: not attached${lost}`;
+  const parts = [`protocol version ${String(motion.version)}`];
+  if (motion.roundTripMs !== undefined) parts.push(`a beat answered in ${String(motion.roundTripMs)} ms`);
+  if (motion.deadmanMs !== undefined) parts.push(`stops on its own after ${String(motion.deadmanMs)} ms of silence`);
+  return `motion controller: attached, ${parts.join(", ")}${lost}`;
 }
 
 /** How many of the owner's last sensor decisions `tavi device status --decisions` shows. */

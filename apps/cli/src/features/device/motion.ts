@@ -6,13 +6,15 @@ import {
   ControllerMotionFrameSchema,
   decodeMotionLine,
   encodeMotionFrame,
-  MOTION_HEARTBEAT_MS,
   MOTION_ATTEND_PER_SECOND,
   MOTION_HELLO_RESEND_MS,
   motionLineReader,
   MOTION_PROTOCOL_MIN_VERSION,
   MOTION_PROTOCOL_VERSION,
+  MOTION_V3_LIVENESS_MS,
+  motionBeatMs,
   type ControllerMotionFrame,
+  type DeviceMotionStatus,
   type EmbodimentGaze,
   type MotionGoal,
   type MotionLimits,
@@ -30,8 +32,11 @@ import { openSerialLine } from "./serial-line.js";
  * `/dev/ttyACM0` (a microcontroller's native USB, so its baud rate does not
  * matter), or a unix socket for the simulated controller. It connects when a
  * motion tool first needs it, says hello, and beats every
- * `MOTION_HEARTBEAT_MS` while connected, so the controller stops the motors
- * when the owner hangs or dies. A dropped line is connected again on the next
+ * `MOTION_HEARTBEAT_MS` while connected (at a third of a version 3
+ * controller's own deadman, numbered), so the controller stops the motors
+ * when the owner hangs or dies; a version 3 controller answers each beat, so
+ * one that hangs with its line open is dropped after `MOTION_V3_LIVENESS_MS`
+ * and its round trip is known. A dropped line is connected again on the next
  * call, or on its own after `reconnectMs` when the owner keeps it open for
  * telemetry. With a version 2 controller it says which reflexes are on as it
  * connects, and hands each telemetry frame to `onTelemetry`.
@@ -51,6 +56,8 @@ export interface MotionLink {
   readonly version: number | undefined;
   /** How many of the controller's frames never arrived, counted from the gaps in their numbers since the link was made. */
   readonly lostFrames: number;
+  /** How the line is, for `tavi device status`: attached, its version, and on version 3 its round trip and deadman. */
+  status(): DeviceMotionStatus;
   /** Whether a goal was under way within the last `withinMs`: sent, and its outcome back no longer ago than that. */
   movedWithin(withinMs: number): boolean;
   /** Connect now rather than at the first goal, so telemetry flows and the reflexes are set. */
@@ -184,6 +191,13 @@ interface Connected {
   readonly sentGoals: Map<number, string>;
   /** The controller's frames lost on this line: gaps in their numbers. */
   readonly lost: () => number;
+  /** The deadman a version 3 controller named; absent for an older one. */
+  readonly deadmanMs?: number;
+  /** Beats (numbered on a version 3 line): what it says the owner is alive, and how long since it last answered one. */
+  readonly beat: () => void;
+  readonly silentMs: () => number;
+  /** The last answered beat's round trip, in ms. */
+  readonly roundTripMs: () => number | undefined;
 }
 
 export function createMotionLink(path: string, options: MotionLinkOptions = {}): MotionLink {
@@ -325,6 +339,11 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     /** The number of the controller's last frame read, and the frames missing between the ones read. */
     let lastSeq: number | undefined;
     let lost = 0;
+    /** Version 3: beats numbered, when each unanswered one went, when the controller last answered, and the last round trip. */
+    let beats = 0;
+    const beatsSent = new Map<number, number>();
+    let answeredMs = performance.now();
+    let roundTripMs: number | undefined;
     line.onLine((text) => {
       const decoded = decodeMotionLine(text, ControllerMotionFrameSchema, readable);
       // A frame that fails its checksum, or is not this protocol's, is dropped: the controller's next one counts.
@@ -353,7 +372,14 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
         const { type: _type, ...telemetry } = frame;
         options.onTelemetry?.(telemetry);
       } else if (frame.type === "beat") {
-        // A version 3 controller's answer to a beat: its liveness, read once beats are numbered.
+        // A version 3 controller's answer to a beat: it is alive, and the beat's round trip. Beats before it are
+        // answered by it too, as a controller may skip one.
+        const sentMs = beatsSent.get(frame.n);
+        if (sentMs !== undefined) {
+          answeredMs = performance.now();
+          roundTripMs = Math.round(answeredMs - sentMs);
+          for (const n of beatsSent.keys()) if (n <= frame.n) beatsSent.delete(n);
+        }
       } else if (frame.seq !== undefined && sentGoals.has(frame.seq)) {
         // A refused goal: the frame it names never reached the motors.
         const goalId = sentGoals.get(frame.seq) as string;
@@ -410,9 +436,39 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       line.destroy();
       throw new TaviError("UNAVAILABLE", "the owner is closing");
     }
-    const made: Connected = { line, limits: answer.limits, version, send, stop, waiting, sentGoals, lost: () => lost };
+    const deadmanMs = version >= 3 ? answer.deadmanMs : undefined;
+    answeredMs = performance.now();
+    const made: Connected = {
+      line,
+      limits: answer.limits,
+      version,
+      send,
+      stop,
+      waiting,
+      sentGoals,
+      lost: () => lost,
+      ...(deadmanMs === undefined ? {} : { deadmanMs }),
+      beat: () => {
+        if (version < 3) {
+          send({ type: "beat" });
+          return;
+        }
+        beats += 1;
+        if (send({ type: "beat", n: beats }) !== undefined) beatsSent.set(beats, performance.now());
+      },
+      silentMs: () => performance.now() - answeredMs,
+      roundTripMs: () => roundTripMs,
+    };
     connected = made;
-    beat = setInterval(() => send({ type: "beat" }), MOTION_HEARTBEAT_MS);
+    beat = setInterval(() => {
+      // A version 3 controller answers every beat: one silent this long has hung with its line open, and its
+      // goals would otherwise wait for their timeouts. Its own deadman has stopped its motors already.
+      if (version >= 3 && made.silentMs() > MOTION_V3_LIVENESS_MS) {
+        if (connected === made) drop(new TaviError("UNAVAILABLE", "the motion controller stopped answering"));
+        return;
+      }
+      made.beat();
+    }, motionBeatMs(deadmanMs));
     beat.unref();
     options.onAttached?.(true);
     await sendReflexes(made);
@@ -437,6 +493,19 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     },
     get version() {
       return connected?.version;
+    },
+    status() {
+      const link = connected;
+      const lostFrames = lostBefore + (link?.lost() ?? 0);
+      if (link === undefined) return { attached: false, lostFrames };
+      const roundTripMs = link.roundTripMs();
+      return {
+        attached: true,
+        version: link.version,
+        ...(roundTripMs === undefined ? {} : { roundTripMs }),
+        ...(link.deadmanMs === undefined ? {} : { deadmanMs: link.deadmanMs }),
+        lostFrames,
+      };
     },
     movedWithin(withinMs) {
       if ((connected?.waiting.size ?? 0) > 0) return true;
