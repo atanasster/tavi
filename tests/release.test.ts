@@ -303,6 +303,9 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
             path === "package/ui-dist/favicon.svg" ||
             path === "package/ui-dist/THIRD-PARTY-NOTICES.txt" ||
             /^package\/ui-dist\/assets\/[^/]+\.(js|css|woff2|woff|ttf)$/.test(path) ||
+            // The face page a tablet opens (`/display/`), built on its own: its page, script and stylesheet.
+            path === "package/ui-dist/display/index.html" ||
+            /^package\/ui-dist\/display\/assets\/[^/]+\.(js|css)$/.test(path) ||
             /^package\/ui-dist\/plugins\/[^/]+\/[^/]+\.(html|js|css|svg)$/.test(path) ||
             /^package\/ui-dist\/plugins\/[^/]+\/locales\/[a-z]{2,3}\.json$/.test(path));
         // The PDF writer's core font ships as data, with its licence.
