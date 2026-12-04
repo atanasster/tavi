@@ -34,11 +34,19 @@
  *
  * `--slice <file>` starts no owner: it reads the log `scripts/device-slice.mjs` writes on a board, one turn a line,
  * and prints each stage's p50 and p95 in ms (transcript, admitted, first delta, first sentence, first speech, done).
+ *
+ * What makes two runs comparable is recorded with them: the 1-minute load average and core count at the start (a run
+ * whose load exceeds half the cores is flagged `noisy`), and the compile cache's state per iteration (the first gets a
+ * fresh `NODE_COMPILE_CACHE`, `cold`; the rest reuse it, `warm`; `--compile-cache off` turns it off). `--unit-flags`
+ * runs the owner with the `NODE_OPTIONS` and `UV_THREADPOOL_SIZE` a low-memory service unit sets. `--gc` has the owner
+ * collect twice once idle (a preload, `scripts/profile/gc-preload.mjs`, answers `SIGUSR2`) and records RSS, the heap
+ * and, on Linux, `/proc/<pid>/smaps_rollup` after it. `--executable` and `--client` profile an installed release
+ * tree instead of this checkout's build.
  */
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { availableParallelism, loadavg, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -47,8 +55,16 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const executable = join(root, "apps", "cli", "dist", "executable.mjs");
-const clientNodeEntry = join(root, "packages", "client", "dist", "node.mjs");
+const gcPreload = join(root, "scripts", "profile", "gc-preload.mjs");
+
+/**
+ * What a low-memory service unit sets for the owner (`apps/cli/src/features/service/unit.ts`, which `--profile device`
+ * implies): `--unit-flags` runs the profiled owner under the same, so its heap is capped as a device's is.
+ */
+export const UNIT_FLAGS = Object.freeze({ nodeOptions: ["--max-old-space-size=192"], env: { UV_THREADPOOL_SIZE: "2" } });
+
+/** The method a report's figures were taken by; a report under another method is not compared with it. */
+export const PROFILE_METHOD = "tier0-v1";
 
 const WORKLOAD_PROMPTS = [
   "Say hello in one word.",
@@ -83,7 +99,7 @@ function parseArgs(argv) {
     label: "run",
     baseline: undefined,
     runtime: "node",
-    iterations: 3,
+    iterations: 5,
     serveArgs: [],
     env: {},
     toolProfile: undefined,
@@ -98,6 +114,11 @@ function parseArgs(argv) {
     model: undefined,
     warmupMinutes: 0,
     watchPids: [],
+    unitFlags: false,
+    gc: false,
+    compileCache: "on",
+    executable: join(root, "apps", "cli", "dist", "executable.mjs"),
+    client: join(root, "packages", "client", "dist", "node.mjs"),
   };
   const number = (value) => Math.max(0, Number.parseFloat(value ?? "0") || 0);
   for (let i = 0; i < argv.length; i += 1) {
@@ -105,7 +126,7 @@ function parseArgs(argv) {
     if (arg === "--label") options.label = argv[++i] ?? options.label;
     else if (arg === "--baseline") options.baseline = argv[++i];
     else if (arg === "--runtime") options.runtime = argv[++i] ?? "node";
-    else if (arg === "--iterations") options.iterations = Math.max(1, Number.parseInt(argv[++i] ?? "3", 10) || 3);
+    else if (arg === "--iterations") options.iterations = Math.max(1, Number.parseInt(argv[++i] ?? "5", 10) || 5);
     else if (arg === "--tool-profile") options.toolProfile = argv[++i];
     else if (arg === "--prompt-preset") options.promptPreset = argv[++i];
     else if (arg === "--out-dir") options.outDir = resolve(argv[++i] ?? options.outDir);
@@ -113,6 +134,14 @@ function parseArgs(argv) {
     else if (arg === "--prefill-ms-per-token") options.prefillMsPerToken = number(argv[++i]);
     else if (arg === "--decode-ms-per-token") options.decodeMsPerToken = number(argv[++i]);
     else if (arg === "--heap-snapshot") options.heapSnapshot = true;
+    else if (arg === "--unit-flags") options.unitFlags = true;
+    else if (arg === "--gc") options.gc = true;
+    else if (arg === "--compile-cache") {
+      const value = argv[++i];
+      if (value !== "on" && value !== "off") throw new Error("--compile-cache takes on or off");
+      options.compileCache = value;
+    } else if (arg === "--executable") options.executable = resolve(argv[++i] ?? "");
+    else if (arg === "--client") options.client = resolve(argv[++i] ?? "");
     else if (arg === "--slice") options.slice = resolve(argv[++i] ?? "");
     else if (arg === "--model-url") options.modelUrl = argv[++i];
     else if (arg === "--model") options.model = argv[++i];
@@ -136,8 +165,8 @@ function parseArgs(argv) {
   if (options.modelUrl !== undefined && (options.prefillMsPerToken > 0 || options.decodeMsPerToken > 0)) {
     throw new Error("--prefill-ms-per-token and --decode-ms-per-token slow the stub: with --model-url the server sets the pace");
   }
-  if (options.heapSnapshot && options.runtime !== "node") {
-    throw new Error("--heap-snapshot needs --runtime node: it uses Node's --heapsnapshot-signal");
+  if ((options.heapSnapshot || options.gc) && options.runtime !== "node") {
+    throw new Error("--heap-snapshot and --gc need --runtime node: they preload a Node module into the owner");
   }
   return options;
 }
@@ -363,6 +392,43 @@ async function sampleProcess(pid) {
   }
 }
 
+/** `/proc/<pid>/smaps_rollup`'s `Name: <n> kB` lines as `{ Name: kB }`. */
+export function parseSmapsRollup(text) {
+  const fields = {};
+  for (const line of text.split("\n")) {
+    const match = /^(\w+):\s+(\d+)\s+kB$/.exec(line.trim());
+    if (match !== null) fields[match[1]] = Number(match[2]);
+  }
+  return fields;
+}
+
+/**
+ * The owner's memory as Linux accounts it: RSS, its proportional share (`Pss`, shared pages divided among the
+ * processes mapping them) split into anonymous and file-backed, private dirty pages and swap, in MB. Null elsewhere.
+ */
+export function smapsRollupSummary(fields) {
+  if (fields.Rss === undefined) return null;
+  const mb = (kb) => (kb === undefined ? null : round(kb / 1024));
+  return {
+    rssMb: mb(fields.Rss),
+    pssMb: mb(fields.Pss),
+    pssAnonMb: mb(fields.Pss_Anon),
+    pssFileMb: mb(fields.Pss_File),
+    anonymousMb: mb(fields.Anonymous),
+    privateDirtyMb: mb(fields.Private_Dirty),
+    swapMb: mb(fields.Swap),
+  };
+}
+
+function smapsRollupOf(pid) {
+  if (process.platform !== "linux") return null;
+  try {
+    return smapsRollupSummary(parseSmapsRollup(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8")));
+  } catch {
+    return null;
+  }
+}
+
 /** CPU frequency and, on a Raspberry Pi, the throttle flags: a throttled run is not comparable with a cool one. */
 function thermalSample() {
   if (process.platform !== "linux") return null;
@@ -470,53 +536,75 @@ function codeByPackage(snapshot) {
     .map(([pkg, size]) => ({ package: pkg, mb: round(size / (1024 * 1024)) }));
 }
 
-/** The owner's heap, by constructor: the 15 largest groups by self (shallow) size; and its code by package. */
-async function heapSnapshotSummary(pid, directory) {
-  const before = new Set(readdirSync(directory));
+/**
+ * Asks the owner's preload (`scripts/profile/gc-preload.mjs`) for `action` and waits for the file it writes, parsed as
+ * JSON; undefined if none comes within a minute.
+ */
+async function requestOfOwner(pid, control, action, out) {
+  writeFileSync(join(control, "request.json"), JSON.stringify({ action, out }));
   process.kill(pid, "SIGUSR2");
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    const written = readdirSync(directory).find((name) => name.endsWith(".heapsnapshot") && !before.has(name));
-    if (written !== undefined) {
-      const path = join(directory, written);
-      // The file is complete once it parses: V8 writes it in pieces.
-      let snapshot;
-      while (snapshot === undefined && Date.now() < deadline) {
-        await sleep(500);
-        try {
-          snapshot = JSON.parse(readFileSync(path, "utf8"));
-        } catch {
-          // Still being written.
-        }
-      }
-      if (snapshot === undefined) return null;
-      const { node_fields: fields, node_types: types } = snapshot.snapshot.meta;
-      const width = fields.length;
-      const typeAt = fields.indexOf("type");
-      const nameAt = fields.indexOf("name");
-      const sizeAt = fields.indexOf("self_size");
-      const typeNames = types[typeAt];
-      const groups = new Map();
-      for (let i = 0; i < snapshot.nodes.length; i += width) {
-        const type = typeNames[snapshot.nodes[i + typeAt]];
-        const name = type === "object" || type === "native" ? snapshot.strings[snapshot.nodes[i + nameAt]] : `(${type})`;
-        groups.set(name, (groups.get(name) ?? 0) + snapshot.nodes[i + sizeAt]);
-      }
-      const top = [...groups.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 15)
-        .map(([name, bytes]) => ({ name, mb: round(bytes / (1024 * 1024)) }));
-      return { file: relative(root, path), top, codeByPackage: codeByPackage(snapshot) };
-    }
-    await sleep(250);
+    if (existsSync(out)) return JSON.parse(readFileSync(out, "utf8"));
+    await sleep(100);
   }
-  return null;
+  return undefined;
 }
 
-function runCli(runtime, args, env) {
-  const result = spawnSync(runtime, [executable, ...args], {
+/** The owner's heap, by constructor: the 15 largest groups by self (shallow) size; and its code by package. */
+async function heapSnapshotSummary(pid, control, directory) {
+  const path = join(directory, `owner-${pid}.heapsnapshot`);
+  const snapshot = await requestOfOwner(pid, control, "snapshot", path);
+  if (snapshot === undefined) return null;
+  const { node_fields: fields, node_types: types } = snapshot.snapshot.meta;
+  const width = fields.length;
+  const typeAt = fields.indexOf("type");
+  const nameAt = fields.indexOf("name");
+  const sizeAt = fields.indexOf("self_size");
+  const typeNames = types[typeAt];
+  const groups = new Map();
+  for (let i = 0; i < snapshot.nodes.length; i += width) {
+    const type = typeNames[snapshot.nodes[i + typeAt]];
+    const name = type === "object" || type === "native" ? snapshot.strings[snapshot.nodes[i + nameAt]] : `(${type})`;
+    groups.set(name, (groups.get(name) ?? 0) + snapshot.nodes[i + sizeAt]);
+  }
+  const top = [...groups.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 15)
+    .map(([name, bytes]) => ({ name, mb: round(bytes / (1024 * 1024)) }));
+  return { file: relative(root, path), top, codeByPackage: codeByPackage(snapshot) };
+}
+
+/**
+ * The idle owner after two forced collections: RSS, the heap split, and on Linux `smaps_rollup`. This is the figure a
+ * memory target is compared with; RSS sampled without it includes garbage not yet collected.
+ */
+async function collectedSample(pid, control) {
+  const stats = await requestOfOwner(pid, control, "gc", join(control, `gc-${Date.now()}.json`));
+  if (stats === undefined) return null;
+  const sample = await sampleProcess(pid);
+  const mb = (bytes) => round(bytes / (1024 * 1024));
+  return {
+    rssMb: sample === undefined ? null : round(sample.rssMb),
+    heapUsedMb: mb(stats.memoryUsage.heapUsed),
+    heapTotalMb: mb(stats.memoryUsage.heapTotal),
+    externalMb: mb(stats.memoryUsage.external),
+    arrayBuffersMb: mb(stats.memoryUsage.arrayBuffers),
+    heapLimitMb: mb(stats.heapStatistics.heap_size_limit),
+    smaps: smapsRollupOf(pid),
+  };
+}
+
+/** The 1-minute load average and core count now; `noisy` when the load exceeds half the cores. */
+export function loadState(oneMinute = loadavg()[0], cores = availableParallelism()) {
+  return { loadAvg1m: round(oneMinute), cores, noisy: oneMinute > cores / 2 };
+}
+
+function runCli(options, args, env) {
+  // Setup commands never write the compile cache the owner is timed against.
+  const result = spawnSync("node", [options.executable, ...args], {
     cwd: root,
-    env: { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off", ...env },
+    env: { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off", ...env, NODE_DISABLE_COMPILE_CACHE: "1" },
     encoding: "utf8",
   });
   if (result.status !== 0) {
@@ -590,12 +678,47 @@ async function commandOf(pid) {
   return name === undefined || name === "" ? undefined : name;
 }
 
-/** `takeSnapshot`: write the heap snapshot in this iteration, after its numbers are collected. */
-async function runIteration(options, connectToOwner, takeSnapshot) {
+/**
+ * The owner's environment for one iteration: the compile cache in `cacheDirectory` (or off), the service unit's flags
+ * with `--unit-flags`, and the preload that answers `--gc` and `--heap-snapshot` through `control`.
+ */
+export function ownerEnvironment(options, base, { cacheDirectory, control, preload }) {
+  const env = { ...base };
+  const nodeOptions = [base.NODE_OPTIONS ?? ""];
+  if (options.unitFlags) {
+    nodeOptions.push(...UNIT_FLAGS.nodeOptions);
+    Object.assign(env, UNIT_FLAGS.env);
+  }
+  if (preload) {
+    nodeOptions.push(`--import=${pathToFileURL(gcPreload).href}`);
+    env.TAVI_PROFILE_CONTROL = control;
+  }
+  if (options.compileCache === "off") {
+    env.NODE_DISABLE_COMPILE_CACHE = "1";
+    delete env.NODE_COMPILE_CACHE;
+  } else {
+    env.NODE_COMPILE_CACHE = cacheDirectory;
+    delete env.NODE_DISABLE_COMPILE_CACHE;
+  }
+  const joined = nodeOptions.join(" ").trim();
+  if (joined === "") delete env.NODE_OPTIONS;
+  else env.NODE_OPTIONS = joined;
+  return env;
+}
+
+/**
+ * One owner, start to stop. `takeSnapshot`: write the heap snapshot in this iteration, after its numbers are
+ * collected. `cache`: this iteration's compile cache, `{ state: "cold" | "warm" | "off", directory }`.
+ */
+async function runIteration(options, connectToOwner, { takeSnapshot, cache }) {
   const workRoot = mkdtempSync(join(tmpdir(), "tavi-profile-"));
   const dataDir = join(workRoot, "data");
   const backupDir = join(workRoot, "backup");
+  const control = join(workRoot, "control");
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  mkdirSync(control, { recursive: true, mode: 0o700 });
+  // Recorded, not judged: the previous iteration's own work still weighs on the 1-minute average.
+  const { loadAvg1m } = loadState();
   const stub = options.modelUrl === undefined ? await startStubServer(options) : await remoteModel(options);
   const thermalStart = thermalSample();
   const childEnv = { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off", ...options.env };
@@ -606,27 +729,26 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
 
   try {
     // Configure local stub model offline before starting the owner.
-    runCli("node", ["models", "add", "stub", "--base-url", stub.baseUrl, "--local-only", "--data-dir", dataDir], childEnv);
+    runCli(options, ["models", "add", "stub", "--base-url", stub.baseUrl, "--local-only", "--data-dir", dataDir], childEnv);
     runCli(
-      "node",
+      options,
       ["models", "set-default", "--connection", "stub", "--model", stub.model ?? "stub-edge", "--data-dir", dataDir],
       childEnv,
     );
     if (options.toolProfile !== undefined) {
-      runCli("node", ["config", "set", "tools.profile", options.toolProfile, "--data-dir", dataDir], childEnv);
+      runCli(options, ["config", "set", "tools.profile", options.toolProfile, "--data-dir", dataDir], childEnv);
     }
     if (options.promptPreset !== undefined) {
-      runCli("node", ["system-prompt", "set", "--preset", options.promptPreset, "--data-dir", dataDir], childEnv);
+      runCli(options, ["system-prompt", "set", "--preset", options.promptPreset, "--data-dir", dataDir], childEnv);
     }
 
+    const serveEnv = ownerEnvironment(options, childEnv, {
+      cacheDirectory: cache.directory,
+      control,
+      preload: options.gc || takeSnapshot,
+    });
     const startTime = performance.now();
-    const serveEnv = takeSnapshot
-      ? {
-          ...childEnv,
-          NODE_OPTIONS: `${childEnv.NODE_OPTIONS ?? ""} --heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${options.outDir}`.trim(),
-        }
-      : childEnv;
-    serveProc = spawn(options.runtime, [executable, "serve", "--data-dir", dataDir, ...options.serveArgs], {
+    serveProc = spawn(options.runtime, [options.executable, "serve", "--data-dir", dataDir, ...options.serveArgs], {
       cwd: root,
       env: serveEnv,
       stdio: ["ignore", "ignore", "pipe"],
@@ -638,11 +760,13 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
 
     // Wait for discovery socket + first authenticated IPC connect + doctor.
     const deadline = Date.now() + 20_000;
+    let ipcJsonMs;
     while (Date.now() < deadline) {
       if (serveProc.exitCode !== null || serveProc.signalCode !== null) {
         throw new Error(`tavi serve exited early (code=${serveProc.exitCode}, signal=${serveProc.signalCode}): ${stderrBuf}`);
       }
       if (existsSync(join(dataDir, "runtime", "ipc.json"))) {
+        ipcJsonMs ??= performance.now() - startTime;
         try {
           client = await connectToOwner(dataDir);
           break;
@@ -664,6 +788,8 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
       await sleep(options.warmupMinutes * 60_000);
     }
     const idleSample = (await sampleProcess(serveProc.pid)) ?? { rssMb: 0, threads: 0 };
+    const idleSmaps = smapsRollupOf(serveProc.pid);
+    const collected = options.gc ? await collectedSample(serveProc.pid, control) : null;
     // Each watched process's RSS beside the owner's: idle now, and its peak over the turns.
     const watched = await Promise.all(
       options.watchPids.map(async (pid) => {
@@ -805,20 +931,32 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
     const cachedTokensTotal = later.reduce((sum, call) => sum + call.cachedTokens, 0);
 
     // Exercise backup on the live owner.
-    runCli("node", ["backup", "--out", backupDir, "--data-dir", dataDir], childEnv);
+    runCli(options, ["backup", "--out", backupDir, "--data-dir", dataDir], childEnv);
     const doctorEnd = await client.request("doctor", {});
     await new Promise((r) => setTimeout(r, 150));
     const settledSample = (await sampleProcess(serveProc.pid)) ?? idleSample;
     // Last, so writing the snapshot never inflates this run's peak or latencies.
     if (sampler !== undefined) clearInterval(sampler);
-    const heap = takeSnapshot ? await heapSnapshotSummary(serveProc.pid, options.outDir) : null;
+    const heap = takeSnapshot ? await heapSnapshotSummary(serveProc.pid, control, options.outDir) : null;
 
     const sqliteKb = fileSizeBytes(join(dataDir, "tavi.sqlite")) / 1024;
     const walKb = fileSizeBytes(join(dataDir, "tavi.sqlite-wal")) / 1024;
 
     return {
+      compileCache: cache.state,
+      loadAvg1m,
       coldStartMs: round(coldStartMs),
+      spawnToIpcJsonMs: round(ipcJsonMs ?? coldStartMs),
+      ipcJsonToDoctorMs: round(coldStartMs - (ipcJsonMs ?? coldStartMs)),
       idleRssMb: round(idleSample.rssMb),
+      idleSmaps,
+      collected,
+      collectedRssMb: collected?.rssMb ?? null,
+      collectedHeapUsedMb: collected?.heapUsedMb ?? null,
+      collectedHeapTotalMb: collected?.heapTotalMb ?? null,
+      collectedExternalMb: collected?.externalMb ?? null,
+      collectedPssMb: collected?.smaps?.pssMb ?? null,
+      collectedAnonymousMb: collected?.smaps?.anonymousMb ?? null,
       peakRssMb: round(peakRssMb),
       settledRssMb: round(settledSample.rssMb),
       idleThreads: idleSample.threads,
@@ -876,10 +1014,22 @@ async function runIteration(options, connectToOwner, takeSnapshot) {
   }
 }
 
-function summarize(runs) {
+/**
+ * The medians over `runs`, a figure no run could measure staying null. `coldStartWarmMs` is the median over the runs
+ * with a warm compile cache, the start-up figure a target is compared with; `coldStartColdMs` the first, cold one.
+ */
+export function summarize(runs) {
   const keys = [
     "coldStartMs",
+    "spawnToIpcJsonMs",
+    "ipcJsonToDoctorMs",
     "idleRssMb",
+    "collectedRssMb",
+    "collectedHeapUsedMb",
+    "collectedHeapTotalMb",
+    "collectedExternalMb",
+    "collectedPssMb",
+    "collectedAnonymousMb",
     "peakRssMb",
     "settledRssMb",
     "idleThreads",
@@ -911,6 +1061,11 @@ function summarize(runs) {
     const values = runs.map((r) => r[key]).filter((value) => typeof value === "number");
     median[key] = values.length === 0 ? null : round(percentile(values, 50));
   }
+  const startsWith = (state) => runs.filter((run) => run.compileCache === state).map((run) => run.coldStartMs);
+  const warm = startsWith("warm");
+  const cold = startsWith("cold");
+  median.coldStartWarmMs = warm.length === 0 ? null : round(percentile(warm, 50));
+  median.coldStartColdMs = cold.length === 0 ? null : round(percentile(cold, 50));
   return median;
 }
 
@@ -968,23 +1123,48 @@ async function main() {
     );
     return;
   }
-  if (!existsSync(executable) || !existsSync(clientNodeEntry)) {
-    throw new Error("Build outputs missing. Run `pnpm run build` first.");
+  if (!existsSync(options.executable) || !existsSync(options.client)) {
+    throw new Error(`Build outputs missing (${options.executable}, ${options.client}). Run \`pnpm run build\` first.`);
   }
   mkdirSync(options.outDir, { recursive: true });
-  const { connectToOwner } = await import(pathToFileURL(clientNodeEntry).href);
+  const { connectToOwner } = await import(pathToFileURL(options.client).href);
 
+  const load = loadState();
+  if (load.noisy) {
+    process.stderr.write(
+      `[profile-serve] warning: the 1-minute load is ${load.loadAvg1m} on ${load.cores} cores; timings from a busy machine are not comparable (noisy: true)\n`,
+    );
+  }
+  // One fresh cache per profile: the first iteration fills it (cold), the rest read it (warm).
+  const cacheDirectory = mkdtempSync(join(tmpdir(), "tavi-profile-cache-"));
   const runs = [];
-  for (let i = 0; i < options.iterations; i += 1) {
-    process.stderr.write(`[profile-serve] ${options.label}: iteration ${i + 1}/${options.iterations} (${options.runtime})...\n`);
-    runs.push(await runIteration(options, connectToOwner, options.heapSnapshot && i === options.iterations - 1));
+  try {
+    for (let i = 0; i < options.iterations; i += 1) {
+      process.stderr.write(`[profile-serve] ${options.label}: iteration ${i + 1}/${options.iterations} (${options.runtime})...\n`);
+      const state = options.compileCache === "off" ? "off" : i === 0 ? "cold" : "warm";
+      runs.push(
+        await runIteration(options, connectToOwner, {
+          takeSnapshot: options.heapSnapshot && i === options.iterations - 1,
+          cache: { state, directory: cacheDirectory },
+        }),
+      );
+    }
+  } finally {
+    rmSync(cacheDirectory, { recursive: true, force: true });
   }
 
   const median = summarize(runs);
   const report = {
     label: options.label,
+    method: PROFILE_METHOD,
     recordedAt: new Date().toISOString(),
     platform: `${process.platform}-${process.arch}`,
+    node: process.versions.node,
+    load,
+    noisy: load.noisy,
+    unitFlags: options.unitFlags,
+    gc: options.gc,
+    compileCache: options.compileCache,
     runtime: options.runtime,
     serveArgs: options.serveArgs,
     env: options.env,
@@ -1012,7 +1192,12 @@ async function main() {
       ? options.baseline
       : join(options.outDir, options.baseline.endsWith(".json") ? options.baseline : `${options.baseline}.json`);
     if (existsSync(basePath)) {
-      baseMedian = JSON.parse(readFileSync(basePath, "utf8")).median;
+      const base = JSON.parse(readFileSync(basePath, "utf8"));
+      if (base.method === PROFILE_METHOD) baseMedian = base.median;
+      else
+        process.stderr.write(
+          `[profile-serve] ${options.baseline} was taken by method ${base.method ?? "(none)"}, not ${PROFILE_METHOD}: no deltas are shown\n`,
+        );
     }
   }
 
@@ -1020,8 +1205,14 @@ async function main() {
     `\n### Profile: \`${options.label}\` (${options.runtime}, ${options.iterations} runs)`,
     `| Metric | Value${baseMedian ? ` (vs ${options.baseline})` : ""} |`,
     "| :--- | :--- |",
-    `| Cold start | ${formatDelta(median.coldStartMs, baseMedian?.coldStartMs, " ms")} |`,
+    `| Cold start (all / warm cache / cold cache) | ${formatDelta(median.coldStartMs, baseMedian?.coldStartMs, " ms")} / ${median.coldStartWarmMs === null ? "n/a" : formatDelta(median.coldStartWarmMs, baseMedian?.coldStartWarmMs, " ms")} / ${median.coldStartColdMs === null ? "n/a" : `${median.coldStartColdMs} ms`} |`,
+    `| Spawn to ipc.json / ipc.json to doctor | ${median.spawnToIpcJsonMs} ms / ${median.ipcJsonToDoctorMs} ms |`,
     `| Idle RSS | ${formatDelta(median.idleRssMb, baseMedian?.idleRssMb, " MB")} |`,
+    ...(options.gc
+      ? [
+          `| Collected RSS / heap used / PSS (Linux) | ${formatDelta(median.collectedRssMb, baseMedian?.collectedRssMb, " MB")} / ${formatDelta(median.collectedHeapUsedMb, baseMedian?.collectedHeapUsedMb, " MB")} / ${median.collectedPssMb ?? "n/a"} MB |`,
+        ]
+      : []),
     `| Idle heap used / total / external | ${formatDelta(median.idleHeapUsedMb, baseMedian?.idleHeapUsedMb, " MB")} / ${median.idleHeapTotalMb} MB / ${formatDelta(median.idleExternalMb, baseMedian?.idleExternalMb, " MB")} |`,
     `| Peak RSS | ${formatDelta(median.peakRssMb, baseMedian?.peakRssMb, " MB")} |`,
     `| Settled RSS | ${formatDelta(median.settledRssMb, baseMedian?.settledRssMb, " MB")} |`,
@@ -1037,9 +1228,10 @@ async function main() {
       (entry) =>
         `| Watched ${entry.command ?? "process"} (pid ${entry.pid}) RSS idle / peak | ${entry.idleRssMb ?? "gone"} MB / ${entry.peakRssMb ?? "gone"} MB |`,
     ),
+    `| Load at start (1 min / cores) | ${load.loadAvg1m} / ${load.cores}${load.noisy ? " (noisy)" : ""} |`,
     `\nSaved: ${relative(root, outPath)}\n`,
   ];
   process.stdout.write(lines.join("\n"));
 }
 
-await main();
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

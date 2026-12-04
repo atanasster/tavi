@@ -397,8 +397,9 @@ runs: a busy machine moves them by hundreds of milliseconds.
 node scripts/profile-serve.mjs --label <name> [--baseline <name>] [--serve-arg=<flag>] \
   [--tool-profile full|compact|voice] [--prompt-preset default|compact] [--runtime node|bun] \
   [--workload default|voice] [--prefill-ms-per-token <ms>] [--decode-ms-per-token <ms>] \
-  [--heap-snapshot] [--iterations <n>] [--out-dir <dir>] \
-  [--model-url <url> [--model <id>]] [--warmup-minutes <n>] [--watch-pid <pid>]...
+  [--heap-snapshot] [--gc] [--unit-flags] [--compile-cache on|off] [--iterations <n>] [--out-dir <dir>] \
+  [--model-url <url> [--model <id>]] [--warmup-minutes <n>] [--watch-pid <pid>]... \
+  [--executable <tavi executable.mjs> --client <@tavi/client node.mjs>]
 node scripts/profile-serve.mjs --slice <slice.jsonl>
 ```
 
@@ -442,6 +443,34 @@ On Linux each run also
 records the CPU frequency and, where `vcgencmd` exists (a Raspberry Pi), the
 throttle flags, so a throttled run is not compared with a cool one. Board
 profiles for the physical agent are kept in `reports/physical-agent-profile/`.
+
+A run is comparable with another only if the machine and the method were the
+same, so the report records them. It runs five iterations by default. The
+first gets a fresh compile cache (`NODE_COMPILE_CACHE` in a temporary folder,
+`compileCache: "cold"`) and the rest reuse it (`"warm"`); the setup commands
+never write it. `median.coldStartWarmMs` is the start-up figure a target is
+compared with, `coldStartColdMs` the first run's, and `--compile-cache off`
+turns the cache off for every iteration. Start-up is split into spawn to
+`runtime/ipc.json` and `ipc.json` to the first `doctor` reply. The 1-minute
+load average and core count are taken at the start of the profile; when the
+load exceeds half the cores the profiler warns and marks the report
+`noisy: true`, and its timings should not be compared. Each iteration records
+the load at its own start too, but does not judge it: the previous
+iteration's work still weighs on the average. A `--baseline` taken by another
+method (the report's `method`) is not compared: the profiler says so and shows
+no deltas.
+`--unit-flags` runs the owner with the `NODE_OPTIONS` and `UV_THREADPOOL_SIZE`
+a low-memory service unit sets, so its heap is capped as a device's is. `--gc`
+loads a preload (`scripts/profile/gc-preload.mjs`) into the owner that, on
+`SIGUSR2`, collects twice and writes `process.memoryUsage()` and
+`v8.getHeapStatistics()`; the profiler then samples RSS and, on Linux,
+`/proc/<pid>/smaps_rollup` (PSS split into anonymous and file-backed memory,
+private dirty pages, swap), as `collected` and the `collected*` medians.
+That is the memory figure targets are compared with: RSS sampled without it
+includes garbage not yet collected. `--heap-snapshot` goes through the same
+preload. `--executable` and `--client` profile an installed release tree (its
+`node_modules/@tavi/cli/dist/executable.mjs` and
+`node_modules/@tavi/client/dist/node.mjs`) instead of this checkout's build.
 
 ### The voice slice
 

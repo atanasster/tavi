@@ -100,6 +100,8 @@ To benchmark changes on your own hardware, run the deterministic offline profile
 node scripts/profile-serve.mjs --label local-check --serve-arg=--low-memory --tool-profile compact --prompt-preset compact
 ```
 
+Compare memory with `--unit-flags --gc`: the owner then runs under the service unit's heap cap, and its RSS is taken after two forced collections (with, on Linux, its proportional share from `/proc/<pid>/smaps_rollup`). RSS sampled without a collection includes garbage the owner has not yet collected, and on macOS it moves with what the system has compressed, so a Mac figure is for comparison only. Compare start-up with the warm-cache median (`coldStartWarmMs`), and do not compare a report marked `noisy` (the machine's load exceeded half its cores).
+
 ### Node flags, measured
 
 `--max-old-space-size=192` stays the low-memory default. Measured with `--profile device` and `--workload voice` (a Mac, 3 runs): the owner idles at about 95 MB of JavaScript heap, so `--max-old-space-size=128` leaves it no room, and it did not become ready within 40 s. `--max-semi-space-size=1` saved 4 MB of heap but added 12 MB of RSS, so it is not set. `--optimize-for-size` is refused in `NODE_OPTIONS`: to try it on a board, add it by hand to the `node` command line in the rendered unit (`ExecStart` or `ProgramArguments`; `tavi service unit` does not write it, and rendering the unit again drops it). Keep any of these flags only when the profile above shows it saving memory and the time to the first sentence at p95 grows by no more than 5%.
