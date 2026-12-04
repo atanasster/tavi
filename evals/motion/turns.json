@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "turns": [
+    {
+      "id": "ordinary",
+      "note": "A wake word, a question and its reply: listening, a nod as the question ends, speaking, idle.",
+      "events": [
+        {
+          "kind": "wake"
+        },
+        {
+          "kind": "partial"
+        },
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "playbackStarted"
+        },
+        {
+          "kind": "speechTrack",
+          "track": {
+            "chunkId": "t1-0",
+            "frameMs": 50,
+            "levels": "258852",
+            "ageMs": 0
+          }
+        },
+        {
+          "kind": "spoken"
+        }
+      ],
+      "expect": [
+        "listening",
+        "thinking+acknowledge",
+        "speaking",
+        "idle"
+      ]
+    },
+    {
+      "id": "follow-up",
+      "note": "A second question two seconds after the first: a glance, not a second nod.",
+      "events": [
+        {
+          "kind": "wake"
+        },
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "spoken"
+        },
+        {
+          "kind": "partial"
+        },
+        {
+          "kind": "utterance",
+          "atMs": 12000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "spoken"
+        }
+      ],
+      "expect": [
+        "listening",
+        "thinking+acknowledge",
+        "speaking",
+        "idle",
+        "listening",
+        "thinking+glance",
+        "speaking",
+        "idle"
+      ]
+    },
+    {
+      "id": "spoken-stop",
+      "note": "\"Stop\" mid-reply: idle and held, still held while the next words come, let go by the next question.",
+      "events": [
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "stop"
+        },
+        {
+          "kind": "partial"
+        },
+        {
+          "kind": "utterance",
+          "atMs": 20000
+        }
+      ],
+      "expect": [
+        "thinking+acknowledge",
+        "speaking",
+        "idle",
+        "hold",
+        "listening",
+        "thinking+acknowledge",
+        "free"
+      ]
+    },
+    {
+      "id": "barge-in",
+      "note": "Talked over: listening and held; the question that follows soon after gets a glance.",
+      "events": [
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "bargeIn"
+        },
+        {
+          "kind": "utterance",
+          "atMs": 11000
+        }
+      ],
+      "expect": [
+        "thinking+acknowledge",
+        "speaking",
+        "listening",
+        "hold",
+        "thinking+glance",
+        "free"
+      ]
+    },
+    {
+      "id": "failed",
+      "note": "A turn that fails shows the error until the next wake.",
+      "events": [
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "turnFailed"
+        },
+        {
+          "kind": "wake"
+        }
+      ],
+      "expect": [
+        "thinking+acknowledge",
+        "error",
+        "listening"
+      ]
+    },
+    {
+      "id": "quiet-hours",
+      "note": "In quiet hours a turn still shows its lifecycle, with no gesture.",
+      "events": [
+        {
+          "kind": "quietHours",
+          "on": true
+        },
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "spoken"
+        },
+        {
+          "kind": "quietHours",
+          "on": false
+        }
+      ],
+      "expect": [
+        "hold",
+        "thinking",
+        "speaking",
+        "idle",
+        "free"
+      ]
+    },
+    {
+      "id": "late-chunk",
+      "note": "A chunk that begins to sound after the reply's stream ended is not a new reply.",
+      "events": [
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "spoken"
+        },
+        {
+          "kind": "playbackStarted"
+        }
+      ],
+      "expect": [
+        "thinking+acknowledge",
+        "speaking",
+        "idle"
+      ]
+    },
+    {
+      "id": "pickup",
+      "note": "Lifted mid-reply: idle and held.",
+      "events": [
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "replyStarted"
+        },
+        {
+          "kind": "pickup"
+        }
+      ],
+      "expect": [
+        "thinking+acknowledge",
+        "speaking",
+        "idle",
+        "hold"
+      ]
+    },
+    {
+      "id": "muted",
+      "note": "Muted: nothing heard moves it out of muted until unmuted.",
+      "events": [
+        {
+          "kind": "mute",
+          "on": true
+        },
+        {
+          "kind": "partial"
+        },
+        {
+          "kind": "mute",
+          "on": false
+        }
+      ],
+      "expect": [
+        "muted",
+        "idle"
+      ]
+    },
+    {
+      "id": "board-minimal",
+      "note": "A board at its minimum holds motion nobody asked for, not the lifecycle.",
+      "events": [
+        {
+          "kind": "boardPressure",
+          "minimal": true
+        },
+        {
+          "kind": "utterance",
+          "atMs": 10000
+        },
+        {
+          "kind": "boardPressure",
+          "minimal": false
+        }
+      ],
+      "expect": [
+        "hold",
+        "thinking",
+        "free"
+      ]
+    },
+    {
+      "id": "asleep",
+      "note": "Asleep: parked and held; a wake word does not wake it, waking does.",
+      "events": [
+        {
+          "kind": "sleep",
+          "on": true
+        },
+        {
+          "kind": "wake"
+        },
+        {
+          "kind": "sleep",
+          "on": false
+        }
+      ],
+      "expect": [
+        "asleep",
+        "hold",
+        "idle",
+        "free"
+      ]
+    }
+  ]
+}

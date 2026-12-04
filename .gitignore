@@ -38,6 +38,8 @@ evals/video/fixtures/out/
 evals/video/results/
 # Vision eval reports (evals/vision/README.md)
 evals/vision/results/
+# Motion eval full runs (evals/motion/README.md)
+evals/motion/results/
 
 # The sandbox matrix's raw job logs (scripts/sandbox-matrix.sh).
 reports/sandbox-matrix/
