@@ -1238,6 +1238,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(transcript).toContain("[touch] held accept 800 ms: accepted");
     expect(transcript).toContain("[screen] cleared card");
     expect(transcript).toContain('[screen] agent: "Door open."');
+    // The panel draws the face: the numbers it heads for, as the agent's state changes, once each.
+    expect(transcript).toMatch(/^\[face\] thinking, neutral: eyeOpen \d+, .*, energy \d+$/m);
+    expect(transcript.match(/^\[face\] thinking, neutral/gm)).toHaveLength(1);
+    expect(transcript).toContain("[face] idle, neutral:");
   });
 
   it("answers a simulated screen's approval with a tap, stops with a touch, and declines with the button what a screen cannot show", async () => {
@@ -1288,6 +1292,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
     const transcript = readFileSync(join(out, "transcript.txt"), "utf8");
     expect(transcript).toContain("* a touch on the screen woke the device: it listens");
+    // A character display draws no face.
+    expect(transcript).not.toContain("[face]");
     expect(transcript).toContain('[screen] agent: "Dobar den."');
     // A character display has no face: it is sent no attention and no voice.
     expect(transcript).not.toMatch(/\[screen\] (looks|mouth)/);

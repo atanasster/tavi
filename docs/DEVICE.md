@@ -64,18 +64,23 @@ A screen beside the device is tried the same way. `--display <panel|round|mono|e
 
 ```text
 [screen] scene 1: idle, neutral
+[face] idle, neutral: eyeOpen 80, eyeWidth 50, eyeHeight 60, eyeRound 60, lidSlope 0, lidRaise 0, gazeX 0, gazeY 0, browHeight 0, browAngle 0, mouthCurve 10, mouthWidth 40, mouthOpen 0, tilt 0, squash 0, energy 50
 > Open the door
 [screen] listening, neutral
+[face] listening, neutral: eyeOpen 95, eyeWidth 50, eyeHeight 68, eyeRound 60, lidSlope 0, lidRaise 0, gazeX 0, gazeY 0, browHeight 15, browAngle 0, mouthCurve 10, mouthWidth 40, mouthOpen 0, tilt 0, squash 0, energy 50
 [screen] person: "Open the door"
 [screen] thinking, neutral, acknowledge
+[face] thinking, neutral: eyeOpen 80, eyeWidth 50, eyeHeight 60, eyeRound 60, lidSlope 0, lidRaise 0, gazeX 35, gazeY 40, browHeight 0, browAngle -15, mouthCurve 10, mouthWidth 30, mouthOpen 0, tilt 0, squash 0, energy 50
 [screen] approval card "Open the front door" (tap to confirm)
 [touch] tapped a card already replaced: refused (stale)
 [touch] held accept 800 ms: accepted
 [screen] cleared card
 [screen] agent: "Door open."
+[screen] idle, neutral
+[face] idle, neutral: eyeOpen 80, eyeWidth 50, eyeHeight 60, eyeRound 60, lidSlope 0, lidRaise 0, gazeX 0, gazeY 0, browHeight 0, browAngle 0, mouthCurve 10, mouthWidth 40, mouthOpen 0, tilt 0, squash 0, energy 50
 ```
 
-`--approve tap`, `hold` or `stale-tap` answers an approval on the screen, through the owner's one gate for a screen's input, as a person at the device would; the output lists each touch and what the owner answered. `touch:wake` among the WAVs taps the screen awake: the owner tells the sidecar to listen, as the wake word does (`* a touch on the screen woke the device: it listens`), and `touch:stop` stops the agent as "stop" does. The character display shows the captions in Latin letters (Bulgarian by its official transliteration) and is sent no face; the e-ink frame is sent no attention and no voice.
+`--approve tap`, `hold` or `stale-tap` answers an approval on the screen, through the owner's one gate for a screen's input, as a person at the device would; the output lists each touch and what the owner answered. `touch:wake` among the WAVs taps the screen awake: the owner tells the sidecar to listen, as the wake word does (`* a touch on the screen woke the device: it listens`), and `touch:stop` stops the agent as "stop" does. A screen that draws the face (the panel and the round one) writes a `[face]` line as the agent's state or mood changes: the sixteen numbers the reference face (`face.ts` in `@tavi/contracts`) heads for, so the face can be read moving through a turn. The character display shows the captions in Latin letters (Bulgarian by its official transliteration) and is sent no face; the e-ink frame is sent no attention and no voice.
 
 ## The sidecar's engine
 

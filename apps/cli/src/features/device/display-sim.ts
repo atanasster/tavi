@@ -6,6 +6,10 @@ import {
   type DisplayCapabilities,
   type DisplayCard,
   type DisplayInput,
+  type EmbodimentCue,
+  type EmbodimentGaze,
+  FACE_CHANNELS,
+  faceTarget,
 } from "@tavi/contracts";
 import type { IpcClient } from "@tavi/runtime";
 
@@ -13,6 +17,8 @@ import type { IpcClient } from "@tavi/runtime";
  * A simulated screen beside the simulated sidecar (`tavi device simulate --display`): it attaches to the owner as a
  * screen does, on a connection of its own, keeps the scene as it is told it, writes each frame it is sent to the
  * transcript, and touches it as a person would: a tap, a hold, a tap on a card already replaced, a tap that wakes it.
+ * A screen that draws the face (`procedural`) writes, as the agent's state or mood changes, the sixteen numbers the
+ * reference face (`face.ts`) heads for, so a person can read the face move through a turn.
  */
 
 export const SIMULATED_SCREENS = ["panel", "round", "mono", "eink"] as const;
@@ -115,6 +121,13 @@ export function screenLine(event: ClientEvent): string | undefined {
   }
 }
 
+/** The face a cue and a gaze ask for, as one transcript line: each of the sixteen numbers, rounded. */
+export function faceLine(cue: EmbodimentCue, gaze: EmbodimentGaze | undefined): string {
+  const face = faceTarget(cue, gaze);
+  const numbers = FACE_CHANNELS.map((channel) => `${channel} ${String(Math.round(face[channel]))}`);
+  return `[face] ${cue.lifecycle}, ${cue.affect.expression}: ${numbers.join(", ")}`;
+}
+
 /** A script's touch on the simulated screen: `touch:wake` or `touch:stop`. */
 const TOUCH_PREFIX = "touch:";
 const TOUCHES = ["wake", "stop"] as const;
@@ -146,7 +159,7 @@ const CARD_WAIT_MS = 5_000;
 
 /** Attaches a simulated screen of `capabilities` on `client`, writing each frame it is sent to `log`. */
 export async function attachSimulatedScreen(
-  client: IpcClient,
+  client: Pick<IpcClient, "onEvent" | "request">,
   capabilities: DisplayCapabilities,
   log: (line: string) => void,
   requestId: (name: string) => string,
@@ -157,6 +170,16 @@ export async function attachSimulatedScreen(
   const cards = new Map<string, { readonly card: DisplayCard; readonly atMs: number }>();
   let cardArrived: (() => void) | undefined;
   let inputs = 0;
+  /** The face's state and mood as last written, and where it attends: a face line only as they change. */
+  const draws = capabilities.face === "procedural";
+  let lastFaced: string | undefined;
+  let gaze: EmbodimentGaze | undefined;
+  const face = (cue: EmbodimentCue) => {
+    const state = `${cue.lifecycle} ${cue.affect.expression}`;
+    if (!draws || state === lastFaced) return;
+    lastFaced = state;
+    log(faceLine(cue, gaze));
+  };
   const show = (card: DisplayCard) => {
     for (const [cardId, shown] of cards) if (shown.card.slot === card.slot) cards.delete(cardId);
     cards.set(card.cardId, { card, atMs: Date.now() });
@@ -169,6 +192,8 @@ export async function attachSimulatedScreen(
     if (line !== undefined) log(line);
     if (event.kind === "display.scene") {
       rev = event.scene.rev;
+      gaze = event.scene.gaze;
+      face({ lifecycle: event.scene.cue.lifecycle, affect: event.scene.cue.affect });
       cards.clear();
       for (const card of event.scene.cards) show(card);
     } else if (event.kind === "display.card") {
@@ -180,7 +205,11 @@ export async function attachSimulatedScreen(
         for (const cardId of [...cards.keys()]) if (event.clear.cardId === undefined || event.clear.cardId === cardId) cards.delete(cardId);
     } else if (event.kind === "display.caption") rev = Math.max(rev, event.caption.rev);
     else if (event.kind === "display.status") rev = Math.max(rev, event.status.rev);
-    else if (event.kind === "device.cue" && event.rev !== undefined) rev = Math.max(rev, event.rev);
+    else if (event.kind === "display.attend") gaze = event.gaze;
+    else if (event.kind === "device.cue" && event.rev !== undefined) {
+      rev = Math.max(rev, event.rev);
+      face(event.cue);
+    }
   });
 
   const send = async (input: Omit<DisplayInput, "inputId">): Promise<DeviceInputResult> => {
