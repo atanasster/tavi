@@ -401,6 +401,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return await deviceCliCommand(resolveCommand(parsed.device), io);
     }
+    case "sensor": {
+      const { sensorCliCommand } = await import("./features/sensor/client.js");
+      if (parsed.sensor === undefined) {
+        io.stderr("sensor requires an action\n");
+        return EXIT.usage;
+      }
+      return await sensorCliCommand(resolveCommand(parsed.sensor), io);
+    }
     case "sandbox": {
       const { sandboxCommand } = await import("./features/sandbox/client.js");
       if (parsed.sandbox === undefined) {

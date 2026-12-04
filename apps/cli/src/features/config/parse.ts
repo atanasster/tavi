@@ -55,6 +55,7 @@ const CONFIG_KEYS = [
   "sensor.debounceMs",
   "sensor.turnsPerHour",
   "sensor.decide",
+  "sensor.learn",
   "motion.reflexes",
   "memory",
   "security.taint",
@@ -242,6 +243,10 @@ Keys:
                              chooses if a sensor's event is worth acting on
                              now, later or not at all; shadow logs what it
                              would do and acts as off. Default: shadow
+  sensor.learn               off or on: whether the decision model learns,
+                             per kind and part of the day, from what you let
+                             stand or stopped; tavi sensor review shows what it
+                             learned. Default: off
   motion.reflexes            faceVoice,stopOnPickup or none: the motion
                              controller's own reflexes that are on. faceVoice
                              turns the head toward a voice (off while muted);

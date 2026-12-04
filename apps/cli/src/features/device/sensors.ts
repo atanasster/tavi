@@ -7,6 +7,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import type { SensorEffect, SensorHub } from "@tavi/sensors";
 
+import type { SensorDecisionLine } from "./decisions.js";
 import type { DeviceAnswer } from "./owner.js";
 
 /**
@@ -30,10 +31,20 @@ export interface SensorState {
   lastTurn: { readonly home: string; readonly operationKey: string } | undefined;
   /** The kinds the sidecar said it can report (`settings`' `capabilities`), when it said. */
   capabilities: readonly string[] | undefined;
+  /** The last decision that started something, until the person dismisses it or something else starts. */
+  lastActed: SensorDecisionLine | undefined;
 }
 
 export function createSensorState(): SensorState {
-  return { muted: false, paused: false, effects: new Map(), commands: new Map(), lastTurn: undefined, capabilities: undefined };
+  return {
+    muted: false,
+    paused: false,
+    effects: new Map(),
+    commands: new Map(),
+    lastTurn: undefined,
+    capabilities: undefined,
+    lastActed: undefined,
+  };
 }
 
 /**

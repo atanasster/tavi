@@ -117,18 +117,30 @@ export function utilityOf(kind: string, weights: SensorWeights = PRIOR_WEIGHTS):
 }
 
 export function decideSensor(input: DecisionInput, weights: SensorWeights = PRIOR_WEIGHTS): SensorDecision {
-  const features = featuresOf(input);
-  const p = probability(input.kind, features, weights);
+  return decideFeatures(input.kind, featuresOf(input), input.rule, weights);
+}
+
+/**
+ * The decision on features already read (`featuresOf`): what `decideSensor` does after reading them, and what a
+ * replay of the decision log asks of features it logged.
+ */
+export function decideFeatures(
+  kind: string,
+  features: Partial<Record<SensorFeature, number>>,
+  rule: SensorRule | undefined,
+  weights: SensorWeights = PRIOR_WEIGHTS,
+): SensorDecision {
+  const p = probability(kind, features, weights);
   const rounded = Math.round(p * 1000) / 1000;
   // The clamp: a rule's veto is final.
-  if (input.rule !== undefined) return { action: "ignore", p: rounded, features, rule: input.rule };
+  if (rule !== undefined) return { action: "ignore", p: rounded, features, rule };
   // An alarm the rules let through is always said: the model weighs only what may wait.
-  if (isSafetyKind(input.kind)) return { action: "react", p: rounded, features };
-  const { benefit, cost, holdMs } = utilityOf(input.kind, weights);
+  if (isSafetyKind(kind)) return { action: "react", p: rounded, features };
+  const { benefit, cost, holdMs } = utilityOf(kind, weights);
   if (p * benefit > cost) return { action: "react", p: rounded, features };
   if (holdMs > 0) {
     const free = Object.fromEntries(Object.entries(features).filter(([feature]) => !BLOCKING.includes(feature as SensorFeature)));
-    if (probability(input.kind, free, weights) * benefit > cost) return { action: "defer", p: rounded, features, holdMs };
+    if (probability(kind, free, weights) * benefit > cost) return { action: "defer", p: rounded, features, holdMs };
   }
   return { action: "ignore", p: rounded, features };
 }

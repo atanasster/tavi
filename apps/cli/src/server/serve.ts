@@ -57,6 +57,8 @@ import { deviceCommand } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpeechTransform, type SpokenEvents } from "../features/device/speech-stream.js";
 import { fillerChooser } from "../features/device/fillers.js";
 import { deviceDecisionsLog, type SensorDecisionLine } from "../features/device/decisions.js";
+import { learnedWeights } from "../features/device/learned.js";
+import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
@@ -766,6 +768,12 @@ export async function serve(
       state.deviceStages = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
       // What the owner decided of each sensor observation, for `tavi device status --decisions`.
       state.deviceDecisions = deviceDecisionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      // What it learned of those decisions' answers, read with `sensor.learn` on.
+      state.deviceLearned = learnedWeights(deviceDirectoryOf(options), {
+        now: () => new Date(runtime.clock.now()),
+        monotonicMs,
+        onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+      });
       // Home, folded in the background once it has been idle `voice.sessionIdleMs`.
       startDeviceIdleFold(runtime, state);
       // A device's camera, through its sidecar: a frame for a local vision model, never kept.
@@ -994,6 +1002,8 @@ interface DispatchState {
   deviceStages?: (stages: DeviceTurnStages | DeviceEngineLine) => void;
   /** A device owner's log of its sensor decisions (`decisions.jsonl` in the device folder), set once it opens. */
   deviceDecisions?: (line: SensorDecisionLine) => void;
+  /** A device owner's sensor weights with what it learned (`learned.json` in the device folder), set once it opens. */
+  deviceLearned?: (localHour: number) => Promise<SensorWeights>;
   /** Keeps a device owner's mute switch and sensor pause in its folder (`DEVICE_MUTE_FILE`), set once it opens. */
   saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
@@ -2549,6 +2559,7 @@ async function dispatchCommand(
               ...(settings.sensorDebounceMs === undefined ? {} : { debounceMs: settings.sensorDebounceMs }),
               ...(settings.sensorTurnsPerHour === undefined ? {} : { turnsPerHour: settings.sensorTurnsPerHour }),
               ...(settings.sensorDecide === undefined ? {} : { decide: settings.sensorDecide }),
+              ...(settings.sensorLearn === "on" ? { learn: true } : {}),
             };
           },
           homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
@@ -2646,6 +2657,7 @@ async function dispatchCommand(
           spokenReplies: runtime.spokenReplies,
           ...(state.deviceStages === undefined ? {} : { logStages: state.deviceStages }),
           ...(state.deviceDecisions === undefined ? {} : { logDecision: state.deviceDecisions }),
+          ...(state.deviceLearned === undefined ? {} : { learnedWeights: state.deviceLearned }),
           markHeard: async (home, operationKey, chars) => {
             // Saved already (a reply said after its turn ended); a turn still running is marked as it is saved.
             const admission = await repositories.tasks.getAdmission(home, operationKey);

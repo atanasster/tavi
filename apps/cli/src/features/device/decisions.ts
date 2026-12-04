@@ -15,8 +15,12 @@ import type { SensorAction, SensorFeature, SensorRule } from "@tavi/sensors";
 export const DEVICE_DECISIONS_FILE = "decisions.jsonl";
 export const DEVICE_DECISIONS_MAX_BYTES = 5 * 1024 * 1024;
 
-/** What came of a decision: a turn started, an effect answered, an item held or a held one released, nothing. */
-export type SensorOutcome = "started" | "effect" | "held" | "released" | "ignored" | "refused";
+/**
+ * What came of a decision: a turn started, an effect answered, an item held or a held one released, nothing.
+ * `dismissed` is a line of its own, written when the person stopped, talked over or muted what the kind before it
+ * started: that kind waits longer before the next, and `sensor.learn` reads it.
+ */
+export type SensorOutcome = "started" | "effect" | "held" | "released" | "ignored" | "refused" | "dismissed";
 
 export interface SensorDecisionLine {
   /** When, as an ISO time. */
@@ -58,7 +62,17 @@ export function deviceDecisionsLog(
 
 /** The newest `limit` decisions in the device folder's log; none when there is none, a bad line skipped. */
 export async function readDeviceDecisions(directory: string, limit: number): Promise<readonly SensorDecisionLine[]> {
-  const text = await readFile(join(directory, DEVICE_DECISIONS_FILE), "utf8").catch((error: unknown) => {
+  return (await decisionsIn(join(directory, DEVICE_DECISIONS_FILE))).slice(-limit);
+}
+
+/** Every decision the device folder keeps, oldest first: the log moved aside, then the log. */
+export async function readAllDeviceDecisions(directory: string): Promise<readonly SensorDecisionLine[]> {
+  const path = join(directory, DEVICE_DECISIONS_FILE);
+  return [...(await decisionsIn(`${path}.1`)), ...(await decisionsIn(path))];
+}
+
+async function decisionsIn(path: string): Promise<SensorDecisionLine[]> {
+  const text = await readFile(path, "utf8").catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
     throw error;
   });
@@ -73,7 +87,7 @@ export async function readDeviceDecisions(directory: string, limit: number): Pro
       // A line cut short by a crash: the rest still read.
     }
   }
-  return lines.slice(-limit);
+  return lines;
 }
 
 const KIND_WORDS: Readonly<Record<string, string>> = {
@@ -119,11 +133,16 @@ export function decisionWords(line: SensorDecisionLine): string {
           ? "said so at once"
           : line.outcome === "released"
             ? "said so once you were free"
-            : line.outcome === "held"
-              ? "held until you are free"
-              : line.outcome === "refused"
-                ? "Home could not start a turn"
-                : "not worth interrupting for";
-  const shadow = line.mode === "shadow" && line.rule === undefined ? ` (the model would ${ACTION_WORDS[line.action]})` : "";
+            : line.outcome === "dismissed"
+              ? "you stopped it, so it waits longer before the next"
+              : line.outcome === "held"
+                ? "held until you are free"
+                : line.outcome === "refused"
+                  ? "Home could not start a turn"
+                  : "not worth interrupting for";
+  const shadow =
+    line.mode === "shadow" && line.rule === undefined && line.outcome !== "dismissed"
+      ? ` (the model would ${ACTION_WORDS[line.action]})`
+      : "";
   return `${line.local} ${what}: ${outcome}${shadow}`;
 }

@@ -30,6 +30,7 @@ import * as run from "../../src/features/run/parse.js";
 import * as sandbox from "../../src/features/sandbox/parse.js";
 import * as schedules from "../../src/features/schedules/parse.js";
 import * as search from "../../src/features/search/parse.js";
+import * as sensor from "../../src/features/sensor/parse.js";
 import * as remote from "../../src/features/remote/parse.js";
 import * as service from "../../src/features/service/parse.js";
 import * as skills from "../../src/features/skills/parse.js";
@@ -69,6 +70,7 @@ export const usages: readonly [string, string][] = Object.entries({
   ...sandbox,
   ...schedules,
   ...search,
+  ...sensor,
   ...remote,
   ...service,
   ...skills,

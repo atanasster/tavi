@@ -1343,7 +1343,11 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const changed = vi.spyOn(host, "presenceChanged");
     const device = await attachDevice(directory);
     const sensor = async (kind: string, data?: Record<string, unknown>) =>
-      await device.request("device", { action: "sensor", kind, eventId: `e-${kind.replace(".", "-")}`, ...(data === undefined ? {} : { data }) }, kind);
+      await device.request(
+        "device",
+        { action: "sensor", kind, eventId: `e-${kind.replace(".", "-")}`, ...(data === undefined ? {} : { data }) },
+        kind,
+      );
     await sensor("presence.entered");
     await sensor("os.mic", { inUse: true });
     await sensor("env.reading", { quantity: "temperatureC", value: 21 });
@@ -1393,6 +1397,70 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await device.request("device", { action: "interrupt", speechMs: 900, transcript: "hello" }, "i2");
     expect(world()?.attention().lastBargeInMs).toBe(before);
     expect(world()?.device()).toMatchObject({ muted: true });
+  });
+
+  it("backs a kind off when the person talks over what it started, and logs the dismissal for learning", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
+    await setSettings(handle.runtime.store.asPort().repositories, { sensorOnArrive: "Greet them." });
+    const device = await attachDevice(directory);
+    const greeting = await requestWithSubscription(device, "device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
+    await waitFor(() => chunksOf(greeting.events).length > 0);
+    expect((await device.request("device", { action: "interrupt", speechMs: 900, transcript: "not now" }, "i1")).result).toEqual({
+      interrupted: true,
+    });
+    greeting.off();
+    expect(loadedSensorHub(handle.runtime)?.limiter.backoff("presence.entered")).toBe(2);
+    // The next arrival is told it was dismissed a moment ago.
+    await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a2" }, "a2");
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    await waitFor(
+      () =>
+        existsSync(join(folder, DEVICE_DECISIONS_FILE)) && readFileSync(join(folder, DEVICE_DECISIONS_FILE), "utf8").split("\n").length > 3,
+    );
+    const decisions = await readDeviceDecisions(folder, 10);
+    expect(decisions.map((line) => decisionWords(line).slice(6))).toEqual([
+      "someone arrived: greeted (the model would act now)",
+      "someone arrived: you stopped it, so it waits longer before the next",
+      "someone arrived: too soon after the last one",
+    ]);
+    expect(decisions.at(-1)?.features).toMatchObject({ dismissedRecently: 1 });
+  });
+
+  it("backs off for a spoken stop, not for silencing an alarm, and decides with what it learned once sensor.learn is on", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
+    const repositories = handle.runtime.store.asPort().repositories;
+    await setSettings(repositories, { sensorOnArrive: "Greet them.", sensorOnWave: "Wave back." });
+    const device = await attachDevice(directory);
+    const limiter = () => loadedSensorHub(handle.runtime)?.limiter;
+    const greeting = await requestWithSubscription(device, "device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
+    await waitFor(() => chunksOf(greeting.events).length > 0);
+    await device.request("device", utterance("stop", "u1"), "u1");
+    greeting.off();
+    expect(limiter()?.backoff("presence.entered")).toBe(2);
+    // An alarm, then the mute switch to silence it: nothing backs off.
+    await device.request("device", { action: "sensor", kind: "safety.smoke", eventId: "s1" }, "s1");
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    expect(limiter()?.backoff("safety.smoke")).toBe(1);
+    expect(limiter()?.backoff("presence.entered")).toBe(2);
+    await device.request("device", { action: "sensor", event: "mute.off", eventId: "m2" }, "m2");
+    // A wave decided on the prior, then, with a lesson against waves, on what was learned.
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const wave = (id: string) => device.request("device", { action: "sensor", event: "gesture.wave", eventId: id }, id);
+    const waved = await requestWithSubscription(device, "device", { action: "sensor", event: "gesture.wave", eventId: "w1" }, "w1");
+    waved.off();
+    const lesson = ["early", "day", "evening"].map((period) => ({ kind: "gesture.wave", period, shift: -3, samples: 10, acceptRate: 0 }));
+    writeFileSync(join(folder, "learned.json"), JSON.stringify({ version: 1, shifts: lesson, accepted: [], resets: {} }));
+    await setSettings(repositories, { sensorOnArrive: "Greet them.", sensorOnWave: "Wave back.", sensorLearn: "on" });
+    await wave("w2");
+    await waitFor(async () => (await readDeviceDecisions(folder, 20)).filter((line) => line.kind === "gesture.wave").length >= 2);
+    const waves = (await readDeviceDecisions(folder, 20)).filter((line) => line.kind === "gesture.wave");
+    expect(waves.map((line) => line.outcome)).toEqual(["started", "ignored"]);
+    expect(waves[1]?.p).toBeLessThan(waves[0]?.p ?? 0);
+    // Nothing a person said, and no alarm, is logged as dismissed.
+    const dismissed = (await readDeviceDecisions(folder, 20)).filter((line) => line.outcome === "dismissed");
+    expect(dismissed.map((line) => line.kind)).toEqual(["presence.entered"]);
   });
 
   it("starts no sensor turn while Home is in one", async () => {

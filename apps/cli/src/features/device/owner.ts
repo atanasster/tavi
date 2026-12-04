@@ -18,6 +18,7 @@ import {
   SENSOR_EVENT_KINDS,
   SENSOR_KIND_EVENTS,
   inSensorQuietHours,
+  isSafetyKind,
   localDateTime,
   type SensorDecideMode,
   type SensorIgnoredReason,
@@ -42,7 +43,7 @@ import { isFrameOf, type DeviceCamera } from "./camera.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
-import type { SensorDecision, SensorEffect, SensorHub, SensorRule } from "@tavi/sensors";
+import type { SensorDecision, SensorEffect, SensorHub, SensorRule, SensorWeights } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
 import type { GoalRequest } from "./motion.js";
@@ -149,6 +150,8 @@ export interface DeviceCommandDependencies {
   readonly motionCommand?: (workspaceId: string, motion: MotionCommand) => Promise<boolean>;
   /** The owner's log of sensor decisions (`decisions.jsonl`), when it keeps one. */
   readonly logDecision?: (line: SensorDecisionLine) => void;
+  /** The decision model's weights with what it learned, at `localHour` (`sensor.learn`); undefined: the prior. */
+  readonly learnedWeights?: (localHour: number) => Promise<SensorWeights | undefined>;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
   readonly sensorHub: () => Promise<SensorHub>;
   /** Opens this connection's camera subscription and gives it the camera (`device watch`). */
@@ -183,6 +186,8 @@ interface SensorRules {
   readonly decide?: SensorDecideMode;
   readonly debounceMs?: Readonly<Record<string, number>>;
   readonly turnsPerHour?: Readonly<Record<string, number>>;
+  /** `sensor.learn`: the decision model's prior moved by what it learned of the person's answers. */
+  readonly learn?: boolean;
 }
 
 type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
@@ -259,7 +264,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     // The person talked over the device: a barge-in when it stopped a turn, else only someone speaking. Muted, nothing.
     if (!deps.sensors.muted) (await deps.sensorHub()).world.note(stopped ? { kind: "bargeIn" } : { kind: "speaking", speaking: true });
     // A barge-in that stops the turn stops its motion too: a move already running would otherwise finish.
-    if (stopped) deps.stopMotion();
+    if (stopped) {
+      deps.stopMotion();
+      await noteDismissal(deps);
+    }
     return { ok: true, result: stopped ? { interrupted: true } : { interrupted: false, reason: "idle" } };
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
@@ -306,6 +314,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
   if (intent.kind === "stop") {
     deps.stopMotion();
+    await noteDismissal(deps);
     if (home !== undefined) {
       await cutReply(deps, home, undefined);
       await deps.stopTurn(home);
@@ -530,6 +539,8 @@ async function sensorOnDevice(
   // Who is here, or a call: what the heartbeat held for the person may be told now.
   if (kind.startsWith("presence.") || kind === "os.mic") deps.presenceChanged?.();
   if (kind === "mute.on" || kind === "mute.off") {
+    // Muting the device right after a sensor spoke dismisses what it said.
+    if (kind === "mute.on") await noteDismissal(deps);
     sensors.muted = kind === "mute.on";
     await deps.saveSwitches?.({ muted: sensors.muted, paused: sensors.paused });
     // A muted device turns toward no voice.
@@ -561,17 +572,20 @@ async function sensorOnDevice(
     zone,
     busy: response.kind === "turn" && home !== undefined && deps.homeBusy(home),
   });
-  const decision = hub.decide({
-    kind,
-    presence: world.presence(),
-    attention: world.attention(),
-    localHour: local.hour,
-    nowMs,
-    ...definedOnly({ confidence: input.confidence, rule }),
-  });
+  const decision = hub.decide(
+    {
+      kind,
+      presence: world.presence(),
+      attention: world.attention(),
+      localHour: local.hour,
+      nowMs,
+      ...definedOnly({ confidence: input.confidence, rule, lastDismissedMs: hub.limiter.lastDismissedMs(kind) }),
+    },
+    await learnedWeightsOf(deps, rules, local.hour),
+  );
   const mode = rules.decide ?? DEFAULT_SENSOR_DECIDE;
   const log = (outcome: SensorOutcome): void =>
-    deps.logDecision?.({
+    logDecision(deps, {
       at: deps.now().toISOString(),
       local: clockOf(local),
       kind,
@@ -700,22 +714,26 @@ async function releaseHeld(
   const local = localDateTime(deps.now(), zone);
   // The rules again, as for a new observation, then the model.
   let decision: SensorDecision | undefined;
+  const weights = await learnedWeightsOf(deps, rules, local.hour);
   const released = hub.held.release(nowMs, (held) => {
     if (sensorRuleOf(deps, hub, { kind: held.kind, nowMs, rules, zone, busy: false }) !== undefined) return false;
-    const now = hub.decide({
-      kind: held.kind,
-      presence: hub.world.presence(),
-      attention: hub.world.attention(),
-      localHour: local.hour,
-      nowMs,
-      ...definedOnly({ confidence: held.item.confidence }),
-    });
+    const now = hub.decide(
+      {
+        kind: held.kind,
+        presence: hub.world.presence(),
+        attention: hub.world.attention(),
+        localHour: local.hour,
+        nowMs,
+        ...definedOnly({ confidence: held.item.confidence, lastDismissedMs: hub.limiter.lastDismissedMs(held.kind) }),
+      },
+      weights,
+    );
     if (now.action !== "react") return false;
     decision = now;
     return true;
   });
   if (released === undefined || decision === undefined) return undefined;
-  deps.logDecision?.({
+  logDecision(deps, {
     at: deps.now().toISOString(),
     local: clockOf(local),
     kind: released.kind,
@@ -729,6 +747,40 @@ async function releaseHeld(
   hub.limiter.started(released.kind, nowMs);
   hub.ingress.count(released.item.source, "started");
   return { ok: true, result: released.item.effect };
+}
+
+/**
+ * Logs a decision; one that acted is kept as the last, which the person may yet dismiss (`noteDismissal`). An alarm
+ * is never dismissed, so it is not kept, and silencing one dismisses nothing.
+ */
+function logDecision(deps: DeviceCommandDependencies, line: SensorDecisionLine): void {
+  if (ACTED_OUTCOMES.has(line.outcome) && !isSafetyKind(line.kind)) deps.sensors.lastActed = line;
+  deps.logDecision?.(line);
+}
+
+const ACTED_OUTCOMES: ReadonlySet<SensorOutcome> = new Set(["started", "effect", "released"]);
+
+/**
+ * The person stopped, talked over or muted the device: when a sensor's turn or effect started within
+ * `DISMISS_WINDOW_MS` before, that kind backs off (its debounce doubles) and the dismissal is logged, for learning.
+ */
+async function noteDismissal(deps: DeviceCommandDependencies): Promise<void> {
+  const acted = deps.sensors.lastActed;
+  if (acted === undefined) return;
+  deps.sensors.lastActed = undefined;
+  const kind = (await deps.sensorHub()).limiter.dismissed(deps.monotonicMs());
+  if (kind === undefined) return;
+  const local = localDateTime(deps.now(), await deps.zoneOf(deps.workspaceId));
+  deps.logDecision?.({ ...acted, kind, at: deps.now().toISOString(), local: clockOf(local), outcome: "dismissed" });
+}
+
+/** The decision model's weights with what it learned for this hour (`sensor.learn` on); undefined: the prior. */
+async function learnedWeightsOf(
+  deps: DeviceCommandDependencies,
+  rules: SensorRules,
+  localHour: number,
+): Promise<SensorWeights | undefined> {
+  return rules.learn === true ? await deps.learnedWeights?.(localHour) : undefined;
 }
 
 /** How many effects' and commands' answers are kept for a retry. */

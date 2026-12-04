@@ -146,6 +146,15 @@ export const SensorDecideSchema = z.enum(SENSOR_DECIDE_MODES);
 /** The model decides and logs, but acts on nothing, until replayed real use shows it is right. */
 export const DEFAULT_SENSOR_DECIDE: SensorDecideMode = "shadow";
 
+/**
+ * `sensor.learn`: whether the decision model's prior is moved by what the person's answers taught it (a turn or an
+ * effect they let stand or dismissed), per kind and part of the day, within bounds. `tavi sensor review` shows it.
+ */
+export const SENSOR_LEARN_MODES = ["off", "on"] as const;
+export type SensorLearnMode = (typeof SENSOR_LEARN_MODES)[number];
+export const SensorLearnSchema = z.enum(SENSOR_LEARN_MODES);
+export const DEFAULT_SENSOR_LEARN: SensorLearnMode = "off";
+
 /** How much one source may send: `SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`. More is dropped (`flooded`). */
 export const SENSOR_FLOOD_PER_SECOND = 20;
 export const SENSOR_FLOOD_BURST = 50;

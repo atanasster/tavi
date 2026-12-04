@@ -81,6 +81,7 @@ import {
   MAX_SENSOR_TURNS_PER_HOUR,
   SensorDebounceSchema,
   SensorDecideSchema,
+  SensorLearnSchema,
   MotionReflexesSchema,
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
@@ -623,6 +624,11 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     case "sensorDecide": {
       const mode = SensorDecideSchema.safeParse(value);
       if (!mode.success) throw refused("error.settings.sensorDecide", { value: JSON.stringify(value) }, key);
+      return mode.data;
+    }
+    case "sensorLearn": {
+      const mode = SensorLearnSchema.safeParse(value);
+      if (!mode.success) throw refused("error.settings.onOff", { value: JSON.stringify(value) }, key);
       return mode.data;
     }
     case "motionReflexes": {

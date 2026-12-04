@@ -260,6 +260,8 @@ camera, it can look when you ask what it sees and greet whoever comes in
 hours or default to 22:00–08:00), chime and say so when a smoke alarm or the
 doorbell goes, and, with `sensor.decide on`, hold the doorbell until you are
 off a call (`tavi device status --decisions` says what it decided and why);
+what you stop it saying it waits longer to say again, and with `sensor.learn
+on` it learns when you want it (`tavi sensor review` shows what it learned);
 Home hears in one line what its sensors measure, and the heartbeat keeps
 what can wait until you are back. Its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,

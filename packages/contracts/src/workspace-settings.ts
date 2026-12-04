@@ -1,5 +1,11 @@
 import { MotionReflexesSchema } from "./motion-protocol.js";
-import { SensorDebounceSchema, SensorDecideSchema, SensorQuietHoursSchema, SensorTurnsPerHourSchema } from "./sensor-rules.js";
+import {
+  SensorDebounceSchema,
+  SensorDecideSchema,
+  SensorLearnSchema,
+  SensorQuietHoursSchema,
+  SensorTurnsPerHourSchema,
+} from "./sensor-rules.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
 import type { SensorTurnEvent } from "./device-ipc.js";
@@ -476,6 +482,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorTurnsPerHour: SensorTurnsPerHourSchema.optional(),
   /** `sensor.decide`: `off`, `shadow` or `on` (`SENSOR_DECIDE_MODES`). Absent: `DEFAULT_SENSOR_DECIDE`. */
   sensorDecide: SensorDecideSchema.optional(),
+  /** `sensor.learn`: `off` or `on` (`SENSOR_LEARN_MODES`). Absent: `DEFAULT_SENSOR_LEARN`. */
+  sensorLearn: SensorLearnSchema.optional(),
   /** `motion.reflexes`: the motion controller's reflexes that are on (`MOTION_REFLEXES`). Absent: `DEFAULT_MOTION_REFLEXES`. */
   motionReflexes: MotionReflexesSchema.optional(),
   /**
@@ -603,6 +611,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorDebounceMs",
   "sensorTurnsPerHour",
   "sensorDecide",
+  "sensorLearn",
   "motionReflexes",
   "memory",
   "securityTaint",

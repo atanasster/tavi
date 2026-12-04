@@ -37,3 +37,14 @@ node evals/sensors/eval.ts
 It prints the summary and the load run as JSON, and exits 0 when the targets
 hold. `sensor.decide` ships as `shadow`; it becomes `on` by default once this
 eval passes on recorded real use.
+
+## On the stored log
+
+With `sensor.learn on`, the owner runs the same scoring on its own decision
+log before it uses anything it learned (`replayDecisions` in
+`packages/sensors/src/learn.ts`): each logged decision is replayed through the
+model from the features it logged, a turn or effect the person stopped within
+10 seconds counts as unwanted and one they let stand as wanted, and the new
+weights are used only when they break no guardrail and get no more of the
+log wrong (false interrupts and missed wanted ones together) than the weights
+in use.

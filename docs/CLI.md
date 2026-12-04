@@ -61,6 +61,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi sandbox`](#tavi-sandbox)
   - [`tavi service`](#tavi-service)
   - [`tavi device`](#tavi-device)
+  - [`tavi sensor`](#tavi-sensor)
   - [`tavi remote`](#tavi-remote)
   - [`tavi prune`](#tavi-prune)
   - [`tavi inbox`](#tavi-inbox)
@@ -115,6 +116,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
 | `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker, or simulate one ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
+| `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
 | `tavi memory` / `skills` | Memory and skills (`tavi memory proposals`, `approve`, `reject` review what the agent proposed; `tavi memory config` pauses memory, turns suggestions or the digest off, tidy-up suggestions on, and sets its limits; [MEMORY.md](MEMORY.md)) |
@@ -3157,6 +3159,26 @@ tavi device <action> [options]
 - `--data-dir <path>`: Data directory.
 
 `test-mic` and `test-speaker` need Linux and `alsa-utils` (refused elsewhere, exit `4`).
+
+---
+
+### `tavi sensor`
+
+What a spoken device's sensors learned ([DEVICE.md](DEVICE.md#what-the-device-sees)). Run it on the device, as the owner's user.
+
+```bash
+tavi sensor <action> [options]
+```
+
+#### Actions
+- `review`: What the decision model learned (`sensor.learn on`) from the times you let a greeting, a goodbye, a wave's answer or a doorbell stand or stopped it, as numbered statements such as "1. Greets you less often before 09:00 (from 12 times, 42% let stand)", from `learned.json` in the device folder. `--accept <n|all>` keeps a statement as it is; `--reset <n|all>` forgets it, and only what happens after is learned from again. The owner reads the file again at its next decision. With nothing learned it says so. `--format json` gives the statements with their numbers, keys and counts. Exit `4` when `learned.json` cannot be read.
+
+#### Options
+- `--accept <n|all>` (`review`): Accept the statement numbered `n`, or all of them.
+- `--reset <n|all>` (`review`): Reset the statement numbered `n`, or all of them. Not with `--accept`.
+- `--device-dir <path>`: The device folder (default: `TAVI_DEVICE_DIR`, else `<data-dir>/device`).
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
 
 ---
 

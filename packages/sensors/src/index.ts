@@ -11,6 +11,7 @@ export * from "./decide.js";
 export * from "./digest.js";
 export * from "./held.js";
 export * from "./ingress.js";
+export * from "./learn.js";
 export * from "./limits.js";
 export * from "./world-state.js";
 
