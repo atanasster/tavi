@@ -121,13 +121,18 @@ export const ControllerMotionFrameSchema = z.discriminatedUnion("type", [
 ]);
 export type ControllerMotionFrame = z.infer<typeof ControllerMotionFrameSchema>;
 
+/** CRC-16/CCITT-FALSE's step for each byte, worked out once: a frame costs one lookup a byte. */
+const CRC_TABLE = Uint16Array.from({ length: 256 }, (_, byte) => {
+  let crc = byte << 8;
+  for (let bit = 0; bit < 8; bit += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  return crc;
+});
+const UTF8 = new TextEncoder();
+
 /** CRC-16/CCITT-FALSE (polynomial 0x1021, initial 0xFFFF) of `text`'s UTF-8 bytes: what a microcontroller computes cheaply. */
 export function motionChecksum(text: string): string {
   let crc = 0xffff;
-  for (const byte of new TextEncoder().encode(text)) {
-    crc ^= byte << 8;
-    for (let bit = 0; bit < 8; bit += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
-  }
+  for (const byte of UTF8.encode(text)) crc = ((crc << 8) & 0xffff) ^ (CRC_TABLE[((crc >> 8) ^ byte) & 0xff] as number);
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
 
@@ -177,16 +182,31 @@ export function decodeMotionLine<Frame>(
 
 /**
  * Cuts a stream of text into lines, as both ends read the line: each whole
- * line goes to `onLine` without its `\r\n` or `\n`, and a line that grows
- * past `MOTION_MAX_LINE` without ending is dropped rather than held.
+ * line goes to `onLine` without its `\r\n` or `\n`. A line that grows past
+ * `MOTION_MAX_LINE` is dropped whole, up to its newline, and never held: at
+ * most one line's worth is ever buffered, whatever size the chunks come in.
  */
+/** The longest line the reader holds: a frame, and the `\r` a CRLF line ends in before its newline. */
+const LONGEST_READ = MOTION_MAX_LINE + 1;
+
 export function motionLineReader(onLine: (line: string) => void): (chunk: string) => void {
   let buffered = "";
+  /** The line now arriving is already too long: the rest of it, to its newline, is dropped. */
+  let discarding = false;
   return (chunk) => {
-    buffered += chunk;
-    const lines = buffered.split("\n");
-    buffered = lines.pop() ?? "";
-    if (buffered.length > MOTION_MAX_LINE) buffered = "";
-    for (const line of lines) onLine(line.replace(/\r$/, ""));
+    let start = 0;
+    for (let end = chunk.indexOf("\n"); end >= 0; end = chunk.indexOf("\n", start)) {
+      const piece = chunk.slice(start, end);
+      start = end + 1;
+      if (!discarding && buffered.length + piece.length <= LONGEST_READ) onLine((buffered + piece).replace(/\r$/, ""));
+      buffered = "";
+      discarding = false;
+    }
+    if (discarding) return;
+    const rest = chunk.length - start;
+    if (buffered.length + rest > LONGEST_READ) {
+      buffered = "";
+      discarding = true;
+    } else buffered += chunk.slice(start);
   };
 }

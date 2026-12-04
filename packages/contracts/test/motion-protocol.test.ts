@@ -6,6 +6,7 @@ import {
   encodeMotionFrame,
   MOTION_MAX_LINE,
   motionChecksum,
+  motionLineReader,
   OwnerMotionFrameSchema,
 } from "../src/motion-protocol.js";
 
@@ -63,5 +64,20 @@ describe("the motion controller's line protocol", () => {
     // A controller never sends a goal, and the owner never a status.
     expect(decodeMotionLine(encodeMotionFrame(1, { type: "stop" }), ControllerMotionFrameSchema).ok).toBe(false);
     expect(decodeMotionLine(encodeMotionFrame(1, { type: "status", goalId: "g", outcome: "done" }), OwnerMotionFrameSchema).ok).toBe(false);
+  });
+
+  it("cuts lines across chunks, drops one too long up to its newline, and reads on after it", () => {
+    const lines: string[] = [];
+    const read = motionLineReader((line) => lines.push(line));
+    read("1 1 be");
+    read("at {}*0000\r\n2 2 stop {}*0000\n");
+    expect(lines).toEqual(["1 1 beat {}*0000", "2 2 stop {}*0000"]);
+    const long = "x".repeat(MOTION_MAX_LINE + 10);
+    read(long.slice(0, 300));
+    read(long.slice(300));
+    read("still the long line\nafter\n");
+    expect(lines.slice(2)).toEqual(["after"]);
+    read(`${"y".repeat(MOTION_MAX_LINE)}\n`);
+    expect(lines.at(-1)).toBe("y".repeat(MOTION_MAX_LINE));
   });
 });

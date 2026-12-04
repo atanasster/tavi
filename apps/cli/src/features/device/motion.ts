@@ -47,6 +47,8 @@ export interface MotionLink {
   readonly limits: MotionLimits | undefined;
   /** The protocol version spoken on the line, once the controller has said hello. */
   readonly version: number | undefined;
+  /** How many of the controller's frames never arrived, counted from the gaps in their numbers since the link was made. */
+  readonly lostFrames: number;
   /** Whether a goal was under way within the last `withinMs`: sent, and its outcome back no longer ago than that. */
   movedWithin(withinMs: number): boolean;
   /** Connect now rather than at the first goal, so telemetry flows and the reflexes are set. */
@@ -169,6 +171,8 @@ interface Connected {
   readonly stop: () => void;
   readonly waiting: Map<string, (outcome: MotionOutcome | Error) => void>;
   readonly sentGoals: Map<number, string>;
+  /** The controller's frames lost on this line: gaps in their numbers. */
+  readonly lost: () => number;
 }
 
 export function createMotionLink(path: string, options: MotionLinkOptions = {}): MotionLink {
@@ -182,6 +186,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   let stops = 0;
   /** Once closed, no goal is sent again, and a line still being opened is shut as it opens. */
   let closed = false;
+  /** The controller's frames lost on lines already dropped. */
+  let lostBefore = 0;
 
   const drop = (reason: Error) => {
     const was = connected;
@@ -192,6 +198,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     for (const settle of was.waiting.values()) settle(reason);
     was.waiting.clear();
     was.line.destroy();
+    const lost = was.lost();
+    lostBefore += lost;
+    if (lost > 0) options.onDiagnostic?.("the motion controller's line lost frames", { lost });
     options.onAttached?.(false);
     keepOpen();
   };
@@ -266,14 +275,22 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     /** Hellos said again that may still be answered after the first answer, and that answer's number. */
     let lateHellos = 0;
     let answeredSeq = 0;
+    /** The highest version read: this owner's until hello is answered, then the one both speak. */
+    let readable = MOTION_PROTOCOL_VERSION;
+    /** The number of the controller's last frame read, and the frames missing between the ones read. */
+    let lastSeq: number | undefined;
+    let lost = 0;
     line.onLine((text) => {
-      const decoded = decodeMotionLine(text, ControllerMotionFrameSchema);
+      const decoded = decodeMotionLine(text, ControllerMotionFrameSchema, readable);
       // A frame that fails its checksum, or is not this protocol's, is dropped: the controller's next one counts.
       if (!decoded.ok) {
         if (decoded.error === "version") hello?.(new TaviError("UNAVAILABLE", "the motion controller speaks another protocol version"));
         return;
       }
       const { frame } = decoded;
+      // A hello starts the numbers again (a restart's from 1); a jump past the next number is frames lost.
+      if (frame.type !== "hello" && lastSeq !== undefined && decoded.seq > lastSeq + 1) lost += decoded.seq - lastSeq - 1;
+      lastSeq = decoded.seq;
       if (frame.type === "hello") {
         // Unasked, on a line already open: the controller restarted with the line kept, so what it was doing
         // is gone. Fail every goal waiting and let the next one say hello again and take its limits.
@@ -341,11 +358,12 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       throw answer;
     }
     version = Math.min(answer.version, MOTION_PROTOCOL_VERSION);
+    readable = version;
     if (closed) {
       line.destroy();
       throw new TaviError("UNAVAILABLE", "the owner is closing");
     }
-    const made: Connected = { line, limits: answer.limits, version, send, stop, waiting, sentGoals };
+    const made: Connected = { line, limits: answer.limits, version, send, stop, waiting, sentGoals, lost: () => lost };
     connected = made;
     beat = setInterval(() => send({ type: "beat" }), MOTION_HEARTBEAT_MS);
     beat.unref();
@@ -365,6 +383,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   return {
     get limits() {
       return connected?.limits;
+    },
+    get lostFrames() {
+      return lostBefore + (connected?.lost() ?? 0);
     },
     get version() {
       return connected?.version;

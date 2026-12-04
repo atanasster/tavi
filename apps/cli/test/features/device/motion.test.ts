@@ -176,13 +176,18 @@ describe("the motion link", () => {
 
   it("fails the goal in flight when the controller restarts on an open line, and says hello again for the next", async () => {
     const simulated = await controller({ msPer: 1000 });
-    const motion = link(simulated.socketPath);
+    const diagnostics: string[] = [];
+    const motion = createMotionLink(simulated.socketPath, { onDiagnostic: (message) => diagnostics.push(message) });
+    cleanups.push(() => motion.close());
     const pending = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000 });
     await waitFor(() => simulated.said.includes("turn 90°"));
     simulated.restart();
     await expect(pending).rejects.toThrow("the motion controller restarted");
     await expect(motion.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
     expect(simulated.said.filter((line) => line === "the owner said hello")).toHaveLength(2);
+    // A restart numbers its frames from 1 again: no frame was lost.
+    expect(motion.lostFrames).toBe(0);
+    expect(diagnostics).toEqual([]);
   });
 
   it("never sends a goal stopped while the line was still opening, and refuses goals once closed", async () => {
@@ -254,6 +259,39 @@ describe("the motion link", () => {
     expect(attached).toEqual([true, false, true, false, true, false]);
   });
 
+  it("counts the controller's frames lost on the way, and reads no frame of a version above the one agreed", async () => {
+    const path = join(directories.create(), "lossy.sock");
+    let goals = 0;
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          if (line.includes(" hello "))
+            socket.write(`${encodeMotionFrame(1, { type: "hello", version: 1, limits: SIMULATED_LIMITS }, 1)}\n`);
+          const goal = /"goalId":"(\w+)"/.exec(line);
+          if (goal === null) return;
+          goals += 1;
+          const status = { type: "status", goalId: goal[1] as string, outcome: "done" } as const;
+          // The first answer skips three numbers; the second is framed in version 2 on a version 1 line.
+          socket.write(`${goals === 1 ? encodeMotionFrame(5, status, 1) : encodeMotionFrame(6, status, 2)}\n`);
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const diagnostics: unknown[] = [];
+    const motion = createMotionLink(path, { onDiagnostic: (message, fields) => diagnostics.push({ message, fields }) });
+    cleanups.push(() => motion.close());
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(motion.lostFrames).toBe(3);
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 300 })).rejects.toThrow("did not finish within 300 ms");
+    // Its stop went unanswered too: the line is dropped, and what it lost is said.
+    await waitFor(() => diagnostics.length > 0);
+    expect(diagnostics).toEqual([{ message: "the motion controller's line lost frames", fields: { lost: 3 } }]);
+    expect(motion.lostFrames).toBe(3);
+  });
+
   it("stops again and fails what waits when the controller refuses a frame it cannot name", async () => {
     const path = join(directories.create(), "picky.sock");
     const heard: string[] = [];
@@ -264,7 +302,7 @@ describe("the motion link", () => {
         heard.push(...lines);
         for (const line of lines) {
           if (line.includes(" hello ")) socket.write(`${encodeMotionFrame(1, { type: "hello", version: 1, limits: SIMULATED_LIMITS })}\n`);
-          if (line.includes(" goal ")) socket.write(`${encodeMotionFrame(2, { type: "error", error: "checksum" })}\n`);
+          if (line.includes(" goal ")) socket.write(`${encodeMotionFrame(2, { type: "error", error: "checksum" }, 1)}\n`);
         }
       });
     });
