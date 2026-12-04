@@ -15,8 +15,9 @@ import { type SpringLimits, springStep, type SpringState } from "./spring.js";
  *
  * `faceStep` is the reference: a pure function from the frames a screen was sent and the time that passed to the
  * sixteen numbers, with no dependency, as `spring.ts` is, so a renderer in any language can be checked against the
- * numbers it gives within a tolerance. A screen may draw its own art from the same cues; the table is
- * the reference, not a requirement.
+ * numbers it gives within a tolerance: `docs/display-vectors/face.json` holds them, made from it by
+ * `scripts/display-vectors.mjs`. A screen may draw its own art from the same cues; the table is the reference, not a
+ * requirement.
  *
  * - A **preset** per mood, reached through the shared spring.
  * - An **overlay** per lifecycle, over the mood: listening widens the eyes and holds the gaze; thinking looks up and
