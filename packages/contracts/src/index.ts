@@ -44,6 +44,7 @@ export * from "./sensor-rules.js";
 export * from "./voice-fillers.js";
 export * from "./display.js";
 export * from "./embodiment.js";
+export * from "./face.js";
 export * from "./motion-protocol.js";
 export * from "./spring.js";
 export * from "./presence.js";

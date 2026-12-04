@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { declaredTarget, isAllowed, licenceAllowed, requiredFrameworkPeers, violations } from "./support/dependency-rules.js";
+
+const contracts = resolve(dirname(fileURLToPath(import.meta.url)), "../packages/contracts/src");
 
 /** The rule table both gates read, exercised on violations rather than only on passing manifests. */
 describe("the headless closure's dependency rules", () => {
@@ -99,5 +104,31 @@ describe("the headless closure's dependency rules", () => {
     expect(licenceAllowed("x", "GPL-3.0 OR MIT AND ISC")).toBe(true);
     expect(licenceAllowed("x", "MIT AND GPL-3.0 OR AGPL-3.0")).toBe(false);
     expect(licenceAllowed("x", "(MIT")).toBe(false);
+  });
+});
+
+/**
+ * The reference code a renderer in another language copies: the spring and the face carry no dependency, so their
+ * runtime is these files alone (types erase).
+ */
+describe("the copyable references", () => {
+  const read = (file: string) => readFileSync(join(contracts, file), "utf8");
+  /** Every module a file reaches at runtime: imports and re-exports that are not type-only, side-effect imports and dynamic ones. */
+  const runtimeImports = (source: string) => [
+    ...[...source.matchAll(/^(?:import|export)\s+(?!type\s)([^;]*?)\s+from\s+"([^"]+)";/gms)]
+      .filter(([, names]) => !/^\{\s*(?:type\s+[\w]+(?:\s+as\s+\w+)?\s*,?\s*)+\}$/.test(names ?? ""))
+      .map(([, , from]) => from),
+    ...[...source.matchAll(/^import\s+"([^"]+)";/gm)].map(([, from]) => from),
+    ...[...source.matchAll(/\bimport\(\s*["'`]([^"'`]+)/g)].map(([, from]) => from),
+  ];
+
+  it("keep spring.ts free of imports, and face.ts to the spring and types", () => {
+    expect(runtimeImports(read("spring.ts"))).toEqual([]);
+    expect(runtimeImports(read("face.ts"))).toEqual(["./spring.js"]);
+    expect(runtimeImports('import "./x.js";\nexport { y } from "./y.js";\nconst z = await import("./z.js");')).toEqual([
+      "./y.js",
+      "./x.js",
+      "./z.js",
+    ]);
   });
 });
