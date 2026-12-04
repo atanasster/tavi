@@ -151,6 +151,10 @@ const RULES: readonly Rule[] = [
         ],
         reason: LEFTOVER,
       },
+      {
+        paths: ["packages/contracts/src/face.ts"],
+        reason: "the face is a reference a renderer in another language copies: it imports only the spring",
+      },
     ],
     planted: [
       [

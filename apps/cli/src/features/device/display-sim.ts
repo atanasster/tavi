@@ -14,6 +14,7 @@ import {
   FACE_CHANNELS,
   faceTarget,
 } from "@tavi/contracts";
+import { sleep } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
 /**
@@ -277,7 +278,7 @@ export async function attachSimulatedScreen(
       const { card } = shown;
       // A person cannot touch it before it is armed.
       const armedIn = shown.atMs + card.armMs - Date.now();
-      if (armedIn > 0) await new Promise((resolve) => setTimeout(resolve, armedIn + 20));
+      if (armedIn > 0) await sleep(armedIn + 20);
       const touches: string[] = [];
       const accept = (heldMs?: number, at = rev) =>
         send({ rev: at, action: "accept", cardId: card.cardId, ...(heldMs === undefined ? {} : { heldMs }) });

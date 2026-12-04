@@ -7,6 +7,7 @@ import {
   type DisplayResult,
   displayFrameOfEvent,
 } from "@tavi/contracts";
+import { errorMessage } from "@tavi/contracts/util";
 import type { Connection } from "@tavi/client/node";
 import type { WebSocket } from "ws";
 
@@ -192,7 +193,7 @@ export function relayDisplayScreen(socket: WebSocket, options: DisplayRelayOptio
     queue = queue
       .then(() => take(message))
       .catch((error: unknown) => {
-        log(`ui: a screen's message failed: ${error instanceof Error ? error.message : String(error)}`);
+        log(`ui: a screen's message failed: ${errorMessage(error)}`);
         end(CLOSE_OWNER_GONE, "failed");
       })
       .finally(() => {

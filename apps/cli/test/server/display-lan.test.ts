@@ -5,7 +5,7 @@ import {
   type DisplayLanServerMessage,
   type DisplayResult,
 } from "@tavi/contracts";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -114,7 +114,7 @@ describe("a screen on the LAN", () => {
   it("is sent nothing unpaired: neither a frame before it speaks, nor anything but its refusal after", async () => {
     const { bridge } = await owner();
     const silent = await screen(bridge);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await delay(300);
     expect(silent.said).toEqual([]);
     const stranger = await screen(bridge);
     stranger.send({ type: "hello", token: "t".repeat(43), capabilities: TABLET });

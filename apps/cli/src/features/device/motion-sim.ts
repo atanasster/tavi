@@ -20,6 +20,7 @@ import {
   type MotionOutcome,
   OwnerMotionFrameSchema,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import { discardStaleSocket } from "../../server/device-endpoint.js";
 import type { GoalRequest } from "./motion.js";
@@ -143,9 +144,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     type: "hello",
     version: speaks,
     ...(screenOnly ? {} : { limits }),
-    ...(display === undefined ? {} : { display }),
-    ...(deadmanMs === undefined ? {} : { deadmanMs }),
-    ...(envelope === undefined ? {} : { envelope }),
+    ...definedOnly({ display, deadmanMs, envelope }),
     // A board with a screen shows every kind of cue (its face has a mood), unless told which.
     ...(speaks >= 3 && options.cues !== null && (options.cues !== undefined || display === undefined)
       ? { cues: [...(options.cues ?? SIMULATED_CUES)] }

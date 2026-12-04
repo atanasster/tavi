@@ -1,13 +1,15 @@
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { encodeMotionFrame } from "@tavi/contracts";
-import { needsPosix, waitFor } from "@tavi/test-support";
+import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createMotionLink } from "../../../src/features/device/motion.js";
 import { SIMULATED_LIMITS } from "../../../src/features/device/motion-sim.js";
 import { openSerialLine, sttyArguments } from "../../../src/features/device/serial-line.js";
+import { parseServe } from "../../../src/server/parse.js";
 
 /**
  * A pseudo-terminal stands in for the USB serial device: Node cannot make one
@@ -166,6 +168,21 @@ describe.skipIf(needsPosix(import.meta.url) || !hasPython)("a serial line whose 
     } finally {
       stopPtyController(controller);
     }
+  });
+});
+
+// A link needs a privilege on Windows that CI does not have.
+describe.skipIf(needsPosix(import.meta.url))("a controller's port named by a link", () => {
+  const directories = temporaryDirectories({ prefix: "tavi-ports-" });
+  afterEach(() => directories.cleanup());
+
+  it("is that port: the motion and the display controller cannot share it", () => {
+    const directory = directories.create();
+    const port = join(directory, "ttyACM0");
+    const byId = join(directory, "usb-Espressif_board-if00");
+    writeFileSync(port, "");
+    symlinkSync(port, byId);
+    expect(() => parseServe(["--motion-controller", port, "--display-controller", byId])).toThrow(/named once/);
   });
 });
 
