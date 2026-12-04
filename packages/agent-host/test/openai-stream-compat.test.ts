@@ -5,6 +5,7 @@ import {
   createOpenAiCompatibleTransport,
   observedFetch,
   promptTextChars,
+  streamedPromptEval,
   truncatedPromptReason,
   type WireObservation,
 } from "../src/models/openai-stream-compat.js";
@@ -480,6 +481,23 @@ describe("observedFetch", () => {
     expect(observation.cacheUsageReported).toBe(true);
     const sent = inner.mock.calls[0]?.[1] as Record<PropertyKey, unknown>;
     expect(Object.getOwnPropertySymbols(sent)).toEqual([]);
+  });
+
+  it("records what llama-server's timings say it read of the prompt, and how long it took", async () => {
+    const inner = fetchReturning(
+      sseResponse(
+        `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "a mug" } }] })}\n\n` +
+          `data: ${JSON.stringify({ choices: [], timings: { prompt_n: 312, prompt_ms: 4180.5, predicted_n: 3 } })}\n\n` +
+          "data: [DONE]\n\n",
+      ),
+    );
+    const observation: WireObservation = {};
+    await bodyText(
+      await observedFetch(createOpenAiCompatibleTransport(inner), observation)("https://example.test/chat", { body: request }),
+    );
+    expect(observation.promptEval).toEqual({ tokens: 312, ms: 4180.5 });
+    expect(streamedPromptEval('data: {"timings":{"prompt_n":"x"}}')).toBeUndefined();
+    expect(streamedPromptEval('data: {"choices":[]}')).toBeUndefined();
   });
 
   it("records a usage without cache counts as not reported", async () => {

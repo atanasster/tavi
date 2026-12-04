@@ -43,7 +43,7 @@ import { onboardingTurnRecorder } from "../features/onboard/verification.js";
 import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { createEmbeddingRole } from "../features/memory/embedding-role.js";
-import { createAiSdkModelAdapter, createModelScheduler, type ProviderConnection } from "@tavi/agent-host/models";
+import { createAiSdkModelAdapter, createModelScheduler, modelReadsImages, type ProviderConnection } from "@tavi/agent-host/models";
 import { join } from "node:path";
 import { MAX_VIEW_IMAGE_BYTES, unviewableImage, VIEWABLE_IMAGE_TYPES } from "../features/tools/assistant.js";
 import { attendedVideoResolver } from "../features/video/tools.js";
@@ -386,7 +386,17 @@ export async function composeModels(composed: PluginsContext) {
     const first = (await defaultChain(workspaceId))[0];
     return first !== undefined && (await isLocalTarget(first)) ? first : fast;
   };
+  /** The model a chat runs on now: its own when it has one, else the first of the default chain. */
+  const chatModelOf = async (workspaceId: string, taskId: string | undefined): Promise<ModelTarget | undefined> =>
+    (taskId === undefined ? undefined : await savedTarget(workspaceId, taskId)) ?? (await defaultChain(workspaceId))[0];
+  /** Whether the model a chat runs on now (`chatModelOf`) reads images. */
+  const readsImages = async (workspaceId: string, taskId: string | undefined): Promise<boolean> => {
+    const model = await chatModelOf(workspaceId, taskId);
+    return model !== undefined && modelReadsImages(model.model);
+  };
   const localChatModels = {
+    chatModelOf,
+    readsImages,
     isLocal: chatIsLocal,
     areLocal: chatsAreLocal,
     runsLocal: chatRunsLocal,

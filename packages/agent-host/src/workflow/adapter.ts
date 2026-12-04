@@ -6,6 +6,7 @@ import { createIdleFolds } from "./idle-fold.js";
 import { createRunInvocation } from "./invocation.js";
 import { knownUrlSetOf } from "./known-urls.js";
 import { createApproveNode } from "./nodes/approve.js";
+import { createFirstNode } from "./nodes/first.js";
 import { createModelNode } from "./nodes/model.js";
 import { createReviewNode, createFinalizeNode } from "./nodes/review.js";
 import { createToolsNode } from "./nodes/tools.js";
@@ -31,6 +32,7 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
   });
   const compiled = buildWorkflowGraph(
     {
+      firstNode: createFirstNode(scope),
       modelNode: createModelNode(scope),
       approveNode: createApproveNode(scope),
       toolsNode: createToolsNode(scope),

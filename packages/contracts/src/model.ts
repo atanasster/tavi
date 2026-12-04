@@ -194,6 +194,13 @@ export const ModelUsageSchema = z.object({
    */
   cacheUsageReported: z.boolean().optional(),
   /**
+   * What the server read of the prompt itself, past its cache, and how long that took, as `llama-server` reports
+   * it (`timings.prompt_n`, `timings.prompt_ms`): an image the prompt carries for the first time is in it. Absent
+   * from a provider that reports no timings.
+   */
+  promptEvalTokens: z.number().int().nonnegative().optional(),
+  promptEvalMs: z.number().nonnegative().optional(),
+  /**
    * The first 16 hex digits of the SHA-256 of the request's cacheable prefix
    * as sent: its tools, system text and messages through the last cache
    * breakpoint, or through every message but the newest when none is marked.

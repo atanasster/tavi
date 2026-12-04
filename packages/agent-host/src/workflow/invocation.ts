@@ -8,7 +8,9 @@ import {
   isTrustedPublic,
   type ContentLabel,
   type ConversationFold,
+  type FirstCall,
   type InvocationContext,
+  MAX_FIRST_CALLS,
   STEERS_PER_TURN,
   TaviError,
   type ToolRegistryPort,
@@ -102,6 +104,8 @@ export function createRunInvocation(
       readonly routingAdmission?: { newTask: boolean; explicit: boolean };
       /** The URLs the senders of the turn's agent mail wrote (`workerModelUrls`): model-written here too. */
       readonly carriedModelUrls?: readonly string[];
+      /** Calls the turn runs before its first model step (`AdmitInput.firstCalls`); ignored on a resume. */
+      readonly firstCalls?: readonly FirstCall[];
       /**
        * The admission's own reading of the thread's checkpoint, taken under its lease before the graph
        * runs: nothing else writes the thread until then, so the previous state is read from it.
@@ -362,6 +366,8 @@ export function createRunInvocation(
             turnToolCalls: 0,
             // Its steers are its own: the cap counts from none.
             turnSteers: [],
+            // Its own first calls, or none: a turn never inherits an earlier admission's that did not run.
+            firstCalls: (input.firstCalls ?? []).slice(0, MAX_FIRST_CALLS),
             // A rollover here begins a new epoch, and a rewind takes turns back: the discovered and routed tools go with them.
             ...(admissionRollover === undefined && admissionRewind === undefined ? {} : { discoveredToolIds: [], routedToolIds: [] }),
             conversation: admissionRewind ?? admissionRollover ?? [...heardMessages, ...superseded, ...admittedMessages],

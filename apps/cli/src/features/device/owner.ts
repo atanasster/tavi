@@ -28,6 +28,7 @@ import {
   type VoiceTurnTaking,
   type DevicePayload,
   type DeviceUtteranceResult,
+  type FirstCall,
   type TranscriptPage,
   type TranscriptRepositoryPort,
 } from "@tavi/contracts";
@@ -40,6 +41,7 @@ import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
 import { isFrameOf, type DeviceCamera } from "./camera.js";
+import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
@@ -82,14 +84,23 @@ export interface DeviceCommandDependencies {
   readonly transcripts: Pick<TranscriptRepositoryPort, "append"> & {
     readonly page: (taskId: string, options: { readonly limit: number }) => TranscriptPage | Promise<TranscriptPage>;
   };
-  /** Admits `prompt` as a turn in Home, its subscription spoken in `locale`. */
+  /**
+   * Admits `prompt` as a turn in Home, its subscription spoken in `locale`; `firstCalls`, run before its first model
+   * step (`AdmitInput.firstCalls`): a look the words already asked for.
+   */
   readonly startTurn: (input: {
     readonly prompt: string;
     readonly workspaceId: string;
     readonly principalId: string;
     readonly operationKey: string;
     readonly locale: Locale;
+    readonly firstCalls?: readonly FirstCall[];
   }) => Promise<DeviceTurnAnswer>;
+  /**
+   * Whether Home's model sees the camera's frames: on a local connection, and one that reads images. Absent: it
+   * does not, and a look is the model's own call.
+   */
+  readonly homeSeesFrames?: (workspaceId: string, principalId: string) => Promise<boolean>;
   /**
    * A retried utterance's turn, which Home already holds under `operationKey`:
    * followed from here on while it is queued or running, with no subscription
@@ -304,7 +315,22 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const matched = fast ?? (command?.command.kind === "intent" ? { intent: command.command.intent, locale: command.locale } : undefined);
   if (matched === undefined) {
     await yieldSensorTurn(deps);
-    let answer = await deps.startTurn({ prompt: input.text, workspaceId, principalId, operationKey, locale: heardIn });
+    // "What do you see?", said and finished: the turn starts with the look, so the model is asked once, with the
+    // picture. Only with a camera attached, the mute switch off and Home on a local model that reads images; else
+    // the model looks itself, or says it cannot, as before.
+    const looks =
+      command?.command.kind === "camera.look" &&
+      deps.camera.attached &&
+      !deps.sensors.muted &&
+      (await deps.homeSeesFrames?.(workspaceId, principalId)) === true;
+    let answer = await deps.startTurn({
+      prompt: input.text,
+      workspaceId,
+      principalId,
+      operationKey,
+      locale: heardIn,
+      ...(looks ? { firstCalls: [{ tool: CAMERA_LOOK_TOOL_ID, input: {} }] } : {}),
+    });
     // A retry after a dropped connection: Home refuses the key again, and the turn it already holds is followed.
     if (!answer.ok && answer.error.code === "CONFLICT") {
       const home = await deps.homeOf(workspaceId, principalId);

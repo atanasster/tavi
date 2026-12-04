@@ -4,6 +4,17 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
+## Unreleased
+
+### Changed
+
+- "What do you see?" on a spoken device asks the model once: when Home's model
+  is local and reads images, the owner takes the picture before the model is
+  asked, and the device says "Let me look." while it does. A photo you attach
+  in the web UI, or send in a chat app, is looked at the same way when the
+  chat's model reads images. `tavi device status` shows how long the camera
+  and the model took to read a look.
+
 ## 0.5.0 — 2026-11-23
 
 Tavi speaks Bulgarian: choose the language once, and the canvas, the

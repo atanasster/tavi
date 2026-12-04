@@ -1112,9 +1112,17 @@ export async function toSdkMessages(
   // The latest `MAX_SHOWN_IMAGES` images are shown, counted image by image: one render of three pages is
   // shown whole, and older images go first, a result's earlier images before its later ones.
   const imageRefs = messages
-    .flatMap((message) => (message.role === "tool" ? (message.toolResults ?? []) : []))
+    .flatMap((message) =>
+      // A person's message's media count in the same window: nothing sends one today (a photo reaches the model as
+      // `artifacts.view_image`'s result), but one that did is capped like any other image, never sent unbounded.
+      message.role === "tool"
+        ? (message.toolResults ?? []).filter((result) => showsImage(result.toolName))
+        : message.role === "user"
+          ? (message.toolResults ?? [])
+          : [],
+    )
     // A result whose document or video is sent shows no images: the document holds its pages, the video its frames.
-    .filter((result) => showsImage(result.toolName) && !documents.has(result) && !videoFiles.has(result))
+    .filter((result) => !documents.has(result) && !videoFiles.has(result))
     .flatMap((result) => toolMediaListOf(result.output).map((_, index) => ({ result, index })));
   const shown = new Map<ModelToolResult, Set<number>>();
   // Under `v2` the window never starts inside a result: its images all read alike, so one shown in part would
@@ -1142,7 +1150,9 @@ export async function toSdkMessages(
           // A context block and the call's step facts are parts of their own around the words, so the
           // words' part ends where the next call's copy of the message ends.
           case "user": {
-            const refs = (message.toolResults ?? []).flatMap((res) => toolMediaListOf(res.output));
+            const refs = (message.toolResults ?? []).flatMap((res) =>
+              toolMediaListOf(res.output).filter((_, index) => shown.get(res)?.has(index) === true),
+            );
             const resolvedList =
               resolveMedia === undefined || refs.length === 0 ? [] : await Promise.all(refs.map((ref) => resolveMedia(ref.artifactId)));
             const userMedia = resolvedList.filter(
@@ -1660,12 +1670,16 @@ function cachePolicyOf(site: ModelCallSite | undefined, cacheTtl: "1h" | undefin
   return cacheTtl;
 }
 
-/** `usage` with what the call's transport saw: its prefix hash, and whether the provider reported its cache. */
+/**
+ * `usage` with what the call's transport saw: its prefix hash, whether the provider reported its cache, and what a
+ * local server read of the prompt past its cache, and how long it took.
+ */
 function withWireObservation(usage: ModelUsage, wire: WireObservation): ModelUsage {
   return {
     ...usage,
     ...(wire.prefixHash === undefined ? {} : { wirePrefixHash: wire.prefixHash }),
     ...(wire.cacheUsageReported === undefined ? {} : { cacheUsageReported: wire.cacheUsageReported }),
+    ...(wire.promptEval === undefined ? {} : { promptEvalTokens: wire.promptEval.tokens, promptEvalMs: wire.promptEval.ms }),
   };
 }
 

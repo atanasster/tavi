@@ -17,7 +17,7 @@ The camera's pictures are shown only to a model on a local connection: one at 12
 
 ## 2. Ask what it sees
 
-A spoken turn is offered only a few tools, and `camera.look` joins them while the device watches its camera; a workspace that lists its own (`tools.voiceCore`) adds it there. Make a WAV of the question, as in the device guide (`what.wav`, with "What do you see" in `what.txt`), and run `tavi device simulate what.wav --out speech --camera table.jpg`. The simulated device has a camera that answers each look with `table.jpg`, any JPEG or PNG of up to 512 KiB. Home looks, and the device says what the model saw. The output counts the pictures the camera took.
+A spoken turn is offered only a few tools, and `camera.look` joins them while the device watches its camera; a workspace that lists its own (`tools.voiceCore`) adds it there. Make a WAV of the question, as in the device guide (`what.wav`, with "What do you see" in `what.txt`), and run `tavi device simulate what.wav --out speech --camera table.jpg`. The simulated device has a camera that answers each look with `table.jpg`, any JPEG or PNG of up to 512 KiB. Home looks, and the device says what the model saw. With your local vision model, Home takes the picture as soon as you finish asking, before the model is asked, so the model reads your question and the picture in one go; if the camera takes a moment, the device says "Let me look." The output counts the pictures the camera took.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/give-tavi-a-camera/02-ask-what-it-sees-dark.svg">

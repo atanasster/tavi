@@ -1,9 +1,11 @@
 import {
+  MAX_FIRST_CALLS,
   MAX_PROMPT_ATTACHMENTS,
   TaviError,
   UPLOAD_CONTENT_TYPES,
   untrustedLabel,
   type ArtifactRepositoryPort,
+  type FirstCall,
   type InboundBlock,
 } from "@tavi/contracts";
 import { attachmentLine } from "@tavi/runtime";
@@ -60,4 +62,29 @@ export const attachmentText = (named: readonly NamedAttachment[]): string => nam
 export function attachmentBlock(named: readonly NamedAttachment[], principal: string): InboundBlock | undefined {
   if (named.length === 0) return undefined;
   return { text: attachmentText(named), heading: ATTACHMENT_HEADING, label: untrustedLabel("attachment", { principal }) };
+}
+
+/** What a model reads as a picture: an uploaded photo of one of these types is looked at before the turn's first model step. */
+const PHOTO_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+/**
+ * `artifacts.view_image` calls for a message's photos, run before its turn's first model step
+ * (`AdmitInput.firstCalls`), so the first model call already sees them: the first `MAX_FIRST_CALLS` photos of the
+ * workspace's, in the order named, and none when the chat's model does not read images (`readsImages`, asked only
+ * when there is a photo). The rest stay listed in the prompt for the model to look at, as before.
+ */
+export async function photoFirstCalls(
+  artifacts: Pick<ArtifactRepositoryPort, "getArtifact">,
+  workspaceId: string,
+  ids: readonly string[] | undefined,
+  readsImages: () => Promise<boolean>,
+): Promise<readonly FirstCall[]> {
+  const photos: string[] = [];
+  for (const artifactId of ids ?? []) {
+    if (photos.length >= MAX_FIRST_CALLS) break;
+    const record = await artifacts.getArtifact(artifactId);
+    if (record?.workspaceId === workspaceId && PHOTO_TYPES.has(record.contentType)) photos.push(artifactId);
+  }
+  if (photos.length === 0 || !(await readsImages())) return [];
+  return photos.map((artifactId) => ({ tool: "artifacts.view_image", input: { artifactId } }));
 }

@@ -1755,6 +1755,129 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       expect(readFileSync(join(directory, file)).includes(marker), file).toBe(false);
   });
 
+  /**
+   * A model that answers what it sees once a picture is in its request, and otherwise calls `camera.look`: the
+   * requests it was sent.
+   */
+  const lookingModel = (said: string): { readonly model: ModelPort; readonly requests: string[] } => {
+    const requests: string[] = [];
+    const fixture = createFixtureModel({ turns: [{ text: said }] });
+    return {
+      requests,
+      model: {
+        ...fixture,
+        stream: async (request, options): Promise<ModelOutcome> => {
+          requests.push(JSON.stringify(request));
+          if (!request.messages.some((message) => message.role === "tool"))
+            return {
+              status: "completed",
+              attemptId: request.attemptId,
+              text: "",
+              toolCalls: [{ id: "call-look", name: "camera.look", input: {} }],
+              finishReason: "tool-calls",
+              usage: {},
+            };
+          options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "block-1", text: said });
+          return { status: "completed", attemptId: request.attemptId, text: said, toolCalls: [], usage: {} };
+        },
+      },
+    };
+  };
+  /** A local `llama-server` running a model that reads images: what Home's model must be for a look ahead of it. */
+  const localVision = {
+    providers: [
+      { connectionId: "fixture", kind: "openai-compatible" as const, baseUrl: "http://127.0.0.1:1/v1", credentialRef: "fixture" },
+    ],
+    defaultModel: "qwen3.5-2b",
+  };
+  /** "What do you see" spoken to a simulated sidecar whose camera shows `picture`; the run it reports. */
+  const simulateLook = async (directory: string, withCamera = true): Promise<SimulatedRun> => {
+    const picture = join(directory, "table.jpg");
+    writeFileSync(picture, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    const io = capture();
+    const options = {
+      action: "simulate",
+      utterances: spokenWavs(directory, ["What do you see"]),
+      outDirectory: join(directory, "out"),
+      ...(withCamera ? { camera: picture } : {}),
+      format: "json",
+      dataDirectory: directory,
+    } as const;
+    expect(await deviceCliCommand(options, io.io), io.err()).toBe(EXIT.ok);
+    return JSON.parse(io.out()) as SimulatedRun;
+  };
+
+  it("looks before the first model step when Home's model is local and reads images: one model call, with the picture", async () => {
+    const directory = directories.create();
+    const said = "A cup on the table.";
+    const { model, requests } = lookingModel(said);
+    const handle = await startDevice(directory, model, true, [], undefined, localVision);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["camera.look"] });
+    const run = await simulateLook(directory);
+    expect(run.looks).toBe(1);
+    expect(run.turns[0]).toMatchObject({ ended: "completed", spoken: [said] });
+    // The look ran first: the model was asked once, and its one request already held the frame.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatch(/camera-frame:[0-9a-f-]{36}/);
+    // Timed: the camera's answer is in the turn's stages.
+    const stages = JSON.parse(
+      readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8").split("\n")[0] ?? "",
+    );
+    expect(stages).toHaveProperty("captureMs");
+  });
+
+  it("leaves the look to the model on a model that is not local, and when camera.look is not offered", async () => {
+    const remote = directories.create();
+    const first = lookingModel("A cup.");
+    const handle = await startDevice(remote, first.model, true, [], undefined, { defaultModel: "qwen3.5-2b" });
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["camera.look"] });
+    await simulateLook(remote);
+    // Two calls, as before: the model asks for the look itself (and a remote one is told the picture was not shown).
+    expect(first.requests).toHaveLength(2);
+    await handle.shutdown("test");
+
+    const unoffered = directories.create();
+    const second = lookingModel("I cannot look.");
+    const offering = await startDevice(unoffered, second.model, true, [], undefined, localVision);
+    // A voice core that leaves camera.look out: no first call runs, and the model is asked as before.
+    await setSettings(offering.runtime.store.asPort().repositories, { voiceCore: ["memory.search"] });
+    await simulateLook(unoffered);
+    expect(second.requests[0]).not.toMatch(/camera-frame:/);
+  });
+
+  it("looks ahead of no model with no camera watching (a muted device hears no utterance at all)", async () => {
+    const directory = directories.create();
+    const { model, requests } = lookingModel("A cup.");
+    const handle = await startDevice(directory, model, true, [], undefined, localVision);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["camera.look"] });
+    // No camera: the model's own look fails as the tool does today, and it answers from that.
+    await simulateLook(directory, false);
+    expect(requests[0]).not.toMatch(/camera-frame:/);
+  });
+
+  it("refuses firstCalls from a client", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const live = await findLiveOwner(directory);
+    if (live === undefined) throw new Error("no owner");
+    const owner = await createIpcClient({ ...live, maxAttempts: 1 });
+    running.push(() => owner.close());
+    const answer = await owner.request(
+      "run",
+      {
+        prompt: "what do you see",
+        workspaceId: "default",
+        principal: "operator",
+        operationKey: "outside-first-calls",
+        approval: "client",
+        firstCalls: [{ tool: "camera.look", input: {} }],
+      },
+      "r1",
+    );
+    expect(answer.error?.code).toBe("INVALID_INPUT");
+    expect(answer.error?.message).toContain("firstCalls");
+  });
+
   it("refuses a look while the mute switch is on, and with no camera watching", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

@@ -8,6 +8,7 @@ import type { ChatMemoryMode, TaskOrigin, TurnChannel } from "../task-origins.js
 import type { CheckpointQueryPort } from "./checkpoint-query.js";
 import type { InvocationContext } from "./invocation.js";
 import type { AdmissionKind, AdmissionOutcome, ChatKind } from "./tasks.js";
+import type { FirstCall } from "../workflow-state.js";
 import type { WorkflowInterrupt, WorkflowResumeDecision, WorkflowReviewInterrupt, WorkflowWaitInterrupt } from "./workflow-interrupts.js";
 
 /**
@@ -109,7 +110,14 @@ export interface AdmitInput {
    * The execution policy for a **task-creating** admission; ignored on a
    * follow-up, which reads the durable row.
    */
-  readonly executionPolicy?: TaskExecutionPolicy;
+  readonly executionPolicy?: TaskExecutionPolicy /**
+   * Tools the turn runs itself before its first model step, as if the model had called them (`FIRST_CALL_TOOLS`,
+   * at most `MAX_FIRST_CALLS`): the same permission check, hooks, labels, history and image window. Set only by the
+   * owner — a device's "what do you see?", a message's photos — never from a client's payload. A call the turn is
+   * not offered is dropped; one that fails is shown to the model as its failed result. Not a model step. Ignored on
+   * a resume.
+   */;
+  readonly firstCalls?: readonly FirstCall[];
 }
 
 /** One `AdmitInput.inbound` block: whose words they are (`label`), and a short line saying so, written by the host. */

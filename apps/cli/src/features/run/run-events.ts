@@ -761,6 +761,9 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
       const models = new Set<string>();
       let totalTokens = 0;
       let cacheReadTokens = 0;
+      // What a local server read of the turn's prompts past its cache, and how long that took (`ModelUsage.promptEval*`).
+      let promptEvalTokens = 0;
+      let promptEvalMs = 0;
       let partial = false;
       // Created before `admit` runs, because the signal has to be part of the
       // invoke options; registered only once the admission is claimed.
@@ -809,6 +812,8 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
             partial ||=
               event.usage.totalTokens === undefined && (event.usage.inputTokens === undefined || event.usage.outputTokens === undefined);
             cacheReadTokens += event.usage.inputCacheReadTokens ?? 0;
+            promptEvalTokens += event.usage.promptEvalTokens ?? 0;
+            promptEvalMs += event.usage.promptEvalMs ?? 0;
           }
           handlers.onModelEvent(event);
           invokeOptions?.onModelEvent?.(event);
@@ -993,6 +998,7 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
                         totalTokens,
                         partial,
                         ...(cacheReadTokens === 0 ? {} : { cacheReadTokens }),
+                        ...(promptEvalMs === 0 ? {} : { promptEvalTokens, promptEvalMs: Math.round(promptEvalMs) }),
                       },
                     }
                   : event,

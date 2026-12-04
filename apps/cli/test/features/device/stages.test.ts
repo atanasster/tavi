@@ -49,6 +49,43 @@ describe("a spoken turn's stages", () => {
     expect(recorded).toEqual([{ at: new Date(1_000).toISOString(), firstSpeechMs: 900, doneMs: 3_000, end: "task.completed" }]);
   });
 
+  it("record a look's capture and, in the turn that looked, what its prompts took to read", () => {
+    let clock = 1_000;
+    const recorded: DeviceTurnStages[] = [];
+    const timed = timedSpeech(
+      (input) => ({ events: [input], done: input.kind === "task.completed" }),
+      (stages) => void recorded.push(stages),
+      "device:u1",
+      () => clock,
+    );
+    timed({ kind: "tool.completed", toolName: "camera.look", durationMs: 412.4 } as unknown as ClientEvent);
+    clock = 6_000;
+    timed({
+      kind: "task.completed",
+      metrics: { models: ["local/qwen3.5-2b"], totalTokens: 400, partial: false, promptEvalTokens: 310, promptEvalMs: 4_100 },
+    } as unknown as ClientEvent);
+    expect(recorded[0]).toMatchObject({ key: "device:u1", captureMs: 412, lookTokens: 310, lookPromptMs: 4_100 });
+    expect(stageSummary(recorded)).toMatchObject({
+      capture: { p50: 412, p95: 412 },
+      lookPrompt: { p50: 4_100, p95: 4_100 },
+      lookTokens: { p50: 310, p95: 310 },
+    });
+  });
+
+  it("record no look's cost for a turn that did not look", () => {
+    const recorded: DeviceTurnStages[] = [];
+    const timed = timedSpeech(
+      (input) => ({ events: [input], done: input.kind === "task.completed" }),
+      (stages) => void recorded.push(stages),
+    );
+    timed({
+      kind: "task.completed",
+      metrics: { models: ["m"], totalTokens: 1, partial: false, promptEvalTokens: 10, promptEvalMs: 20 },
+    } as unknown as ClientEvent);
+    expect(recorded[0]).not.toHaveProperty("lookTokens");
+    expect(recorded[0]).not.toHaveProperty("captureMs");
+  });
+
   it("time a filler apart from the reply's first chunk, the filler said between events included", () => {
     let clock = 1_000;
     const recorded: DeviceTurnStages[] = [];

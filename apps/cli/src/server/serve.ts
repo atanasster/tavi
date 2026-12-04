@@ -166,6 +166,7 @@ import { reviewRound } from "../features/artifacts/review-owner.js";
 import {
   createAnsweringRuns,
   startRun,
+  type OwnerRunRequest,
   type AnsweringRuns,
   type OwnerModelTarget,
   type ReservedSubscription,
@@ -203,6 +204,7 @@ import {
   strandedAdmissions,
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
+import { modelReadsImages } from "@tavi/agent-host/models";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
@@ -1718,6 +1720,8 @@ async function dispatchCommand(
   state: DispatchState,
   /** A device's turn (`device utterance`): its `run` subscription carries what to say, in this language. */
   speech?: Locale,
+  /** What the owner itself asks of a `run` it starts (`OwnerRunRequest`): never a client's. */
+  ownerRun?: OwnerRunRequest,
 ): Promise<CommandAnswer> {
   // Once shutdown begins nothing new starts. A client may still release what it
   // holds, and may still `abort` — it only stops work, and during a drain it is
@@ -2106,6 +2110,9 @@ async function dispatchCommand(
           taskRouting: runtime.taskRouting,
           // A side chat of a local chat stays on a local model.
           localChats: runtime.localChats,
+          // A message's photos are looked at before its first model step when the chat's model reads images.
+          readsImages: async (workspaceId, taskId, chosen) =>
+            chosen === undefined ? await runtime.localChats.readsImages(workspaceId, taskId) : modelReadsImages(chosen.model),
           ownerSession: runtime.ownerSession,
           reserveSubscription: () =>
             openSubscription(
@@ -2219,6 +2226,7 @@ async function dispatchCommand(
           },
         },
         value,
+        ownerRun,
       );
     },
     reply: async (value) => {
@@ -2705,6 +2713,16 @@ async function dispatchCommand(
         },
         homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
         transcripts: repositories.transcripts,
+        // A frame is shown only to a local model that reads images: Home's own, else the default it starts on.
+        homeSeesFrames: async (workspace, principal) => {
+          const home = await repositories.tasks.homeOf(workspace, principal);
+          const model = await runtime.localChats.chatModelOf(workspace, home);
+          return (
+            model !== undefined &&
+            (await runtime.localChats.readsImages(workspace, home)) &&
+            (await runtime.localChats.locality(model.connectionId)) === "local"
+          );
+        },
         startTurn: async (turn) => {
           const answer = await dispatchCommand(
             runtime,
@@ -2723,6 +2741,7 @@ async function dispatchCommand(
             requestShutdown,
             state,
             turn.locale,
+            turn.firstCalls === undefined ? undefined : { firstCalls: turn.firstCalls },
           );
           return answer.ok
             ? { ok: true, result: answer.result as RunResult }

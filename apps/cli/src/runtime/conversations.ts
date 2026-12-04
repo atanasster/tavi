@@ -27,7 +27,9 @@ import {
   textRef,
   navPath,
   renderTextRef,
+  type FirstCall,
 } from "@tavi/contracts";
+import { photoFirstCalls } from "../features/run/attachment-intake.js";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { TERMINAL_TASK_STATUSES, createAgentCommunicationService } from "@tavi/agent-host/agent-communication";
@@ -60,6 +62,7 @@ export function composeConversations(composed: SchedulesContext) {
     isEmailConnection,
     late,
     liveModelReady,
+    localChatModels,
     logger,
     mcpHost,
     memory,
@@ -806,6 +809,25 @@ export function composeConversations(composed: SchedulesContext) {
         for (const { artifactId } of event.attachments ?? [])
           await persistencePort.repositories.artifacts.claimAttachmentForRun?.({ artifactId, runId: taskId });
       };
+      /**
+       * The message's photos, looked at before its turn's first model step when the chat's model (`taskId`'s, else
+       * the default a new chat starts on) reads images (`photoFirstCalls`). A failed read leaves the model to look.
+       */
+      const photoCalls = async (taskId: string | undefined): Promise<{ readonly firstCalls?: readonly FirstCall[] }> => {
+        const ids = (event.attachments ?? []).map((attachment) => attachment.artifactId);
+        if (ids.length === 0) return {};
+        try {
+          const firstCalls = await photoFirstCalls(persistencePort.repositories.artifacts, actor.workspaceId, ids, async () =>
+            localChatModels.readsImages(actor.workspaceId, taskId),
+          );
+          return firstCalls.length === 0 ? {} : { firstCalls };
+        } catch (error) {
+          logger.warn("a message's photos could not be looked at ahead of its turn; the model is left to look", {
+            reason: errorMessage(error),
+          });
+          return {};
+        }
+      };
 
       /** `answerOnly`: the message is a reply to a question in a chat with no task of its own — it answers, or does nothing. */
       const admitReply = async (taskId: string, repliedTo?: AgentWaitIntentRecord, answerOnly = false): Promise<unknown> => {
@@ -996,6 +1018,7 @@ export function composeConversations(composed: SchedulesContext) {
           // the model sees the operator's mention in the message it was sent.
           ...(prompted.prompt === undefined ? {} : { prompt: prompted.prompt }),
           ...(prompted.inbound.length === 0 ? {} : { inbound: prompted.inbound }),
+          ...(await photoCalls(taskId)),
         });
       };
 
@@ -1314,6 +1337,7 @@ export function composeConversations(composed: SchedulesContext) {
             ...(parentChatId === undefined ? {} : { chatKind: "side" as const, parentChatId }),
             ...(mention === undefined ? (turn.prompt === undefined ? {} : { prompt: turn.prompt }) : { prompt: mention.content }),
             ...(turn.inbound.length === 0 ? {} : { inbound: turn.inbound }),
+            ...(await photoCalls(undefined)),
             // Once the task exists and before its first turn runs: the turn reads them as this chat's.
             onAdmitted: async (admitted) => await claimAttachments(admitted.taskId),
           });

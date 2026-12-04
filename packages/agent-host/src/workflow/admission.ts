@@ -724,6 +724,14 @@ export function createAdmit(scope: AdmissionScope) {
                         ],
                         ...(input.resume === undefined ? {} : { resume: input.resume }),
                         ...(mailbox === undefined || mailbox.modelUrls.length === 0 ? {} : { carriedModelUrls: mailbox.modelUrls }),
+                        // Only with a message they look for (the person's words, or what a channel quoted, such as a
+                        // photo sent with no caption): a resume, or a turn with neither, runs none.
+                        ...(input.firstCalls === undefined ||
+                        input.firstCalls.length === 0 ||
+                        input.resume !== undefined ||
+                        (input.prompt === undefined && (input.inbound?.length ?? 0) === 0)
+                          ? {}
+                          : { firstCalls: input.firstCalls }),
                         priorState,
                       },
                       {

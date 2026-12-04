@@ -1914,6 +1914,28 @@ describe("an image only for a model that reads one", () => {
     expect(bodies[2]).not.toContain("artifactId");
   });
 
+  it("counts a person's message's media in the same window: one that carried many is capped like any other", async () => {
+    const resolveMedia = vi.fn((artifactId: string) => ({ mediaType: "image/png", data: new Uint8Array([artifactId.length]) }));
+    const user: ModelMessage = {
+      id: "u",
+      role: "user",
+      text: "look at these",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      // Three lists of three (a list is at most `TOOL_MEDIA_MAX`): nine images.
+      toolResults: [0, 1, 2].map((list) => ({
+        toolCallId: `u-media-${String(list)}`,
+        toolName: "upload",
+        isError: false,
+        output: {
+          taviMedia: [1, 2, 3].map((index) => ({ artifactId: `u${String(list * 3 + index)}`, mediaType: "image/png" })),
+        },
+      })),
+    };
+    await toSdkMessages([user], new Map(), resolveMedia, undefined, undefined, true, undefined, true);
+    // Nine under `v2`'s window of six: the oldest three go, as they would from tool results.
+    expect(resolveMedia.mock.calls.map(([id]) => id)).toEqual(["u4", "u5", "u6", "u7", "u8", "u9"]);
+  });
+
   it("under promptLayout v2 shows images in strides and words each result the same, shown or not", async () => {
     // Up to six shown; past that the oldest three go at once.
     expect([1, 6, 7, 8, 9, 10, 13].map((count) => firstShownImage(count, true))).toEqual([0, 0, 3, 3, 3, 6, 9]);

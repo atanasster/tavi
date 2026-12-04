@@ -213,6 +213,10 @@ export function withoutLocalOrigin(
 
 /** Which chats are local, and the local models they go on with (`runtime/models.ts`). */
 export interface LocalChatModels {
+  /** The model a chat runs on now: its own, else the default chain's first; undefined for a new chat when none is configured. */
+  readonly chatModelOf: (workspaceId: string, taskId: string | undefined) => Promise<ModelTarget | undefined>;
+  /** Whether that model reads images. */
+  readonly readsImages: (workspaceId: string, taskId: string | undefined) => Promise<boolean>;
   /** Whether a chat used, or runs on, a local connection. */
   readonly isLocal: (workspaceId: string, taskId: string) => Promise<boolean>;
   /** Which of several chats are local (`isLocal`), asked together; one that cannot be judged answers local. */

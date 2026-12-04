@@ -708,6 +708,11 @@ export const RunPayloadSchema = z
      * `chat-context`, and a standalone run has no memory mode.
      */
     memory: z.enum(CHAT_MEMORY_MODES).optional(),
+    /**
+     * Refused: the tools a turn runs before its first model step (`AdmitInput.firstCalls`) are the owner's own
+     * choice — a device's "what do you see?", a message's photos — and never a client's.
+     */
+    firstCalls: z.never({ error: "firstCalls is the owner's own: no client may send it" }).optional(),
   })
   .superRefine((value, context) => {
     if (value.memory !== undefined && value.target !== undefined) {

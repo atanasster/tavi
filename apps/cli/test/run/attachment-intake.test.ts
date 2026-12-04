@@ -5,7 +5,7 @@ import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { CliIo } from "../../src/cli/io.js";
-import { namedAttachments } from "../../src/features/run/attachment-intake.js";
+import { namedAttachments, photoFirstCalls } from "../../src/features/run/attachment-intake.js";
 import { findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
@@ -28,15 +28,17 @@ afterEach(async () => {
 const quietIo: CliIo = { stdout: () => {}, stderr: () => {}, isTty: false };
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n", "latin1");
 
-async function start(): Promise<{
+async function start(
+  model = createFixtureModel({ turns: [{ text: "I see the form." }, { text: "And the second one." }] }),
+  defaultModel?: string,
+): Promise<{
   readonly client: IpcClient;
   readonly model: ReturnType<typeof createFixtureModel>;
   readonly handle: ServeHandle;
 }> {
   const directory = directories.create("tavi-attach-");
-  const model = createFixtureModel({ turns: [{ text: "I see the form." }, { text: "And the second one." }] });
   const handle = await serve(
-    fixtureServeOptions(directory, { defaultConnectionId: "fixture-conn" }),
+    fixtureServeOptions(directory, { defaultConnectionId: "fixture-conn", ...(defaultModel === undefined ? {} : { defaultModel }) }),
     { dataDirectory: directory, drainDeadlineMs: 5_000 },
     quietIo,
     { modelOverride: model },
@@ -49,7 +51,7 @@ async function start(): Promise<{
   return { client, model, handle };
 }
 
-async function upload(client: IpcClient, name: string): Promise<string> {
+async function upload(client: IpcClient, name: string, bytes: Buffer = PDF): Promise<string> {
   const answer = await client.request(
     "artifacts",
     {
@@ -57,9 +59,9 @@ async function upload(client: IpcClient, name: string): Promise<string> {
       workspaceId: "default",
       uploadId: `upload-${name.replace(/\W/g, "")}`,
       name,
-      size: PDF.length,
+      size: bytes.length,
       offset: 0,
-      data: PDF.toString("base64"),
+      data: bytes.toString("base64"),
     },
     `upload-${name}`,
   );
@@ -208,4 +210,90 @@ describe("attachments named by a message", () => {
       await expect(namedAttachments(store, "default", [id])).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(namedAttachments(store, "default", ["art-up-1", "art-up-1"])).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
+});
+
+describe("a message's photos, looked at before its first model step", () => {
+  const record = (artifactId: string, contentType: string, workspaceId = "default") => ({ artifactId, contentType, workspaceId });
+  const records: Record<string, unknown> = {
+    "art-photo-1": record("art-photo-1", "image/jpeg"),
+    "art-photo-2": record("art-photo-2", "image/png"),
+    "art-photo-3": record("art-photo-3", "image/webp"),
+    "art-pdf": record("art-pdf", "application/pdf"),
+    "art-elsewhere": record("art-elsewhere", "image/jpeg", "elsewhere"),
+  };
+  const store = { getArtifact: async (id: string) => records[id] } as unknown as Parameters<typeof photoFirstCalls>[0];
+
+  it("names the first two photos of the workspace, in order, when the chat's model reads images", async () => {
+    const calls = await photoFirstCalls(
+      store,
+      "default",
+      ["art-pdf", "art-elsewhere", "art-photo-1", "art-photo-2", "art-photo-3"],
+      async () => true,
+    );
+    expect(calls).toEqual([
+      { tool: "artifacts.view_image", input: { artifactId: "art-photo-1" } },
+      { tool: "artifacts.view_image", input: { artifactId: "art-photo-2" } },
+    ]);
+  });
+
+  it("names none for a model that does not read images, and asks it only when there is a photo", async () => {
+    let asked = 0;
+    const reads = async () => {
+      asked += 1;
+      return false;
+    };
+    expect(await photoFirstCalls(store, "default", ["art-photo-1"], reads)).toEqual([]);
+    expect(await photoFirstCalls(store, "default", ["art-pdf"], reads)).toEqual([]);
+    expect(await photoFirstCalls(store, "default", undefined, reads)).toEqual([]);
+    expect(asked).toBe(1);
+  });
+});
+
+describe("a web UI message's photo", () => {
+  /** A 1×1 PNG. */
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+  it("is looked at before the first model step when the chat's model reads images: one request already holds it", async () => {
+    const { client, model } = await start(createFixtureModel({ turns: [{ text: "A red dot." }] }), "qwen3.5-2b");
+    const photo = await upload(client, "dot.png", PNG);
+    const started = await client.request(
+      "run",
+      {
+        prompt: "what is this?",
+        workspaceId: "default",
+        principal: "operator",
+        operationKey: "op-photo",
+        approval: "approve",
+        attachments: [photo],
+      },
+      "run-photo",
+      { timeoutMs: 15_000 },
+    );
+    expect(started.ok, JSON.stringify(started.error)).toBe(true);
+    await waitFor(() => model.calls.length >= 1);
+    const looked = model.calls[0]?.messages.find(
+      (message) => message.role === "tool" && JSON.stringify(message).includes("artifacts.view_image"),
+    );
+    expect(JSON.stringify(looked)).toContain(photo);
+  }, 30_000);
+
+  it("is left for the model to look at when its model does not read images", async () => {
+    const { client, model } = await start(createFixtureModel({ turns: [{ text: "Let me see." }] }));
+    const photo = await upload(client, "dot.png", PNG);
+    await client.request(
+      "run",
+      {
+        prompt: "what is this?",
+        workspaceId: "default",
+        principal: "operator",
+        operationKey: "op-text",
+        approval: "approve",
+        attachments: [photo],
+      },
+      "run-text",
+      { timeoutMs: 15_000 },
+    );
+    await waitFor(() => model.calls.length >= 1);
+    expect(model.calls[0]?.messages.some((message) => message.role === "tool")).toBe(false);
+  }, 30_000);
 });

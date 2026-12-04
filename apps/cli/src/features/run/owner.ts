@@ -24,6 +24,7 @@ import {
   type TaskRecord,
   type WorkflowPort,
   type ModelTarget,
+  type FirstCall,
   type RunFolderResult,
   type TaskRoutingPort,
   englishOf,
@@ -34,7 +35,7 @@ import type { ChatFolders, RunEventBus } from "@tavi/runtime";
 import type { LocalChatModels } from "../models/local-chats.js";
 import { LOCAL_CHAIN_UNAVAILABLE } from "../router/task-routing.js";
 
-import { attachmentBlock, namedAttachments } from "./attachment-intake.js";
+import { attachmentBlock, namedAttachments, photoFirstCalls } from "./attachment-intake.js";
 import {
   pendingRoundRefusal,
   refuse,
@@ -148,6 +149,12 @@ export interface RunDependencies {
   readonly target: OwnerModelTarget;
   /** What a run's `model` is checked against and saved through as the chat's own; absent, a `model` is refused. */
   readonly taskRouting?: Pick<TaskRoutingPort, "accepts" | "choose">;
+  /**
+   * Whether the model the chat runs on reads images: `chosen` when the message chose one, else the chat's own
+   * (`taskId`, Home's), else the default. A message's photos are then looked at before the first model step.
+   * Absent: they are listed for the model to look at, as before.
+   */
+  readonly readsImages?: (workspaceId: string, taskId: string | undefined, chosen: ModelTarget | undefined) => Promise<boolean>;
   /** Which chats are local: a side chat of one stays on a local model. Absent: none is. */
   readonly localChats?: Pick<LocalChatModels, "isLocal" | "locality" | "localTargetOf" | "ideaModel">;
   /** This owner's session: a lease it holds is a turn running here. */
@@ -346,7 +353,13 @@ async function attachPicked(
  */
 const RUN_POLICY_ROUNDS = 50;
 
-export async function startRun(deps: RunDependencies, request: RunPayload): Promise<IpcAnswer<RunResult>> {
+/** What only the owner itself may ask of a run, never a client's payload. */
+export interface OwnerRunRequest {
+  /** Tools the turn runs before its first model step (`AdmitInput.firstCalls`): a device's look. */
+  readonly firstCalls?: readonly FirstCall[];
+}
+
+export async function startRun(deps: RunDependencies, request: RunPayload, owner: OwnerRunRequest = {}): Promise<IpcAnswer<RunResult>> {
   // Q1 is answered "no": provider reasoning is never streamed.
   if (request.includeReasoning === true) {
     return refuse("INVALID_INPUT", "includeReasoning is not supported: provider reasoning is never streamed to clients");
@@ -642,6 +655,23 @@ export async function startRun(deps: RunDependencies, request: RunPayload): Prom
   const seed = parent === undefined ? undefined : await sideChatSeedOf(deps, parent, notice);
   // A side chat begins with what its parent's words carry: the parent's label (and a replied-to run's), as it is.
   const admittedContext: InvocationContext = seed?.label === undefined ? context : { ...context, inheritedLabel: seed.label };
+  // Looked at before the first model step: the owner's own calls (a device's look), else the message's photos when
+  // the chat's model reads images. A failed read of either only leaves the model to look itself, as before.
+  const firstCalls: readonly FirstCall[] =
+    owner.firstCalls ??
+    (deps.artifacts === undefined || deps.readsImages === undefined || request.attachments === undefined
+      ? []
+      : await photoFirstCalls(
+          deps.artifacts,
+          request.workspaceId,
+          request.attachments,
+          async () => (await deps.readsImages?.(request.workspaceId, homeTaskId, savedModel)) === true,
+        ).catch((error: unknown) => {
+          deps.log("warn", "a message's photos could not be looked at ahead of its turn; the model is left to look", {
+            reason: errorMessage(error),
+          });
+          return [];
+        }));
 
   return new Promise<IpcAnswer<RunResult>>((resolve) => {
     let answered = false;
@@ -705,6 +735,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload): Prom
             }),
         explicitModelSelection: request.expectTarget?.connectionId !== undefined || request.expectTarget?.model !== undefined,
         prompt: heartbeatPrompt ?? request.prompt,
+        ...(firstCalls.length === 0 ? {} : { firstCalls }),
         // The item itself is someone else's words: quoted data under its label, never the person's message.
         ...(inbound.length === 0 ? {} : { inbound }),
         // Drafted in the chat panel before the first message, saved under the front end that sent it.

@@ -49,9 +49,10 @@ function readCreatedAt(metadata: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-/** The task graph: model, approve, tools, review and finalize, and the edges between them. */
+/** The task graph: first, model, approve, tools, review and finalize, and the edges between them. */
 export function buildWorkflowGraph(
   nodes: {
+    readonly firstNode: WorkflowNode;
     readonly modelNode: WorkflowNode;
     readonly approveNode: WorkflowNode;
     readonly toolsNode: WorkflowNode;
@@ -60,14 +61,26 @@ export function buildWorkflowGraph(
   },
   saver: BaseCheckpointSaver,
 ) {
-  const { modelNode, approveNode, toolsNode, reviewNode, finalizeNode } = nodes;
+  const { firstNode, modelNode, approveNode, toolsNode, reviewNode, finalizeNode } = nodes;
+  const pendingOf = (state: unknown): number => {
+    const parsed = AgentStateDataSchema.safeParse(state);
+    return parsed.success ? parsed.data.pendingToolCalls.length : 0;
+  };
   const graphBuilder = new StateGraph(GraphState)
+    .addNode("first", firstNode)
     .addNode("model", modelNode)
     .addNode("approve", approveNode)
     .addNode("tools", toolsNode)
     .addNode("review", reviewNode)
     .addNode("finalize", finalizeNode)
-    .addEdge(START, "model")
+    // A new admission with calls to run before its first model step (`firstCalls`) starts at `first`; any other
+    // starts at the model, as before.
+    .addConditionalEdges(START, (state) => {
+      const parsed = AgentStateDataSchema.safeParse(state);
+      return parsed.success && parsed.data.firstCalls.length > 0 ? "first" : "model";
+    })
+    // The calls the turn is offered go through the round a model's would; none left, the model is asked.
+    .addConditionalEdges("first", (state) => (pendingOf(state) > 0 ? "approve" : "model"))
     .addConditionalEdges("model", (state) => {
       const parsed = AgentStateDataSchema.safeParse(state);
       const pending = parsed.success ? parsed.data.pendingToolCalls.length : 0;

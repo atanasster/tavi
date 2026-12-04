@@ -46,6 +46,7 @@ export const device = {
   "filler.lookingItUp": "Да потърся.",
   "filler.checking": "Да проверя.",
   "filler.onIt": "Веднага.",
+  "filler.looking": "Да погледна.",
   "filler.oneMoment": "Един момент.",
   "filler.letMeSee": "Да видим.",
   "filler.justASecond": "Секунда.",

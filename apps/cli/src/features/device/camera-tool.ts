@@ -30,6 +30,8 @@ export function registerCameraTool(tools: ToolRegistry, deps: CameraToolDependen
     description:
       "Take one picture with the device's camera and look at it, when the person asks what you can see or to look at something. The picture is not saved.",
     effect: "read-only",
+    // "Let me look.", said after the usual silence while the picture is taken.
+    voiceFiller: "looking",
     requiredPermissions: ["tools.invoke"],
     inputSchema: z.strictObject({}),
     handler: async () => {

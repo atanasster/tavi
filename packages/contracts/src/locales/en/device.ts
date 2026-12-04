@@ -59,6 +59,8 @@ export const device = {
   "filler.lookingItUp": "Let me look that up.",
   "filler.checking": "Let me check.",
   "filler.onIt": "On it.",
+  /** Said while the camera takes a picture (`camera.look`). */
+  "filler.looking": "Let me look.",
   "filler.oneMoment": "One moment.",
   "filler.letMeSee": "Let me see.",
   "filler.justASecond": "Just a second.",

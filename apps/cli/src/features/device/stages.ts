@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ClientEvent } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
+import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
 import type { SpeechTransform, SpokenEvents } from "./speech-stream.js";
 
 /**
@@ -41,6 +42,14 @@ export interface DeviceTurnStages extends DeviceEngineStages {
   readonly firstSpeechMs?: number;
   /** To the filler said while a tool ran (`speech.chunk`'s `filler`), when one was. */
   readonly firstFillerMs?: number;
+  /** How long the camera took to answer a look in the turn (`camera.look`'s run), when it looked. */
+  readonly captureMs?: number;
+  /**
+   * In a turn that looked: what a local server read of its prompts past its cache — the new picture, with the
+   * few words around it — and the milliseconds that took (`ExecutionMetrics.promptEval*`), when it reports them.
+   */
+  readonly lookTokens?: number;
+  readonly lookPromptMs?: number;
   /** To the event that ended it. */
   readonly doneMs: number;
   /** How it ended: `task.completed`, `task.failed` or `task.stopped`. */
@@ -60,7 +69,18 @@ export function timedSpeech(
   const admitted = now();
   let firstSpeechMs: number | undefined;
   let firstFillerMs: number | undefined;
+  let captureMs: number | undefined;
+  let lookTokens: number | undefined;
+  let lookPromptMs: number | undefined;
   let recorded = false;
+  /** The camera's look, and in a turn that looked, what its prompts cost to read. */
+  const noteLook = (event: ClientEvent): void => {
+    if (event.kind === "tool.completed" && event.toolName === CAMERA_LOOK_TOOL_ID) captureMs ??= Math.round(event.durationMs);
+    if (captureMs !== undefined && (event.kind === "task.completed" || event.kind === "task.failed" || event.kind === "task.stopped")) {
+      lookTokens = event.metrics?.promptEvalTokens;
+      lookPromptMs = event.metrics?.promptEvalMs;
+    }
+  };
   const note = (spoken: SpokenEvents): void => {
     for (const out of spoken.events) {
       if (out.kind !== "speech.chunk") continue;
@@ -70,6 +90,7 @@ export function timedSpeech(
     }
   };
   const timed = (event: ClientEvent): SpokenEvents => {
+    noteLook(event);
     const spoken = transform(event);
     note(spoken);
     if (spoken.done && !recorded) {
@@ -77,7 +98,7 @@ export function timedSpeech(
       const end = spoken.events.at(-1)?.kind ?? event.kind;
       record({
         at: new Date(admitted).toISOString(),
-        ...definedOnly({ key, firstSpeechMs, firstFillerMs }),
+        ...definedOnly({ key, firstSpeechMs, firstFillerMs, captureMs, lookTokens, lookPromptMs }),
         doneMs: now() - admitted,
         end,
       });
@@ -158,6 +179,9 @@ function parsedStages(text: string): { readonly turns: readonly DeviceTurnStages
           ...(parsed.intent === true ? { intent: true } : {}),
           ...(typeof parsed.firstSpeechMs === "number" ? { firstSpeechMs: parsed.firstSpeechMs } : {}),
           ...(typeof parsed.firstFillerMs === "number" ? { firstFillerMs: parsed.firstFillerMs } : {}),
+          ...(typeof parsed.captureMs === "number" ? { captureMs: parsed.captureMs } : {}),
+          ...(typeof parsed.lookTokens === "number" ? { lookTokens: parsed.lookTokens } : {}),
+          ...(typeof parsed.lookPromptMs === "number" ? { lookPromptMs: parsed.lookPromptMs } : {}),
           // Folded in by an earlier cut back.
           ...measured,
         });
@@ -211,6 +235,10 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   readonly firstAudio?: { readonly p50: number; readonly p95: number };
   readonly stt?: { readonly p50: number; readonly p95: number };
   readonly flush?: { readonly p50: number; readonly p95: number };
+  /** Turns that looked: the camera's answer, and what their prompts took to read and how many tokens. */
+  readonly capture?: { readonly p50: number; readonly p95: number };
+  readonly lookPrompt?: { readonly p50: number; readonly p95: number };
+  readonly lookTokens?: { readonly p50: number; readonly p95: number };
 } {
   const of = (values: readonly number[]) => {
     const p50 = percentile(values, 0.5);
@@ -226,8 +254,11 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   const firstAudio = measured("firstAudioMs");
   const stt = measured("sttMs");
   const flush = measured("flushMs");
+  const capture = of(turns.flatMap((turn) => (turn.captureMs === undefined ? [] : [turn.captureMs])));
+  const lookPrompt = of(turns.flatMap((turn) => (turn.lookPromptMs === undefined ? [] : [turn.lookPromptMs])));
+  const lookTokens = of(turns.flatMap((turn) => (turn.lookTokens === undefined ? [] : [turn.lookTokens])));
   return {
     turns: turns.length,
-    ...definedOnly({ firstSpeech, firstFiller, endpoint, done, firstAudio, stt, flush }),
+    ...definedOnly({ firstSpeech, firstFiller, endpoint, done, firstAudio, stt, flush, capture, lookPrompt, lookTokens }),
   };
 }

@@ -105,6 +105,11 @@ export interface WireObservation {
   prefixHash?: string;
   cacheUsageReported?: boolean;
   /**
+   * What the server read of the prompt past its cache, and in how many milliseconds: `llama-server`'s streamed
+   * `timings` (`prompt_n`, `prompt_ms`). Absent from a server that sends none.
+   */
+  promptEval?: { readonly tokens: number; readonly ms: number };
+  /**
    * When the stream last carried a `data:` line (not a keep-alive comment): what the call's deadlines count, since
    * the SDK reads a line of reasoning in a field it does not know, such as Ollama's `reasoning`, as no output at all.
    */
@@ -177,6 +182,22 @@ function streamedUsage(line: string): unknown {
   try {
     const parsed: unknown = JSON.parse(line.slice(5).trim());
     return parsed !== null && typeof parsed === "object" ? (parsed as { readonly usage?: unknown }).usage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What `llama-server`'s `timings` on a streamed `data:` line say of the prompt it read, if the line carries them. */
+export function streamedPromptEval(line: string): { readonly tokens: number; readonly ms: number } | undefined {
+  if (!line.startsWith("data:") || !line.includes('"timings"')) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(line.slice(5).trim());
+    const timings = (parsed as { readonly timings?: { readonly prompt_n?: unknown; readonly prompt_ms?: unknown } } | null)?.timings;
+    const tokens = timings?.prompt_n;
+    const ms = timings?.prompt_ms;
+    if (typeof tokens !== "number" || typeof ms !== "number" || !Number.isFinite(tokens) || !Number.isFinite(ms)) return undefined;
+    if (tokens < 0 || ms < 0) return undefined;
+    return { tokens: Math.round(tokens), ms };
   } catch {
     return undefined;
   }
@@ -577,11 +598,13 @@ export function createOpenAiCompatibleTransport(
     const outgoing = finalBody === undefined ? (init === undefined ? undefined : plainInit) : { ...plainInit, body: finalBody };
     const response = await inner(input, outgoing);
     if (!isEventStream(response) || response.body === null) return response;
-    /** Notes whether a streamed usage object reports the provider's cache. */
+    /** Notes whether a streamed usage object reports the provider's cache, and a local server's prompt timings. */
     const observeUsage = (line: string): void => {
       if (observation === undefined) return;
       const usage = streamedUsage(line);
       if (usage !== undefined && usage !== null) observation.cacheUsageReported = usageReportsCache(usage);
+      const promptEval = streamedPromptEval(line);
+      if (promptEval !== undefined) observation.promptEval = promptEval;
     };
 
     const decoder = new TextDecoder();

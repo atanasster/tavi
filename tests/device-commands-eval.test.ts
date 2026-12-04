@@ -35,6 +35,17 @@ describe("the device command eval", () => {
     expect(score.wrong).toEqual([]);
   });
 
+  it("reads no utterance of either language as camera.look that does not mean it: a look now takes a picture at once", async () => {
+    for (const locale of ["en", "bg"] as const) {
+      const falseLooks: string[] = [];
+      for (const entry of heldOut(locale)) {
+        const got = (await read(entry.text, locale)) as { readonly kind?: string } | undefined;
+        if (got?.kind === "camera.look" && entry.cls !== "camera.look") falseLooks.push(entry.text);
+      }
+      expect(falseLooks, locale).toEqual([]);
+    }
+  });
+
   it("ships weights trained on the templates as they are now", () => {
     for (const locale of ["en", "bg"]) {
       const templates = readFileSync(join(root, "scripts", "device-commands", `${locale}.json`), "utf8");

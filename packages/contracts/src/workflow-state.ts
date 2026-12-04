@@ -381,6 +381,20 @@ export type ConversationFold = z.infer<typeof ConversationFoldSchema>;
 export const ConversationUpdateSchema = z.union([z.array(WorkflowMessageSchema).max(MAX_CONVERSATION_MESSAGES), ConversationFoldSchema]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
 
+/**
+ * The tools a turn may run before its first model step (`AdmitInput.firstCalls`): each reads a picture the
+ * person's words already asked for, so the first model call sees it. Read-only, and only these.
+ */
+export const FIRST_CALL_TOOLS = ["camera.look", "artifacts.view_image"] as const;
+export type FirstCallTool = (typeof FIRST_CALL_TOOLS)[number];
+/** The most first calls a turn runs. */
+export const MAX_FIRST_CALLS = 2;
+export const FirstCallSchema = z.strictObject({
+  tool: z.enum(FIRST_CALL_TOOLS),
+  input: z.record(z.string().max(64), z.unknown()),
+});
+export type FirstCall = z.infer<typeof FirstCallSchema>;
+
 /** The most deferred tools a task keeps as found (`discoveredToolIds`) under `models.promptLayout` `v2`. */
 export const DISCOVERED_TOOLS_MAX = 32;
 /** The most a turn keeps under `models.promptLayout` `v1`. */
@@ -425,6 +439,14 @@ export const AgentStateDataSchema = z.object({
   turnSteers: z
     .array(z.string().min(1).max(128))
     .max(16)
+    .default(() => []),
+  /**
+   * The calls a new admission asked to run before its first model step (`AdmitInput.firstCalls`): the graph's
+   * `first` node turns those the turn is offered into an ordinary round, and empties this. Never carried past it.
+   */
+  firstCalls: z
+    .array(FirstCallSchema)
+    .max(MAX_FIRST_CALLS)
     .default(() => []),
   /** Tool calls awaiting dispatch or an approval decision. */
   pendingToolCalls: z

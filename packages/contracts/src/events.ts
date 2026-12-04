@@ -115,6 +115,9 @@ export const ExecutionMetricsSchema = z.object({
   partial: z.boolean(),
   /** The input tokens providers reported reading from their prompt cache, when any did. */
   cacheReadTokens: z.number().int().nonnegative().optional(),
+  /** The prompt tokens a local server read past its cache, and the milliseconds it took, summed over the turn (`ModelUsage.promptEvalTokens`). */
+  promptEvalTokens: z.number().int().nonnegative().optional(),
+  promptEvalMs: z.number().nonnegative().optional(),
 });
 export type ExecutionMetrics = z.infer<typeof ExecutionMetricsSchema>;
 

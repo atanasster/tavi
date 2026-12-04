@@ -9,8 +9,8 @@ import type { Locale } from "./i18n.js";
  * the next of a generic pool (`GENERIC_FILLER_NAMES`), in turn, so the same words do not open every turn.
  */
 
-/** What a tool may declare it is doing: looking something up, checking something, or doing what was asked. */
-export const TOOL_FILLER_NAMES = ["lookingItUp", "checking", "onIt"] as const;
+/** What a tool may declare it is doing: looking something up, checking something, doing what was asked, or looking with the camera. */
+export const TOOL_FILLER_NAMES = ["lookingItUp", "checking", "onIt", "looking"] as const;
 export type ToolFillerName = (typeof TOOL_FILLER_NAMES)[number];
 
 /** The pool said for a tool that declares nothing. */
