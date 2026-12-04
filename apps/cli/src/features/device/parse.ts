@@ -93,7 +93,12 @@ Options:
                              device reports how far it got) and "timing" (the
                              engine's endpointMs, sttMs, firstAudioMs, flushMs)
   --camera <picture>         (simulate) A JPEG or PNG the device's camera "sees":
-                             what camera.look is answered with
+                             what camera.look is answered with, with its size
+                             and the zone asked for
+  --camera-delay <ms>        (simulate) Answer each picture this late: a slow
+                             camera (over 5000 is not waited for)
+  --camera-age <ms>          (simulate) Say each picture was this old when sent
+                             (over 2000 is not shown)
   --listen <socket>          (simulate-controller) The socket to listen on
   --listen <address>         (ui) Serve on this address of the device, for a
                              phone on the same network, instead of 127.0.0.1
@@ -127,6 +132,9 @@ export interface DeviceCliOptions {
   readonly interruptAfter?: number;
   /** (simulate) The picture the simulated camera sees. */
   readonly camera?: string;
+  /** (simulate) How late the simulated camera answers, and how old it says its picture was. */
+  readonly cameraDelayMs?: number;
+  readonly cameraAgeMs?: number;
   /** (simulate-controller) The socket it listens on. */
   readonly listen?: string;
   /** (simulate-controller) A move longer than this is blocked halfway. */
@@ -190,7 +198,18 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     status: ["--device-dir", "--manifest", "--models", "--format", "--data-dir"],
     "test-mic": ["--seconds", "--alsa-device", "--format"],
     "test-speaker": ["--alsa-device", "--format"],
-    simulate: ["--device-dir", "--out", "--approve", "--interrupt-after", "--camera", "--script", "--format", "--data-dir"],
+    simulate: [
+      "--device-dir",
+      "--out",
+      "--approve",
+      "--interrupt-after",
+      "--camera",
+      "--camera-delay",
+      "--camera-age",
+      "--script",
+      "--format",
+      "--data-dir",
+    ],
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after"],
     ui: ["--listen", "--port", "--data-dir"],
   };
@@ -229,6 +248,16 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const interruptFlag = flags.get("--interrupt-after");
   if (interruptFlag !== undefined && !/^[1-9]\d{0,2}$/.test(interruptFlag))
     throw new UsageError("--interrupt-after must be a whole number of chunks from 1 to 999", DEVICE_USAGE);
+  const cameraDelay = flags.get("--camera-delay");
+  const cameraAge = flags.get("--camera-age");
+  for (const [flag, value] of [
+    ["--camera-delay", cameraDelay],
+    ["--camera-age", cameraAge],
+  ] as const) {
+    if (value !== undefined && !/^\d{1,5}$/.test(value))
+      throw new UsageError(`${flag} must be a whole number of milliseconds`, DEVICE_USAGE);
+    if (value !== undefined && flags.get("--camera") === undefined) throw new UsageError(`${flag} needs --camera`, DEVICE_USAGE);
+  }
   const listen = flags.get("--listen");
   if (action === "simulate-controller" && (listen === undefined || listen === ""))
     throw new UsageError("device simulate-controller needs --listen <socket>", DEVICE_USAGE);
@@ -258,6 +287,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         approve: approve as (typeof APPROVALS)[number] | undefined,
         interruptAfter: interruptFlag === undefined ? undefined : Number(interruptFlag),
         camera: flags.get("--camera"),
+        cameraDelayMs: cameraDelay === undefined ? undefined : Number(cameraDelay),
+        cameraAgeMs: cameraAge === undefined ? undefined : Number(cameraAge),
         script,
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),

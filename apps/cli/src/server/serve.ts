@@ -817,6 +817,7 @@ export async function serve(
           camera: deviceCameraOf(runtime),
           muted: () => sensorStateOf(runtime).muted,
           glanceEdge: async () => await cameraGlanceEdge(runtime, state.target.workspaceId),
+          qosLevel: () => deviceQosOf(runtime).current.level,
         });
     }
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
@@ -2876,7 +2877,7 @@ async function dispatchCommand(
         ...(state.saveSwitches === undefined ? {} : { saveSwitches: state.saveSwitches }),
         camera: deviceCameraOf(runtime),
         // The camera is this connection's from now on, until it closes or another watch takes it; so is the board's load.
-        watchCamera: (withCamera) => {
+        watchCamera: (withCamera, cameras) => {
           const camera = deviceCameraOf(runtime);
           const qos = deviceQosOf(runtime);
           const subscriptionId = prefixedId("sub");
@@ -2900,12 +2901,12 @@ async function dispatchCommand(
               level,
               reasons: [...reasons],
             });
-          const ask: CaptureRequest = (captureId, maxEdge) =>
+          const ask: CaptureRequest = (captureId, capture) =>
             connection.sendEvent(subscriptionId, {
               ...envelope(),
               kind: "camera.capture",
               captureId,
-              maxEdge,
+              ...capture,
             });
           const push: EffectPush = (effect) =>
             connection.sendEvent(subscriptionId, {
@@ -2917,10 +2918,7 @@ async function dispatchCommand(
               ...definedOnly({ phrase: effect.phrase }),
             });
           const release = () => {
-            if (camera.requestIs(ask)) {
-              camera.attach(undefined);
-              loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: false });
-            }
+            if (camera.detach(ask) && !camera.attached) loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: false });
             if (qos.sendIs(tell)) qos.attach(undefined);
             if (devicePushes.get(runtime) === push) devicePushes.delete(runtime);
           };
@@ -2932,7 +2930,7 @@ async function dispatchCommand(
           // A closed connection drops its subscriptions without `onDropped`: it lets go of the camera here.
           connection.onClose(release);
           if (withCamera) {
-            camera.attach(ask);
+            camera.attach(ask, cameras);
             loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: true });
           }
           qos.attach(tell);

@@ -11,6 +11,7 @@ import {
   type DeviceSpokenResult,
   type DeviceTimingResult,
   type DeviceFrameResult,
+  type DeviceCameraSpec,
   type DeviceWatchResult,
   DEVICE_MAX_FRAME_BYTES,
   DEFAULT_SENSOR_DECIDE,
@@ -40,7 +41,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
-import { isFrameOf, type DeviceCamera } from "./camera.js";
+import { isFrameOf, type CameraFrame, type DeviceCamera } from "./camera.js";
 import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
@@ -167,9 +168,9 @@ export interface DeviceCommandDependencies {
   readonly sensorHub: () => Promise<SensorHub>;
   /**
    * Opens this connection's watch subscription (`device watch`): it is told the board's load (`device.qos`), and,
-   * when `camera` is true, given the camera.
+   * when `camera` is true, given its cameras (`cameras`; none named: the one, `DEFAULT_CAMERA_ID`).
    */
-  readonly watchCamera: (camera: boolean) => DeviceWatchResult;
+  readonly watchCamera: (camera: boolean, cameras?: readonly DeviceCameraSpec[]) => DeviceWatchResult;
   readonly camera: DeviceCamera;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
@@ -287,7 +288,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "report") return await reportedByPerson(deps, input);
-  if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false) };
+  if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
@@ -925,7 +926,12 @@ function frameFromDevice(camera: DeviceCamera, input: Extract<DevicePayload, { a
       ok: false,
       error: { code: "INVALID_INPUT", message: `a frame is a ${input.mediaType} of at most ${String(DEVICE_MAX_FRAME_BYTES)} bytes` },
     };
-  return { ok: true, result: { accepted: camera.deliver(input.captureId, { mediaType: input.mediaType, data }) } };
+  const frame: CameraFrame = {
+    mediaType: input.mediaType,
+    data,
+    ...definedOnly({ cameraId: input.cameraId, width: input.width, height: input.height, ageMs: input.ageMs }),
+  };
+  return { ok: true, result: { accepted: camera.deliver(input.captureId, frame) } };
 }
 
 const definedReply = (reply: string | undefined): { lastReply?: string } => (reply === undefined ? {} : { lastReply: reply });

@@ -251,6 +251,40 @@ export type DeviceQosLevel = (typeof DEVICE_QOS_LEVELS)[number];
 export const DEVICE_QOS_REASONS = ["throttled", "memory"] as const;
 export type DeviceQosReason = (typeof DEVICE_QOS_REASONS)[number];
 
+/**
+ * The parts of a picture a look may be narrowed to (`camera.look` `zone`): the sidecar crops it from the full-resolution
+ * image before shrinking, so a zone is a real zoom. Words, not pixel boxes: a small model does not write boxes reliably.
+ */
+export const CAMERA_ZONES = ["center", "left", "right", "top", "bottom"] as const;
+export type CameraZone = (typeof CAMERA_ZONES)[number];
+/** The most cameras one `device watch` may name. */
+export const DEVICE_MAX_CAMERAS = 4;
+/** The camera a watch holds when it names none: the one camera a sidecar had before cameras were named. */
+export const DEFAULT_CAMERA_ID = "cam0";
+/** A frame older than this when it was sent is not shown: the camera was slow, and the picture is not of now. */
+export const CAMERA_STALE_MS = 2_000;
+
+/** A camera's id on its device: lower-case letters, digits, `_` and `-`, at most 32. */
+export const CameraIdSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
+
+/** One camera a sidecar holds, as `device watch` names it. Everything but its id is optional. */
+export const DeviceCameraSpecSchema = z.strictObject({
+  id: CameraIdSchema,
+  /** Which way it points on the device. */
+  facing: z.enum(["front", "back", "up", "down"]).optional(),
+  /** Its horizontal field of view, in degrees. */
+  fovDeg: z.number().min(1).max(360).optional(),
+  /** How its picture is turned before it is sent, in degrees clockwise. */
+  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(),
+  /** The longest side it can send: a capture never asks for more. */
+  maxEdge: z.number().int().min(64).max(4096).optional(),
+  /** The zones it crops (`CAMERA_ZONES`); none: a zone is not cropped, and the whole picture is taken. */
+  zones: z.array(z.enum(CAMERA_ZONES)).max(CAMERA_ZONES.length).optional(),
+  /** Whether it has a shutter the person closes by hand: a closed one answers no frame. */
+  privacyShutter: z.boolean().optional(),
+});
+export type DeviceCameraSpec = z.infer<typeof DeviceCameraSpecSchema>;
+
 /** What `device watch` answers: the subscription `camera.capture` and `device.qos` events arrive on. */
 export interface DeviceWatchResult {
   readonly subscriptionId: string;
@@ -409,14 +443,34 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   /**
    * The sidecar listens to the owner. Answered with a subscription, for as long as the connection lasts, that carries a
    * `device.qos` event at once when the board is already pressed and each time its load changes, and, unless `camera` is false, a
-   * `camera.capture` event each time `camera.look` runs: the sidecar holds a camera, and a second watch takes it over
-   * from the first.
+   * `camera.capture` event each time `camera.look` runs. `cameras` names the cameras the sidecar holds (at most
+   * `DEVICE_MAX_CAMERAS`); none named, it holds one, `DEFAULT_CAMERA_ID`. Watches for different camera ids hold them
+   * side by side; a later watch for the same id takes that camera over from the earlier one.
    */
-  z.strictObject({ action: z.literal("watch"), camera: z.boolean().optional() }),
-  /** The frame a `camera.capture` asked for: a JPEG or PNG, base64, at most `DEVICE_MAX_FRAME_BYTES`. */
+  z.strictObject({
+    action: z.literal("watch"),
+    camera: z.boolean().optional(),
+    cameras: z
+      .array(DeviceCameraSpecSchema)
+      .min(1)
+      .max(DEVICE_MAX_CAMERAS)
+      .refine((cameras) => new Set(cameras.map((camera) => camera.id)).size === cameras.length, "camera ids are unique")
+      .optional(),
+  }),
+  /**
+   * The frame a `camera.capture` asked for: a JPEG or PNG, base64, at most `DEVICE_MAX_FRAME_BYTES`, one frame per
+   * message. `width` and `height` are its pixels as sent; `ageMs`, how old the picture was when it was sent (one over
+   * `CAMERA_STALE_MS` is not shown). `index` and `total` are reserved for bursts.
+   */
   z.strictObject({
     action: z.literal("frame"),
     captureId: z.string().min(1).max(128),
+    cameraId: CameraIdSchema.optional(),
+    width: z.number().int().min(1).max(8192).optional(),
+    height: z.number().int().min(1).max(8192).optional(),
+    ageMs: z.number().int().min(0).max(86_400_000).optional(),
+    index: z.number().int().min(0).max(15).optional(),
+    total: z.number().int().min(1).max(16).optional(),
     mediaType: z.enum(["image/jpeg", "image/png"]),
     data: z
       .string()

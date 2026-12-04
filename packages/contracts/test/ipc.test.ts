@@ -590,6 +590,35 @@ it("carries the board's load on a device's watch, and a watch may leave the came
   expect(parseCommandPayload("device", { action: "watch", camera: "no" }).ok).toBe(false);
 });
 
+it("names a watch's cameras, a capture's camera and zone, and a frame's size and age, all optional", () => {
+  const watch = (cameras: unknown) => parseCommandPayload("device", { action: "watch", cameras }).ok;
+  expect(watch([{ id: "front", facing: "front", fovDeg: 78, rotation: 90, maxEdge: 1024, zones: ["left"], privacyShutter: true }])).toBe(
+    true,
+  );
+  expect(watch([{ id: "front" }, { id: "front" }])).toBe(false);
+  expect(watch([{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "e" }])).toBe(false);
+  expect(watch([{ id: "front", zones: ["corner"] }])).toBe(false);
+  expect(watch([{ id: "Front Camera" }])).toBe(false);
+  const frame = { action: "frame", captureId: "c1", mediaType: "image/jpeg", data: "/9j/" };
+  expect(parseCommandPayload("device", frame).ok).toBe(true);
+  expect(parseCommandPayload("device", { ...frame, cameraId: "front", width: 448, height: 336, ageMs: 120 }).ok).toBe(true);
+  expect(parseCommandPayload("device", { ...frame, ageMs: -1 }).ok).toBe(false);
+  const capture = {
+    protocolVersion: CLIENT_PROTOCOL_VERSION,
+    epoch: "camera",
+    sequence: 1,
+    runId: "camera",
+    attemptId: "camera",
+    at: "2026-12-03T00:00:00Z",
+    kind: "camera.capture",
+    captureId: "c1",
+    maxEdge: 448,
+  };
+  expect(ClientEventSchema.safeParse(capture).success).toBe(true);
+  expect(ClientEventSchema.safeParse({ ...capture, cameraId: "front", zone: "left", read: "code" }).success).toBe(true);
+  expect(ClientEventSchema.safeParse({ ...capture, zone: "corner" }).success).toBe(false);
+});
+
 it("carries a released notice's effect on a device's watch, its effects checked", () => {
   const event = {
     protocolVersion: CLIENT_PROTOCOL_VERSION,

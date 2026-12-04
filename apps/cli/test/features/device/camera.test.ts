@@ -1,28 +1,36 @@
+import type { DeviceQosLevel, InvocationContext } from "@tavi/contracts";
+import { ToolRegistry } from "@tavi/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../../../src/features/device/camera-tool.js";
+import { pictureSizeOf } from "../../../src/features/device/simulator.js";
 import {
   CAMERA_FRAME_TTL_MS,
   CAMERA_FRAMES_KEPT,
   type CameraFrame,
+  type CaptureAsk,
   cameraFrameOf,
   createDeviceCamera,
   isFrameOf,
 } from "../../../src/features/device/camera.js";
 
+const context: InvocationContext = { workspaceId: "default", principalId: "operator", runId: "run-1", caller: "test" };
 const jpeg: CameraFrame = { mediaType: "image/jpeg", data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) };
 
-/** A camera whose sidecar answers each capture at once with `jpeg`. */
-function answering(now: () => number = Date.now) {
+/** A camera whose sidecar answers each capture at once with `answer` (default `jpeg`). */
+function answering(now: () => number = Date.now, answer: CameraFrame = jpeg) {
   const camera = createDeviceCamera(now);
   const asked: string[] = [];
   const edges: number[] = [];
-  camera.attach((captureId, maxEdge) => {
+  const asks: CaptureAsk[] = [];
+  camera.attach((captureId, ask) => {
     asked.push(captureId);
-    edges.push(maxEdge);
-    queueMicrotask(() => camera.deliver(captureId, jpeg));
+    edges.push(ask.maxEdge);
+    asks.push(ask);
+    queueMicrotask(() => camera.deliver(captureId, answer));
     return true;
   });
-  return { camera, asked, edges };
+  return { camera, asked, edges, asks };
 }
 
 describe("the device camera", () => {
@@ -62,12 +70,12 @@ describe("the device camera", () => {
     const silent = () => true;
     camera.attach(silent);
     expect(camera.attached).toBe(true);
-    expect(camera.requestIs(silent)).toBe(true);
+    expect(camera.cameras()).toEqual([{ id: "cam0" }]);
     const late = camera.capture(500, 448);
     const refused = expect(late).rejects.toThrow("did not answer within 500 ms");
     await vi.advanceTimersByTimeAsync(501);
     await refused;
-    camera.attach(undefined);
+    expect(camera.detach(silent)).toBe(true);
     expect(camera.attached).toBe(false);
   });
 
@@ -76,6 +84,48 @@ describe("the device camera", () => {
     camera.attach(() => false);
     await expect(camera.capture(60_000, 448)).rejects.toThrow("no camera is attached");
     expect(camera.attached).toBe(false);
+  });
+
+  it("asks the named camera, at most at its own size, and crops a zone only where the camera crops it", async () => {
+    const camera = createDeviceCamera();
+    const asks: CaptureAsk[] = [];
+    const request = (captureId: string, ask: CaptureAsk) => {
+      asks.push(ask);
+      queueMicrotask(() => camera.deliver(captureId, jpeg));
+      return true;
+    };
+    camera.attach(request, [{ id: "front", maxEdge: 320, zones: ["left", "right"] }, { id: "down" }]);
+    expect((await camera.capture(1000, 448, { zone: "left" })).zone).toBe("left");
+    expect((await camera.capture(1000, 448, { cameraId: "down", zone: "left" })).zone).toBeUndefined();
+    expect(asks).toEqual([
+      { maxEdge: 320, cameraId: "front", zone: "left" },
+      { maxEdge: 448, cameraId: "down" },
+    ]);
+    await expect(camera.capture(1000, 448, { cameraId: "side" })).rejects.toThrow("no camera side");
+  });
+
+  it("holds watches for different cameras side by side, and a later watch for the same id takes it over", async () => {
+    const camera = createDeviceCamera();
+    const first = () => true;
+    const second = () => true;
+    camera.attach(first, [{ id: "front" }, { id: "down" }]);
+    camera.attach(second, [{ id: "down" }]);
+    expect(camera.cameras().map((spec) => spec.id)).toEqual(["front", "down"]);
+    expect(camera.detach(first)).toBe(true);
+    expect(camera.cameras().map((spec) => spec.id)).toEqual(["down"]);
+    expect(camera.detach(first)).toBe(false);
+  });
+
+  it("does not show a picture older than the stale limit, and keeps nothing of it", async () => {
+    const { camera } = answering(Date.now, { ...jpeg, width: 448, height: 336, ageMs: 2_001 });
+    await expect(camera.capture(1000, 448)).rejects.toThrow("the camera was slow: its picture was 2001 ms old");
+    const fresh = answering(Date.now, { ...jpeg, width: 448, height: 336, ageMs: 2_000 });
+    expect((await fresh.camera.capture(1000, 448)).frame.ageMs).toBe(2_000);
+  });
+
+  it("refuses a picture from another camera than the one asked", async () => {
+    const { camera } = answering(Date.now, { ...jpeg, cameraId: "down" });
+    await expect(camera.capture(1000, 448)).rejects.toThrow("the picture came from camera down, not cam0");
   });
 
   it("takes an answer only for a capture that waits on it", () => {
@@ -87,5 +137,61 @@ describe("the device camera", () => {
     expect(isFrameOf("image/png", jpeg.data)).toBe(false);
     expect(isFrameOf("image/png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe(true);
     expect(isFrameOf("image/jpeg", new Uint8Array([0x89, 0x50]))).toBe(false);
+  });
+});
+
+describe("camera.look", () => {
+  /** The tool on a camera that answers at once, with the board at `level`; what it asked for and what it answered. */
+  async function look(input: Record<string, unknown>, level: DeviceQosLevel = "normal", zones?: readonly ("left" | "center")[]) {
+    const camera = createDeviceCamera();
+    const asks: CaptureAsk[] = [];
+    camera.attach(
+      (captureId, ask) => {
+        asks.push(ask);
+        queueMicrotask(() => camera.deliver(captureId, jpeg));
+        return true;
+      },
+      [{ id: "cam0", ...(zones === undefined ? {} : { zones: [...zones] }) }],
+    );
+    const tools = new ToolRegistry();
+    registerCameraTool(tools, { camera, muted: () => false, glanceEdge: async () => 448, qosLevel: () => level });
+    const tool = tools.get(CAMERA_LOOK_TOOL_ID);
+    if (tool === undefined) throw new Error("camera.look was not registered");
+    const result = (await tool.handler({ input: tool.inputSchema.parse(input), context, signal: new AbortController().signal })) as {
+      readonly note: string;
+    };
+    return { asks, note: result.note };
+  }
+
+  it("takes the glance, or with closer the next size up", async () => {
+    expect((await look({})).asks).toEqual([{ maxEdge: 448, cameraId: "cam0" }]);
+    expect((await look({ closer: true })).asks).toEqual([{ maxEdge: 560, cameraId: "cam0" }]);
+  });
+
+  it("refuses a closer look while the board is pressed, and says so, with the ordinary picture", async () => {
+    const { asks, note } = await look({ closer: true }, "conserve");
+    expect(asks).toEqual([{ maxEdge: 448, cameraId: "cam0" }]);
+    expect(note).toContain("Not closer: the board is busy");
+  });
+
+  it("asks for a zone the camera crops, and says when it took the whole picture instead", async () => {
+    expect((await look({ zone: "left" }, "normal", ["left"])).asks).toEqual([{ maxEdge: 448, cameraId: "cam0", zone: "left" }]);
+    expect((await look({ zone: "left" })).note).toContain("does not crop the left: this is the whole picture");
+  });
+});
+
+describe("the simulated camera's picture size", () => {
+  it("is read from a PNG's header, and from a JPEG's start of frame past its other segments and fill bytes", () => {
+    const png = new Uint8Array(24);
+    png.set([0x89, 0x50, 0x4e, 0x47]);
+    new DataView(png.buffer).setUint32(16, 640);
+    new DataView(png.buffer).setUint32(20, 480);
+    expect(pictureSizeOf(png)).toEqual({ width: 640, height: 480 });
+    // SOI, an APP0 of 4 bytes, two fill bytes, then SOF0: precision 8, height 336, width 448.
+    const jpegWithSof = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xff, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0x50, 0x01, 0xc0, 0x03,
+    ]);
+    expect(pictureSizeOf(jpegWithSof)).toEqual({ width: 448, height: 336 });
+    expect(pictureSizeOf(jpeg.data)).toBeUndefined();
   });
 });

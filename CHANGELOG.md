@@ -25,6 +25,11 @@ change behaviour or stored data.
   picture is not read again. `tavi models discover` records that a
   `llama-server` with a projector loaded reads images, whatever the model is
   called.
+- A device's `camera.look` takes `closer` (a larger picture, refused while the
+  board is pressed) and `zone` (`center`, `left`, `right`, `top`, `bottom`). A
+  sidecar may name up to four cameras when it watches, and says each frame's
+  size and age; a picture over two seconds old is not shown. `tavi device
+  simulate` takes `--camera-delay` and `--camera-age`.
 
 ## 0.5.0 — 2026-11-23
 

@@ -434,7 +434,12 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
       utterances,
       outDirectory,
       ...(options.approve === undefined ? {} : { approve: options.approve }),
-      ...definedOnly({ interruptAfter: options.interruptAfter, camera: options.camera }),
+      ...definedOnly({
+        interruptAfter: options.interruptAfter,
+        camera: options.camera,
+        cameraDelayMs: options.cameraDelayMs,
+        cameraAgeMs: options.cameraAgeMs,
+      }),
     });
     print(
       io,

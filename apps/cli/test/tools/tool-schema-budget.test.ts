@@ -10,6 +10,8 @@ import { temporaryDirectories } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createDeviceCamera } from "../../src/features/device/camera.js";
+import { CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../../src/features/device/camera-tool.js";
 import { schemaTokenCount } from "../../src/features/mcp/review.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
@@ -124,5 +126,17 @@ describe("the tool schemas a default turn sends", () => {
       budget.voice.tokens,
     );
     expect(measured.voice.tokens).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
+    // A device's spoken turn adds `camera.look` while a camera is watched: with its `closer` and `zone`, still under the ceiling.
+    registerCameraTool(runtime.tools, {
+      camera: createDeviceCamera(),
+      muted: () => false,
+      glanceEdge: async () => 448,
+      qosLevel: () => "normal",
+    });
+    const look = runtime.tools.get(CAMERA_LOOK_TOOL_ID);
+    if (look === undefined) throw new Error("camera.look was not registered");
+    const lookTokens = schemaTokensOf([look]);
+    expect(lookTokens, `camera.look costs ${lookTokens} tokens`).toBeLessThanOrEqual(110);
+    expect(measured.voice.tokens + lookTokens).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
   });
 });

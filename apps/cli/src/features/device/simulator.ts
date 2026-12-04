@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
 import {
+  CAMERA_ZONES,
+  DEFAULT_CAMERA_ID,
   SENSOR_EVENTS,
   SensorDetailsShape,
   TaviError,
@@ -218,6 +220,10 @@ export interface SimulatorOptions {
   readonly eventTimeoutMs?: number;
   /** A JPEG or PNG the simulated camera "sees": with it, the device watches, and each `camera.look` is answered with it. */
   readonly camera?: string;
+  /** How late the simulated camera answers each capture: a slow camera. */
+  readonly cameraDelayMs?: number;
+  /** How old the simulated camera says each picture was when sent: a stale one. */
+  readonly cameraAgeMs?: number;
 }
 
 export interface SimulatedTurn {
@@ -320,7 +326,12 @@ export async function simulateDevice(
   const settings = await ask<DeviceSettingsResult>({ action: "settings" });
   let looks = 0;
   // The simulated sidecar listens as a real one does: for the board's load always, for the camera when it has a picture.
-  const watch = await ask<DeviceWatchResult>({ action: "watch", camera: picture !== undefined });
+  // It holds one camera that crops every zone: it answers with the same picture, and says which zone it was asked for.
+  const watch = await ask<DeviceWatchResult>(
+    picture === undefined
+      ? { action: "watch", camera: false }
+      : { action: "watch", camera: true, cameras: [{ id: DEFAULT_CAMERA_ID, zones: [...CAMERA_ZONES] }] },
+  );
   const stopWatching = client.onEvent((frame) => {
     if (frame.subscriptionId !== watch.subscriptionId) return;
     const { event } = frame;
@@ -338,8 +349,27 @@ export async function simulateDevice(
     }
     if (event.kind !== "camera.capture" || picture === undefined) return;
     looks += 1;
-    log.push("* the camera took a picture");
-    void ask({ action: "frame", captureId: event.captureId, ...picture }).catch(() => {});
+    const ageMs = options.cameraAgeMs ?? 0;
+    const parts = [
+      ...(picture.width === undefined ? [] : [`${String(picture.width)}x${String(picture.height)}`]),
+      `asked for ${String(event.maxEdge)} px`,
+      ...(event.zone === undefined ? [] : [`the ${event.zone}`]),
+      ...(ageMs === 0 ? [] : [`${String(ageMs)} ms old`]),
+      ...(options.cameraDelayMs === undefined ? [] : [`${String(options.cameraDelayMs)} ms late`]),
+    ];
+    log.push(`* the camera took a picture (${parts.join(", ")})`);
+    const answer = () =>
+      void ask({
+        action: "frame",
+        captureId: event.captureId,
+        cameraId: event.cameraId ?? DEFAULT_CAMERA_ID,
+        mediaType: picture.mediaType,
+        data: picture.data,
+        ...definedOnly({ width: picture.width, height: picture.height }),
+        ageMs,
+      }).catch(() => {});
+    if (options.cameraDelayMs === undefined) answer();
+    else setTimeout(answer, options.cameraDelayMs).unref();
   });
   const start: Int16Array[] = [];
   await say(start, settings.phrases.startingUp);
@@ -547,13 +577,36 @@ async function approve(
   return { approved: false, by: "voice" };
 }
 
-/** The picture the simulated camera answers with: a JPEG or a PNG, within what a device may send. */
-function cameraPictureOf(path: string): { readonly mediaType: CameraFrame["mediaType"]; readonly data: string } {
+/** The picture the simulated camera answers with: a JPEG or a PNG, within what a device may send, and its size. */
+function cameraPictureOf(path: string): {
+  readonly mediaType: CameraFrame["mediaType"];
+  readonly data: string;
+  readonly width?: number;
+  readonly height?: number;
+} {
   const data = readFileSync(path);
   const mediaType = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
   if (data.length > DEVICE_MAX_FRAME_BYTES || !isFrameOf(mediaType, data))
     throw new TaviError("INVALID_INPUT", `${path} is not a JPEG or PNG of at most ${String(DEVICE_MAX_FRAME_BYTES)} bytes`);
-  return { mediaType, data: data.toString("base64") };
+  // A picture whose header gives no size is sent without one, as an older sidecar's is.
+  return { mediaType, data: data.toString("base64"), ...pictureSizeOf(data) };
+}
+
+/** A PNG's or a baseline/progressive JPEG's pixel size, read from its header; undefined when it has none. */
+export function pictureSizeOf(data: Uint8Array): { readonly width: number; readonly height: number } | undefined {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (data[0] === 0x89 && data.length >= 24) return { width: view.getUint32(16), height: view.getUint32(20) };
+  // A JPEG: walk its segments to the first start-of-frame marker (C0-CF, but not C4, C8 or CC).
+  let at = 2;
+  while (at + 9 <= data.length && data[at] === 0xff) {
+    // Fill bytes: a marker may be preceded by any number of 0xFF.
+    while (data[at + 1] === 0xff) at += 1;
+    const marker = data[at + 1] ?? 0;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+      return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+    at += 2 + view.getUint16(at + 2);
+  }
+  return undefined;
 }
 
 const replyName = (index: number): string => `${String(index).padStart(2, "0")}-reply.wav`;

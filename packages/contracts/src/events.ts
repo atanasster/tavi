@@ -12,7 +12,14 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
-import { DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS, DeviceEffectSchema } from "./device-ipc.js";
+import {
+  CAMERA_ZONES,
+  CameraIdSchema,
+  DEVICE_PHRASE_NAMES,
+  DEVICE_QOS_LEVELS,
+  DEVICE_QOS_REASONS,
+  DeviceEffectSchema,
+} from "./device-ipc.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -226,13 +233,22 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    * Take one frame, on a device's camera subscription only (`device watch`):
    * `camera.look` asked for it. The sidecar answers with `device frame`
    * naming `captureId`, the frame shrunk to at most `maxEdge` pixels on its
-   * longer side. No other subscription carries it, so no client protocol bump.
+   * longer side: from camera `cameraId` (absent: its only one), cropped to
+   * `zone` first when it names one. `read: "code"` asks for the sharpest
+   * still, for a code or text to be read. `frames` and `intervalMs` are
+   * reserved for bursts. No other subscription carries it, so no client
+   * protocol bump.
    */
   z.object({
     ...envelope,
     kind: z.literal("camera.capture"),
     captureId: IdSchema,
     maxEdge: z.number().int().min(64).max(4096),
+    cameraId: CameraIdSchema.optional(),
+    zone: z.enum(CAMERA_ZONES).optional(),
+    read: z.literal("code").optional(),
+    frames: z.number().int().min(1).max(16).optional(),
+    intervalMs: z.number().int().min(0).max(10_000).optional(),
   }),
   /**
    * How hard the board is pressed (`DEVICE_QOS_LEVELS`), on a device's watch subscription only (`device watch`): sent

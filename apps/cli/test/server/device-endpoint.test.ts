@@ -1830,7 +1830,12 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     defaultModel: "qwen3.5-2b",
   };
   /** "What do you see" spoken to a simulated sidecar whose camera shows `picture`; the run it reports. */
-  const simulateLook = async (directory: string, withCamera = true): Promise<SimulatedRun> => {
+  const simulateLook = async (
+    directory: string,
+    withCamera = true,
+    cameraAgeMs?: number,
+    cameraDelayMs?: number,
+  ): Promise<SimulatedRun> => {
     const picture = join(directory, "table.jpg");
     writeFileSync(picture, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
     const io = capture();
@@ -1839,6 +1844,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       utterances: spokenWavs(directory, ["What do you see"]),
       outDirectory: join(directory, "out"),
       ...(withCamera ? { camera: picture } : {}),
+      ...(cameraAgeMs === undefined ? {} : { cameraAgeMs }),
+      ...(cameraDelayMs === undefined ? {} : { cameraDelayMs }),
       format: "json",
       dataDirectory: directory,
     } as const;
@@ -1892,6 +1899,28 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // No camera: the model's own look fails as the tool does today, and it answers from that.
     await simulateLook(directory, false);
     expect(requests[0]).not.toMatch(/camera-frame:/);
+  });
+
+  it("does not show a stale picture: the model is told the camera was slow", async () => {
+    const directory = directories.create();
+    const { model, requests } = lookingModel("The camera was slow.");
+    const handle = await startDevice(directory, model, true, [], undefined, localVision);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["camera.look"] });
+    const run = await simulateLook(directory, true, 3_000);
+    expect(run.looks).toBe(1);
+    expect(requests[0]).not.toMatch(/camera-frame:/);
+    expect(requests[0]).toContain("the camera was slow: its picture was 3000 ms old");
+  });
+
+  it("waits for a camera that answers late, within its time, and shows the picture", async () => {
+    const directory = directories.create();
+    const { model, requests } = lookingModel("A cup.");
+    const handle = await startDevice(directory, model, true, [], undefined, localVision);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["camera.look"] });
+    const run = await simulateLook(directory, true, undefined, 50);
+    expect(run.looks).toBe(1);
+    expect(requests[0]).toMatch(/camera-frame:[0-9a-f-]{36}/);
+    expect(readFileSync(join(directory, "out", "transcript.txt"), "utf8")).toContain("50 ms late");
   });
 
   it("refuses firstCalls from a client", async () => {
