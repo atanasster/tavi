@@ -107,9 +107,9 @@ describe("the camera button", () => {
     );
     const input = shown.querySelector("input[type=file]") as HTMLInputElement;
     expect(input.getAttribute("capture")).toBe("environment");
-    const click = vi.spyOn(input, "click").mockImplementation(() => undefined);
+    const picker = vi.spyOn(input, "click").mockImplementation(() => undefined);
     await act(async () => (shown.querySelector("button") as HTMLButtonElement).click());
-    expect(click).toHaveBeenCalledTimes(1);
+    expect(picker).toHaveBeenCalledTimes(1);
     expect(document.querySelector("dialog")).toBeNull();
   });
 
@@ -136,11 +136,11 @@ describe("the camera button", () => {
     const choose = [...document.querySelectorAll("dialog button")].find((button) => button.textContent === "Choose a photo");
     expect(choose).toBeDefined();
     const input = shown.querySelector("input[type=file]") as HTMLInputElement;
-    const click = vi.spyOn(input, "click").mockImplementation(() => undefined);
+    const picker = vi.spyOn(input, "click").mockImplementation(() => undefined);
     await act(async () => (choose as HTMLButtonElement).click());
-    expect(click).toHaveBeenCalledTimes(1);
+    expect(picker).toHaveBeenCalledTimes(1);
     await act(async () => (shown.querySelector("button") as HTMLButtonElement).click());
-    expect(click).toHaveBeenCalledTimes(2);
+    expect(picker).toHaveBeenCalledTimes(2);
     expect(document.querySelector("dialog")).toBeNull();
   });
 
