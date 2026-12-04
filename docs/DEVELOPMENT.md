@@ -478,6 +478,27 @@ preload. `--executable` and `--client` profile an installed release tree (its
 `node_modules/@tavi/cli/dist/executable.mjs` and
 `node_modules/@tavi/client/dist/node.mjs`) instead of this checkout's build.
 
+### What the owner loads
+
+```bash
+node scripts/serve-loads.mjs [--profile device] [--plugins-off <id,id>] [--settle-ms <ms>] [--out <file.json>] \
+  [--executable <tavi executable.mjs> --client <@tavi/client node.mjs>]
+```
+
+Starts the built `tavi serve` on a fresh data directory with no model, under
+a module hook (`scripts/profile/load-hook.mjs`) that records every module the
+owner's main thread loads, ES module or CommonJS. Worker threads are not
+counted: under `--profile device` the database runs in the main thread
+(`--low-memory`), but without it the database worker's modules are missing
+from the listing. Once the owner answers its first `doctor`
+(ready) and has settled (`--settle-ms`, default 2000), it is stopped, and the
+listing is written: totals before and after ready, each package's modules,
+bytes, formats and first load, and every module with its path from its
+package folder down. `--plugins-off` disables those plugins first, so the
+difference between two listings is what a plugin brings. Node's built-ins
+count as one package with no bytes. A summary table goes to stderr; the JSON
+goes to `--out`, else stdout.
+
 ### The voice slice
 
 ```bash

@@ -86,3 +86,22 @@ export function stringAttribution(
 
 /** The package a module belongs to, from its V8 script name (a URL or a path, POSIX or Windows). */
 export function packageOfScript(url: string): string;
+
+/** The owner process as `waitForOwner` and `stopOwner` see it: a spawned child. */
+interface OwnerProcess {
+  readonly exitCode: number | null;
+  readonly signalCode: string | null;
+  kill(signal: string): boolean;
+  once(event: "exit", listener: () => void): unknown;
+}
+
+/** Waits for a starting owner's `ipc.json` and a connected client; throws if it exits first or times out. */
+export function waitForOwner<Client>(
+  owner: OwnerProcess,
+  dataDir: string,
+  connectToOwner: (dataDir: string) => Promise<Client>,
+  options?: { readonly startTime?: number; readonly timeoutMs?: number; readonly stderr?: () => string },
+): Promise<{ client: Client; ipcJsonMs: number }>;
+
+/** Stops an owner with SIGTERM, and SIGKILL after `graceMs`; true when it had to be killed. */
+export function stopOwner(owner: OwnerProcess, graceMs?: number): Promise<boolean>;

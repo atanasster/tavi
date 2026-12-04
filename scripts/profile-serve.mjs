@@ -824,6 +824,52 @@ async function commandOf(pid) {
 }
 
 /**
+ * Waits for a starting owner: its `runtime/ipc.json`, then a client connected to it. Returns the client and when
+ * `ipc.json` appeared (ms after `startTime`, a `performance.now()`); throws with the owner's stderr if it exits first
+ * or nothing connects within `timeoutMs`.
+ */
+export async function waitForOwner(
+  owner,
+  dataDir,
+  connectToOwner,
+  { startTime = performance.now(), timeoutMs = 20_000, stderr = () => "" } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  let ipcJsonMs;
+  while (Date.now() < deadline) {
+    if (owner.exitCode !== null || owner.signalCode !== null) {
+      throw new Error(`tavi serve exited early (code=${owner.exitCode}, signal=${owner.signalCode}): ${stderr()}`);
+    }
+    if (existsSync(join(dataDir, "runtime", "ipc.json"))) {
+      ipcJsonMs ??= performance.now() - startTime;
+      try {
+        return { client: await connectToOwner(dataDir), ipcJsonMs };
+      } catch {
+        // Owner still binding socket.
+      }
+    }
+    await sleep(25);
+  }
+  throw new Error(`Timed out waiting for tavi serve IPC: ${stderr()}`);
+}
+
+/** Stops an owner with SIGTERM, and SIGKILL after `graceMs`; true when it had to be killed. */
+export async function stopOwner(owner, graceMs = 3000) {
+  if (owner.exitCode !== null || owner.signalCode !== null) return false;
+  owner.kill("SIGTERM");
+  return await new Promise((settle) => {
+    const timer = setTimeout(() => {
+      owner.kill("SIGKILL");
+      settle(true);
+    }, graceMs);
+    owner.once("exit", () => {
+      clearTimeout(timer);
+      settle(false);
+    });
+  });
+}
+
+/**
  * The owner's environment for one iteration: the compile cache in `cacheDirectory` (or off), the service unit's flags
  * with `--unit-flags`, and the preload that answers `--gc` and `--heap-snapshot` through `control`.
  */
@@ -904,26 +950,9 @@ async function runIteration(options, connectToOwner, { takeSnapshot, cache }) {
     });
 
     // Wait for discovery socket + first authenticated IPC connect + doctor.
-    const deadline = Date.now() + 20_000;
-    let ipcJsonMs;
-    while (Date.now() < deadline) {
-      if (serveProc.exitCode !== null || serveProc.signalCode !== null) {
-        throw new Error(`tavi serve exited early (code=${serveProc.exitCode}, signal=${serveProc.signalCode}): ${stderrBuf}`);
-      }
-      if (existsSync(join(dataDir, "runtime", "ipc.json"))) {
-        ipcJsonMs ??= performance.now() - startTime;
-        try {
-          client = await connectToOwner(dataDir);
-          break;
-        } catch {
-          // Owner still binding socket.
-        }
-      }
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    if (client === undefined) {
-      throw new Error(`Timed out waiting for tavi serve IPC: ${stderrBuf}`);
-    }
+    const ready = await waitForOwner(serveProc, dataDir, connectToOwner, { startTime, stderr: () => stderrBuf });
+    client = ready.client;
+    const { ipcJsonMs } = ready;
     const doctorStart = await client.request("doctor", {});
     const coldStartMs = performance.now() - startTime;
 
@@ -1141,19 +1170,7 @@ async function runIteration(options, connectToOwner, { takeSnapshot, cache }) {
   } finally {
     if (sampler !== undefined) clearInterval(sampler);
     client?.close();
-    if (serveProc !== undefined && serveProc.exitCode === null && serveProc.signalCode === null) {
-      serveProc.kill("SIGTERM");
-      await new Promise((r) => {
-        const timer = setTimeout(() => {
-          serveProc.kill("SIGKILL");
-          r();
-        }, 3000);
-        serveProc.once("exit", () => {
-          clearTimeout(timer);
-          r();
-        });
-      });
-    }
+    if (serveProc !== undefined) await stopOwner(serveProc);
     await stub.close();
     rmSync(workRoot, { recursive: true, force: true });
   }
