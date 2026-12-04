@@ -4,6 +4,7 @@ import {
   type ModelConnection,
   TaviError,
   VIDEO_CATALOG_CAPABILITY,
+  IMAGE_CATALOG_CAPABILITY,
   llamaServerPropsOf,
   llamaServerPropsUrl,
   promptCacheOf,
@@ -77,13 +78,13 @@ interface ListingEntry {
  */
 function listedCapabilities(raw: ListingEntry): string[] {
   const modalities = raw.architecture?.input_modalities;
-  return Array.isArray(modalities) && modalities.some((modality) => typeof modality === "string" && modality.toLowerCase() === "video")
-    ? [VIDEO_CATALOG_CAPABILITY]
-    : [];
+  const has = (wanted: string): boolean =>
+    Array.isArray(modalities) && modalities.some((modality) => typeof modality === "string" && modality.toLowerCase() === wanted);
+  return [...(has("video") ? [VIDEO_CATALOG_CAPABILITY] : []), ...(has("image") ? [IMAGE_CATALOG_CAPABILITY] : [])];
 }
 
 /** The capability tokens discovery owns: it replaces these on a row, and keeps the rest. */
-export const DISCOVERY_CAPABILITIES: readonly string[] = [VIDEO_CATALOG_CAPABILITY];
+export const DISCOVERY_CAPABILITIES: readonly string[] = [VIDEO_CATALOG_CAPABILITY, IMAGE_CATALOG_CAPABILITY];
 
 /** The first candidate that is a positive integer, or nothing. */
 function capacity(...candidates: readonly unknown[]): number | undefined {
@@ -213,22 +214,28 @@ export async function discoverModels(options: ModelDiscoveryOptions): Promise<re
 }
 
 /**
- * `llama-server` lists its model with no context length: the one it runs is its own setting (`-c`), which its
- * `/props` says. A model the listing gave no context is given that one; a server that does not answer keeps the list.
+ * `llama-server` lists its model with no context length and no modalities: the context it runs is its own setting
+ * (`-c`), and whether it reads images is whether a projector is loaded (`--mmproj`), both of which its `/props` says.
+ * A model the listing gave no context is given that one, and every listed model reads images when a projector is
+ * loaded; a server that does not answer keeps the list.
  */
 async function withServerContext(
   models: readonly ModelCatalogEntry[],
   credential: string,
   options: ModelDiscoveryOptions,
 ): Promise<readonly ModelCatalogEntry[]> {
-  if (promptCacheOf(options.connection.baseUrl).cachePrompt !== true || models.every((model) => model.contextWindow !== undefined))
-    return models;
+  if (promptCacheOf(options.connection.baseUrl).cachePrompt !== true) return models;
   const props = await requestJson(llamaServerPropsUrl(options.connection.baseUrl), credential, options, "llama-server props").catch(
     () => undefined,
   );
-  const { contextLength } = llamaServerPropsOf(props);
-  if (contextLength === undefined) return models;
-  return models.map((model) => (model.contextWindow === undefined ? { ...model, contextWindow: contextLength } : model));
+  const { contextLength, vision } = llamaServerPropsOf(props);
+  return models.map((model) => ({
+    ...model,
+    ...(model.contextWindow === undefined && contextLength !== undefined ? { contextWindow: contextLength } : {}),
+    ...(vision === true && !model.capabilities.includes(IMAGE_CATALOG_CAPABILITY)
+      ? { capabilities: [...model.capabilities, IMAGE_CATALOG_CAPABILITY] }
+      : {}),
+  }));
 }
 
 /** Capability tokens a connection test can observe. */

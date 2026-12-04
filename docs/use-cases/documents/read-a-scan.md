@@ -7,7 +7,7 @@ A scanned letter is a picture of text: Tavi reads it on this computer with OCR, 
 
 ## 1. Attach the scan
 
-Run `tavi ui`, and in **Home**'s message box choose the paperclip and pick the scanned PDF. A scan saved as a photo (PNG or JPEG) is refused in the canvas: save or print it as a PDF first.
+Run `tavi ui`, and in **Home**'s message box choose the paperclip and pick the scanned PDF. A scan saved as a photo (PNG, JPEG or WebP) is attached too, shrunk to 1,568 pixels on its longer side; for small print, save or print it as a PDF instead, which keeps its full resolution.
 
 ![The message box with letter-scan.pdf attached as a chip above the paperclip](../../assets/use-cases/documents/read-a-scan/01-attach-the-scan.webp)
 

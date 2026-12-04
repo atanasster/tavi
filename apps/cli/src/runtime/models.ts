@@ -43,7 +43,8 @@ import { onboardingTurnRecorder } from "../features/onboard/verification.js";
 import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { createEmbeddingRole } from "../features/memory/embedding-role.js";
-import { createAiSdkModelAdapter, createModelScheduler, modelReadsImages, type ProviderConnection } from "@tavi/agent-host/models";
+import { createAiSdkModelAdapter, createModelScheduler, type ProviderConnection } from "@tavi/agent-host/models";
+import { readsImagesOf } from "../features/models/reads-images.js";
 import { join } from "node:path";
 import { MAX_VIEW_IMAGE_BYTES, unviewableImage, VIEWABLE_IMAGE_TYPES } from "../features/tools/assistant.js";
 import { attendedVideoResolver } from "../features/video/tools.js";
@@ -389,14 +390,18 @@ export async function composeModels(composed: PluginsContext) {
   /** The model a chat runs on now: its own when it has one, else the first of the default chain. */
   const chatModelOf = async (workspaceId: string, taskId: string | undefined): Promise<ModelTarget | undefined> =>
     (taskId === undefined ? undefined : await savedTarget(workspaceId, taskId)) ?? (await defaultChain(workspaceId))[0];
+  /** Whether a model reads images, by its name or its catalog (`readsImagesOf`). */
+  const targetReadsImages = async (target: ModelTarget): Promise<boolean> =>
+    await readsImagesOf(persistencePort.repositories.modelConfig, target);
   /** Whether the model a chat runs on now (`chatModelOf`) reads images. */
   const readsImages = async (workspaceId: string, taskId: string | undefined): Promise<boolean> => {
     const model = await chatModelOf(workspaceId, taskId);
-    return model !== undefined && modelReadsImages(model.model);
+    return model !== undefined && (await targetReadsImages(model));
   };
   const localChatModels = {
     chatModelOf,
     readsImages,
+    targetReadsImages,
     isLocal: chatIsLocal,
     areLocal: chatsAreLocal,
     runsLocal: chatRunsLocal,
@@ -548,11 +553,14 @@ export async function composeModels(composed: PluginsContext) {
           adapter: createAiSdkModelAdapter({
             ...(memoryProfile.localKeepAlive === undefined ? {} : { localKeepAlive: memoryProfile.localKeepAlive }),
             // The device profile sends no model call or embedding off the device (the router is held local above).
-            ...(memoryProfile.deviceProfile ? { localOnly: true } : {}),
+            // ...and shows a request at most two images, the newest kept across turns.
+            ...(memoryProfile.deviceProfile ? { localOnly: true, deviceProfile: true } : {}),
             // The stored record's `localOnly` mark, which a connection launched from `serve --connection` lacks.
             locality: async (connection) => (await modelConnectionLocality(connection.connectionId)) ?? connectionLocality(connection),
             connections: routingConnections,
             connection: liveConnection,
+            // A model is sent images by its name, or when its endpoint said it reads them (a loaded projector).
+            supportsImages: async (model, connectionId) => await targetReadsImages({ connectionId, model }),
             readSecret: modelSecret,
             // The workflow's clock, which keeps the `Retry-After` waits.
             now: () => Date.parse(clock.now()),

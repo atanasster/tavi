@@ -206,7 +206,6 @@ import {
   strandedAdmissions,
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
-import { modelReadsImages } from "@tavi/agent-host/models";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
@@ -2129,7 +2128,9 @@ async function dispatchCommand(
           localChats: runtime.localChats,
           // A message's photos are looked at before its first model step when the chat's model reads images.
           readsImages: async (workspaceId, taskId, chosen) =>
-            chosen === undefined ? await runtime.localChats.readsImages(workspaceId, taskId) : modelReadsImages(chosen.model),
+            chosen === undefined
+              ? await runtime.localChats.readsImages(workspaceId, taskId)
+              : await runtime.localChats.targetReadsImages(chosen),
           ownerSession: runtime.ownerSession,
           reserveSubscription: () =>
             openSubscription(

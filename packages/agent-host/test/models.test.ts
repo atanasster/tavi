@@ -15,6 +15,11 @@ import {
   anthropicTakesEffort,
   createAiSdkModelAdapter,
   firstShownImage,
+  CLOUD_IMAGE_WINDOW,
+  CLOUD_IMAGE_WINDOW_STABLE,
+  DEVICE_IMAGE_WINDOW,
+  LOCAL_IMAGE_WINDOW,
+  imageWindowOf,
   modelReadsImages,
   openaiReasoningModel,
   readRetryAfterMs,
@@ -1936,10 +1941,47 @@ describe("an image only for a model that reads one", () => {
     expect(resolveMedia.mock.calls.map(([id]) => id)).toEqual(["u4", "u5", "u6", "u7", "u8", "u9"]);
   });
 
+  it("shows a device two images, a local model four, and a cloud model as before", async () => {
+    expect(imageWindowOf({ deviceProfile: true, local: true, stable: true })).toBe(DEVICE_IMAGE_WINDOW);
+    expect(imageWindowOf({ deviceProfile: false, local: true, stable: false })).toBe(LOCAL_IMAGE_WINDOW);
+    expect(imageWindowOf({ deviceProfile: false, local: false, stable: true })).toBe(CLOUD_IMAGE_WINDOW_STABLE);
+    expect(imageWindowOf({ deviceProfile: false, local: false, stable: false })).toBe(CLOUD_IMAGE_WINDOW);
+    // A device keeps its two until a third arrives, then only the newest: what comes before it changes only then.
+    expect([1, 2, 3, 4, 5].map((count) => firstShownImage(count, DEVICE_IMAGE_WINDOW))).toEqual([0, 0, 2, 2, 4]);
+    // A local model: four, the oldest two dropped at once.
+    expect([4, 5, 6, 7].map((count) => firstShownImage(count, LOCAL_IMAGE_WINDOW))).toEqual([0, 2, 2, 4]);
+    const looks: ModelMessage[] = [1, 2, 3].flatMap((index): ModelMessage[] => [
+      {
+        id: `a${index}`,
+        role: "assistant",
+        text: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        toolCalls: [{ id: `c${index}`, name: "artifacts.view_image", input: {} }],
+      },
+      {
+        id: `t${index}`,
+        role: "tool",
+        text: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        toolResults: [
+          {
+            toolCallId: `c${index}`,
+            toolName: "artifacts.view_image",
+            isError: false,
+            output: { taviMedia: { artifactId: `img${index}`, mediaType: "image/png" } },
+          },
+        ],
+      },
+    ]);
+    const resolveMedia = vi.fn((_id: string) => ({ mediaType: "image/png", data: new Uint8Array([1]) }));
+    await toSdkMessages(looks, new Map(), resolveMedia, undefined, undefined, true, undefined, true, DEVICE_IMAGE_WINDOW);
+    expect(resolveMedia.mock.calls.map(([id]) => id)).toEqual(["img3"]);
+  });
+
   it("under promptLayout v2 shows images in strides and words each result the same, shown or not", async () => {
     // Up to six shown; past that the oldest three go at once.
-    expect([1, 6, 7, 8, 9, 10, 13].map((count) => firstShownImage(count, true))).toEqual([0, 0, 3, 3, 3, 6, 9]);
-    expect(firstShownImage(7, false)).toBe(4);
+    expect([1, 6, 7, 8, 9, 10, 13].map((count) => firstShownImage(count, CLOUD_IMAGE_WINDOW_STABLE))).toEqual([0, 0, 3, 3, 3, 6, 9]);
+    expect(firstShownImage(7, CLOUD_IMAGE_WINDOW)).toBe(4);
     const shot = (index: number): ModelMessage[] => [
       {
         id: `a${index}`,

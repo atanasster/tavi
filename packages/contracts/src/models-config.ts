@@ -239,9 +239,11 @@ export function promptCacheOf(baseUrl: string): PromptCacheCapabilities {
   return presetOf(baseUrl)?.promptCache ?? {};
 }
 
-/** What `llama-server` says of itself at `GET /props`: its context length per slot. */
+/** What `llama-server` says of itself at `GET /props`: its context length per slot, and whether a projector is loaded. */
 export interface LlamaServerProps {
   readonly contextLength?: number;
+  /** `modalities.vision`: true with `--mmproj`, so the model it serves reads images whatever its file is called. */
+  readonly vision?: boolean;
 }
 
 /** `llama-server`'s `/props`, beside its OpenAI-compatible `/v1`: the server's root, not the API's. */
@@ -249,13 +251,24 @@ export function llamaServerPropsUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "")}/props`;
 }
 
-/** The part of a `/props` answer Tavi reads (`default_generation_settings.n_ctx`); none for anything else. */
+/** The parts of a `/props` answer Tavi reads (`default_generation_settings.n_ctx`, `modalities.vision`); none for anything else. */
 export function llamaServerPropsOf(body: unknown): LlamaServerProps {
   if (body === null || typeof body !== "object") return {};
   const settings = (body as { readonly default_generation_settings?: unknown }).default_generation_settings;
   const nCtx = settings !== null && typeof settings === "object" ? (settings as { readonly n_ctx?: unknown }).n_ctx : undefined;
-  return typeof nCtx === "number" && Number.isSafeInteger(nCtx) && nCtx > 0 ? { contextLength: nCtx } : {};
+  const modalities = (body as { readonly modalities?: unknown }).modalities;
+  const vision = modalities !== null && typeof modalities === "object" ? (modalities as { readonly vision?: unknown }).vision : undefined;
+  return {
+    ...(typeof nCtx === "number" && Number.isSafeInteger(nCtx) && nCtx > 0 ? { contextLength: nCtx } : {}),
+    ...(typeof vision === "boolean" ? { vision } : {}),
+  };
 }
+
+/**
+ * The capability token that says a model reads images, from what its endpoint reported: a listing's
+ * `architecture.input_modalities` or `llama-server`'s `/props` (`modalities.vision`). Discovery owns it.
+ */
+export const IMAGE_CATALOG_CAPABILITY = "image";
 
 /** Whether an endpoint never takes a video, by its preset. */
 export function presetVideoNever(baseUrl: string): boolean {

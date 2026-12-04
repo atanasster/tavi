@@ -4,6 +4,7 @@ import {
   ATTACHMENT_UPLOAD_PDF_MAX_BYTES,
   ATTACHMENT_UPLOAD_VIDEO_MAX_BYTES,
   IPC_MAX_PROMPT_CHARS,
+  imageBudgetOf,
   sniffAudioContainer,
   type ArtifactUploadAnswer,
 } from "@tavi/contracts";
@@ -32,7 +33,8 @@ export const MAX_ATTACHMENT_BYTES = 48 * 1024;
 export const MAX_ATTACHMENTS = 5;
 const TEXT_FILE_ACCEPT = ".txt,.md,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.sh,.sql,.log,.rs,.go,.java,.c,.h,.cpp";
 const VIDEO_FILE_ACCEPT = ".mp4,.mov,.m4v,.webm,.gif";
-const IMAGE_FILE_ACCEPT = ".png,.jpg,.jpeg";
+const IMAGE_FILE_ACCEPT = ".png,.jpg,.jpeg,.webp";
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 /** The audio `audio.transcribe` reads: Ogg (Opus, a voice note), MP3, M4A, WAV and raw AAC. */
 const AUDIO_FILE_ACCEPT = ".ogg,.opus,.mp3,.m4a,.wav,.aac";
 const AUDIO_TYPES = ["audio/ogg", "audio/opus", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/x-wav", "audio/aac"];
@@ -54,20 +56,61 @@ function headIs(media: UploadAttachment["media"], head: Uint8Array): boolean {
   if (media === "image")
     return (
       [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => head[index] === byte) ||
-      (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)
+      (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) ||
+      (ascii(0, "RIFF") && ascii(8, "WEBP"))
     );
   // An ISO media file (MP4, MOV, M4V), or Matroska's EBML header (WebM).
   return ascii(4, "ftyp") || (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3);
 }
 
-export async function readAttachment(file: File): Promise<Attachment> {
+/** JPEG quality a shrunk photo is written at. */
+const SHRUNK_PHOTO_QUALITY = 0.9;
+
+/**
+ * A photo as it is sent: drawn upright (its EXIF orientation applied) in a canvas no longer on its longer side than
+ * `longEdge` (`imageBudgetOf`), as a JPEG. A phone's 12 MP photo is then well under the upload's cap, and a model
+ * reads it the right way up. A photo the browser cannot decode here is sent as it is, for the owner to judge; a PNG
+ * already within the budget is too, since it carries no orientation to apply.
+ */
+export async function shrinkPhoto(file: File, longEdge: number = imageBudgetOf().longEdge): Promise<File> {
+  if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return file;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    return file;
+  }
+  try {
+    const longer = Math.max(bitmap.width, bitmap.height);
+    if (longer <= longEdge && file.type === "image/png" && file.size <= ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES) return file;
+    const scale = Math.min(1, longEdge / longer);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = new OffscreenCanvas(width, height);
+    const context = canvas.getContext("2d");
+    if (context === null) return file;
+    // A transparent PNG's clear pixels become white, not a JPEG's black.
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0, width, height);
+    const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: SHRUNK_PHOTO_QUALITY });
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" });
+  } finally {
+    bitmap.close();
+  }
+}
+
+export async function readAttachment(chosen: File): Promise<Attachment> {
+  const named = `.${chosen.name.split(".").at(-1)?.toLowerCase()}`;
+  // A photo is shrunk before anything else is asked of it: the cap applies to what is sent.
+  const file = IMAGE_FILE_ACCEPT.split(",").includes(named) || IMAGE_TYPES.includes(chosen.type) ? await shrinkPhoto(chosen) : chosen;
   const extension = `.${file.name.split(".").at(-1)?.toLowerCase()}`;
   const media: UploadAttachment["media"] | undefined =
     extension === ".pdf" || file.type === "application/pdf"
       ? "pdf"
       : extension === ".gif" || file.type === "image/gif"
         ? "gif"
-        : IMAGE_FILE_ACCEPT.split(",").includes(extension) || ["image/png", "image/jpeg"].includes(file.type)
+        : IMAGE_FILE_ACCEPT.split(",").includes(extension) || IMAGE_TYPES.includes(file.type)
           ? "image"
           : AUDIO_FILE_ACCEPT.split(",").includes(extension) || AUDIO_TYPES.includes(file.type)
             ? "audio"

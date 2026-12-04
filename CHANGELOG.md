@@ -18,6 +18,13 @@ change behaviour or stored data.
   picture, and a device's camera asks for the largest picture that reads within
   `camera.glanceBudgetMs` (4 s unless set; 448 pixels with no measurement),
   smaller while the board is pressed. `tavi doctor` has a Vision line.
+- The web UI draws a photo upright and shrinks it to 1,568 pixels on its longer
+  side before it is uploaded, so a phone's full-size photo is no longer refused,
+  and it takes WebP. Under `--profile device` a request shows at most two
+  images, and on another local connection four, so a follow-up about the same
+  picture is not read again. `tavi models discover` records that a
+  `llama-server` with a projector loaded reads images, whatever the model is
+  called.
 
 ## 0.5.0 — 2026-11-23
 

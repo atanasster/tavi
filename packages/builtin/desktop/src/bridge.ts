@@ -19,6 +19,7 @@ import {
   TaviError,
   refusedEarly,
   toLogicalPoint,
+  SCREENSHOT_BUDGET,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
@@ -217,7 +218,11 @@ function sameDesktopApp(raw: Record<string, unknown>, app: DesktopAppInfo): bool
  * Computes downscaled image dimensions preserving aspect ratio, and returns a
  * `BrowserCaptureScale` suitable for clamped `toLogicalPoint` inverse mapping.
  */
-export function resolveDisplayDims(logicalWidth: number, logicalHeight: number, maxWidth = 1280): BrowserCaptureScale {
+export function resolveDisplayDims(
+  logicalWidth: number,
+  logicalHeight: number,
+  maxWidth: number = SCREENSHOT_BUDGET.width,
+): BrowserCaptureScale {
   const lw = Math.max(1, Math.round(logicalWidth));
   const lh = Math.max(1, Math.round(logicalHeight));
   const targetWidth = Math.min(lw, Math.max(160, Math.round(maxWidth)));
@@ -722,7 +727,8 @@ export class SwiftDesktopBridge implements DesktopPort {
   }
 
   public async capture(target: DesktopCaptureTarget, options: SwiftDesktopCaptureOptions = {}): Promise<DesktopCaptureResult> {
-    const maxWidth = options.maxWidth ?? 1280;
+    // A screenshot's width for a model, as every producer takes it (`imageBudgetOf`).
+    const maxWidth = options.maxWidth ?? SCREENSHOT_BUDGET.width;
     const raw = await this.request<Record<string, unknown>>(
       "capture",
       {

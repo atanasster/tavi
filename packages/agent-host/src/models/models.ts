@@ -137,11 +137,38 @@ export const MAX_SHOWN_IMAGES = TOOL_MEDIA_MAX;
 export const MAX_SHOWN_IMAGES_STABLE = 6;
 export const SHOWN_IMAGES_STRIDE = 3;
 
-/** Where the shown images begin among `count`: the latest `MAX_SHOWN_IMAGES`, or under `v2` a window that moves in strides. */
-export function firstShownImage(count: number, stable: boolean): number {
-  if (!stable) return Math.max(0, count - MAX_SHOWN_IMAGES);
-  if (count <= MAX_SHOWN_IMAGES_STABLE) return 0;
-  return SHOWN_IMAGES_STRIDE * Math.ceil((count - MAX_SHOWN_IMAGES_STABLE) / SHOWN_IMAGES_STRIDE);
+/** How many of the latest images a request shows, and how many of the oldest drop at once when there are more. */
+export interface ImageWindow {
+  readonly max: number;
+  readonly stride: number;
+}
+/** A cloud connection's window: the latest three, or under `v2` six in strides of three. */
+export const CLOUD_IMAGE_WINDOW: ImageWindow = { max: MAX_SHOWN_IMAGES, stride: 1 };
+export const CLOUD_IMAGE_WINDOW_STABLE: ImageWindow = { max: MAX_SHOWN_IMAGES_STABLE, stride: SHOWN_IMAGES_STRIDE };
+/** A local connection's: four, two dropped at a time, since a local server reads each image again after a change before it. */
+export const LOCAL_IMAGE_WINDOW: ImageWindow = { max: 4, stride: 2 };
+/**
+ * Under the device profile: two, both dropped once a third arrives, so the newest stays across turns (a follow-up
+ * about the same picture finds it in the server's cache) and what comes before it changes only when a new image has
+ * to be read anyway.
+ */
+export const DEVICE_IMAGE_WINDOW: ImageWindow = { max: 2, stride: 2 };
+
+/** The window a request's images are shown in: by the owner's profile, then by where the model runs. */
+export function imageWindowOf(options: {
+  readonly deviceProfile: boolean;
+  readonly local: boolean;
+  readonly stable: boolean;
+}): ImageWindow {
+  if (options.deviceProfile) return DEVICE_IMAGE_WINDOW;
+  if (options.local) return LOCAL_IMAGE_WINDOW;
+  return options.stable ? CLOUD_IMAGE_WINDOW_STABLE : CLOUD_IMAGE_WINDOW;
+}
+
+/** Where the shown images begin among `count`: the latest `window.max`, the oldest dropped `window.stride` at a time. */
+export function firstShownImage(count: number, window: ImageWindow): number {
+  if (count <= window.max) return 0;
+  return window.stride * Math.ceil((count - window.max) / window.stride);
 }
 
 /** The SDK's tool-result output, as its message type declares it. */
@@ -240,11 +267,13 @@ export interface AiSdkModelAdapterOptions {
   /**
    * Whether a model reads images, so `resolveMedia` is consulted only for one
    * that does: a text-only model sent an image part fails the whole request.
-   * The catalog records no image capability, so the default is
-   * `modelReadsImages`'s list of known vision families — conservative: a
-   * model it does not recognise is sent the result's text.
+   * The owner passes one that also reads the catalog's `image` capability; the
+   * default is `modelReadsImages`'s list of known vision families alone —
+   * conservative: a model it does not recognise is sent the result's text.
    */
-  readonly supportsImages?: (modelId: string, connectionId: string) => boolean;
+  readonly supportsImages?: (modelId: string, connectionId: string) => boolean | Promise<boolean>;
+  /** Whether the owner runs under `--profile device`: then a request shows at most two images (`DEVICE_IMAGE_WINDOW`). */
+  readonly deviceProfile?: boolean;
   /**
    * The bytes of a PDF a `pdf.view` result names, for a connection whose
    * `pdfInput` takes one: an approved document within the owner's
@@ -609,7 +638,8 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     const instructions = defangVideoSentinels(systemInstructions(request.messages));
     // Native video, for a model its owner turned it on for: a model that reads video reads images.
     const videoOn = options.resolveVideo !== undefined && (connection.videoModels ?? []).includes(request.model);
-    const readsImages = videoOn || (options.supportsImages ?? modelReadsImages)(request.model, request.connectionId);
+    const readsImages = videoOn || (await (options.supportsImages ?? modelReadsImages)(request.model, request.connectionId));
+    const local = (await localityOf(connection)) === "local";
     const sentinels: string[] = [];
     const resolveVideo = videoOn ? options.resolveVideo : undefined;
     const videoSending: VideoSending | undefined =
@@ -685,7 +715,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
         messages: await toSdkMessages(
           native ? nativeBreakpoints(request.messages, cachePolicy) : request.messages,
           idToProviderName,
-          readsImages ? localFramesOnly(options.resolveMedia, (await localityOf(connection)) === "local") : undefined,
+          readsImages ? localFramesOnly(options.resolveMedia, local) : undefined,
           connection.pdfInput === "openai-file" && (readsImages || presetOf(connection.baseUrl)?.id === "openrouter")
             ? options.resolveDocument
             : undefined,
@@ -694,6 +724,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
           native ? "anthropic" : !responses,
           request.model,
           request.promptLayout === "v2",
+          imageWindowOf({ deviceProfile: options.deviceProfile === true, local, stable: request.promptLayout === "v2" }),
         ),
         onError: ({ error }) => {
           reportedError = error;
@@ -1068,6 +1099,8 @@ export async function toSdkMessages(
   reasoningModel?: string,
   /** `models.promptLayout` `v2`: images in strides, and media words the same whether a file is attached or not. */
   stableMedia = false,
+  /** The images shown (`imageWindowOf`); absent, the cloud's for the layout. */
+  imageWindow: ImageWindow = stableMedia ? CLOUD_IMAGE_WINDOW_STABLE : CLOUD_IMAGE_WINDOW,
 ): Promise<SdkModelMessage[]> {
   /** The SDK's part-level marker for a message that carries a breakpoint, when the wire takes one. */
   const markerOf = (message: ModelMessage) => {
@@ -1109,7 +1142,7 @@ export async function toSdkMessages(
     // The bytes are a video of a type the reference named, or nothing is sent.
     if (resolved !== undefined && resolved.mediaType === reference?.mediaType) videoFiles.set(newestVideo, resolved);
   }
-  // The latest `MAX_SHOWN_IMAGES` images are shown, counted image by image: one render of three pages is
+  // The latest images the window allows are shown, counted image by image: one render of three pages is
   // shown whole, and older images go first, a result's earlier images before its later ones.
   const imageRefs = messages
     .flatMap((message) =>
@@ -1125,10 +1158,11 @@ export async function toSdkMessages(
     .filter((result) => !documents.has(result) && !videoFiles.has(result))
     .flatMap((result) => toolMediaListOf(result.output).map((_, index) => ({ result, index })));
   const shown = new Map<ModelToolResult, Set<number>>();
-  // Under `v2` the window never starts inside a result: its images all read alike, so one shown in part would
+  // A window that moves in strides never starts inside a result: its images all read alike, so one shown in part would
   // leave the model unable to tell which of its pages it sees.
-  let firstShown = firstShownImage(imageRefs.length, stableMedia);
-  while (stableMedia && firstShown > 0 && imageRefs[firstShown]?.result === imageRefs[firstShown - 1]?.result) firstShown -= 1;
+  let firstShown = firstShownImage(imageRefs.length, imageWindow);
+  while ((stableMedia || imageWindow.stride > 1) && firstShown > 0 && imageRefs[firstShown]?.result === imageRefs[firstShown - 1]?.result)
+    firstShown -= 1;
   for (const { result, index } of imageRefs.slice(firstShown)) {
     const indices = shown.get(result) ?? new Set<number>();
     indices.add(index);
@@ -1280,6 +1314,7 @@ export async function toSdkMessages(
                           output: {
                             type: "computer_screenshot",
                             imageUrl: dataUrl,
+                            // OpenAI's computer use reads a screenshot at full detail; its size is `SCREENSHOT_BUDGET`.
                             detail: "original",
                           },
                         } as never,

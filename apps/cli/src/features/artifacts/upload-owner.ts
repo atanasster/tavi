@@ -109,6 +109,7 @@ const EXTENSIONS: Readonly<Record<UploadContentType, string>> = {
   "image/gif": "gif",
   "image/png": "png",
   "image/jpeg": "jpg",
+  "image/webp": "webp",
   "audio/ogg": "ogg",
   "audio/mpeg": "mp3",
   "audio/mp4": "m4a",
@@ -154,7 +155,7 @@ export async function artifactsUploadCommand(
       if (contentType === undefined)
         throw new TaviError(
           "INVALID_INPUT",
-          `${payload.name} is not a PDF, a video (MP4, MOV, WebM), a GIF, a photo (PNG, JPEG) or an audio file (Ogg, MP3, M4A, WAV, AAC)`,
+          `${payload.name} is not a PDF, a video (MP4, MOV, WebM), a GIF, a photo (PNG, JPEG, WebP) or an audio file (Ogg, MP3, M4A, WAV, AAC)`,
         );
       // Only the tools that read this type are asked about: a video is taken with the PDF tools off, and so on;
       // a photo needs neither, since `artifacts.view_image` shows it. Audio is the video tools' (`audio.transcribe`).

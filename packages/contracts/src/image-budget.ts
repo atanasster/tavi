@@ -1,0 +1,25 @@
+/**
+ * How large a picture put in front of a model is, in one place, so no producer invents its own number: the
+ * desktop's and the browser's screenshots and a video's stills take these constants, and the web UI asks
+ * `imageBudgetOf`. A screenshot (the browser's, the desktop's) is at most `SCREENSHOT_BUDGET`; a photo is
+ * shrunk to `longEdge` on its longer side where the pixels are (the web UI's canvas, the device's sidecar, a video's
+ * frames). A cloud provider resizes a larger picture itself, and `llama-server` caps an image's tokens, so a picture
+ * sent as stored is safe, only dearer.
+ */
+
+/** The size a screenshot is taken at for a model: what computer-use models are trained on. */
+export const SCREENSHOT_BUDGET = { width: 1280, height: 800 } as const;
+/** A photo's longer side for a model that names no other: Claude's, past which its API scales a picture down. */
+export const DEFAULT_IMAGE_LONG_EDGE = 1568;
+
+export interface ImageBudget {
+  /** A photo's longer side, in pixels. */
+  readonly longEdge: number;
+  /** A screenshot's largest size. */
+  readonly screenshot: { readonly width: number; readonly height: number };
+}
+
+/** The budget a picture is sized to: the same for every model today. */
+export function imageBudgetOf(): ImageBudget {
+  return { longEdge: DEFAULT_IMAGE_LONG_EDGE, screenshot: SCREENSHOT_BUDGET };
+}

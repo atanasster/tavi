@@ -26,7 +26,7 @@ Type your question and press Enter. The text file's content is added under your 
 
 ## 4. Know what is refused
 
-A photo saved as PNG or JPEG, or another binary file, is refused with a note under the box saying what can be attached; so is a text file over 48 KB, or a file merely renamed to `.pdf`. Save a photo as a GIF, or put it in a PDF, to send it.
+A photo (PNG, JPEG or WebP) is shrunk to 1,568 pixels on its longer side and uploaded when you send. Another binary file is refused with a note under the box saying what can be attached; so is a text file over 48 KB, or a file merely renamed to `.pdf`.
 
 ![The message box with the note: photo.png: the canvas takes a PDF, a video (MP4, MOV, WebM), a GIF (read as a short clip), or a text or code file; a photo is read when it is sent from a messaging channel](../../assets/use-cases/chat/attach-files-to-chat/04-know-what-is-refused.webp)
 

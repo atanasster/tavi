@@ -15,6 +15,7 @@ import {
   type ModelToolCall,
   type ModelToolResult,
   type PromptLayout,
+  SCREENSHOT_BUDGET,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
@@ -76,7 +77,7 @@ export interface BrowserVisionOptions {
   /** The model that acts by sight for a workspace: one that reads images; only a local one for a chat on a local connection (the call's `context`). */
   readonly target: (workspaceId: string, context: InvocationContext) => Promise<ModelTarget>;
   /** Whether a model is shown images; a vision loop on one that is not would click blind. Absent, every model is. */
-  readonly readsImages?: (target: ModelTarget) => boolean;
+  readonly readsImages?: (target: ModelTarget) => boolean | Promise<boolean>;
   /** The model's native computer-use tool to drive the loop with, for this workspace and model; absent or `undefined`: the generic function-tool loop. */
   readonly nativeVendor?: (
     target: ModelTarget,
@@ -197,7 +198,7 @@ export async function runVisionLoop(
   unattended = false,
 ) {
   const target = await options.target(context.workspaceId, context);
-  if (options.readsImages?.(target) === false)
+  if ((await options.readsImages?.(target)) === false)
     throw new TaviError(
       "CAPABILITY_MISSING",
       `acting by sight needs a model that reads images, and ${target.connectionId}/${target.model} does not: set the workspace's main model to one that does`,
@@ -348,8 +349,8 @@ export async function runVisionLoop(
       if (signal.aborted) throw new TaviError("CANCELLED", "browser.vision_act was cancelled");
       const attemptId = id("attempt");
       const requestFields = adapter.requestFields({
-        width: lastScale?.imageWidth ?? 1280,
-        height: lastScale?.imageHeight ?? 720,
+        width: lastScale?.imageWidth ?? SCREENSHOT_BUDGET.width,
+        height: lastScale?.imageHeight ?? SCREENSHOT_BUDGET.height,
         enableZoom: true,
       });
       const outcome = await options.models.stream(

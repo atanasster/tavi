@@ -1,15 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ATTACHMENT_UPLOAD_CHUNK_CHARS,
   ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES,
   ATTACHMENT_UPLOAD_PDF_MAX_BYTES,
   ATTACHMENT_UPLOAD_VIDEO_MAX_BYTES,
+  imageBudgetOf,
 } from "@tavi/contracts";
 import {
   FILE_ACCEPT,
   composePrompt,
   inlinedFilesOf,
   readAttachment,
+  shrinkPhoto,
   uploadFile,
   uploadsOf,
   MAX_ATTACHMENT_BYTES,
@@ -28,8 +30,8 @@ describe("text attachments", () => {
     expect(composePrompt("", [file])).not.toBe("");
   });
   it("rejects unsupported, oversized, invalid UTF-8 and disguised binary files", async () => {
-    await expect(readAttachment(new File(["x"], "image.webp", { type: "image/webp" }))).rejects.toThrow(
-      "the canvas takes a PDF, a photo (PNG, JPEG), a video",
+    await expect(readAttachment(new File(["x"], "image.heic", { type: "image/heic" }))).rejects.toThrow(
+      "the canvas takes a PDF, a photo (PNG, JPEG, WebP), a video",
     );
     await expect(readAttachment(new File(["x".repeat(MAX_ATTACHMENT_BYTES + 1)], "notes.txt"))).rejects.toThrow("48 KB");
     await expect(readAttachment(new File([new Uint8Array([255])], "notes.txt"))).rejects.toThrow();
@@ -69,10 +71,67 @@ describe("photo attachments", () => {
   it("uploads a PNG or JPEG by its bytes, and refuses a renamed file or one over 5 MB", async () => {
     expect(await readAttachment(new File([png], "shot.png", { type: "image/png" }))).toMatchObject({ kind: "upload", media: "image" });
     expect(await readAttachment(new File([jpeg], "photo.JPG"))).toMatchObject({ kind: "upload", media: "image" });
-    await expect(readAttachment(new File(["just text"], "fake.png"))).rejects.toThrow("not a PNG or JPEG photo");
+    const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+    expect(await readAttachment(new File([webp], "photo.webp"))).toMatchObject({ kind: "upload", media: "image" });
+    await expect(readAttachment(new File(["just text"], "fake.png"))).rejects.toThrow("not a PNG, JPEG or WebP photo");
     const big = new Uint8Array(ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES + 1);
     big.set(png);
     await expect(readAttachment(new File([big], "big.png"))).rejects.toThrow("a photo is at most 5 MB");
+  });
+});
+
+describe("shrinking a photo before upload", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A browser whose decoder sees every photo as `width × height` upright, and whose canvas records what it drew. */
+  function browserSees(width: number, height: number) {
+    const decoded: { readonly imageOrientation?: string }[] = [];
+    const drawn: { readonly width: number; readonly height: number }[] = [];
+    let closed = 0;
+    vi.stubGlobal("createImageBitmap", async (_file: Blob, options: { readonly imageOrientation?: string }) => {
+      decoded.push(options);
+      return { width, height, close: () => (closed += 1) };
+    });
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          return {
+            fillStyle: "",
+            fillRect: () => undefined,
+            drawImage: (_image: unknown, _x: number, _y: number, w: number, h: number) => drawn.push({ width: w, height: h }),
+          };
+        }
+        async convertToBlob(options: { readonly type: string }) {
+          return new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: options.type });
+        }
+      },
+    );
+    return { decoded, drawn, closed: () => closed };
+  }
+
+  it("draws a phone's photo upright, no longer than the budget, as a JPEG under the cap", async () => {
+    const browser = browserSees(3024, 4032);
+    const big = new Uint8Array(ATTACHMENT_UPLOAD_IMAGE_MAX_BYTES + 1);
+    big.set([0xff, 0xd8, 0xff, 0xe1]);
+    const attached = await readAttachment(new File([big], "IMG_0001.HEIC.jpg", { type: "image/jpeg" }));
+    expect(attached).toMatchObject({ kind: "upload", media: "image", name: "IMG_0001.HEIC.jpg" });
+    // Its EXIF orientation is applied as it is decoded, and its longer side stops at the budget.
+    expect(browser.decoded).toEqual([{ imageOrientation: "from-image" }]);
+    expect(browser.drawn).toEqual([{ width: 1176, height: imageBudgetOf().longEdge }]);
+    expect(browser.closed()).toBe(1);
+    expect(attached.kind === "upload" ? attached.file.type : undefined).toBe("image/jpeg");
+  });
+
+  it("sends a PNG already within the budget as it is, and never draws a photo larger than it was", async () => {
+    browserSees(800, 600);
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "shot.png", { type: "image/png" });
+    expect(await shrinkPhoto(png)).toBe(png);
+    const small = browserSees(800, 600);
+    await shrinkPhoto(new File([new Uint8Array([0xff, 0xd8, 0xff])], "small.jpg", { type: "image/jpeg" }));
+    expect(small.drawn).toEqual([{ width: 800, height: 600 }]);
   });
 });
 
@@ -149,10 +208,10 @@ describe("video and GIF attachments", () => {
     await expect(readAttachment(new File([mp4], "loop.gif"))).rejects.toThrow("not a GIF");
     // A container the owner does not take is not attached as a video.
     await expect(readAttachment(new File([webm], "clip.mkv", { type: "video/x-matroska" }))).rejects.toThrow(
-      "the canvas takes a PDF, a photo (PNG, JPEG), a video",
+      "the canvas takes a PDF, a photo (PNG, JPEG, WebP), a video",
     );
     await expect(readAttachment(new File([mp4], "clip.3gp", { type: "video/3gpp" }))).rejects.toThrow(
-      "the canvas takes a PDF, a photo (PNG, JPEG), a video (MP4, MOV, WebM)",
+      "the canvas takes a PDF, a photo (PNG, JPEG, WebP), a video (MP4, MOV, WebM)",
     );
     // 21 MB is too big for a PDF, not for a video; 51 MB is too big for either.
     const sized = (size: number, head: Uint8Array): Uint8Array<ArrayBuffer> => {

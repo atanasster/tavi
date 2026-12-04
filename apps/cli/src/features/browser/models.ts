@@ -89,7 +89,7 @@ export async function visionTarget(
   config: BrowserModelConfig,
   workspaceId: string,
   started: ModelTarget,
-  readsImages: (target: ModelTarget) => boolean,
+  readsImages: (target: ModelTarget) => boolean | Promise<boolean>,
   localChat?: ConnectionLocality,
 ): Promise<ModelTarget> {
   const bindings = await config.listRoleBindings(workspaceId);
@@ -107,7 +107,12 @@ export async function visionTarget(
     ...(fallback === undefined ? [] : [fallback]),
     ...others,
   ];
-  if (localChat === undefined) return candidates.find(readsImages) ?? candidates[0] ?? started;
+  /** The first of `list` that reads images, asked in order. */
+  const firstReading = async (list: readonly ModelTarget[]): Promise<ModelTarget | undefined> => {
+    for (const target of list) if (await readsImages(target)) return target;
+    return undefined;
+  };
+  if (localChat === undefined) return (await firstReading(candidates)) ?? candidates[0] ?? started;
   const local = await localOnly([...candidates, started], localChat, "main", "model that reads images");
-  return local.find(readsImages) ?? local[0];
+  return (await firstReading(local)) ?? local[0];
 }

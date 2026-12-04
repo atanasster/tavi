@@ -388,11 +388,11 @@ export const chat = {
   "chat.attach.tooBig.video": "{name}: видеото или GIF файлът може да е до {size} МБ.",
   "chat.attach.notKind.pdf": "{name}: този файл не е PDF.",
   "chat.attach.notKind.gif": "{name}: този файл не е GIF.",
-  "chat.attach.notKind.image": "{name}: този файл не е PNG или JPEG снимка.",
+  "chat.attach.notKind.image": "{name}: този файл не е PNG, JPEG или WebP снимка.",
   "chat.attach.notKind.video": "{name}: този файл не е MP4, MOV или WebM видео.",
   "chat.attach.notKind.audio": "{name}: този файл не е Ogg, MP3, M4A, WAV или AAC аудио.",
   "chat.attach.unsupported":
-    "{name}: тук може да прикачиш PDF, снимка (PNG, JPEG), видео (MP4, MOV, WebM), GIF (чете се като кратък клип), аудио (Ogg, MP3, M4A, WAV, AAC) или текстов файл и код.",
+    "{name}: тук може да прикачиш PDF, снимка (PNG, JPEG, WebP), видео (MP4, MOV, WebM), GIF (чете се като кратък клип), аудио (Ogg, MP3, M4A, WAV, AAC) или текстов файл и код.",
   "chat.attach.tooBig.text": "{name}: файлът може да е до 48 КБ.",
   "chat.attach.binary": "{name}: двоични файлове не се поддържат.",
   "chat.attach.tooLong": "Съобщението и прикачените файлове надхвърлят 64 000 знака. Махни файл или съкрати съобщението.",

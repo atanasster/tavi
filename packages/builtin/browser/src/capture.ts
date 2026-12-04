@@ -6,6 +6,7 @@ import {
   type BrowserCaptureResult,
   type BrowserCaptureScale,
   browserArtifactLabel,
+  SCREENSHOT_BUDGET,
 } from "@tavi/contracts";
 import { prefixedId } from "@tavi/node-kit";
 import type { Page } from "playwright";
@@ -271,8 +272,8 @@ export async function captureForModel(
   }
   const vpSize =
     typeof (session.page as { readonly viewportSize?: unknown }).viewportSize === "function" ? session.page.viewportSize() : null;
-  const logicalWidth = clip?.width ?? vpSize?.width ?? 1280;
-  const logicalHeight = clip?.height ?? vpSize?.height ?? 720;
+  const logicalWidth = clip?.width ?? vpSize?.width ?? SCREENSHOT_BUDGET.width;
+  const logicalHeight = clip?.height ?? vpSize?.height ?? SCREENSHOT_BUDGET.height;
   const imgDims = readImageDimensions(bytes, logicalWidth, logicalHeight);
   const scale: BrowserCaptureScale = {
     logicalWidth,

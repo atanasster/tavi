@@ -217,6 +217,8 @@ export interface LocalChatModels {
   readonly chatModelOf: (workspaceId: string, taskId: string | undefined) => Promise<ModelTarget | undefined>;
   /** Whether that model reads images. */
   readonly readsImages: (workspaceId: string, taskId: string | undefined) => Promise<boolean>;
+  /** Whether a model reads images: by its name, or because its endpoint said so when discovered. */
+  readonly targetReadsImages: (target: ModelTarget) => Promise<boolean>;
   /** Whether a chat used, or runs on, a local connection. */
   readonly isLocal: (workspaceId: string, taskId: string) => Promise<boolean>;
   /** Which of several chats are local (`isLocal`), asked together; one that cannot be judged answers local. */

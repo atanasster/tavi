@@ -306,7 +306,9 @@ with a note saying so and naming the setting to raise. On Ollama, set the
 context length in its Settings or with `OLLAMA_CONTEXT_LENGTH` (48K or more,
 64K for room to spare), or make a model of your own with `PARAMETER num_ctx 65536`
 in a Modelfile. On llama.cpp's `llama-server`, `-c` sets it; Tavi reads it from the
-server's `/props` when it lists the server's models.
+server's `/props` when it lists the server's models, and records there too whether
+a projector is loaded (`--mmproj`, `modalities.vision`), so a model of any name that
+the server reads images with is sent them.
 Under `tools.profile compact` (or `voice`) a turn is about 7K tokens or less, so 8K is enough
 (`PARAMETER num_ctx 8192`); `tavi models suggest` asks for that much. It reads
 the stored `tools.profile` only: an owner started with `--tool-profile compact`

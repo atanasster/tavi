@@ -54,6 +54,27 @@ describe("model discovery", () => {
     expect(asked).toEqual(["http://127.0.0.1:11434/v1/models"]);
   });
 
+  it("records that a llama-server model reads images when its /props says a projector is loaded, whatever its name", async () => {
+    const llama = { ...connection, baseUrl: "http://localhost:9931/v1" };
+    const serve = (props: unknown) => async (input: Parameters<typeof fetch>[0]) =>
+      String(input).endsWith("/props")
+        ? jsonResponse(props)
+        : jsonResponse({ data: [{ id: "my-own-finetune.gguf", context_length: 8192 }] });
+    // Asked even when the listing gave the context: only /props says whether a projector is loaded.
+    const seeing = await discoverModels({ connection: llama, readSecret, fetch: serve({ modalities: { vision: true, audio: false } }) });
+    expect(seeing[0]?.capabilities).toEqual(["image"]);
+    expect(seeing[0]?.contextWindow).toBe(8192);
+    const blind = await discoverModels({ connection: llama, readSecret, fetch: serve({ modalities: { vision: false } }) });
+    expect(blind[0]?.capabilities).toEqual([]);
+    // A listing that names its input modalities says so too.
+    const listed = await discoverModels({
+      connection,
+      readSecret,
+      fetch: async () => jsonResponse({ data: [{ id: "a-vl", architecture: { input_modalities: ["text", "image"] } }] }),
+    });
+    expect(listed[0]?.capabilities).toEqual(["image"]);
+  });
+
   it("reads Sign in with ChatGPT's account catalogue: each listed model by its slug and name", async () => {
     const models = await discoverModels({
       connection: { ...connection, connectionId: "chatgpt", wireApi: "responses" },
@@ -116,7 +137,7 @@ describe("model discovery", () => {
     expect(models[0]?.discoveredAt).toBe("2026-02-01T00:00:00.000Z");
   });
 
-  it("marks a model whose listing says it takes video in, and only that", async () => {
+  it("marks a model whose listing says it takes video or images in, and only those", async () => {
     const models = await discoverModels({
       connection,
       readSecret,
@@ -131,8 +152,8 @@ describe("model discovery", () => {
         }),
     });
     expect(models.map((entry) => [entry.modelId, entry.capabilities])).toEqual([
-      ["qwen/qwen3-vl", ["video"]],
-      ["gpt-x", []],
+      ["qwen/qwen3-vl", ["video", "image"]],
+      ["gpt-x", ["image"]],
       ["odd", []],
       ["plain", []],
     ]);

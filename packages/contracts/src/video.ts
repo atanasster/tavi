@@ -1,3 +1,4 @@
+import { DEFAULT_IMAGE_LONG_EDGE } from "./image-budget.js";
 import { z } from "zod";
 
 import { LanguageCodeSchema, SkeletonIdSchema } from "./video-engine.js";
@@ -28,8 +29,8 @@ export const VIDEO_LIMITS = {
   framesStoredPerCall: 9,
   /** Frames handed to a model at once: `TOOL_MEDIA_MAX`. */
   framesShownPerCall: 3,
-  /** A still's long edge, as Anthropic's image limit advises. */
-  outputLongEdge: 1568,
+  /** A still's long edge: a photo's budget (`imageBudgetOf`). */
+  outputLongEdge: DEFAULT_IMAGE_LONG_EDGE,
   /** A contact sheet's padding between cells and margin around them, in pixels (its `tile` filter). */
   sheetGapPx: 4,
   /** A still's bytes: `artifacts.view_image`'s `MAX_VIEW_IMAGE_BYTES`. */

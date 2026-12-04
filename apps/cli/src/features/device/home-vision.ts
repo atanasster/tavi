@@ -1,5 +1,4 @@
 import { cameraGlanceBudgetMsOf, type ModelTarget } from "@tavi/contracts";
-import { modelReadsImages } from "@tavi/agent-host/models";
 
 import type { TaviRuntime } from "../../runtime/types.js";
 import { visionBenchOf } from "../models/vision-bench.js";
@@ -13,6 +12,8 @@ import { glanceEdgeOf, predictedGlanceMs, type VisionBench } from "./glance.js";
 export interface HomeVision {
   readonly target: ModelTarget | undefined;
   readonly local: boolean;
+  /** Whether the model reads images, by its name or what its endpoint reported. */
+  readonly readsImages: boolean;
   readonly bench: VisionBench | undefined;
   readonly budgetMs: number;
 }
@@ -28,6 +29,7 @@ export async function homeVisionOf(
   return {
     target,
     local: target !== undefined && (await runtime.localChats.locality(target.connectionId)) === "local",
+    readsImages: target !== undefined && (await runtime.localChats.targetReadsImages(target)),
     bench: target === undefined ? undefined : visionBenchOf(runtime.dataDirectory, target.connectionId, target.model),
     budgetMs: cameraGlanceBudgetMsOf((await repositories.workspaceSettings.get(workspace)).settings),
   };
@@ -50,7 +52,7 @@ export function visionReport(vision: HomeVision): VisionReport | undefined {
   const glanceMs = vision.bench === undefined ? undefined : predictedGlanceMs(vision.bench, glanceEdge);
   return {
     model: `${vision.target.connectionId}/${vision.target.model}`,
-    readsImages: modelReadsImages(vision.target.model),
+    readsImages: vision.readsImages,
     local: vision.local,
     measured: glanceMs !== undefined,
     glanceEdge,

@@ -703,7 +703,7 @@ describe("browser.vision_act", () => {
     expect(requests[0]?.nativeComputer).toEqual({
       vendor: "anthropic",
       displayWidth: 1280,
-      displayHeight: 720,
+      displayHeight: 800,
       enableZoom: true,
     });
     expect(requests[0]?.messages.find((m) => m.role === "assistant")?.toolCalls?.[0]?.input).toEqual({

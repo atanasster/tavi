@@ -385,11 +385,11 @@ export const chat = {
   "chat.attach.tooBig.video": "{name}: a video or GIF is at most {size} MiB.",
   "chat.attach.notKind.pdf": "{name}: this file is not a PDF.",
   "chat.attach.notKind.gif": "{name}: this file is not a GIF.",
-  "chat.attach.notKind.image": "{name}: this file is not a PNG or JPEG photo.",
+  "chat.attach.notKind.image": "{name}: this file is not a PNG, JPEG or WebP photo.",
   "chat.attach.notKind.video": "{name}: this file is not an MP4, MOV or WebM video.",
   "chat.attach.notKind.audio": "{name}: this file is not an Ogg, MP3, M4A, WAV or AAC audio file.",
   "chat.attach.unsupported":
-    "{name}: the canvas takes a PDF, a photo (PNG, JPEG), a video (MP4, MOV, WebM), a GIF (read as a short clip), an audio file (Ogg, MP3, M4A, WAV, AAC), or a text or code file.",
+    "{name}: the canvas takes a PDF, a photo (PNG, JPEG, WebP), a video (MP4, MOV, WebM), a GIF (read as a short clip), an audio file (Ogg, MP3, M4A, WAV, AAC), or a text or code file.",
   "chat.attach.tooBig.text": "{name}: maximum file size is 48 KB.",
   "chat.attach.binary": "{name}: binary files are not supported.",
   "chat.attach.tooLong": "The prompt and attachments exceed the 64K-character limit. Remove a file or shorten the prompt.",

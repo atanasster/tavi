@@ -414,7 +414,7 @@ Attach up to five files:
 | :--- | :--- | :--- |
 | UTF-8 text and code files | 48 KB each | Their content is included in the prompt, within the combined 64K-character prompt limit |
 | PDFs | 20 MiB each | Uploaded when you send; see [PDF.md](PDF.md) |
-| Photos (PNG, JPEG) | 5 MB each, up to 8000 pixels a side | Uploaded when you send; the chat looks at it with `artifacts.view_image` |
+| Photos (PNG, JPEG, WebP) | 5 MB each after shrinking | Drawn upright and shrunk to 1,568 pixels on the longer side in the browser, then uploaded when you send; the chat looks at it with `artifacts.view_image` |
 | Videos (MP4, MOV, M4V, WebM) and GIFs | 50 MiB each | Uploaded when you send; see [VIDEO.md](VIDEO.md) |
 
 An uploaded file is checked by its bytes (a file merely renamed `.pdf` is

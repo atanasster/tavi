@@ -58,6 +58,7 @@ function server(msPerToken: number, seen: string[] = []): typeof fetch {
 const measuredFor = (directory: string) => ({
   target: { connectionId: "box", model: "qwen3.5-2b" },
   local: true,
+  readsImages: true,
   bench: visionBenchOf(directory, "box", "qwen3.5-2b"),
   budgetMs: 4000,
 });
