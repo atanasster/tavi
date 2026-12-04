@@ -53,7 +53,7 @@ describe("the vision model a machine is offered", () => {
       `echo '${choice.model.sha256}  ${at(choice.model.name)}' | sha256sum -c -`,
       `echo '${choice.projector.sha256}  ${at(choice.projector.name)}' | sha256sum -c -`,
       `llama-server -m '${at(choice.model.name)}' --mmproj '${at(choice.projector.name)}' -c 16384`,
-      "tavi setup model --preset llamacpp",
+      "tavi setup --non-interactive --preset llamacpp",
     ]);
     const lines = visionSetupLines(plan).join("\n");
     expect(lines).toContain("Qwen3.5 2B (Apache-2.0)");

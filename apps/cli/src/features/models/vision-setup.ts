@@ -69,7 +69,7 @@ export function visionSetupPlan(machine: {
       ...files.map((file) => `${windows ? "curl.exe" : "curl"} -fL -o ${path(file)} ${visionFileUrl(choice, file)}`),
       ...files.map(check),
       `llama-server -m ${path(choice.model)} --mmproj ${path(choice.projector)} -c ${String(VISION_CONTEXT_TOKENS[tier])}`,
-      "tavi setup model --preset llamacpp",
+      "tavi setup --non-interactive --preset llamacpp",
     ],
   };
 }
