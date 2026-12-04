@@ -27,6 +27,7 @@ import { GUARD_MODS, GUARD_PLUGIN_ID, guardMods } from "@tavi/plugin-guard/manif
 import { COLLECTORS_PLUGIN_ID } from "../collectors/host.js";
 import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-host.js";
 import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
+import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
 
 /** The plugin that opens every installed channel's saved connections: core, since every channel plugin needs it. */
 export const CHANNEL_HOST_PLUGIN_ID = "tavi.channelhost";
@@ -85,6 +86,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
   { id: "tavi.gmail", description: said("tavi.gmail"), core: false },
   // Domain tools: composed with the owner's tools, left out while disabled.
   { id: FLIGHTS_PLUGIN_ID, description: said("tavi.flights"), core: false },
+  // The home systems' sensor sources (`sensor.sources`): started by the owner, left out while disabled.
+  { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false },
   { id: BROWSER_ENGINE_PLUGIN_ID, description: said("tavi.browser"), core: false },
   { id: PDF_ENGINE_PLUGIN_ID, description: said("tavi.pdf"), core: false },
   { id: VIDEO_ENGINE_PLUGIN_ID, description: said("tavi.video"), core: false },

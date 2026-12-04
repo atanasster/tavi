@@ -378,6 +378,8 @@ describe("composition runs approved plugins and nothing else", () => {
           "tavi.memory",
           "tavi.browserview",
           "tavi.guard",
+          // The home systems' sensor sources, started by an owner that has one configured.
+          "tavi.sensors",
           // Desktop control, off until enabled.
           "tavi.desktop",
           // The reminder scheduler and the task summarizer run only in an owner that runs its schedulers.

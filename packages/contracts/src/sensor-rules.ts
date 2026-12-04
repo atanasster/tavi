@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { SENSOR_DEBOUNCE_MS, SENSOR_TURNS_PER_HOUR } from "./device-ipc.js";
+import { SECRET_KEY_REF_PATTERN } from "./ids.js";
 import { localDateTime, SCHEDULE_TIME_PATTERN } from "./schedule-time.js";
 import { SENSOR_KINDS, isSafetyKind, isSensorKind } from "./sensor-kinds.js";
 
@@ -163,6 +164,63 @@ export const DEFAULT_SENSOR_LEARN: SensorLearnMode = "off";
 export const SENSOR_OS_PROBES = ["idle", "mic", "power", "focus"] as const;
 export type SensorOsProbe = (typeof SENSOR_OS_PROBES)[number];
 export const SensorOsSchema = z.array(z.enum(SENSOR_OS_PROBES)).max(SENSOR_OS_PROBES.length);
+
+/** The home systems a sensor source reads (`tavi sensor source add <adapter>`). */
+export const SENSOR_SOURCE_ADAPTERS = ["home-assistant"] as const;
+export type SensorSourceAdapter = (typeof SENSOR_SOURCE_ADAPTERS)[number];
+/** The most entities one source reads: only those the person listed. */
+export const SENSOR_SOURCE_ENTITIES_MAX = 64;
+/** The credential a Home Assistant source's long-lived access token is kept under, unless named. */
+export const DEFAULT_HOME_ASSISTANT_TOKEN_REF = "homeassistant.token";
+/** A Home Assistant entity id: `<domain>.<object id>`, such as `binary_sensor.front_door`. */
+export const HOME_ASSISTANT_ENTITY_PATTERN = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/;
+
+// The WHATWG URL parser is a global in every runtime this package runs in (Node, browsers): only its type is declared.
+declare const URL: new (
+  input: string,
+) => {
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly username: string;
+  readonly password: string;
+  readonly search: string;
+  readonly hash: string;
+};
+
+/**
+ * Why `url` cannot be a Home Assistant address, or undefined when it can: http, https, ws or wss, a host, and no
+ * user name, password, query or fragment. The source connects to `<url>/api/websocket` on that host only.
+ */
+export function homeAssistantUrlProblem(url: string): string | undefined {
+  let parsed: InstanceType<typeof URL>;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "not a URL";
+  }
+  if (!["http:", "https:", "ws:", "wss:"].includes(parsed.protocol)) return "not http, https, ws or wss";
+  if (parsed.hostname === "") return "no host";
+  if (parsed.username !== "" || parsed.password !== "") return "a user name or password in the address";
+  if (parsed.search !== "" || parsed.hash !== "") return "a query or fragment in the address";
+  return undefined;
+}
+
+export const HomeAssistantSourceSchema = z.strictObject({
+  url: z
+    .string()
+    .max(512)
+    .refine((url) => homeAssistantUrlProblem(url) === undefined, { message: "not a Home Assistant address" }),
+  entities: z.array(z.string().max(255).regex(HOME_ASSISTANT_ENTITY_PATTERN)).min(1).max(SENSOR_SOURCE_ENTITIES_MAX),
+  tokenRef: z.string().max(128).regex(SECRET_KEY_REF_PATTERN),
+});
+export type HomeAssistantSourceConfig = z.infer<typeof HomeAssistantSourceSchema>;
+
+/** `sensor.sources`: the home systems read, by adapter, each with the entities the person listed. Absent: none. */
+export const SensorSourcesSchema = z.strictObject({ "home-assistant": HomeAssistantSourceSchema.optional() });
+export type SensorSources = z.infer<typeof SensorSourcesSchema>;
+
+/** The most alarms an outside source raises in an hour: more are dropped, so a home system cannot sound one on a loop. */
+export const EXTERNAL_SAFETY_PER_HOUR = 3;
 
 /** How much one source may send: `SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`. More is dropped (`flooded`). */
 export const SENSOR_FLOOD_PER_SECOND = 20;

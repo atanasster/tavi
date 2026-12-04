@@ -57,6 +57,7 @@ const CONFIG_KEYS = [
   "sensor.decide",
   "sensor.learn",
   "sensor.os",
+  "sensor.sources",
   "motion.reflexes",
   "memory",
   "security.taint",
@@ -253,6 +254,9 @@ Keys:
                              minute: time since the last input, the
                              microphone in use, power and heat, Do Not
                              Disturb. Never under --profile device.
+                             Default: none
+  sensor.sources             The home systems Tavi reads sensors from, set
+                             with tavi sensor source add (JSON here).
                              Default: none
   motion.reflexes            faceVoice,stopOnPickup or none: the motion
                              controller's own reflexes that are on. faceVoice

@@ -1,17 +1,22 @@
+import { DEFAULT_HOME_ASSISTANT_TOKEN_REF, SENSOR_SOURCE_ADAPTERS, type SensorSourceAdapter } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
-/** `tavi sensor review|report`: what the owner's sensors learned, and telling the owner something yourself. */
-const SENSOR_ACTIONS = ["review", "report"] as const;
+/**
+ * `tavi sensor review|report|source`: what the owner's sensors learned, telling the owner something yourself, and
+ * the home systems it reads.
+ */
+const SENSOR_ACTIONS = ["review", "report", "source"] as const;
 type SensorAction = (typeof SENSOR_ACTIONS)[number];
 
 /** @public Read through the module namespace by test/cli/usage-text.test.ts, which checks every command's usage. */
 export const SENSOR_USAGE = `tavi sensor <action> [options]
 
-What Tavi's sensors learned, and telling Tavi yourself what they cannot see.
+What Tavi's sensors learned, telling Tavi yourself what they cannot see, and
+the home systems it reads sensors from.
 
 Actions:
   review                     What the decision model learned from the times
@@ -28,10 +33,25 @@ Actions:
                              Focus), os.mic (a call) or os.meeting. It holds
                              until you report it off (twelve hours at most),
                              and starts nothing
+  source add home-assistant  Read the entities you list from Home Assistant:
+                             presence, doors and windows, smoke, CO and water
+                             alarms, readings, buttons and doorbells. Store a
+                             long-lived access token first with tavi
+                             credentials set ${DEFAULT_HOME_ASSISTANT_TOKEN_REF} --file <path>.
+                             Adding it again replaces the entities
+  source list                The home systems read, with their entities
+  source remove home-assistant
+                             Stop reading it
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
   --reset <n|all>            (review) Reset the statement numbered n, or all
+  --url <address>            (source add) Home Assistant's address, such as
+                             http://homeassistant.local:8123
+  --entity <id>              (source add) An entity to read, such as
+                             binary_sensor.front_door; repeat it for more
+  --token-ref <ref>          (source add) The credential holding the token
+                             (default: ${DEFAULT_HOME_ASSISTANT_TOKEN_REF})
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
   --format <text|json>       Output format (default: text)
@@ -46,8 +66,18 @@ export type SensorReportKind = (typeof SENSOR_REPORT_KINDS)[number];
 /** A statement's number, from 1, or every statement. */
 export type SensorPick = number | "all";
 
+/** What `source` does. */
+export const SENSOR_SOURCE_VERBS = ["add", "list", "remove"] as const;
+export type SensorSourceVerb = (typeof SENSOR_SOURCE_VERBS)[number];
+
 export interface SensorCliOptions {
   readonly action: SensorAction;
+  /** (source) What to do, to which adapter, and (add) with what. */
+  readonly sourceVerb?: SensorSourceVerb;
+  readonly adapter?: SensorSourceAdapter;
+  readonly url?: string;
+  readonly entities?: readonly string[];
+  readonly tokenRef?: string;
   /** (report) The kind reported, and whether it is on. */
   readonly kind?: SensorReportKind;
   readonly on?: boolean;
@@ -71,6 +101,7 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
   if (action === undefined) throw new UsageError(`sensor needs an action; expected one of ${SENSOR_ACTIONS.join(", ")}`, SENSOR_USAGE);
   if (!(SENSOR_ACTIONS as readonly string[]).includes(action))
     throw new UsageError(`Unknown sensor action ${JSON.stringify(action)}; expected ${SENSOR_ACTIONS.join(", ")}`, SENSOR_USAGE);
+  if (action === "source") return parseSource(rest);
   const args = parseFlags(rest, {
     usage: SENSOR_USAGE,
     valued: action === "review" ? ["--accept", "--reset", "--device-dir", "--format", "--data-dir"] : ["--format", "--data-dir"],
@@ -104,6 +135,54 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
       action: action as SensorAction,
       ...(action === "report" ? { kind: positionals[0] as SensorReportKind, on: positionals[1] === "on" } : {}),
       ...definedOnly({ deviceDirectory: flags.get("--device-dir"), accept, reset, format: format as "text" | "json" | undefined }),
+      ...dataDirectoryFlag(flags),
+    },
+  };
+}
+
+/** `tavi sensor source add|list|remove [adapter]`. */
+function parseSource(argv: readonly string[]): ParsedCommand {
+  const [verb, ...rest] = argv;
+  if (verb === "-h" || verb === "--help") return { command: "help", usage: SENSOR_USAGE };
+  if (verb === undefined || !(SENSOR_SOURCE_VERBS as readonly string[]).includes(verb))
+    throw new UsageError(`sensor source takes ${SENSOR_SOURCE_VERBS.join(", ")}`, SENSOR_USAGE);
+  const adds = verb === "add";
+  const args = parseFlags(rest, {
+    usage: SENSOR_USAGE,
+    valued: adds ? ["--url", "--entity", "--token-ref", "--format", "--data-dir"] : ["--format", "--data-dir"],
+    lists: ["--entity"],
+    switches: [],
+    unknown: (name) => `sensor source ${verb} does not accept ${name}`,
+    positional: (token, taken) =>
+      verb === "list"
+        ? "sensor source list takes no positional arguments"
+        : taken.length > 0
+          ? `sensor source ${verb} takes one home system`
+          : (SENSOR_SOURCE_ADAPTERS as readonly string[]).includes(token)
+            ? undefined
+            : `sensor source ${verb} takes ${SENSOR_SOURCE_ADAPTERS.join(", ")}, received ${JSON.stringify(token)}`,
+  });
+  if (args === "help") return { command: "help", usage: SENSOR_USAGE };
+  const { flags, positionals, lists } = args;
+  if (verb !== "list" && positionals.length !== 1)
+    throw new UsageError(`sensor source ${verb} needs the home system, such as: tavi sensor source ${verb} home-assistant`, SENSOR_USAGE);
+  const entities = lists.get("--entity") ?? [];
+  const url = flags.get("--url");
+  if (adds && (url === undefined || entities.length === 0))
+    throw new UsageError(
+      "sensor source add needs --url and at least one --entity, such as: tavi sensor source add home-assistant --url http://homeassistant.local:8123 --entity binary_sensor.front_door",
+      SENSOR_USAGE,
+    );
+  const format = flags.get("--format");
+  if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", SENSOR_USAGE);
+  return {
+    command: "sensor",
+    sensor: {
+      action: "source",
+      sourceVerb: verb as SensorSourceVerb,
+      ...(positionals[0] === undefined ? {} : { adapter: positionals[0] as SensorSourceAdapter }),
+      ...(adds ? { entities, tokenRef: flags.get("--token-ref") ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF } : {}),
+      ...definedOnly({ url, format: format as "text" | "json" | undefined }),
       ...dataDirectoryFlag(flags),
     },
   };

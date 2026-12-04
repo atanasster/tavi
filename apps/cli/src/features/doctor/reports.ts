@@ -1,6 +1,7 @@
 import type { ToolProfile } from "@tavi/contracts";
 import { loadedSensorHub } from "../device/sensors.js";
 import { osProbesOf } from "../sensor/os.js";
+import { type SensorSourceReport, sensorSourceReports } from "../sensor/sources.js";
 import { boardHealth } from "./board.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
 import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
@@ -295,6 +296,8 @@ export interface DoctorDocument {
     readonly localKeepAlive?: string;
     /** The model-call scheduler (`--background-model-idle`), when on: its settings and what it has done. */
     readonly modelScheduler?: ModelSchedulerStatus;
+    /** The home systems' sensor sources (`sensor.sources`) and how each is doing; empty with none. */
+    readonly sensorSources: readonly SensorSourceReport[];
   };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
   readonly vcRuntime?: VcRuntimeReport;
@@ -900,6 +903,7 @@ export async function buildDoctorDocument(
       ...(runtime.memoryProfile.deviceProfile
         ? { deviceProfile: true, board: await boardHealth(), sensors: loadedSensorHub(runtime)?.ingress.sources() ?? [] }
         : { osProbes: osProbesOf(runtime)?.status() ?? [] }),
+      sensorSources: sensorSourceReports(runtime),
       persistenceMode: runtime.memoryProfile.persistenceMode,
       sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,

@@ -4,6 +4,7 @@ import {
   SensorDecideSchema,
   SensorLearnSchema,
   SensorOsSchema,
+  SensorSourcesSchema,
   SensorQuietHoursSchema,
   SensorTurnsPerHourSchema,
 } from "./sensor-rules.js";
@@ -487,6 +488,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorLearn: SensorLearnSchema.optional(),
   /** `sensor.os`: the OS probes that are read (`SENSOR_OS_PROBES`). Absent: none. */
   sensorOs: SensorOsSchema.optional(),
+  /** `sensor.sources`: the home systems read, with their entities (`tavi sensor source`). Absent: none. */
+  sensorSources: SensorSourcesSchema.optional(),
   /** `motion.reflexes`: the motion controller's reflexes that are on (`MOTION_REFLEXES`). Absent: `DEFAULT_MOTION_REFLEXES`. */
   motionReflexes: MotionReflexesSchema.optional(),
   /**
@@ -616,6 +619,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorDecide",
   "sensorLearn",
   "sensorOs",
+  "sensorSources",
   "motionReflexes",
   "memory",
   "securityTaint",

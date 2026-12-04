@@ -152,6 +152,32 @@ function osProbeLines(probes: unknown, t: CoreT): string[] {
   });
 }
 
+/** The home systems' sources (`sensor.sources`): one line each, and what was dropped, if anything. */
+function sensorSourceLines(sources: unknown, t: CoreT): string[] {
+  const NAMES: Readonly<Record<string, string>> = { "home-assistant": "Home Assistant" };
+  return (Array.isArray(sources) ? sources : []).flatMap((entry) => {
+    const source = recordOf(entry);
+    const name = NAMES[String(source["adapter"])] ?? String(source["adapter"] ?? "?");
+    const sensors = String(source["sensors"] ?? 0);
+    const reason = String(source["reason"] ?? "");
+    const lines: string[] = [];
+    if (source["state"] === "connected")
+      lines.push(
+        typeof source["lastEventAt"] === "string"
+          ? `✓ ${t("cli.doctor.homeSource.connected", { name, sensors, last: source["lastEventAt"] })}`
+          : `✓ ${t("cli.doctor.homeSource.connectedQuiet", { name, sensors })}`,
+      );
+    else if (source["state"] === "refused") lines.push(`✗ ${t("cli.doctor.homeSource.refused", { name, reason })}`);
+    else if (source["state"] === "down") lines.push(`✗ ${t("cli.doctor.homeSource.down", { name, reason })}`);
+    else lines.push(`– ${t("cli.doctor.homeSource.connecting", { name })}`);
+    const capped = Number(source["capped"] ?? 0);
+    const refusedText = Number(source["refusedText"] ?? 0);
+    if (capped > 0 || refusedText > 0)
+      lines.push(`    ${t("cli.doctor.homeSource.dropped", { capped: String(capped), refusedText: String(refusedText) })}`);
+    return lines;
+  });
+}
+
 /** Under the device profile on Linux: the board's clock and, on a Raspberry Pi, its power supply and CPU. */
 function boardLines(board: Record<string, unknown>, t: CoreT): string[] {
   const lines: string[] = [];
@@ -246,6 +272,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           ...boardLines(recordOf(runtime["board"]), t),
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...osProbeLines(runtime["osProbes"], t),
+          ...sensorSourceLines(runtime["sensorSources"], t),
           ...(typeof scheduler["idleMs"] === "number"
             ? [
                 `✓ ${t("cli.doctor.modelScheduler", {

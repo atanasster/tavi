@@ -49,6 +49,8 @@ export const plugins = {
   "plugins.catalog.tavi.gmail": "Каналът Gmail: пощата ти, четена и с чернови, с твое одобрение.",
   "plugins.catalog.tavi.flights":
     "travel.flights_search: търсене на полети през публичния MCP сървър на Kiwi.com, преди браузъра, с връзки към Google Flights и Kayak.",
+  "plugins.catalog.tavi.sensors":
+    "Сензорите в дома: какво казва Home Assistant за изброените от теб обекти, прочетено в това, което Tavi знае за стаята, и в пулса.",
   "plugins.catalog.tavi.browser":
     "Браузърът на агента и инструментите му browser.*. Изключен, агентът няма браузър от следващото пускане; друг браузър може да се вгради само при сглобяването на Tavi, никога с плъгин.",
   "plugins.catalog.tavi.pdf":

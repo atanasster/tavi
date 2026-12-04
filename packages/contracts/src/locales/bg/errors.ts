@@ -391,6 +391,8 @@ export const errors = {
     "{value} не е списък с рефлекси на движението: дай faceVoice, stopOnPickup или двата, разделени със запетая, или none",
   "error.settings.sensorOs":
     "{value} не е списък с проверки на компютъра: дай някои от idle, mic, power и focus, разделени със запетая, или none",
+  "error.settings.sensorSources":
+    "{value} не е списък с източници на сензори: добави такъв с tavi sensor source add home-assistant --url <адрес> --entity <id>",
   "error.settings.operatorName": "operator.name приема един ред с до {max} знака, например „Робин“",
   "error.settings.locale": "{value} не е език, който Tavi говори; използвай някой от: {locales}",
   "error.settings.onOff": "{value} не е on или off",

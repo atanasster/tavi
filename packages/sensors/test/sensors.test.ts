@@ -154,6 +154,18 @@ describe("the world state", () => {
     expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.hall"], stale: ["device:cam0"] });
   });
 
+  it("holds what a source said stale from when its connection drops until it reports again", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "contact.opened", { source: "ha:binary_sensor.front_door" }));
+    expect(world.ambient().open).toEqual(["ha:binary_sensor.front_door"]);
+    world.down(["ha:binary_sensor.front_door", "ha:never_heard"]);
+    expect(world.ambient().open).toEqual([]);
+    expect(world.snapshot().sources).toEqual({ live: [], stale: ["ha:binary_sensor.front_door"] });
+    world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.front_door" }));
+    expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.front_door"], stale: [] });
+  });
+
   it("knows speaking and when the person last spoke from the owner's own facts", () => {
     const time = clock();
     const world = createWorldState(time);

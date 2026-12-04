@@ -44,6 +44,7 @@
     "@tavi/plugin-desktop": "workspace:*",
     "@tavi/plugin-device": "workspace:*",
     "@tavi/plugin-flights": "workspace:*",
+    "@tavi/plugin-sensors": "workspace:*",
     "@tavi/plugin-gmail": "workspace:*",
     "@tavi/plugin-guard": "workspace:*",
     "@tavi/plugin-limits": "workspace:*",

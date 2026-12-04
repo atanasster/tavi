@@ -59,6 +59,7 @@ import { fillerChooser } from "../features/device/fillers.js";
 import { deviceDecisionsLog, type SensorDecisionLine } from "../features/device/decisions.js";
 import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
+import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -738,6 +739,7 @@ export async function serve(
       );
       await refreshOsProbes(runtime, state);
     }
+    await refreshSensorSources(runtime, state);
     // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
     if (runtime.memoryProfile.deviceProfile && !pipe) {
       device = await openDeviceEndpoint({
@@ -892,6 +894,7 @@ export async function serve(
         // The motors stop before anything else winds down, and no turn still draining moves them again.
         motionLinks.get(runtime)?.close();
         osProbesOf(runtime)?.stop();
+        stopSensorSources(runtime);
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
         //    `ABORTED` failure an attached client sees — rather than run on
@@ -1487,6 +1490,22 @@ async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Prom
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   await startOsProbes(runtime, settings.sensorOs ?? [], {
     now: () => new Date(runtime.clock.now()),
+    onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
+  });
+}
+
+/**
+ * Starts, changes or stops the home systems the target workspace reads (`sensor.sources`), on any owner: what they
+ * say reaches the world state. None while `tavi.sensors` is disabled.
+ */
+async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState): Promise<void> {
+  const workspaceId = state.target.workspaceId;
+  const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
+  const enabled = !(await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID);
+  await startSensorSources(runtime, enabled ? (settings.sensorSources ?? {}) : {}, {
+    now: () => new Date(runtime.clock.now()),
+    monotonicMs,
+    readSecret: runtime.readSecret,
     onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
   });
 }
@@ -2273,7 +2292,10 @@ async function dispatchCommand(
         ("workspaceId" in value ? value.workspaceId : undefined) ?? DEFAULT_WORKSPACE_ID,
         fromCanvas,
       );
-      return await pluginsCommand(runtime, value, operatorActor(fromCanvas), locale);
+      const answer = await pluginsCommand(runtime, value, operatorActor(fromCanvas), locale);
+      // Turning the home systems' sources off or on stops or starts them now, not at the next start.
+      if ("pluginId" in value && value.pluginId === SENSORS_PLUGIN_ID) await refreshSensorSources(runtime, state);
+      return answer;
     },
     mcp: async (value) => {
       // Operator-only as plugins are: probing runs a server's code, approving trusts its tools.
@@ -2313,6 +2335,8 @@ async function dispatchCommand(
       // The OS probes turned on or off are read, or not, from now.
       if (answer.ok && value.key === "sensorOs" && value.action !== "get" && !runtime.memoryProfile.deviceProfile)
         await refreshOsProbes(runtime, state);
+      // A home system added, changed or removed is connected to, or let go, from now.
+      if (answer.ok && value.key === "sensorSources" && value.action !== "get") await refreshSensorSources(runtime, state);
       return answer;
     },
     center: async (value) => {

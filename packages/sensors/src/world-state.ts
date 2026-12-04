@@ -110,6 +110,8 @@ export interface WorldState {
   note(fact: OwnerFact): void;
   /** A source's expected interval between reports: it goes stale after twice that with nothing from it. */
   expect(source: string, intervalMs: number): void;
+  /** Sources whose connection dropped: what they said is stale until they report again. */
+  down(sources: readonly string[]): void;
   presence(): PresenceSlice;
   attention(): AttentionSlice;
   ambient(): AmbientSlice;
@@ -186,7 +188,10 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
   /** The presence state as last derived, so `sinceMs` says when it changed and absence is counted from the leaving. */
   let presence: { readonly state: PresenceState; readonly sinceMs?: number } = { state: "unknown" };
 
+  /** Sources that went down, stale until they report again. */
+  const downSources = new Set<string>();
   const stale = (source: string, nowMs: number): boolean => {
+    if (downSources.has(source)) return true;
     const interval = intervals.get(source);
     const seen = lastSeen.get(source);
     return interval !== undefined && seen !== undefined && nowMs - seen > 2 * interval;
@@ -232,12 +237,16 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
   const world: WorldState = {
     observe(observation) {
       const source = observation.source;
+      downSources.delete(source);
       // Most recently heard last, so the one forgotten past the bound is the one heard from longest ago.
       lastSeen.delete(source);
       lastSeen.set(source, observation.arrivedMs);
       if (lastSeen.size > MAX_WORLD_SOURCES) {
         const quietest = lastSeen.keys().next().value;
-        if (quietest !== undefined) lastSeen.delete(quietest);
+        if (quietest !== undefined) {
+          lastSeen.delete(quietest);
+          downSources.delete(quietest);
+        }
       }
       const key = keyOf(observation);
       const ttl = observation.ttlMs ?? DEFAULT_TTL_MS[observation.kind];
@@ -300,6 +309,10 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     },
     expect(source, intervalMs) {
       intervals.set(source, intervalMs);
+    },
+    down(sources) {
+      // Only sources heard from, so the set stays within the sources kept.
+      for (const source of sources) if (lastSeen.has(source)) downSources.add(source);
     },
     presence: () => derivePresence(options.monotonicMs()),
     attention() {

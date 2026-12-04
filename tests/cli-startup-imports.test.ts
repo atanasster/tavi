@@ -28,6 +28,7 @@ const HEAVY = [
   "@tavi/plugin-video",
   "@tavi/plugin-sandbox",
   "@tavi/sensors",
+  "@tavi/plugin-sensors",
   "rolldown",
 ];
 /** The host allowlist language alone: a pure module with no runtime behind it, which the CLI's flag check needs. */
@@ -123,5 +124,15 @@ describe("CLI start-up imports", () => {
     const statically = chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/sensors"));
     expect(statically).toEqual([]);
     expect(chunks.some((file) => importedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/sensors"))).toBe(true);
+  });
+
+  // The home systems' sources: loaded once one is configured (`sensor.sources`), never by an owner with none.
+  it("loads @tavi/plugin-sensors only by import(), never statically", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const statically = chunks.filter((file) =>
+      staticallyImportedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/plugin-sensors"),
+    );
+    expect(statically).toEqual([]);
+    expect(chunks.some((file) => importedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/plugin-sensors"))).toBe(true);
   });
 });

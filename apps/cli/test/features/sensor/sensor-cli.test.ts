@@ -127,3 +127,75 @@ describe("tavi sensor review", () => {
     expect(readFileSync(join(folder, DEVICE_LEARNED_FILE), "utf8")).not.toContain("cam0");
   });
 });
+
+describe("tavi sensor source", () => {
+  it("parses add, list and remove", () => {
+    expect(
+      parseArgs([
+        "sensor",
+        "source",
+        "add",
+        "home-assistant",
+        "--url",
+        "http://homeassistant.local:8123",
+        "--entity",
+        "binary_sensor.front_door",
+        "--entity",
+        "sensor.office_temperature",
+      ]),
+    ).toMatchObject({
+      command: "sensor",
+      sensor: {
+        action: "source",
+        sourceVerb: "add",
+        adapter: "home-assistant",
+        url: "http://homeassistant.local:8123",
+        entities: ["binary_sensor.front_door", "sensor.office_temperature"],
+        tokenRef: "homeassistant.token",
+      },
+    });
+    expect(parseArgs(["sensor", "source", "list"])).toMatchObject({ sensor: { action: "source", sourceVerb: "list" } });
+    expect(parseArgs(["sensor", "source", "remove", "home-assistant"])).toMatchObject({
+      sensor: { sourceVerb: "remove", adapter: "home-assistant" },
+    });
+    expect(() => parseArgs(["sensor", "source", "add", "home-assistant", "--url", "http://ha:8123"])).toThrow(/at least one --entity/);
+    expect(() => parseArgs(["sensor", "source", "add", "zigbee", "--url", "http://ha:8123", "--entity", "a.b"])).toThrow(
+      /takes home-assistant/,
+    );
+    expect(() => parseArgs(["sensor", "source", "remove"])).toThrow(/needs the home system/);
+    expect(() => parseArgs(["sensor", "source", "list", "--url", "x"])).toThrow(/does not accept --url/);
+    expect(() => parseArgs(["sensor", "source", "watch"])).toThrow(/takes add, list, remove/);
+  });
+
+  it("adds, lists and removes Home Assistant with no owner running, and refuses an address or entity it cannot read", async () => {
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ action: "source", dataDirectory, ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    expect((await run({ sourceVerb: "list" })).out).toContain("No home system is read");
+    const added = await run({
+      sourceVerb: "add",
+      adapter: "home-assistant",
+      url: "http://homeassistant.local:8123/",
+      entities: ["binary_sensor.front_door", "binary_sensor.front_door", "sensor.office_temperature"],
+      tokenRef: "homeassistant.token",
+    });
+    expect(added, added.err).toMatchObject({ code: EXIT.ok });
+    expect(added.out).toBe(
+      "Reading 2 entities from home-assistant at http://homeassistant.local:8123.\nStore its long-lived access token: tavi credentials set homeassistant.token --file <path>\n",
+    );
+    expect((await run({ sourceVerb: "list" })).out).toBe(
+      "home-assistant http://homeassistant.local:8123 (token: homeassistant.token)\n  binary_sensor.front_door\n  sensor.office_temperature\n",
+    );
+    const badUrl = await run({ sourceVerb: "add", adapter: "home-assistant", url: "http://me:secret@ha:8123", entities: ["a.b"] });
+    expect(badUrl).toMatchObject({ code: EXIT.usage });
+    expect(badUrl.err).toContain("a user name or password in the address");
+    const badEntity = await run({ sourceVerb: "add", adapter: "home-assistant", url: "http://ha:8123", entities: ["Front Door"] });
+    expect(badEntity).toMatchObject({ code: EXIT.usage });
+    expect(badEntity.err).toContain("is not an entity id");
+    expect((await run({ sourceVerb: "remove", adapter: "home-assistant" })).out).toBe("Stopped reading home-assistant.\n");
+    expect((await run({ sourceVerb: "list" })).out).toContain("No home system is read");
+  });
+});

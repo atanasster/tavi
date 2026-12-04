@@ -831,6 +831,13 @@ export const terminal = {
     "Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync",
   "cli.doctor.sensorSource":
     "Sensor {source}: {received} received, {started} started, {held} held back by a rule, {flooded} flooded, {unknown} of an unknown kind",
+  "cli.doctor.homeSource.connected": "{name}: connected, {sensors} entities, last heard {last}",
+  "cli.doctor.homeSource.connectedQuiet": "{name}: connected, {sensors} entities, nothing heard yet",
+  "cli.doctor.homeSource.connecting": "{name}: connecting",
+  "cli.doctor.homeSource.down": "{name}: down ({reason}); trying again",
+  "cli.doctor.homeSource.refused":
+    "{name}: {reason}; store a long-lived access token with tavi credentials set (see tavi sensor source list)",
+  "cli.doctor.homeSource.dropped": "dropped: {capped} alarms past the hourly limit, {refusedText} with text that read as instructions",
   "cli.doctor.osProbe.on": "OS probe {probe}: read",
   "cli.doctor.osProbe.waiting": "OS probe {probe}: waiting for its first reading",
   "cli.doctor.osProbe.unavailable": "OS probe {probe}: unavailable here ({reason})",

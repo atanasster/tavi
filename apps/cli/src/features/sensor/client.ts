@@ -1,3 +1,13 @@
+import {
+  DEFAULT_HOME_ASSISTANT_TOKEN_REF,
+  HOME_ASSISTANT_ENTITY_PATTERN,
+  type HomeAssistantSourceConfig,
+  homeAssistantUrlProblem,
+  SENSOR_SOURCE_ADAPTERS,
+  SENSOR_SOURCE_ENTITIES_MAX,
+  type SensorSources,
+  type WorkspaceSettingsAnswer,
+} from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { LearnedShift } from "@tavi/sensors";
 
@@ -5,6 +15,8 @@ import { EXIT } from "../../cli/exit.js";
 import { attachToOwner } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
+import { configCommand } from "../config/client.js";
+import { listCredentialRefs } from "../credentials/store.js";
 import { deviceDirectoryOf } from "../device/folder.js";
 import { readLearned, writeLearned, type LearnedFile } from "../device/learned.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
@@ -19,13 +31,106 @@ export interface SensorStatement {
   readonly acceptRate: number;
 }
 
-/** `tavi sensor review|report`. */
+/** `tavi sensor review|report|source`. */
 export async function sensorCliCommand(
   options: ResolvedDataDirectory<SensorCliOptions>,
   io: CliIo,
   now: () => Date = () => new Date(),
 ): Promise<number> {
+  if (options.action === "source") return await sourceCommand(options, io);
   return options.action === "report" ? await reportCommand(options, io, now) : await reviewCommand(options, io, now);
+}
+
+/** `sensor.sources` as `tavi config get` answers it, read through the owner when one runs, else the database. */
+async function readSources(
+  dataDirectory: string,
+  io: CliIo,
+): Promise<{ readonly code: number; readonly sources?: SensorSources; readonly revision?: number }> {
+  let text = "";
+  const quiet: CliIo = { ...io, stdout: (chunk) => (text += chunk) };
+  const code = await configCommand({ action: "get", key: "sensor.sources", format: "json", dataDirectory }, quiet);
+  if (code !== EXIT.ok) return { code };
+  const answer = JSON.parse(text) as WorkspaceSettingsAnswer;
+  return { code, sources: answer.settings.sensorSources ?? {}, revision: answer.revision };
+}
+
+/** One home system's line, as `source list` prints it. */
+const sourceLine = (adapter: string, config: HomeAssistantSourceConfig): string =>
+  `${adapter} ${config.url} (token: ${config.tokenRef})\n${config.entities.map((entity) => `  ${entity}\n`).join("")}`;
+
+/** `tavi sensor source add|list|remove`: the home systems the owner reads, kept in `sensor.sources`. */
+async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
+  const read = await readSources(options.dataDirectory, io);
+  if (read.sources === undefined) return read.code;
+  const current = read.sources;
+  if (options.sourceVerb === "list") {
+    if (options.format === "json") io.stdout(`${JSON.stringify(current, null, 2)}\n`);
+    else {
+      const lines = SENSOR_SOURCE_ADAPTERS.flatMap((adapter) => {
+        const config = current[adapter];
+        return config === undefined ? [] : [sourceLine(adapter, config)];
+      });
+      io.stdout(lines.length === 0 ? "No home system is read. Add one with tavi sensor source add home-assistant.\n" : lines.join(""));
+    }
+    return EXIT.ok;
+  }
+  const adapter = options.adapter ?? "home-assistant";
+  let next: SensorSources;
+  if (options.sourceVerb === "add") {
+    const url = options.url ?? "";
+    const problem = homeAssistantUrlProblem(url);
+    if (problem !== undefined) {
+      io.stderr(`sensor source add: ${JSON.stringify(url)} is not a Home Assistant address: ${problem}\n`);
+      return EXIT.usage;
+    }
+    const entities = [...new Set(options.entities ?? [])];
+    const wrong = entities.find((entity) => !HOME_ASSISTANT_ENTITY_PATTERN.test(entity));
+    if (wrong !== undefined) {
+      io.stderr(`sensor source add: ${JSON.stringify(wrong)} is not an entity id, such as binary_sensor.front_door\n`);
+      return EXIT.usage;
+    }
+    if (entities.length > SENSOR_SOURCE_ENTITIES_MAX) {
+      io.stderr(`sensor source add: at most ${String(SENSOR_SOURCE_ENTITIES_MAX)} entities\n`);
+      return EXIT.usage;
+    }
+    next = {
+      ...current,
+      [adapter]: { url: url.replace(/\/+$/, ""), entities, tokenRef: options.tokenRef ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF },
+    };
+  } else {
+    if (current[adapter] === undefined) {
+      io.stdout(`${adapter} was not read.\n`);
+      return EXIT.ok;
+    }
+    next = { ...current };
+    delete next[adapter];
+  }
+  let text = "";
+  const quiet: CliIo = { ...io, stdout: (chunk) => (text += chunk) };
+  const code = await configCommand(
+    {
+      action: "set",
+      key: "sensor.sources",
+      value: JSON.stringify(next),
+      ...(read.revision === undefined ? {} : { expectedRevision: read.revision }),
+      format: "json",
+      dataDirectory: options.dataDirectory,
+    },
+    quiet,
+  );
+  if (code !== EXIT.ok) return code;
+  const added = next[adapter];
+  if (options.format === "json") io.stdout(`${JSON.stringify(next, null, 2)}\n`);
+  else if (added === undefined) io.stdout(`Stopped reading ${adapter}.\n`);
+  else {
+    io.stdout(`Reading ${String(added.entities.length)} entities from ${adapter} at ${added.url}.\n`);
+    const stored = await listCredentialRefs(options.dataDirectory).then(
+      (listing) => listing.valid.includes(added.tokenRef),
+      () => true,
+    );
+    if (!stored) io.stdout(`Store its long-lived access token: tavi credentials set ${added.tokenRef} --file <path>\n`);
+  }
+  return EXIT.ok;
 }
 
 /** What each reported kind's `on` is called in its data. */

@@ -265,7 +265,10 @@ on` it learns when you want it (`tavi sensor review` shows what it learned);
 Home hears in one line what its sensors measure, and the heartbeat keeps
 what can wait until you are back (on your own computer too, from its idle time,
 a call or Do Not Disturb with `sensor.os`, or from a Shortcut with `tavi sensor
-report os.focus on`: [Let Tavi know when you are busy](docs/use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)).
+report os.focus on`: [Let Tavi know when you are busy](docs/use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)),
+and it reads the Home Assistant entities you list, presence, doors and windows,
+alarms and readings, with `tavi sensor source add home-assistant`:
+[Connect your home's sensors](docs/use-cases/run-and-maintain/connect-your-homes-sensors.md).
 Its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
 it turns, drives and points its camera when you ask: each move waits for its

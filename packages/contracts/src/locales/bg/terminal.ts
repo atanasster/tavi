@@ -849,6 +849,13 @@ export const terminal = {
     "Профил за устройство: без идеи, фонови задачи на паметта и обобщения на задачите; здравето се отчита на час; без синхронизация на жизнения цикъл на моделите",
   "cli.doctor.sensorSource":
     "Сензор {source}: {received} получени, {started} започнати, {held} задържани от правило, {flooded} в излишък, {unknown} от непознат вид",
+  "cli.doctor.homeSource.connected": "{name}: свързан, {sensors} обекта, последно чут {last}",
+  "cli.doctor.homeSource.connectedQuiet": "{name}: свързан, {sensors} обекта, още нищо не е чуто",
+  "cli.doctor.homeSource.connecting": "{name}: свързва се",
+  "cli.doctor.homeSource.down": "{name}: недостъпен ({reason}); опитва отново",
+  "cli.doctor.homeSource.refused":
+    "{name}: {reason}; запази дълготраен токен за достъп с tavi credentials set (виж tavi sensor source list)",
+  "cli.doctor.homeSource.dropped": "отхвърлени: {capped} аларми над часовия лимит, {refusedText} с текст, който звучи като указания",
   "cli.doctor.osProbe.on": "Проверка на компютъра {probe}: прочетена",
   "cli.doctor.osProbe.waiting": "Проверка на компютъра {probe}: чака първото си отчитане",
   "cli.doctor.osProbe.unavailable": "Проверка на компютъра {probe}: недостъпна тук ({reason})",

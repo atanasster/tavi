@@ -51,6 +51,8 @@ export const plugins = {
   "plugins.catalog.tavi.gmail": "The Gmail channel: your mailbox, read and drafted with your approval.",
   "plugins.catalog.tavi.flights":
     "travel.flights_search: flight search over Kiwi.com's public MCP server, before browsing, with Google Flights and Kayak links.",
+  "plugins.catalog.tavi.sensors":
+    "Home sensors: what Home Assistant says of the entities you listed, read into what Tavi knows of the room and the heartbeat.",
   "plugins.catalog.tavi.browser":
     "The agent's browser engine and its browser.* tools. Disabled, the agent has no browser from the next start; a replacement engine is an embedder's composition option, never a plugin.",
   "plugins.catalog.tavi.pdf":

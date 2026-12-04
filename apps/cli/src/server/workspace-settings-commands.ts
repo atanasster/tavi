@@ -83,6 +83,7 @@ import {
   SensorDecideSchema,
   SensorLearnSchema,
   SensorOsSchema,
+  SensorSourcesSchema,
   MotionReflexesSchema,
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
@@ -639,6 +640,18 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       if (!probes.success || new Set(names).size !== names.length)
         throw refused("error.settings.sensorOs", { value: JSON.stringify(value) }, key);
       return probes.data;
+    }
+    case "sensorSources": {
+      // JSON, as `tavi sensor source` writes it: `{"home-assistant": {"url", "entities", "tokenRef"}}`.
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        throw refused("error.settings.sensorSources", { value: JSON.stringify(value) }, key);
+      }
+      const sources = SensorSourcesSchema.safeParse(parsed);
+      if (!sources.success) throw refused("error.settings.sensorSources", { value: JSON.stringify(value) }, key);
+      return sources.data;
     }
     case "motionReflexes": {
       // `none`, or names comma-separated, each once.

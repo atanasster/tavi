@@ -57,6 +57,7 @@
     "@tavi/video-pose": "workspace:*",
     "@types/better-sqlite3": "catalog:",
     "@types/node": "catalog:",
+    "@types/ws": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "better-sqlite3": "catalog:",
     "jscpd": "catalog:",
@@ -64,6 +65,7 @@
     "oxc-parser": "0.156.0",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "ws": "catalog:"
   }
 }

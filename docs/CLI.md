@@ -116,7 +116,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
 | `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker, or simulate one ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
-| `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)); telling Tavi from your own automation that you are busy (`report`) |
+| `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)); telling Tavi from your own automation that you are busy (`report`); the home systems it reads sensors from (`source`) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
 | `tavi memory` / `skills` | Memory and skills (`tavi memory proposals`, `approve`, `reject` review what the agent proposed; `tavi memory config` pauses memory, turns suggestions or the digest off, tidy-up suggestions on, and sets its limits; [MEMORY.md](MEMORY.md)) |
@@ -3164,7 +3164,7 @@ tavi device <action> [options]
 
 ### `tavi sensor`
 
-What Tavi's sensors learned ([DEVICE.md](DEVICE.md#what-the-device-sees)), and telling Tavi yourself what they cannot see ([Let Tavi know when you are busy](use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)).
+What Tavi's sensors learned ([DEVICE.md](DEVICE.md#what-the-device-sees)), telling Tavi yourself what they cannot see ([Let Tavi know when you are busy](use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)), and the home systems it reads sensors from ([Connect your home's sensors](use-cases/run-and-maintain/connect-your-homes-sensors.md)).
 
 ```bash
 tavi sensor <action> [options]
@@ -3173,11 +3173,17 @@ tavi sensor <action> [options]
 #### Actions
 - `review`: What the decision model learned (`sensor.learn on`) from the times you let a greeting, a goodbye, a wave's answer or a doorbell stand or stopped it, as numbered statements such as "1. Greets you less often before 09:00 (from 12 times, 42% let stand)", from `learned.json` in the device folder. `--accept <n|all>` keeps a statement as it is; `--reset <n|all>` forgets it, and only what happens after is learned from again. The owner reads the file again at its next decision. With nothing learned it says so. `--format json` gives the statements with their numbers, keys and counts. Exit `4` when `learned.json` cannot be read. Run it on the device, as the owner's user.
 - `report <kind> <on|off>`: Tell the running owner something of you from your own automation, such as a macOS Shortcut that runs when a Focus starts and stops: `os.focus` (Do Not Disturb or a Focus), `os.mic` (a call) or `os.meeting`, no other kind. The owner notes it as this computer's, true until you report it `off` (twelve hours at most), and starts nothing; while it is on, the heartbeat keeps what can wait until it is off ([HEARTBEAT.md](HEARTBEAT.md)). It prints `Noted: os.focus on`. Exit `1` when the owner did not take it (`Not noted: <reason>`), `4` when no owner is running.
+- `source add home-assistant`: Read the entities you list (`--entity`, repeated, up to 64) from Home Assistant at `--url` over its WebSocket API, with the long-lived access token stored under `--token-ref` (`tavi credentials set homeassistant.token --file <path>` first). Each entity's state is mapped by its domain and device class: occupancy, presence and motion to someone arriving or leaving, a door, window, opening or garage door to opened or closed, smoke, carbon monoxide and moisture to an alarm, temperature, humidity, illuminance, CO₂, air quality and sound pressure to a reading, and a button or doorbell event to a press. Nothing else Home Assistant sends is kept, no name or text, and nothing it says starts a turn: it reaches what Tavi knows of the room, Home's step note and the heartbeat. Adding it again replaces the address and the entities. It is saved in `sensor.sources`; a running owner connects at once.
+- `source list`: The home systems read, with their entities and token reference.
+- `source remove home-assistant`: Stop reading it.
 
 #### Options
 - `--accept <n|all>` (`review`): Accept the statement numbered `n`, or all of them.
 - `--reset <n|all>` (`review`): Reset the statement numbered `n`, or all of them. Not with `--accept`.
 - `--device-dir <path>`: The device folder (default: `TAVI_DEVICE_DIR`, else `<data-dir>/device`).
+- `--url <address>` (`source add`): Home Assistant's address, `http`, `https`, `ws` or `wss`, with no user name, password, query or fragment, such as `http://homeassistant.local:8123`.
+- `--entity <id>` (`source add`): An entity to read, such as `binary_sensor.front_door`; repeat it for more.
+- `--token-ref <ref>` (`source add`): The credential holding the token (default: `homeassistant.token`).
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 

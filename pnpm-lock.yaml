@@ -301,6 +301,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.2
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.0(vitest@5.1.0)
@@ -325,6 +328,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(jsdom@30.1.3)(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.0
 
   apps/cli:
     dependencies:
@@ -391,6 +397,9 @@ importers:
       '@tavi/plugin-sandbox':
         specifier: workspace:*
         version: link:../../packages/builtin/sandbox
+      '@tavi/plugin-sensors':
+        specifier: workspace:*
+        version: link:../../packages/builtin/sensors
       '@tavi/plugin-site-skills':
         specifier: workspace:*
         version: link:../../packages/builtin/site-skills
@@ -954,6 +963,31 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(jsdom@30.1.3)(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/builtin/sensors:
+    dependencies:
+      '@tavi/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@tavi/plugin-types':
+        specifier: workspace:*
+        version: link:../../plugin-types
+    devDependencies:
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.2
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(oxc-resolver@11.24.2)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(jsdom@30.1.3)(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.0
 
   packages/builtin/site-skills:
     dependencies:
