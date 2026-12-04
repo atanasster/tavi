@@ -56,7 +56,26 @@ A script tries what a list of WAVs cannot: timing and overlap. `tavi device simu
 - `timing`: what the engine measured of the turn (`endpointMs`, `sttMs`, `firstAudioMs`, `flushMs`), sent as a `timing` report once the turn is done, for `tavi device status`.
 - `lang`: the language the recogniser heard it in, sent as the utterance's `lang`. Fast intents are matched in it first.
 
+- `say` may also be `touch:wake` or `touch:stop`: a tap on the simulated screen (`--display`), with nothing more in the step.
+
 `transcript.txt` marks a pause (`~ paused at chunk 1, character 6`) and a resume (`~ resumed`). The output says where each barge-in paused, lists the reports when they were late, stopped partway or not recorded, and says when a step's `over` was never said because the reply had no such chunk (or there was no reply: a fast intent). A fast intent sends no `spoken` reports.
+
+A screen beside the device is tried the same way. `--display <panel|round|mono|eink>` attaches a simulated screen on a connection of its own, as a screen process does (`device display`): a touch panel, a round one, a 2×16 character display with no Cyrillic, or an e-ink frame that does not animate. Each frame the owner sends it is a `[screen]` line in `transcript.txt`, so a turn reads as the screen showed it:
+
+```text
+[screen] scene 1: idle, neutral
+> Open the door
+[screen] listening, neutral
+[screen] person: "Open the door"
+[screen] thinking, neutral, acknowledge
+[screen] approval card "Open the front door" (tap to confirm)
+[touch] tapped a card already replaced: refused (stale)
+[touch] held accept 800 ms: accepted
+[screen] cleared card
+[screen] agent: "Door open."
+```
+
+`--approve tap`, `hold` or `stale-tap` answers an approval on the screen, through the owner's one gate for a screen's input, as a person at the device would; the output lists each touch and what the owner answered. `touch:wake` among the WAVs taps the screen awake: the owner tells the sidecar to listen, as the wake word does (`* a touch on the screen woke the device: it listens`), and `touch:stop` stops the agent as "stop" does. The character display shows the captions in Latin letters (Bulgarian by its official transliteration) and is sent no face; the e-ink frame is sent no attention and no voice.
 
 ## The sidecar's engine
 

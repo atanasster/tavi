@@ -8,6 +8,16 @@ change behaviour or stored data.
 
 ### Added
 
+- Screens for a spoken device: a screen process attaches to the device's
+  socket (`device display`) and is sent the agent's face, captions (the
+  reply's as each sentence sounds, yours as you speak), the approval the
+  device was asked as a card, and marks for mute, quiet hours and a timer. A
+  touch answers the approval as the confirm button does, through one gate
+  that refuses a stale or unarmed touch, a hold card held under 800 ms and
+  anything an untrusted screen sends. What you say is never shown while
+  someone else is in the room. `tavi device simulate --display
+  <panel|round|mono|eink>` tries it, with `--approve tap|hold|stale-tap` and
+  `touch:wake`.
 - `tavi device check-controller <path>`: checks a motion controller's firmware
   on the board against the protocol and prints what it measured: the
   handshake, a beat's round trip, a stop's round trip, garbage refused, a goal

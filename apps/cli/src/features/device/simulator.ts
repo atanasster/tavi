@@ -12,6 +12,8 @@ import {
   type SensorEvent,
   type ClientEvent,
   type DeviceInterruptResult,
+  type DeviceInputResult,
+  type DisplayCapabilities,
   type DeviceSensorResult,
   type DeviceQosLevel,
   type DeviceQosReason,
@@ -29,6 +31,7 @@ import { z } from "zod";
 import type { IpcClient } from "@tavi/runtime";
 
 import { isFrameOf, type CameraFrame } from "./camera.js";
+import { attachSimulatedScreen, type ScreenApproval, touchOf } from "./display-sim.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
 import { measuredLevels } from "./speech-track.js";
@@ -102,8 +105,11 @@ function isSidecarFormat(wav: Buffer): boolean {
   return false;
 }
 
-/** How an approval the device is asked is answered: the confirm button, a spoken yes, or a spoken no. */
-type SimulatedApproval = "button" | "voice" | "no";
+/**
+ * How an approval the device is asked is answered: the confirm button, a spoken yes, a spoken no, or on the simulated
+ * screen (`ScreenApproval`): a tap, a hold, or a tap on a card already replaced and then a hold.
+ */
+type SimulatedApproval = "button" | "voice" | "no" | ScreenApproval;
 
 const ENGINE_MS = z.number().int().nonnegative().max(600_000);
 
@@ -182,20 +188,23 @@ export function readSimulatorScript(path: string, isUtterance: (name: string) =>
       "INVALID_INPUT",
       `${path}: ${parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`,
     );
-  const beside = (name: string): string => (sensorOf(name) !== undefined || isAbsolute(name) ? name : join(dirname(path), name));
+  const beside = (name: string): string =>
+    sensorOf(name) !== undefined || touchOf(name) !== undefined || isAbsolute(name) ? name : join(dirname(path), name);
   return parsed.data.map((step, index) => {
     if (!isUtterance(step.say))
       throw new TaviError(
         "INVALID_INPUT",
-        `${path}: step ${String(index + 1)} says ${JSON.stringify(step.say)}, not a WAV or a sensor event`,
+        `${path}: step ${String(index + 1)} says ${JSON.stringify(step.say)}, not a WAV, a sensor event or a touch`,
       );
     const sensor = sensorOf(step.say) !== undefined;
+    if (touchOf(step.say) !== undefined && Object.keys(step).length > 1)
+      throw new TaviError("INVALID_INPUT", `${path}: step ${String(index + 1)} is a touch on the screen, which takes nothing more`);
     if (sensor && (step.over !== undefined || step.lang !== undefined || step.timing !== undefined || step.spoken !== undefined))
       throw new TaviError(
         "INVALID_INPUT",
         `${path}: step ${String(index + 1)} is a sensor event, which takes no lang, over, spoken or timing`,
       );
-    if (!sensor && SENSOR_DETAILS.some((key) => step[key] !== undefined))
+    if (!sensor && touchOf(step.say) === undefined && SENSOR_DETAILS.some((key) => step[key] !== undefined))
       throw new TaviError(
         "INVALID_INPUT",
         `${path}: step ${String(index + 1)} is speech, which takes no ${SENSOR_DETAILS.join(", ")}: those are a sensor's`,
@@ -239,6 +248,8 @@ export interface SimulatorOptions {
   readonly cameraAgeMs?: number;
   /** The text of a QR code the simulated camera reads in view: a code read is answered with it, or with none. */
   readonly cameraCode?: string;
+  /** A simulated screen, on a connection of its own: its frames go to the transcript, and it is touched as scripted. */
+  readonly screen?: { readonly client: IpcClient; readonly capabilities: DisplayCapabilities };
 }
 
 export interface SimulatedTurn {
@@ -248,7 +259,9 @@ export interface SimulatedTurn {
    * `sensor`: a sensor event that started no turn (`ignored`), or the mute switch (`muted`). `muted`: an utterance
    * the owner refused, the microphone being off.
    */
-  readonly kind: "intent" | "turn" | "sensor" | "muted";
+  readonly kind: "intent" | "turn" | "sensor" | "muted" | "touch";
+  /** A touch on the screen (`touch:<action>`): what the owner's gate answered. */
+  readonly touched?: DeviceInputResult;
   readonly ignored?: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"];
   readonly muted?: boolean;
   readonly intent?: string;
@@ -281,7 +294,13 @@ export interface SimulatedTurn {
     readonly heard: string;
     readonly at?: { readonly chunkIndex: number; readonly chars: number };
   } & DeviceInterruptResult;
-  readonly approvals: readonly { readonly tool: string; readonly approved: boolean; readonly by: "button" | "voice" }[];
+  readonly approvals: readonly {
+    readonly tool: string;
+    readonly approved: boolean;
+    readonly by: "button" | "voice" | "touch";
+    /** On the screen: each touch and what the gate answered. */
+    readonly touches?: readonly string[];
+  }[];
   /** The WAV the device's speech for this utterance was written to; absent when it said nothing. */
   readonly output?: string;
 }
@@ -306,7 +325,8 @@ export async function simulateDevice(
   const steps: readonly SimulatedStep[] = options.utterances.map((step) => (typeof step === "string" ? { say: step } : step));
   const heardFiles = new Map<string, { readonly text: string; readonly ms: number }>();
   for (const path of steps.flatMap((step) => [step.say, ...(step.over === undefined ? [] : [step.over.say])]))
-    if (sensorOf(path) === undefined && !heardFiles.has(path)) heardFiles.set(path, await engines.hear(path));
+    if (sensorOf(path) === undefined && touchOf(path) === undefined && !heardFiles.has(path))
+      heardFiles.set(path, await engines.hear(path));
   const hear = (path: string) => heardFiles.get(path) as { readonly text: string; readonly ms: number };
   mkdirSync(options.outDirectory, { recursive: true });
   const run = randomBytes(4).toString("hex");
@@ -360,6 +380,11 @@ export async function simulateDevice(
       if (options.cues === true) log.push(cueLine(event.cue, event.expressive));
       return;
     }
+    // A touch on the screen woke the device: it listens, as at the wake word.
+    if (event.kind === "device.effect" && event.effects.length > 0 && event.effects.every((effect) => effect.kind === "listen")) {
+      log.push("* a touch on the screen woke the device: it listens");
+      return;
+    }
     // A notice the owner held, released now that the person is free.
     if (event.kind === "device.effect") {
       log.push(
@@ -411,6 +436,15 @@ export async function simulateDevice(
       watching = (result as DeviceWatchResult).subscriptionId;
     },
   );
+  const screen =
+    options.screen === undefined
+      ? undefined
+      : await attachSimulatedScreen(
+          options.screen.client,
+          options.screen.capabilities,
+          (line) => log.push(line),
+          (name) => `sim-${run}-screen-${name}-${String((requests += 1))}`,
+        );
   const start: Int16Array[] = [];
   await say(start, settings.phrases.startingUp);
   record("00-start.wav", start);
@@ -420,6 +454,13 @@ export async function simulateDevice(
   for (let index = 1; queue.length > 0; index += 1) {
     const step = queue.shift() as SimulatedStep;
     const from = step.say;
+    const touch = touchOf(from);
+    if (touch !== undefined) {
+      log.push(`* touched the screen: ${touch}`);
+      if (screen === undefined) throw new TaviError("INVALID_INPUT", `${from} needs a simulated screen (--display)`);
+      turns.push({ heard: touch, from, kind: "touch", touched: await screen.touch(touch), spoken: [], approvals: [] });
+      continue;
+    }
     const sensor = sensorOf(from);
     // A sensor event is "heard" as its name: what the device saw, not what anyone said.
     const heard = sensor === undefined ? hear(from) : { text: sensor, ms: 0 };
@@ -526,7 +567,7 @@ export async function simulateDevice(
             : {}),
         });
       };
-      const approvals: { tool: string; approved: boolean; by: "button" | "voice" }[] = [];
+      const approvals: SimulatedTurn["approvals"][number][] = [];
       let bargeIn: SimulatedTurn["bargeIn"];
       let flushed = false;
       let ended: SimulatedTurn["ended"];
@@ -584,9 +625,24 @@ export async function simulateDevice(
             flushed = result.interrupted;
           }
         } else if (event.kind === "approval.required") {
-          const answer = await approve(event, options.approve ?? "no", settings, (text) => say(audio, text));
-          await ask({ action: "decide", approvalId: event.approvalId, ...answer });
-          approvals.push({ tool: event.toolName, ...answer });
+          const how = options.approve ?? "no";
+          if (how === "tap" || how === "hold" || how === "stale-tap") {
+            // Answered on the screen, through the owner's gate, as a person at the device would.
+            if (screen === undefined) throw new TaviError("INVALID_INPUT", `--approve ${how} needs a simulated screen (--display)`);
+            const answered = await screen.answerApproval(how);
+            if (answered.decided)
+              approvals.push({ tool: event.toolName, approved: answered.approved, by: "touch", touches: answered.touches });
+            else {
+              // The screen did not answer it: declined with the button, so the turn does not wait on it for ever.
+              await ask({ action: "decide", approvalId: event.approvalId, approved: false, by: "button" });
+              log.push("* the screen did not answer the approval: declined with the button");
+              approvals.push({ tool: event.toolName, approved: false, by: "button", touches: answered.touches });
+            }
+          } else {
+            const answer = await approve(event, how, settings, (text) => say(audio, text));
+            await ask({ action: "decide", approvalId: event.approvalId, ...answer });
+            approvals.push({ tool: event.toolName, ...answer });
+          }
         }
       }
       // Late: the reports arrive after the turn ended, the last first.
@@ -613,6 +669,7 @@ export async function simulateDevice(
     }
   }
   stopWatching();
+  screen?.close();
   writeFileSync(join(options.outDirectory, "transcript.txt"), `${log.join("\n")}\n`);
   return { settings, turns, ...(picture === undefined ? {} : { looks }) };
 }
@@ -624,7 +681,7 @@ export async function simulateDevice(
  */
 async function approve(
   event: Extract<ClientEvent, { kind: "approval.required" }>,
-  how: SimulatedApproval,
+  how: "button" | "voice" | "no",
   settings: DeviceSettingsResult,
   say: (text: string) => Promise<void>,
 ): Promise<{ approved: boolean; by: "button" | "voice" }> {

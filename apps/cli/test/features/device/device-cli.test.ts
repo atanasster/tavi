@@ -104,6 +104,9 @@ describe("tavi device", () => {
       approve: "button",
       interruptAfter: 2,
     });
+    expect(
+      parseArgs(["device", "simulate", "touch:wake", "a.wav", "--out", "o", "--display", "round", "--approve", "stale-tap"]).device,
+    ).toMatchObject({ utterances: ["touch:wake", "a.wav"], display: "round", approve: "stale-tap" });
     expect(parseArgs(["device", "simulate", "a.wav", "--out", "o", "--cues", "--measured-track"]).device).toMatchObject({
       cues: true,
       measuredTrack: true,
@@ -132,6 +135,11 @@ describe("tavi device", () => {
       ["device", "simulate", "a.mp3", "--out", "o"],
       ["device", "simulate", "sensor:person.dancing", "--out", "o"],
       ["device", "simulate", "a.wav", "--out", "o", "--approve", "maybe"],
+      ["device", "simulate", "a.wav", "--out", "o", "--display", "tv"],
+      ["device", "simulate", "a.wav", "--out", "o", "--approve", "hold"],
+      ["device", "simulate", "touch:wake", "a.wav", "--out", "o"],
+      ["device", "simulate", "touch:dance", "--out", "o", "--display", "panel"],
+      ["device", "simulate", "a.wav", "--out", "o", "--display", "mono", "--approve", "hold"],
       ["device", "simulate", "a.wav", "--out", "o", "--interrupt-after", "0"],
       ["device", "simulate", "a.wav", "--out", "o", "--camera"],
       ["device", "simulate", "a.wav", "--out", "o", "--camera-age", "3000"],

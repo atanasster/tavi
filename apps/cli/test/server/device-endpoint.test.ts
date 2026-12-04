@@ -31,6 +31,7 @@ import { z } from "zod";
 import { EXIT } from "../../src/cli/exit.js";
 import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
+import { SIMULATED_SCREEN_CAPABILITIES } from "../../src/features/device/display-sim.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { displayHubOf } from "../../src/features/device/display-hub.js";
@@ -1204,6 +1205,92 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const measured = () => tracks.filter((track) => track.levels.includes("9"));
     await waitFor(() => measured().length === 2);
     expect(measured().every((track) => track.levels.startsWith("999") && track.frameMs === 50 && track.ageMs >= 0)).toBe(true);
+  });
+
+  it("shows a simulated screen a turn's states, its captions and an approval it answers by a stale tap, then a hold", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, callsInTurn(["house.door"], "Door open."), true, ["mutating"]);
+    registerHouseTool(handle, "house.door", false);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.door"] });
+    const device = await attachDevice(directory);
+    const screen = await attachDevice(directory);
+    const out = join(directory, "out");
+    const run = await simulateDevice(device, {
+      utterances: spokenWavs(directory, ["Open the door"]),
+      outDirectory: out,
+      approve: "stale-tap",
+      screen: { client: screen, capabilities: SIMULATED_SCREEN_CAPABILITIES.panel },
+    });
+    expect(run.turns[0]?.approvals).toEqual([
+      {
+        tool: "house.door",
+        approved: true,
+        by: "touch",
+        touches: ["tapped a card already replaced: refused (stale)", "held accept 800 ms: accepted"],
+      },
+    ]);
+    expect(run.turns[0]).toMatchObject({ ended: "completed", spoken: ["Door open."] });
+    const transcript = readFileSync(join(out, "transcript.txt"), "utf8");
+    expect(transcript).toMatch(/^\[screen\] scene \d+: idle, neutral$/m);
+    expect(transcript).toContain('[screen] person: "Open the door"');
+    expect(transcript).toContain("[screen] thinking, neutral");
+    expect(transcript).toMatch(/\[screen\] approval card ".+" \(tap to confirm\)/);
+    expect(transcript).toContain("[touch] held accept 800 ms: accepted");
+    expect(transcript).toContain("[screen] cleared card");
+    expect(transcript).toContain('[screen] agent: "Door open."');
+  });
+
+  it("answers a simulated screen's approval with a tap, stops with a touch, and declines with the button what a screen cannot show", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, callsInTurn(["house.door", "house.door"], "Door open."), true, ["mutating"]);
+    registerHouseTool(handle, "house.door", false);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.door"] });
+    const device = await attachDevice(directory);
+    const screen = await attachDevice(directory);
+    const [door] = spokenWavs(directory, ["Open the door"]) as [string];
+    const run = await simulateDevice(device, {
+      utterances: [door, "touch:stop"],
+      outDirectory: join(directory, "out"),
+      approve: "tap",
+      screen: { client: screen, capabilities: SIMULATED_SCREEN_CAPABILITIES.panel },
+    });
+    expect(run.turns[0]?.approvals).toEqual([{ tool: "house.door", approved: true, by: "touch", touches: ["tapped accept: accepted"] }]);
+    expect(run.turns[1]).toMatchObject({ kind: "touch", heard: "stop", touched: { accepted: true } });
+    // A character display shows no approval card: the simulator declines it with the button rather than wait for ever.
+    const mono = await simulateDevice(device, {
+      utterances: [door],
+      outDirectory: join(directory, "mono"),
+      approve: "hold",
+      screen: { client: screen, capabilities: SIMULATED_SCREEN_CAPABILITIES.mono },
+    });
+    expect(mono.turns[0]?.approvals).toEqual([{ tool: "house.door", approved: false, by: "button", touches: ["no approval card"] }]);
+    expect(mono.turns[0]?.ended).toBe("completed");
+  }, 30_000);
+
+  it("wakes a simulated device with a tap on its screen, and gives a character display its captions in Latin", async () => {
+    const directory = directories.create();
+    await startDevice(directory, createFixtureModel({ turns: [{ text: "Добър ден." }] }));
+    const device = await attachDevice(directory);
+    const screen = await attachDevice(directory);
+    const out = join(directory, "out");
+    const run = await simulateDevice(device, {
+      utterances: ["touch:wake", ...spokenWavs(directory, ["Hello"])],
+      outDirectory: out,
+      screen: { client: screen, capabilities: SIMULATED_SCREEN_CAPABILITIES.mono },
+    });
+    expect(run.turns[0]).toEqual({
+      heard: "wake",
+      from: "touch:wake",
+      kind: "touch",
+      touched: { accepted: true },
+      spoken: [],
+      approvals: [],
+    });
+    const transcript = readFileSync(join(out, "transcript.txt"), "utf8");
+    expect(transcript).toContain("* a touch on the screen woke the device: it listens");
+    expect(transcript).toContain('[screen] agent: "Dobar den."');
+    // A character display has no face: it is sent no attention and no voice.
+    expect(transcript).not.toMatch(/\[screen\] (looks|mouth)/);
   });
 
   it("barges in on a simulated reply, which says nothing more once the turn stops", async () => {

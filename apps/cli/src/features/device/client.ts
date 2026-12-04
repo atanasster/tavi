@@ -36,6 +36,7 @@ import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, SIMULATED_VERSION, startSimulatedController } from "./motion-sim.js";
 import { checkController, controllerReportText } from "./controller-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
+import { SIMULATED_SCREEN_CAPABILITIES, touchOf } from "./display-sim.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
 
 /** What `tavi device` reaches beyond its options; a test passes its own. */
@@ -435,7 +436,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
   const utterances =
     options.script === undefined
       ? (options.utterances ?? [])
-      : readSimulatorScript(options.script, (name) => /\.wav$/i.test(name) || sensorOf(name) !== undefined);
+      : readSimulatorScript(options.script, (name) => /\.wav$/i.test(name) || sensorOf(name) !== undefined || touchOf(name) !== undefined);
   let client: IpcClient;
   try {
     client = await host.connect(deviceDirectoryOf(options));
@@ -445,7 +446,10 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
       `no owner answers on the device endpoint (${errorMessage(error)}): start tavi serve --profile device`,
     );
   }
+  // A simulated screen speaks on a connection of its own, as a screen beside the sidecar does.
+  let screenClient: IpcClient | undefined;
   try {
+    if (options.display !== undefined) screenClient = await host.connect(deviceDirectoryOf(options));
     const run = await simulateDevice(client, {
       utterances,
       outDirectory,
@@ -459,6 +463,9 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
         cues: options.cues,
         measuredTrack: options.measuredTrack,
       }),
+      ...(screenClient === undefined || options.display === undefined
+        ? {}
+        : { screen: { client: screenClient, capabilities: SIMULATED_SCREEN_CAPABILITIES[options.display] } }),
     });
     print(
       io,
@@ -473,6 +480,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
     );
     return run.turns.some((turn) => turn.ended === "failed") ? EXIT.unavailable : EXIT.ok;
   } finally {
+    await screenClient?.close();
     await client.close();
   }
 }
@@ -489,9 +497,13 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
         ? `answered at once (${turn.intent ?? "intent"})`
         : turn.kind === "muted"
           ? "refused: the microphone is off"
-          : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
+          : turn.kind === "touch"
+            ? turn.touched?.accepted === true
+              ? "a touch the owner took"
+              : `a touch the owner refused (${turn.touched?.reason ?? "no reason"})`
+            : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
   return [
-    `${String(index).padStart(2, "0")} ${turn.from.startsWith(SENSOR_PREFIX) ? `sensed ${turn.heard}` : `heard "${turn.heard}"`}: ${how}`,
+    `${String(index).padStart(2, "0")} ${turn.kind === "touch" ? `touched ${turn.heard}` : turn.from.startsWith(SENSOR_PREFIX) ? `sensed ${turn.heard}` : `heard "${turn.heard}"`}: ${how}`,
     ...(turn.failure === undefined ? [] : [`   ${turn.failure.code}: ${turn.failure.message}`]),
     ...turn.spoken.map((chunk) => `   said "${chunk}"`),
     ...(turn.languages === undefined || turn.languages.length < 2 ? [] : [`   spoke ${turn.languages.join(", then ")}`]),
@@ -517,10 +529,10 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
         ]),
     ...(turn.timed === undefined ? [] : [`   its timings ${turn.timed ? "were recorded" : "were not recorded"}`]),
     ...(turn.overMissed === true ? ["   the speech scripted over the reply was never said: the reply had no such chunk"] : []),
-    ...turn.approvals.map(
-      (approval) =>
-        `   ${approval.tool}: ${approval.approved ? "approved" : "declined"} by ${approval.by === "button" ? "the button" : "voice"}`,
-    ),
+    ...turn.approvals.flatMap((approval) => [
+      `   ${approval.tool}: ${approval.approved ? "approved" : "declined"} by ${approval.by === "button" ? "the button" : approval.by === "touch" ? "a touch on the screen" : "voice"}`,
+      ...(approval.touches ?? []).map((touch) => `     ${touch}`),
+    ]),
   ];
 }
 

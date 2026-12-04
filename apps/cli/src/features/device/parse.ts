@@ -7,6 +7,7 @@ import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
+import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenName, touchOf } from "./display-sim.js";
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
@@ -30,7 +31,9 @@ export const DEFAULT_MIC_TEST_SECONDS = 3;
 const MAX_MIC_TEST_SECONDS = 30;
 /** The most WAV files one `simulate` takes. */
 const MAX_SIMULATED_UTTERANCES = 50;
-const APPROVALS = ["button", "voice", "no"] as const;
+const APPROVALS = ["button", "voice", "no", "tap", "hold", "stale-tap"] as const;
+/** The approvals answered on the simulated screen: they need one. */
+const SCREEN_APPROVALS: readonly string[] = ["tap", "hold", "stale-tap"];
 
 /** @public Read through the module namespace by test/cli/usage-text.test.ts, which checks every command's usage. */
 export const DEVICE_USAGE = `tavi device <action> [options]
@@ -57,7 +60,9 @@ Actions:
                              sensor:person.left, sensor:gesture.wave,
                              sensor:mute.on, sensor:mute.off, or any sensor
                              kind, such as sensor:audio.direction) is what the
-                             device's sensors report, in its place
+                             device's sensors report, in its place; touch:wake
+                             or touch:stop is a tap on the simulated screen
+                             (--display)
   simulate-controller        Stand in for the device's actuator controller on a
                              socket, until stopped (Ctrl-C): tavi serve
                              --motion-controller <socket> moves it, and it says
@@ -94,10 +99,19 @@ Options:
   --alsa-device <name>       (test-mic, test-speaker) The ALSA device, such as
                              plughw:1,0 (default: the system's default)
   --out <path>               (simulate) Where the device's speech is written
-  --approve <button|voice|no>
+  --approve <button|voice|no|tap|hold|stale-tap>
                              (simulate) How an approval is answered: the
                              confirm button, a spoken yes (only what voice may
-                             approve), or no (default: no)
+                             approve), or no (default: no); with --display, on
+                             the screen: a tap (refused on a card held to
+                             confirm, then declined), a hold of 800 ms, or a tap
+                             on a card already replaced and then a hold
+  --display <panel|round|mono|eink>
+                             (simulate) Attach a simulated screen beside the
+                             sidecar, on a connection of its own: a touch
+                             panel, a round one, a 2x16 character display or
+                             an e-ink frame. Each frame it is sent is written
+                             in the transcript, [screen] lines
   --interrupt-after <n>      (simulate) Speak the next WAV over a reply once it
                              has said n chunks (barge-in)
   --script <file.json>       (simulate) A script in place of the WAV files: a
@@ -175,6 +189,8 @@ export interface DeviceCliOptions {
   readonly cameraAgeMs?: number;
   /** (simulate) The text of a QR code the simulated camera reads in view. */
   readonly cameraCode?: string;
+  /** (simulate) A simulated screen beside the sidecar. */
+  readonly display?: SimulatedScreenName;
   /** (simulate-controller) The socket it listens on. */
   readonly listen?: string;
   /** (simulate-controller) A move longer than this is blocked halfway. */
@@ -254,6 +270,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--camera-age",
       "--camera-code",
       "--script",
+      "--display",
       "--format",
       "--data-dir",
     ],
@@ -282,9 +299,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
           ? `device ${action} takes no positional arguments`
           : taken.length >= MAX_SIMULATED_UTTERANCES
             ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-            : /\.wav$/i.test(token) || sensorOf(token) !== undefined
+            : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
               ? undefined
-              : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind), received ${JSON.stringify(token)}`,
+              : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
@@ -303,7 +320,21 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError(`--seconds must be a whole number from 1 to ${String(MAX_MIC_TEST_SECONDS)}`, DEVICE_USAGE);
   const approve = flags.get("--approve");
   if (approve !== undefined && !(APPROVALS as readonly string[]).includes(approve))
-    throw new UsageError("--approve must be button, voice or no", DEVICE_USAGE);
+    throw new UsageError("--approve must be button, voice, no, tap, hold or stale-tap", DEVICE_USAGE);
+  const display = flags.get("--display");
+  if (display !== undefined && !(SIMULATED_SCREENS as readonly string[]).includes(display))
+    throw new UsageError(`--display must be ${SIMULATED_SCREENS.join(", ")}`, DEVICE_USAGE);
+  if (approve !== undefined && SCREEN_APPROVALS.includes(approve) && display === undefined)
+    throw new UsageError(`--approve ${approve} is answered on a screen: it needs --display`, DEVICE_USAGE);
+  if (
+    approve !== undefined &&
+    SCREEN_APPROVALS.includes(approve) &&
+    display !== undefined &&
+    !SIMULATED_SCREEN_CAPABILITIES[display as SimulatedScreenName].catalog.includes("card.approval")
+  )
+    throw new UsageError(`--display ${display} shows no approval card: --approve ${approve} needs a screen that does`, DEVICE_USAGE);
+  if (display === undefined && positionals.some((token) => touchOf(token) !== undefined))
+    throw new UsageError("touch:wake and touch:stop tap a screen: they need --display", DEVICE_USAGE);
   const interruptFlag = flags.get("--interrupt-after");
   if (interruptFlag !== undefined && !/^[1-9]\d{0,2}$/.test(interruptFlag))
     throw new UsageError("--interrupt-after must be a whole number of chunks from 1 to 999", DEVICE_USAGE);
@@ -364,6 +395,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         cameraAgeMs: cameraAge === undefined ? undefined : Number(cameraAge),
         cameraCode,
         script,
+        display: display as SimulatedScreenName | undefined,
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         pickupAfterMs: pickupFlag === undefined ? undefined : Number(pickupFlag),
