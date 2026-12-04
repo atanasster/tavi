@@ -866,7 +866,7 @@ export const terminal = {
   "cli.doctor.motionPort.socket": "Контролер за движение: сокетът {path}",
   "cli.doctor.motionPort.missing": "Контролер за движение: на {path} няма нищо; включете платката, пуснете симулатора или проверете пътя",
   "cli.doctor.motionPort.modemManager":
-    'Контролер за движение: ModemManager работи и проверява {path} като модем; изключете го (sudo systemctl mask ModemManager) или добавете udev правило с ENV{ID_MM_DEVICE_IGNORE}="1" за платката',
+    "Контролер за движение: ModemManager работи и проверява {path} като модем; изключете го (sudo systemctl mask ModemManager) или добавете udev правило с {rule} за платката",
   "cli.doctor.motionPort.callOut": "Контролер за движение: {path} чака сигнал за носител в macOS; използвайте {callOut}",
   "cli.doctor.motionPort.unstableById":
     "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте {byId}",

@@ -570,9 +570,7 @@ async function simulateController(options: DeviceCliOptions, io: CliIo): Promise
   const limits = SIMULATED_LIMITS;
   const controller = await startSimulatedController({
     socketPath,
-    ...(options.blockAfterCm === undefined ? {} : { blockAfterCm: options.blockAfterCm }),
-    ...(options.pickupAfterMs === undefined ? {} : { pickupAfterMs: options.pickupAfterMs }),
-    ...(options.protocol === undefined ? {} : { version: options.protocol }),
+    ...definedOnly({ blockAfterCm: options.blockAfterCm, pickupAfterMs: options.pickupAfterMs, version: options.protocol }),
     log: (line) => io.stdout(`${line}\n`),
   });
   io.stdout(

@@ -847,7 +847,7 @@ export const terminal = {
   "cli.doctor.motionPort.socket": "Motion controller: the socket {path}",
   "cli.doctor.motionPort.missing": "Motion controller: nothing is at {path}; plug the board in, start the simulator, or check the path",
   "cli.doctor.motionPort.modemManager":
-    'Motion controller: ModemManager is running and probes {path} as a modem; mask it (sudo systemctl mask ModemManager), or add a udev rule with ENV{ID_MM_DEVICE_IGNORE}="1" for the board',
+    "Motion controller: ModemManager is running and probes {path} as a modem; mask it (sudo systemctl mask ModemManager), or add a udev rule with {rule} for the board",
   "cli.doctor.motionPort.callOut": "Motion controller: {path} waits for a carrier on macOS; use {callOut}",
   "cli.doctor.motionPort.unstableById":
     "Motion controller: {path} may change name when the board is replugged or the device reboots; use {byId}",

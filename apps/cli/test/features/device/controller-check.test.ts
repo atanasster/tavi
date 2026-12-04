@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { type ControllerMotionFrame, encodeMotionFrame, motionLineReader } from "@tavi/contracts";
 
-import { temporaryDirectories } from "@tavi/test-support";
+import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { checkController, controllerReportText } from "../../../src/features/device/controller-check.js";
@@ -110,7 +110,7 @@ describe("tavi device check-controller", () => {
       say: (line) => {
         if (!line.startsWith("press the board's reset button")) return;
         void simulated.close().then(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 300));
+          await delay(300);
           simulated = await startSimulatedController({ socketPath });
         });
       },

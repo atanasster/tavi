@@ -185,7 +185,8 @@ function motionPortLines(port: Record<string, unknown>, t: CoreT): string[] {
   if (port["missing"] === true) return [`✗ ${t("cli.doctor.motionPort.missing", { path })}`];
   if (port["socket"] === true) return [`✓ ${t("cli.doctor.motionPort.socket", { path })}`];
   const lines: string[] = [];
-  if (port["modemManager"] === true) lines.push(`– ${t("cli.doctor.motionPort.modemManager", { path })}`);
+  if (port["modemManager"] === true)
+    lines.push(`– ${t("cli.doctor.motionPort.modemManager", { path, rule: 'ENV{ID_MM_DEVICE_IGNORE}="1"' })}`);
   if (typeof port["callOut"] === "string") lines.push(`– ${t("cli.doctor.motionPort.callOut", { path, callOut: port["callOut"] })}`);
   if (port["stable"] === false)
     lines.push(

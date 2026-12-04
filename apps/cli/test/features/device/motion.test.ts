@@ -3,7 +3,7 @@ import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 
 import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VERSION, SPEECH_MAX_LEVELS } from "@tavi/contracts";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createMotionLink, createTelemetryGate, type MotionLink, type MotionTelemetry } from "../../../src/features/device/motion.js";
@@ -97,7 +97,7 @@ describe("the motion link", () => {
     const last = await startSimulatedController({ socketPath, version: 3, log: (line) => third.push(line) });
     cleanups.push(() => last.close());
     await waitFor(() => third.includes("attend 6° (weight 1)"));
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await delay(250);
     expect(third.filter((line) => line.startsWith("attend"))).toEqual(["attend 6° (weight 1)"]);
   });
 
@@ -151,7 +151,7 @@ describe("the motion link", () => {
     cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
     const motion = link(path);
     await motion.open();
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await delay(1500);
     expect(beats.map((beat) => beat.n).slice(0, 4)).toEqual([1, 2, 3, 4]);
     const gaps = beats.slice(1).map((beat, index) => beat.atMs - (beats[index]?.atMs ?? 0));
     expect(Math.min(...gaps)).toBeGreaterThan(150);
@@ -164,7 +164,7 @@ describe("the motion link", () => {
     const simulated = await controller({ version: 2 });
     const motion = link(simulated.socketPath);
     await motion.open();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await delay(300);
     expect(motion.status()).toEqual({ attached: true, version: 2, lostFrames: 0 });
   });
 
@@ -335,7 +335,7 @@ describe("the motion link", () => {
     await expect(motion.goal({ goal: "turn", degrees: 45 }, { timeoutMs: 100 })).rejects.toThrow("did not finish within 100 ms");
     await waitFor(() => simulated.said.at(-1) === "turn 45°: stopped (told to stop)");
     // Each stop was answered in time: past the wait for an answer, the line is still the one it opened.
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await delay(700);
     expect(attached).toEqual([true]);
   });
 
@@ -404,7 +404,7 @@ describe("the motion link", () => {
     cleanups.push(() => motion.close());
     await motion.open();
     // Long enough for the late answers to come.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await delay(600);
     await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
     expect(attached).toEqual([true]);
   });
@@ -636,7 +636,7 @@ describe("the motion link", () => {
     told.attend({ azimuthDeg: 10, weight: 1 });
     told.speech({ chunkId: "t1-0", frameMs: 50, levels: "999", ageMs: 0 });
     await waitFor(() => narrow.said.includes("cue thinking -"));
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await delay(150);
     expect(narrow.said.filter((line) => /^(cue|attend|speech) /.test(line))).toEqual(["cue thinking -"]);
     const silent = await controller({ version: 3, cues: null });
     const all = createMotionLink(silent.socketPath, { reflexesOf: reflexes });

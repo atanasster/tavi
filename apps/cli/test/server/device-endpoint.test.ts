@@ -2448,7 +2448,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     controller.fault("stall");
     await waitFor(() => told.length === 1);
     controller.fault("stall");
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await delay(200);
     expect(told).toEqual(["Something is holding my head."]);
     controller.fault("overheat");
     await waitFor(() => told.length === 2);

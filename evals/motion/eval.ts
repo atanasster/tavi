@@ -7,7 +7,7 @@ import type { MotionLink, MotionLinkOptions } from "../../apps/cli/src/features/
 import type { SimulatedController, SimulatedControllerOptions } from "../../apps/cli/src/features/device/motion-sim.js";
 
 /**
- * The motion eval (reports/motion-controller-audit-and-plan.md, Phase 3): what the owner's motion side must hold,
+ * The motion eval (evals/motion/README.md): what the owner's motion side must hold,
  * measured with no hardware.
  *
  * - **Cues:** recorded turns, each a sequence of the arbiter's events, replayed through `reduceEmbodiment`; the cues

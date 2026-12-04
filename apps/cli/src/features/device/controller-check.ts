@@ -17,7 +17,8 @@ import {
   type OwnerMotionFrame,
   TaviError,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { sleep } from "@tavi/node-kit";
 
 import { type MotionLine, openMotionLine } from "./motion.js";
 
@@ -107,8 +108,6 @@ function send(session: Session, frame: OwnerMotionFrame, version = session.versi
   session.seq += 1;
   return session.line.write(`${encodeMotionFrame(session.seq, frame, version)}\n`);
 }
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Writes `text`, again every few milliseconds while the line is busy, for up to `withinMs`: whether it was taken. */
 async function writeSurely(session: Session, text: string, withinMs: number): Promise<boolean> {
@@ -260,9 +259,7 @@ export async function checkController(path: string, options: ControllerCheckOpti
     const controller = {
       version: hello.version,
       limits,
-      ...(deadmanMs === undefined ? {} : { deadmanMs }),
-      ...(hello.envelope === undefined ? {} : { envelope: hello.envelope }),
-      ...(hello.cues === undefined ? {} : { cues: hello.cues }),
+      ...definedOnly({ deadmanMs, envelope: hello.envelope, cues: hello.cues }),
     };
     // What the board keeps, and so what every wait is scaled by: its own deadman, or the one-second one before version 3.
     const kept = session.version >= 3 && deadmanMs !== undefined ? deadmanMs : MOTION_HEARTBEAT_TIMEOUT_MS;
