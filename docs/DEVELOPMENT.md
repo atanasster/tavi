@@ -535,6 +535,23 @@ difference between two listings is what a plugin brings. Node's built-ins
 count as one package with no bytes. A summary table goes to stderr; the JSON
 goes to `--out`, else stdout.
 
+The acceptance suite holds the device owner to this listing
+(`apps/cli/test/run/acceptance.test.ts`, POSIX only): every npm package
+`tavi serve --profile device` loads must be in `packages` in
+`apps/cli/test/run/serve-path.json`, and its module count and bytes must be at
+or under the ceiling for its platform (`darwin-arm64`, `linux-arm64`,
+`linux-x64`). The allowlist is shared; the ceilings are per platform because
+the file set differs a little by platform. Ceilings go down, and rise only in
+the commit that adds a package to the serve path, with that commit's reason. When a
+change makes the owner load less, run `node scripts/serve-loads.mjs --profile
+device` on each platform you can (`scripts/profile-linux.sh` for Linux arm64),
+set each ceiling to the new total plus 5%, drop packages that no longer load
+from the allowlist, and commit that file on its own. A new package on the
+serve path needs a reason in the commit that adds it to the allowlist. Beside
+it, the lazy-plugin case starts the owner with each plugin disabled and
+checks that a `lazy` plugin loads none of its code; a plugin still marked
+`loaded` does load it, and the change that makes it lazy flips the mark.
+
 ### The voice slice
 
 ```bash

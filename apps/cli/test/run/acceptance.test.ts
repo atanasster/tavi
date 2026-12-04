@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { chmodSync, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Readable } from "node:stream";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createIpcClient, readDiscovery, readToken } from "@tavi/runtime";
 import { delay, needsPosix, temporaryDirectories } from "@tavi/test-support";
@@ -358,17 +358,26 @@ describe("the built executable", () => {
  * A plugin the owner loads only while it is on is reached only by an `await import()` once its plugin starts. The
  * owner is started with each such plugin disabled, under a resolve hook that records every module it loads, and their
  * code is held out of what it loaded: only a channel's descriptor or a plugin's manifest, which the catalog lists them
- * by, may load.
+ * by, may load. A plugin marked `loaded` still loads its code while disabled; the step that makes it lazy flips it,
+ * and this test then holds it to that.
  */
-const LAZY_PLUGINS = [
-  { id: "tavi.telegram", folder: "telegram", light: ["descriptor"] },
-  { id: "tavi.mailgun", folder: "mailgun", light: ["descriptor"] },
-  { id: "tavi.gmail", folder: "gmail", light: ["descriptor"] },
-  { id: "tavi.router", folder: "router", light: ["manifest"] },
-  { id: "tavi.guard", folder: "guard", light: ["manifest"] },
-  { id: "tavi.flights", folder: "flights", light: [] },
-  { id: "tavi.desktop", folder: "desktop", light: [] },
-] as const;
+const LAZY_PLUGINS: readonly { id: string; folder: string; light: readonly string[]; expected: "lazy" | "loaded" }[] = [
+  { id: "tavi.telegram", folder: "telegram", light: ["descriptor"], expected: "lazy" },
+  { id: "tavi.mailgun", folder: "mailgun", light: ["descriptor"], expected: "lazy" },
+  { id: "tavi.gmail", folder: "gmail", light: ["descriptor"], expected: "lazy" },
+  { id: "tavi.router", folder: "router", light: ["manifest"], expected: "lazy" },
+  { id: "tavi.guard", folder: "guard", light: ["manifest"], expected: "lazy" },
+  { id: "tavi.flights", folder: "flights", light: [], expected: "lazy" },
+  { id: "tavi.desktop", folder: "desktop", light: [], expected: "lazy" },
+  { id: "tavi.browser", folder: "browser", light: [], expected: "loaded" },
+  { id: "tavi.pdf", folder: "pdf", light: [], expected: "loaded" },
+  { id: "tavi.video", folder: "video", light: [], expected: "loaded" },
+  { id: "tavi.collectors", folder: "collectors", light: [], expected: "loaded" },
+  { id: "tavi.siteskills", folder: "site-skills", light: [], expected: "loaded" },
+];
+
+/** Plugins off until enabled: the test does not disable them first. */
+const OFF_BY_DEFAULT = new Set(["tavi.guard", "tavi.desktop"]);
 
 /** Records each module's URL as it resolves, and writes them to `TAVI_TEST_LOADS` when the process exits. */
 const RECORD_LOADS = `data:text/javascript,${encodeURIComponent(`
@@ -407,18 +416,15 @@ const modulesOf = (loads: readonly string[], folder: string): string[] =>
 describe.skipIf(posixOnly)("acceptance: the owner's lazy plugins", () => {
   it("load no code of their own at start-up while disabled: only what the catalog lists them by", async () => {
     const directory = directories.create();
-    // The guard and desktop control are off until enabled.
-    for (const plugin of LAZY_PLUGINS.filter((candidate) => candidate.id !== "tavi.guard" && candidate.id !== "tavi.desktop"))
+    for (const plugin of LAZY_PLUGINS.filter((candidate) => !OFF_BY_DEFAULT.has(candidate.id)))
       await loadsOf(["plugins", "disable", plugin.id, "--data-dir", directory]);
     const loads = await loadsOf(["serve", "--data-dir", directory], true);
     // The hook saw the owner: the test is not passing by recording nothing.
     expect(loads.some((url) => url.endsWith("/apps/cli/dist/executable.mjs"))).toBe(true);
     for (const plugin of LAZY_PLUGINS) {
-      const light: readonly string[] = plugin.light;
-      expect(
-        modulesOf(loads, plugin.folder).filter((name) => !light.includes(name)),
-        plugin.id,
-      ).toEqual([]);
+      const code = modulesOf(loads, plugin.folder).filter((name) => !plugin.light.includes(name));
+      if (plugin.expected === "lazy") expect(code, plugin.id).toEqual([]);
+      else expect(code, `${plugin.id} loads its code while disabled; once it no longer does, mark it lazy`).not.toEqual([]);
     }
     expect(modulesOf(loads, "gmail")).toContain("descriptor");
   }, 120_000);
@@ -427,5 +433,45 @@ describe.skipIf(posixOnly)("acceptance: the owner's lazy plugins", () => {
     const loads = await loadsOf(["serve", "--data-dir", directories.create()], true);
     expect(modulesOf(loads, "gmail")).toContain("channel");
     expect(modulesOf(loads, "router")).toContain("index");
+  }, 120_000);
+});
+
+/** What `scripts/serve-loads.mjs` exports, as this test uses it. */
+interface ServeLoads {
+  recordServeLoads(options: {
+    executable: string;
+    client: string;
+    serveArgs: readonly string[];
+  }): Promise<{ records: unknown[]; startedAt: number; readyAt: number }>;
+  summarizeLoads(records: unknown[], options: { startedAt: number; readyAt: number }): { totals: { modules: number; bytes: number } };
+  thirdPartyPackages(summary: unknown): string[];
+}
+
+/** The committed serve path: the npm packages the device owner may load, and its ceilings per platform. */
+interface ServePath {
+  readonly packages: readonly string[];
+  readonly ceilings: Readonly<Record<string, { readonly modules: number; readonly bytes: number }>>;
+}
+
+describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
+  it("loads only allowed npm packages, and no more modules or bytes than its platform's ceiling", async () => {
+    const loads = (await import(pathToFileURL(join(repositoryRoot, "scripts", "serve-loads.mjs")).href)) as ServeLoads;
+    const servePath = JSON.parse(readFileSync(join(import.meta.dirname, "serve-path.json"), "utf8")) as ServePath;
+    const recorded = await loads.recordServeLoads({
+      executable,
+      client: join(repositoryRoot, "packages", "client", "dist", "node.mjs"),
+      serveArgs: ["--profile", "device"],
+    });
+    const summary = loads.summarizeLoads(recorded.records, recorded);
+    const allowed = new Set(servePath.packages);
+    expect(
+      loads.thirdPartyPackages(summary).filter((name) => !allowed.has(name)),
+      "packages the device owner loads that apps/cli/test/run/serve-path.json does not allow",
+    ).toEqual([]);
+    const platform = `${process.platform}-${process.arch}`;
+    const ceiling = servePath.ceilings[platform];
+    expect(ceiling, `serve-path.json has no ceiling for ${platform}`).toBeDefined();
+    expect(summary.totals.modules, "modules the device owner loads").toBeLessThanOrEqual(ceiling?.modules ?? 0);
+    expect(summary.totals.bytes, "bytes of modules the device owner loads").toBeLessThanOrEqual(ceiling?.bytes ?? 0);
   }, 120_000);
 });

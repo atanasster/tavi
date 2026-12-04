@@ -1,0 +1,57 @@
+{
+  "about": "What tavi serve --profile device may load before and just after it is ready, as scripts/serve-loads.mjs lists it: the npm packages it may load (shared by every platform) and, per platform, the most modules and bytes. Each ceiling was set at its platform's measured figure plus 5% (Linux in linux/arm64 and linux/amd64 containers). Ceilings go down, and rise only in the commit that adds a package to the serve path, with that commit's reason.",
+  "packages": [
+    "@ai-sdk/anthropic",
+    "@ai-sdk/gateway",
+    "@ai-sdk/openai",
+    "@ai-sdk/provider",
+    "@ai-sdk/provider-utils",
+    "@anthropic-ai/sandbox-runtime",
+    "@cfworker/json-schema",
+    "@langchain/core",
+    "@langchain/langgraph",
+    "@langchain/langgraph-checkpoint",
+    "@modelcontextprotocol/client",
+    "@modelcontextprotocol/core",
+    "@vercel/oidc",
+    "@workflow/serde",
+    "ai",
+    "ajv",
+    "ansi-regex",
+    "base64-js",
+    "better-sqlite3",
+    "es-module-lexer",
+    "eventemitter3",
+    "eventsource",
+    "eventsource-parser",
+    "fast-deep-equal",
+    "fast-uri",
+    "get-east-asian-width",
+    "js-tiktoken",
+    "json-schema-traverse",
+    "langsmith",
+    "mustache",
+    "p-finally",
+    "p-queue",
+    "p-timeout",
+    "pkce-challenge",
+    "string-width",
+    "strip-ansi",
+    "undici",
+    "zod"
+  ],
+  "ceilings": {
+    "darwin-arm64": {
+      "modules": 1178,
+      "bytes": 20374291
+    },
+    "linux-arm64": {
+      "modules": 1175,
+      "bytes": 20374550
+    },
+    "linux-x64": {
+      "modules": 1175,
+      "bytes": 20374550
+    }
+  }
+}
