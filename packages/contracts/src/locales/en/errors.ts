@@ -378,6 +378,8 @@ export const errors = {
   "error.settings.sensorDecide": "{value} is not off, shadow or on",
   "error.settings.motionReflexes":
     "{value} is not a list of motion reflexes: give faceVoice, stopOnPickup or both, comma-separated, or none",
+  "error.settings.cameraListed":
+    "{value} is not a list of cameras: add one with tavi camera add home-assistant --entity camera.<id> --name <name>",
   "error.settings.sensorOs": "{value} is not a list of OS probes: give any of idle, mic, power and focus, comma-separated, or none",
   "error.settings.sensorSources":
     "{value} is not a list of sensor sources: add one with tavi sensor source add home-assistant --url <address> --entity <id>",

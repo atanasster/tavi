@@ -257,6 +257,32 @@ export const MAX_VOICE_ENDPOINT_MS = 3_000;
 export const DEFAULT_CAMERA_GLANCE_BUDGET_MS = 4_000;
 export const MIN_CAMERA_GLANCE_BUDGET_MS = 500;
 export const MAX_CAMERA_GLANCE_BUDGET_MS = 60_000;
+/** The most outside cameras a workspace lists (`camera.listed`). */
+export const LISTED_CAMERAS_MAX = 8;
+/** A listed camera's name, as the person says it: lower-case words, such as "front door". */
+export const LISTED_CAMERA_NAME_PATTERN = /^[\p{Ll}\p{Lo}\p{N}](?:[\p{Ll}\p{Lo}\p{N}' -]{0,38}[\p{Ll}\p{Lo}\p{N}])?$/u;
+/** A listed camera's Home Assistant entity: `camera.` and its object id, nothing a URL path could be widened with. */
+export const LISTED_CAMERA_ENTITY_PATTERN = /^camera\.[a-z0-9_]+$/;
+/**
+ * One camera of the home's own the person listed by hand (`tavi camera add`): where its snapshot is taken from and
+ * the name `camera.look` is given it by. Only Home Assistant's, through the connection `sensor.sources` holds.
+ */
+export const ListedCameraSchema = z.strictObject({
+  source: z.literal("home-assistant"),
+  entity: z.string().max(255).regex(LISTED_CAMERA_ENTITY_PATTERN),
+  name: z.string().regex(LISTED_CAMERA_NAME_PATTERN),
+});
+export type ListedCamera = z.infer<typeof ListedCameraSchema>;
+/** `camera.listed`: names and entities each once. */
+export const ListedCamerasSchema = z
+  .array(ListedCameraSchema)
+  .max(LISTED_CAMERAS_MAX)
+  .refine(
+    (cameras) =>
+      new Set(cameras.map((camera) => camera.name)).size === cameras.length &&
+      new Set(cameras.map((camera) => camera.entity)).size === cameras.length,
+    "a camera's name and entity are each listed once",
+  );
 
 /** How many independent read-only calls of one step run at the same time by default, and the most a workspace may allow; 1 runs them one at a time. */
 export const DEFAULT_PARALLEL_READS = 8;
@@ -473,6 +499,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
    * `tavi models bench --vision` measured. Absent: `DEFAULT_CAMERA_GLANCE_BUDGET_MS`.
    */
   cameraGlanceBudgetMs: z.number().int().min(MIN_CAMERA_GLANCE_BUDGET_MS).max(MAX_CAMERA_GLANCE_BUDGET_MS).optional(),
+  /** `camera.listed`: the home's own cameras `camera.look` may look through, by name (`tavi camera add`). Absent: none. */
+  cameraListed: ListedCamerasSchema.optional(),
   /**
    * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
    * when a spoken device's camera sees someone arrive, leave, or wave
@@ -621,6 +649,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceSpeculativePrefill",
   "voiceShortFirstChunk",
   "cameraGlanceBudgetMs",
+  "cameraListed",
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",

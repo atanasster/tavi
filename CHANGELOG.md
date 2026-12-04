@@ -30,6 +30,11 @@ change behaviour or stored data.
   sidecar may name up to four cameras when it watches, and says each frame's
   size and age; a picture over two seconds old is not shown. `tavi device
   simulate` takes `--camera-delay` and `--camera-age`.
+- `tavi camera add home-assistant --entity camera.<id> --name <name>` (and
+  `list`, `remove`) lists a home camera by hand: `camera.look` then takes
+  `camera` and fetches one snapshot through Home Assistant's camera proxy, on
+  any owner with a local vision model, kept in memory only and labelled
+  untrusted. Listed cameras are off while the sensors are paused.
 
 ## 0.5.0 — 2026-11-23
 

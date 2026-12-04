@@ -1,4 +1,11 @@
 export {
+  fetchHomeAssistantSnapshot,
+  type HomeAssistantSnapshot,
+  type HomeAssistantSnapshotOptions,
+  SNAPSHOT_TIMEOUT_MS,
+  SnapshotRefused,
+} from "./home-assistant-camera.js";
+export {
   createHomeAssistantSource,
   HOME_ASSISTANT_KINDS,
   HOME_ASSISTANT_SOURCE_ID,

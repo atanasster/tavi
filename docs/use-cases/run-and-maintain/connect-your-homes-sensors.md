@@ -42,6 +42,8 @@ Run `tavi doctor`. Its Home Assistant line says whether Tavi is connected, how m
   <img src="../../assets/use-cases/run-and-maintain/connect-your-homes-sensors/04-see-what-tavi-knows-of-the-house.svg" alt="tavi sensor source list: Home Assistant and its four entities">
 </picture>
 
+Have cameras in Home Assistant too? List one by the name you call it: `tavi camera add home-assistant --entity camera.front_door --name "front door"`. Then ask "what does the front door camera see?" and, on a local vision model, Tavi takes one snapshot and looks ([DEVICE.md](../../DEVICE.md#looking-through-the-camera)). `tavi camera list` shows them, and `tavi camera remove "front door"` takes one off.
+
 ## What Tavi will and won't do
 
 Tavi connects only to the address you gave, reads only the sensors you listed, and keeps only what kind of thing happened and its numbers: never a name, a note or any other text Home Assistant sends, so nothing there can tell Tavi what to do. It takes at most three alarms an hour from Home Assistant. Nothing Home Assistant says starts a conversation or moves a device: it informs Home and the heartbeat. Tavi changes nothing in Home Assistant; to control your home, add Home Assistant's own MCP server ([Add an MCP server](../connected-apps/add-an-mcp-server.md)).

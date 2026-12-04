@@ -49,7 +49,8 @@ import {
 import { worldPortOf, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { createDeviceQos, type DeviceQos, type QosSend } from "../features/device/qos.js";
-import { CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
+import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration } from "../features/device/camera-tool.js";
+import { homeCameraSnapshot } from "../features/device/home-cameras.js";
 import { glanceEdgeOf } from "../features/device/glance.js";
 import { homeVisionOf } from "../features/device/home-vision.js";
 import {
@@ -812,13 +813,8 @@ export async function serve(
       // Home, folded in the background once it has been idle `voice.sessionIdleMs`.
       startDeviceIdleFold(runtime, state);
       // A device's camera, through its sidecar: a frame for a local vision model, never kept.
-      if (!runtime.tools.has(CAMERA_LOOK_TOOL_ID))
-        registerCameraTool(runtime.tools, {
-          camera: deviceCameraOf(runtime),
-          muted: () => sensorStateOf(runtime).muted,
-          glanceEdge: async () => await cameraGlanceEdge(runtime, state.target.workspaceId),
-          qosLevel: () => deviceQosOf(runtime).current.level,
-        });
+      deviceCameraOffered.add(runtime);
+      await offerCameraTool(runtime, state);
     }
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
     // world state and its reflexes are set before anything moves.
@@ -841,7 +837,7 @@ export async function serve(
     }
     // A spoken chat may look through a watched camera, and stop the motors, unless the workspace lists its own tools.
     setAttachedDeviceTools(runtime.tools, () => [
-      ...(deviceCameraOf(runtime).attached ? [CAMERA_LOOK_TOOL_ID] : []),
+      ...(deviceCameraOf(runtime).attached || (listedCamerasOf.get(runtime) ?? 0) > 0 ? [CAMERA_LOOK_TOOL_ID] : []),
       ...(motionLinks.has(runtime) ? ["motion.stop"] : []),
     ]);
   } catch (error) {
@@ -1524,6 +1520,49 @@ async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Prom
   offerSnapshotTool(runtime);
 }
 
+/** The owners whose device camera `camera.look` looks through: a device's, under the device profile. */
+const deviceCameraOffered = new WeakSet<object>();
+/** How many home cameras each owner's `camera.look` lists now. */
+const listedCamerasOf = new WeakMap<object, number>();
+/** Takes back each owner's `camera.look`, to offer it again with the cameras listed now. */
+const cameraToolWithdrawals = new WeakMap<object, () => void>();
+
+/**
+ * Offers `camera.look`, again, with the cameras it looks through now: the device's own, under the device profile,
+ * and the home's cameras the workspace lists (`camera.listed`), on any owner, while `tavi.sensors` is enabled. Neither:
+ * not offered.
+ */
+async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Promise<void> {
+  const workspaceId = state.target.workspaceId;
+  const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
+  const enabled = !(await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID);
+  const listed = enabled ? (settings.cameraListed ?? []) : [];
+  cameraToolWithdrawals.get(runtime)?.();
+  cameraToolWithdrawals.delete(runtime);
+  listedCamerasOf.set(runtime, listed.length);
+  const device = deviceCameraOffered.has(runtime);
+  if (!device && listed.length === 0) return;
+  const registration = cameraLookRegistration({
+    ...(device ? { camera: deviceCameraOf(runtime) } : {}),
+    muted: () => sensorStateOf(runtime).muted,
+    glanceEdge: async () => await cameraGlanceEdge(runtime, workspaceId),
+    qosLevel: () => deviceQosOf(runtime).current.level,
+    listed,
+    sensorsPaused: () => sensorStateOf(runtime).paused,
+    snapshot: async (camera, width) => {
+      if ((await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID))
+        throw new TaviError("UNAVAILABLE", "the home's cameras are off: tavi.sensors is disabled");
+      return await homeCameraSnapshot(
+        (await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId)).settings.sensorSources ?? {},
+        runtime.readSecret,
+        camera,
+        width,
+      );
+    },
+  });
+  cameraToolWithdrawals.set(runtime, runtime.tools.registerBatch([registration]));
+}
+
 /** Once any sensor is read, the model may read the whole world state (`sensors.snapshot`); with none, it is not offered. */
 function offerSnapshotTool(runtime: TaviRuntime): void {
   if (loadedSensorHub(runtime) === undefined || runtime.tools.has(SENSORS_SNAPSHOT_TOOL_ID)) return;
@@ -1545,6 +1584,8 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
   });
   offerSnapshotTool(runtime);
+  // The home's cameras go through the same connection: offered, or taken back, with it.
+  await offerCameraTool(runtime, state);
 }
 
 /** Each owner's cap on its controller's telemetry frames. */
@@ -2456,6 +2497,8 @@ async function dispatchCommand(
         await refreshOsProbes(runtime, state);
       // A home system added, changed or removed is connected to, or let go, from now.
       if (answer.ok && value.key === "sensorSources" && value.action !== "get") await refreshSensorSources(runtime, state);
+      // A camera listed or taken off is in camera.look's description from the next turn.
+      if (answer.ok && value.key === "cameraListed" && value.action !== "get") await offerCameraTool(runtime, state);
       return answer;
     },
     center: async (value) => {

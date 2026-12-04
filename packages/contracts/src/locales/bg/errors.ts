@@ -389,6 +389,8 @@ export const errors = {
   "error.settings.sensorDecide": "{value} не е off, shadow или on",
   "error.settings.motionReflexes":
     "{value} не е списък с рефлекси на движението: дай faceVoice, stopOnPickup или двата, разделени със запетая, или none",
+  "error.settings.cameraListed":
+    "{value} не е списък с камери: добави такава с tavi camera add home-assistant --entity camera.<id> --name <име>",
   "error.settings.sensorOs":
     "{value} не е списък с проверки на компютъра: дай някои от idle, mic, power и focus, разделени със запетая, или none",
   "error.settings.sensorSources":

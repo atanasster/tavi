@@ -3225,6 +3225,27 @@ tavi sensor <action> [options]
 
 ---
 
+### `tavi camera`
+
+The home's own cameras Tavi may look through when you ask, each listed by hand ([DEVICE.md](DEVICE.md#looking-through-the-camera)).
+
+```bash
+tavi camera <action> [options]
+```
+
+#### Actions
+- `add home-assistant`: List a Home Assistant camera (`--entity camera.<id>`) under the name you call it by (`--name`, one to 40 letters, digits, spaces, `'` and `-`, kept in lower case), through the connection `tavi sensor source add home-assistant` made; it says so when there is none yet. At most eight; adding a name or an entity again replaces it. It is saved in `camera.listed`; a running owner offers `camera.look` with the camera's name from the next turn.
+- `list`: The cameras listed, by name, with their entities.
+- `remove <name>`: Take a camera off the list.
+
+#### Options
+- `--entity <id>` (`add`): The camera entity, such as `camera.front_door`.
+- `--name <name>` (`add`): What you call it, such as `"front door"`.
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
+
+---
+
 ### `tavi remote`
 
 Use a `tavi serve` running on another computer from this one, over SSH. See

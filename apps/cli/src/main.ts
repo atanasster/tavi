@@ -409,6 +409,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return await sensorCliCommand(resolveCommand(parsed.sensor), io);
     }
+    case "camera": {
+      const { cameraCliCommand } = await import("./features/camera/client.js");
+      if (parsed.camera === undefined) {
+        io.stderr("camera requires an action\n");
+        return EXIT.usage;
+      }
+      return await cameraCliCommand(resolveCommand(parsed.camera), io);
+    }
     case "sandbox": {
       const { sandboxCommand } = await import("./features/sandbox/client.js");
       if (parsed.sandbox === undefined) {

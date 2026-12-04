@@ -49,6 +49,7 @@ const CONFIG_KEYS = [
   "voice.speculativePrefill",
   "voice.shortFirstChunk",
   "camera.glanceBudgetMs",
+  "camera.listed",
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
@@ -230,6 +231,9 @@ Keys:
                              picture is the largest size that fits, by what
                              tavi models bench --vision measured (448 pixels
                              with no measurement). Default: 4000
+  camera.listed              The home's own cameras camera.look may look
+                             through, by name: JSON, as tavi camera add
+                             writes it. Default: none
   sensor.onArrive            What Home is asked when a spoken device's camera
   sensor.onLeave             sees someone arrive, leave or wave: one line,
   sensor.onWave              such as "Greet whoever came in, briefly". Default:

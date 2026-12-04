@@ -276,6 +276,8 @@ alarms and readings, with `tavi sensor source add home-assistant` (or from
 Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`, or
 from a Matter server you run, `tavi sensor source add matter`):
 [Connect your home's sensors](docs/use-cases/run-and-maintain/connect-your-homes-sensors.md).
+List a Home Assistant camera by name (`tavi camera add home-assistant --entity camera.front_door
+--name "front door"`) and Tavi can look through it when you ask, on a local vision model.
 Its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
 it turns, drives and points its camera when you ask: each move waits for its

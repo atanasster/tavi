@@ -93,6 +93,14 @@ export function cameraFrameOf(reference: string, nowMs: number = Date.now()): Ca
   return entry.frame;
 }
 
+/** Keeps `frame` for the model under a fresh reference (`CAMERA_FRAME_PREFIX`), forgetting the oldest past `CAMERA_FRAMES_KEPT`. */
+export function keepCameraFrame(frame: CameraFrame, at: number): string {
+  const reference = `${CAMERA_FRAME_PREFIX}${randomUUID()}`;
+  kept.set(reference, { frame, at });
+  for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - CAMERA_FRAMES_KEPT))) kept.delete(old);
+  return reference;
+}
+
 export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
   const held = new Map<string, { readonly spec: DeviceCameraSpec; readonly request: CaptureRequest }>();
   const waiting = new Map<string, (frame: CameraFrame) => void>();
@@ -155,9 +163,7 @@ export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
           "UNAVAILABLE",
           `the camera was slow: its picture was ${String(frame.ageMs)} ms old when it was sent, so it is not shown`,
         );
-      const reference = `${CAMERA_FRAME_PREFIX}${randomUUID()}`;
-      kept.set(reference, { frame, at: now() });
-      for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - CAMERA_FRAMES_KEPT))) kept.delete(old);
+      const reference = keepCameraFrame(frame, now());
       return { reference, frame, cameraId: spec.id, ...(zone === undefined ? {} : { zone }) };
     },
     deliver(captureId, frame) {
