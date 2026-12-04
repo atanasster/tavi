@@ -46,7 +46,7 @@ import {
   sensorStateOf,
   type DeviceSwitches,
 } from "../features/device/sensors.js";
-import { deviceWorldPort, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
+import { worldPortOf, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
 import { createMotionLink, type MotionLink, type MotionReflexState, type MotionTelemetry } from "../features/device/motion.js";
@@ -58,6 +58,7 @@ import { speechStream, type SpeechStreamOptions, type SpeechTransform, type Spok
 import { fillerChooser } from "../features/device/fillers.js";
 import { deviceDecisionsLog, type SensorDecisionLine } from "../features/device/decisions.js";
 import { learnedWeights } from "../features/device/learned.js";
+import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
@@ -721,12 +722,22 @@ export async function serve(
       ownership,
     );
     // On an owner with no device, what its sensors say reaches the heartbeat as signals: a device says it itself.
-    if (!runtime.memoryProfile.deviceProfile)
+    if (!runtime.memoryProfile.deviceProfile) {
       runtime.heartbeat.signals.install(
         "sensors",
         sensorSignalsSource((workspaceId) => (workspaceId === state.target.workspaceId ? loadedSensorHub(runtime) : undefined)),
         "builtin",
       );
+      // What this computer says of the person (its OS probes, or the person's own reports) reaches Home's step note and
+      // the heartbeat's timing; with nothing loaded, both behave as with no sensors.
+      runtime.attachWorld(
+        worldPortOf(
+          () => state.target.workspaceId,
+          () => loadedSensorHub(runtime),
+        ),
+      );
+      await refreshOsProbes(runtime, state);
+    }
     // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
     if (runtime.memoryProfile.deviceProfile && !pipe) {
       device = await openDeviceEndpoint({
@@ -747,7 +758,7 @@ export async function serve(
       (await sensorHubOf(runtime)).world.note({ kind: "muted", muted: sensorStateOf(runtime).muted });
       // What they say reaches Home's step note and the heartbeat's timing, and the model may read it all.
       runtime.attachWorld(
-        deviceWorldPort(
+        worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
         ),
@@ -880,6 +891,7 @@ export async function serve(
         device?.clear();
         // The motors stop before anything else winds down, and no turn still draining moves them again.
         motionLinks.get(runtime)?.close();
+        osProbesOf(runtime)?.stop();
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
         //    `ABORTED` failure an attached client sees — rather than run on
@@ -1468,6 +1480,16 @@ function fillerChooserOf(runtime: TaviRuntime): (toolId: string) => DeviceFiller
 
 /** Each owner's line to its actuator controller (`--motion-controller`), so "stop" reaches it without the model. */
 const motionLinks = new WeakMap<object, MotionLink>();
+
+/** Starts, changes or stops the OS probes the target workspace turned on (`sensor.os`); a device's owner runs none. */
+async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Promise<void> {
+  const workspaceId = state.target.workspaceId;
+  const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
+  await startOsProbes(runtime, settings.sensorOs ?? [], {
+    now: () => new Date(runtime.clock.now()),
+    onNoted: () => runtime.heartbeat.host()?.presenceChanged(workspaceId),
+  });
+}
 
 /** How long after the controller's line dropped the owner opens it again, so its telemetry comes back with it. */
 const MOTION_RECONNECT_MS = 5_000;
@@ -2288,6 +2310,9 @@ async function dispatchCommand(
       const answer = await workspaceSettingsCommand(configDependencies(runtime, state, state.target, connection), value);
       // The controller is told at once, not at its next reconnect.
       if (answer.ok && value.key === "motionReflexes" && value.action !== "get") await motionLinks.get(runtime)?.refreshReflexes();
+      // The OS probes turned on or off are read, or not, from now.
+      if (answer.ok && value.key === "sensorOs" && value.action !== "get" && !runtime.memoryProfile.deviceProfile)
+        await refreshOsProbes(runtime, state);
       return answer;
     },
     center: async (value) => {

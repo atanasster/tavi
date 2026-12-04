@@ -849,6 +849,11 @@ export const terminal = {
     "Профил за устройство: без идеи, фонови задачи на паметта и обобщения на задачите; здравето се отчита на час; без синхронизация на жизнения цикъл на моделите",
   "cli.doctor.sensorSource":
     "Сензор {source}: {received} получени, {started} започнати, {held} задържани от правило, {flooded} в излишък, {unknown} от непознат вид",
+  "cli.doctor.osProbe.on": "Проверка на компютъра {probe}: прочетена",
+  "cli.doctor.osProbe.waiting": "Проверка на компютъра {probe}: чака първото си отчитане",
+  "cli.doctor.osProbe.unavailable": "Проверка на компютъра {probe}: недостъпна тук ({reason})",
+  "cli.doctor.osProbe.unavailableReportable":
+    "Проверка на компютъра {probe}: недостъпна тук ({reason}); tavi sensor report може да го каже вместо нея",
   "cli.doctor.sensorQuietHoursClock": "Тихите часове на сензорите следват часовника, който не е синхронизиран, затова може да са неточни",
   "cli.doctor.board.clockSynced": "Часовник: синхронизиран",
   "cli.doctor.board.clockNotSynced":

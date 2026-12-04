@@ -69,15 +69,22 @@ export function registerSensorsSnapshotTool(
   });
 }
 
-/** The device's workspace's world, from its loaded hub: unknown for any other workspace, and before a sensor spoke. */
-export function deviceWorldPort(workspaceId: () => string, hub: () => SensorHub | undefined): RuntimeWorldPort {
+/**
+ * One workspace's world, from the owner's loaded hub: unknown for any other workspace, and before a sensor spoke. A
+ * presence sensor says whether someone is here; with none, this computer's idle time does (`os.idle`): away once
+ * nobody has touched it for ten minutes, present while it is used. A call, and Do Not Disturb, a Focus or a meeting,
+ * come through as they are.
+ */
+export function worldPortOf(workspaceId: () => string, hub: () => SensorHub | undefined): RuntimeWorldPort {
   const mine = (asked: string): SensorHub | undefined => (asked === workspaceId() ? hub() : undefined);
   return {
     reading(asked): PresenceReading | undefined {
       const world = mine(asked)?.world;
       if (world === undefined) return undefined;
-      const { micInUse } = world.attention();
-      return { presence: world.presence().state, ...(micInUse === undefined ? {} : { micInUse }) };
+      const { micInUse, busy, idle } = world.attention();
+      const sensed = world.presence().state;
+      const presence = sensed !== "unknown" || idle === undefined ? sensed : idle === "away" ? "away" : "present";
+      return { presence, ...(micInUse === undefined ? {} : { micInUse }), ...(busy === undefined ? {} : { busy }) };
     },
     digest: (asked) => mine(asked)?.digest(),
   };

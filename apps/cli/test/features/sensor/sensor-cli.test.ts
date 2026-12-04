@@ -51,6 +51,15 @@ describe("tavi sensor review", () => {
     expect(() => parseArgs(["sensor", "review", "--accept", "1", "--reset", "1"])).toThrow(/one at a time/);
     expect(() => parseArgs(["sensor", "review", "--accept", "0"])).toThrow(/number or all/);
     expect(() => parseArgs(["sensor", "learn"])).toThrow(/Unknown sensor action/);
+    expect(parseArgs(["sensor", "report", "os.focus", "on"])).toEqual({
+      command: "sensor",
+      sensor: { action: "report", kind: "os.focus", on: true },
+    });
+    expect(parseArgs(["sensor", "report", "os.mic", "off"])).toMatchObject({ sensor: { kind: "os.mic", on: false } });
+    expect(() => parseArgs(["sensor", "report", "os.idle", "on"])).toThrow(/takes one of os.focus, os.mic, os.meeting/);
+    expect(() => parseArgs(["sensor", "report", "os.focus", "maybe"])).toThrow(/on or off/);
+    expect(() => parseArgs(["sensor", "report", "os.focus"])).toThrow(/needs a kind and on or off/);
+    expect(() => parseArgs(["sensor", "report", "os.focus", "on", "--accept", "1"])).toThrow(/does not accept --accept/);
   });
 
   it("says when nothing is learned yet", async () => {

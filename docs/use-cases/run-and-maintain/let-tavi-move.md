@@ -2,7 +2,7 @@
 
 Give a spoken device motors: it turns, drives and points its camera when you ask, through a small controller board that keeps every motor within its limits. Each move waits for a press of the device's button, and saying "stop" stops everything at once. Try it on your computer with a simulated controller first. About ten minutes.
 
-> **Uses:** the simulated controller (`tavi device simulate-controller --listen motion.sock`) · the reflexes (`tavi config set motion.reflexes`) · the controller flag (`tavi serve --profile device --motion-controller motion.sock`) · the motion tools (`motion.look_at`, `motion.turn`, `motion.move`, `motion.stop`) · a permission rule (`tavi permissions add --tool motion.look_at --decision allow`)
+> **Uses:** the simulated controller (`tavi device simulate-controller --listen motion.sock`) · the reflexes (`tavi config set motion.reflexes faceVoice,stopOnPickup`) · the controller flag (`tavi serve --profile device --motion-controller motion.sock`) · the motion tools (`motion.look_at`, `motion.turn`, `motion.move`, `motion.stop`) · a permission rule (`tavi permissions add --tool motion.look_at --decision allow`)
 > **Before you start:** [Talk to Tavi on a small device](talk-on-a-small-device.md), whose WAV files and simulated device this guide uses
 
 ## 1. Ask it to turn

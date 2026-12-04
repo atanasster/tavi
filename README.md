@@ -263,7 +263,10 @@ off a call (`tavi device status --decisions` says what it decided and why);
 what you stop it saying it waits longer to say again, and with `sensor.learn
 on` it learns when you want it (`tavi sensor review` shows what it learned);
 Home hears in one line what its sensors measure, and the heartbeat keeps
-what can wait until you are back. Its pictures go only to a model on a local connection:
+what can wait until you are back (on your own computer too, from its idle time,
+a call or Do Not Disturb with `sensor.os`, or from a Shortcut with `tavi sensor
+report os.focus on`: [Let Tavi know when you are busy](docs/use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)).
+Its pictures go only to a model on a local connection:
 [Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
 it turns, drives and points its camera when you ask: each move waits for its
 button, and "stop" stops everything at once without the model, as does

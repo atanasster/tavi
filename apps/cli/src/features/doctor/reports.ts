@@ -1,5 +1,6 @@
 import type { ToolProfile } from "@tavi/contracts";
 import { loadedSensorHub } from "../device/sensors.js";
+import { osProbesOf } from "../sensor/os.js";
 import { boardHealth } from "./board.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
 import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
@@ -898,7 +899,7 @@ export async function buildDoctorDocument(
       lowMemory: runtime.memoryProfile.lowMemory,
       ...(runtime.memoryProfile.deviceProfile
         ? { deviceProfile: true, board: await boardHealth(), sensors: loadedSensorHub(runtime)?.ingress.sources() ?? [] }
-        : {}),
+        : { osProbes: osProbesOf(runtime)?.status() ?? [] }),
       persistenceMode: runtime.memoryProfile.persistenceMode,
       sqliteCacheKb: runtime.memoryProfile.sqliteCacheKb,
       sqliteMmapBytes: runtime.memoryProfile.sqliteMmapBytes,

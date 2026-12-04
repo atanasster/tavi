@@ -2,11 +2,12 @@ import { errorMessage } from "@tavi/contracts/util";
 import type { LearnedShift } from "@tavi/sensors";
 
 import { EXIT } from "../../cli/exit.js";
+import { attachToOwner } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { deviceDirectoryOf } from "../device/folder.js";
 import { readLearned, writeLearned, type LearnedFile } from "../device/learned.js";
-import type { SensorCliOptions, SensorPick } from "./parse.js";
+import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
 
 /** One statement of what was learned, as `review` lists it. */
 export interface SensorStatement {
@@ -18,8 +19,37 @@ export interface SensorStatement {
   readonly acceptRate: number;
 }
 
-/** `tavi sensor review`: the device folder's learned shifts as statements, after accepting or resetting one. */
+/** `tavi sensor review|report`. */
 export async function sensorCliCommand(
+  options: ResolvedDataDirectory<SensorCliOptions>,
+  io: CliIo,
+  now: () => Date = () => new Date(),
+): Promise<number> {
+  return options.action === "report" ? await reportCommand(options, io, now) : await reviewCommand(options, io, now);
+}
+
+/** What each reported kind's `on` is called in its data. */
+const REPORT_FIELDS: Readonly<Record<SensorReportKind, string>> = { "os.focus": "on", "os.mic": "inUse", "os.meeting": "on" };
+
+/** `tavi sensor report <kind> <on|off>`: told to the running owner as the person's own report. */
+async function reportCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo, now: () => Date): Promise<number> {
+  const { kind, on } = options;
+  if (kind === undefined || on === undefined) return EXIT.usage;
+  const payload = { action: "report", kind, data: { [REPORT_FIELDS[kind]]: on }, eventId: `report-${String(now().getTime())}` };
+  let ignored = false;
+  const answered = await attachToOwner(options.dataDirectory, "device", payload, io, undefined, undefined, (result) => {
+    ignored = (result as { kind?: string }).kind === "ignored";
+    if (options.format === "json") io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+    else io.stdout(ignored ? `Not noted: ${String((result as { reason?: string }).reason)}\n` : `Noted: ${kind} ${on ? "on" : "off"}\n`);
+  });
+  // A Shortcut or script can tell a report the owner did not take.
+  if (answered !== undefined) return answered === EXIT.ok && ignored ? EXIT.taskFailed : answered;
+  io.stderr("sensor report: no owner is running; start it with tavi serve\n");
+  return EXIT.unavailable;
+}
+
+/** `tavi sensor review`: the device folder's learned shifts as statements, after accepting or resetting one. */
+async function reviewCommand(
   options: ResolvedDataDirectory<SensorCliOptions>,
   io: CliIo,
   now: () => Date = () => new Date(),

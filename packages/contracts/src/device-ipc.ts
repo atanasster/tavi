@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
-import { SENSOR_KIND_PATTERN, SensorDetailsShape, type DeviceChimeName, type SensorKind } from "./sensor-kinds.js";
+import { REPORTABLE_SENSOR_KINDS, SENSOR_KIND_PATTERN, SensorDetailsShape, type DeviceChimeName, type SensorKind } from "./sensor-kinds.js";
 import type { DeviceFillersByLanguage } from "./voice-fillers.js";
 import type { VoiceTurnTaking } from "./workspace-settings.js";
 
@@ -423,6 +423,16 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     .refine((sensor) => (sensor.event === undefined) !== (sensor.kind === undefined), {
       message: "a sensor observation names its event or its kind, one of the two",
     }),
+  /**
+   * The person's own automation tells the owner something (`tavi sensor report`): only a kind the registry marks
+   * reportable (`REPORTABLE_SENSOR_KINDS`), taken as this computer's (`trust: "local-os"`), and only noted.
+   */
+  z.strictObject({
+    action: z.literal("report"),
+    kind: z.enum(REPORTABLE_SENSOR_KINDS as [SensorKind, ...SensorKind[]]),
+    data: z.record(z.string(), z.union([z.string().max(128), z.number().finite(), z.boolean()])).optional(),
+    eventId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 

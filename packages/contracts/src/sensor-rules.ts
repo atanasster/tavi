@@ -155,6 +155,15 @@ export type SensorLearnMode = (typeof SENSOR_LEARN_MODES)[number];
 export const SensorLearnSchema = z.enum(SENSOR_LEARN_MODES);
 export const DEFAULT_SENSOR_LEARN: SensorLearnMode = "off";
 
+/**
+ * `sensor.os`: which of this computer's probes are read (`@tavi/sensors`' OS probes): how long since the last input,
+ * whether another program uses the microphone, power and heat, and Do Not Disturb. Each is off until named here, and
+ * none runs on a device's owner (`--profile device`).
+ */
+export const SENSOR_OS_PROBES = ["idle", "mic", "power", "focus"] as const;
+export type SensorOsProbe = (typeof SENSOR_OS_PROBES)[number];
+export const SensorOsSchema = z.array(z.enum(SENSOR_OS_PROBES)).max(SENSOR_OS_PROBES.length);
+
 /** How much one source may send: `SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`. More is dropped (`flooded`). */
 export const SENSOR_FLOOD_PER_SECOND = 20;
 export const SENSOR_FLOOD_BURST = 50;

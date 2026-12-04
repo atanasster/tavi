@@ -3,6 +3,7 @@ import {
   SensorDebounceSchema,
   SensorDecideSchema,
   SensorLearnSchema,
+  SensorOsSchema,
   SensorQuietHoursSchema,
   SensorTurnsPerHourSchema,
 } from "./sensor-rules.js";
@@ -484,6 +485,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorDecide: SensorDecideSchema.optional(),
   /** `sensor.learn`: `off` or `on` (`SENSOR_LEARN_MODES`). Absent: `DEFAULT_SENSOR_LEARN`. */
   sensorLearn: SensorLearnSchema.optional(),
+  /** `sensor.os`: the OS probes that are read (`SENSOR_OS_PROBES`). Absent: none. */
+  sensorOs: SensorOsSchema.optional(),
   /** `motion.reflexes`: the motion controller's reflexes that are on (`MOTION_REFLEXES`). Absent: `DEFAULT_MOTION_REFLEXES`. */
   motionReflexes: MotionReflexesSchema.optional(),
   /**
@@ -612,6 +615,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorTurnsPerHour",
   "sensorDecide",
   "sensorLearn",
+  "sensorOs",
   "motionReflexes",
   "memory",
   "securityTaint",

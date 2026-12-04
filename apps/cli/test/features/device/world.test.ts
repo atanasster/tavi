@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ToolRegistry } from "@tavi/runtime";
 
 import {
-  deviceWorldPort,
+  worldPortOf,
   registerSensorsSnapshotTool,
   SENSORS_SNAPSHOT_TOOL_ID,
   sensorSignalsSource,
@@ -30,7 +30,7 @@ describe("what the sensors say beside the device", () => {
   it("reads presence and the digest for the device's workspace alone, and nothing before a sensor spoke", () => {
     const { hub, observe } = hubAt();
     let loaded: typeof hub | undefined;
-    const port = deviceWorldPort(
+    const port = worldPortOf(
       () => "default",
       () => loaded,
     );
@@ -43,6 +43,23 @@ describe("what the sensors say beside the device", () => {
     expect(port.digest("default")).toBe("Someone is here. They are on a call.");
     expect(port.reading("other")).toBeUndefined();
     expect(port.digest("other")).toBeUndefined();
+  });
+
+  it("reads presence from this computer's idle time when no presence sensor says, and a Focus as busy", () => {
+    const { hub, observe } = hubAt();
+    const port = worldPortOf(
+      () => "default",
+      () => hub,
+    );
+    observe("os.idle", { seconds: 900 }, "os");
+    expect(port.reading("default")).toEqual({ presence: "away" });
+    observe("os.idle", { seconds: 5 }, "os");
+    observe("os.focus", { on: true }, "report");
+    expect(port.reading("default")).toEqual({ presence: "present", busy: true });
+    // A presence sensor, once it speaks, is believed over the keyboard.
+    observe("os.idle", { seconds: 900 }, "os");
+    observe("presence.entered");
+    expect(port.reading("default")?.presence).toBe("present");
   });
 
   it("raises the world's signals for the heartbeat, and gives the model times as seconds ago", async () => {

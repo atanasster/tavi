@@ -272,6 +272,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
+  if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera() };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
@@ -647,6 +648,39 @@ async function sensorOnDevice(
 }
 
 const ignored = (reason: SensorIgnoredReason): DeviceAnswer => ({ ok: true, result: { kind: "ignored", reason } });
+
+/**
+ * `tavi sensor report`: the person's own automation says something of them (a Focus on, a call, a meeting). Taken as
+ * this computer's (`local-os`) through the same ingress as any observation, noted in the world state, and starting
+ * nothing; the heartbeat hears that who is free may have changed. The mute switch does not hide it: it is not heard.
+ */
+/**
+ * How long a person's report holds unless they report it off: a Shortcut runs once when a Focus starts, so a report
+ * holds through a long one, and one never turned off is over by the next day.
+ */
+const REPORT_TTL_MS = 12 * 3_600_000;
+
+async function reportedByPerson(
+  deps: DeviceCommandDependencies,
+  input: Extract<DevicePayload, { action: "report" }>,
+): Promise<DeviceAnswer> {
+  const hub = await deps.sensorHub();
+  const accepted = hub.ingress.accept(
+    {
+      eventId: input.eventId,
+      source: "report",
+      kind: input.kind,
+      trust: "local-os",
+      ttlMs: REPORT_TTL_MS,
+      ...definedOnly({ data: input.data }),
+    },
+    deps.now().toISOString(),
+  );
+  if (!accepted.ok) return ignored(accepted.reason);
+  hub.world.observe(accepted.observation);
+  deps.presenceChanged?.();
+  return { ok: true, result: { kind: "noted", muted: deps.sensors.muted } };
+}
 
 /** `HH:MM` of a local time. */
 const clockOf = (local: { readonly hour: number; readonly minute: number }): string =>

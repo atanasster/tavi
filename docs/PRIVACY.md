@@ -147,6 +147,14 @@ owner's memory, ten minutes at most, never written to disk, and shown only
 to a model on a local connection (at 127.0.0.1 or `localhost`, or one you
 marked `--local-only`).
 
+The OS probes you turn on (`tavi config set sensor.os idle,mic,power,focus`)
+read only an answer from this computer's own tools: idle seconds, whether the
+microphone is in use, battery and heat, Do Not Disturb. They never read a
+window's title, a program's name or what is on screen, keep their answers in
+the owner's memory only, and send them nowhere; Home's step note says at most
+"They are on a call." or "They asked not to be disturbed." A device's owner
+runs none.
+
 ## Architecture
 
 Network egress controls, local-model isolation, and link disarming are enforced across `@tavi/runtime`, `@tavi/channel-kit`, `@tavi/plugin-sandbox`, `@tavi/plugin-browser`, and `@tavi/cli`:

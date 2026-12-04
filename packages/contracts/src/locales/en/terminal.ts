@@ -831,6 +831,10 @@ export const terminal = {
     "Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync",
   "cli.doctor.sensorSource":
     "Sensor {source}: {received} received, {started} started, {held} held back by a rule, {flooded} flooded, {unknown} of an unknown kind",
+  "cli.doctor.osProbe.on": "OS probe {probe}: read",
+  "cli.doctor.osProbe.waiting": "OS probe {probe}: waiting for its first reading",
+  "cli.doctor.osProbe.unavailable": "OS probe {probe}: unavailable here ({reason})",
+  "cli.doctor.osProbe.unavailableReportable": "OS probe {probe}: unavailable here ({reason}); tavi sensor report can say it instead",
   "cli.doctor.sensorQuietHoursClock": "Sensor quiet hours follow the clock, which is not synchronised, so they may be off",
   "cli.doctor.board.clockSynced": "Clock: synchronised",
   "cli.doctor.board.clockNotSynced":

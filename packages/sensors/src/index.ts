@@ -13,6 +13,7 @@ export * from "./held.js";
 export * from "./ingress.js";
 export * from "./learn.js";
 export * from "./limits.js";
+export * from "./os/index.js";
 export * from "./world-state.js";
 
 /** What a sensor's observation does with no turn: a phrase or words said, and a chime. */

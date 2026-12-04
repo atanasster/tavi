@@ -254,6 +254,14 @@ describe("the world in words", () => {
     expect(worldDigest(world.snapshot())).toBe("More than one person is here. Sounding: the smoke alarm. 21°C.");
   });
 
+  it("says from this computer alone that nobody used it for a while, or that they asked not to be disturbed", () => {
+    const time = clock();
+    const { world, stamp } = live(time);
+    world.observe(stamp("os.idle", { seconds: 900 }, "os"));
+    world.observe(stamp("os.focus", { on: true }, "report"));
+    expect(worldDigest(world.snapshot())).toBe("Nobody has used the computer for a while. They asked not to be disturbed.");
+  });
+
   it("raises an alarm, a door open too long and a low battery as heartbeat signals", () => {
     const time = clock();
     const { world, stamp } = live(time);

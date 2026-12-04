@@ -82,6 +82,7 @@ import {
   SensorDebounceSchema,
   SensorDecideSchema,
   SensorLearnSchema,
+  SensorOsSchema,
   MotionReflexesSchema,
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
@@ -630,6 +631,14 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const mode = SensorLearnSchema.safeParse(value);
       if (!mode.success) throw refused("error.settings.onOff", { value: JSON.stringify(value) }, key);
       return mode.data;
+    }
+    case "sensorOs": {
+      // `none`, or probes comma-separated, each once.
+      const names = value.trim() === "none" ? [] : value.split(",").map((name) => name.trim());
+      const probes = SensorOsSchema.safeParse(names);
+      if (!probes.success || new Set(names).size !== names.length)
+        throw refused("error.settings.sensorOs", { value: JSON.stringify(value) }, key);
+      return probes.data;
     }
     case "motionReflexes": {
       // `none`, or names comma-separated, each once.

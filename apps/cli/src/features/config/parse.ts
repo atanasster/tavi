@@ -56,6 +56,7 @@ const CONFIG_KEYS = [
   "sensor.turnsPerHour",
   "sensor.decide",
   "sensor.learn",
+  "sensor.os",
   "motion.reflexes",
   "memory",
   "security.taint",
@@ -247,6 +248,12 @@ Keys:
                              per kind and part of the day, from what you let
                              stand or stopped; tavi sensor review shows what it
                              learned. Default: off
+  sensor.os                  idle,mic,power,focus or none: which of this
+                             computer's probes Tavi reads, about once a
+                             minute: time since the last input, the
+                             microphone in use, power and heat, Do Not
+                             Disturb. Never under --profile device.
+                             Default: none
   motion.reflexes            faceVoice,stopOnPickup or none: the motion
                              controller's own reflexes that are on. faceVoice
                              turns the head toward a voice (off while muted);

@@ -26,6 +26,7 @@ import { startSimulatedController } from "../../src/features/device/motion-sim.j
 import { modelStateOf } from "../../src/features/device/models.js";
 import { loadedSensorHub, sensorHubOf } from "../../src/features/device/sensors.js";
 import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../../src/features/device/decisions.js";
+import { sensorCliCommand } from "../../src/features/sensor/client.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
 import { deviceCameraOf, deviceDirectoryOf, findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -1461,6 +1462,31 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // Nothing a person said, and no alarm, is logged as dismissed.
     const dismissed = (await readDeviceDecisions(folder, 20)).filter((line) => line.outcome === "dismissed");
     expect(dismissed.map((line) => line.kind)).toEqual(["presence.entered"]);
+  });
+
+  it("takes a person's own report on an ordinary owner, as this computer's, busy until it is reported off", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, undefined, false);
+    const report = capture();
+    const reported = await sensorCliCommand(
+      { action: "report", kind: "os.focus", on: true, dataDirectory: directory },
+      report.io,
+      () => new Date("2026-12-03T12:00:00.000Z"),
+    );
+    expect(reported, report.err()).toBe(EXIT.ok);
+    expect(report.out()).toBe("Noted: os.focus on\n");
+    const hub = loadedSensorHub(handle.runtime);
+    expect(hub?.world.attention()).toMatchObject({ busy: true });
+    expect(hub?.ingress.sources()).toEqual([expect.objectContaining({ source: "report", received: 1 })]);
+    expect(hub?.digest()).toBe("They asked not to be disturbed.");
+    const off = capture();
+    await sensorCliCommand(
+      { action: "report", kind: "os.focus", on: false, dataDirectory: directory },
+      off.io,
+      () => new Date("2026-12-03T12:05:00.000Z"),
+    );
+    expect(off.out()).toBe("Noted: os.focus off\n");
+    expect(hub?.world.attention()).not.toMatchObject({ busy: true });
   });
 
   it("starts no sensor turn while Home is in one", async () => {

@@ -137,6 +137,9 @@ const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
   "os.idle": 120_000,
   "os.mic": 120_000,
   "os.power": 10 * 60_000,
+  // Do Not Disturb and a meeting: true while a probe or a report keeps saying so.
+  "os.focus": 120_000,
+  "os.meeting": 120_000,
   "motion.pickup": 10_000,
   "button.pressed": 10_000,
   // An alarm holds while its source keeps saying so: one that is not said again is over.

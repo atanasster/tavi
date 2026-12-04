@@ -138,6 +138,20 @@ function sensorDoctorLines(sources: unknown, clockNotSynced: boolean, t: CoreT):
   return clockNotSynced ? [...lines, `– ${t("cli.doctor.sensorQuietHoursClock")}`] : lines;
 }
 
+/** Each OS probe turned on (`sensor.os`): read, waiting for its first reading, or unavailable here and why. */
+function osProbeLines(probes: unknown, t: CoreT): string[] {
+  return (Array.isArray(probes) ? probes : []).map((entry) => {
+    const probe = recordOf(entry);
+    const name = String(probe["probe"] ?? "?");
+    if (probe["state"] === "unavailable") {
+      // The probes whose kind a person's automation can report instead (`tavi sensor report`).
+      const key = name === "mic" || name === "focus" ? "cli.doctor.osProbe.unavailableReportable" : "cli.doctor.osProbe.unavailable";
+      return `– ${t(key, { probe: name, reason: String(probe["reason"] ?? "") })}`;
+    }
+    return `✓ ${t(probe["state"] === "on" ? "cli.doctor.osProbe.on" : "cli.doctor.osProbe.waiting", { probe: name })}`;
+  });
+}
+
 /** Under the device profile on Linux: the board's clock and, on a Raspberry Pi, its power supply and CPU. */
 function boardLines(board: Record<string, unknown>, t: CoreT): string[] {
   const lines: string[] = [];
@@ -231,6 +245,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
           ...boardLines(recordOf(runtime["board"]), t),
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
+          ...osProbeLines(runtime["osProbes"], t),
           ...(typeof scheduler["idleMs"] === "number"
             ? [
                 `✓ ${t("cli.doctor.modelScheduler", {

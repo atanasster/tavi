@@ -42,7 +42,9 @@ export function worldDigest(world: WorldSnapshot): string | undefined {
           : "Someone is here.",
     );
   else if (presence.state === "away") parts.push("Nobody is here.");
+  else if (presence.state === "unknown" && attention.idle === "away") parts.push("Nobody has used the computer for a while.");
   if (attention.micInUse === true) parts.push("They are on a call.");
+  if (attention.busy === true) parts.push("They asked not to be disturbed.");
   const alarms = ambient.alarms.flatMap((kind) => ALARM_WORDS[kind] ?? []);
   if (alarms.length > 0) parts.push(`Sounding: ${alarms.join(", ")}.`);
   if (ambient.open.length > 0) parts.push(ambient.open.length === 1 ? "A door or window is open." : "Doors or windows are open.");
