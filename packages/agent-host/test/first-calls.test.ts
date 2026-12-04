@@ -192,6 +192,12 @@ describe("firstCalls", () => {
     expect(run.requests[0]?.messages.some((message) => message.role === "tool")).toBe(false);
   });
 
+  it("refuses a first call outside its list at admission: nothing runs and no model is asked", async () => {
+    // A caller that slips another tool past the type, one the turn is offered.
+    const run = await turn({ firstCalls: [{ tool: "fixture.read", input: {} } as unknown as FirstCall] });
+    expect(run).toMatchObject({ status: "failed", handled: [], requests: [] });
+  });
+
   it("shows a failed look to the model as the failed result it would have been, and the turn goes on", async () => {
     const run = await turn({ firstCalls: [{ tool: "camera.look", input: {} }], fails: true });
     expect(run.status).toBe("completed");

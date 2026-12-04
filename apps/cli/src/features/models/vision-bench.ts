@@ -100,7 +100,7 @@ export interface VisionBenchResult {
   readonly samples: readonly VisionBenchSample[];
   /** Prompt milliseconds per image token, over every size sent. */
   readonly msPerImageToken?: number;
-  /** The glance the default budget allows from this measurement, and how long it would take to read. */
+  /** The glance the workspace's `camera.glanceBudgetMs` allows from this measurement, and how long it would take to read. */
   readonly glanceEdge: number;
   readonly glanceMs?: number;
   readonly message?: string;

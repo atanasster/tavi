@@ -1938,6 +1938,20 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(readFileSync(join(directory, "out", "transcript.txt"), "utf8")).toContain("50 ms late");
   });
 
+  it("shows a look the camera never answered as the failed result it is, and the turn goes on with one model call", async () => {
+    const directory = directories.create();
+    const { model, requests } = lookingModel("I could not see just now.");
+    const handle = await startDevice(directory, model, true, [], undefined, localVision);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["camera.look"] });
+    // Later than the owner waits for a picture (5 s): the first call fails, and the model is told so.
+    const run = await simulateLook(directory, true, undefined, 5_500);
+    // The filler while the camera is waited for, then the answer.
+    expect(run.turns[0]).toMatchObject({ ended: "completed", spoken: ["Let me look.", "I could not see just now."] });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).not.toMatch(/camera-frame:/);
+    expect(requests[0]).toContain("the camera did not answer within 5000 ms");
+  }, 30_000);
+
   it("refuses firstCalls from a client", async () => {
     const directory = directories.create();
     await startDevice(directory);

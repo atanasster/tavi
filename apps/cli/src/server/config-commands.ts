@@ -101,6 +101,7 @@ import {
 import type { OwnerModelTarget } from "../features/run/owner.js";
 import { resolveLiveTarget } from "../features/models/target.js";
 import { benchVisionAndRecord } from "../features/models/vision-bench.js";
+import { glanceBudgetMsOf } from "../features/device/home-vision.js";
 import type { LifecycleSyncNoKey, LifecycleSyncReport, StoredLifecycleReport } from "../features/models/lifecycle-sync.js";
 import type { ReplacePreview, ReplaceResult } from "../features/models/replace.js";
 import {
@@ -677,6 +678,7 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
             input.model,
             deps.modelCredential ?? deps.readSecret,
             deps.dataDirectory,
+            { budgetMs: await glanceBudgetMsOf(deps.repositories, DEFAULT_WORKSPACE_ID) },
           );
         }
         case "test":

@@ -27,6 +27,7 @@ import { totalmem } from "node:os";
 import { probeVideoDecoder } from "../video/host.js";
 import { benchVisionAndRecord } from "./vision-bench.js";
 import { visionSetupLines, visionSetupPlan } from "./vision-setup.js";
+import { glanceBudgetMsOf } from "../device/home-vision.js";
 import { modelsSuggestCommand } from "./suggest-command.js";
 import { modelsSyncCommand } from "./sync-command.js";
 import { modelsReplaceCommand } from "./replace-command.js";
@@ -203,6 +204,9 @@ export async function modelsCommand(
             options.model,
             (credentialRef) => credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)(),
             options.dataDirectory,
+            {
+              budgetMs: await glanceBudgetMsOf(store.asPort().repositories, DEFAULT_WORKSPACE_ID),
+            },
           );
           return printModelsResult(options.action, result, io);
         }

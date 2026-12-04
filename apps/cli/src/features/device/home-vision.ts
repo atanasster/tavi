@@ -1,4 +1,4 @@
-import { cameraGlanceBudgetMsOf, type ModelTarget } from "@tavi/contracts";
+import { cameraGlanceBudgetMsOf, type ModelTarget, type PersistencePort } from "@tavi/contracts";
 
 import type { TaviRuntime } from "../../runtime/types.js";
 import { visionBenchOf } from "../models/vision-bench.js";
@@ -18,6 +18,14 @@ export interface HomeVision {
   readonly budgetMs: number;
 }
 
+/** A workspace's `camera.glanceBudgetMs`: what its glance, and a bench's report of it, are sized within. */
+export async function glanceBudgetMsOf(
+  repositories: Pick<PersistencePort["repositories"], "workspaceSettings">,
+  workspace: string,
+): Promise<number> {
+  return cameraGlanceBudgetMsOf((await repositories.workspaceSettings.get(workspace)).settings);
+}
+
 export async function homeVisionOf(
   runtime: Pick<TaviRuntime, "store" | "access" | "localChats" | "dataDirectory">,
   workspace: string,
@@ -31,7 +39,7 @@ export async function homeVisionOf(
     local: target !== undefined && (await runtime.localChats.locality(target.connectionId)) === "local",
     readsImages: target !== undefined && (await runtime.localChats.targetReadsImages(target)),
     bench: target === undefined ? undefined : visionBenchOf(runtime.dataDirectory, target.connectionId, target.model),
-    budgetMs: cameraGlanceBudgetMsOf((await repositories.workspaceSettings.get(workspace)).settings),
+    budgetMs: await glanceBudgetMsOf(repositories, workspace),
   };
 }
 

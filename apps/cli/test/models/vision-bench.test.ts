@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import { ModelConfigService } from "@tavi/runtime";
@@ -106,6 +108,48 @@ describe("the vision bench", () => {
       measured: false,
       glanceEdge: 448,
     });
+  });
+
+  it("sizes the glance it reports to the workspace's camera.glanceBudgetMs, as the owner does", async () => {
+    // A llama-server on this machine: one token per 1000 pixels, 20 ms each, after 20 text tokens.
+    const reader = server(20);
+    const http = createServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
+      request.on("end", () => {
+        void reader("http://local/v1/chat/completions", { method: "POST", body })
+          .then(async (answer) => {
+            response.setHeader("content-type", "application/json");
+            response.end(await answer.text());
+          })
+          .catch((error: unknown) => {
+            response.statusCode = 500;
+            response.end(String(error));
+          });
+      });
+    });
+    await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+    try {
+      const directory = directories.create("tavi-vision-bench-budget-");
+      const key = join(directory, "key");
+      writeFileSync(key, "sk-local\n", { mode: 0o600 });
+      const quiet = { stdout: () => undefined, stderr: () => undefined, isTty: false };
+      const baseUrl = `http://127.0.0.1:${String((http.address() as AddressInfo).port)}/v1`;
+      expect(
+        await main(["models", "add", "box", "--base-url", baseUrl, "--credential", "box.key", "--model", "qwen", "--data-dir", directory], {
+          io: quiet,
+        }),
+      ).toBe(EXIT.ok);
+      expect(await main(["config", "set", "camera.glanceBudgetMs", "2000", "--data-dir", directory], { io: quiet })).toBe(EXIT.ok);
+      let out = "";
+      const io = { stdout: (chunk: string) => void (out += chunk), stderr: () => undefined, isTty: false };
+      const bench = ["models", "bench", "box", "--vision", "--credential-file", key, "--data-dir", directory];
+      expect(await main(bench, { io })).toBe(EXIT.ok);
+      // 448 pixels reads in about 3 s, within the default 4 s but not the workspace's 2 s: 336 does, in 1.7 s.
+      expect(JSON.parse(out)).toMatchObject({ ok: true, glanceEdge: 336 });
+    } finally {
+      await new Promise((resolve) => http.close(resolve));
+    }
   });
 
   it("is refused for a connection that is not local, before anything is sent", async () => {

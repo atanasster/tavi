@@ -25,9 +25,10 @@ run on a board of that tier, the command calls it provisional and claims nothing
    device's glance.
 3. **Reading English and Bulgarian** per model: each sample's expected phrases found in
    the model's transcription, from 0 to 1, averaged per language. The OCR path
-   (`camera.look` with `read: "text"`, Tesseract on the owner) is measured with
-   `evals/pdf`'s scanned-page fixtures. Apple Vision's Russian recogniser on Bulgarian
-   text is not yet measured.
+   (`camera.look` with `read: "text"`, Tesseract on the owner) is not measured here
+   yet: `evals/pdf`'s scanned pages are English, and Bulgarian OCR is checked only by
+   the integration test's fixture (`tests/integration/fixtures/ocr-bulgarian.jpg`).
+   Apple Vision's Russian recogniser on Bulgarian text is not yet measured either.
 4. **Thinking blocks**: whether any answer carried `llama-server`'s separate reasoning
    text or a `<think>` block, without being asked to think.
 

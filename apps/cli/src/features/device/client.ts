@@ -311,10 +311,12 @@ function stageLines(stages: ReturnType<typeof stageSummary>): readonly string[] 
     ...of("to the end", stages.done),
     ...of("silent after being talked over (device)", stages.flush),
     ...of("the camera's answer to a look", stages.capture),
-    ...of("reading a look's prompt (local model)", stages.lookPrompt),
+    ...of("reading the prompt of a turn that looked (local model)", stages.lookPrompt),
     ...(stages.lookTokens === undefined
       ? []
-      : [`  a look's prompt read (local model): p50 ${String(stages.lookTokens.p50)} tokens, p95 ${String(stages.lookTokens.p95)} tokens`]),
+      : [
+          `  the prompt read in a turn that looked (local model): p50 ${String(stages.lookTokens.p50)} tokens, p95 ${String(stages.lookTokens.p95)} tokens`,
+        ]),
   ];
 }
 
