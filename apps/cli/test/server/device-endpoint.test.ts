@@ -102,12 +102,18 @@ async function startDevice(
   gated: readonly ToolEffect[] = [],
   motionController?: string,
   overrides: Parameters<typeof fixtureRuntimeOptions>[1] = {},
+  displayController?: string,
 ): Promise<ServeHandle> {
   const runtimeOptions = fixtureRuntimeOptions(directory, { deviceProfile, approvalRequiredFor: [...gated], ...overrides });
   const silent = { stdout: () => {}, stderr: () => {}, isTty: false };
   const handle = await serve(
     runtimeOptions,
-    { dataDirectory: directory, drainDeadlineMs: 2_000, ...(motionController === undefined ? {} : { motionController }) },
+    {
+      dataDirectory: directory,
+      drainDeadlineMs: 2_000,
+      ...(motionController === undefined ? {} : { motionController }),
+      ...(displayController === undefined ? {} : { displayController }),
+    },
     silent,
     { modelOverride: model },
   );
@@ -275,6 +281,38 @@ const approvalIn = (events: readonly ClientEvent[]) =>
 const utterance = (text: string, utteranceId: string) => ({ action: "utterance", text, utteranceId });
 const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] =>
   events.flatMap((event) => (event.kind === "speech.chunk" && event.text !== undefined ? [event.text] : []));
+
+/**
+ * A version 4 board with a screen and no motors, on a socket in `directory`: it answers hello and beats, keeps each
+ * line the owner sent, says what it is told to, and can be unplugged.
+ */
+async function screenBoard(directory: string, name = "board.sock") {
+  const path = join(directory, name);
+  const lines: string[] = [];
+  let board: Socket | undefined;
+  let seq = 0;
+  const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
+    seq += 1;
+    board?.write(`${encodeMotionFrame(seq, frame, version)}\n`);
+  };
+  const server = createServer((socket) => {
+    board = socket;
+    socket.setEncoding("utf8");
+    socket.on("error", () => {});
+    socket.on(
+      "data",
+      motionLineReader((line) => {
+        lines.push(line);
+        if (line.includes(" hello ")) say({ type: "hello", version: 4, display: SCREEN }, 1);
+        const beat = /^4 \d+ beat \{"n":(\d+)\}/.exec(line);
+        if (beat !== null) say({ type: "beat", n: Number(beat[1]) }, 4);
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  running.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  return { path, lines, say, unplug: () => board?.destroy() };
+}
 
 /** A simulated motion controller in `directory`, closed after the test; each line it says is kept in `said`. */
 async function motionController(directory: string, msPer?: number, version?: number) {
@@ -2508,30 +2546,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("draws on a version 4 board's screen on its line, takes its tap on the approval it shows, and offers it no motion", async () => {
     const directory = directories.create();
-    const boardPath = join(directory, "board.sock");
-    const lines: string[] = [];
-    let board: Socket | undefined;
-    let seq = 0;
-    const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
-      seq += 1;
-      board?.write(`${encodeMotionFrame(seq, frame, version)}\n`);
-    };
-    const server = createServer((socket) => {
-      board = socket;
-      socket.setEncoding("utf8");
-      socket.on("error", () => {});
-      socket.on(
-        "data",
-        motionLineReader((line) => {
-          lines.push(line);
-          if (line.includes(" hello ")) say({ type: "hello", version: 4, display: SCREEN }, 1);
-          const beat = /^4 \d+ beat \{"n":(\d+)\}/.exec(line);
-          if (beat !== null) say({ type: "beat", n: Number(beat[1]) }, 4);
-        }),
-      );
-    });
-    await new Promise<void>((resolve) => server.listen(boardPath, resolve));
-    running.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const { path: boardPath, lines, say, unplug } = await screenBoard(directory);
     const handle = await startDevice(directory, callsInTurn(["house.door"], "Door open."), true, ["mutating"], boardPath);
     registerHouseTool(handle, "house.door", false);
     await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.door"] });
@@ -2557,9 +2572,38 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(() => ended(door.events));
     door.off();
     // Unplugged: the screen is let go.
-    board?.destroy();
+    unplug();
     await waitFor(() => displayHubOf(handle.runtime).sinks.length === 0);
   });
+
+  it("holds a screen's board on a port of its own beside the motion controller, each dropped apart from the other", async () => {
+    const directory = directories.create();
+    const { controller, said } = await motionController(directory);
+    const screen = await screenBoard(directory, "screen.sock");
+    const handle = await startDevice(directory, undefined, true, [], controller.socketPath, {}, screen.path);
+    const hub = displayHubOf(handle.runtime);
+    await waitFor(() => hub.sinks.some((sink) => sink.id === `line:${screen.path}`));
+    await waitFor(() => said.includes("the owner said hello"));
+    // The motion controller keeps its tools: the screen's board is offered no motion of its own.
+    expect(MOTION_TOOL_IDS.every((id) => handle.runtime.tools.has(id))).toBe(true);
+    const offered = (await handle.runtime.tools.listOffered({} as never)).map((tool) => tool.id);
+    expect(MOTION_TOOL_IDS.every((id) => offered.includes(id))).toBe(true);
+    // The screen is told the agent's cues, as a screen with no motors is.
+    embodimentOf(handle.runtime).dispatch({ kind: "wake" });
+    await waitFor(() => screen.lines.some((line) => line.includes(" cue ") && line.includes('"lifecycle":"listening"')));
+    // Unplugged, the screen is let go; the controller's line stays.
+    const hellos = said.filter((line) => line === "the owner said hello").length;
+    screen.unplug();
+    await waitFor(() => hub.sinks.length === 0);
+    await delay(300);
+    expect(said.filter((line) => line === "the owner said hello").length).toBe(hellos);
+    // Its line is opened again on its own, and the screen attached again.
+    await waitFor(() => hub.sinks.some((sink) => sink.id === `line:${screen.path}`), 15_000);
+    // The controller goes: its line drops, and the screen's stays.
+    await controller.close();
+    await delay(500);
+    expect(hub.sinks.map((sink) => sink.id)).toEqual([`line:${screen.path}`]);
+  }, 30_000);
 
   it("wakes the sidecar to listen at a touch on the screen, and stops the agent at its stop", async () => {
     const directory = directories.create();

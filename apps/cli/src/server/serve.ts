@@ -64,6 +64,7 @@ import {
   createMotionLink,
   createTelemetryGate,
   type MotionLink,
+  type MotionLinkOptions,
   type MotionReflexState,
   type MotionTelemetry,
   type TelemetryGate,
@@ -158,7 +159,7 @@ import {
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
-import { noteMotionPort } from "../features/doctor/motion-port.js";
+import { noteDisplayPort, noteMotionPort } from "../features/doctor/motion-port.js";
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
@@ -283,6 +284,10 @@ export interface ServeOptions {
   readonly motionController?: string;
   /** `--motion-baud`: the serial line's rate, for a controller behind a UART bridge. */
   readonly motionBaud?: number;
+  /** A screen's board on a port of its own (`--display-controller`), held beside the motion controller's line. */
+  readonly displayController?: string;
+  /** Its serial line's rate (`--display-baud`), for a board behind a UART bridge. */
+  readonly displayBaud?: number;
 }
 
 /** The device folder `options` names, from `TAVI_DEVICE_DIR`, or `<data>/device`. */
@@ -849,38 +854,9 @@ export async function serve(
     // world state and its reflexes are set before anything moves.
     if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
       noteMotionPort(runtime, options.motionController);
-      // A version 4 board's screen, on the same line: a sink at the device, whose touches pass the one gate.
-      const screenId = `line:${options.motionController}`;
-      const screenConnection = lineScreenConnection(screenId);
-      let detachScreen: (() => void) | undefined;
-      let screenInputs = 0;
-      let screenHellos = 0;
       const link: MotionLink = createMotionLink(options.motionController, {
-        onScreen: (screen) => {
-          detachScreen?.();
-          detachScreen = undefined;
-          if (screen === undefined) return;
-          // Each hello is a screen afresh: a board that rebooted numbers its touches from the start again.
-          screenHellos += 1;
-          lineScreenIds.set(screenConnection, `${screenId}#${String(screenHellos)}`);
-          detachScreen = attachLineSink(screensOf(runtime), screenId, screen, (reason) =>
-            runtime.logger.warn("the screen on the board's line could not be attached", { reason }),
-          );
-        },
-        onInput: (input) => {
-          screenInputs += 1;
-          void dispatchCommand(
-            runtime,
-            "device",
-            { action: "input", input },
-            screenConnection,
-            `${screenId}-input-${String(screenInputs)}`,
-            (reason) => requestShutdown(reason),
-            state,
-          ).then((answer) => {
-            if (!answer.ok) runtime.logger.warn("a touch on the board's screen was not taken", { error: answer.error?.message });
-          });
-        },
+        // A version 4 board's screen, on the same line: a sink at the device, whose touches pass the one gate.
+        ...lineScreenOf(runtime, state, options.motionController, (reason) => requestShutdown(reason)),
         reflexesOf: async () => await motionReflexesOf(runtime, state.target.workspaceId),
         onTelemetry: (telemetry) =>
           void motionTelemetry(runtime, state.target.workspaceId, link, telemetry).catch((error: unknown) =>
@@ -894,18 +870,29 @@ export async function serve(
       motionLinks.set(runtime, link);
       // The head is a body of the agent: a version 3 controller is told what the agent is doing, where to attend
       // and whether it may move on its own (an older one hears none of it); quiet hours hold that motion.
-      const detachHead = embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).attach((output) => {
-        if (output.kind === "attend") link.attend(output.gaze);
-        else if (output.kind === "cue") link.cue(output.cue);
-        else if (output.kind === "expressive") link.expressive(output.on);
-        else if (output.kind === "speech") link.speech(output.track);
-      });
+      const detachHead = attachBoardBody(runtime, link);
       ensureQuietWatch(runtime, state.target.workspaceId);
       motionBodies.set(runtime, detachHead);
       registerMotionTools(runtime.tools, link);
       void link
         .open()
         .catch((error: unknown) => runtime.logger.warn("the motion controller is not reachable yet", { error: errorMessage(error) }));
+    }
+    // A screen's board on a port of its own: a line of its own, held beside the motion controller's, and dropped and
+    // opened again apart from it. It is offered no motion, and is told the agent's cues as a screen with no motors is.
+    if (options.displayController !== undefined && !displayLinks.has(runtime)) {
+      noteDisplayPort(runtime, options.displayController);
+      const link = createMotionLink(options.displayController, {
+        ...lineScreenOf(runtime, state, options.displayController, (reason) => requestShutdown(reason)),
+        reconnectMs: MOTION_RECONNECT_MS,
+        onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+        ...(options.displayBaud === undefined ? {} : { baud: options.displayBaud }),
+      });
+      displayLinks.set(runtime, { link, detach: attachBoardBody(runtime, link) });
+      ensureQuietWatch(runtime, state.target.workspaceId);
+      void link
+        .open()
+        .catch((error: unknown) => runtime.logger.warn("the screen's board is not reachable yet", { error: errorMessage(error) }));
     }
     // A spoken chat may look through a watched camera, and stop the motors, unless the workspace lists its own tools.
     setAttachedDeviceTools(runtime.tools, () => [
@@ -993,6 +980,8 @@ export async function serve(
         quietWatchStops.get(runtime)?.();
         quietWatchStops.delete(runtime);
         motionLinks.get(runtime)?.close();
+        displayLinks.get(runtime)?.detach();
+        displayLinks.get(runtime)?.link.close();
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
         clearInterval(heldRescoring.get(runtime));
@@ -1817,6 +1806,67 @@ function screensOf(runtime: TaviRuntime): DisplayHub {
     (message, fields) => runtime.logger.warn(message, fields),
     screenPrivacy(() => othersPresent(loadedSensorHub(runtime))),
   );
+}
+
+/** Each owner's line to a screen's board on a port of its own (`--display-controller`), and its body's detach. */
+const displayLinks = new WeakMap<object, { readonly link: MotionLink; readonly detach: () => void }>();
+
+/**
+ * A board on a line is a body of the agent: told what the agent is doing, where to attend, its voice, and whether it
+ * may move on its own (an older controller hears none of it). Returns its detach.
+ */
+function attachBoardBody(runtime: TaviRuntime, link: MotionLink): () => void {
+  return embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).attach((output) => {
+    if (output.kind === "attend") link.attend(output.gaze);
+    else if (output.kind === "cue") link.cue(output.cue);
+    else if (output.kind === "expressive") link.expressive(output.on);
+    else if (output.kind === "speech") link.speech(output.track);
+  });
+}
+
+/**
+ * What a version 4 board's screen on the line at `path` is to the owner: a sink at the device on its display hub
+ * (`line:<path>`), attached as the board says hello and let go as its line drops, whose touches pass the device's
+ * `input` command and the one gate, as a socket screen's do.
+ */
+function lineScreenOf(
+  runtime: TaviRuntime,
+  state: DispatchState,
+  path: string,
+  requestShutdown: (reason: string) => void,
+): Pick<MotionLinkOptions, "onScreen" | "onInput"> {
+  const screenId = `line:${path}`;
+  const screenConnection = lineScreenConnection(screenId);
+  let detachScreen: (() => void) | undefined;
+  let screenInputs = 0;
+  let screenHellos = 0;
+  return {
+    onScreen: (screen) => {
+      detachScreen?.();
+      detachScreen = undefined;
+      if (screen === undefined) return;
+      // Each hello is a screen afresh: a board that rebooted numbers its touches from the start again.
+      screenHellos += 1;
+      lineScreenIds.set(screenConnection, `${screenId}#${String(screenHellos)}`);
+      detachScreen = attachLineSink(screensOf(runtime), screenId, screen, (reason) =>
+        runtime.logger.warn("the screen on the board's line could not be attached", { reason }),
+      );
+    },
+    onInput: (input) => {
+      screenInputs += 1;
+      void dispatchCommand(
+        runtime,
+        "device",
+        { action: "input", input },
+        screenConnection,
+        `${screenId}-input-${String(screenInputs)}`,
+        requestShutdown,
+        state,
+      ).then((answer) => {
+        if (!answer.ok) runtime.logger.warn("a touch on the board's screen was not taken", { error: answer.error?.message });
+      });
+    },
+  };
 }
 
 /** Each screen on a serial line's stand-in connection, and the name its touches are known by: `line:<path>#<hello>`. */

@@ -1,3 +1,6 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { TOOL_PROFILES, type ToolProfile } from "@tavi/contracts";
 import { MESSAGING_PROFILE_TOOLS } from "../features/channels/profile.js";
 import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
@@ -63,6 +66,10 @@ export interface ServeCommandOptions {
   readonly motionController?: string;
   /** `--motion-baud <rate>`: the serial line's rate, for a controller behind a UART bridge (a standard rate). */
   readonly motionBaud?: number;
+  /** `--display-controller <path>`: a board with a screen on a port of its own (a USB serial device, or a simulated board's socket). */
+  readonly displayController?: string;
+  /** `--display-baud <rate>`: its serial line's rate, for a board behind a UART bridge (a standard rate). */
+  readonly displayBaud?: number;
   /** `--background-model-idle <seconds>`: background model calls wait for this much idle time on their model. */
   readonly backgroundModelIdleSeconds?: number;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
@@ -264,6 +271,15 @@ Options:
                            UART bridge: 9600, 19200, 38400, 57600, 115200,
                            230400, 460800 or 921600. A microcontroller's
                            native USB ignores it
+  --display-controller <path>
+                           A board with a screen on a port of its own: a USB
+                           serial device, or the socket of tavi device
+                           simulate-controller --display. It is sent what
+                           the agent shows, and its touches answer what the
+                           device was asked. A board that is a head too is
+                           named once, with --motion-controller
+  --display-baud <rate>    Its serial line's rate, for a board behind a UART
+                           bridge (the rates of --motion-baud)
   --background-model-idle <seconds>
                            Background model calls (memory review, summaries,
                            heartbeat, ideas, routines) wait until their model
@@ -423,6 +439,8 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--profile",
       "--motion-controller",
       "--motion-baud",
+      "--display-controller",
+      "--display-baud",
       "--sandbox-cpu",
       "--sandbox-max-timeout",
       "--sandbox-parent-proxy",
@@ -632,6 +650,24 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   }
   if (motionBaud !== undefined && motionController === undefined)
     throw new UsageError("--motion-baud needs --motion-controller", SERVE_USAGE);
+  const displayController = flags.get("--display-controller");
+  if (displayController === "") throw new UsageError("--display-controller needs a path", SERVE_USAGE);
+  // A board that is both a head and a screen is one line: it is named once, as the motion controller.
+  if (displayController !== undefined && motionController !== undefined && portOf(displayController) === portOf(motionController))
+    throw new UsageError(
+      "--display-controller names the motion controller's port: a board that is both is named once, with --motion-controller",
+      SERVE_USAGE,
+    );
+  const displayBaudRaw = flags.get("--display-baud");
+  const displayBaud = displayBaudRaw === undefined ? undefined : Number(displayBaudRaw);
+  if (displayBaud !== undefined && !(SERIAL_BAUD_RATES as readonly number[]).includes(displayBaud)) {
+    throw new UsageError(
+      `--display-baud must be one of ${SERIAL_BAUD_RATES.join(", ")}, received ${JSON.stringify(displayBaudRaw)}`,
+      SERVE_USAGE,
+    );
+  }
+  if (displayBaud !== undefined && displayController === undefined)
+    throw new UsageError("--display-baud needs --display-controller", SERVE_USAGE);
   const backgroundModelIdleRaw = flags.get("--background-model-idle");
   const backgroundModelIdleSeconds = backgroundModelIdleRaw === undefined ? undefined : Number(backgroundModelIdleRaw);
   if (
@@ -671,6 +707,8 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
         profile,
         motionController,
         motionBaud,
+        displayController,
+        displayBaud,
       } as const),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
@@ -713,4 +751,13 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       ...(taintPolicy === undefined ? {} : { taintPolicy: taintPolicy as TaintMode }),
     },
   };
+}
+
+/** The device a port's path names, through any link (`/dev/serial/by-id/...`); a path not there yet, as written. */
+function portOf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
 }

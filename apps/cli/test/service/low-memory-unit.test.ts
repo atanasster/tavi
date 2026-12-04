@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LOW_MEMORY_SQLITE_CACHE_KB, LOW_MEMORY_SQLITE_MMAP_BYTES } from "@tavi/runtime";
 import { parseService } from "../../src/features/service/parse.js";
@@ -168,6 +171,30 @@ describe("Tier 1 low-memory presets", () => {
     expect(parsed.serve?.motionBaud).toBe(115_200);
     expect(() => parseServe(["--motion-controller", "/dev/ttyUSB0", "--motion-baud", "12345"])).toThrow(/must be one of 9600/);
     expect(() => parseServe(["--motion-baud", "115200"])).toThrow(/needs --motion-controller/);
+  });
+
+  it("takes a screen's board on a port of its own, never the motion controller's port, and its rate only beside it", () => {
+    const parsed = parseServe(["--motion-controller", "/dev/ttyACM0", "--display-controller", "/dev/ttyACM1", "--display-baud", "115200"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve).toMatchObject({ motionController: "/dev/ttyACM0", displayController: "/dev/ttyACM1", displayBaud: 115_200 });
+    expect(() => parseServe(["--display-controller", ""])).toThrow(/needs a path/);
+    expect(() => parseServe(["--motion-controller", "/dev/ttyACM0", "--display-controller", "/dev/ttyACM0"])).toThrow(/named once/);
+    expect(() => parseServe(["--display-controller", "/dev/ttyACM1", "--display-baud", "12345"])).toThrow(/must be one of 9600/);
+    expect(() => parseServe(["--display-baud", "115200"])).toThrow(/needs --display-controller/);
+  });
+
+  // A link needs a privilege on Windows that CI does not have.
+  it.skipIf(process.platform === "win32")("takes a link to the motion controller's port as that port", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tavi-ports-"));
+    try {
+      const port = join(directory, "ttyACM0");
+      const byId = join(directory, "usb-Espressif_board-if00");
+      writeFileSync(port, "");
+      symlinkSync(port, byId);
+      expect(() => parseServe(["--motion-controller", port, "--display-controller", byId])).toThrow(/named once/);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("parses --background-model-idle within 0-3600 seconds, and falls back to TAVI_BACKGROUND_MODEL_IDLE", () => {

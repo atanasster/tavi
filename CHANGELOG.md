@@ -34,6 +34,9 @@ change behaviour or stored data.
   is a screen at the device: it is sent the scene on its line, and a touch on
   it answers what the device was asked as the confirm button does. A board
   with a screen and no limits is offered no motion tools.
+- `tavi serve --display-controller <path>` (and `--display-baud`) holds a
+  screen's board on a port of its own, beside the motion controller's line;
+  `tavi doctor` checks its port as it checks the motion controller's.
 - A how-to guide, [Give Tavi a screen](docs/use-cases/run-and-maintain/give-tavi-a-screen.md),
   and two sections of [DEVICE.md](docs/DEVICE.md#a-screen): what a screen
   shows and who may touch what, and what a renderer must do (the frames, the

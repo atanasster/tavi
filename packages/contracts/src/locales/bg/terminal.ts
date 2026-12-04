@@ -862,16 +862,18 @@ export const terminal = {
   "cli.doctor.osProbe.unavailableReportable":
     "Проверка на компютъра {probe}: недостъпна тук ({reason}); tavi sensor report може да го каже вместо нея",
   "cli.doctor.sensorQuietHoursClock": "Тихите часове на сензорите следват часовника, който не е синхронизиран, затова може да са неточни",
-  "cli.doctor.motionPort.ok": "Контролер за движение: {path}",
-  "cli.doctor.motionPort.socket": "Контролер за движение: сокетът {path}",
-  "cli.doctor.motionPort.missing": "Контролер за движение: на {path} няма нищо; включете платката, пуснете симулатора или проверете пътя",
+  "cli.doctor.motionPort.who.motion": "Контролер за движение",
+  "cli.doctor.motionPort.who.display": "Платка на екрана",
+  "cli.doctor.motionPort.ok": "{who}: {path}",
+  "cli.doctor.motionPort.socket": "{who}: сокетът {path}",
+  "cli.doctor.motionPort.missing": "{who}: на {path} няма нищо; включете платката, пуснете симулатора или проверете пътя",
   "cli.doctor.motionPort.modemManager":
-    "Контролер за движение: ModemManager работи и проверява {path} като модем; изключете го (sudo systemctl mask ModemManager) или добавете udev правило с {rule} за платката",
-  "cli.doctor.motionPort.callOut": "Контролер за движение: {path} чака сигнал за носител в macOS; използвайте {callOut}",
+    "{who}: ModemManager работи и проверява {path} като модем; изключете го (sudo systemctl mask ModemManager) или добавете udev правило с {rule} за платката",
+  "cli.doctor.motionPort.callOut": "{who}: {path} чака сигнал за носител в macOS; използвайте {callOut}",
   "cli.doctor.motionPort.unstableById":
-    "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте {byId}",
+    "{who}: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте {byId}",
   "cli.doctor.motionPort.unstable":
-    "Контролер за движение: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте пътя ѝ в /dev/serial/by-id/ или udev правило, което я именува",
+    "{who}: {path} може да смени името си, когато платката се включи отново или устройството се рестартира; използвайте пътя ѝ в /dev/serial/by-id/ или udev правило, което я именува",
   "cli.doctor.display.panel": "Екран: панелът {path}, достъпен за {account}",
   "cli.doctor.display.noPanel":
     "Екран: {account} има акаунт, но няма панел (в /dev/dri няма карта); проверете кабела на панела и дали драйверът му е включен за платката",

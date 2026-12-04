@@ -100,4 +100,23 @@ describe("the motion controller's port in tavi doctor", () => {
     ]);
     expect(summary(undefined)).toEqual([]);
   });
+
+  it("checks a screen's board on a port of its own as it checks the motion controller's, and says which is which", () => {
+    const lines = doctorSummary({
+      buildId: "test",
+      runtime: {
+        engine: "node",
+        version: "v22",
+        persistenceMode: "in-process",
+        motionController: { path: "/dev/serial/by-id/usb-pico", stable: true },
+        displayController: { path: "/dev/ttyACM1", stable: false },
+      },
+    } as unknown as DoctorDocument)
+      .split("\n")
+      .filter((line) => line.includes("Motion controller") || line.includes("Screen board"));
+    expect(lines).toEqual([
+      "✓ Motion controller: /dev/serial/by-id/usb-pico",
+      "– Screen board: /dev/ttyACM1 may change name when the board is replugged or the device reboots; use its /dev/serial/by-id/ path, or a udev rule that names it",
+    ]);
+  });
 });

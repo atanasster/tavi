@@ -43,6 +43,15 @@ export function motionPortOf(runtime: object): string | undefined {
   return motionPorts.get(runtime);
 }
 
+/** Each owner's `--display-controller` path: a screen's board on a port of its own, checked as the motion port is. */
+const displayPorts = new WeakMap<object, string>();
+export function noteDisplayPort(runtime: object, path: string): void {
+  displayPorts.set(runtime, path);
+}
+export function displayPortOf(runtime: object): string | undefined {
+  return displayPorts.get(runtime);
+}
+
 /** The `/dev/serial/by-id/` link that resolves to the same device as `path`, if any. */
 async function byIdOf(path: string, byIdFolder: string): Promise<string | undefined> {
   const target = await realpath(path).catch(() => undefined);

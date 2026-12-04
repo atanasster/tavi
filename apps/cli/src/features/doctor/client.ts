@@ -178,23 +178,24 @@ function sensorSourceLines(sources: unknown, t: CoreT): string[] {
   });
 }
 
-/** The motion controller's port, when the owner has one: what would make it unreliable, and what to do. */
-function motionPortLines(port: Record<string, unknown>, t: CoreT): string[] {
+/** A board's port (the motion controller's, or a screen's), when the owner has one: what would make it unreliable, and what to do. */
+function boardPortLines(port: Record<string, unknown>, t: CoreT, board: "motion" | "display" = "motion"): string[] {
   if (typeof port["path"] !== "string") return [];
   const path = port["path"];
-  if (port["missing"] === true) return [`✗ ${t("cli.doctor.motionPort.missing", { path })}`];
-  if (port["socket"] === true) return [`✓ ${t("cli.doctor.motionPort.socket", { path })}`];
+  const who = t(`cli.doctor.motionPort.who.${board}`);
+  if (port["missing"] === true) return [`✗ ${t("cli.doctor.motionPort.missing", { who, path })}`];
+  if (port["socket"] === true) return [`✓ ${t("cli.doctor.motionPort.socket", { who, path })}`];
   const lines: string[] = [];
   if (port["modemManager"] === true)
-    lines.push(`– ${t("cli.doctor.motionPort.modemManager", { path, rule: 'ENV{ID_MM_DEVICE_IGNORE}="1"' })}`);
-  if (typeof port["callOut"] === "string") lines.push(`– ${t("cli.doctor.motionPort.callOut", { path, callOut: port["callOut"] })}`);
+    lines.push(`– ${t("cli.doctor.motionPort.modemManager", { who, path, rule: 'ENV{ID_MM_DEVICE_IGNORE}="1"' })}`);
+  if (typeof port["callOut"] === "string") lines.push(`– ${t("cli.doctor.motionPort.callOut", { who, path, callOut: port["callOut"] })}`);
   if (port["stable"] === false)
     lines.push(
       typeof port["byId"] === "string"
-        ? `– ${t("cli.doctor.motionPort.unstableById", { path, byId: port["byId"] })}`
-        : `– ${t("cli.doctor.motionPort.unstable", { path })}`,
+        ? `– ${t("cli.doctor.motionPort.unstableById", { who, path, byId: port["byId"] })}`
+        : `– ${t("cli.doctor.motionPort.unstable", { who, path })}`,
     );
-  return lines.length > 0 ? lines : [`✓ ${t("cli.doctor.motionPort.ok", { path })}`];
+  return lines.length > 0 ? lines : [`✓ ${t("cli.doctor.motionPort.ok", { who, path })}`];
 }
 
 /** The board's screen, once the display has an account: its panel and touch screen, and what to do when one is shut. */
@@ -305,7 +306,8 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           }`,
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
           ...boardLines(recordOf(runtime["board"]), t),
-          ...motionPortLines(recordOf(runtime["motionController"]), t),
+          ...boardPortLines(recordOf(runtime["motionController"]), t),
+          ...boardPortLines(recordOf(runtime["displayController"]), t, "display"),
           ...displayLines(recordOf(runtime["display"]), t),
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...osProbeLines(runtime["osProbes"], t),
