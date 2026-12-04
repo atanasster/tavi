@@ -57,6 +57,7 @@ const goalTool = (
     description,
     effect: "mutating",
     requiredPermissions: ["tools.invoke"],
+    offered: () => link.moves !== false,
     inputSchema,
     handler: async ({ input, signal }) => {
       const outcome = await link.goal(goalOf(inputSchema.parse(input) as never), { timeoutMs: MOTION_GOAL_TIMEOUT_MS, signal });
@@ -64,6 +65,7 @@ const goalTool = (
     },
   });
 
+/** Offered while the board that last said hello has something to move, or before any has: a screen alone has none. */
 export function registerMotionTools(tools: ToolRegistry, link: MotionLink): void {
   goalTool(
     tools,
@@ -96,6 +98,7 @@ export function registerMotionTools(tools: ToolRegistry, link: MotionLink): void
     description: "Stop every motor of the device now.",
     effect: "mutating",
     requiredPermissions: ["tools.invoke"],
+    offered: () => link.moves !== false,
     inputSchema: z.strictObject({}),
     handler: async () => {
       const sent = link.stop();

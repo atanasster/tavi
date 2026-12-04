@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   type DisplayCapabilities,
+  type DisplayInput,
   encodeMotionFrame,
   motionChecksum,
   motionLineReader,
@@ -14,7 +15,13 @@ import {
 import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createMotionLink, createTelemetryGate, type MotionLink, type MotionTelemetry } from "../../../src/features/device/motion.js";
+import {
+  createMotionLink,
+  createTelemetryGate,
+  type MotionLink,
+  type MotionScreen,
+  type MotionTelemetry,
+} from "../../../src/features/device/motion.js";
 import {
   SIMULATED_LIMITS,
   startSimulatedController,
@@ -210,6 +217,134 @@ describe("the motion link", () => {
     expect(motion.limits).toEqual(MOTION_NO_LIMITS);
     expect(motion.status()).toMatchObject({ attached: true, version: 4 });
     await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("limit");
+  });
+
+  it("makes a version 4 board's screen a sink: its scene written on the line, its touches handed on, its face sent the voice", async () => {
+    const path = join(directories.create(), "screen.sock");
+    const display: DisplayCapabilities = {
+      catalog: ["face", "caption", "card.approval", "status"],
+      face: "procedural",
+      width: 240,
+      height: 240,
+      shape: "round",
+      color: "rgb565",
+      update: "fast",
+      pointer: "coarse",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 2, columns: 20 },
+      maxLine: 1024,
+    };
+    const heard: string[] = [];
+    let board: Socket | undefined;
+    const server = createServer((socket) => {
+      board = socket;
+      socket.setEncoding("utf8");
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          heard.push(line);
+          if (line.includes(" hello ")) socket.write(`${encodeMotionFrame(1, { type: "hello", version: 4, display }, 1)}\n`);
+        }, 1024),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const screens: (MotionScreen | undefined)[] = [];
+    const inputs: DisplayInput[] = [];
+    const motion = createMotionLink(path, { onScreen: (screen) => screens.push(screen), onInput: (input) => inputs.push(input) });
+    cleanups.push(() => motion.close());
+    expect(motion.moves).toBeUndefined();
+    await motion.open();
+    // A screen and no limits: nothing to move, so no motion is offered for it.
+    expect(motion.moves).toBe(false);
+    expect(screens).toHaveLength(1);
+    const screen = screens[0] as MotionScreen;
+    expect(screen.capabilities).toEqual(display);
+    expect(screen.lineBytes).toBe(1024 - 32);
+
+    // The scene's own frames go on the line in version 4; the cue reaches it as a head's does, not again.
+    expect(
+      screen.send({
+        type: "card",
+        card: {
+          rev: 2,
+          cardId: "c1",
+          slot: "approval",
+          kind: "approval",
+          title: "Open the door",
+          confirm: "tap",
+          armMs: 300,
+          ttlMs: 60_000,
+          tainted: false,
+        },
+      }),
+    ).toBe(true);
+    expect(screen.send({ type: "cue", rev: 3, cue: { lifecycle: "thinking", affect: { expression: "neutral" } }, expressive: true })).toBe(
+      true,
+    );
+    await waitFor(() => heard.some((line) => line.startsWith("4 ") && line.includes(" card ") && line.includes('"title":"Open the door"')));
+    expect(heard.some((line) => line.includes(" cue ") && line.includes('"rev":3'))).toBe(false);
+    motion.cue({ lifecycle: "speaking", affect: { expression: "happy" }, gesture: { id: "g1", kind: "nod", intensity: 1 } });
+    // A face moves with the voice, and nods, with no envelope: it is not a head that moves.
+    motion.speech({ chunkId: "c0", frameMs: 50, levels: "3579", ageMs: 0 });
+    await waitFor(() => heard.some((line) => line.includes(" speech ") && line.includes('"chunkId":"c0"')));
+    expect(heard.some((line) => line.includes(" cue ") && line.includes('"kind":"nod"'))).toBe(true);
+
+    // A touch on it is handed to the owner's gate.
+    board?.write(`${encodeMotionFrame(2, { type: "input", input: { inputId: "t1", rev: 2, action: "accept", cardId: "c1" } }, 4)}\n`);
+    await waitFor(() => inputs.length === 1);
+    expect(inputs[0]).toEqual({ inputId: "t1", rev: 2, action: "accept", cardId: "c1" });
+
+    // The line goes: the screen with it.
+    board?.destroy();
+    await waitFor(() => screens.length === 2);
+    expect(screens[1]).toBeUndefined();
+    expect(screen.send({ type: "clear", clear: { rev: 4, what: "all" } })).toBe(false);
+  });
+
+  it("holds a board that is a head and a screen as a head: its face's voice and gestures only while it may move", async () => {
+    const path = join(directories.create(), "both.sock");
+    const heard: string[] = [];
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on("error", () => {});
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          heard.push(line);
+          if (line.includes(" hello "))
+            socket.write(
+              `${encodeMotionFrame(1, { type: "hello", version: 4, limits: SIMULATED_LIMITS, deadmanMs: 300, envelope: { panDeg: 20, tiltDeg: 10, speedDegS: 30 }, display: { catalog: ["face"], face: "procedural", width: 240, height: 240, shape: "round", color: "rgb565", update: "fast", pointer: "none", buttons: 0, text: { scripts: ["latin"], lines: 2, columns: 20 } } }, 1)}\n`,
+            );
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const screens: (MotionScreen | undefined)[] = [];
+    const motion = createMotionLink(path, { onScreen: (screen) => screens.push(screen) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    expect(motion.version).toBe(4);
+    expect(motion.moves).toBe(true);
+    expect(screens).toHaveLength(1);
+    // No reflexes read, so no expressive motion: a head's voice and gestures are not sent, though its screen draws a face.
+    motion.speech({ chunkId: "c0", frameMs: 50, levels: "3579", ageMs: 0 });
+    motion.cue({ lifecycle: "speaking", affect: { expression: "happy" }, gesture: { id: "g1", kind: "nod", intensity: 1 } });
+    await delay(100);
+    expect(heard.some((line) => line.includes(" speech "))).toBe(false);
+    expect(heard.some((line) => line.includes('"kind":"nod"'))).toBe(false);
+  });
+
+  it("offers motion to a version 3 controller and names it no screen", async () => {
+    const simulated = await controller();
+    const screens: (MotionScreen | undefined)[] = [];
+    const motion = createMotionLink(simulated.socketPath, { onScreen: (screen) => screens.push(screen) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    expect(motion.moves).toBe(true);
+    expect(motion.version).toBe(3);
+    expect(screens).toEqual([]);
   });
 
   it("says nothing of a round trip or a deadman for a version 2 controller", async () => {

@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 
 import {
@@ -8,6 +9,8 @@ import {
   DeviceDiscoverySchema,
   DISPLAY_MAX_SINKS,
   type DeviceUtteranceResult,
+  encodeMotionFrame,
+  motionLineReader,
   defaultHeartbeatConfig,
 } from "@tavi/contracts";
 import type {
@@ -2501,6 +2504,61 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await sidecar.request("device", { action: "input", input: { inputId: "s1", rev: 0, action: "wake" } }, "s1")).error?.code).toBe(
       "NOT_AUTHORIZED",
     );
+  });
+
+  it("draws on a version 4 board's screen on its line, takes its tap on the approval it shows, and offers it no motion", async () => {
+    const directory = directories.create();
+    const boardPath = join(directory, "board.sock");
+    const lines: string[] = [];
+    let board: Socket | undefined;
+    let seq = 0;
+    const say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => {
+      seq += 1;
+      board?.write(`${encodeMotionFrame(seq, frame, version)}\n`);
+    };
+    const server = createServer((socket) => {
+      board = socket;
+      socket.setEncoding("utf8");
+      socket.on("error", () => {});
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          lines.push(line);
+          if (line.includes(" hello ")) say({ type: "hello", version: 4, display: SCREEN }, 1);
+          const beat = /^4 \d+ beat \{"n":(\d+)\}/.exec(line);
+          if (beat !== null) say({ type: "beat", n: Number(beat[1]) }, 4);
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(boardPath, resolve));
+    running.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const handle = await startDevice(directory, callsInTurn(["house.door"], "Door open."), true, ["mutating"], boardPath);
+    registerHouseTool(handle, "house.door", false);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceCore: ["house.door"] });
+    // The board is a screen at the device: it is given the scene, in version 4, as it says hello.
+    await waitFor(() => lines.some((line) => line.startsWith("4 ") && line.includes(" scene ")));
+    expect(displayHubOf(handle.runtime).sinks.map((sink) => [sink.id, sink.trust])).toEqual([[`line:${boardPath}`, "local"]]);
+    // It names no limits, so it has nothing to move: no motion tool is offered.
+    const offered = (await handle.runtime.tools.listOffered({} as never)).map((tool) => tool.id);
+    expect(offered.filter((id) => id.startsWith("motion."))).toEqual([]);
+
+    const device = await attachDevice(directory);
+    const door = await requestWithSubscription(device, "device", utterance("Open the door", "d1"), "d1");
+    await waitFor(() => approvalIn(door.events) !== undefined);
+    const approvalId = approvalIn(door.events)?.approvalId ?? "";
+    await waitFor(() => lines.some((line) => line.includes(" card ")));
+    const cardLine = lines.find((line) => line.includes(" card ")) ?? "";
+    const card = JSON.parse(cardLine.slice(cardLine.indexOf("{"), cardLine.lastIndexOf("*"))) as { card: { cardId: string; rev: number } };
+    // Tapped once it is armed: the owner's gate takes it as the confirm button, recorded as a touch.
+    await delay(350);
+    say({ type: "input", input: { inputId: "t1", rev: card.card.rev, action: "accept", cardId: card.card.cardId } }, 4);
+    await waitFor(async () => (await handle.runtime.store.asPort().repositories.approvals.get(approvalId))?.state === "granted");
+    expect(await handle.runtime.store.asPort().repositories.approvals.get(approvalId)).toMatchObject({ decidedBy: "device:touch" });
+    await waitFor(() => ended(door.events));
+    door.off();
+    // Unplugged: the screen is let go.
+    board?.destroy();
+    await waitFor(() => displayHubOf(handle.runtime).sinks.length === 0);
   });
 
   it("wakes the sidecar to listen at a touch on the screen, and stops the agent at its stop", async () => {

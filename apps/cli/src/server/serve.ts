@@ -162,7 +162,7 @@ import { noteMotionPort } from "../features/doctor/motion-port.js";
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
-import { type DisplayHub, displayHubOf, screenPrivacy, withholdPrivate } from "../features/device/display-hub.js";
+import { attachLineSink, type DisplayHub, displayHubOf, screenPrivacy, withholdPrivate } from "../features/device/display-hub.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
@@ -849,7 +849,38 @@ export async function serve(
     // world state and its reflexes are set before anything moves.
     if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
       noteMotionPort(runtime, options.motionController);
+      // A version 4 board's screen, on the same line: a sink at the device, whose touches pass the one gate.
+      const screenId = `line:${options.motionController}`;
+      const screenConnection = lineScreenConnection(screenId);
+      let detachScreen: (() => void) | undefined;
+      let screenInputs = 0;
+      let screenHellos = 0;
       const link: MotionLink = createMotionLink(options.motionController, {
+        onScreen: (screen) => {
+          detachScreen?.();
+          detachScreen = undefined;
+          if (screen === undefined) return;
+          // Each hello is a screen afresh: a board that rebooted numbers its touches from the start again.
+          screenHellos += 1;
+          lineScreenIds.set(screenConnection, `${screenId}#${String(screenHellos)}`);
+          detachScreen = attachLineSink(screensOf(runtime), screenId, screen, (reason) =>
+            runtime.logger.warn("the screen on the board's line could not be attached", { reason }),
+          );
+        },
+        onInput: (input) => {
+          screenInputs += 1;
+          void dispatchCommand(
+            runtime,
+            "device",
+            { action: "input", input },
+            screenConnection,
+            `${screenId}-input-${String(screenInputs)}`,
+            (reason) => requestShutdown(reason),
+            state,
+          ).then((answer) => {
+            if (!answer.ok) runtime.logger.warn("a touch on the board's screen was not taken", { error: answer.error?.message });
+          });
+        },
         reflexesOf: async () => await motionReflexesOf(runtime, state.target.workspaceId),
         onTelemetry: (telemetry) =>
           void motionTelemetry(runtime, state.target.workspaceId, link, telemetry).catch((error: unknown) =>
@@ -1786,6 +1817,32 @@ function screensOf(runtime: TaviRuntime): DisplayHub {
     (message, fields) => runtime.logger.warn(message, fields),
     screenPrivacy(() => othersPresent(loadedSensorHub(runtime))),
   );
+}
+
+/** Each screen on a serial line's stand-in connection, and the name its touches are known by: `line:<path>#<hello>`. */
+const lineScreenIds = new WeakMap<object, string>();
+
+/**
+ * A screen on a serial line as the device command sees it: a connection of its own that is a screen's and nothing
+ * else's, so its touches meet the same checks, and the same gate, as a screen's on the device's socket.
+ */
+function lineScreenConnection(id: string): IpcConnection {
+  const connection: IpcConnection = {
+    createSubscription: () => {
+      throw new TaviError("UNSUPPORTED", "a screen on a serial line holds no subscription");
+    },
+    dropSubscription: () => {},
+    sendEvent: () => false,
+    sendLive: () => false,
+    backlogBytes: () => 0,
+    subscriptions: () => [],
+    onClose: () => () => {},
+    flushed: async () => {},
+    viaBridge: () => false,
+  };
+  displayConnections.add(connection);
+  lineScreenIds.set(connection, id);
+  return connection;
 }
 
 /** Each owner's captions, on its display hub, which reports to the owner's log. */
@@ -3256,12 +3313,13 @@ async function dispatchCommand(
         playback: playbackDepsOf(runtime),
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),
-        // A screen on the device's socket is someone at the device: it may answer what the device was asked.
+        // A screen on the device's socket, or on a board's line, is someone at the device: it may answer what the
+        // device was asked.
         ...(displayConnections.has(connection)
           ? {
               screen: {
                 // Its inputs are named by its subscription, so a screen that attaches again counts afresh.
-                id: `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`,
+                id: lineScreenIds.get(connection) ?? `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`,
                 trust: "local" as const,
                 gate: inputGateOf(runtime),
                 scene: () => screensOf(runtime).state,

@@ -8,6 +8,7 @@ import {
   encodeMotionFrame,
   MOTION_ATTEND_PER_SECOND,
   MOTION_HELLO_RESEND_MS,
+  MOTION_MAX_LINE,
   motionLineReader,
   MOTION_PROTOCOL_MIN_VERSION,
   MOTION_NO_LIMITS,
@@ -17,6 +18,9 @@ import {
   motionBeatMs,
   type ControllerMotionFrame,
   type DeviceMotionStatus,
+  type DisplayCapabilities,
+  type DisplayFrame,
+  type DisplayInput,
   type EmbodimentCue,
   type EmbodimentExpression,
   type EmbodimentLifecycle,
@@ -63,6 +67,11 @@ export interface MotionLink {
   readonly limits: MotionLimits | undefined;
   /** The protocol version spoken on the line, once the controller has said hello. */
   readonly version: number | undefined;
+  /**
+   * Whether the board that last said hello has anything to move: false for a version 4 board with a screen and no
+   * limits, which is offered no motion; unknown until one has said hello, and kept while its line is down.
+   */
+  readonly moves: boolean | undefined;
   /** How many of the controller's frames never arrived, counted from the gaps in their numbers since the link was made. */
   readonly lostFrames: number;
   /** How the line is, for `tavi device status`: attached, its version, and on version 3 its round trip and deadman. */
@@ -126,6 +135,31 @@ export interface MotionLinkOptions {
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
   /** A serial line's rate (`--motion-baud`), for a board behind a UART bridge; native USB and a socket ignore it. */
   readonly baud?: number;
+  /** A version 4 board named a screen in its hello (its line, to attach as a sink), or the line with it dropped. */
+  readonly onScreen?: (screen: MotionScreen | undefined) => void;
+  /** A touch or a button on the board's screen, for the owner's one gate. */
+  readonly onInput?: (input: DisplayInput) => void;
+}
+
+/** A version 4 board's screen, on its line: what it said it is, and the frames of the scene it is sent. */
+export interface MotionScreen {
+  readonly capabilities: DisplayCapabilities;
+  /** The most bytes a frame's fields may take on this line, its header and checksum aside. */
+  readonly lineBytes: number;
+  /**
+   * The scene's own frames (`scene`, `caption`, `card`, `status`, `clear`) are written on the line; false when the
+   * line is busy or gone. The cue, attention and voice reach the board as a head's do (`cue`, `attend`, `speech`), so
+   * they are taken and not written again.
+   */
+  send(frame: DisplayFrame): boolean;
+}
+
+/** A line's header and checksum: its version, a sequence number of up to ten digits, the longest type, `*` and the CRC. */
+const LINE_OVERHEAD_BYTES = 32;
+
+/** The bytes a frame's fields may take on a line of `maxLine` bytes. */
+export function screenLineBytes(maxLine: number): number {
+  return maxLine - LINE_OVERHEAD_BYTES;
 }
 
 /** How long the controller has to answer hello. */
@@ -227,12 +261,26 @@ interface Connected {
   readonly envelope?: MotionEnvelope;
   /** The cues a version 3 controller said it shows; absent, it said nothing, and is sent them all. */
   readonly shows?: ReadonlySet<MotionCueKind>;
+  /** The screen a version 4 board named; absent, it has none. */
+  readonly display?: DisplayCapabilities;
+  /** A version 4 board with a screen and no limits: nothing on it moves. */
+  readonly screenOnly?: true;
   /** Beats (numbered on a version 3 line): what it says the owner is alive, and how long since it last answered one. */
   readonly beat: () => void;
   readonly silentMs: () => number;
   /** The last answered beat's round trip, in ms. */
   readonly roundTripMs: () => number | undefined;
 }
+
+/**
+ * Whether a board's screen draws a face (a procedural one or a picture a mood) and nothing on it moves: its face's
+ * gestures and mouth need no room to move. A board that is a head too is held as a head is.
+ */
+const drawsFace = (link: Connected): boolean =>
+  link.screenOnly === true && link.display !== undefined && link.display.catalog.includes("face") && link.display.face !== "none";
+
+/** Whether a board's screen draws a face that moves: it is sent the voice's levels, as a head that sways is. */
+const animatesFace = (link: Connected): boolean => drawsFace(link) && link.display?.update === "fast";
 
 /** Whether a controller shows a kind of cue: one that named none is sent every kind. */
 const shows = (link: Connected, kind: MotionCueKind): boolean => link.shows === undefined || link.shows.has(kind);
@@ -261,6 +309,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   let closed = false;
   /** The controller's frames lost on lines already dropped. */
   let lostBefore = 0;
+  /** Whether the board that last said hello moves anything. */
+  let moves: boolean | undefined;
   /** Where the agent attends now, said again on each new version 3 line; and when it was last sent, and a send waiting. */
   let gazeNow: EmbodimentGaze | undefined;
   let gazeSentMs: number | undefined;
@@ -317,6 +367,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     const lost = was.lost();
     lostBefore += lost;
     if (lost > 0) options.onDiagnostic?.("the motion controller's line lost frames", { lost });
+    if (was.display !== undefined) options.onScreen?.(undefined);
     options.onAttached?.(false);
     keepOpen();
   };
@@ -488,7 +539,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
           for (const n of beatsSent.keys()) if (n <= frame.n) beatsSent.delete(n);
         }
       } else if (frame.type === "input") {
-        // A touch on a version 4 board's screen: nothing here holds a screen to answer it, so it is dropped.
+        // A touch on a version 4 board's screen, once it has said hello with one: the owner's gate decides it.
+        if (connected?.line === line && connected.display !== undefined) options.onInput?.(frame.input);
       } else if (frame.seq !== undefined && sentGoals.has(frame.seq)) {
         // A refused goal: the frame it names never reached the motors.
         const goalId = sentGoals.get(frame.seq) as string;
@@ -550,6 +602,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     // A version 4 board with a screen and no motors names no limits: it moves nothing.
     const limits = answer.limits ?? MOTION_NO_LIMITS;
     const wheels = limits.turnDeg > 0 || limits.moveCm > 0;
+    moves = answer.limits !== undefined;
     if (version >= 3 && wheels && (deadmanMs === undefined || deadmanMs > MOTION_V3_MAX_DEADMAN_MS))
       options.onDiagnostic?.("the motion controller's wheels run on too long after the owner falls silent", {
         deadmanMs: deadmanMs ?? "not named",
@@ -568,6 +621,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       ...(deadmanMs === undefined ? {} : { deadmanMs }),
       ...(version >= 3 && answer.envelope !== undefined ? { envelope: answer.envelope } : {}),
       ...(version >= 3 && answer.cues !== undefined ? { shows: new Set(answer.cues) } : {}),
+      ...(version >= 4 && answer.display !== undefined ? { display: answer.display } : {}),
+      ...(version >= 4 && answer.display !== undefined && answer.limits === undefined ? { screenOnly: true as const } : {}),
       beat: () => {
         if (version < 3) {
           send({ type: "beat" });
@@ -591,6 +646,15 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     }, motionBeatMs(deadmanMs));
     beat.unref();
     options.onAttached?.(true);
+    if (made.display !== undefined) {
+      const stateFrame = (frame: DisplayFrame): frame is Extract<DisplayFrame, OwnerMotionFrame> =>
+        frame.type !== "cue" && frame.type !== "attend" && frame.type !== "speech";
+      options.onScreen?.({
+        capabilities: made.display,
+        lineBytes: screenLineBytes(made.display.maxLine ?? MOTION_MAX_LINE),
+        send: (frame) => !stateFrame(frame) || (connected === made && made.send(frame) !== undefined),
+      });
+    }
     await sendReflexes(made);
     offerLevels();
     offerGaze();
@@ -614,6 +678,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     },
     get version() {
       return connected?.version;
+    },
+    get moves() {
+      return moves;
     },
     status() {
       const link = connected;
@@ -652,7 +719,8 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     },
     speech(track) {
       const link = connected;
-      if (link === undefined || link.version < 3 || !expressiveNow(link) || !shows(link, "speech")) return;
+      // A head sways with the voice while it may move; a screen alone moves its face's mouth whenever it animates.
+      if (link === undefined || link.version < 3 || !(expressiveNow(link) || animatesFace(link)) || !shows(link, "speech")) return;
       link.send({ type: "speech", ...track });
     },
     cue(cue) {
@@ -661,7 +729,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       if (changed) levelsNow = levels;
       const link = connected;
       // A gesture is motion nobody asked for: sent once, with the levels, only while it may run; never replayed.
-      if (cue.gesture !== undefined && link !== undefined && expressiveNow(link) && shows(link, "gesture") && levelsLater === undefined) {
+      // A face's gesture is a move of the face, held as motion is (a stop, quiet hours) but needing no envelope.
+      const gestures = link !== undefined && (expressiveNow(link) || (drawsFace(link) && expressiveGate));
+      if (cue.gesture !== undefined && link !== undefined && gestures && shows(link, "gesture") && levelsLater === undefined) {
         if (link.send({ type: "cue", ...levelsFor(link, levels), gesture: cue.gesture }) !== undefined)
           levelsSent = { link, levels: levelsNow ?? levels };
         return;

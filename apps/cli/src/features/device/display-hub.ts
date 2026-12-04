@@ -122,6 +122,62 @@ export function screenPrivacy(othersPresent: () => boolean): PrivacyRule {
   return (sink, isPrivate) => !isPrivate || (sink.trust === "local" && !othersPresent());
 }
 
+/** A screen on a serial line: what it said it is, and its line, which may be too busy to take a frame. */
+export interface LineScreen {
+  readonly capabilities: HeldSink["capabilities"];
+  /** The most bytes a frame's fields may take on its line. */
+  readonly lineBytes: number;
+  /** False when the line could not take the frame. */
+  send(frame: DisplayFrame): boolean;
+}
+
+/** How soon a screen on a serial line whose line dropped a frame of the scene is given the whole scene again. */
+export const LINE_SCREEN_RESYNC_MS = 50;
+
+/**
+ * A screen on a serial line attached to `hub` as a sink at the device (`local`). A frame its busy line could not take is
+ * not sent late: nothing more is sent until, `LINE_SCREEN_RESYNC_MS` later, the screen is given the whole scene again,
+ * at a rev past any it has seen, so it takes the scene in place of what it missed. Returns its detach.
+ */
+export function attachLineSink(
+  hub: DisplayHub,
+  id: string,
+  screen: LineScreen,
+  onRefused: (reason: "full" | "taken" | "failed") => void,
+): () => void {
+  let detach: (() => void) | undefined;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  const attach = () => {
+    const sink: HeldSink = {
+      id,
+      trust: "local",
+      capabilities: screen.capabilities,
+      lineBytes: screen.lineBytes,
+      send: (frame) => {
+        if (again !== undefined || screen.send(frame) || closed) return;
+        again = setTimeout(() => {
+          again = undefined;
+          if (closed) return;
+          detach?.();
+          attach();
+        }, LINE_SCREEN_RESYNC_MS);
+        again.unref();
+      },
+      close: () => {},
+    };
+    const attached = hub.attach(sink);
+    detach = attached.ok ? attached.detach : undefined;
+    if (!attached.ok) onRefused(attached.reason);
+  };
+  attach();
+  return () => {
+    closed = true;
+    if (again !== undefined) clearTimeout(again);
+    detach?.();
+  };
+}
+
 /** Takes what is private off every screen, as someone else came into the room: it is not drawn again for them. */
 export function withholdPrivate(hub: DisplayHub): void {
   const atMs = hub.now();

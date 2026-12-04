@@ -1,9 +1,11 @@
 import { DISPLAY_MAX_SINKS, type DisplayCapabilities, type DisplayFrame } from "@tavi/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  attachLineSink,
   attachToArbiter,
   createDisplayHub,
+  LINE_SCREEN_RESYNC_MS,
   displayHubOf,
   type HeldSink,
   screenPrivacy,
@@ -235,5 +237,36 @@ describe("the owner's privacy rule", () => {
     hub.dispatch({ kind: "caption", atMs: 1, speaker: "agent", text: "Calling.", lang: "en", final: true, ttlMs: 5_000 });
     withholdPrivate(hub);
     expect(hub.state.caption?.shown.text).toBe("Calling.");
+  });
+
+  it("sends a screen on a busy line nothing more after a frame it dropped, then the whole scene again", () => {
+    vi.useFakeTimers();
+    try {
+      const hub = createDisplayHub({ epoch: "e1", now: () => 0 });
+      const written: DisplayFrame[] = [];
+      let busy = false;
+      const detach = attachLineSink(
+        hub,
+        "line:/dev/ttyACM0",
+        { capabilities: PANEL, lineBytes: 480, send: (frame) => !busy && written.push(frame) > 0 },
+        () => {},
+      );
+      expect(written.map((frame) => frame.type)).toEqual(["scene"]);
+      busy = true;
+      hub.dispatch({ kind: "status", atMs: 1, muted: true, quiet: false });
+      busy = false;
+      // Dropped: nothing more is sent until the scene is sent again, so no later rev hides the one it missed.
+      hub.dispatch({ kind: "caption", atMs: 2, speaker: "agent", text: "Hello", lang: "en", final: true, ttlMs: 5_000 });
+      expect(written.map((frame) => frame.type)).toEqual(["scene"]);
+      vi.advanceTimersByTime(LINE_SCREEN_RESYNC_MS);
+      const again = written.at(-1);
+      expect(again?.type).toBe("scene");
+      expect(again?.type === "scene" ? again.scene : undefined).toMatchObject({ rev: hub.state.rev, status: { muted: true } });
+      expect(hub.sinks.map((held) => held.id)).toEqual(["line:/dev/ttyACM0"]);
+      detach();
+      expect(hub.sinks).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -30,6 +30,10 @@ change behaviour or stored data.
 - `tavi device check-display <path>` checks a screen on its line against the
   rules every screen keeps (a stale frame, arming, a hold, expiry, silence, a
   reconnect), asking you to touch it as it goes.
+- A version 4 board on `--motion-controller` that names a screen in its hello
+  is a screen at the device: it is sent the scene on its line, and a touch on
+  it answers what the device was asked as the confirm button does. A board
+  with a screen and no limits is offered no motion tools.
 - A how-to guide, [Give Tavi a screen](docs/use-cases/run-and-maintain/give-tavi-a-screen.md),
   and two sections of [DEVICE.md](docs/DEVICE.md#a-screen): what a screen
   shows and who may touch what, and what a renderer must do (the frames, the
