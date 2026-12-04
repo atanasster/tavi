@@ -49,3 +49,40 @@ export interface ProfileMedian {
 
 /** The medians over a profile's runs, with the warm- and cold-cache start-ups. */
 export function summarize(runs: readonly Record<string, unknown>[]): ProfileMedian;
+
+export interface StringAttribution {
+  readonly allMb: number;
+  readonly source: {
+    readonly scripts: number;
+    readonly mb: number;
+    readonly twoByteScripts: number;
+    readonly twoByteExcessMb: number;
+    readonly byPackage: readonly {
+      readonly package: string;
+      readonly scripts: number;
+      readonly heapMb: number;
+      readonly diskCharactersMb: number;
+      readonly unreadScripts: number;
+      readonly twoByteScripts: number;
+      readonly twoByteExcessMb: number;
+    }[];
+  };
+  readonly other: {
+    readonly count: number;
+    readonly mb: number;
+    readonly bySize: readonly { readonly size: string; readonly count: number; readonly mb: number }[];
+    readonly largest: readonly { readonly type: string; readonly kb: number; readonly preview: string }[];
+  };
+}
+
+/** Where a heap snapshot's strings are: module source by package with its two-byte excess, and the rest by size. */
+export function stringAttribution(
+  snapshot: unknown,
+  options?: {
+    readonly charactersOf?: (name: string) => number | undefined;
+    readonly packageOf?: (name: string) => string;
+  },
+): StringAttribution;
+
+/** The package a module belongs to, from its V8 script name (a URL or a path, POSIX or Windows). */
+export function packageOfScript(url: string): string;

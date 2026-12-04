@@ -429,7 +429,13 @@ out of the turns' windows.
 the last iteration, after its numbers are taken, into the output folder, and
 lists the 15 largest groups by constructor and self size, and the 15 packages
 whose code (module sources, functions, bytecode and closures) holds the most of
-it. Its path in the report is relative to the repository. `--model-url` runs
+it. Its path in the report is relative to the repository. `heap.strings`
+attributes the heap's strings: each module's source text by package, with its
+characters on disk and the excess V8 pays for storing a script two bytes a
+character (it does so when the text holds one character outside Latin-1, such
+as an em dash in a comment), the count of such scripts, and every other string
+by size class with the 20 largest. ES modules are named by URL and CommonJS
+scripts by path; both are read. `--model-url` runs
 against a real OpenAI-compatible server, such as a board's `llama-server`, in
 place of the stub (its model is `--model`, else the first `/models` lists): the
 figures only the stub can count (model calls, the turn-1 prompt, prefix-cache

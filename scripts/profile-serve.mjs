@@ -13,8 +13,9 @@
  * as a local server's KV cache would. The voice workload records time to the
  * first sentence, how much of each prompt the cache would have reused, and the
  * model calls made inside and outside turns. `--heap-snapshot` writes one heap
- * snapshot of the idle owner and summarises it by constructor, and its code (module sources, functions and
- * bytecode) by package. On Linux each run also records CPU frequency and, on a Raspberry Pi, the throttle flags.
+ * snapshot of the idle owner and summarises it by constructor, its code (module sources, functions and
+ * bytecode) by package, and its strings: module source by package with the excess of scripts stored two bytes a
+ * character, and the rest by size class. On Linux each run also records CPU frequency and, on a Raspberry Pi, the throttle flags.
  *
  * `--model-url <url>` profiles against a real OpenAI-compatible server (a board's `llama-server`) in place of the
  * stub, with `--model <id>` or the server's first model; the figures only the stub can count (calls, prompt sizes,
@@ -46,7 +47,7 @@
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { availableParallelism, loadavg, tmpdir } from "node:os";
+import { availableParallelism, homedir, loadavg, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -447,17 +448,18 @@ function thermalSample() {
 
 /** Where `url` (a module's, as V8 names its script) belongs: its npm package, its workspace package, or Node's own. */
 const packageNames = new Map();
-function packageOfScript(url) {
+export function packageOfScript(url) {
   if (url.startsWith("node:")) return "node (built-in)";
-  const path = url.startsWith("file://") ? fileURLToPath(url) : url;
+  // Windows paths are compared with forward slashes, as the checks below spell them.
+  const path = (url.startsWith("file://") ? fileURLToPath(url) : url).replaceAll("\\", "/");
   const modules = path.lastIndexOf("/node_modules/");
   if (modules >= 0) {
     const [first, second] = path.slice(modules + "/node_modules/".length).split("/");
     return first?.startsWith("@") ? `${first}/${second}` : (first ?? "(other)");
   }
-  if (!path.startsWith(`${root}/`)) return "(other)";
+  if (!path.startsWith(`${root.replaceAll("\\", "/")}/`)) return "(other)";
   // A workspace package: the name in the nearest package.json above it.
-  for (let directory = dirname(path); directory.startsWith(root); directory = dirname(directory)) {
+  for (let directory = dirname(resolve(path)); directory.startsWith(root); directory = dirname(directory)) {
     if (packageNames.has(directory)) return packageNames.get(directory);
     const manifest = join(directory, "package.json");
     if (existsSync(manifest)) {
@@ -470,10 +472,10 @@ function packageOfScript(url) {
 }
 
 /**
- * The heap's code by package: each module's script (its source and line ends), and each function's shared info,
- * bytecode and closures, by the script they belong to; the 15 largest. Objects a package made are not counted.
+ * A heap snapshot's nodes and edges, read in place: each node by its offset in `nodes`, with its type, name and self
+ * size, and the node its named internal or property edge leads to.
  */
-function codeByPackage(snapshot) {
+function snapshotGraph(snapshot) {
   const { node_fields: fields, node_types: types, edge_fields: edgeFields, edge_types: edgeTypes } = snapshot.snapshot.meta;
   const width = fields.length;
   const edgeWidth = edgeFields.length;
@@ -491,49 +493,188 @@ function codeByPackage(snapshot) {
     firstEdge.set(node, edge);
     edge += nodes[node + countAt] * edgeWidth;
   }
-  /** `node`'s edge called `name` (a property or internal one), as the node it leads to. */
-  const edgeTo = (node, name) => {
-    const start = firstEdge.get(node);
-    for (let edge = start; edge < start + nodes[node + countAt] * edgeWidth; edge += edgeWidth) {
-      const kind = edgeTypeNames[edges[edge]];
-      if ((kind === "internal" || kind === "property") && strings[edges[edge + edgeNameAt]] === name) return edges[edge + edgeToAt];
-    }
-    return undefined;
+  return {
+    width,
+    count: nodes.length,
+    typeOf: (node) => typeNames[nodes[node + typeAt]],
+    nameOf: (node) => strings[nodes[node + nameAt]],
+    sizeOf: (node) => nodes[node + sizeAt],
+    /** `node`'s edge called `name` (a property or internal one), as the node it leads to. */
+    edgeTo: (node, name) => {
+      const start = firstEdge.get(node);
+      for (let edge = start; edge < start + nodes[node + countAt] * edgeWidth; edge += edgeWidth) {
+        const kind = edgeTypeNames[edges[edge]];
+        if ((kind === "internal" || kind === "property") && strings[edges[edge + edgeNameAt]] === name) return edges[edge + edgeToAt];
+      }
+      return undefined;
+    },
   };
+}
+
+/** A script node's name, as V8 gives it: `node:` and `file://` URLs for ES modules, a path for CommonJS. */
+const isModuleScript = (name) => /^(node:|file:\/\/|\/|[A-Za-z]:\\)/.test(name);
+
+/**
+ * The heap's code by package: each module's script (its source and line ends), and each function's shared info,
+ * bytecode and closures, by the script they belong to; the 15 largest. Objects a package made are not counted.
+ */
+function codeByPackage(graph) {
   const bytes = new Map();
   const add = (pkg, size) => bytes.set(pkg, (bytes.get(pkg) ?? 0) + size);
   const scripts = new Map();
-  for (let node = 0; node < nodes.length; node += width) {
-    if (typeNames[nodes[node + typeAt]] !== "code") continue;
-    const name = strings[nodes[node + nameAt]];
-    if (!/^(node:|file:\/\/|\/)/.test(name)) continue;
-    const source = edgeTo(node, "source");
+  for (let node = 0; node < graph.count; node += graph.width) {
+    if (graph.typeOf(node) !== "code") continue;
+    const name = graph.nameOf(node);
+    if (!isModuleScript(name)) continue;
+    const source = graph.edgeTo(node, "source");
     if (source === undefined) continue;
     const pkg = packageOfScript(name);
     scripts.set(node, pkg);
-    const lineEnds = edgeTo(node, "line_ends");
-    add(pkg, nodes[node + sizeAt] + nodes[source + sizeAt] + (lineEnds === undefined ? 0 : nodes[lineEnds + sizeAt]));
+    const lineEnds = graph.edgeTo(node, "line_ends");
+    add(pkg, graph.sizeOf(node) + graph.sizeOf(source) + (lineEnds === undefined ? 0 : graph.sizeOf(lineEnds)));
   }
   const functions = new Map();
-  for (let node = 0; node < nodes.length; node += width) {
-    if (typeNames[nodes[node + typeAt]] !== "code") continue;
-    const script = edgeTo(node, "script");
+  for (let node = 0; node < graph.count; node += graph.width) {
+    if (graph.typeOf(node) !== "code") continue;
+    const script = graph.edgeTo(node, "script");
     const pkg = script === undefined ? undefined : scripts.get(script);
     if (pkg === undefined) continue;
     functions.set(node, pkg);
-    const data = edgeTo(node, "function_data");
-    add(pkg, nodes[node + sizeAt] + (data === undefined ? 0 : nodes[data + sizeAt]));
+    const data = graph.edgeTo(node, "function_data");
+    add(pkg, graph.sizeOf(node) + (data === undefined ? 0 : graph.sizeOf(data)));
   }
-  for (let node = 0; node < nodes.length; node += width) {
-    if (typeNames[nodes[node + typeAt]] !== "closure") continue;
-    const shared = edgeTo(node, "shared");
+  for (let node = 0; node < graph.count; node += graph.width) {
+    if (graph.typeOf(node) !== "closure") continue;
+    const shared = graph.edgeTo(node, "shared");
     const pkg = shared === undefined ? undefined : functions.get(shared);
-    if (pkg !== undefined) add(pkg, nodes[node + sizeAt]);
+    if (pkg !== undefined) add(pkg, graph.sizeOf(node));
   }
   return [...bytes.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 15)
     .map(([pkg, size]) => ({ package: pkg, mb: round(size / (1024 * 1024)) }));
+}
+
+const STRING_TYPES = new Set(["string", "concatenated string", "sliced string"]);
+const MB = 1024 * 1024;
+
+/** A module's length in characters on disk, from its V8 script name; undefined when it cannot be read. */
+function charactersOnDisk(name) {
+  if (name.startsWith("node:")) return undefined;
+  try {
+    return readFileSync(name.startsWith("file://") ? fileURLToPath(name) : name, "utf8").length;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Where the heap's strings are. Each module script's source string is attributed to its package, with the module's
+ * characters on disk (`charactersOf(name)`, undefined when it cannot be read) and the excess V8 pays for storing it two
+ * bytes a character, which it does when the text holds one character outside Latin-1: a source string whose heap size
+ * is at least twice its characters is two-byte, and its excess is one byte a character. Every other string is counted
+ * by size class, and the 20 largest are listed with a short preview.
+ */
+export function stringAttribution(
+  snapshot,
+  { charactersOf = charactersOnDisk, packageOf = packageOfScript, graph = snapshotGraph(snapshot) } = {},
+) {
+  const sources = new Set();
+  const byPackage = new Map();
+  let sourceBytes = 0;
+  let twoByteScripts = 0;
+  let twoByteExcess = 0;
+  for (let node = 0; node < graph.count; node += graph.width) {
+    if (graph.typeOf(node) !== "code") continue;
+    const name = graph.nameOf(node);
+    if (!isModuleScript(name)) continue;
+    const source = graph.edgeTo(node, "source");
+    if (source === undefined || !STRING_TYPES.has(graph.typeOf(source)) || sources.has(source)) continue;
+    sources.add(source);
+    const pkg = packageOf(name);
+    const size = graph.sizeOf(source);
+    const characters = charactersOf(name);
+    const twoByte = characters !== undefined && characters > 0 && size >= characters * 2;
+    const excess = twoByte ? characters : 0;
+    const entry = byPackage.get(pkg) ?? {
+      package: pkg,
+      scripts: 0,
+      heapBytes: 0,
+      diskCharacters: 0,
+      unread: 0,
+      twoByteScripts: 0,
+      twoByteExcessBytes: 0,
+    };
+    entry.scripts += 1;
+    entry.heapBytes += size;
+    if (characters === undefined) entry.unread += 1;
+    else entry.diskCharacters += characters;
+    if (twoByte) {
+      entry.twoByteScripts += 1;
+      twoByteScripts += 1;
+    }
+    entry.twoByteExcessBytes += excess;
+    twoByteExcess += excess;
+    sourceBytes += size;
+    byPackage.set(pkg, entry);
+  }
+  const classes = [
+    { label: "under 1 KB", below: 1024, count: 0, bytes: 0 },
+    { label: "1 KB to 16 KB", below: 16 * 1024, count: 0, bytes: 0 },
+    { label: "16 KB or more", below: Number.POSITIVE_INFINITY, count: 0, bytes: 0 },
+  ];
+  let allBytes = 0;
+  let otherCount = 0;
+  let otherBytes = 0;
+  const largest = [];
+  for (let node = 0; node < graph.count; node += graph.width) {
+    if (!STRING_TYPES.has(graph.typeOf(node))) continue;
+    const size = graph.sizeOf(node);
+    allBytes += size;
+    if (sources.has(node)) continue;
+    otherCount += 1;
+    otherBytes += size;
+    const sizeClass = classes.find((candidate) => size < candidate.below);
+    sizeClass.count += 1;
+    sizeClass.bytes += size;
+    largest.push(node);
+    if (largest.length > 200) {
+      largest.sort((a, b) => graph.sizeOf(b) - graph.sizeOf(a));
+      largest.length = 20;
+    }
+  }
+  largest.sort((a, b) => graph.sizeOf(b) - graph.sizeOf(a));
+  return {
+    allMb: round(allBytes / MB),
+    source: {
+      scripts: sources.size,
+      mb: round(sourceBytes / MB),
+      twoByteScripts,
+      twoByteExcessMb: round(twoByteExcess / MB),
+      byPackage: [...byPackage.values()]
+        .sort((a, b) => b.heapBytes - a.heapBytes)
+        .map((entry) => ({
+          package: entry.package,
+          scripts: entry.scripts,
+          heapMb: round(entry.heapBytes / MB),
+          diskCharactersMb: round(entry.diskCharacters / MB),
+          unreadScripts: entry.unread,
+          twoByteScripts: entry.twoByteScripts,
+          twoByteExcessMb: round(entry.twoByteExcessBytes / MB),
+        })),
+    },
+    other: {
+      count: otherCount,
+      mb: round(otherBytes / MB),
+      bySize: classes.map(({ label, count, bytes }) => ({ size: label, count, mb: round(bytes / MB) })),
+      largest: largest.slice(0, 20).map((node) => ({
+        type: graph.typeOf(node),
+        kb: round(graph.sizeOf(node) / 1024),
+        // A report is committed: this machine's folders are not named in it.
+        preview: graph.nameOf(node).replaceAll(root, "<repo>").replaceAll(homedir(), "~").slice(0, 60),
+      })),
+    },
+  };
 }
 
 /**
@@ -551,7 +692,10 @@ async function requestOfOwner(pid, control, action, out) {
   return undefined;
 }
 
-/** The owner's heap, by constructor: the 15 largest groups by self (shallow) size; and its code by package. */
+/**
+ * The owner's heap, by constructor: the 15 largest groups by self (shallow) size; its code by package; and its strings
+ * (`strings`: module source by package with the two-byte excess, the rest by size class).
+ */
 async function heapSnapshotSummary(pid, control, directory) {
   const path = join(directory, `owner-${pid}.heapsnapshot`);
   const snapshot = await requestOfOwner(pid, control, "snapshot", path);
@@ -572,7 +716,8 @@ async function heapSnapshotSummary(pid, control, directory) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 15)
     .map(([name, bytes]) => ({ name, mb: round(bytes / (1024 * 1024)) }));
-  return { file: relative(root, path), top, codeByPackage: codeByPackage(snapshot) };
+  const graph = snapshotGraph(snapshot);
+  return { file: relative(root, path), top, codeByPackage: codeByPackage(graph), strings: stringAttribution(snapshot, { graph }) };
 }
 
 /**

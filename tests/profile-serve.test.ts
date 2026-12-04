@@ -6,7 +6,16 @@ import { pathToFileURL } from "node:url";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { loadState, ownerEnvironment, parseSmapsRollup, smapsRollupSummary, summarize, UNIT_FLAGS } from "../scripts/profile-serve.mjs";
+import {
+  loadState,
+  ownerEnvironment,
+  packageOfScript,
+  parseSmapsRollup,
+  smapsRollupSummary,
+  stringAttribution,
+  summarize,
+  UNIT_FLAGS,
+} from "../scripts/profile-serve.mjs";
 
 const root = join(import.meta.dirname, "..");
 const directories = temporaryDirectories({ prefix: "tavi-profile-" });
@@ -127,4 +136,80 @@ describe.skipIf(process.platform === "win32")("profile-serve's preload", () => {
       child.kill("SIGTERM");
     }
   }, 20_000);
+});
+
+describe("profile-serve's heap attribution", () => {
+  /** A heap snapshot of two module scripts, one stored two bytes a character, and two other strings. */
+  const snapshot = {
+    snapshot: {
+      meta: {
+        node_fields: ["type", "name", "id", "self_size", "edge_count"],
+        node_types: [["hidden", "string", "code", "closure"]],
+        edge_fields: ["type", "name_or_index", "to_node"],
+        edge_types: [["context", "element", "property", "internal"]],
+      },
+    },
+    strings: ["", "file:///w/a.mjs", "a source", "source", "/w/b.cjs", "b source", "x".repeat(80), "a long string"],
+    // type, name, id, self_size, edge_count; a node's offset is its index times five.
+    nodes: [2, 1, 1, 40, 1, 1, 2, 2, 200, 0, 2, 4, 3, 40, 1, 1, 5, 4, 120, 0, 1, 6, 5, 2000, 0, 1, 7, 6, 20_000, 0],
+    // type (internal), name ("source"), to_node
+    edges: [3, 3, 5, 3, 3, 15],
+  };
+
+  it("attributes source strings by package with their two-byte excess, and sizes the rest", () => {
+    const characters = new Map([
+      ["file:///w/a.mjs", 100],
+      ["/w/b.cjs", 100],
+    ]);
+    const attribution = stringAttribution(snapshot, {
+      charactersOf: (name) => characters.get(name),
+      packageOf: (name) => (name.includes("a.mjs") ? "esm-package" : "cjs-package"),
+    });
+    expect(attribution.source.scripts).toBe(2);
+    expect(attribution.source.twoByteScripts).toBe(1);
+    expect(attribution.source.byPackage.map((entry) => [entry.package, entry.twoByteScripts])).toEqual([
+      ["esm-package", 1],
+      ["cjs-package", 0],
+    ]);
+    // A CommonJS script is named by its path and still counted.
+    expect(attribution.source.byPackage[1]?.unreadScripts).toBe(0);
+    expect(attribution.other.count).toBe(2);
+    expect(attribution.other.bySize.map((entry) => entry.count)).toEqual([0, 1, 1]);
+    expect(attribution.other.largest[0]).toMatchObject({ type: "string", kb: 19.53, preview: "a long string" });
+  });
+
+  it("counts a module it cannot read as unread, not as one-byte or two-byte", () => {
+    const attribution = stringAttribution(snapshot, { charactersOf: () => undefined, packageOf: () => "p" });
+    expect(attribution.source.byPackage[0]).toMatchObject({ scripts: 2, unreadScripts: 2, twoByteScripts: 0, twoByteExcessMb: 0 });
+  });
+});
+
+describe("profile-serve's package attribution", () => {
+  it("names the package of a URL, a POSIX path and a Windows path alike", () => {
+    expect(packageOfScript("node:fs")).toBe("node (built-in)");
+    expect(packageOfScript("file:///opt/app/node_modules/.pnpm/zod@4/node_modules/zod/v4/index.js")).toBe("zod");
+    expect(packageOfScript("/opt/app/node_modules/@langchain/core/dist/index.cjs")).toBe("@langchain/core");
+    expect(packageOfScript("C:\\app\\node_modules\\undici\\lib\\fetch.js")).toBe("undici");
+    expect(packageOfScript(pathToFileURL(join(root, "scripts", "profile-serve.mjs")).href)).toBe("tavi-monorepo");
+  });
+
+  it("keeps this machine's folders out of the largest strings' previews", () => {
+    const long = `${root}/${"x".repeat(80)}`;
+    const snapshot = {
+      snapshot: {
+        meta: {
+          node_fields: ["type", "name", "id", "self_size", "edge_count"],
+          node_types: [["hidden", "string"]],
+          edge_fields: ["type", "name_or_index", "to_node"],
+          edge_types: [["internal"]],
+        },
+      },
+      strings: ["", long],
+      nodes: [1, 1, 1, 4096, 0],
+      edges: [],
+    };
+    const [largest] = stringAttribution(snapshot).other.largest;
+    expect(largest?.preview.startsWith("<repo>/")).toBe(true);
+    expect(largest?.preview).not.toContain(root.slice(0, 12));
+  });
 });
