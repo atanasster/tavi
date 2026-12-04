@@ -417,7 +417,7 @@ A device may have a screen: a panel on the board, a round display, a few lines o
 
 - **The face**: the agent's state (idle, listening, thinking, speaking, muted, asleep, error) over its mood. The mood comes from what happened, never from the model's words: sad for a while after a turn failed, happy as a long turn ends (one of 20 seconds or more, unless the device was told to hold still), surprised when it is picked up, relaxed in quiet hours, and neutral otherwise; the next turn clears it. A mark beside the face says muted, error or asleep without relying on colour.
 - **Captions**: the reply's words as each chunk starts to sound, and the person's words as they were heard. Talking over the device keeps what was already said.
-- **Cards**: an approval the device was asked, with its title and how it is confirmed, never the call's input. Listening and thinking are never covered by one.
+- **Cards**: an approval the device was asked, with its title and how it is confirmed, never the call's input. It shows while the agent listens or thinks too, since an approval is asked mid-turn.
 - **Status**: muted, a timer, quiet hours.
 
 The owner fits each frame to the screen: nothing the screen cannot show, a caption cut at a word to its lines and columns, Bulgarian in Latin letters (by the official transliteration) on a screen with no Cyrillic, and no attention or voice to a screen that updates slowly.
@@ -485,7 +485,6 @@ The renderer is not shipped with Tavi; a screen that follows this is one Tavi ca
 4. A card with `confirm: "hold"` needs 800 ms on it; lifting or sliding off cancels, and the `accept` carries `heldMs`.
 5. Everything shown has a `ttlMs`, and the screen takes it away when it runs out, owner or no owner.
 6. A screen that hears nothing for 3 seconds shows that it is disconnected, never a face that looks alive.
-7. Listening and thinking are never covered by a card.
 
 A card made from something outside (a tool's output, a message) carries `tainted`: show it as plain text, never in the approval slot.
 

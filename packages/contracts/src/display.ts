@@ -25,7 +25,6 @@ import { canvasCoreEnglish, type CanvasCoreT } from "./locales/core-canvas.js";
  * 4. `confirm: "hold"` needs `DISPLAY_HOLD_MS` on the target; lifting or sliding off cancels.
  * 5. Everything shown has a `ttlMs`, and the sink removes it when it runs out, owner or no owner.
  * 6. A sink that hears nothing for `DISPLAY_LIVENESS_MS` shows that it is disconnected, never a face that looks alive.
- * 7. Listening and thinking are never covered by a card.
  */
 
 /** The most sinks the owner holds at once. */
