@@ -1,5 +1,5 @@
 import type { SpokenReplies } from "../features/device/heard.js";
-import type { PresencePort, ToolProfile } from "@tavi/contracts";
+import type { OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
 import type {
   BrowserLiveSource,
@@ -504,6 +504,10 @@ export interface TaviRuntime {
   readonly pdfAllowUnconfined?: boolean;
   /** Voice messages' local transcription: what is missing, and the job that installs it (`models voice-status` / `voice-setup`). */
   readonly voiceSetup: VoiceSetup;
+  /** The text in one picture held in memory, read by the confined OCR child in `language` (`camera.look`'s `read: "text"`). */
+  readonly readImageText: (image: Uint8Array, language: OcrLanguage) => Promise<string>;
+  /** What a workspace's text is read in (`readImageText`'s `language`): its locale's, with English beside Bulgarian. */
+  readonly ocrLanguageOf: (workspaceId: string) => Promise<OcrLanguage>;
   /** `serve --video-ffmpeg` / `--video-ffprobe`, as the video tools were given them. */
   readonly videoBinaries: { readonly ffmpeg?: string; readonly ffprobe?: string };
   /** Every messaging connection this owner opens. */

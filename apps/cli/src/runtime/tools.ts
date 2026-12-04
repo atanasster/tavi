@@ -8,11 +8,14 @@ import {
   DEFAULT_WORKSPACE_ID,
   flightSearchOn,
   pdfToolsOn,
+  localeOf,
+  ocrLanguageFor,
   videoToolsOn,
   googleFlightsOn,
   browserVisionEngineOf,
   visionMarksOf,
   presetOf,
+  type OcrLanguage,
   type PdfEnginePort,
   type VideoDecoderPort,
   type ModelTarget,
@@ -42,7 +45,7 @@ import {
 import { createVoiceSetup } from "../features/video/voice-setup.js";
 import { attendedVideoOrigin, registerVideoTools } from "../features/video/tools.js";
 import { registerAudioTools } from "../features/video/audio.js";
-import { pdfPasswordRef, registerPdfTools } from "../features/pdf/tools.js";
+import { pdfPasswordRef, readPictureText, registerPdfTools } from "../features/pdf/tools.js";
 import { registerBrowserExtractTool, type BrowserExtractOptions } from "../features/browser/extract.js";
 import { registerBrowserFindTool } from "../features/browser/find.js";
 import { registerBrowserVisionTool } from "../features/browser/vision.js";
@@ -122,6 +125,9 @@ export async function composeTools(composed: ChannelsContext) {
   const readsImages = async (target: ModelTarget): Promise<boolean> =>
     await readsImagesOf(persistencePort.repositories.modelConfig, target);
   /** A vision loop's prompt layout: the workspace's `models.promptLayout`, as the agent loop's. */
+  /** What a workspace's text is read in: its locale's language, with English beside Bulgarian. */
+  const ocrLanguageOf = async (workspaceId: string): Promise<OcrLanguage> =>
+    ocrLanguageFor(localeOf((await readMemos.workspaceSettings.get(workspaceId)).settings));
   const visionLayout = async (workspaceId: string) => promptLayoutOf((await readMemos.workspaceSettings.get(workspaceId)).settings);
   if (browserOn)
     registerBrowserVisionTool(tools, {
@@ -223,6 +229,8 @@ export async function composeTools(composed: ChannelsContext) {
         ),
       newId: () => randomUUID(),
       now: () => clock.now(),
+      ocrLanguage: ocrLanguageOf,
+      readImageText: async (image, language) => await readImageText(image, language),
     });
   }
   // Flight search as a domain tool, before browsing (`tavi.flights`): Kiwi.com's public MCP server, no key, and
@@ -285,6 +293,7 @@ export async function composeTools(composed: ChannelsContext) {
         return revision?.body === undefined ? undefined : { text: revision.body, revisionId: revision.revisionId };
       },
       enabled: async (workspaceId) => pdfToolsOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
+      ocrLanguage: ocrLanguageOf,
       // The engine's own core font; a font add-on's would follow it.
       fonts: () => pdfEngine().coreFonts(),
       now: () => Date.parse(clock.now()),
@@ -373,9 +382,15 @@ export async function composeTools(composed: ChannelsContext) {
     transcriberReady: () => videoAnalyzers.registry.for("transcribe").length > 0,
     reload: () => videoAnalyzers.reload(),
   });
+  /** The text in one picture held in memory, read by the PDF engine's confined OCR child (`readPictureText`). */
+  const readImageText = async (image: Uint8Array, language: OcrLanguage): Promise<string> =>
+    await readPictureText(pdfEngine(), image, language);
+
   return {
     builtinWorkerOf,
     heartbeatFetchPage,
+    readImageText,
+    ocrLanguageOf,
     heartbeatReports,
     taskTree,
     videoAnalyzers,

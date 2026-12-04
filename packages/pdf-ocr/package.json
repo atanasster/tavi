@@ -15,7 +15,7 @@
   },
   "type": "module",
   "sideEffects": false,
-  "description": "The OCR add-on for Tavi's PDF tools: Tesseract (WASM, LSTM) and its English data, run in the PDF tools' own single-use OCR child; nothing is fetched",
+  "description": "The OCR add-on for Tavi's PDF tools: Tesseract (WASM, LSTM) and its English and Bulgarian data, run in the PDF tools' own single-use OCR child; nothing is fetched",
   "exports": {
     ".": {
       "development": "./src/index.ts",
@@ -32,6 +32,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@tesseract.js-data/bul": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
     "tesseract.js-core": "7.0.0",
     "tsdown": "catalog:",
@@ -48,6 +49,7 @@
     }
   },
   "taviBundled": [
+    "@tesseract.js-data/bul",
     "@tesseract.js-data/eng",
     "tesseract.js-core"
   ]

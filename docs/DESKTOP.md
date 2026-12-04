@@ -73,7 +73,11 @@ and the `codesign` command after it as printed.
 Every desktop action runs only in an attended run, after its own approval
 card. Looking at an app's window (`desktop.observe`) asks too: once per call,
 or once for the chat with **Allow for this chat**; with a screenshot it also
-runs only in an attended run. The abort hotkey, Cmd+Shift+Escape, works once the Accessibility
+runs only in an attended run. With `read: "text"` or `read: "codes"` it also
+returns the window's text, or the barcodes and QR codes in it, beside its
+elements, read on this Mac by Apple's Vision framework; Bulgarian (`workspace.locale` `bg`) is read by the OCR add-on
+instead. A read runs only in an attended run, passes the same secure-field and
+blocked-app checks as a screenshot, and what it read is labelled untrusted. The abort hotkey, Cmd+Shift+Escape, works once the Accessibility
 permission is granted. It stops the action in flight, refuses what was queued
 behind it, and stops every run that used desktop control for the rest of that
 run; the next run acts again. Each run it stopped says so in its chat at once:

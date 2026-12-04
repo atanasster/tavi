@@ -8,6 +8,13 @@ change behaviour or stored data.
 
 ### Changed
 
+- Reading text and codes, locally: the OCR add-on reads Bulgarian with English
+  when `workspace.locale` is `bg` (scanned PDFs, and the camera's text); a
+  device's `camera.look` takes `read: "text"` (OCR on the owner, the text
+  instead of the picture) or `read: "code"` (the sidecar's decoded barcodes and
+  QR codes, the new `codes` answer); `desktop.observe` takes `read: "text"` or
+  `"codes"`, read by Apple's Vision framework on the Mac. What is read is
+  labelled untrusted. `tavi device simulate --camera-code <text>` tries it.
 - "What do you see?" on a spoken device asks the model once: when Home's model
   is local and reads images, the owner takes the picture before the model is
   asked, and the device says "Let me look." while it does. A photo you attach

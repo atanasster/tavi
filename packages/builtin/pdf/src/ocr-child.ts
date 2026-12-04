@@ -35,8 +35,9 @@ interface TessCore {
 const answer = (json: PdfOcrResponse): Promise<void> => writeStdout(encodeResponse(json, [], new Uint8Array(0)));
 
 async function main(): Promise<void> {
-  // The add-on's files, as the owner was handed them (`PdfOcrAssets`): its glue, its WASM, its English model.
-  const [corePath, wasmPath, engPath] = process.argv.slice(2);
+  // The add-on's files, as the owner was handed them (`PdfOcrAssets`): its glue, its WASM, its English model, and its
+  // Bulgarian one when it ships it.
+  const [corePath, wasmPath, engPath, bulPath] = process.argv.slice(2);
   if (corePath === undefined || wasmPath === undefined || engPath === undefined) throw new Error("no add-on files");
   const reader = new ChunkReader();
   process.stdin.on("data", (chunk: Buffer) => reader.push(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.length)));
@@ -53,7 +54,12 @@ async function main(): Promise<void> {
     print: () => undefined,
     printErr: () => undefined,
   });
-  core.FS.writeFile(`/${request.language}.traineddata`, gunzipSync(readFileSync(engPath)));
+  const models: Readonly<Record<string, string | undefined>> = { eng: engPath, bul: bulPath };
+  for (const language of request.language.split("+")) {
+    const model = models[language];
+    if (model === undefined) throw new Error(`no ${language} model`);
+    core.FS.writeFile(`/${language}.traineddata`, gunzipSync(readFileSync(model)));
+  }
   const api = new core.TessBaseAPI();
   if (api.Init("/", request.language, OEM_LSTM_ONLY) !== 0) throw new Error("Tesseract did not start");
   const pages: PdfOcrPage[] = [];

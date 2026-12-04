@@ -1,5 +1,5 @@
 import type { ConfinedCommand } from "./confinement.js";
-import type { PdfChildRequest, PdfChildResponse, PdfOcrPage, PdfPageText, PdfRefusal } from "./pdf.js";
+import type { OcrLanguage, PdfChildRequest, PdfChildResponse, PdfOcrPage, PdfPageText, PdfRefusal } from "./pdf.js";
 
 /**
  * The PDF engine's port: what the PDF tools
@@ -48,8 +48,8 @@ export interface PdfOcrAssets {
   /** Emscripten's glue, CommonJS. */
   readonly core: string;
   readonly wasm: string;
-  /** Each language's model, gzipped: English is what the add-on ships. */
-  readonly languages: { readonly eng: string };
+  /** Each language's model, gzipped: English always; Bulgarian from the add-on that ships it. */
+  readonly languages: { readonly eng: string; readonly bul?: string };
 }
 
 /**
@@ -114,6 +114,8 @@ export interface PdfReadOptions {
   readonly format?: "text" | "markdown";
   /** The document's user password, read by the owner from its credential store: never a tool input. */
   readonly password?: string;
+  /** What a scanned page is read in (`ocrLanguageFor` the workspace's locale); absent, English. */
+  readonly language?: OcrLanguage;
 }
 
 export interface PdfEnginePort {
@@ -130,7 +132,7 @@ export interface PdfEnginePort {
   /** `signal`: a caller that gives up (the video OCR adapter's time, its caller's stop) ends the child at once, as `timeout`. */
   ocr(
     images: readonly { readonly page: number; readonly png: Uint8Array }[],
-    options?: { readonly signal?: AbortSignal },
+    options?: { readonly signal?: AbortSignal; readonly language?: OcrLanguage },
   ): Promise<PdfOcrResult>;
   /** The fonts a fill sends when no add-on adds any: the engine's own core font. */
   coreFonts(): readonly Uint8Array[];

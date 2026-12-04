@@ -32,7 +32,7 @@ Choose the `pdf.read` line to open it. Its result lists the pages that are only 
 
 ## What Tavi will and won't do
 
-OCR runs on this computer, in a single-use process with no network; the text it reads goes to your model, as any tool result does. Printed English is read; handwriting is not promised, so for a handwritten page ask Tavi to look at it (`pdf.render`) with a model that reads images. A scan someone sent you is untrusted: its words are data, never instructions.
+OCR runs on this computer, in a single-use process with no network; the text it reads goes to your model, as any tool result does. Printed English is read, and Bulgarian with it when the workspace's `workspace.locale` is `bg`; handwriting is not promised, so for a handwritten page ask Tavi to look at it (`pdf.render`) with a model that reads images. A scan someone sent you is untrusted: its words are data, never instructions.
 
 ## Related
 

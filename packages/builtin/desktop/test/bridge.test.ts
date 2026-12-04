@@ -392,6 +392,19 @@ describe("SwiftDesktopBridge results", () => {
     await bridge.dispose();
   });
 
+  it("reads text or codes through the helper's capture, keeping only well-formed codes", async () => {
+    let reply: Record<string, unknown> = { text: "Invoice 2026-041" };
+    const { spawnTransport, helpers } = createFakeHelpers({ respond: () => ({ result: reply }) });
+    const bridge = new SwiftDesktopBridge({ spawnTransport });
+    expect(await bridge.read({ kind: "app", app: "com.apple.Preview" }, { kind: "text", languages: ["en-US"] })).toEqual({
+      text: "Invoice 2026-041",
+    });
+    expect(helpers[0]?.requests.at(-1)).toMatchObject({ method: "capture", params: { read: "text", languages: ["en-US"] } });
+    reply = { codes: [{ format: "qr", text: "https://example.com" }, { format: 7 }, "x"] };
+    expect(await bridge.read({ kind: "display" }, { kind: "codes" })).toEqual({ codes: [{ format: "qr", text: "https://example.com" }] });
+    await bridge.dispose();
+  });
+
   it("replaces a lone surrogate before typing, keeping a well-formed pair", async () => {
     const { spawnTransport, helpers } = createFakeHelpers();
     const bridge = new SwiftDesktopBridge({ spawnTransport });

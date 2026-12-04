@@ -75,6 +75,9 @@ describe("tavi device", () => {
       parseArgs(["device", "simulate", "what.wav", "--out", "o", "--camera", "t.jpg", "--camera-delay", "6000", "--camera-age", "3000"])
         .device,
     ).toMatchObject({ camera: "t.jpg", cameraDelayMs: 6000, cameraAgeMs: 3000 });
+    expect(
+      parseArgs(["device", "simulate", "what.wav", "--out", "o", "--camera", "t.jpg", "--camera-code", "https://example.com/menu"]).device,
+    ).toMatchObject({ camera: "t.jpg", cameraCode: "https://example.com/menu" });
     expect(parseArgs(["device", "simulate", "--script", "s.json", "--out", "o"]).device).toEqual({
       action: "simulate",
       utterances: [],
@@ -111,6 +114,8 @@ describe("tavi device", () => {
       ["device", "simulate", "a.wav", "--out", "o", "--interrupt-after", "0"],
       ["device", "simulate", "a.wav", "--out", "o", "--camera"],
       ["device", "simulate", "a.wav", "--out", "o", "--camera-age", "3000"],
+      ["device", "simulate", "a.wav", "--out", "o", "--camera-code", "x"],
+      ["device", "simulate", "a.wav", "--out", "o", "--camera", "t.jpg", "--camera-code", "x".repeat(513)],
       ["device", "simulate", "a.wav", "--out", "o", "--camera", "t.jpg", "--camera-delay", "slow"],
       ["device", "simulate", "a.wav", "--script", "s.json", "--out", "o"],
       ["device", "simulate", "--script", "s.json"],

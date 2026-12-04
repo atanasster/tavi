@@ -267,6 +267,18 @@ export const CAMERA_STALE_MS = 2_000;
 /** A camera's id on its device: lower-case letters, digits, `_` and `-`, at most 32. */
 export const CameraIdSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
 
+/** The longest text one code a camera read may carry. */
+export const CAMERA_CODE_TEXT_MAX = 512;
+/** The most codes one read answers with. */
+export const CAMERA_CODES_MAX = 8;
+
+/** A code the sidecar decoded where the pixels are: its symbology (`qr_code`, `ean_13`, …) and its text, untrusted. */
+export const CameraCodeSchema = z.strictObject({
+  format: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/i),
+  text: z.string().max(CAMERA_CODE_TEXT_MAX),
+});
+export type CameraCode = z.infer<typeof CameraCodeSchema>;
+
 /** One camera a sidecar holds, as `device watch` names it. Everything but its id is optional. */
 export const DeviceCameraSpecSchema = z.strictObject({
   id: CameraIdSchema,
@@ -476,6 +488,17 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
       .string()
       .max(Math.ceil(DEVICE_MAX_FRAME_BYTES / 3) * 4)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  }),
+  /**
+   * The answer to a `camera.capture` with `read: "code"`: the codes the sidecar decoded in its sharpest still, and no
+   * frame at all. None found is an empty list. `ageMs` as a frame's.
+   */
+  z.strictObject({
+    action: z.literal("codes"),
+    captureId: z.string().min(1).max(128),
+    cameraId: CameraIdSchema.optional(),
+    ageMs: z.number().int().min(0).max(86_400_000).optional(),
+    codes: z.array(CameraCodeSchema).max(CAMERA_CODES_MAX),
   }),
   /**
    * A sensor saw something, debounced by the sidecar; the owner decides what it starts (`DeviceSensorResult`). Either

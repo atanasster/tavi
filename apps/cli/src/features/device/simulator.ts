@@ -224,6 +224,8 @@ export interface SimulatorOptions {
   readonly cameraDelayMs?: number;
   /** How old the simulated camera says each picture was when sent: a stale one. */
   readonly cameraAgeMs?: number;
+  /** The text of a QR code the simulated camera reads in view: a code read is answered with it, or with none. */
+  readonly cameraCode?: string;
 }
 
 export interface SimulatedTurn {
@@ -350,6 +352,17 @@ export async function simulateDevice(
     if (event.kind !== "camera.capture" || picture === undefined) return;
     looks += 1;
     const ageMs = options.cameraAgeMs ?? 0;
+    if (event.read === "code") {
+      log.push(`* the camera read ${options.cameraCode === undefined ? "no code" : "a QR code"}`);
+      void ask({
+        action: "codes",
+        captureId: event.captureId,
+        cameraId: event.cameraId ?? DEFAULT_CAMERA_ID,
+        ageMs,
+        codes: options.cameraCode === undefined ? [] : [{ format: "qr_code", text: options.cameraCode }],
+      }).catch(() => {});
+      return;
+    }
     const parts = [
       ...(picture.width === undefined ? [] : [`${String(picture.width)}x${String(picture.height)}`]),
       `asked for ${String(event.maxEdge)} px`,

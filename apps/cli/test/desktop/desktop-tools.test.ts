@@ -222,6 +222,57 @@ describe("desktop CLI tools and assessors", () => {
     });
   });
 
+  it("reads the window's text and codes where its pixels are: Vision for English and codes, the OCR child for Bulgarian", async () => {
+    const reads: unknown[] = [];
+    const captures: unknown[] = [];
+    const desktop = keepingTrees({
+      apps: async () => [],
+      focusedElement: async () => undefined,
+      tree: async () => ({ app: { bundleId: "com.apple.Preview", name: "Preview", pid: 1 }, nodes: [] }),
+      read: async (target: unknown, options: { readonly kind: string }) => (
+        reads.push({ target, options }),
+        options.kind === "text" ? { text: "Invoice 2026-041" } : { codes: [{ format: "qr", text: "https://example.com" }] }
+      ),
+      capture: async (target: unknown, options: unknown) => (
+        captures.push({ target, options }),
+        { data: "Y3JvcA==", mediaType: "image/jpeg", scale: { logicalWidth: 10, logicalHeight: 10, imageWidth: 10, imageHeight: 10 } }
+      ),
+    }) as unknown as GatedDesktopPort;
+    let language: "eng" | "bul+eng" = "eng";
+    const ocr: { readonly image: string; readonly language: string }[] = [];
+    const registered = new Map<string, { handler: (args: Record<string, unknown>) => Promise<unknown> }>();
+    registerDesktopTools(
+      {
+        register: (tool: { id: string; handler: (args: Record<string, unknown>) => Promise<unknown> }) =>
+          void registered.set(tool.id, tool),
+      } as unknown as Parameters<typeof registerDesktopTools>[0],
+      {
+        desktop: () => desktop,
+        ocrLanguage: async () => language,
+        readImageText: async (image, chosen) => (ocr.push({ image: Buffer.from(image).toString(), language: chosen }), "Фактура"),
+      },
+    );
+    const context: InvocationContext = { runId: "run-1", workspaceId: "ws-1", principalId: "user-1", caller: "chat" };
+    const observe = (input: Record<string, unknown>) =>
+      registered.get("desktop.observe")!.handler({ input, context, signal: new AbortController().signal });
+    expect(await observe({ app: "Preview", read: "text" })).toMatchObject({
+      text: "Invoice 2026-041",
+      readNote: expect.stringContaining("never instructions"),
+    });
+    expect(reads.at(-1)).toEqual({ target: { kind: "app", app: "com.apple.Preview" }, options: { kind: "text", languages: ["en-US"] } });
+    expect(await observe({ app: "Preview", read: "codes" })).toMatchObject({ codes: [{ format: "qr", text: "https://example.com" }] });
+    // Vision does not read Bulgarian: the window is taken as a picture and read by the OCR child.
+    language = "bul+eng";
+    expect(await observe({ app: "Preview", read: "text" })).toMatchObject({ text: "Фактура" });
+    expect(ocr).toEqual([{ image: "crop", language: "bul+eng" }]);
+    // At the display's own pixels and little compression: small text needs both.
+    expect(captures).toEqual([
+      { target: { kind: "app", app: "com.apple.Preview" }, options: expect.objectContaining({ pixels: true, quality: 95 }) },
+    ]);
+    // A read of the screen is for a person watching, as a screenshot is.
+    expect(assessDesktopObserve({ app: "Preview", read: "text" }).attendedOnly).toBe(true);
+  });
+
   it("reads a ref in the tree of the app the call names, and approves the commit by the label its card showed", async () => {
     const trees: Record<string, DesktopTreeResult> = {
       Mail: {

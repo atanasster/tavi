@@ -16,6 +16,8 @@ import {
   type DesktopAppInfo,
   type DesktopCaptureOptions,
   type DesktopCaptureResult,
+  type DesktopReadOptions,
+  type DesktopReadResult,
   type DesktopCaptureTarget,
   type DesktopNode,
   type DesktopAbortHotkeyEvent,
@@ -465,6 +467,75 @@ export function createGatedDesktopPort(inner: DesktopPort, options: GatedDesktop
     return undefined;
   };
 
+  /**
+   * What a capture or a read may show of `target`, refused as a capture is: a blocked, Tavi's own or ungranted app, a
+   * credential field or an authentication dialog in front. The allowlist and blocklist it is taken with.
+   */
+  const screenFilter = async (
+    target: DesktopCaptureTarget,
+    captureOptions: Pick<DesktopCaptureOptions, "excludeBundleIds">,
+  ): Promise<{ readonly excludeBundleIds: string[]; readonly includeBundleIds: string[] }> => {
+    if (target.kind === "app") {
+      if (isBlockedDesktopApp(target.app, target.app) || isTaviDesktopApp(target.app, target.app)) {
+        throw new Error(`Cannot capture blocked application '${target.app}'. Do not retry.`);
+      }
+      const tree = lastTrees.get(target.app);
+      const appInfo = tree?.app ?? { bundleId: target.app, name: target.app, pid: 0 };
+      const tier = resolveGrantTier(options.grantedApps, appInfo);
+      if (tier === undefined) {
+        throw new Error(`Cannot capture ungranted application '${target.app}'. Do not retry.`);
+      }
+      if (tree !== undefined) {
+        const reason = treeHasCredentialOrAuthDialog(tree);
+        if (reason !== undefined) {
+          throw new Error(`Cannot capture '${target.app}': ${reason}. Do not retry.`);
+        }
+      }
+    }
+
+    const focused = await inner.focusedElement?.();
+    if (focused !== undefined) {
+      if (isDesktopCredentialNode(focused)) {
+        throw new Error("Screen capture refused while a credential field (AXSecureTextField) is focused. Do not retry.");
+      }
+      if (
+        isDesktopAuthDialog({
+          bundleId: focused.app.bundleId,
+          appName: focused.app.name,
+          windowTitle: focused.windowTitle,
+          role: focused.role,
+          subrole: focused.subrole,
+          text: focused.title,
+        })
+      ) {
+        throw new Error("Screen capture refused while an authentication dialog is active. Do not retry.");
+      }
+    }
+
+    const runningApps = await inner.apps();
+    const excludeSet = new Set<string>([...BLOCKED_DESKTOP_APPS, ...(captureOptions.excludeBundleIds ?? [])]);
+    for (const app of runningApps) {
+      if (
+        isBlockedDesktopApp(app.bundleId, app.name) ||
+        isTaviDesktopApp(app.bundleId, app.name) ||
+        resolveGrantTier(options.grantedApps, app) === undefined
+      ) {
+        if (app.bundleId.length > 0) {
+          excludeSet.add(app.bundleId);
+        }
+      }
+    }
+
+    // An allowlist too: the granted apps' windows, and no other's.
+    const includeSet = new Set<string>();
+    for (const app of runningApps)
+      if (app.bundleId.length > 0 && !excludeSet.has(app.bundleId) && resolveGrantTier(options.grantedApps, app) !== undefined)
+        includeSet.add(app.bundleId);
+    return { excludeBundleIds: [...excludeSet], includeBundleIds: [...includeSet] };
+  };
+
+  const innerRead = inner.read?.bind(inner);
+
   return {
     async handleGlobalHotkey(event: DesktopAbortHotkeyEvent): Promise<boolean> {
       const key = event.key.trim().toLowerCase();
@@ -521,68 +592,15 @@ export function createGatedDesktopPort(inner: DesktopPort, options: GatedDesktop
     },
 
     async capture(target: DesktopCaptureTarget, captureOptions: DesktopCaptureOptions = {}): Promise<DesktopCaptureResult> {
-      if (target.kind === "app") {
-        if (isBlockedDesktopApp(target.app, target.app) || isTaviDesktopApp(target.app, target.app)) {
-          throw new Error(`Cannot capture blocked application '${target.app}'. Do not retry.`);
-        }
-        const tree = lastTrees.get(target.app);
-        const appInfo = tree?.app ?? { bundleId: target.app, name: target.app, pid: 0 };
-        const tier = resolveGrantTier(options.grantedApps, appInfo);
-        if (tier === undefined) {
-          throw new Error(`Cannot capture ungranted application '${target.app}'. Do not retry.`);
-        }
-        if (tree !== undefined) {
-          const reason = treeHasCredentialOrAuthDialog(tree);
-          if (reason !== undefined) {
-            throw new Error(`Cannot capture '${target.app}': ${reason}. Do not retry.`);
-          }
-        }
-      }
-
-      const focused = await inner.focusedElement?.();
-      if (focused !== undefined) {
-        if (isDesktopCredentialNode(focused)) {
-          throw new Error("Screen capture refused while a credential field (AXSecureTextField) is focused. Do not retry.");
-        }
-        if (
-          isDesktopAuthDialog({
-            bundleId: focused.app.bundleId,
-            appName: focused.app.name,
-            windowTitle: focused.windowTitle,
-            role: focused.role,
-            subrole: focused.subrole,
-            text: focused.title,
-          })
-        ) {
-          throw new Error("Screen capture refused while an authentication dialog is active. Do not retry.");
-        }
-      }
-
-      const runningApps = await inner.apps();
-      const excludeSet = new Set<string>([...BLOCKED_DESKTOP_APPS, ...(captureOptions.excludeBundleIds ?? [])]);
-      for (const app of runningApps) {
-        if (
-          isBlockedDesktopApp(app.bundleId, app.name) ||
-          isTaviDesktopApp(app.bundleId, app.name) ||
-          resolveGrantTier(options.grantedApps, app) === undefined
-        ) {
-          if (app.bundleId.length > 0) {
-            excludeSet.add(app.bundleId);
-          }
-        }
-      }
-
-      // An allowlist too: the granted apps' windows, and no other's.
-      const includeSet = new Set<string>();
-      for (const app of runningApps)
-        if (app.bundleId.length > 0 && !excludeSet.has(app.bundleId) && resolveGrantTier(options.grantedApps, app) !== undefined)
-          includeSet.add(app.bundleId);
-      return await inner.capture(target, {
-        ...captureOptions,
-        excludeBundleIds: [...excludeSet],
-        includeBundleIds: [...includeSet],
-      });
+      return await inner.capture(target, { ...captureOptions, ...(await screenFilter(target, captureOptions)) });
     },
+
+    ...(innerRead === undefined
+      ? {}
+      : {
+          read: async (target: DesktopCaptureTarget, readOptions: DesktopReadOptions): Promise<DesktopReadResult> =>
+            await innerRead(target, { ...readOptions, ...(await screenFilter(target, readOptions)) }),
+        }),
 
     async act(action: DesktopAction, actOptions: DesktopActOptions = {}): Promise<DesktopActionOutcome> {
       const generation = abortGeneration;

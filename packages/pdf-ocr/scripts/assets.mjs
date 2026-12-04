@@ -16,14 +16,17 @@ function resolveFrom(from, name) {
 }
 
 // The names the built module answers with (tsdown has run).
-const { CORE, ENG, WASM } = await import(pathToFileURL(join(root, "dist", "index.mjs")).href);
+const { BUL, CORE, ENG, WASM } = await import(pathToFileURL(join(root, "dist", "index.mjs")).href);
 const core = resolveFrom(root, "tesseract.js-core");
 const eng = resolveFrom(root, "@tesseract.js-data/eng");
+const bul = resolveFrom(root, "@tesseract.js-data/bul");
 // The LSTM engine with SIMD (Node 22 has it): the glue as CommonJS, since this package is ESM.
 copyFileSync(join(core, "tesseract-core-simd-lstm.js"), join(root, "dist", CORE));
 copyFileSync(join(core, "tesseract-core-simd-lstm.wasm"), join(root, "dist", WASM));
 // The 4.0.0_best_int model: the LSTM engine's, 2.9 MB gzipped against the 4.0.0 model's 10.9 MB.
 copyFileSync(join(eng, "4.0.0_best_int", "eng.traineddata.gz"), join(root, "dist", ENG));
+// Bulgarian, the same build: 1.4 MB gzipped.
+copyFileSync(join(bul, "4.0.0_best_int", "bul.traineddata.gz"), join(root, "dist", BUL));
 
 const sections = manifest.taviBundled.map((name) => {
   const directory = resolveFrom(root, name);
@@ -37,7 +40,7 @@ const sections = manifest.taviBundled.map((name) => {
       : files.map((file) => `${file}:\n\n${readFileSync(join(directory, file), "utf8").trim()}`).join("\n\n");
   return `${pkg.name}@${pkg.version} (${typeof pkg.license === "string" ? pkg.license : JSON.stringify(pkg.license)})\n\n${text}`;
 });
-// The model is Tesseract's trained English data, which Tesseract's project publishes under Apache-2.0.
+// The models are Tesseract's trained English and Bulgarian data, which Tesseract's project publishes under Apache-2.0.
 // What tesseract.js-core's wasm links, each under its own licence: its third_party/ libraries (at the commits its
 // v7.0.0 pins) and the Emscripten 4.0.15 runtime it builds with. The full texts, vendored in licenses/ with the
 // source each came from.
@@ -54,6 +57,9 @@ sections.push(
 );
 sections.push(
   "eng.traineddata (the 4.0.0_best_int build in @tesseract.js-data/eng; Tesseract's trained English model) (Apache-2.0)\n\nLicensed under the Apache License, Version 2.0, as tesseract.js-core above.",
+);
+sections.push(
+  "bul.traineddata (the 4.0.0_best_int build in @tesseract.js-data/bul; Tesseract's trained Bulgarian model) (Apache-2.0)\n\nLicensed under the Apache License, Version 2.0, as tesseract.js-core above.",
 );
 writeFileSync(
   join(root, "dist", "THIRD-PARTY-NOTICES.txt"),

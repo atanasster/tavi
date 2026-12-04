@@ -297,6 +297,20 @@ export interface DesktopCaptureOptions {
   readonly includeBundleIds?: readonly string[];
   /** Only this box of the display, in its logical points, taken at the display's own pixels (a zoom). */
   readonly region?: DesktopRegion;
+  /** The whole capture at the display's own pixels (a Retina screen's twice its points), up to `maxWidth` across. */
+  readonly pixels?: boolean;
+}
+
+/** What `DesktopPort.read` reads, and in which languages (Vision's codes, such as `en-US`; none: its default). */
+export interface DesktopReadOptions extends Pick<DesktopCaptureOptions, "excludeBundleIds" | "includeBundleIds" | "region"> {
+  readonly kind: "text" | "codes";
+  readonly languages?: readonly string[];
+}
+
+/** What a read found: the text, or the codes, each untrusted. */
+export interface DesktopReadResult {
+  readonly text?: string;
+  readonly codes?: readonly { readonly format: string; readonly text: string }[];
 }
 
 /** A box on a display, in logical points. */
@@ -466,6 +480,12 @@ export interface DesktopPort {
   apps(): Promise<readonly DesktopAppInfo[]>;
   tree(app: string): Promise<DesktopTreeResult>;
   capture(target: DesktopCaptureTarget, options?: DesktopCaptureOptions): Promise<DesktopCaptureResult>;
+  /**
+   * What the screen says, read where its pixels are (the macOS helper: Apple's Vision framework): its text, or the
+   * barcodes and QR codes in it. Taken under the same allowlist and refusals as `capture`; no pixels come back.
+   * Absent on a helper that cannot read.
+   */
+  read?(target: DesktopCaptureTarget, options: DesktopReadOptions): Promise<DesktopReadResult>;
   act(action: DesktopAction, options?: DesktopActOptions): Promise<DesktopActionOutcome>;
   elementAtPoint?(x: number, y: number): Promise<DesktopResolvedElement | undefined>;
   focusedElement?(): Promise<DesktopResolvedElement | undefined>;

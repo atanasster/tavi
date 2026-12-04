@@ -491,6 +491,9 @@ describe("desktop mini-suite (@tavi/plugin-desktop)", () => {
     const whileFocused = await desktop.act({ kind: "type", text: "secret" });
     expect(whileFocused.status).toBe("rejected");
     await expect(desktop.capture({ kind: "display" })).rejects.toThrow(/AXSecureTextField/);
+    // A read of the screen's pixels is refused as a capture is.
+    await expect(desktop.read?.({ kind: "display" }, { kind: "text" })).rejects.toThrow(/AXSecureTextField/);
+    await expect(desktop.read?.({ kind: "app", app: "com.1password.1password" }, { kind: "codes" })).rejects.toThrow(/blocked application/);
     await desktop.dispose?.();
   });
 

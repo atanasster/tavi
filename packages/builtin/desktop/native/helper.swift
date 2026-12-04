@@ -4,6 +4,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import ScreenCaptureKit
+import Vision
 
 /// Tavi macOS desktop perception and input helper (`@tavi/plugin-desktop`).
 /// Speaks newline-delimited JSON (NDJSON) over stdin/stdout with a `ready` handshake.
@@ -622,7 +623,10 @@ func captureScreen(
   quality: Double,
   includeBundleIds: Set<String>,
   excludeBundleIds: Set<String>,
-  region: CGRect? = nil
+  region: CGRect? = nil,
+  read: String? = nil,
+  pixels: Bool = false,
+  languages: [String] = []
 ) async throws -> [String: Any] {
   let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
   guard !content.displays.isEmpty else {
@@ -711,6 +715,11 @@ func captureScreen(
   var targetWidth = min(logicalWidth, max(160, maxWidth))
   let config = SCStreamConfiguration()
   var cropped: CGRect?
+  if read != nil || pixels {
+    // Read, or asked for, at the display's own pixels, up to `maxWidth` across: small text needs them.
+    let pixelScale = CGDisplayCopyDisplayMode(display.displayID).map { Double($0.pixelWidth) / Double(max(1, display.width)) } ?? 1
+    targetWidth = max(1, min(maxWidth, Int(round(Double(logicalWidth) * max(1, pixelScale)))))
+  }
   if let region = region {
     // A region in the display's points, taken at the display's own pixels (a zoom), up to `maxWidth` across.
     let bounds = CGRect(x: 0, y: 0, width: CGFloat(display.width), height: CGFloat(display.height))
@@ -731,6 +740,13 @@ func captureScreen(
   config.showsCursor = false
 
   let cgImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+  // A read answers with what Vision read, and no pixels.
+  if read == "text" {
+    return ["text": try recognizeText(cgImage, languages: languages)]
+  }
+  if read == "codes" {
+    return ["codes": try detectCodes(cgImage)]
+  }
   let tiles = tileHashes(cgImage)
   let rep = NSBitmapImageRep(cgImage: cgImage)
   let compression = min(1.0, max(0.05, quality / 100.0))
@@ -790,6 +806,34 @@ func tileHashes(_ image: CGImage, columns: Int = 16, rows: Int = 10) -> [String]
     }
   }
   return hashes
+}
+
+/// The text Apple's Vision framework reads in the image, line by line, in `languages` (Vision's own codes, such as
+/// `en-US`) when any are named.
+func recognizeText(_ image: CGImage, languages: [String]) throws -> String {
+  let request = VNRecognizeTextRequest()
+  request.recognitionLevel = .accurate
+  request.usesLanguageCorrection = true
+  if !languages.isEmpty {
+    request.recognitionLanguages = languages
+  }
+  try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+  let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+  return String(lines.joined(separator: "\n").prefix(16_000))
+}
+
+/// The barcodes and QR codes Vision decodes in the image: each its symbology, in lower case without Vision's prefix,
+/// and its text, at most 512 characters; at most 8.
+func detectCodes(_ image: CGImage) throws -> [[String: String]] {
+  let request = VNDetectBarcodesRequest()
+  try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+  let codes: [[String: String]] = (request.results ?? []).compactMap { observation in
+    guard let text = observation.payloadStringValue else { return nil }
+    let raw = observation.symbology.rawValue.replacingOccurrences(of: "VNBarcodeSymbology", with: "")
+    let format = String(raw.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }.prefix(32))
+    return ["format": format.isEmpty ? "code" : format, "text": String(text.prefix(512))]
+  }
+  return Array(codes.prefix(8))
 }
 
 // MARK: - Apps and trees
@@ -1011,6 +1055,12 @@ func handleRequest(_ req: BridgeRequest, generation: UInt64) throws -> Any {
     let included = Set(stringListParam(params, "includeBundleIds").map { $0.lowercased() })
     let excluded = Set(stringListParam(params, "excludeBundleIds").map { $0.lowercased() })
     let region = try regionParam(params, "region")
+    let read = params?["read"]?.value as? String
+    guard read == nil || read == "text" || read == "codes" else {
+      throw HelperError(message: "Parameter 'read' must be text or codes")
+    }
+    let languages = stringListParam(params, "languages")
+    let pixels = (params?["pixels"]?.value as? Bool) ?? false
     let sem = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var outcome: Result<[String: Any], Error> = .failure(HelperError(message: "Capture did not finish"))
     Task {
@@ -1021,7 +1071,10 @@ func handleRequest(_ req: BridgeRequest, generation: UInt64) throws -> Any {
           quality: quality,
           includeBundleIds: included,
           excludeBundleIds: excluded,
-          region: region
+          region: region,
+          read: read,
+          pixels: pixels,
+          languages: languages
         ))
       } catch {
         outcome = .failure(error)

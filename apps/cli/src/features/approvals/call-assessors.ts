@@ -2297,8 +2297,8 @@ export function assessDesktopObserve(input: unknown, t: CoreT = coreEnglish): Ca
   const call = record(input);
   const app = text(call["app"]) ?? "focused application";
   const blocked = app !== "focused application" && isBlockedDesktopApp(app, app);
-  // A screenshot of the screen is for a person watching: no unattended run takes one.
-  const captures = call["capture"] === true;
+  // A screenshot of the screen, or a read of its pixels, is for a person watching: no unattended run takes one.
+  const captures = call["capture"] === true || call["read"] !== undefined;
   return {
     display: {
       title: clip(

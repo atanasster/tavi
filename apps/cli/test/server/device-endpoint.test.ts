@@ -1963,6 +1963,25 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(png.error?.code).toBe("INVALID_INPUT");
   });
 
+  it("answers a code read with the codes the sidecar decoded, and no frame", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const device = await attachDevice(directory);
+    device.onEvent(({ event }) => {
+      if (event.kind !== "camera.capture" || event.read !== "code") return;
+      void device.request(
+        "device",
+        { action: "codes", captureId: event.captureId, cameraId: "cam0", codes: [{ format: "qr_code", text: "https://example.com/menu" }] },
+        `c-${event.captureId}`,
+      );
+    });
+    await device.request("device", { action: "watch" }, "watch");
+    const read = await handle.runtime.tools.get("camera.look")?.handler({ input: { read: "code" } } as never);
+    expect(read).toMatchObject({ codes: [{ format: "qr_code", text: "https://example.com/menu" }] });
+    const stray = await device.request("device", { action: "codes", captureId: "nobody", codes: [] }, "c1");
+    expect(stray.result).toEqual({ accepted: false });
+  });
+
   it("gives the camera to the latest watch, and takes it back when that connection closes", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

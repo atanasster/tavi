@@ -290,6 +290,16 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
+  if (input.action === "codes")
+    return {
+      ok: true,
+      result: {
+        accepted: deps.camera.deliverCodes(input.captureId, {
+          codes: input.codes,
+          ...definedOnly({ cameraId: input.cameraId, ageMs: input.ageMs }),
+        }),
+      },
+    };
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
   const operationKey = deviceOperationKey(input.utteranceId);

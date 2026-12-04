@@ -493,12 +493,25 @@ export const PdfChildFillSchema = z.strictObject({
 export type PdfChildFill = z.infer<typeof PdfChildFillSchema>;
 
 /**
- * The OCR child's request: the PNGs travel as binary sections, one per
- * page named here, in order. One language, English, is what the add-on ships.
+ * The languages Tesseract reads a picture in: English, or Bulgarian with English (a Bulgarian page carries Latin
+ * names and codes too). The OCR add-on ships both models.
+ */
+export const OCR_LANGUAGES = ["eng", "bul+eng"] as const;
+export const OcrLanguageSchema = z.enum(OCR_LANGUAGES);
+export type OcrLanguage = (typeof OCR_LANGUAGES)[number];
+
+/** What a workspace's text is read in: its locale's language, with English beside Bulgarian. */
+export function ocrLanguageFor(locale: string): OcrLanguage {
+  return locale === "bg" ? "bul+eng" : "eng";
+}
+
+/**
+ * The OCR child's request: the PNGs (or a camera's JPEG) travel as binary sections, one per page named here, in
+ * order.
  */
 export const PdfOcrRequestSchema = z.strictObject({
   op: z.literal("ocr"),
-  language: z.literal("eng"),
+  language: OcrLanguageSchema,
   pages: z.array(z.number().int().min(1)).min(1).max(PDF_LIMITS.ocrPagesPerCall),
 });
 export type PdfOcrRequest = z.infer<typeof PdfOcrRequestSchema>;

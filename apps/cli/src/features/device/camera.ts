@@ -5,6 +5,7 @@ import {
   CAMERA_STALE_MS,
   DEFAULT_CAMERA_ID,
   TaviError,
+  type CameraCode,
   type CameraZone,
   type DeviceCameraSpec,
 } from "@tavi/contracts";
@@ -35,11 +36,22 @@ export interface CameraFrame {
   readonly ageMs?: number;
 }
 
-/** What one capture asks a camera for: its longer side at most `maxEdge`, from `cameraId`, cropped to `zone` first. */
+/**
+ * What one capture asks a camera for: its longer side at most `maxEdge`, from `cameraId`, cropped to `zone` first;
+ * with `read: "code"`, the codes in its sharpest still instead of a frame.
+ */
 export interface CaptureAsk {
   readonly maxEdge: number;
   readonly cameraId: string;
   readonly zone?: CameraZone;
+  readonly read?: "code";
+}
+
+/** What a code read answered: the codes the sidecar decoded, and the camera and age it said. */
+export interface CameraCodes {
+  readonly codes: readonly CameraCode[];
+  readonly cameraId?: string;
+  readonly ageMs?: number;
 }
 
 /** Asks the sidecar for one frame: what its `device watch` subscription is sent. False when it could not be sent. */
@@ -71,9 +83,21 @@ export interface DeviceCamera {
    * the picture was older than `CAMERA_STALE_MS` when it was sent.
    */
   capture(timeoutMs: number, maxEdge: number, options?: { readonly cameraId?: string; readonly zone?: CameraZone }): Promise<CameraCapture>;
-  /** The sidecar's answer to a capture it was sent: false when nothing waits on that id. */
+  /**
+   * The codes `cameraId`'s camera (absent: the first held) reads in its sharpest still, decoded by the sidecar: no frame
+   * is taken to the owner. Refused as `capture` is.
+   */
+  readCodes(
+    timeoutMs: number,
+    options?: { readonly cameraId?: string },
+  ): Promise<{ readonly codes: readonly CameraCode[]; readonly cameraId: string }>;
+  /** The sidecar's answer to a capture it was sent: false when nothing waits on that id, or it waits for codes. */
   deliver(captureId: string, frame: CameraFrame): boolean;
+  /** The sidecar's answer to a code read it was sent: false when nothing waits on that id, or it waits for a frame. */
+  deliverCodes(captureId: string, codes: CameraCodes): boolean;
 }
+
+type CameraAnswer = { readonly kind: "frame"; readonly frame: CameraFrame } | ({ readonly kind: "codes" } & CameraCodes);
 
 /**
  * The frames kept for the model, by reference, in this process's memory:
@@ -103,7 +127,7 @@ export function keepCameraFrame(frame: CameraFrame, at: number): string {
 
 export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
   const held = new Map<string, { readonly spec: DeviceCameraSpec; readonly request: CaptureRequest }>();
-  const waiting = new Map<string, (frame: CameraFrame) => void>();
+  const waiting = new Map<string, { readonly kind: CameraAnswer["kind"]; readonly resolve: (answer: CameraAnswer) => void }>();
   const unattached = () => new TaviError("UNAVAILABLE", "no camera is attached: the device's sidecar is not watching");
   const detach = (request: CaptureRequest): boolean => {
     let any = false;
@@ -113,6 +137,58 @@ export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
         any = true;
       }
     return any;
+  };
+  /** The camera `cameraId` names (absent: the first held), or why there is none. */
+  const cameraOf = (cameraId: string | undefined) => {
+    const entry = cameraId === undefined ? held.values().next().value : held.get(cameraId);
+    if (entry === undefined)
+      throw cameraId === undefined || held.size === 0 ? unattached() : new TaviError("NOT_FOUND", `the device has no camera ${cameraId}`);
+    return entry;
+  };
+  /** One request to the sidecar, answered by `kind` within `timeoutMs`: refused when it could not be sent. */
+  const askFor = async <K extends CameraAnswer["kind"]>(
+    kind: K,
+    timeoutMs: number,
+    request: CaptureRequest,
+    ask: CaptureAsk,
+  ): Promise<Extract<CameraAnswer, { kind: K }>> => {
+    const captureId = randomUUID();
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiting.delete(captureId);
+        reject(new TaviError("UNAVAILABLE", `the camera did not answer within ${String(timeoutMs)} ms`));
+      }, timeoutMs);
+      waiting.set(captureId, {
+        kind,
+        resolve: (answer) => {
+          clearTimeout(timer);
+          resolve(answer as Extract<CameraAnswer, { kind: K }>);
+        },
+      });
+      if (request(captureId, ask)) return;
+      // Its subscription is gone (unsubscribed, or the connection is closing): no camera, now rather than in `timeoutMs`.
+      clearTimeout(timer);
+      waiting.delete(captureId);
+      detach(request);
+      reject(unattached());
+    });
+  };
+  /** Refuses an answer from another camera than the one asked, or one older than `CAMERA_STALE_MS`. */
+  const checked = (answer: { readonly cameraId?: string; readonly ageMs?: number }, cameraId: string): void => {
+    if (answer.cameraId !== undefined && answer.cameraId !== cameraId)
+      throw new TaviError("UNAVAILABLE", `the picture came from camera ${answer.cameraId}, not ${cameraId}`);
+    if (answer.ageMs !== undefined && answer.ageMs > CAMERA_STALE_MS)
+      throw new TaviError(
+        "UNAVAILABLE",
+        `the camera was slow: its picture was ${String(answer.ageMs)} ms old when it was sent, so it is not shown`,
+      );
+  };
+  const answered = (captureId: string, answer: CameraAnswer): boolean => {
+    const entry = waiting.get(captureId);
+    if (entry === undefined || entry.kind !== answer.kind) return false;
+    waiting.delete(captureId);
+    entry.resolve(answer);
+    return true;
   };
   return {
     attach(request, cameras = [{ id: DEFAULT_CAMERA_ID }]) {
@@ -126,53 +202,27 @@ export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
       return [...held.values()].map((entry) => entry.spec);
     },
     async capture(timeoutMs, maxEdge, options = {}) {
-      const entry = options.cameraId === undefined ? held.values().next().value : held.get(options.cameraId);
-      if (entry === undefined)
-        throw options.cameraId === undefined || held.size === 0
-          ? unattached()
-          : new TaviError("NOT_FOUND", `the device has no camera ${options.cameraId}`);
-      const { spec, request: ask } = entry;
+      const { spec, request } = cameraOf(options.cameraId);
       // A zone is cropped only by a camera that says it crops it; otherwise the whole picture is taken.
       const zone = options.zone !== undefined && spec.zones?.includes(options.zone) === true ? options.zone : undefined;
-      const captureId = randomUUID();
-      const frame = await new Promise<CameraFrame>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiting.delete(captureId);
-          reject(new TaviError("UNAVAILABLE", `the camera did not answer within ${String(timeoutMs)} ms`));
-        }, timeoutMs);
-        waiting.set(captureId, (answer) => {
-          clearTimeout(timer);
-          resolve(answer);
-        });
-        const sent = ask(captureId, {
-          maxEdge: Math.min(maxEdge, spec.maxEdge ?? maxEdge),
-          cameraId: spec.id,
-          ...(zone === undefined ? {} : { zone }),
-        });
-        if (sent) return;
-        // Its subscription is gone (unsubscribed, or the connection is closing): no camera, now rather than in `timeoutMs`.
-        clearTimeout(timer);
-        waiting.delete(captureId);
-        detach(ask);
-        reject(unattached());
+      const { frame } = await askFor("frame", timeoutMs, request, {
+        maxEdge: Math.min(maxEdge, spec.maxEdge ?? maxEdge),
+        cameraId: spec.id,
+        ...(zone === undefined ? {} : { zone }),
       });
-      if (frame.cameraId !== undefined && frame.cameraId !== spec.id)
-        throw new TaviError("UNAVAILABLE", `the picture came from camera ${frame.cameraId}, not ${spec.id}`);
-      if (frame.ageMs !== undefined && frame.ageMs > CAMERA_STALE_MS)
-        throw new TaviError(
-          "UNAVAILABLE",
-          `the camera was slow: its picture was ${String(frame.ageMs)} ms old when it was sent, so it is not shown`,
-        );
+      checked(frame, spec.id);
       const reference = keepCameraFrame(frame, now());
       return { reference, frame, cameraId: spec.id, ...(zone === undefined ? {} : { zone }) };
     },
-    deliver(captureId, frame) {
-      const resolve = waiting.get(captureId);
-      if (resolve === undefined) return false;
-      waiting.delete(captureId);
-      resolve(frame);
-      return true;
+    async readCodes(timeoutMs, options = {}) {
+      const { spec, request } = cameraOf(options.cameraId);
+      // The sidecar decodes at its own full size: `maxEdge` says only how much it may send, and it sends no frame.
+      const answer = await askFor("codes", timeoutMs, request, { maxEdge: spec.maxEdge ?? 4096, cameraId: spec.id, read: "code" });
+      checked(answer, spec.id);
+      return { codes: answer.codes, cameraId: spec.id };
     },
+    deliver: (captureId, frame) => answered(captureId, { kind: "frame", frame }),
+    deliverCodes: (captureId, codes) => answered(captureId, { kind: "codes", ...codes }),
   };
 }
 

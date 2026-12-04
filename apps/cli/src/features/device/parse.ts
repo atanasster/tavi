@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 
-import { SENSOR_EVENTS } from "@tavi/contracts";
+import { CAMERA_CODE_TEXT_MAX, SENSOR_EVENTS } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -99,6 +99,8 @@ Options:
                              camera (over 5000 is not waited for)
   --camera-age <ms>          (simulate) Say each picture was this old when sent
                              (over 2000 is not shown)
+  --camera-code <text>       (simulate) A QR code the camera reads in view, what
+                             camera.look read: "code" is answered with
   --listen <socket>          (simulate-controller) The socket to listen on
   --listen <address>         (ui) Serve on this address of the device, for a
                              phone on the same network, instead of 127.0.0.1
@@ -135,6 +137,8 @@ export interface DeviceCliOptions {
   /** (simulate) How late the simulated camera answers, and how old it says its picture was. */
   readonly cameraDelayMs?: number;
   readonly cameraAgeMs?: number;
+  /** (simulate) The text of a QR code the simulated camera reads in view. */
+  readonly cameraCode?: string;
   /** (simulate-controller) The socket it listens on. */
   readonly listen?: string;
   /** (simulate-controller) A move longer than this is blocked halfway. */
@@ -206,6 +210,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--camera",
       "--camera-delay",
       "--camera-age",
+      "--camera-code",
       "--script",
       "--format",
       "--data-dir",
@@ -258,6 +263,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       throw new UsageError(`${flag} must be a whole number of milliseconds`, DEVICE_USAGE);
     if (value !== undefined && flags.get("--camera") === undefined) throw new UsageError(`${flag} needs --camera`, DEVICE_USAGE);
   }
+  const cameraCode = flags.get("--camera-code");
+  if (cameraCode !== undefined && flags.get("--camera") === undefined) throw new UsageError("--camera-code needs --camera", DEVICE_USAGE);
+  if (cameraCode !== undefined && (cameraCode === "" || cameraCode.length > CAMERA_CODE_TEXT_MAX))
+    throw new UsageError(`--camera-code takes the code's text, 1 to ${String(CAMERA_CODE_TEXT_MAX)} characters`, DEVICE_USAGE);
   const listen = flags.get("--listen");
   if (action === "simulate-controller" && (listen === undefined || listen === ""))
     throw new UsageError("device simulate-controller needs --listen <socket>", DEVICE_USAGE);
@@ -289,6 +298,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         camera: flags.get("--camera"),
         cameraDelayMs: cameraDelay === undefined ? undefined : Number(cameraDelay),
         cameraAgeMs: cameraAge === undefined ? undefined : Number(cameraAge),
+        cameraCode,
         script,
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),

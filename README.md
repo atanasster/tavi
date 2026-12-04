@@ -49,10 +49,10 @@ fresh install, with the model's waits sped up.
   a page needs it (a screenshot only when an action changed the page;
   `browser.visionMarks` chooses whether it carries ref badges). When a site
   needs a sign-in or a CAPTCHA, you take over the page and hand it back.
-- **Read documents, photos, video and voice.** PDFs, scanned pages and forms;
+- **Read documents, photos, video and voice.** PDFs, scanned pages (English, and Bulgarian in a `bg` workspace) and forms;
   video frames, transcripts and movement, and voice messages you send from a
   channel or attach in the web chat, all processed locally; and the photos you attach or send from a
-  channel, which the chat's model looks at (the web chat shrinks a phone's photo before it is uploaded).
+  channel, which the chat's model looks at (the web chat shrinks a phone's photo before it is uploaded). A device's camera and your Mac's screen can read text and codes too, locally.
 - **Connect your apps.** Google Calendar and Gmail, Todoist, Linear, Notion and
   any [MCP](docs/MCP.md) server, each with tools you review before a chat can
   use them.

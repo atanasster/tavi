@@ -36,6 +36,7 @@ import {
   type FillValue,
   type InvocationContext,
   type PdfEntryBox,
+  type OcrLanguage,
   type PdfEnginePort,
   type PdfFailure,
   type PdfField,
@@ -104,6 +105,8 @@ export interface PdfToolOptions {
    * `pdfPasswordRef(sha256)`. Never a tool input, never shown to the model.
    */
   readonly password?: (sha256: string) => Promise<string | undefined>;
+  /** What a workspace's scanned pages are read in (`ocrLanguageFor` its locale); absent, English. */
+  readonly ocrLanguage?: (workspaceId: string) => Promise<OcrLanguage>;
 }
 
 /** The credential that holds a PDF's user password: `pdf.` and its whole sha256, so no other document opens with it. */
@@ -602,10 +605,12 @@ export function registerPdfTools(registry: ToolRegistryPort, options: PdfToolOpt
   /** A read with OCR as the engine makes it, every run of it with the document's password when it needs one. */
   const readThrough = async (
     bytes: Uint8Array,
-    read: PdfReadOptions,
+    asked: PdfReadOptions,
     context: InvocationContext,
   ): ReturnType<PdfEnginePort["readWithOcr"]> => {
     const known = await knownPassword(bytes, context);
+    const language = await options.ocrLanguage?.(context.workspaceId);
+    const read = language === undefined ? asked : { ...asked, language };
     const first = await options.service().readWithOcr(bytes, known === undefined ? read : { ...read, password: known });
     if (known !== undefined) {
       opened(first.read, bytes, context);
@@ -1393,4 +1398,16 @@ function senderOf(label: ContentLabel, context: InvocationContext): string | und
 /** What a fill's approval binds: the form's hash, and each file's, attachment's and memory record's revision, in row order. */
 export function bindingHash(sourceSha256: string, digests: readonly string[]): string {
   return sha256Hex([sourceSha256, ...digests].join("\n"));
+}
+
+/**
+ * The text in one picture (a camera's JPEG or PNG, held in memory), read by the engine's confined OCR child in
+ * `language`; refused, saying why, where the OCR add-on is not installed or the picture cannot be read.
+ */
+export async function readPictureText(engine: Pick<PdfEnginePort, "ocr">, image: Uint8Array, language: OcrLanguage): Promise<string> {
+  const read = await engine.ocr([{ page: 1, png: image }], { language });
+  if (read.ok) return read.pages[0]?.text.trim() ?? "";
+  if ("refused" in read && read.refused === "no-ocr")
+    throw new TaviError("CAPABILITY_MISSING", "reading text needs the OCR add-on (@tavi/pdf-ocr), which is not installed");
+  throw new TaviError("UNAVAILABLE", `the picture's text could not be read (${"refused" in read ? read.refused : read.failure})`);
 }

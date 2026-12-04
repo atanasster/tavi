@@ -1388,6 +1388,9 @@ importers:
 
   packages/pdf-ocr:
     devDependencies:
+      '@tesseract.js-data/bul':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/eng':
         specifier: 1.0.0
         version: 1.0.0
@@ -2860,6 +2863,9 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@tesseract.js-data/bul@1.0.0':
+    resolution: {integrity: sha512-Xo/BjUvXUSkZYP4jSfk09zvQOd9IJc1F79JtMWeCgdFOvegpdZ4r93urjHvCO/wgU9xrBXoToMa6qknhv7plQg==}
 
   '@tesseract.js-data/eng@1.0.0':
     resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
@@ -5798,6 +5804,8 @@ snapshots:
   '@sindresorhus/merge-streams@4.0.0': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@tesseract.js-data/bul@1.0.0': {}
 
   '@tesseract.js-data/eng@1.0.0': {}
 

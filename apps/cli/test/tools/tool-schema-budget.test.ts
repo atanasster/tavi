@@ -126,7 +126,7 @@ describe("the tool schemas a default turn sends", () => {
       budget.voice.tokens,
     );
     expect(measured.voice.tokens).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
-    // A device's spoken turn adds `camera.look` while a camera is watched: with its `closer` and `zone`, still under the ceiling.
+    // A device's spoken turn adds `camera.look` while a camera is watched: with its `closer`, `zone` and `read`, still under the ceiling.
     registerCameraTool(runtime.tools, {
       camera: createDeviceCamera(),
       muted: () => false,
@@ -136,7 +136,7 @@ describe("the tool schemas a default turn sends", () => {
     const look = runtime.tools.get(CAMERA_LOOK_TOOL_ID);
     if (look === undefined) throw new Error("camera.look was not registered");
     const lookTokens = schemaTokensOf([look]);
-    expect(lookTokens, `camera.look costs ${lookTokens} tokens`).toBeLessThanOrEqual(110);
+    expect(lookTokens, `camera.look costs ${lookTokens} tokens; the voice turn ${measured.voice.tokens}`).toBeLessThanOrEqual(125);
     expect(measured.voice.tokens + lookTokens).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
   });
 });

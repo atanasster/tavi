@@ -138,7 +138,7 @@ export async function readWithOcr(
   let batchBytes = 0;
   const flush = async (): Promise<void> => {
     if (batch.length === 0 || failure !== undefined) return;
-    const ocr: PdfOcrResult = await service.ocr(batch);
+    const ocr: PdfOcrResult = await service.ocr(batch, options.language === undefined ? {} : { language: options.language });
     batch = [];
     batchBytes = 0;
     if (!ocr.ok) {

@@ -25,6 +25,7 @@ import {
   namesPhrase,
   optionLabelStatus,
   pdfPasswordRef,
+  readPictureText,
   registerPdfTools,
   supports,
 } from "../../src/features/pdf/tools.js";
@@ -1005,5 +1006,47 @@ describe("the PDF tools", () => {
     } finally {
       enabled = true;
     }
+  });
+  it("reads a workspace's scans in its language", async () => {
+    const languages: (string | undefined)[] = [];
+    const bulgarian = new ToolRegistry();
+    registerPdfTools(bulgarian, {
+      service: () => ({
+        ...service,
+        readWithOcr: async (bytes, options) => (languages.push(options?.language), await service.readWithOcr(bytes, options)),
+      }),
+      artifacts,
+      readFile: (path) => folderFile(path),
+      fileTaint: async () => ({ chats: [], marked: false }),
+      writeFile: async () => ({ absolute: "/host/x.pdf", shown: "forms/x.pdf" }),
+      resolvePath: (path) => `/host/${path}`,
+      enabled: async () => true,
+      fonts: () => fillFonts(),
+      ocrLanguage: async () => "bul+eng",
+    });
+    await bulgarian.get("pdf.read")?.handler({ input: { source: { path: "form.pdf" } }, context, signal: new AbortController().signal });
+    expect(languages).toEqual(["bul+eng"]);
+  });
+});
+
+describe("a picture's text", () => {
+  it("is the OCR child's, and refused, saying why, without the add-on or when it cannot be read", async () => {
+    const answers = [
+      { ok: true, pages: [{ page: 1, text: "  Фактура 41  " }], peakKb: 1, wallMs: 1 },
+      { ok: false, refused: "no-ocr" },
+      { ok: false, failure: "crashed" },
+    ] as const;
+    const asked: unknown[] = [];
+    const engine = {
+      ocr: async (_images: unknown, options: unknown) => (asked.push(options), answers[asked.length - 1]),
+    } as unknown as Parameters<typeof readPictureText>[0];
+    const image = new Uint8Array([0xff, 0xd8, 0xff]);
+    expect(await readPictureText(engine, image, "bul+eng")).toBe("Фактура 41");
+    expect(asked).toEqual([{ language: "bul+eng" }]);
+    await expect(readPictureText(engine, image, "eng")).rejects.toMatchObject({ code: "CAPABILITY_MISSING" });
+    await expect(readPictureText(engine, image, "eng")).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      message: expect.stringContaining("crashed"),
+    });
   });
 });

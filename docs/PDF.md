@@ -167,12 +167,17 @@ the setting and how PDFs are parsed on this host.
 
 A scanned page is a picture of text, with little or no text to read. With the
 **OCR add-on**, `@tavi/pdf-ocr`, installed where `tavi` is installed, `pdf.read`
-renders such a page and reads it with Tesseract (English), in a second
+renders such a page and reads it with Tesseract, in a second
 single-use process apart from the PDF parser, which fetches nothing; up to 10
 pages a call, and the rest in a later call. Without the add-on, or with
 `ocr: "off"`, the result names the pages that are images, so the agent looks at
 them with `pdf.render` (a vision model) instead. Handwriting is not promised
 either way: `pdf.render` and a vision model are the way to read it.
+
+The add-on reads English, and Bulgarian with English when the workspace's
+`workspace.locale` is `bg` (Tesseract's `bul` model, Apache-2.0, ships with it).
+PaddleOCR's PP-OCRv5 Cyrillic model is not shipped; to use it, run it as your own
+command analyser ([VIDEO.md](VIDEO.md)).
 
 Text can also be hidden by drawing something over it: a white box, an image, a
 stamp. The parser notes where text lies under something opaque drawn after it;

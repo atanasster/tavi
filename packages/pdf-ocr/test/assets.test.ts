@@ -10,7 +10,7 @@ import { ocrAssets } from "../src/index.js";
 
 /** The add-on's files are its whole surface: the OCR child loads them, with nothing fetched. */
 describe("the OCR add-on", () => {
-  it("ships Tesseract's LSTM build and the English model, which load from the files alone", async () => {
+  it("ships Tesseract's LSTM build and the English and Bulgarian models, which load from the files alone", async () => {
     const assets = ocrAssets();
     const factory = createRequire(import.meta.url)(assets.core) as (options: Record<string, unknown>) => Promise<{
       FS: { writeFile(path: string, data: Uint8Array): void };
@@ -19,10 +19,15 @@ describe("the OCR add-on", () => {
     // The wasm is handed over (`wasmBinary`), as the OCR child hands it.
     const core = await factory({ wasmBinary: readFileSync(assets.wasm), locateFile: (name: string) => name });
     core.FS.writeFile("/eng.traineddata", gunzipSync(readFileSync(assets.languages.eng)));
+    core.FS.writeFile("/bul.traineddata", gunzipSync(readFileSync(assets.languages.bul)));
     const api = new core.TessBaseAPI();
     // 1: the LSTM engine, the only one this build has.
     expect(api.Init("/", "eng", 1)).toBe(0);
     api.End();
+    // Bulgarian and English together, as a Bulgarian workspace reads.
+    const both = new core.TessBaseAPI();
+    expect(both.Init("/", "bul+eng", 1)).toBe(0);
+    both.End();
   }, 30_000);
 
   it("ships the full licence of every library linked into its wasm, with where each came from", () => {

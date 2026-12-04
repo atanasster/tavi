@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createPdfService, defaultChildPath, fillFonts, type PdfService } from "../src/host.js";
+import { createPdfService, defaultChildPath, fillFonts, ocrReadLanguage, type PdfService } from "../src/host.js";
 import { sampleForm } from "./support.js";
 
 /** The built child (turbo builds this package before its tests). */
@@ -182,5 +182,14 @@ describe("the PDF service", () => {
     const bytes = await sampleForm();
     expect(await pdf.run({ op: "facts" }, bytes)).toEqual({ ok: false, failure: "crashed" });
     expect(await pdf.run({ op: "facts" }, bytes)).toEqual({ ok: false, failure: "crashed" });
+  });
+});
+
+describe("the language an OCR call reads in", () => {
+  it("is the one asked for, and English from an add-on without the Bulgarian model", () => {
+    expect(ocrReadLanguage("bul+eng", true)).toBe("bul+eng");
+    expect(ocrReadLanguage("bul+eng", false)).toBe("eng");
+    expect(ocrReadLanguage(undefined, true)).toBe("eng");
+    expect(ocrReadLanguage("eng", true)).toBe("eng");
   });
 });

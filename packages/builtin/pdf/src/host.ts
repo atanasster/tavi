@@ -16,6 +16,7 @@ import {
   type PdfEnginePort,
   type PdfFailure,
   type PdfOcrAssets,
+  type OcrLanguage,
   type PdfOcrResult,
   type PdfOperation,
   type PdfRefusedLaunch,
@@ -365,14 +366,16 @@ export function createPdfService(options: PdfServiceOptions): PdfEnginePort {
           core: resolve(options.ocr.core),
           wasm: resolve(options.ocr.wasm),
           eng: resolve(options.ocr.languages.eng),
+          ...(options.ocr.languages.bul === undefined ? {} : { bul: resolve(options.ocr.languages.bul) }),
         };
   const ocrChildPath = options.ocrChildPath ?? defaultOcrChildPath();
 
   const ocr = async (
     images: readonly { readonly page: number; readonly png: Uint8Array }[],
-    options: { readonly signal?: AbortSignal } = {},
+    options: { readonly signal?: AbortSignal; readonly language?: OcrLanguage } = {},
   ): Promise<PdfOcrResult> => {
     if (ocrAssets === undefined) return { ok: false, refused: "no-ocr" };
+    const language = ocrReadLanguage(options.language, ocrAssets.bul !== undefined);
     if (images.length === 0) return { ok: true, pages: [], peakKb: 0, wallMs: 0 };
     if (images.length > limits.ocrPagesPerCall || images.reduce((sum, image) => sum + image.png.length, 0) > PDF_FRAME.maxPngBytes)
       return { ok: false, refused: "too-large" };
@@ -390,7 +393,8 @@ export function createPdfService(options: PdfServiceOptions): PdfEnginePort {
     // Its own child, never the warm parser: Tesseract's memory is kept apart from PDFium's.
     let spawned: Spawned;
     try {
-      const launched = spawnChild(ocrChildPath, [ocrAssets.core, ocrAssets.wasm, ocrAssets.eng], null, [ocrAssets.directory]);
+      const models = ocrAssets.bul === undefined ? [ocrAssets.eng] : [ocrAssets.eng, ocrAssets.bul];
+      const launched = spawnChild(ocrChildPath, [ocrAssets.core, ocrAssets.wasm, ...models], null, [ocrAssets.directory]);
       if ("refused" in launched) {
         release();
         return { ok: false, refused: launched.refused };
@@ -414,7 +418,7 @@ export function createPdfService(options: PdfServiceOptions): PdfEnginePort {
     options.signal?.addEventListener("abort", givenUp, { once: true });
     try {
       const requested = images.map((image) => image.page);
-      spawned.child.stdin.end(encodeOcrRequest({ op: "ocr", language: "eng", pages: requested }, images));
+      spawned.child.stdin.end(encodeOcrRequest({ op: "ocr", language, pages: requested }, images));
       const parts = await readResponse(spawned.reader, 0).finally(() => spawned.child.stdout.destroy());
       const parsed = PdfOcrResponseSchema.safeParse(parts.json);
       if (!parsed.success) {
@@ -465,4 +469,9 @@ export function createPdfService(options: PdfServiceOptions): PdfEnginePort {
 /** The fonts a fill sends: the core font, then any a font add-on adds (none is built yet). */
 export function fillFonts(addOns: readonly Uint8Array[] = []): Uint8Array[] {
   return [coreFont(), ...addOns];
+}
+
+/** The language an OCR call reads in: the one asked for, except that an add-on from before the Bulgarian model reads English. */
+export function ocrReadLanguage(asked: OcrLanguage | undefined, hasBulgarian: boolean): OcrLanguage {
+  return asked === "bul+eng" && hasBulgarian ? "bul+eng" : "eng";
 }

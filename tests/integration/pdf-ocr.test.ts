@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import fontkit from "@cantoo/fontkit";
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { PDF_FRAME, PDF_LIMITS, type PdfOcrAssets } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
@@ -64,6 +65,23 @@ describe.skipIf(!built)("the OCR child", () => {
     expect(ocr.pages[0]?.text).toContain("Total due: 120.00 EUR");
     expect(ocr.pages[0]?.confidence).toBeGreaterThan(80);
     expect(ocr.peakKb).toBeLessThan(PDF_LIMITS.childRssMb * 1024);
+  }, 60_000);
+
+  it("reads Bulgarian with English beside it, from a page's render and from a camera's JPEG", async () => {
+    const pdf = service();
+    const document = await PDFDocument.create({ updateMetadata: false });
+    document.registerFontkit(fontkit);
+    const font = await document.embedFont(readFileSync(join(pdfPackage, "assets", "NotoSans-Regular.ttf")));
+    document.addPage([595, 300]).drawText("Фактура 2026-041 за Лъчезар Иванов", { x: 40, y: 220, size: 20, font });
+    const page = await pagePng(pdf, await document.save());
+    const read = await pdf.ocr([page], { language: "bul+eng" });
+    if (!read.ok) throw new Error(JSON.stringify(read));
+    expect(read.pages[0]?.text).toContain("Фактура 2026-041 за Лъчезар Иванов");
+    // The child reads a JPEG as it is: a camera's frame needs no PNG.
+    const jpeg = new Uint8Array(readFileSync(join(import.meta.dirname, "fixtures", "ocr-bulgarian.jpg")));
+    const frame = await pdf.ocr([{ page: 1, png: jpeg }], { language: "bul+eng" });
+    if (!frame.ok) throw new Error(JSON.stringify(frame));
+    expect(frame.pages[0]?.text).toContain("Сума за плащане: 120,00 лв.");
   }, 60_000);
 
   it("refuses an image Tesseract cannot read, and answers nothing without the add-on", async () => {

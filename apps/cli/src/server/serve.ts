@@ -1549,6 +1549,8 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
     qosLevel: () => deviceQosOf(runtime).current.level,
     listed,
     sensorsPaused: () => sensorStateOf(runtime).paused,
+    // In the workspace's language, with English beside Bulgarian.
+    readText: async (frame) => await runtime.readImageText(frame.data, await runtime.ocrLanguageOf(workspaceId)),
     snapshot: async (camera, width) => {
       if ((await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID))
         throw new TaviError("UNAVAILABLE", "the home's cameras are off: tavi.sensors is disabled");

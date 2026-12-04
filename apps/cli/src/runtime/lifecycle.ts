@@ -144,6 +144,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     videoDecoderOf,
     videoOptions,
     voiceSetup,
+    readImageText,
+    ocrLanguageOf,
     wakeRoutines,
     workflow,
   } = composed;
@@ -328,6 +330,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     },
     ...(options.pdf?.allowUnconfined === true ? { pdfAllowUnconfined: true } : {}),
     voiceSetup,
+    readImageText,
+    ocrLanguageOf,
     videoBinaries: {
       ...(options.video?.ffmpeg === undefined ? {} : { ffmpeg: options.video.ffmpeg }),
       ...(options.video?.ffprobe === undefined ? {} : { ffprobe: options.video.ffprobe }),

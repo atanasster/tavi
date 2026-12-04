@@ -14,6 +14,8 @@ import {
   type DesktopCaptureResult,
   type DesktopCaptureTarget,
   type DesktopNode,
+  type DesktopReadOptions,
+  type DesktopReadResult,
   type DesktopRegion,
   type DesktopPort,
   type DesktopResolvedElement,
@@ -31,6 +33,8 @@ export const DESKTOP_MIN_DRAG_STEPS = 12;
 export const DESKTOP_DEFAULT_MAX_RESTARTS = 3;
 /** How much of the helper's stderr is kept for error messages. */
 export const DESKTOP_HELPER_STDERR_TAIL_BYTES = 4_096;
+/** The widest image a read hands Vision, in pixels: a 5K display's own. */
+export const DESKTOP_READ_MAX_WIDTH = 5_120;
 /** The installed helper binary, built by the package's `build:helper` script. */
 export const DESKTOP_HELPER_DEFAULT_PATH = fileURLToPath(new URL("../native/tavi-desktop-helper", import.meta.url));
 
@@ -740,6 +744,7 @@ export class SwiftDesktopBridge implements DesktopPort {
         includeBundleIds: options.includeBundleIds ?? [],
         excludeBundleIds: options.excludeBundleIds ?? [],
         ...(options.region === undefined ? {} : { region: options.region }),
+        ...(options.pixels === true ? { pixels: true } : {}),
       },
       options.signal === undefined ? {} : { signal: options.signal },
     );
@@ -778,6 +783,31 @@ export class SwiftDesktopBridge implements DesktopPort {
       ...(app === undefined ? {} : { app }),
       ...(tileHashes === undefined ? {} : { tileHashes }),
       ...(region === undefined ? {} : { region }),
+    };
+  }
+
+  public async read(target: DesktopCaptureTarget, options: DesktopReadOptions & DesktopRequestOptions): Promise<DesktopReadResult> {
+    const raw = await this.request<Record<string, unknown>>(
+      "capture",
+      {
+        target,
+        // Vision reads at the display's own pixels, up to this many across.
+        maxWidth: DESKTOP_READ_MAX_WIDTH,
+        includeBundleIds: options.includeBundleIds ?? [],
+        excludeBundleIds: options.excludeBundleIds ?? [],
+        read: options.kind,
+        languages: options.languages ?? [],
+        ...(options.region === undefined ? {} : { region: options.region }),
+      },
+      options.signal === undefined ? {} : { signal: options.signal },
+    );
+    if (options.kind === "text") return { text: typeof raw?.["text"] === "string" ? raw["text"] : "" };
+    const codes = Array.isArray(raw?.["codes"]) ? raw["codes"] : [];
+    return {
+      codes: codes.flatMap((code: unknown) => {
+        const { format, text } = (typeof code === "object" && code !== null ? code : {}) as Record<string, unknown>;
+        return typeof format === "string" && typeof text === "string" ? [{ format, text }] : [];
+      }),
     };
   }
 
