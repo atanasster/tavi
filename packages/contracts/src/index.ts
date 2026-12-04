@@ -42,6 +42,7 @@ export * from "./device-ipc.js";
 export * from "./sensor-kinds.js";
 export * from "./sensor-rules.js";
 export * from "./voice-fillers.js";
+export * from "./display.js";
 export * from "./embodiment.js";
 export * from "./motion-protocol.js";
 export * from "./spring.js";
