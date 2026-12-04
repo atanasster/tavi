@@ -67,7 +67,9 @@ describe("the motion link", () => {
 
   it("stops a goal when told, when its turn is stopped, and when it takes too long", async () => {
     const simulated = await controller({ msPer: 1000 });
-    const motion = link(simulated.socketPath);
+    const attached: boolean[] = [];
+    const motion = createMotionLink(simulated.socketPath, { onAttached: (now) => attached.push(now) });
+    cleanups.push(() => motion.close());
     const told = motion.goal({ goal: "move", distanceCm: 30 }, { timeoutMs: 60_000 });
     await waitFor(() => simulated.said.includes("move 30 cm"));
     expect(motion.stop()).toBe(true);
@@ -79,6 +81,9 @@ describe("the motion link", () => {
     await expect(aborted).resolves.toBe("stopped");
     await expect(motion.goal({ goal: "turn", degrees: 45 }, { timeoutMs: 100 })).rejects.toThrow("did not finish within 100 ms");
     await waitFor(() => simulated.said.at(-1) === "turn 45°: stopped (told to stop)");
+    // Each stop was answered in time: past the wait for an answer, the line is still the one it opened.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(attached).toEqual([true]);
   });
 
   it("stops the motors when the owner falls silent", async () => {
@@ -205,6 +210,48 @@ describe("the motion link", () => {
     await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000, signal: turn.signal })).resolves.toBe("stopped");
     motion.close();
     await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("the owner is closing");
+  });
+
+  it("settles a stopped goal stopped when the controller never answers the stop, stops again and drops the line", async () => {
+    // A controller that takes goals and stops but never says how either ended.
+    const path = join(directories.create(), "mute.sock");
+    const heard: string[] = [];
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          heard.push(line);
+          if (line.includes(" hello "))
+            socket.write(`${encodeMotionFrame(1, { type: "hello", version: 1, limits: SIMULATED_LIMITS }, 1)}\n`);
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const attached: boolean[] = [];
+    const motion = createMotionLink(path, { onAttached: (now) => attached.push(now) });
+    cleanups.push(() => motion.close());
+    const turn = new AbortController();
+    const moving = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000, signal: turn.signal });
+    await waitFor(() => heard.some((line) => line.includes(" goal ")));
+    const abortedAt = performance.now();
+    turn.abort();
+    await expect(moving).resolves.toBe("stopped");
+    expect(performance.now() - abortedAt).toBeLessThan(2_000);
+    await waitFor(() => heard.filter((line) => line.includes(" stop ")).length === 2);
+    expect(attached).toEqual([true, false]);
+    // A goal that timed out is also given up on, and the line dropped, when its stop goes unanswered.
+    const late = motion.goal({ goal: "turn", degrees: 45 }, { timeoutMs: 100 });
+    await expect(late).rejects.toThrow("did not finish within 100 ms");
+    await waitFor(() => attached.length === 4);
+    // And so is one told to stop as a spoken "stop" tells it.
+    const told = motion.goal({ goal: "turn", degrees: 30 }, { timeoutMs: 60_000 });
+    await waitFor(() => attached.length === 5 && heard.filter((line) => line.includes(" goal ")).length === 3);
+    expect(motion.stop()).toBe(true);
+    await expect(told).resolves.toBe("stopped");
+    await waitFor(() => attached.length === 6);
+    expect(attached).toEqual([true, false, true, false, true, false]);
   });
 
   it("stops again and fails what waits when the controller refuses a frame it cannot name", async () => {

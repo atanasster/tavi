@@ -95,6 +95,13 @@ interface Line {
   readonly serial: boolean;
 }
 
+/**
+ * How long a goal the owner told to stop has to say it ended. Past it the goal is settled `stopped`, `stop` is said
+ * once more, and the line is dropped, so the controller's own deadman stops what is left: a lost answer never holds
+ * a turn for the goal's whole timeout.
+ */
+const STOP_ANSWER_MS = 500;
+
 /** How soon a `stop` the line was too busy to take is written again. */
 const STOP_RETRY_MS = 5;
 
@@ -187,6 +194,24 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     was.line.destroy();
     options.onAttached?.(false);
     keepOpen();
+  };
+
+  /** Stop, and bound the wait for the goals now waiting to say they ended (`STOP_ANSWER_MS`). */
+  const stopAndConfirm = (link: Connected) => {
+    link.stop();
+    const told = [...link.waiting.keys()];
+    if (told.length === 0) return;
+    const check = setTimeout(() => {
+      const unanswered = told.filter((goalId) => link.waiting.has(goalId));
+      if (unanswered.length === 0 || connected !== link) return;
+      for (const goalId of unanswered) {
+        link.waiting.get(goalId)?.("stopped");
+        link.waiting.delete(goalId);
+      }
+      link.stop();
+      drop(new TaviError("UNAVAILABLE", "the motion controller did not answer a stop"));
+    }, STOP_ANSWER_MS);
+    check.unref();
   };
 
   /** With `reconnectMs`, the line is opened again on its own, so telemetry comes back with the controller. */
@@ -379,14 +404,15 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
           else resolve(outcome);
         };
         const timer = setTimeout(() => {
-          link.waiting.delete(goalId);
-          link.stop();
+          // Still waited on, with nothing left to tell, until the controller says the goal ended.
+          link.waiting.set(goalId, () => {});
+          stopAndConfirm(link);
           finish(
             new TaviError("UNAVAILABLE", `the motion controller did not finish within ${String(timeoutMs)} ms, so it was told to stop`),
           );
         }, timeoutMs);
         // A stopped turn stops its motion: the controller answers the goal `stopped`.
-        const stopOnAbort = () => link.stop();
+        const stopOnAbort = () => stopAndConfirm(link);
         signal?.addEventListener("abort", stopOnAbort, { once: true });
         link.waiting.set(goalId, finish);
         const seq = link.send({ type: "goal", goal: { ...request, goalId } as MotionGoal });
@@ -402,7 +428,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     stop() {
       stops += 1;
       if (connected === undefined) return false;
-      connected.stop();
+      stopAndConfirm(connected);
       return true;
     },
     close() {
