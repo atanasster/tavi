@@ -18,7 +18,8 @@ describe("the `tavi ui` bridge's contract", () => {
     // `ideas` reaches the Ideas tab; the owner refuses a page's provider or digest switch.
     // `reports` is the terminal's: the canvas reads briefs as artifacts.
     // `device` is a spoken device's sidecar's: a page never speaks as the device.
-    expect(UI_BRIDGE_REFUSED).toEqual(["recover", "doctor", "shutdown", "router", "reports", "device"]);
+    // `display` is the bridge's own relay's, for a screen on the network: a page never pairs or attaches one.
+    expect(UI_BRIDGE_REFUSED).toEqual(["recover", "doctor", "shutdown", "router", "reports", "device", "display"]);
     for (const command of UI_BRIDGE_COMMANDS) expect(IPC_COMMANDS).toContain(command);
     // Every IPC command is either allowed or refused: a command added to the
     // contract is refused until it is named here.

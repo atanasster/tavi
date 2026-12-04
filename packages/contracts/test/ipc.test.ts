@@ -121,7 +121,9 @@ describe("IPC v2 constants", () => {
     expect(IPC_COMMANDS).toContain("routines");
     expect(IPC_COMMANDS).toContain("plugin-commands");
     expect(IPC_COMMANDS).toContain("device");
-    expect(IPC_COMMANDS).toHaveLength(46);
+    // Screens on the network: pairing, and what the bridge's relay sends for each.
+    expect(IPC_COMMANDS).toContain("display");
+    expect(IPC_COMMANDS).toHaveLength(47);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {
