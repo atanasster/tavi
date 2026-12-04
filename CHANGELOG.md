@@ -48,6 +48,9 @@ change behaviour or stored data.
   input and you approve that version. `tavi plugins show` says which.
   `examples/plugins/acme-eink` is one: an e-ink frame that polls
   `/frame.svg` for the state, the mood and the last caption it may show.
+- `tavi device check-display` checks that each touch names the `rev` its card
+  was shown at, times a reconnect against 300 ms from the hello, and fails a
+  screen that never shows it lost the owner while a person answers its cards.
 - A face, a head and every screen go idle once the device has said the reply's
   last words, rather than as the turn's text ends, when its sidecar reports when
   each chunk begins to sound.

@@ -14,7 +14,12 @@ import {
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkDisplay, type DisplayCheckAsk, displayReportText } from "../../../src/features/device/display-check.js";
+import {
+  checkDisplay,
+  DISPLAY_RECONNECT_TARGET_MS,
+  type DisplayCheckAsk,
+  displayReportText,
+} from "../../../src/features/device/display-check.js";
 
 const directories = temporaryDirectories();
 const servers: Server[] = [];
@@ -37,7 +42,7 @@ const PANEL: DisplayCapabilities = {
 };
 
 /** A rule a screen in the tests breaks: each of the rules the check tests. */
-type Broken = "rev" | "arming" | "hold" | "expiry" | "silence" | "epoch";
+type Broken = "rev" | "arming" | "hold" | "input-rev" | "future-rev" | "expiry" | "silence" | "epoch" | "slow-reconnect";
 
 /**
  * A screen board on a socket, speaking version 4: it keeps the scene's cards by the rules (or breaks one), answers
@@ -71,8 +76,12 @@ async function startScreen(broken?: Broken, capabilities: DisplayCapabilities = 
     const now = performance.now();
     return [...shown.values()].filter(({ card, cameAt }) => broken === "expiry" || now - cameAt < card.ttlMs);
   };
+  let connections = 0;
   const server = createServer((connection) => {
     socket = connection;
+    connections += 1;
+    // A board slow to come back: each beat after a reconnect is answered 400 ms late.
+    const lateBy = broken === "slow-reconnect" && connections > 1 ? 400 : 0;
     // The check closes its line while a beat's answer may still be on its way.
     connection.on("error", () => {});
     let buffered = "";
@@ -86,8 +95,11 @@ async function startScreen(broken?: Broken, capabilities: DisplayCapabilities = 
         heardAt = performance.now();
         const frame = decoded.frame;
         if (frame.type === "hello") sendFrame({ type: "hello", version: 4, display: capabilities }, connection);
-        else if (frame.type === "beat" && frame.n !== undefined) sendFrame({ type: "beat", n: frame.n }, connection);
-        else if (frame.type === "scene" && fresh(frame.scene.rev, frame.scene.epoch)) {
+        else if (frame.type === "beat" && frame.n !== undefined) {
+          const n = frame.n;
+          if (lateBy === 0) sendFrame({ type: "beat", n }, connection);
+          else setTimeout(() => sendFrame({ type: "beat", n }, connection), lateBy);
+        } else if (frame.type === "scene" && fresh(frame.scene.rev, frame.scene.epoch)) {
           shown.clear();
           for (const card of frame.scene.cards) shown.set(card.slot, { card, cameAt: performance.now() });
         } else if (frame.type === "card" && fresh(frame.card.rev))
@@ -100,7 +112,9 @@ async function startScreen(broken?: Broken, capabilities: DisplayCapabilities = 
   let inputs = 0;
   const input = (fields: Omit<DisplayInput, "inputId" | "rev">) => {
     inputs += 1;
-    sendFrame({ type: "input", input: { inputId: `i${String(inputs)}`, rev: Math.max(0, lastRev), ...fields } });
+    // A screen that names no rev it was shown (every touch says rev 0), or one it was never sent.
+    const rev = broken === "input-rev" ? 0 : broken === "future-rev" ? lastRev + 5 : Math.max(0, lastRev);
+    sendFrame({ type: "input", input: { inputId: `i${String(inputs)}`, rev, ...fields } });
   };
   /** A person's tap (or hold) on the card in the approval slot: the screen decides whether it is an accept. */
   const touch = (heldMs?: number) => {
@@ -145,11 +159,14 @@ describe("tavi device check-display", () => {
       stale: "pass",
       arming: "pass",
       hold: "pass",
+      rev: "pass",
       expiry: "pass",
       silence: "pass",
       reconnect: "pass",
     });
     expect(report.ok).toBe(true);
+    // The reconnect is timed from the hello, against its target.
+    expect(report.checks.find((one) => one.name === "reconnect")?.ms).toBeLessThan(DISPLAY_RECONNECT_TARGET_MS);
     const text = displayReportText(report);
     expect(text).toContain("version 4; 480×480 round, rgb565, fast updates, pointer coarse");
     expect(text).toMatch(/ok {3}arming: accepted \d+(\.\d)? ms after it was sent, armed for 4000 ms/);
@@ -160,8 +177,12 @@ describe("tavi device check-display", () => {
     ["rev", "stale"],
     ["arming", "arming"],
     ["hold", "hold"],
+    ["input-rev", "rev"],
+    ["future-rev", "rev"],
     ["expiry", "expiry"],
+    ["silence", "silence"],
     ["epoch", "reconnect"],
+    ["slow-reconnect", "reconnect"],
   ])(
     "fails a screen that breaks the %s rule, at its check",
     async (broken, check) => {
@@ -172,11 +193,6 @@ describe("tavi device check-display", () => {
     60_000,
   );
 
-  it("never passes silence for a screen that does not show it lost the owner", async () => {
-    const report = await run("silence");
-    expect(report.checks.find((one) => one.name === "silence")).toMatchObject({ result: "skipped" });
-  }, 60_000);
-
   it("passes nothing a person must show when no one is at the screen", async () => {
     const report = await run(undefined, undefined, true);
     expect(resultOf(report)).toEqual({
@@ -185,6 +201,7 @@ describe("tavi device check-display", () => {
       stale: "skipped",
       arming: "skipped",
       hold: "skipped",
+      rev: "skipped",
       expiry: "skipped",
       silence: "skipped",
       reconnect: "skipped",
@@ -193,7 +210,14 @@ describe("tavi device check-display", () => {
 
   it("skips what a screen with nothing to touch cannot show, and fails a board that names no screen", async () => {
     const report = await run(undefined, { ...PANEL, catalog: ["caption", "status"], pointer: "none" });
-    expect(resultOf(report)).toMatchObject({ stale: "skipped", arming: "skipped", hold: "skipped", expiry: "skipped", reconnect: "pass" });
+    expect(resultOf(report)).toMatchObject({
+      stale: "skipped",
+      arming: "skipped",
+      hold: "skipped",
+      rev: "skipped",
+      expiry: "skipped",
+      reconnect: "pass",
+    });
     const path = join(directories.create(), "head.sock");
     const server = createServer((connection) =>
       connection

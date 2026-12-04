@@ -20,13 +20,13 @@ import { checkLines, isHello, type LineCheck, next, openCheckLine, openCheckSess
  * `tavi device check-display`: a screen's conformance, on its line (a serial device, or a socket a simulated board
  * listens on). It speaks version 4 as the owner does and checks the rules every screen keeps (`display.ts`): the
  * hello names a screen, a scene is taken, a frame at a rev already seen is dropped, a card cannot be answered before
- * it is armed, a hold card is not accepted on a tap, what ran out is gone, silence is shown, and after a reconnect a
- * new epoch's scene is taken from rev 1. A screen says what it shows only through what a person does on it, so the
+ * it is armed, a hold card is not accepted on a tap, each touch names the rev it was made against, what ran out is
+ * gone, silence is shown, and after a reconnect a new epoch's scene is taken from rev 1, within 300 ms of the hello. A screen says what it shows only through what a person does on it, so the
  * check asks the person (`say`, with what it asks for) to touch the screen, and reads the inputs that come back: a
  * check no one answered is skipped, never passed.
  */
 
-export const DISPLAY_CHECKS = ["handshake", "scene", "stale", "arming", "hold", "expiry", "silence", "reconnect"] as const;
+export const DISPLAY_CHECKS = ["handshake", "scene", "stale", "arming", "hold", "rev", "expiry", "silence", "reconnect"] as const;
 export type DisplayCheckName = (typeof DISPLAY_CHECKS)[number];
 export type DisplayCheck = LineCheck<DisplayCheckName>;
 
@@ -72,6 +72,8 @@ const EXPIRY_CARD_MS = 2_000;
 const EXPIRY_PAST_MS = 500;
 /** How long a card the check means to be touched stays. */
 const CARD_TTL_MS = 120_000;
+/** A reconnect is done well when the new scene is taken within this of the hello. */
+export const DISPLAY_RECONNECT_TARGET_MS = 300;
 
 const isInput = (frame: ControllerMotionFrame): frame is Extract<ControllerMotionFrame, { type: "input" }> => frame.type === "input";
 const isBeat = (frame: ControllerMotionFrame): frame is Extract<ControllerMotionFrame, { type: "beat" }> => frame.type === "beat";
@@ -168,6 +170,14 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
     };
     /** Whether anyone has answered an ask yet: until then, no answer says nothing of the screen. */
     let someoneThere = false;
+    /** The rev each card was sent at, and the highest rev sent: what a touch on it may name. */
+    const cardRevs = new Map<string, number>();
+    let highestRev = 0;
+    const showCard = (shown: DisplayCard) => {
+      cardRevs.set(shown.cardId, shown.rev);
+      highestRev = Math.max(highestRev, shown.rev);
+      send(session, { type: "card", card: shown });
+    };
     /** Asks the person, then does `then` (shows what they are to touch), and waits for the input `matches` takes. */
     const ask = async (
       line: string,
@@ -218,14 +228,14 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
     if (!touchable) untouchable("stale");
     else {
       rev = 3;
-      send(session, { type: "card", card: card("check-fresh", rev, "Accept this card") });
-      send(session, { type: "card", card: card("check-stale", rev - 1, "Stale: do not accept") });
+      showCard(card("check-fresh", rev, "Accept this card"));
+      showCard(card("check-stale", rev - 1, "Stale: do not accept"));
       const came = await ask("accept the card shown on the screen", "accept", anyAccept);
       if (session.closed) return lost("stale");
       checks.push(
         came === undefined
           ? { name: "stale", result: "skipped", detail: `no one accepted a card within ${String(touchMs / 1000)} s` }
-          : came.input.cardId === "check-fresh" && came.input.rev >= rev
+          : came.input.cardId === "check-fresh"
             ? {
                 name: "stale",
                 result: "pass",
@@ -247,7 +257,7 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
         answers("check-armed"),
         () => {
           sentAt = performance.now();
-          send(session, { type: "card", card: card("check-armed", rev, "Tap at once", { armMs: ARMING_CHECK_MS }) });
+          showCard(card("check-armed", rev, "Tap at once", { armMs: ARMING_CHECK_MS }));
         },
       );
       if (session.closed) return lost("arming");
@@ -275,7 +285,7 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
     if (!touchable) untouchable("hold");
     else {
       rev += 1;
-      send(session, { type: "card", card: card("check-hold", rev, "Hold to accept", { confirm: "hold" }) });
+      showCard(card("check-hold", rev, "Hold to accept", { confirm: "hold" }));
       const came = await ask("tap the card briefly, then press and hold it", "tap-then-hold", answers("check-hold"));
       if (session.closed) return lost("hold");
       const held = came?.input.heldMs;
@@ -292,11 +302,36 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
       );
     }
 
-    // 6. What ran out is gone: a card of two seconds is not answered after them.
+    // 6. Each touch names the rev it was made against: no lower than its card's, no higher than any sent.
+    if (!touchable) untouchable("rev");
+    else {
+      const touches = session.heard.flatMap(({ frame }) => {
+        const cardRev = frame.type === "input" && frame.input.cardId !== undefined ? cardRevs.get(frame.input.cardId) : undefined;
+        return frame.type === "input" && cardRev !== undefined ? [{ input: frame.input, cardRev }] : [];
+      });
+      const wrong = touches.find(({ input, cardRev }) => input.rev < cardRev || input.rev > highestRev);
+      checks.push(
+        touches.length === 0
+          ? { name: "rev", result: "skipped", detail: "no one touched a card, so no touch named a rev" }
+          : wrong === undefined
+            ? {
+                name: "rev",
+                result: "pass",
+                detail: `each of ${String(touches.length)} touches named the rev its card was shown at, or later`,
+              }
+            : {
+                name: "rev",
+                result: "fail",
+                detail: `${touched(wrong.input)}, but its card was shown at rev ${String(wrong.cardRev)} and the latest sent was ${String(highestRev)}`,
+              },
+      );
+    }
+
+    // 7. What ran out is gone: a card of two seconds is not answered after them.
     if (!touchable) untouchable("expiry");
     else {
       rev += 1;
-      send(session, { type: "card", card: card("check-expiry", rev, "Gone in two seconds", { ttlMs: EXPIRY_CARD_MS }) });
+      showCard(card("check-expiry", rev, "Gone in two seconds", { ttlMs: EXPIRY_CARD_MS }));
       say("a card shows for two seconds: leave it");
       await sleep(EXPIRY_CARD_MS + EXPIRY_PAST_MS);
       const came = await ask("tap the card if one is still shown", "tap-if-shown", answers("check-expiry"));
@@ -310,28 +345,34 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
       );
     }
 
-    // 7. Silence is shown: the owner stops beating past the liveness time.
+    // 8. Silence is shown: the owner stops beating past the liveness time.
     say("the owner falls silent");
     stopBeats();
     await sleep(DISPLAY_LIVENESS_MS + EXPIRY_PAST_MS);
     const lostOwner = await ask("tap the screen if it shows that it lost the owner", "tap-if-lost", isInput);
     if (session.closed) return lost("silence");
     checks.push(
-      lostOwner === undefined
+      lostOwner === undefined && !someoneThere
         ? { name: "silence", result: "skipped", detail: `no one said within ${String(touchMs / 1000)} s that it showed it lost the owner` }
-        : {
-            name: "silence",
-            result: "pass",
-            detail: `after ${String(DISPLAY_LIVENESS_MS / 1000)} s of silence it showed it lost the owner`,
-          },
+        : lostOwner === undefined
+          ? {
+              name: "silence",
+              result: "fail",
+              detail: `after ${String(DISPLAY_LIVENESS_MS / 1000)} s of silence the person at it saw nothing say it lost the owner`,
+            }
+          : {
+              name: "silence",
+              result: "pass",
+              detail: `after ${String(DISPLAY_LIVENESS_MS / 1000)} s of silence it showed it lost the owner`,
+            },
     );
     startBeats();
 
-    // 8. A reconnect: the line again, hello again, and a new epoch's scene taken from rev 1.
+    // 9. A reconnect: the line again, hello again, and a new epoch's scene taken from rev 1.
     // A card left up from before: a screen that keeps the old scene still shows it.
     if (touchable) {
       rev += 1;
-      send(session, { type: "card", card: card("check-before", rev, "From before the reconnect") });
+      showCard(card("check-before", rev, "From before the reconnect"));
     }
     say("opening the line again");
     stopBeats();
@@ -351,27 +392,52 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
       return report(display);
     }
     session.version = Math.min(helloAgain.frame.version, MOTION_PROTOCOL_VERSION);
-    startBeats();
     epoch = `${epoch}b`;
     rev = 1;
     const cards = touchable ? [card("check-again", rev, "Accept after the reconnect")] : [];
     send(session, { type: "scene", scene: scene(epoch, rev, cards) });
-    if (!touchable) {
-      const beatAgain = await next(session, isBeat, Math.max(answerMs, beatMs * 3));
-      checks.push(
-        beatAgain === undefined
-          ? { name: "reconnect", result: "fail", detail: "it answered no beat after the new scene" }
-          : { name: "reconnect", result: "pass", detail: "it said hello again and took the new scene" },
-      );
-    } else {
+    // A beat right behind the scene: its answer says the scene was read, timed from the hello.
+    startBeats();
+    const takenBy = beatNumber;
+    const beatAgain = await next(
+      session,
+      (frame): frame is Extract<ControllerMotionFrame, { type: "beat" }> => isBeat(frame) && frame.n === takenBy,
+      Math.max(answerMs, beatMs * 3),
+    );
+    if (session.closed) return lost("reconnect");
+    if (beatAgain === undefined) {
+      checks.push({ name: "reconnect", result: "fail", detail: "it answered no beat after the new scene" });
+      return report(display);
+    }
+    const reconnectMs = round(beatAgain.atMs - helloAgain.atMs);
+    if (reconnectMs > DISPLAY_RECONNECT_TARGET_MS)
+      checks.push({
+        name: "reconnect",
+        result: "fail",
+        detail: `it took the new scene ${String(reconnectMs)} ms after its hello, past the ${String(DISPLAY_RECONNECT_TARGET_MS)} ms target`,
+        ms: reconnectMs,
+      });
+    else if (!touchable)
+      checks.push({
+        name: "reconnect",
+        result: "pass",
+        detail: `it said hello again and took the new scene ${String(reconnectMs)} ms after it`,
+        ms: reconnectMs,
+      });
+    else {
       const came = await ask("accept the card shown on the screen", "accept", anyAccept);
       if (session.closed) return lost("reconnect");
       checks.push(
         came === undefined
           ? { name: "reconnect", result: "skipped", detail: `no one accepted a card within ${String(touchMs / 1000)} s` }
           : came.input.cardId === "check-again"
-            ? { name: "reconnect", result: "pass", detail: "it took the new epoch's scene from rev 1" }
-            : { name: "reconnect", result: "fail", detail: `it kept the old scene: ${touched(came.input)}` },
+            ? {
+                name: "reconnect",
+                result: "pass",
+                detail: `it took the new epoch's scene from rev 1, ${String(reconnectMs)} ms after its hello`,
+                ms: reconnectMs,
+              }
+            : { name: "reconnect", result: "fail", detail: `it kept the old scene: ${touched(came.input)}`, ms: reconnectMs },
       );
     }
     return report(display);

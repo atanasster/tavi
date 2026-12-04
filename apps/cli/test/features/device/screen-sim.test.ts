@@ -45,6 +45,7 @@ describe("the simulated board's screen", () => {
       stale: "pass",
       arming: "pass",
       hold: "pass",
+      rev: "pass",
       expiry: "pass",
       silence: "pass",
       reconnect: "pass",
