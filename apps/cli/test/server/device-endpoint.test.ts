@@ -9,7 +9,7 @@ import {
   type DeviceUtteranceResult,
   defaultHeartbeatConfig,
 } from "@tavi/contracts";
-import type { ApprovalRecord, ClientEvent, ModelEvent, ModelOutcome, ModelPort, ToolEffect } from "@tavi/contracts";
+import type { ApprovalRecord, ClientEvent, ModelEvent, ModelOutcome, ModelPort, SpeechTrack, ToolEffect } from "@tavi/contracts";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -26,6 +26,7 @@ import { recordVisionBench } from "../../src/features/models/vision-bench.js";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
 import { embodimentOf } from "../../src/features/device/embodiment.js";
+import { speechChunkId } from "../../src/features/device/speech-track.js";
 import { modelStateOf } from "../../src/features/device/models.js";
 import { loadedSensorHub, sensorHubOf } from "../../src/features/device/sensors.js";
 import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../../src/features/device/decisions.js";
@@ -819,6 +820,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("times each chunk from when it began to sound: as the device says, else estimated from when it was sent", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: SUNNY }] }));
+    const tracks: SpeechTrack[] = [];
+    embodimentOf(handle.runtime).attach((output) => {
+      if (output.kind === "speech") tracks.push(output.track);
+    });
     const device = await attachDevice(directory);
     const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "t1"), "t1");
     await waitFor(() => ended(turn.events));
@@ -827,9 +832,16 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const clock = playbackOf(handle.runtime);
     // Sent, and not said to have started: estimated a little after it was sent.
     expect(clock.startOf(home, 0)).toMatchObject({ reported: false });
+    const chunks = turn.events.flatMap((event) => (event.kind === "speech.chunk" ? [event] : []));
+    expect(clock.textOf(home, 0)).toBe(chunks[0]?.text);
+    // Each chunk's derived track went to the bodies as it was sent, timed to sound a little later.
+    expect(tracks.map((track) => track.chunkId)).toEqual([speechChunkId(home, 0), speechChunkId(home, 1)]);
+    expect(tracks.every((track) => track.ageMs < 0 && track.levels.length > 0)).toBe(true);
     const started = { action: "spoken", taskId: home, chunkIndex: 1, chars: 0, done: false, started: true };
     expect((await device.request("device", started, "s1")).result).toEqual({ recorded: true });
     expect(clock.startOf(home, 1)).toMatchObject({ reported: true });
+    // Said to have started: the track again, sounding from now.
+    expect(tracks.at(-1)).toMatchObject({ chunkId: speechChunkId(home, 1), ageMs: 0 });
     // A chunk still queued as the turn's stream ended is no new reply: the agent stays idle.
     expect(embodimentOf(handle.runtime).state.lifecycle).toBe("idle");
     // Nor is a chunk of a turn not being said: not recorded, and not timed.
@@ -2356,6 +2368,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await vi.waitFor(() => expect(said.some((line) => line.startsWith("reflexes"))).toBe(true), { timeout: 5000 });
     await device.request("device", { action: "sensor", kind: "audio.direction", eventId: "d1", data: { azimuthDeg: 25 } }, "d1");
     await vi.waitFor(() => expect(said).toContain("attend 25° (weight 1)"), { timeout: 5000 });
+    // The voice's track, as a chunk is said: the head sways with it.
+    embodimentOf(handle.runtime).dispatch({ kind: "speechTrack", track: { chunkId: "t1-0", frameMs: 50, levels: "2585", ageMs: -400 } });
+    await vi.waitFor(() => expect(said).toContain("speech t1-0 4 levels (age -400 ms)"), { timeout: 5000 });
     // For tavi device status: the line, its version, the controller's deadman and a beat's round trip.
     await vi.waitFor(
       async () =>

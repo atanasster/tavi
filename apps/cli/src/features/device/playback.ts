@@ -11,12 +11,14 @@ import type { DeviceTurnStages } from "./stages.js";
  * measured (`playbackLagOf`).
  */
 export interface PlaybackClock {
-  /** The chunk was sent to the device at `atMs`. */
-  sent(taskId: string, chunkIndex: number, atMs: number): void;
+  /** The chunk was sent to the device at `atMs`, saying `text`. */
+  sent(taskId: string, chunkIndex: number, atMs: number, text?: string): void;
   /** The device said the chunk began to sound at `atMs` (`device spoken`'s `started`). */
   started(taskId: string, chunkIndex: number, atMs: number): void;
   /** When the chunk began (or will begin) to sound, and whether the device said so; undefined, never sent. */
   startOf(taskId: string, chunkIndex: number): { readonly atMs: number; readonly reported: boolean } | undefined;
+  /** What the chunk says, when it was sent with its words. */
+  textOf(taskId: string, chunkIndex: number): string | undefined;
   /** The turn is over: its chunks are forgotten. */
   forget(taskId: string): void;
 }
@@ -27,7 +29,7 @@ export const DEFAULT_PLAYBACK_LAG_MS = 400;
 const TURNS_KEPT = 8;
 
 export function createPlaybackClock(lagMs: () => number = () => DEFAULT_PLAYBACK_LAG_MS): PlaybackClock {
-  const turns = new Map<string, Map<number, { sentMs?: number; startedMs?: number }>>();
+  const turns = new Map<string, Map<number, { sentMs?: number; startedMs?: number; text?: string }>>();
   const chunk = (taskId: string, chunkIndex: number) => {
     let chunks = turns.get(taskId);
     if (chunks === undefined) {
@@ -44,8 +46,13 @@ export function createPlaybackClock(lagMs: () => number = () => DEFAULT_PLAYBACK
     return known;
   };
   return {
-    sent(taskId, chunkIndex, atMs) {
-      chunk(taskId, chunkIndex).sentMs ??= atMs;
+    sent(taskId, chunkIndex, atMs, text) {
+      const known = chunk(taskId, chunkIndex);
+      known.sentMs ??= atMs;
+      if (text !== undefined) known.text ??= text;
+    },
+    textOf(taskId, chunkIndex) {
+      return turns.get(taskId)?.get(chunkIndex)?.text;
     },
     started(taskId, chunkIndex, atMs) {
       chunk(taskId, chunkIndex).startedMs = atMs;

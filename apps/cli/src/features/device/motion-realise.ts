@@ -18,7 +18,9 @@ import {
  *    nothing else moves it; held (expressive off), it keeps the pose it has.
  * 2. Attention: toward where the voice came from, scaled by its weight, held
  *    within the envelope (or within the head's limits, with `faceVoice`).
- * 3. A gesture on top, a minimum-jerk curve out and back, done once per id.
+ * 3. A gesture on top, a minimum-jerk curve out and back, done once per id;
+ *    and a sway with the voice, a small tilt led by the speech track's
+ *    loudness, from the moment the chunk began to sound.
  *
  * Everything is a pure function of the frames and the time: `realiseStep`
  * steps a state by `dtMs`, so the same inputs give the same poses anywhere,
@@ -42,9 +44,24 @@ export interface RealiserState {
   /** The gesture under way and how far through it, and the ids already done (the latest few). */
   readonly gesture?: { readonly kind: EmbodimentGesture["kind"]; readonly intensity: number; readonly elapsedMs: number } | undefined;
   readonly done: readonly string[];
+  /** The speech track playing, and how far into it (negative: it has not begun to sound yet). */
+  readonly speech?: SpeechPlaying | undefined;
+  /** The next chunk's track, sent while this one still sounds: it plays once this one ends, as the voice does. */
+  readonly queued?: SpeechPlaying | undefined;
   /** Where the head rests with nothing to attend to: where the last goal left it. */
   readonly rest: HeadPose;
 }
+
+export interface SpeechPlaying {
+  readonly chunkId: string;
+  readonly frameMs: number;
+  readonly levels: string;
+  readonly elapsedMs: number;
+}
+
+/** Whether a track still has levels to play. */
+const sounding = (speech: SpeechPlaying | undefined): speech is SpeechPlaying =>
+  speech !== undefined && speech.elapsedMs < speech.levels.length * speech.frameMs;
 
 /** What the head is told, as the frames of the line carry it. */
 export type RealiserInput =
@@ -55,12 +72,15 @@ export type RealiserInput =
       readonly envelope?: MotionEnvelope | undefined;
     }
   | { readonly type: "cue"; readonly lifecycle?: EmbodimentLifecycle | undefined; readonly gesture?: EmbodimentGesture | undefined }
-  | { readonly type: "attend"; readonly azimuthDeg: number; readonly elevationDeg?: number | undefined; readonly weight: number };
+  | { readonly type: "attend"; readonly azimuthDeg: number; readonly elevationDeg?: number | undefined; readonly weight: number }
+  | { readonly type: "speech"; readonly chunkId: string; readonly frameMs: number; readonly levels: string; readonly ageMs: number };
 
 /** How fast the head settles toward its target: a setting, to be tuned on a real head. */
 export const REALISE_HALF_LIFE_MS = 120;
 /** How long a gesture takes, out and back. */
 export const GESTURE_MS = 400;
+/** How far the voice tilts the head at its loudest, as a share of the envelope's tilt. */
+export const SPEECH_SWAY = 0.3;
 /** How many gesture ids are remembered, so one sent twice (a retry) is done once. */
 const DONE_KEPT = 16;
 
@@ -92,6 +112,14 @@ export function realiseInput(state: RealiserState, input: RealiserInput): Realis
       // Held: a gesture under way stops where it is.
       ...(input.expressive === true ? {} : { gesture: undefined }),
     };
+  if (input.type === "speech") {
+    const track: SpeechPlaying = { chunkId: input.chunkId, frameMs: input.frameMs, levels: input.levels, elapsedMs: input.ageMs };
+    // The same chunk again is only timed anew; another that has begun to sound (an age of 0 or more) takes over.
+    if (state.speech?.chunkId === input.chunkId || input.ageMs >= 0 || !sounding(state.speech))
+      return { ...state, speech: track, queued: state.queued?.chunkId === input.chunkId ? undefined : state.queued };
+    // Another still to come while this one sounds: it waits its turn, as the voice does.
+    return { ...state, queued: track };
+  }
   if (input.type === "attend")
     return { ...state, gaze: { azimuthDeg: input.azimuthDeg, elevationDeg: input.elevationDeg ?? 0, weight: input.weight } };
   let next: RealiserState = input.lifecycle === undefined ? state : { ...state, lifecycle: input.lifecycle };
@@ -128,6 +156,14 @@ function gestureOffset(gesture: NonNullable<RealiserState["gesture"]>, envelope:
 
 const clamp = (value: number, bound: number) => Math.max(-bound, Math.min(bound, value));
 
+/** How far the voice tilts the head now: up with its loudness, none before the chunk sounds or after it ends. */
+function swayOf(state: RealiserState, envelope: MotionEnvelope): number {
+  const speech = state.speech;
+  if (speech === undefined || speech.elapsedMs < 0) return 0;
+  const level = speech.levels[Math.floor(speech.elapsedMs / speech.frameMs)];
+  return level === undefined ? 0 : (Number(level) / 9) * SPEECH_SWAY * envelope.tiltDeg;
+}
+
 /** Where the head is going now: parked asleep, else attention plus the gesture, within its bounds; undefined, held still. */
 export function realiseTarget(state: RealiserState, limits: MotionLimits): HeadPose | undefined {
   const envelope = state.envelope;
@@ -144,7 +180,8 @@ export function realiseTarget(state: RealiserState, limits: MotionLimits): HeadP
       ? state.rest
       : { panDeg: clamp(gaze.azimuthDeg, reach.panDeg) * gaze.weight, tiltDeg: clamp(gaze.elevationDeg, reach.tiltDeg) * gaze.weight };
   const bound = gaze === undefined ? { panDeg: limits.panDeg, tiltDeg: limits.tiltDeg } : reach;
-  const offset = free && state.gesture !== undefined ? gestureOffset(state.gesture, envelope) : { panDeg: 0, tiltDeg: 0 };
+  const gestured = free && state.gesture !== undefined ? gestureOffset(state.gesture, envelope) : { panDeg: 0, tiltDeg: 0 };
+  const offset = { panDeg: gestured.panDeg, tiltDeg: gestured.tiltDeg + (free ? swayOf(state, envelope) : 0) };
   return { panDeg: clamp(attend.panDeg + offset.panDeg, bound.panDeg), tiltDeg: clamp(attend.tiltDeg + offset.tiltDeg, bound.tiltDeg) };
 }
 
@@ -169,11 +206,18 @@ export function realiseStep(state: RealiserState, limits: MotionLimits, dtMs: nu
     ...(speed === undefined ? {} : { maxSpeed: speed }),
   });
   const gesture = state.gesture === undefined ? undefined : { ...state.gesture, elapsedMs: state.gesture.elapsedMs + dtMs };
+  const advance = (track: SpeechPlaying | undefined) => (track === undefined ? undefined : { ...track, elapsedMs: track.elapsedMs + dtMs });
+  const current = advance(state.speech);
+  const waiting = advance(state.queued);
+  // The chunk ended: the next one plays now, from its start, unless it is still due later.
+  const next = sounding(current) || waiting === undefined ? undefined : { ...waiting, elapsedMs: Math.min(0, waiting.elapsedMs) };
   return {
     ...state,
     pan: springStep(state.pan, target.panDeg, bound(limits.panDeg), dtMs),
     tilt: springStep(state.tilt, target.tiltDeg, bound(limits.tiltDeg), dtMs),
     gesture: gesture !== undefined && gesture.elapsedMs < GESTURE_MS ? gesture : undefined,
+    speech: next ?? (sounding(current) ? current : undefined),
+    queued: next === undefined ? waiting : undefined,
   };
 }
 

@@ -25,6 +25,7 @@ import {
   type MotionLimits,
   type MotionOutcome,
   type OwnerMotionFrame,
+  type SpeechTrack,
   TaviError,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -87,6 +88,12 @@ export interface MotionLink {
    * run. A controller of an older version is told nothing.
    */
   cue(cue: EmbodimentCue): void;
+  /**
+   * A chunk of speech's loudness track (version 3), so the head sways with the voice: sent as it comes, and again
+   * with a new age when the chunk's start is known better (the same `chunkId`); a busy line drops it, as a track is
+   * soon stale. A controller of an older version is told nothing.
+   */
+  speech(track: SpeechTrack): void;
   /** Stop every motor, refuse every goal from now on, and close the line: the owner is shutting down. */
   close(): void;
 }
@@ -605,6 +612,11 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       if (on === expressiveGate) return;
       expressiveGate = on;
       if (connected !== undefined && connected.version >= 3) writeReflexes(connected);
+    },
+    speech(track) {
+      const link = connected;
+      if (link === undefined || link.version < 3 || !expressiveNow(link)) return;
+      link.send({ type: "speech", ...track });
     },
     cue(cue) {
       const levels = { lifecycle: cue.lifecycle, expression: cue.affect.expression };

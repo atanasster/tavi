@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VERSION } from "@tavi/contracts";
+import { encodeMotionFrame, motionChecksum, motionLineReader, MOTION_PROTOCOL_VERSION, SPEECH_MAX_LEVELS } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -278,6 +278,30 @@ describe("the motion link", () => {
     await expect(old.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
     expect(older.said).toContain("reflexes: faceVoice off, stopOnPickup on");
     expect(older.said.some((line) => line.startsWith("cue") || line.startsWith("refused"))).toBe(false);
+  });
+
+  it("sends a version 3 head the voice's track while expressive motion runs, the longest within a line, and no other head", async () => {
+    const reflexesOf = async () => ({ faceVoice: false, stopOnPickup: true, expressive: true });
+    const simulated = await controller({ version: 3 });
+    const head = createMotionLink(simulated.socketPath, { reflexesOf });
+    cleanups.push(() => head.close());
+    await head.open();
+    await waitFor(() => simulated.said.some((line) => line.includes("expressive on")));
+    // The longest track a frame may carry still fits a line.
+    head.speech({ chunkId: "a".repeat(32), frameMs: 50, levels: "9".repeat(SPEECH_MAX_LEVELS), ageMs: -60_000 });
+    await waitFor(() => simulated.said.includes(`speech ${"a".repeat(32)} ${String(SPEECH_MAX_LEVELS)} levels (age -60000 ms)`));
+    head.expressive(false);
+    await waitFor(() => simulated.said.some((line) => line.includes("expressive off")));
+    head.speech({ chunkId: "held-1", frameMs: 50, levels: "2585", ageMs: 0 });
+    const older = await controller({ version: 2 });
+    const old = createMotionLink(older.socketPath, { reflexesOf });
+    cleanups.push(() => old.close());
+    await old.open();
+    old.speech({ chunkId: "old-1", frameMs: 50, levels: "2585", ageMs: 0 });
+    await expect(head.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    await expect(old.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(simulated.said.some((line) => line.includes("held-1") || line.startsWith("refused"))).toBe(false);
+    expect(older.said.some((line) => line.startsWith("speech") || line.startsWith("refused"))).toBe(false);
   });
 
   it("tells a controller older than version 3 nowhere to attend", async () => {

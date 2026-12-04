@@ -1915,6 +1915,536 @@
       ]
     },
     {
+      "name": "sways with the voice from when it begins to sound",
+      "inputs": [
+        {
+          "atMs": 0,
+          "input": {
+            "type": "reflex",
+            "faceVoice": false,
+            "expressive": true,
+            "envelope": {
+              "panDeg": 20,
+              "tiltDeg": 10,
+              "speedDegS": 30
+            }
+          }
+        },
+        {
+          "atMs": 0,
+          "input": {
+            "type": "speech",
+            "chunkId": "t1-0",
+            "frameMs": 50,
+            "levels": "2588520000258852",
+            "ageMs": -100
+          }
+        }
+      ],
+      "poses": [
+        {
+          "atMs": 0,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 20,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 40,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 60,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 80,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 100,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 120,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 140,
+          "panDeg": 0,
+          "tiltDeg": 0.1
+        },
+        {
+          "atMs": 160,
+          "panDeg": 0,
+          "tiltDeg": 0.1
+        },
+        {
+          "atMs": 180,
+          "panDeg": 0,
+          "tiltDeg": 0.2
+        },
+        {
+          "atMs": 200,
+          "panDeg": 0,
+          "tiltDeg": 0.3
+        },
+        {
+          "atMs": 220,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 240,
+          "panDeg": 0,
+          "tiltDeg": 0.6
+        },
+        {
+          "atMs": 260,
+          "panDeg": 0,
+          "tiltDeg": 0.8
+        },
+        {
+          "atMs": 280,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 300,
+          "panDeg": 0,
+          "tiltDeg": 1.2
+        },
+        {
+          "atMs": 320,
+          "panDeg": 0,
+          "tiltDeg": 1.4
+        },
+        {
+          "atMs": 340,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 360,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 380,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 400,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 420,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 440,
+          "panDeg": 0,
+          "tiltDeg": 1.4
+        },
+        {
+          "atMs": 460,
+          "panDeg": 0,
+          "tiltDeg": 1.3
+        },
+        {
+          "atMs": 480,
+          "panDeg": 0,
+          "tiltDeg": 1.2
+        },
+        {
+          "atMs": 500,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 520,
+          "panDeg": 0,
+          "tiltDeg": 0.9
+        },
+        {
+          "atMs": 540,
+          "panDeg": 0,
+          "tiltDeg": 0.8
+        },
+        {
+          "atMs": 560,
+          "panDeg": 0,
+          "tiltDeg": 0.7
+        },
+        {
+          "atMs": 580,
+          "panDeg": 0,
+          "tiltDeg": 0.6
+        },
+        {
+          "atMs": 600,
+          "panDeg": 0,
+          "tiltDeg": 0.5
+        },
+        {
+          "atMs": 620,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 640,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 660,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 680,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 700,
+          "panDeg": 0,
+          "tiltDeg": 0.5
+        },
+        {
+          "atMs": 720,
+          "panDeg": 0,
+          "tiltDeg": 0.6
+        },
+        {
+          "atMs": 740,
+          "panDeg": 0,
+          "tiltDeg": 0.8
+        },
+        {
+          "atMs": 760,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 780,
+          "panDeg": 0,
+          "tiltDeg": 1.1
+        },
+        {
+          "atMs": 800,
+          "panDeg": 0,
+          "tiltDeg": 1.3
+        },
+        {
+          "atMs": 820,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 840,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 860,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 880,
+          "panDeg": 0,
+          "tiltDeg": 1.7
+        },
+        {
+          "atMs": 900,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        }
+      ]
+    },
+    {
+      "name": "sways with the next chunk only once the one sounding ends",
+      "inputs": [
+        {
+          "atMs": 0,
+          "input": {
+            "type": "reflex",
+            "faceVoice": false,
+            "expressive": true,
+            "envelope": {
+              "panDeg": 20,
+              "tiltDeg": 10,
+              "speedDegS": 30
+            }
+          }
+        },
+        {
+          "atMs": 0,
+          "input": {
+            "type": "speech",
+            "chunkId": "t1-0",
+            "frameMs": 50,
+            "levels": "25885200",
+            "ageMs": 0
+          }
+        },
+        {
+          "atMs": 100,
+          "input": {
+            "type": "speech",
+            "chunkId": "t1-1",
+            "frameMs": 50,
+            "levels": "99990000",
+            "ageMs": -50
+          }
+        }
+      ],
+      "poses": [
+        {
+          "atMs": 0,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 20,
+          "panDeg": 0,
+          "tiltDeg": 0
+        },
+        {
+          "atMs": 40,
+          "panDeg": 0,
+          "tiltDeg": 0.1
+        },
+        {
+          "atMs": 60,
+          "panDeg": 0,
+          "tiltDeg": 0.1
+        },
+        {
+          "atMs": 80,
+          "panDeg": 0,
+          "tiltDeg": 0.2
+        },
+        {
+          "atMs": 100,
+          "panDeg": 0,
+          "tiltDeg": 0.3
+        },
+        {
+          "atMs": 120,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 140,
+          "panDeg": 0,
+          "tiltDeg": 0.6
+        },
+        {
+          "atMs": 160,
+          "panDeg": 0,
+          "tiltDeg": 0.8
+        },
+        {
+          "atMs": 180,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 200,
+          "panDeg": 0,
+          "tiltDeg": 1.2
+        },
+        {
+          "atMs": 220,
+          "panDeg": 0,
+          "tiltDeg": 1.4
+        },
+        {
+          "atMs": 240,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 260,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 280,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 300,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 320,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 340,
+          "panDeg": 0,
+          "tiltDeg": 1.4
+        },
+        {
+          "atMs": 360,
+          "panDeg": 0,
+          "tiltDeg": 1.3
+        },
+        {
+          "atMs": 380,
+          "panDeg": 0,
+          "tiltDeg": 1.2
+        },
+        {
+          "atMs": 400,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 420,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 440,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 460,
+          "panDeg": 0,
+          "tiltDeg": 1.1
+        },
+        {
+          "atMs": 480,
+          "panDeg": 0,
+          "tiltDeg": 1.3
+        },
+        {
+          "atMs": 500,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 520,
+          "panDeg": 0,
+          "tiltDeg": 1.6
+        },
+        {
+          "atMs": 540,
+          "panDeg": 0,
+          "tiltDeg": 1.8
+        },
+        {
+          "atMs": 560,
+          "panDeg": 0,
+          "tiltDeg": 1.9
+        },
+        {
+          "atMs": 580,
+          "panDeg": 0,
+          "tiltDeg": 2.1
+        },
+        {
+          "atMs": 600,
+          "panDeg": 0,
+          "tiltDeg": 2.2
+        },
+        {
+          "atMs": 620,
+          "panDeg": 0,
+          "tiltDeg": 2.3
+        },
+        {
+          "atMs": 640,
+          "panDeg": 0,
+          "tiltDeg": 2.2
+        },
+        {
+          "atMs": 660,
+          "panDeg": 0,
+          "tiltDeg": 2.1
+        },
+        {
+          "atMs": 680,
+          "panDeg": 0,
+          "tiltDeg": 1.9
+        },
+        {
+          "atMs": 700,
+          "panDeg": 0,
+          "tiltDeg": 1.7
+        },
+        {
+          "atMs": 720,
+          "panDeg": 0,
+          "tiltDeg": 1.5
+        },
+        {
+          "atMs": 740,
+          "panDeg": 0,
+          "tiltDeg": 1.3
+        },
+        {
+          "atMs": 760,
+          "panDeg": 0,
+          "tiltDeg": 1.1
+        },
+        {
+          "atMs": 780,
+          "panDeg": 0,
+          "tiltDeg": 1
+        },
+        {
+          "atMs": 800,
+          "panDeg": 0,
+          "tiltDeg": 0.8
+        },
+        {
+          "atMs": 820,
+          "panDeg": 0,
+          "tiltDeg": 0.7
+        },
+        {
+          "atMs": 840,
+          "panDeg": 0,
+          "tiltDeg": 0.6
+        },
+        {
+          "atMs": 860,
+          "panDeg": 0,
+          "tiltDeg": 0.5
+        },
+        {
+          "atMs": 880,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        },
+        {
+          "atMs": 900,
+          "panDeg": 0,
+          "tiltDeg": 0.4
+        }
+      ]
+    },
+    {
       "name": "turns fully toward a voice with faceVoice",
       "inputs": [
         {

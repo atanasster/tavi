@@ -80,6 +80,21 @@ const SCENARIOS: Record<
       { atMs: 300, input: { type: "cue", lifecycle: "asleep" } },
     ],
   },
+  "sways with the voice from when it begins to sound": {
+    untilMs: 900,
+    inputs: [
+      { atMs: 0, input: EXPRESSIVE },
+      { atMs: 0, input: { type: "speech", chunkId: "t1-0", frameMs: 50, levels: "2588520000258852", ageMs: -100 } },
+    ],
+  },
+  "sways with the next chunk only once the one sounding ends": {
+    untilMs: 900,
+    inputs: [
+      { atMs: 0, input: EXPRESSIVE },
+      { atMs: 0, input: { type: "speech", chunkId: "t1-0", frameMs: 50, levels: "25885200", ageMs: 0 } },
+      { atMs: 100, input: { type: "speech", chunkId: "t1-1", frameMs: 50, levels: "99990000", ageMs: -50 } },
+    ],
+  },
   "turns fully toward a voice with faceVoice": {
     untilMs: 800,
     inputs: [
@@ -132,6 +147,41 @@ describe("a version 3 head's blending", () => {
     for (let step = 0; step < 50; step += 1) state = realiseStep(state, SIMULATED_LIMITS, FRAME_MS);
     expect(state.pan.position).toBeCloseTo(60, 5);
     expect(state.tilt.position).toBeCloseTo(5, 5);
+  });
+
+  it("sways only once the chunk sounds, within the envelope, and not while held", () => {
+    const track: RealiserInput = { type: "speech", chunkId: "t1-0", frameMs: 50, levels: "9999", ageMs: -100 };
+    let state = realiseInput(realiseInput(initialRealiser(), EXPRESSIVE), track);
+    state = realiseStep(state, SIMULATED_LIMITS, 50);
+    expect(state.tilt.position).toBe(0);
+    for (let step = 0; step < 4; step += 1) state = realiseStep(state, SIMULATED_LIMITS, 50);
+    expect(state.tilt.position).toBeGreaterThan(0);
+    expect(state.tilt.position).toBeLessThanOrEqual(ENVELOPE.tiltDeg * 0.3 + 1e-9);
+    // Past its end, the track is gone.
+    for (let step = 0; step < 4; step += 1) state = realiseStep(state, SIMULATED_LIMITS, 50);
+    expect(state.speech).toBeUndefined();
+    const held = realiseInput(realiseInput(initialRealiser(), { ...EXPRESSIVE, expressive: false }), { ...track, ageMs: 0 });
+    expect(realiseStep(held, SIMULATED_LIMITS, 50).tilt.position).toBe(0);
+  });
+
+  it("queues the next chunk's track behind the one sounding, and lets one that began take over", () => {
+    const next: RealiserInput = { type: "speech", chunkId: "t1-1", frameMs: 50, levels: "99", ageMs: -50 };
+    let state = realiseInput(realiseInput(initialRealiser(), EXPRESSIVE), { ...next, chunkId: "t1-0", levels: "1111", ageMs: 0 });
+    state = realiseInput(realiseStep(state, SIMULATED_LIMITS, 50), next);
+    expect(state.speech?.chunkId).toBe("t1-0");
+    expect(state.queued?.chunkId).toBe("t1-1");
+    // Its estimated start passes while the first still sounds: it waits, then plays from its start.
+    for (let step = 0; step < 3; step += 1) state = realiseStep(state, SIMULATED_LIMITS, 50);
+    expect(state.speech).toMatchObject({ chunkId: "t1-1", elapsedMs: 0 });
+    expect(state.queued).toBeUndefined();
+    // Said to have begun (age 0): it takes over at once, and leaves the queue.
+    let told = realiseInput(
+      realiseInput(realiseInput(initialRealiser(), EXPRESSIVE), { ...next, chunkId: "t1-0", levels: "1111", ageMs: 0 }),
+      next,
+    );
+    told = realiseInput(told, { ...next, ageMs: 0 });
+    expect(told.speech).toMatchObject({ chunkId: "t1-1", elapsedMs: 0 });
+    expect(told.queued).toBeUndefined();
   });
 
   it("does no gesture without an envelope, or while expressive motion is off", () => {

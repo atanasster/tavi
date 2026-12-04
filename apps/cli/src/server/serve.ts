@@ -80,6 +80,7 @@ import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../fea
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
+import { derivedSpeechTrack } from "../features/device/speech-track.js";
 import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -855,6 +856,7 @@ export async function serve(
         if (output.kind === "attend") link.attend(output.gaze);
         else if (output.kind === "cue") link.cue(output.cue);
         else if (output.kind === "expressive") link.expressive(output.on);
+        else if (output.kind === "speech") link.speech(output.track);
       });
       const stopQuietWatch = watchQuietHours(runtime, state.target.workspaceId);
       motionBodies.set(runtime, () => {
@@ -1235,7 +1237,7 @@ function openSubscription(
     // When each chunk of the reply went to the device: it sounds a little later (`playback.ts`).
     for (const out of spoken.events)
       if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
-        notePlaybackSent(runtime, spokenTask, out.chunkIndex);
+        notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text);
     for (const event of embodimentOfSpeech(spoken.events, spoken.done)) embodimentOf(runtime).dispatch(event);
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
@@ -1699,10 +1701,36 @@ function refreshPlaybackLag(runtime: TaviRuntime): void {
 }
 const playbackLogWarned = new WeakSet<object>();
 
-/** A chunk of `taskId`'s reply went to the device now. */
-function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number): void {
-  playbackOf(runtime).sent(taskId, chunkIndex, monotonicMs());
+/**
+ * A chunk of `taskId`'s reply went to the device now: its loudness track, derived from its words (`speech-track.ts`),
+ * goes to every body at once, timed by when it will begin to sound.
+ */
+function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number, text: string): void {
+  const clock = playbackOf(runtime);
+  const now = monotonicMs();
+  clock.sent(taskId, chunkIndex, now, text);
   if (chunkIndex === 0) refreshPlaybackLag(runtime);
+  dispatchSpeechTrack(runtime, taskId, chunkIndex, now);
+}
+
+/** The chunk's track, its age read from the playback clock at `nowMs`; nothing for a chunk never sent. */
+function dispatchSpeechTrack(runtime: object, taskId: string, chunkIndex: number, nowMs: number): void {
+  const clock = playbackOf(runtime);
+  const start = clock.startOf(taskId, chunkIndex);
+  const text = clock.textOf(taskId, chunkIndex);
+  if (start === undefined || text === undefined) return;
+  const track = derivedSpeechTrack({ taskId, chunkIndex, text, ageMs: nowMs - start.atMs });
+  if (track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
+}
+
+/** The owner's side of `device spoken`'s `started`: the clock knows, and the bodies are told the track's age again. */
+function playbackDepsOf(runtime: object): Pick<PlaybackClock, "started"> {
+  return {
+    started: (taskId, chunkIndex, atMs) => {
+      playbackOf(runtime).started(taskId, chunkIndex, atMs);
+      dispatchSpeechTrack(runtime, taskId, chunkIndex, atMs);
+    },
+  };
 }
 
 /** Each owner's quiet-hours check, while a motion controller is attached. */
@@ -3030,7 +3058,7 @@ async function dispatchCommand(
           return motionLinks.get(runtime)?.stop() ?? false;
         },
         embody: (event) => embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event),
-        playback: playbackOf(runtime),
+        playback: playbackDepsOf(runtime),
         stopSpokenMove: () => {
           if ((spokenMovesRunning.get(runtime) ?? 0) === 0) return false;
           // Aborting its signal stops the controller and waits, bounded, for the move to say it ended.

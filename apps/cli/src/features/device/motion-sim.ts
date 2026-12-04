@@ -233,6 +233,10 @@ export async function startSimulatedController(options: SimulatedControllerOptio
           const gesture = frame.gesture === undefined ? "" : `, ${frame.gesture.kind} ${frame.gesture.id}`;
           log(`cue ${frame.lifecycle ?? "-"} ${frame.expression ?? "-"}${gesture}`);
           head = realiseInput(head, frame);
+        } else if (frame.type === "speech") {
+          // Version 3: the voice's loudness, a chunk at a time; the head sways with it while expressive motion runs.
+          log(`speech ${frame.chunkId} ${String(frame.levels.length)} levels (age ${String(frame.ageMs)} ms)`);
+          head = realiseInput(head, frame);
         } else if (frame.type === "attend") {
           // Version 3: where the voice came from. With faceVoice on, the head turns to it, within its pan limit;
           // with expressive motion, a little, within its envelope.
