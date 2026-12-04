@@ -31,6 +31,7 @@ import {
   type WorkspaceSettingsAnswer,
   DEFAULT_SENSOR_DECIDE,
   DEFAULT_SENSOR_LEARN,
+  SENSOR_SOURCE_ADAPTERS,
   type SensorSources,
   DEFAULT_MOTION_REFLEXES,
   formatSensorKindNumbers,
@@ -440,6 +441,9 @@ export async function configCommand(options: ResolvedDataDirectory<ConfigCommand
 
 /** `sensor.sources` as a line: each home system with its address and how many entities it reads, or none. */
 function formatSensorSources(sources: SensorSources | undefined): string {
-  const home = sources?.["home-assistant"];
-  return home === undefined ? "none" : `home-assistant ${home.url} (${String(home.entities.length)} entities)`;
+  const lines = SENSOR_SOURCE_ADAPTERS.flatMap((adapter) => {
+    const source = sources?.[adapter];
+    return source === undefined ? [] : [`${adapter} ${source.url} (${String(source.entities.length)} entities)`];
+  });
+  return lines.length === 0 ? "none" : lines.join(", ");
 }

@@ -3,12 +3,15 @@ import {
   HOME_ASSISTANT_ENTITY_PATTERN,
   type HomeAssistantSourceConfig,
   homeAssistantUrlProblem,
+  MQTT_PREFIX_PATTERN,
+  type MqttSourceConfig,
+  mqttUrlProblem,
   SENSOR_SOURCE_ADAPTERS,
   SENSOR_SOURCE_ENTITIES_MAX,
   type SensorSources,
   type WorkspaceSettingsAnswer,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { LearnedShift } from "@tavi/sensors";
 
 import { EXIT } from "../../cli/exit.js";
@@ -55,8 +58,21 @@ async function readSources(
 }
 
 /** One home system's line, as `source list` prints it. */
-const sourceLine = (adapter: string, config: HomeAssistantSourceConfig): string =>
-  `${adapter} ${config.url} (token: ${config.tokenRef})\n${config.entities.map((entity) => `  ${entity}\n`).join("")}`;
+/** The credential a source's secret is kept under, when it has one. */
+const secretRefOf = (config: HomeAssistantSourceConfig | MqttSourceConfig): string | undefined =>
+  "tokenRef" in config ? config.tokenRef : config.passwordRef;
+
+const sourceLine = (adapter: string, config: HomeAssistantSourceConfig | MqttSourceConfig): string => {
+  const secret = secretRefOf(config);
+  const user = "username" in config && config.username !== undefined ? `user ${config.username}, ` : "";
+  const details =
+    secret === undefined
+      ? user === ""
+        ? ""
+        : ` (${user.slice(0, -2)})`
+      : ` (${user}${"tokenRef" in config ? "token" : "password"}: ${secret})`;
+  return `${adapter} ${config.url}${details}\n${config.entities.map((entity) => `  ${entity}\n`).join("")}`;
+};
 
 /** `tavi sensor source add|list|remove`: the home systems the owner reads, kept in `sensor.sources`. */
 async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
@@ -78,9 +94,15 @@ async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
   let next: SensorSources;
   if (options.sourceVerb === "add") {
     const url = options.url ?? "";
-    const problem = homeAssistantUrlProblem(url);
+    const problem = adapter === "mqtt" ? mqttUrlProblem(url) : homeAssistantUrlProblem(url);
     if (problem !== undefined) {
-      io.stderr(`sensor source add: ${JSON.stringify(url)} is not a Home Assistant address: ${problem}\n`);
+      io.stderr(
+        `sensor source add: ${JSON.stringify(url)} is not ${adapter === "mqtt" ? "an MQTT broker's" : "a Home Assistant"} address: ${problem}\n`,
+      );
+      return EXIT.usage;
+    }
+    if (options.discoveryPrefix !== undefined && !MQTT_PREFIX_PATTERN.test(options.discoveryPrefix)) {
+      io.stderr(`sensor source add: ${JSON.stringify(options.discoveryPrefix)} is not a discovery prefix: one topic level, no wildcards\n`);
       return EXIT.usage;
     }
     const entities = [...new Set(options.entities ?? [])];
@@ -93,10 +115,18 @@ async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
       io.stderr(`sensor source add: at most ${String(SENSOR_SOURCE_ENTITIES_MAX)} entities\n`);
       return EXIT.usage;
     }
-    next = {
-      ...current,
-      [adapter]: { url: url.replace(/\/+$/, ""), entities, tokenRef: options.tokenRef ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF },
-    };
+    const address = url.replace(/\/+$/, "");
+    next =
+      adapter === "mqtt"
+        ? {
+            ...current,
+            mqtt: {
+              url: address,
+              entities,
+              ...definedOnly({ username: options.username, passwordRef: options.passwordRef, discoveryPrefix: options.discoveryPrefix }),
+            },
+          }
+        : { ...current, "home-assistant": { url: address, entities, tokenRef: options.tokenRef ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF } };
   } else {
     if (current[adapter] === undefined) {
       io.stdout(`${adapter} was not read.\n`);
@@ -124,11 +154,17 @@ async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
   else if (added === undefined) io.stdout(`Stopped reading ${adapter}.\n`);
   else {
     io.stdout(`Reading ${String(added.entities.length)} entities from ${adapter} at ${added.url}.\n`);
-    const stored = await listCredentialRefs(options.dataDirectory).then(
-      (listing) => listing.valid.includes(added.tokenRef),
-      () => true,
-    );
-    if (!stored) io.stdout(`Store its long-lived access token: tavi credentials set ${added.tokenRef} --file <path>\n`);
+    const secret = secretRefOf(added);
+    const stored =
+      secret === undefined ||
+      (await listCredentialRefs(options.dataDirectory).then(
+        (listing) => listing.valid.includes(secret),
+        () => true,
+      ));
+    if (!stored)
+      io.stdout(
+        `Store its ${"tokenRef" in added ? "long-lived access token" : "password"}: tavi credentials set ${secret} --file <path>\n`,
+      );
   }
   return EXIT.ok;
 }

@@ -165,6 +165,36 @@ describe("tavi sensor source", () => {
     expect(() => parseArgs(["sensor", "source", "remove"])).toThrow(/needs the home system/);
     expect(() => parseArgs(["sensor", "source", "list", "--url", "x"])).toThrow(/does not accept --url/);
     expect(() => parseArgs(["sensor", "source", "watch"])).toThrow(/takes add, list, remove/);
+    expect(
+      parseArgs([
+        "sensor",
+        "source",
+        "add",
+        "mqtt",
+        "--url",
+        "mqtt://192.168.1.20:1883",
+        "--entity",
+        "binary_sensor.hall_motion_occupancy",
+        "--username",
+        "tavi",
+        "--password-ref",
+        "mqtt.password",
+      ]),
+    ).toMatchObject({
+      sensor: {
+        adapter: "mqtt",
+        url: "mqtt://192.168.1.20:1883",
+        username: "tavi",
+        passwordRef: "mqtt.password",
+        entities: ["binary_sensor.hall_motion_occupancy"],
+      },
+    });
+    expect(() =>
+      parseArgs(["sensor", "source", "add", "home-assistant", "--url", "http://ha:8123", "--entity", "a.b", "--username", "me"]),
+    ).toThrow(/--username is for sensor source add mqtt/);
+    expect(() => parseArgs(["sensor", "source", "add", "mqtt", "--url", "mqtt://b", "--entity", "a.b", "--token-ref", "x"])).toThrow(
+      /takes --password-ref/,
+    );
   });
 
   it("adds, lists and removes Home Assistant with no owner running, and refuses an address or entity it cannot read", async () => {
@@ -195,6 +225,25 @@ describe("tavi sensor source", () => {
     const badEntity = await run({ sourceVerb: "add", adapter: "home-assistant", url: "http://ha:8123", entities: ["Front Door"] });
     expect(badEntity).toMatchObject({ code: EXIT.usage });
     expect(badEntity.err).toContain("is not an entity id");
+    const mqtt = await run({
+      sourceVerb: "add",
+      adapter: "mqtt",
+      url: "mqtt://192.168.1.20:1883",
+      entities: ["binary_sensor.hall_motion_occupancy"],
+      username: "tavi",
+      passwordRef: "mqtt.password",
+    });
+    expect(mqtt.out).toBe(
+      "Reading 1 entities from mqtt at mqtt://192.168.1.20:1883.\nStore its password: tavi credentials set mqtt.password --file <path>\n",
+    );
+    expect((await run({ sourceVerb: "list" })).out).toContain(
+      "mqtt mqtt://192.168.1.20:1883 (user tavi, password: mqtt.password)\n  binary_sensor.hall_motion_occupancy\n",
+    );
+    const badBroker = await run({ sourceVerb: "add", adapter: "mqtt", url: "http://192.168.1.20", entities: ["a.b"] });
+    expect(badBroker.err).toContain("is not an MQTT broker's address: not mqtt or mqtts");
+    const badPrefix = await run({ sourceVerb: "add", adapter: "mqtt", url: "mqtt://b", entities: ["a.b"], discoveryPrefix: "home/#" });
+    expect(badPrefix.err).toContain("is not a discovery prefix");
+    expect((await run({ sourceVerb: "remove", adapter: "mqtt" })).out).toBe("Stopped reading mqtt.\n");
     expect((await run({ sourceVerb: "remove", adapter: "home-assistant" })).out).toBe("Stopped reading home-assistant.\n");
     expect((await run({ sourceVerb: "list" })).out).toContain("No home system is read");
   });

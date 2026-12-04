@@ -6,9 +6,17 @@ export {
   homeAssistantSocketUrl,
   type HomeAssistantSourceOptions,
   MAX_MESSAGE_BYTES,
-  NO_TOKEN_RETRY_MS,
-  RECONNECT_FIRST_MS,
-  RECONNECT_MAX_MS,
-  REFUSED_RETRY_MS,
   type SocketLike,
 } from "./home-assistant.js";
+export { NO_SECRET_RETRY_MS, RECONNECT_FIRST_MS, RECONNECT_MAX_MS, REFUSED_RETRY_MS } from "./reconnect.js";
+export {
+  createMqttSource,
+  DEFAULT_DISCOVERY_PREFIX,
+  discoveredEntity,
+  MQTT_SOURCE_ID,
+  type MqttSocket,
+  type MqttSourceOptions,
+  slugOf,
+  stateOf,
+  valueJsonKey,
+} from "./mqtt.js";

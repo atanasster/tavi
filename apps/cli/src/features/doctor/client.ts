@@ -154,7 +154,7 @@ function osProbeLines(probes: unknown, t: CoreT): string[] {
 
 /** The home systems' sources (`sensor.sources`): one line each, and what was dropped, if anything. */
 function sensorSourceLines(sources: unknown, t: CoreT): string[] {
-  const NAMES: Readonly<Record<string, string>> = { "home-assistant": "Home Assistant" };
+  const NAMES: Readonly<Record<string, string>> = { "home-assistant": "Home Assistant", mqtt: "MQTT" };
   return (Array.isArray(sources) ? sources : []).flatMap((entry) => {
     const source = recordOf(entry);
     const name = NAMES[String(source["adapter"])] ?? String(source["adapter"] ?? "?");

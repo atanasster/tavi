@@ -854,7 +854,7 @@ export const terminal = {
   "cli.doctor.homeSource.connecting": "{name}: свързва се",
   "cli.doctor.homeSource.down": "{name}: недостъпен ({reason}); опитва отново",
   "cli.doctor.homeSource.refused":
-    "{name}: {reason}; запази дълготраен токен за достъп с tavi credentials set (виж tavi sensor source list)",
+    "{name}: {reason}; запази токена или паролата му с tavi credentials set, под името, което показва tavi sensor source list",
   "cli.doctor.homeSource.dropped": "отхвърлени: {capped} аларми над часовия лимит, {refusedText} с текст, който звучи като указания",
   "cli.doctor.osProbe.on": "Проверка на компютъра {probe}: прочетена",
   "cli.doctor.osProbe.waiting": "Проверка на компютъра {probe}: чака първото си отчитане",

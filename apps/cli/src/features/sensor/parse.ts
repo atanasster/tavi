@@ -39,19 +39,28 @@ Actions:
                              long-lived access token first with tavi
                              credentials set ${DEFAULT_HOME_ASSISTANT_TOKEN_REF} --file <path>.
                              Adding it again replaces the entities
+  source add mqtt            Read the entities you list from an MQTT broker
+                             that carries Home Assistant's discovery messages,
+                             such as Zigbee2MQTT's, with no Home Assistant
   source list                The home systems read, with their entities
-  source remove home-assistant
-                             Stop reading it
+  source remove <system>     Stop reading home-assistant or mqtt
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
   --reset <n|all>            (review) Reset the statement numbered n, or all
   --url <address>            (source add) Home Assistant's address, such as
-                             http://homeassistant.local:8123
+                             http://homeassistant.local:8123, or the broker's,
+                             such as mqtt://192.168.1.20:1883 or mqtts://…
   --entity <id>              (source add) An entity to read, such as
                              binary_sensor.front_door; repeat it for more
-  --token-ref <ref>          (source add) The credential holding the token
-                             (default: ${DEFAULT_HOME_ASSISTANT_TOKEN_REF})
+  --token-ref <ref>          (source add home-assistant) The credential
+                             holding the token (default:
+                             ${DEFAULT_HOME_ASSISTANT_TOKEN_REF})
+  --username <name>          (source add mqtt) The broker's user name
+  --password-ref <ref>       (source add mqtt) The credential holding the
+                             broker's password; without it, none is sent
+  --discovery-prefix <p>     (source add mqtt) Where the discovery messages
+                             are (default: homeassistant)
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
   --format <text|json>       Output format (default: text)
@@ -78,6 +87,9 @@ export interface SensorCliOptions {
   readonly url?: string;
   readonly entities?: readonly string[];
   readonly tokenRef?: string;
+  readonly username?: string;
+  readonly passwordRef?: string;
+  readonly discoveryPrefix?: string;
   /** (report) The kind reported, and whether it is on. */
   readonly kind?: SensorReportKind;
   readonly on?: boolean;
@@ -149,7 +161,9 @@ function parseSource(argv: readonly string[]): ParsedCommand {
   const adds = verb === "add";
   const args = parseFlags(rest, {
     usage: SENSOR_USAGE,
-    valued: adds ? ["--url", "--entity", "--token-ref", "--format", "--data-dir"] : ["--format", "--data-dir"],
+    valued: adds
+      ? ["--url", "--entity", "--token-ref", "--username", "--password-ref", "--discovery-prefix", "--format", "--data-dir"]
+      : ["--format", "--data-dir"],
     lists: ["--entity"],
     switches: [],
     unknown: (name) => `sensor source ${verb} does not accept ${name}`,
@@ -173,6 +187,10 @@ function parseSource(argv: readonly string[]): ParsedCommand {
       "sensor source add needs --url and at least one --entity, such as: tavi sensor source add home-assistant --url http://homeassistant.local:8123 --entity binary_sensor.front_door",
       SENSOR_USAGE,
     );
+  const mqttOnly = ["--username", "--password-ref", "--discovery-prefix"].find((flag) => flags.has(flag));
+  if (positionals[0] !== "mqtt" && mqttOnly !== undefined) throw new UsageError(`${mqttOnly} is for sensor source add mqtt`, SENSOR_USAGE);
+  if (positionals[0] === "mqtt" && flags.has("--token-ref"))
+    throw new UsageError("--token-ref is for sensor source add home-assistant; an MQTT broker takes --password-ref", SENSOR_USAGE);
   const format = flags.get("--format");
   if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", SENSOR_USAGE);
   return {
@@ -181,8 +199,15 @@ function parseSource(argv: readonly string[]): ParsedCommand {
       action: "source",
       sourceVerb: verb as SensorSourceVerb,
       ...(positionals[0] === undefined ? {} : { adapter: positionals[0] as SensorSourceAdapter }),
-      ...(adds ? { entities, tokenRef: flags.get("--token-ref") ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF } : {}),
-      ...definedOnly({ url, format: format as "text" | "json" | undefined }),
+      ...(adds && positionals[0] === "home-assistant" ? { tokenRef: flags.get("--token-ref") ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF } : {}),
+      ...(adds ? { entities } : {}),
+      ...definedOnly({
+        url,
+        username: flags.get("--username"),
+        passwordRef: flags.get("--password-ref"),
+        discoveryPrefix: flags.get("--discovery-prefix"),
+        format: format as "text" | "json" | undefined,
+      }),
       ...dataDirectoryFlag(flags),
     },
   };

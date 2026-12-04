@@ -1,6 +1,8 @@
 import { HOME_ASSISTANT_ENTITY_PATTERN } from "@tavi/contracts";
 import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/plugin-types";
 
+import { defaultSleep, type Ending, keepConnected } from "./reconnect.js";
+
 /**
  * Home Assistant as a sensor source: its WebSocket API, one long-lived access token, and `subscribe_entities` for the
  * entities the person listed and no other, so the server sends only theirs. Each state is mapped by the entity's
@@ -26,11 +28,6 @@ export const HOME_ASSISTANT_KINDS = [
   "audio.event",
 ] as const;
 
-/** The first wait before connecting again, doubled each time it fails, up to `RECONNECT_MAX_MS`. */
-export const RECONNECT_FIRST_MS = 1_000;
-export const RECONNECT_MAX_MS = 60_000;
-/** How long before trying a refused token again: the person may have stored a new one. */
-export const REFUSED_RETRY_MS = 5 * 60_000;
 /** The largest message parsed; a bigger one ends the connection, and the doctor says why. */
 export const MAX_MESSAGE_BYTES = 256 * 1024;
 
@@ -123,17 +120,6 @@ export function homeAssistantObservation(
   return undefined;
 }
 
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    function done(): void {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-  });
-
 const defaultConnect = (url: string): SocketLike => new WebSocket(url) as unknown as SocketLike;
 
 interface EntityState {
@@ -143,12 +129,6 @@ interface EntityState {
 
 const recordOf = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-/** How one connection ended: closed or failed (try again soon), or the token was refused (try again much later). */
-type Ending = { readonly refused: boolean; readonly reason: string; readonly authed: boolean };
-
-/** How long before asking for the token again when none is stored: soon, as the person was just told to store one. */
-export const NO_TOKEN_RETRY_MS = 10_000;
 
 export function createHomeAssistantSource(options: HomeAssistantSourceOptions): SensorSource {
   const entities = [...new Set(options.entities)].filter((entity) => HOME_ASSISTANT_ENTITY_PATTERN.test(entity));
@@ -264,23 +244,21 @@ export function createHomeAssistantSource(options: HomeAssistantSourceOptions): 
     id: HOME_ASSISTANT_SOURCE_ID,
     kinds: HOME_ASSISTANT_KINDS,
     async start(handlers, signal) {
-      let wait = RECONNECT_FIRST_MS;
-      while (!signal.aborted) {
-        status = { ...status, state: "connecting" };
-        const token = await options.token().catch(() => undefined);
-        const missing = token === undefined || token === "";
-        const ending: Ending = missing
-          ? { refused: true, reason: "no token is stored", authed: false }
-          : await once(token, handlers, signal);
-        if (signal.aborted) break;
-        // What it said goes stale: nothing from it is current while it is down.
-        handlers.down(sensors);
-        status = { ...status, state: ending.refused ? "refused" : "down", reason: ending.reason };
-        if (ending.authed) wait = RECONNECT_FIRST_MS;
-        await sleep(missing ? NO_TOKEN_RETRY_MS : ending.refused ? REFUSED_RETRY_MS : wait, signal);
-        if (!ending.refused) wait = Math.min(RECONNECT_MAX_MS, wait * 2);
-      }
-      handlers.down(sensors);
+      await keepConnected({
+        signal,
+        secret: options.token,
+        secretRequired: true,
+        missingReason: "no token is stored",
+        once: async (token) => await once(token ?? "", handlers, signal),
+        connecting: () => {
+          status = { ...status, state: "connecting" };
+        },
+        ended: (ending) => {
+          status = { ...status, state: ending.refused ? "refused" : "down", reason: ending.reason };
+        },
+        down: () => handlers.down(sensors),
+        sleep,
+      });
     },
     status: () => ({ ...status }),
   };

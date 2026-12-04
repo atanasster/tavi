@@ -836,7 +836,7 @@ export const terminal = {
   "cli.doctor.homeSource.connecting": "{name}: connecting",
   "cli.doctor.homeSource.down": "{name}: down ({reason}); trying again",
   "cli.doctor.homeSource.refused":
-    "{name}: {reason}; store a long-lived access token with tavi credentials set (see tavi sensor source list)",
+    "{name}: {reason}; store its token or password with tavi credentials set, under the name tavi sensor source list shows",
   "cli.doctor.homeSource.dropped": "dropped: {capped} alarms past the hourly limit, {refusedText} with text that read as instructions",
   "cli.doctor.osProbe.on": "OS probe {probe}: read",
   "cli.doctor.osProbe.waiting": "OS probe {probe}: waiting for its first reading",

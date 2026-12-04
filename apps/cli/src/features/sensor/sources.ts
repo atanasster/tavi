@@ -56,9 +56,22 @@ async function defaultMake(
   sources: SensorSources,
   options: SensorSourceOptions,
 ): Promise<SensorSource | undefined> {
-  const config = sources[adapter];
+  const { createHomeAssistantSource, createMqttSource } = await import("@tavi/plugin-sensors");
+  if (adapter === "mqtt") {
+    const config = sources.mqtt;
+    if (config === undefined) return undefined;
+    const { passwordRef } = config;
+    return createMqttSource({
+      url: config.url,
+      entities: config.entities,
+      ...(config.username === undefined ? {} : { username: config.username }),
+      ...(passwordRef === undefined ? {} : { password: async () => (await options.readSecret(passwordRef)) ?? undefined }),
+      ...(config.discoveryPrefix === undefined ? {} : { discoveryPrefix: config.discoveryPrefix }),
+      now: options.now,
+    });
+  }
+  const config = sources["home-assistant"];
   if (config === undefined) return undefined;
-  const { createHomeAssistantSource } = await import("@tavi/plugin-sensors");
   return createHomeAssistantSource({
     url: config.url,
     entities: config.entities,

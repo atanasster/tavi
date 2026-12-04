@@ -17,7 +17,7 @@ In Home Assistant, open your profile, then **Security**, and under **Long-lived 
 
 ## 2. Choose the sensors Tavi reads
 
-Name Home Assistant's address and each sensor, by its entity id (Home Assistant shows it under the entity's **Settings**): `tavi sensor source add home-assistant --url http://homeassistant.local:8123 --entity binary_sensor.hall_motion --entity binary_sensor.front_door --entity binary_sensor.kitchen_smoke --entity sensor.office_temperature`. Tavi reads only these, up to 64; run it again with a new list to change them. It understands presence and motion, doors and windows, smoke, carbon monoxide and water alarms, temperature, humidity, light, CO₂, air quality and noise, and buttons and doorbells.
+Name Home Assistant's address and each sensor, by its entity id (Home Assistant shows it under the entity's **Settings**): `tavi sensor source add home-assistant --url http://homeassistant.local:8123 --entity binary_sensor.hall_motion --entity binary_sensor.front_door --entity binary_sensor.kitchen_smoke --entity sensor.office_temperature`. Tavi reads only these, up to 64; run it again with a new list to change them. It understands presence and motion, doors and windows, smoke, carbon monoxide and water alarms, temperature, humidity, light, CO₂, air quality and noise, and buttons and doorbells. No Home Assistant, but Zigbee2MQTT? Read its broker the same way: `tavi sensor source add mqtt --url mqtt://192.168.1.20:1883 --entity binary_sensor.hall_motion_occupancy`, with `--username` and `--password-ref` if it asks for them ([CLI.md](../../CLI.md#tavi-sensor)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/connect-your-homes-sensors/02-choose-the-sensors-tavi-reads-dark.svg">

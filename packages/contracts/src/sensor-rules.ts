@@ -166,7 +166,7 @@ export type SensorOsProbe = (typeof SENSOR_OS_PROBES)[number];
 export const SensorOsSchema = z.array(z.enum(SENSOR_OS_PROBES)).max(SENSOR_OS_PROBES.length);
 
 /** The home systems a sensor source reads (`tavi sensor source add <adapter>`). */
-export const SENSOR_SOURCE_ADAPTERS = ["home-assistant"] as const;
+export const SENSOR_SOURCE_ADAPTERS = ["home-assistant", "mqtt"] as const;
 export type SensorSourceAdapter = (typeof SENSOR_SOURCE_ADAPTERS)[number];
 /** The most entities one source reads: only those the person listed. */
 export const SENSOR_SOURCE_ENTITIES_MAX = 64;
@@ -181,6 +181,7 @@ declare const URL: new (
 ) => {
   readonly protocol: string;
   readonly hostname: string;
+  readonly pathname: string;
   readonly username: string;
   readonly password: string;
   readonly search: string;
@@ -215,8 +216,47 @@ export const HomeAssistantSourceSchema = z.strictObject({
 });
 export type HomeAssistantSourceConfig = z.infer<typeof HomeAssistantSourceSchema>;
 
+/**
+ * Why `url` cannot be an MQTT broker's address, or undefined when it can: mqtt or mqtts, a host, an optional port,
+ * and nothing else. A user name goes in its own field and a password in the credential store, never in the address.
+ */
+export function mqttUrlProblem(url: string): string | undefined {
+  let parsed: InstanceType<typeof URL>;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "not a URL";
+  }
+  if (parsed.protocol !== "mqtt:" && parsed.protocol !== "mqtts:") return "not mqtt or mqtts";
+  if (parsed.hostname === "") return "no host";
+  if (parsed.username !== "" || parsed.password !== "") return "a user name or password in the address";
+  if (parsed.pathname !== "" && parsed.pathname !== "/") return "a path in the address";
+  if (parsed.search !== "" || parsed.hash !== "") return "a query or fragment in the address";
+  return undefined;
+}
+
+/** An MQTT topic level a discovery prefix may be: no wildcards, no slashes. */
+export const MQTT_PREFIX_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export const MqttSourceSchema = z.strictObject({
+  url: z
+    .string()
+    .max(512)
+    .refine((url) => mqttUrlProblem(url) === undefined, { message: "not an MQTT broker's address" }),
+  entities: z.array(z.string().max(255).regex(HOME_ASSISTANT_ENTITY_PATTERN)).min(1).max(SENSOR_SOURCE_ENTITIES_MAX),
+  username: z.string().min(1).max(128).optional(),
+  /** The credential holding the broker's password; absent, it connects with none. */
+  passwordRef: z.string().max(128).regex(SECRET_KEY_REF_PATTERN).optional(),
+  /** Where the discovery configs are; absent, `homeassistant`. */
+  discoveryPrefix: z.string().regex(MQTT_PREFIX_PATTERN).optional(),
+});
+export type MqttSourceConfig = z.infer<typeof MqttSourceSchema>;
+
 /** `sensor.sources`: the home systems read, by adapter, each with the entities the person listed. Absent: none. */
-export const SensorSourcesSchema = z.strictObject({ "home-assistant": HomeAssistantSourceSchema.optional() });
+export const SensorSourcesSchema = z.strictObject({
+  "home-assistant": HomeAssistantSourceSchema.optional(),
+  mqtt: MqttSourceSchema.optional(),
+});
 export type SensorSources = z.infer<typeof SensorSourcesSchema>;
 
 /** The most alarms an outside source raises in an hour: more are dropped, so a home system cannot sound one on a loop. */
