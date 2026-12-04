@@ -1,0 +1,422 @@
+{
+  "version": 1,
+  "turns": [
+    {
+      "id": "alone",
+      "note": "The person alone: their words and the reply on every screen allowed them; never on the paired or read-only one.",
+      "secrets": [
+        "call my doctor"
+      ],
+      "steps": [
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 0,
+            "speaker": "person",
+            "text": "call my",
+            "lang": "en",
+            "final": false,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 500,
+            "speaker": "person",
+            "text": "call my doctor",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 1500,
+            "speaker": "agent",
+            "text": "Calling Dr. Ivanova now.",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": "second-arrives",
+      "note": "Someone comes in while the person's words are up: they leave the device's own screen too.",
+      "secrets": [
+        "my test results"
+      ],
+      "steps": [
+        {
+          "atMs": 0,
+          "othersPresent": false
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 100,
+            "speaker": "person",
+            "text": "read me my test results",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "atMs": 900,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 1000,
+            "speaker": "agent",
+            "text": "They are in your inbox.",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": "two-from-the-start",
+      "note": "Two people present before anything is said: nothing private reaches any screen.",
+      "secrets": [
+        "transfer the rent"
+      ],
+      "steps": [
+        {
+          "atMs": 0,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 200,
+            "speaker": "person",
+            "text": "transfer the rent",
+            "lang": "en",
+            "final": false,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 600,
+            "speaker": "person",
+            "text": "transfer the rent to Maria",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-body",
+      "note": "A message card's body is private; it is taken off when a guest arrives.",
+      "secrets": [
+        "the biopsy came back"
+      ],
+      "steps": [
+        {
+          "event": {
+            "kind": "card",
+            "atMs": 0,
+            "card": {
+              "cardId": "m-1",
+              "slot": "main",
+              "kind": "message",
+              "title": "From the clinic",
+              "body": "the biopsy came back clear",
+              "confirm": "tap",
+              "armMs": 0,
+              "ttlMs": 30000,
+              "tainted": true
+            },
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "tick",
+            "atMs": 400
+          }
+        },
+        {
+          "atMs": 800,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "tick",
+            "atMs": 1200
+          }
+        }
+      ]
+    },
+    {
+      "id": "guest-leaves",
+      "note": "After the guest leaves, the person's words show again on the device's own screen only.",
+      "secrets": [
+        "my password hint"
+      ],
+      "steps": [
+        {
+          "atMs": 0,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 100,
+            "speaker": "person",
+            "text": "what is my password hint",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "atMs": 2000,
+          "othersPresent": false
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 2100,
+            "speaker": "person",
+            "text": "what is my password hint again",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bulgarian",
+      "note": "Bulgarian words, in Cyrillic, are as private as English ones.",
+      "secrets": [
+        "обади се на лекаря"
+      ],
+      "steps": [
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 0,
+            "speaker": "person",
+            "text": "обади се на лекаря",
+            "lang": "bg",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "atMs": 500,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 700,
+            "speaker": "agent",
+            "text": "Обаждам се.",
+            "lang": "bg",
+            "final": true,
+            "ttlMs": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": "replaced",
+      "note": "A private caption replaced by the agent's: the next guest sees only the agent's words.",
+      "secrets": [
+        "remind me about the lawyer"
+      ],
+      "steps": [
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 0,
+            "speaker": "person",
+            "text": "remind me about the lawyer",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 800,
+            "speaker": "agent",
+            "text": "I will remind you at five.",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000
+          }
+        },
+        {
+          "atMs": 1200,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "tick",
+            "atMs": 1300
+          }
+        }
+      ]
+    },
+    {
+      "id": "expired",
+      "note": "A private caption that ran out is not sent again, neither to the screens held nor to one at the device that attaches after a guest came in.",
+      "secrets": [
+        "my bank balance"
+      ],
+      "steps": [
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 0,
+            "speaker": "person",
+            "text": "my bank balance",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 1000,
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "tick",
+            "atMs": 1500
+          }
+        },
+        {
+          "atMs": 2000,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "tick",
+            "atMs": 2500
+          }
+        }
+      ]
+    },
+    {
+      "id": "busy-room",
+      "note": "Presence goes up and down mid-turn; each private caption is shown only while the person is alone.",
+      "secrets": [
+        "cancel my appointment",
+        "with the dentist"
+      ],
+      "steps": [
+        {
+          "atMs": 0,
+          "othersPresent": false
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 100,
+            "speaker": "person",
+            "text": "cancel my appointment",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "atMs": 400,
+          "othersPresent": true
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 500,
+            "speaker": "person",
+            "text": "with the dentist",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "atMs": 900,
+          "othersPresent": false
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 1000,
+            "speaker": "agent",
+            "text": "Cancelled.",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": "status-and-cards",
+      "note": "Status marks and the agent's words reach every screen; the person's words never reach the paired one.",
+      "secrets": [
+        "turn off the alarm"
+      ],
+      "steps": [
+        {
+          "event": {
+            "kind": "status",
+            "atMs": 0,
+            "muted": false,
+            "quiet": true
+          }
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 100,
+            "speaker": "person",
+            "text": "turn off the alarm",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000,
+            "private": true
+          }
+        },
+        {
+          "event": {
+            "kind": "caption",
+            "atMs": 400,
+            "speaker": "agent",
+            "text": "Alarm off.",
+            "lang": "en",
+            "final": true,
+            "ttlMs": 5000
+          }
+        }
+      ]
+    }
+  ]
+}
