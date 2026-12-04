@@ -125,9 +125,10 @@ describe("tavi setup vision's answer", () => {
     const local = ["--base-url", "http://127.0.0.1:9/v1", "--credential", "box.key", "--model", "qwen", "--data-dir", directory];
     expect(await main(["models", "add", "box", ...local], { io: quiet })).toBe(EXIT.ok);
     let out = "";
-    const io = { stdout: (chunk: string) => void (out += chunk), stderr: () => undefined, isTty: false };
+    let err = "";
+    const io = { stdout: (chunk: string) => void (out += chunk), stderr: (chunk: string) => void (err += chunk), isTty: false };
     const args = ["setup", "vision", "--tier", "2gb", "--connection", "box", "--credential-file", key, "--json", "--data-dir", directory];
-    expect(await main(args, { io })).toBe(EXIT.taskFailed);
+    expect(await main(args, { io }), err).toBe(EXIT.taskFailed);
     expect(JSON.parse(out)).toMatchObject({ tier: "2gb", bench: { connectionId: "box", ok: false } });
   });
 });

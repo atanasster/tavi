@@ -142,9 +142,10 @@ describe("the vision bench", () => {
       ).toBe(EXIT.ok);
       expect(await main(["config", "set", "camera.glanceBudgetMs", "2000", "--data-dir", directory], { io: quiet })).toBe(EXIT.ok);
       let out = "";
-      const io = { stdout: (chunk: string) => void (out += chunk), stderr: () => undefined, isTty: false };
+      let err = "";
+      const io = { stdout: (chunk: string) => void (out += chunk), stderr: (chunk: string) => void (err += chunk), isTty: false };
       const bench = ["models", "bench", "box", "--vision", "--credential-file", key, "--data-dir", directory];
-      expect(await main(bench, { io })).toBe(EXIT.ok);
+      expect(await main(bench, { io }), err).toBe(EXIT.ok);
       // 448 pixels reads in about 3 s, within the default 4 s but not the workspace's 2 s: 336 does, in 1.7 s.
       expect(JSON.parse(out)).toMatchObject({ ok: true, glanceEdge: 336 });
     } finally {
