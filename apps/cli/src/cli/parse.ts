@@ -41,6 +41,7 @@ import { parseService, type ServiceCommandOptions } from "../features/service/pa
 import { parseDevice, type DeviceCliOptions } from "../features/device/parse.js";
 import { parseSensor, type SensorCliOptions } from "../features/sensor/parse.js";
 import { parseCamera, type CameraCliOptions } from "../features/camera/parse.js";
+import { parseDisplay, type DisplayCliOptions } from "../features/display/parse.js";
 import { parseRemote, type RemoteCommandOptions } from "../features/remote/parse.js";
 import { parseSkills, type SkillsCommandOptions } from "../features/skills/parse.js";
 import { parseSystemPrompt, type SystemPromptCommandOptions } from "../features/system-prompt/parse.js";
@@ -128,6 +129,7 @@ export interface ParsedCommand {
     | "device"
     | "sensor"
     | "camera"
+    | "display"
     | "remote"
     | "sandbox"
     | "approvals"
@@ -186,6 +188,7 @@ export interface ParsedCommand {
   readonly device?: DeviceCliOptions;
   readonly sensor?: SensorCliOptions;
   readonly camera?: CameraCliOptions;
+  readonly display?: DisplayCliOptions;
   readonly remote?: RemoteCommandOptions;
   readonly sandbox?: SandboxCommandOptions;
   /** `tavi backup`/`export`/`restore` — see `MaintenanceCommandOptions`. */
@@ -313,6 +316,7 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "device") return parseDevice(rest);
   if (command === "sensor") return parseSensor(rest);
   if (command === "camera") return parseCamera(rest);
+  if (command === "display") return parseDisplay(rest);
   if (command === "remote") return parseRemote(rest);
   if (command === "sandbox") return parseSandbox(rest);
   if (command === "artifacts") return parseArtifacts(rest);

@@ -133,6 +133,14 @@ import {
   type ClientEvent,
   type DeviceDisplayResult,
   DISPLAY_MAX_SINKS,
+  DISPLAY_PAIRED_MAX,
+  DISPLAY_PERSON_ACTIONS,
+  type DeviceInputResult,
+  type DisplayCapabilities,
+  type DisplayResult,
+  type DisplayScreenName,
+  type DisplayTrust,
+  type PairedScreen,
   type DisplayFrame,
   type DisplaySink,
   isVoiceApprovableCall,
@@ -164,6 +172,13 @@ import { type DisplayCaptions, displayCaptionsOf } from "../features/device/disp
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
 import { attachLineSink, type DisplayHub, displayHubOf, screenPrivacy, withholdPrivate } from "../features/device/display-hub.js";
+import {
+  createDisplayPairings,
+  type DisplayPairings,
+  type PairedScreenRecord,
+  pairedCapabilities,
+  pairedScreensPath,
+} from "../features/device/display-lan.js";
 import { embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
@@ -1098,6 +1113,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "folder",
   "browse",
   "device",
+  "display",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -2041,7 +2057,15 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
 const cameraWatchOf = new WeakMap<object, string>();
 /** The connections that attached as a screen (`device display`), and each one's subscription and its release. */
 const displayConnections = new WeakSet<object>();
-const displayHeldOf = new WeakMap<object, { readonly subscriptionId: string; readonly release: () => void }>();
+const displayHeldOf = new WeakMap<
+  object,
+  {
+    readonly subscriptionId: string;
+    readonly release: () => void;
+    /** Its subscription passes to the screen attached in its place: let go, it leaves the subscription open. */
+    readonly handOver: () => void;
+  }
+>();
 
 /** A display frame as the event a screen's subscription carries. */
 function displayEventOf(
@@ -2066,6 +2090,187 @@ function displayEventOf(
     case "clear":
       return { ...at, kind: "display.clear", clear: frame.clear };
   }
+}
+
+/**
+ * A connection's screen, of the id and trust `make` gives it: subscribed for its frames and held by the display hub.
+ * With `keepSubscription`, a screen the connection holds already is held again on the subscription it has, as it is
+ * now (a paired screen set to show more or less): a subscription is opened only by the request its screen sent.
+ */
+function attachConnectionScreen(
+  runtime: TaviRuntime,
+  connection: IpcConnection,
+  requestId: string,
+  make: (subscriptionId: string) => Pick<DisplaySink, "id" | "trust" | "capabilities">,
+  keepSubscription = false,
+): { readonly ok: true; readonly subscriptionId: string } | IpcRefusal {
+  const hub = screensOf(runtime);
+  const earlier = displayHeldOf.get(connection);
+  const kept = keepSubscription ? earlier?.subscriptionId : undefined;
+  const subscriptionId = kept ?? prefixedId("sub");
+  const made = make(subscriptionId);
+  let sequence = 0;
+  let handedOver = false;
+  const sink: DisplaySink = {
+    ...made,
+    send: (frame) => {
+      sequence += 1;
+      const at = {
+        protocolVersion: CLIENT_PROTOCOL_VERSION,
+        epoch: "display",
+        sequence,
+        runId: "display",
+        attemptId: "display",
+        at: runtime.clock.now(),
+      } as const;
+      connection.sendEvent(subscriptionId, displayEventOf(frame, at));
+    },
+    // The hub lets go of a screen that failed: its subscription goes with it, unless a screen took it over.
+    close: () => {
+      if (!handedOver) connection.dropSubscription(subscriptionId);
+    },
+  };
+  // A connection is one screen: a second `display` replaces its earlier subscription, and frees its place.
+  // Dropping a subscription does not call its `onDropped`, so the earlier one is released here.
+  if (earlier !== undefined) {
+    if (kept !== undefined) earlier.handOver();
+    earlier.release();
+    if (kept === undefined) connection.dropSubscription(earlier.subscriptionId);
+  }
+  let detach: (() => void) | undefined;
+  const release = () => {
+    detach?.();
+    if (displayHeldOf.get(connection)?.release === release) displayHeldOf.delete(connection);
+  };
+  if (kept === undefined) {
+    // Whichever screen holds the subscription when it ends, or the connection closes, is the one let go.
+    const releaseHeld = () => displayHeldOf.get(connection)?.release();
+    connection.createSubscription({ subscriptionId, requestId, onDropped: releaseHeld });
+    connection.onClose(releaseHeld);
+  }
+  const attached = hub.attach(sink);
+  if (!attached.ok) {
+    connection.dropSubscription(subscriptionId);
+    return {
+      ok: false,
+      error: { code: "UNAVAILABLE", message: `the owner holds as many screens as it may (${String(DISPLAY_MAX_SINKS)})` },
+    };
+  }
+  detach = attached.detach;
+  displayConnections.add(connection);
+  displayHeldOf.set(connection, {
+    subscriptionId,
+    release,
+    handOver: () => {
+      handedOver = true;
+    },
+  });
+  return { ok: true, subscriptionId };
+}
+
+/** Each connection that attached a screen paired on the LAN (`display attach`), by the screen's name. */
+const lanScreenOf = new WeakMap<object, DisplayScreenName>();
+
+/** A paired screen attached now: its connection, the request that attached it, and what it said it can show. */
+interface LanHeld {
+  readonly connection: IpcConnection;
+  readonly requestId: string;
+  readonly capabilities: DisplayCapabilities;
+}
+const lanHeldByRuntime = new WeakMap<object, Map<DisplayScreenName, LanHeld>>();
+function lanHeldOf(runtime: object): Map<DisplayScreenName, LanHeld> {
+  let held = lanHeldByRuntime.get(runtime);
+  if (held === undefined) {
+    held = new Map();
+    lanHeldByRuntime.set(runtime, held);
+  }
+  return held;
+}
+
+const pairingsByRuntime = new WeakMap<object, DisplayPairings>();
+/** Each owner's screens paired on the LAN, read from its data directory once. */
+function displayPairingsOf(runtime: TaviRuntime): DisplayPairings {
+  let pairings = pairingsByRuntime.get(runtime);
+  if (pairings === undefined) {
+    pairings = createDisplayPairings({
+      path: pairedScreensPath(runtime.dataDirectory),
+      now: () => Date.parse(runtime.clock.now()),
+      onUnreadable: (message) => runtime.logger.warn(message),
+    });
+    pairingsByRuntime.set(runtime, pairings);
+  }
+  return pairings;
+}
+
+/** Who a screen's connection is to the one gate: at the device (its socket or a board's line), or paired on the LAN. */
+function screenIdentityOf(connection: IpcConnection): { readonly id: string; readonly trust: DisplayTrust } {
+  const lan = lanScreenOf.get(connection);
+  if (lan !== undefined) return { id: `lan:${lan}`, trust: "paired" };
+  return { id: lineScreenIds.get(connection) ?? `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`, trust: "local" };
+}
+
+/**
+ * A paired screen, attached on its connection as `lan:<name>` and sent only what it may show; a screen of that name
+ * attached on another connection is let go first, so a page opened again takes its place.
+ */
+function attachLanScreen(
+  runtime: TaviRuntime,
+  connection: IpcConnection,
+  requestId: string,
+  screen: PairedScreenRecord,
+  capabilities: DisplayCapabilities,
+): { readonly ok: true; readonly subscriptionId: string } | IpcRefusal {
+  const held = lanHeldOf(runtime);
+  const earlier = held.get(screen.name);
+  // One place is kept for a screen at the device, the only one that may approve.
+  const others = [...held.keys()].filter((name) => name !== screen.name).length;
+  if (others >= DISPLAY_MAX_SINKS - 1)
+    return {
+      ok: false,
+      error: { code: "UNAVAILABLE", message: `at most ${String(DISPLAY_MAX_SINKS - 1)} screens on the network are attached at a time` },
+    };
+  if (earlier !== undefined && earlier.connection !== connection) letGoOfLanScreen(held, screen.name);
+  const earlierName = lanScreenOf.get(connection);
+  if (earlierName !== undefined && earlierName !== screen.name) letGoOfLanScreen(held, earlierName);
+  lanScreenOf.set(connection, screen.name);
+  const attached = attachConnectionScreen(
+    runtime,
+    connection,
+    requestId,
+    () => ({ id: `lan:${screen.name}`, trust: "paired", capabilities: pairedCapabilities(capabilities, screen) }),
+    earlierName === screen.name,
+  );
+  if (!attached.ok) {
+    lanScreenOf.delete(connection);
+    displayConnections.delete(connection);
+    if (held.get(screen.name)?.connection === connection) held.delete(screen.name);
+    return attached;
+  }
+  if (held.get(screen.name)?.connection !== connection)
+    connection.onClose(() => {
+      if (held.get(screen.name)?.connection === connection) held.delete(screen.name);
+    });
+  held.set(screen.name, { connection, requestId, capabilities });
+  return attached;
+}
+
+/** A paired screen let go: no more frames, and its connection may no longer send input. */
+function letGoOfLanScreen(held: Map<DisplayScreenName, LanHeld>, name: DisplayScreenName): void {
+  const screen = held.get(name);
+  if (screen === undefined) return;
+  held.delete(name);
+  const subscription = displayHeldOf.get(screen.connection);
+  if (subscription !== undefined) {
+    subscription.release();
+    screen.connection.dropSubscription(subscription.subscriptionId);
+  }
+  displayConnections.delete(screen.connection);
+  lanScreenOf.delete(screen.connection);
+}
+
+/** A paired screen as `display list` shows it. */
+function pairedScreenOf(screen: PairedScreenRecord, held: Map<DisplayScreenName, LanHeld>): PairedScreen {
+  return { name: screen.name, pairedAt: screen.pairedAt, captions: screen.captions, cards: screen.cards, attached: held.has(screen.name) };
 }
 
 /** Each device owner's timer that scores its held notices again. */
@@ -3222,6 +3427,10 @@ async function dispatchCommand(
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
       const action = (value as { readonly action?: string }).action;
+      // A screen on the LAN sends its input through `display`, and nothing else of the device's: never `display`, which
+      // would attach it as a screen at the device.
+      if (lanScreenOf.has(connection) && action !== "input")
+        return { ok: false, error: { code: "NOT_AUTHORIZED", message: "a paired screen's connection may send only its input" } };
       // A screen's connection speaks as a screen only: never as the sidecar.
       if (displayConnections.has(connection) && action !== "display" && action !== "input")
         return {
@@ -3364,13 +3573,12 @@ async function dispatchCommand(
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),
         // A screen on the device's socket, or on a board's line, is someone at the device: it may answer what the
-        // device was asked.
+        // device was asked. One paired on the LAN may wake, stop and answer a question, never an approval.
         ...(displayConnections.has(connection)
           ? {
               screen: {
                 // Its inputs are named by its subscription, so a screen that attaches again counts afresh.
-                id: lineScreenIds.get(connection) ?? `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`,
-                trust: "local" as const,
+                ...screenIdentityOf(connection),
                 gate: inputGateOf(runtime),
                 scene: () => screensOf(runtime).state,
                 now: () => screensOf(runtime).now(),
@@ -3531,54 +3739,12 @@ async function dispatchCommand(
           return { subscriptionId };
         },
         attachDisplay: (capabilities) => {
-          const hub = screensOf(runtime);
-          const subscriptionId = prefixedId("sub");
-          let sequence = 0;
-          const sink: DisplaySink = {
+          const attached = attachConnectionScreen(runtime, connection, requestId, (subscriptionId) => ({
             id: `socket:${subscriptionId}`,
             trust: "local",
             capabilities,
-            send: (frame) => {
-              sequence += 1;
-              const at = {
-                protocolVersion: CLIENT_PROTOCOL_VERSION,
-                epoch: "display",
-                sequence,
-                runId: "display",
-                attemptId: "display",
-                at: runtime.clock.now(),
-              } as const;
-              connection.sendEvent(subscriptionId, displayEventOf(frame, at));
-            },
-            // The hub lets go of a screen that failed: its subscription goes with it.
-            close: () => connection.dropSubscription(subscriptionId),
-          };
-          // A connection is one screen: a second `display` replaces its earlier subscription, and frees its place.
-          // Dropping a subscription does not call its `onDropped`, so the earlier one is released here.
-          const earlier = displayHeldOf.get(connection);
-          if (earlier !== undefined) {
-            earlier.release();
-            connection.dropSubscription(earlier.subscriptionId);
-          }
-          let detach: (() => void) | undefined;
-          const release = () => {
-            detach?.();
-            if (displayHeldOf.get(connection)?.subscriptionId === subscriptionId) displayHeldOf.delete(connection);
-          };
-          connection.createSubscription({ subscriptionId, requestId, onDropped: release });
-          connection.onClose(release);
-          const attached = hub.attach(sink);
-          if (!attached.ok) {
-            connection.dropSubscription(subscriptionId);
-            return {
-              ok: false,
-              error: { code: "UNAVAILABLE", message: `the owner holds as many screens as it may (${String(DISPLAY_MAX_SINKS)})` },
-            };
-          }
-          detach = attached.detach;
-          displayConnections.add(connection);
-          displayHeldOf.set(connection, { subscriptionId, release });
-          return { ok: true, result: { subscriptionId } satisfies DeviceDisplayResult };
+          }));
+          return attached.ok ? { ok: true, result: { subscriptionId: attached.subscriptionId } satisfies DeviceDisplayResult } : attached;
         },
         approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
         voiceApprovable: voiceApprovableOn(runtime),
@@ -3603,6 +3769,77 @@ async function dispatchCommand(
       // The held notices are scored again between requests with what the device's requests are given.
       deviceDepsOf.set(runtime, deps);
       return await deviceCommand(deps, value);
+    },
+    display: async (value) => {
+      // Pairing, listing, removing and setting are the person's, never a page's through the web bridge.
+      if (connection.viaBridge() && DISPLAY_PERSON_ACTIONS.includes(value.action))
+        return { ok: false, error: { code: "NOT_AUTHORIZED", message: `display ${value.action} is the person's: run tavi display` } };
+      const pairings = displayPairingsOf(runtime);
+      const held = lanHeldOf(runtime);
+      switch (value.action) {
+        case "pair": {
+          const code = pairings.pair(value.name);
+          if (code === undefined)
+            return {
+              ok: false,
+              error: {
+                code: "BUDGET_EXCEEDED",
+                message: `as many screens are paired as may be (${String(DISPLAY_PAIRED_MAX)}): remove one first`,
+              },
+            };
+          return { ok: true, result: { action: "pair", name: value.name, ...code } satisfies DisplayResult };
+        }
+        case "list":
+          return {
+            ok: true,
+            result: { action: "list", screens: pairings.list().map((screen) => pairedScreenOf(screen, held)) } satisfies DisplayResult,
+          };
+        case "remove": {
+          const removed = pairings.remove(value.name);
+          letGoOfLanScreen(held, value.name);
+          return { ok: true, result: { action: "remove", removed } satisfies DisplayResult };
+        }
+        case "set": {
+          const screen = pairings.set(value.name, definedOnly({ captions: value.captions, cards: value.cards }));
+          if (screen === undefined) return { ok: false, error: { code: "NOT_FOUND", message: `no screen is paired as ${value.name}` } };
+          // Attached now: attached again, on its own connection, with what it may now be shown.
+          const now = held.get(value.name);
+          if (now !== undefined) attachLanScreen(runtime, now.connection, now.requestId, screen, now.capabilities);
+          return { ok: true, result: { action: "set", screen: pairedScreenOf(screen, held) } satisfies DisplayResult };
+        }
+        case "redeem": {
+          const redeemed = pairings.redeem(value.code);
+          if (redeemed === undefined)
+            return {
+              ok: false,
+              error: { code: "NOT_AUTHORIZED", message: "that code is not one waiting: ask for a new one with tavi display pair" },
+            };
+          return { ok: true, result: { action: "redeem", ...redeemed } satisfies DisplayResult };
+        }
+        case "attach": {
+          const screen = pairings.screenOf(value.token);
+          if (screen === undefined) return { ok: false, error: { code: "NOT_AUTHORIZED", message: "this screen is not paired" } };
+          if (!runtime.memoryProfile.deviceProfile)
+            return { ok: false, error: { code: "UNSUPPORTED", message: "a screen shows a device: run tavi serve --profile device" } };
+          if (displayConnections.has(connection) && !lanScreenOf.has(connection))
+            return { ok: false, error: { code: "NOT_AUTHORIZED", message: "a screen at the device cannot attach as a paired one" } };
+          const attached = attachLanScreen(runtime, connection, requestId, screen, value.capabilities);
+          return attached.ok
+            ? { ok: true, result: { action: "attach", name: screen.name, subscriptionId: attached.subscriptionId } satisfies DisplayResult }
+            : attached;
+        }
+        case "held":
+          return { ok: true, result: { action: "held", held: lanScreenOf.has(connection) } satisfies DisplayResult };
+        case "input": {
+          if (!lanScreenOf.has(connection))
+            return { ok: false, error: { code: "NOT_AUTHORIZED", message: "only a paired screen's connection sends its input" } };
+          // Through the device's own input and its one gate, as the paired screen it is.
+          const answer = await routes.device({ action: "input", input: value.input });
+          return answer.ok
+            ? { ok: true, result: { action: "input", ...(answer.result as DeviceInputResult) } satisfies DisplayResult }
+            : answer;
+        }
+      }
     },
     browse: async (value) => {
       // The canvas's attach picker: folders under the roots, each by a token issued on this connection (I-web).

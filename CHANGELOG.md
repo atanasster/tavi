@@ -34,6 +34,11 @@ change behaviour or stored data.
   is a screen at the device: it is sent the scene on its line, and a touch on
   it answers what the device was asked as the confirm button does. A board
   with a screen and no limits is offered no motion tools.
+- A screen on your network: a tablet's page or a Wi-Fi board connects to the
+  web canvas's `/display/socket`, is paired once with a code from
+  `tavi display pair <name>`, and is sent the face and the state (captions and
+  cards as `tavi display set` allows); it may wake, stop and answer a question,
+  never an approval. `tavi display list` and `remove` manage them.
 - `tavi device simulate-controller --display <profile>` stands in for a
   version 4 board with a screen (`--screen-only` for one with no head,
   `--touch` for a simulated person at it), and `tavi device check-display`

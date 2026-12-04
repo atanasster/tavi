@@ -3288,6 +3288,30 @@ tavi camera <action> [options]
 
 ---
 
+### `tavi display`
+
+Screens on your network that show the device: a tablet's page or a Wi-Fi board, on the web canvas's address ([DEVICE.md](DEVICE.md#a-screen-on-the-network)). A paired screen may wake the device, stop it and answer a question it was asked, never an approval. It runs through the owner (`tavi serve --profile device`), which holds the codes and the screens; with none running it exits `4`.
+
+```bash
+tavi display <action> [options]
+```
+
+#### Actions
+- `pair <name>`: A one-time code of six digits for a screen of this name (lowercase letters, digits and dashes, at most 32), for ten minutes; the screen sends it on `/display/socket`. Five wrong codes void every code waiting. Pairing a name again gives it a new token, and the old one stops working; what it was set to show stays. At most sixteen screens are paired.
+- `list`: The screens paired, whether each is attached now, and what it shows.
+- `remove <name>`: Unpair a screen: it is let go at once, and its token no longer attaches it.
+- `set <name>`: What a screen shows beside the face and the state, with `--captions` and `--cards`; attached, it is sent the scene again as it now is.
+
+#### Options
+- `--captions <on|off>` (`set`): The agent's words as it speaks them. Your own words never reach a screen on the network.
+- `--cards <on|off>` (`set`): The cards it can answer: a question's choices and a message. An approval card never reaches it.
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
+
+A page through the web canvas may not pair, list, remove or set a screen: those are refused `NOT_AUTHORIZED`.
+
+---
+
 ### `tavi remote`
 
 Use a `tavi serve` running on another computer from this one, over SSH. See

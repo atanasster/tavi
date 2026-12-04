@@ -14,6 +14,8 @@ import {
   IPC_PROTOCOL_VERSION,
   UI_CLOSE,
   UI_IPC_PATH,
+  DISPLAY_LAN_PATH,
+  DISPLAY_MAX_SINKS,
   UI_OWNER_PATH,
   UI_SECRET_HEADER,
   UI_SESSION_COOKIE,
@@ -42,6 +44,8 @@ import {
 } from "@tavi/client/node";
 import { assertPipeOwnedHere, privacyProblem, securityHeaders, sha256Hex } from "@tavi/node-kit";
 import { WebSocketServer, type WebSocket } from "ws";
+
+import { relayDisplayScreen } from "./display-relay.js";
 
 import { createPluginUiRoute } from "./plugin-ui-route.js";
 import { oauthCallbackPage } from "../features/oauth/flow.js";
@@ -118,6 +122,8 @@ export const UI_MAX_MESSAGE_BYTES = IPC_MAX_FRAME_BYTES;
 const UI_LIVE_FRAME_DROP_BYTES = 1024 * 1024;
 /** How long a tab has to send its `hello`. */
 const UI_HELLO_DEADLINE_MS = 2_000;
+/** Screens on the LAN connected at once, paired or pairing: twice the screens an owner holds. */
+const DISPLAY_LAN_SOCKETS = DISPLAY_MAX_SINKS * 2;
 /** Ping period; a tab that has not answered the previous ping by the next is gone. */
 const UI_HEARTBEAT_MS = 15_000;
 /**
@@ -165,6 +171,8 @@ export interface UiBridgeOptions {
    * `127.0.0.1`, and its origin the one origin. Every check stays: the one-time link, the session cookie and its secret.
    */
   readonly lanAddress?: string;
+  /** A test's shorter timings for the screens on `/display/socket`. */
+  readonly display?: { readonly helloMs?: number; readonly checkMs?: number };
 }
 
 export interface UiBridge {
@@ -266,6 +274,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   let owner: Connection | undefined;
   let dialing: Promise<Connection | undefined> | undefined;
   let closing = false;
+  /** Screens on the LAN connected now (`/display/socket`), attached or not, and whether each answered the last ping. */
+  const screens = new Set<{ readonly socket: WebSocket; alive: boolean }>();
 
   const server: Server = createServer((request, response) => {
     handle(request, response).catch(() => {
@@ -336,7 +346,15 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     // Registering an upgrade listener makes Node accept every upgrade: anything
     // not routed here is destroyed, never left open.
-    if (pathOf(request) !== UI_IPC_PATH || closing) {
+    if (closing) {
+      socket.destroy();
+      return;
+    }
+    if (pathOf(request) === DISPLAY_LAN_PATH) {
+      upgradeScreen(request, socket, head);
+      return;
+    }
+    if (pathOf(request) !== UI_IPC_PATH) {
       socket.destroy();
       return;
     }
@@ -364,6 +382,16 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       tab.alive = false;
       tab.socket.ping();
     }
+    // A screen that went away without closing (a board off its Wi-Fi) gives its place back.
+    for (const screen of screens) {
+      if (!screen.alive) {
+        screens.delete(screen);
+        screen.socket.terminate();
+        continue;
+      }
+      screen.alive = false;
+      screen.socket.ping();
+    }
     const at = now();
     for (const [digest, expiresAt] of tokens) if (expiresAt <= at) tokens.delete(digest);
     for (const session of sessions.values()) if (session.expiresAt <= at) endSession(session);
@@ -371,6 +399,32 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   heartbeat.unref();
 
   log(`ui: listening on ${origin}`);
+
+  /**
+   * A screen on the LAN: no session of the bridge's, since the owner knows it by its code and token; but this host
+   * only, and from this origin or from none (a board sends no `Origin`), so another site's page cannot pair one.
+   */
+  function upgradeScreen(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+    const requestOrigin = request.headers.origin;
+    if (request.headers.host !== host || (requestOrigin !== undefined && requestOrigin !== origin)) {
+      refuseUpgrade(socket, "403 Forbidden");
+      return;
+    }
+    if (screens.size >= DISPLAY_LAN_SOCKETS) {
+      refuseUpgrade(socket, "503 Service Unavailable");
+      return;
+    }
+    // Counted once it opened: a handshake that fails never calls back.
+    sockets.handleUpgrade(request, socket, head, (ws) => {
+      const screen = { socket: ws, alive: true };
+      screens.add(screen);
+      ws.on("pong", () => {
+        screen.alive = true;
+      });
+      ws.once("close", () => screens.delete(screen));
+      relayDisplayScreen(ws, { dial, log, ...options.display });
+    });
+  }
 
   function pendingTabs(): number {
     let count = 0;

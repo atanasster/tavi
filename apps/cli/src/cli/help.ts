@@ -71,6 +71,7 @@ Usage:
   tavi device <action>          Set up and check a spoken device: its folder, models, microphone and speaker
   tavi sensor <action>          What the sensors learned (review), telling Tavi you are busy (report), home sensors (source)
   tavi camera <action>          The home's own cameras Tavi may look through when asked (add, list, remove)
+  tavi display <action>         Screens on your network that show the device (pair, list, remove, set)
   tavi bindings <action>        Link a channel sender to a Tavi user (a principal)
   tavi channels <action>        Add, change, test and remove channel connections
   tavi artifacts <action>       Review tool output held back until you approve it
