@@ -1,17 +1,18 @@
 /* The face page a tablet opens: the face fills the screen, the caption and the marks beneath it, a card over it. */
 :root {
   color-scheme: dark light;
-  --ink: #f2f2f2;
-  --paper: #101114;
-  --card: #23252b;
+  /* The canvas's own palette (styles/tokens.css), written out: the page loads none of the canvas's styles. */
+  --ink: hsl(150 21% 93%);
+  --paper: hsl(160 24% 7%);
+  --card: hsl(160 21% 11%);
   font-family: system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --ink: #15161a;
-    --paper: #f6f6f4;
-    --card: #ffffff;
+    --ink: hsl(157 25% 10%);
+    --paper: hsl(120 14% 96%);
+    --card: hsl(0 0% 100%);
   }
 }
 
@@ -30,7 +31,7 @@ main {
   overflow: hidden;
 }
 
-#face {
+main > canvas {
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -39,7 +40,7 @@ main {
   cursor: pointer;
 }
 
-#face.away {
+main > canvas.away {
   opacity: 0.35;
 }
 
