@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { join } from "node:path";
 
-import { encodeMotionFrame, motionChecksum } from "@tavi/contracts";
+import { encodeMotionFrame, motionChecksum, motionLineReader } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -101,6 +101,54 @@ describe("the motion link", () => {
     expect(line.heard[0]).toContain('"error":"checksum"');
     expect(line.heard[1]).toContain('"error":"version"');
     expect(simulated.said).toEqual(["refused a frame (checksum)", "refused a frame (version)"]);
+  });
+
+  it("says hello again until a controller still booting answers, and still tells a restart after it", async () => {
+    const simulated = await controller({ bootMs: 1000, msPer: 1000 });
+    const motion = link(simulated.socketPath);
+    await motion.open();
+    expect(motion.version).toBe(2);
+    expect(simulated.said.filter((line) => line === "the owner said hello")).toHaveLength(1);
+    await expect(motion.goal({ goal: "turn", degrees: 0 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    // Hellos said while it booted were never answered: a restart's hello must not be taken for one of them.
+    const pending = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000 });
+    await waitFor(() => simulated.said.includes("turn 90°"));
+    simulated.restart();
+    await expect(pending).rejects.toThrow("the motion controller restarted");
+  });
+
+  it("keeps the line when a controller answers each of several hellos late", async () => {
+    // A controller slow to answer: the owner says hello again before the first answer, and both are answered.
+    const path = join(directories.create(), "late.sock");
+    let seq = 0;
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on(
+        "data",
+        motionLineReader((line) => {
+          if (line.includes(" hello "))
+            setTimeout(() => {
+              seq += 1;
+              socket.write(`${encodeMotionFrame(seq, { type: "hello", version: 1, limits: SIMULATED_LIMITS }, 1)}\n`);
+            }, 400);
+          const goal = /"goalId":"(\w+)"/.exec(line);
+          if (goal !== null) {
+            seq += 1;
+            socket.write(`${encodeMotionFrame(seq, { type: "status", goalId: goal[1] as string, outcome: "done" }, 1)}\n`);
+          }
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const attached: boolean[] = [];
+    const motion = createMotionLink(path, { onAttached: (now) => attached.push(now) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    // Long enough for the late answers to come.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
+    expect(attached).toEqual([true]);
   });
 
   it("refuses a controller of another version, one that is not there, and goals once it went away", async () => {

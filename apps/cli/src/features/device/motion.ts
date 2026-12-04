@@ -7,6 +7,7 @@ import {
   decodeMotionLine,
   encodeMotionFrame,
   MOTION_HEARTBEAT_MS,
+  MOTION_HELLO_RESEND_MS,
   motionLineReader,
   MOTION_PROTOCOL_MIN_VERSION,
   MOTION_PROTOCOL_VERSION,
@@ -236,7 +237,10 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     };
     const waiting = new Map<string, (outcome: MotionOutcome | Error) => void>();
     const sentGoals = new Map<number, string>();
-    let hello: ((frame: Extract<ControllerMotionFrame, { type: "hello" }> | Error) => void) | undefined;
+    let hello: ((frame: Extract<ControllerMotionFrame, { type: "hello" }> | Error, seq?: number) => void) | undefined;
+    /** Hellos said again that may still be answered after the first answer, and that answer's number. */
+    let lateHellos = 0;
+    let answeredSeq = 0;
     line.onLine((text) => {
       const decoded = decodeMotionLine(text, ControllerMotionFrameSchema);
       // A frame that fails its checksum, or is not this protocol's, is dropped: the controller's next one counts.
@@ -248,9 +252,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       if (frame.type === "hello") {
         // Unasked, on a line already open: the controller restarted with the line kept, so what it was doing
         // is gone. Fail every goal waiting and let the next one say hello again and take its limits.
-        if (hello === undefined) {
-          if (connected?.line === line) drop(new TaviError("UNAVAILABLE", "the motion controller restarted"));
-        } else hello(frame);
+        // A controller numbers its frames from 1 again as it boots, so a later answer to a hello said again
+        // carries a higher number than the first answer did, and a restart's does not.
+        if (hello !== undefined) hello(frame, decoded.seq);
+        else if (lateHellos > 0 && decoded.seq > answeredSeq) {
+          lateHellos -= 1;
+          answeredSeq = decoded.seq;
+        } else if (connected?.line === line) drop(new TaviError("UNAVAILABLE", "the motion controller restarted"));
       } else if (frame.type === "status") {
         waiting.get(frame.goalId)?.(frame.outcome);
         waiting.delete(frame.goalId);
@@ -282,13 +290,26 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       const silent = line.serial
         ? `the motion controller did not say hello (if another process still reads ${path}, such as a leftover cat, stop it)`
         : "the motion controller did not say hello";
-      const timer = setTimeout(() => resolve(new TaviError("UNAVAILABLE", silent)), HELLO_TIMEOUT_MS);
-      hello = (frame) => {
+      let said = 0;
+      const sayHello = () => {
+        if (send({ type: "hello" }) !== undefined) said += 1;
+      };
+      // A board that resets as its port opens is still booting when the first hello comes; one said once would
+      // never be answered, and reopening the port would reset it again.
+      const again = setInterval(sayHello, MOTION_HELLO_RESEND_MS);
+      const timer = setTimeout(() => {
+        clearInterval(again);
+        resolve(new TaviError("UNAVAILABLE", silent));
+      }, HELLO_TIMEOUT_MS);
+      hello = (frame, seq) => {
         clearTimeout(timer);
+        clearInterval(again);
         hello = undefined;
+        lateHellos = Math.max(0, said - 1);
+        answeredSeq = seq ?? 0;
         resolve(frame);
       };
-      send({ type: "hello" });
+      sayHello();
     });
     if (answer instanceof Error) {
       line.destroy();

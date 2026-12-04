@@ -9,10 +9,13 @@ import { z } from "zod";
  * the `*`, as four upper-case hex digits. A frame that fails its checksum, or
  * of another version, is refused, never half-read.
  *
- * The owner sends `hello` once, framed as version 1 so any controller reads
- * it, then `beat` every `MOTION_HEARTBEAT_MS`, and `goal` and `stop` as the
+ * The owner sends `hello`, framed as version 1 so any controller reads it,
+ * again every `MOTION_HELLO_RESEND_MS` until answered (a board that resets
+ * as its port opens misses the first while it boots), then `beat` every `MOTION_HEARTBEAT_MS`, and `goal` and `stop` as the
  * motion tools call them. The controller answers `hello` in the version the
- * hello came in, naming the highest version it speaks and its limits; from
+ * hello came in, naming the highest version it speaks and its limits, and
+ * numbers its frames from 1 again each time it boots, so the owner tells a
+ * late answer to a hello said again from a restart; from
  * then on both sides speak the lower of the two versions. It sends `status`
  * for each goal as it ends, and `error` for a frame it refused. It stops every
  * motor when no frame has come for `MOTION_HEARTBEAT_TIMEOUT_MS`: an owner
@@ -28,6 +31,8 @@ import { z } from "zod";
 export const MOTION_PROTOCOL_VERSION = 2;
 /** The oldest version the owner speaks, and the one every `hello` is framed in. */
 export const MOTION_PROTOCOL_MIN_VERSION = 1;
+/** How often the owner says `hello` again until the controller answers. */
+export const MOTION_HELLO_RESEND_MS = 250;
 /** How often the owner tells the controller it is alive. */
 export const MOTION_HEARTBEAT_MS = 200;
 /** How long the controller waits for any frame before it stops every motor. */

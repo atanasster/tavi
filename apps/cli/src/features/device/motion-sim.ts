@@ -56,6 +56,8 @@ export interface SimulatedControllerOptions {
   /** Picked up once, this long after the owner first says hello. */
   readonly pickupAfterMs?: number;
   readonly heartbeatTimeoutMs?: number;
+  /** Deaf for this long after each connection opens, as a board that resets when its port opens is while it boots. */
+  readonly bootMs?: number;
   readonly log?: (line: string) => void;
 }
 
@@ -112,6 +114,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     let version = MOTION_PROTOCOL_MIN_VERSION;
     let stopOnPickup = true;
     let pose = { panDeg: 0, tiltDeg: 0 };
+    const bootedAt = performance.now() + (options.bootMs ?? 0);
     const send = (frame: ControllerMotionFrame) => {
       seq += 1;
       if (!socket.destroyed) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
@@ -152,6 +155,8 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     socket.on(
       "data",
       motionLineReader((line) => {
+        // Still booting: what came is lost, as bytes sent to a board in its bootloader are.
+        if (performance.now() < bootedAt) return;
         heard();
         const decoded = decodeMotionLine(line, OwnerMotionFrameSchema, Math.min(speaks, MOTION_PROTOCOL_VERSION));
         if (!decoded.ok) {
