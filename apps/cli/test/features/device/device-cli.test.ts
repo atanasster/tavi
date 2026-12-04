@@ -103,7 +103,12 @@ describe("tavi device", () => {
       approve: "button",
       interruptAfter: 2,
     });
+    expect(parseArgs(["device", "simulate", "a.wav", "--out", "o", "--cues", "--measured-track"]).device).toMatchObject({
+      cues: true,
+      measuredTrack: true,
+    });
     for (const bad of [
+      ["device", "status", "--cues"],
       ["device"],
       ["device", "dance"],
       ["device", "test-mic", "--seconds", "0"],

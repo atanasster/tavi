@@ -87,3 +87,32 @@ export function speechTrackOf(
     ageMs: Math.max(-60_000, Math.min(60_000, Math.round(input.ageMs))),
   };
 }
+
+/** The quietest a frame counts as voiced, in dB from full scale: anything quieter is level 0. */
+const MEASURED_FLOOR_DB = -50;
+
+/**
+ * The levels a sidecar measures of audio it synthesised for a chunk (`device spoken`'s `track`), as DEVICE.md
+ * specifies: each frame's RMS in dB from full scale, scaled from `MEASURED_FLOOR_DB` (0) to the chunk's loudest
+ * frame (9), so a quiet voice moves a head as much as a loud one. A partial last frame counts; never more than
+ * `SPEECH_MAX_LEVELS`.
+ */
+export function measuredLevels(samples: Int16Array, sampleRate: number, frameMs: number = SPEECH_FRAME_MS): string {
+  const perFrame = Math.max(1, Math.round((sampleRate * frameMs) / 1000));
+  const decibels: number[] = [];
+  for (let start = 0; start < samples.length && decibels.length < SPEECH_MAX_LEVELS; start += perFrame) {
+    const end = Math.min(samples.length, start + perFrame);
+    let sum = 0;
+    for (let index = start; index < end; index += 1) sum += ((samples[index] as number) / 32_768) ** 2;
+    const rms = Math.sqrt(sum / (end - start));
+    decibels.push(rms === 0 ? Number.NEGATIVE_INFINITY : 20 * Math.log10(rms));
+  }
+  const loudest = Math.max(MEASURED_FLOOR_DB, ...decibels);
+  return decibels
+    .map((db) =>
+      loudest === MEASURED_FLOOR_DB || db <= MEASURED_FLOOR_DB
+        ? "0"
+        : String(Math.round((9 * (db - MEASURED_FLOOR_DB)) / (loudest - MEASURED_FLOOR_DB))),
+    )
+    .join("");
+}

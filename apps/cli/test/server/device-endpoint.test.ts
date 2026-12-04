@@ -1118,6 +1118,35 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(samplesOf(readFileSync(join(out, "03-reply.wav")))?.length).toBeGreaterThan(0);
   });
 
+  it("prints the cues a simulated device is sent, and says when each chunk begins, with its measured loudness", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: SUNNY }] }));
+    // The tests run at any hour: out of quiet hours, so the agent may move on its own.
+    await setSettings(handle.runtime.store.asPort().repositories, {});
+    await recheckQuietHours(handle.runtime);
+    const tracks: SpeechTrack[] = [];
+    embodimentOf(handle.runtime).attach((output) => {
+      if (output.kind === "speech") tracks.push(output.track);
+    });
+    const device = await attachDevice(directory);
+    const out = join(directory, "out");
+    await simulateDevice(device, {
+      utterances: spokenWavs(directory, ["What is the weather like?"]),
+      outDirectory: out,
+      cues: true,
+      measuredTrack: true,
+    });
+    const transcript = readFileSync(join(out, "transcript.txt"), "utf8");
+    // The cue in force as the watch opened comes first, before anything was heard.
+    expect(transcript.split("\n").find((line) => line.startsWith("* cue"))).toBe("* cue: idle, neutral");
+    expect(transcript).toContain("* cue: thinking, neutral, acknowledge");
+    // Each chunk is said to begin, with the loudness of its audio: the fake voice's steady tone, at its loudest
+    // (a track guessed from the words never reaches 9).
+    const measured = () => tracks.filter((track) => track.levels.includes("9"));
+    await waitFor(() => measured().length === 2);
+    expect(measured().every((track) => track.levels.startsWith("999") && track.frameMs === 50 && track.ageMs >= 0)).toBe(true);
+  });
+
   it("barges in on a simulated reply, which says nothing more once the turn stops", async () => {
     const directory = directories.create();
     await startDevice(directory, speaksThenWaits("Let me think about that. "));

@@ -101,6 +101,12 @@ Options:
                              (over 2000 is not shown)
   --camera-code <text>       (simulate) A QR code the camera reads in view, what
                              camera.look read: "code" is answered with
+  --cues                     (simulate) Print each cue the owner sends the
+                             device's own body (device.cue), as a light ring or
+                             a head would show it
+  --measured-track           (simulate) Send each reply chunk's loudness,
+                             measured of the audio made for it, as it begins
+                             to sound (device spoken's track)
   --listen <socket>          (simulate-controller) The socket to listen on
   --listen <address>         (ui) Serve on this address of the device, for a
                              phone on the same network, instead of 127.0.0.1
@@ -135,6 +141,10 @@ export interface DeviceCliOptions {
   readonly outDirectory?: string;
   readonly approve?: (typeof APPROVALS)[number];
   readonly interruptAfter?: number;
+  /** (simulate) Print each cue the owner sends the device's own body. */
+  readonly cues?: true;
+  /** (simulate) Send each reply chunk's loudness, measured of its audio, as it begins. */
+  readonly measuredTrack?: true;
   /** (simulate) The picture the simulated camera sees. */
   readonly camera?: string;
   /** (simulate) How late the simulated camera answers, and how old it says its picture was. */
@@ -226,7 +236,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(rest, {
     usage: DEVICE_USAGE,
     valued: [...valued[action as DeviceActionName]],
-    switches: action === "status" ? ["--decisions"] : [],
+    switches: action === "status" ? ["--decisions"] : action === "simulate" ? ["--cues", "--measured-track"] : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       action !== "simulate"
@@ -313,6 +323,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         protocol: protocolFlag === undefined ? undefined : Number(protocolFlag),
         format: format as "text" | "json" | undefined,
         decisions: switches.has("--decisions") ? (true as const) : undefined,
+        cues: switches.has("--cues") ? (true as const) : undefined,
+        measuredTrack: switches.has("--measured-track") ? (true as const) : undefined,
       }),
       ...dataDirectoryFlag(flags),
     },

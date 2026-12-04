@@ -453,6 +453,8 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
         cameraDelayMs: options.cameraDelayMs,
         cameraAgeMs: options.cameraAgeMs,
         cameraCode: options.cameraCode,
+        cues: options.cues,
+        measuredTrack: options.measuredTrack,
       }),
     });
     print(

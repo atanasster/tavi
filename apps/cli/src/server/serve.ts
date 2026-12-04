@@ -3247,6 +3247,7 @@ async function dispatchCommand(
           }
           qos.attach(tell);
           devicePushes.set(runtime, push);
+          // The levels in force as it opens: the transport holds them until the watch's answer is out.
           opening = false;
           if (levels !== undefined) showCue(levels.cue);
           return { subscriptionId };

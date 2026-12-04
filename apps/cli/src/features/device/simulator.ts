@@ -20,6 +20,8 @@ import {
   type DeviceSettingsResult,
   type DeviceSpokenResult,
   type DeviceUtteranceResult,
+  type EmbodimentCue,
+  SPEECH_FRAME_MS,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -29,6 +31,7 @@ import type { IpcClient } from "@tavi/runtime";
 import { isFrameOf, type CameraFrame } from "./camera.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
+import { measuredLevels } from "./speech-track.js";
 
 /**
  * A stand-in for the `tavi-device` sidecar, so the whole voice loop runs with
@@ -58,6 +61,12 @@ export function qosLine(level: DeviceQosLevel, reasons: readonly DeviceQosReason
   if (level === "normal") return `* the owner says the board is at ease${why}: detector and sound events at full rate`;
   if (level === "conserve") return `* the owner asks to conserve${why}: the detector runs less often, sound events are dropped`;
   return `* the owner asks for the minimum${why}: only the wake word and safety are kept`;
+}
+
+/** A cue the owner sent the device's own body, as the transcript shows it. */
+export function cueLine(cue: EmbodimentCue, expressive: boolean): string {
+  const gesture = cue.gesture === undefined ? "" : `, ${cue.gesture.kind}`;
+  return `* cue: ${cue.lifecycle}, ${cue.affect.expression}${gesture}${expressive ? "" : " (held still)"}`;
 }
 
 export const fakeSpeechEngines: SpeechEngines = {
@@ -218,6 +227,10 @@ export interface SimulatorOptions {
   readonly interruptAfter?: number;
   /** How long to wait for the owner's next event before giving up. */
   readonly eventTimeoutMs?: number;
+  /** Print each cue the owner sends the device's own body (`device.cue`), as a light ring or a head would show it. */
+  readonly cues?: boolean;
+  /** Send the loudness of each reply chunk, measured of the audio made for it, as it begins (`device spoken`'s `track`). */
+  readonly measuredTrack?: boolean;
   /** A JPEG or PNG the simulated camera "sees": with it, the device watches, and each `camera.look` is answered with it. */
   readonly camera?: string;
   /** How late the simulated camera answers each capture: a slow camera. */
@@ -308,9 +321,12 @@ export async function simulateDevice(
     return answer.result as Result;
   };
   const log: string[] = [];
-  const say = async (into: Int16Array[], text: string): Promise<void> => {
+  /** Says `text`: synthesised, then (`starting`, as it begins to sound) said aloud. */
+  const say = async (into: Int16Array[], text: string, starting?: (samples: Int16Array) => Promise<void>): Promise<void> => {
+    const samples = await engines.speak(text);
+    await starting?.(samples);
     log.push(`< ${text}`);
-    into.push(await engines.speak(text));
+    into.push(samples);
   };
   const record = (name: string, audio: readonly Int16Array[]): string | undefined => {
     if (audio.length === 0) return undefined;
@@ -329,16 +345,19 @@ export async function simulateDevice(
   let looks = 0;
   // The simulated sidecar listens as a real one does: for the board's load always, for the camera when it has a picture.
   // It holds one camera that crops every zone: it answers with the same picture, and says which zone it was asked for.
-  const watch = await ask<DeviceWatchResult>(
-    picture === undefined
-      ? { action: "watch", camera: false }
-      : { action: "watch", camera: true, cameras: [{ id: DEFAULT_CAMERA_ID, zones: [...CAMERA_ZONES] }] },
-  );
+  // Listening before it asks, and knowing its subscription as the answer comes: what follows the answer at once
+  // (the cue in force) is not lost.
+  let watching: string | undefined;
   const stopWatching = client.onEvent((frame) => {
-    if (frame.subscriptionId !== watch.subscriptionId) return;
+    if (watching === undefined || frame.subscriptionId !== watching) return;
     const { event } = frame;
     if (event.kind === "device.qos") {
       log.push(qosLine(event.level, event.reasons));
+      return;
+    }
+    // The agent's cue, for a body the sidecar drives: printed only when asked, as it comes at its own pace.
+    if (event.kind === "device.cue") {
+      if (options.cues === true) log.push(cueLine(event.cue, event.expressive));
       return;
     }
     // A notice the owner held, released now that the person is free.
@@ -384,6 +403,14 @@ export async function simulateDevice(
     if (options.cameraDelayMs === undefined) answer();
     else setTimeout(answer, options.cameraDelayMs).unref();
   });
+  await ask<DeviceWatchResult>(
+    picture === undefined
+      ? { action: "watch", camera: false }
+      : { action: "watch", camera: true, cameras: [{ id: DEFAULT_CAMERA_ID, zones: [...CAMERA_ZONES] }] },
+    (result) => {
+      watching = (result as DeviceWatchResult).subscriptionId;
+    },
+  );
   const start: Int16Array[] = [];
   await say(start, settings.phrases.startingUp);
   record("00-start.wav", start);
@@ -482,6 +509,21 @@ export async function simulateDevice(
         const result = await ask<DeviceSpokenResult>({ action: "spoken", taskId, ...position });
         reports.push({ ...position, recorded: result.recorded });
       };
+      // The chunk begins to sound: said at once, as a sidecar that can does, with its loudness when asked.
+      const begin = async (chunkIndex: number, samples: Int16Array): Promise<void> => {
+        if (step.spoken === "none" || step.spoken === "late") return;
+        await ask<DeviceSpokenResult>({
+          action: "spoken",
+          taskId,
+          chunkIndex,
+          chars: 0,
+          done: false,
+          started: true,
+          ...(options.measuredTrack === true && samples.length > 0
+            ? { track: { frameMs: SPEECH_FRAME_MS, levels: measuredLevels(samples, SAMPLE_RATE) } }
+            : {}),
+        });
+      };
       const approvals: { tool: string; approved: boolean; by: "button" | "voice" }[] = [];
       let bargeIn: SimulatedTurn["bargeIn"];
       let flushed = false;
@@ -500,7 +542,7 @@ export async function simulateDevice(
             // Paused mid-chunk: what was said of it so far, then the device asks whether it was talked over.
             const chars = Math.min(overlap.chars ?? 0, event.text.length);
             const before = event.text.slice(0, chars).trimEnd();
-            if (before !== "") await say(audio, before);
+            if (before !== "") await say(audio, before, (samples) => begin(event.chunkIndex, samples));
             const speech = hear(overlap.say);
             log.push(`~ paused at chunk ${String(event.chunkIndex)}, character ${String(chars)}`);
             log.push(`> (over the reply) ${speech.text}`);
@@ -527,7 +569,7 @@ export async function simulateDevice(
             continue;
           }
           spoken.push(event.text);
-          await say(audio, event.text);
+          await say(audio, event.text, ofReply ? (samples) => begin(event.chunkIndex, samples) : undefined);
           if (ofReply) await report({ chunkIndex: event.chunkIndex, done: true });
           const over = queue[0];
           if (bargeIn === undefined && over !== undefined && sensorOf(over.say) === undefined && spoken.length === options.interruptAfter) {

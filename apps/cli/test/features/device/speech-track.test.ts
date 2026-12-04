@@ -1,7 +1,14 @@
 import { SPEECH_MAX_LEVELS, SpeechTrackSchema } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { derivedLevels, derivedSpeechTrack, speechChunkId, SYLLABLE_MS, syllablesOf } from "../../../src/features/device/speech-track.js";
+import {
+  derivedLevels,
+  derivedSpeechTrack,
+  measuredLevels,
+  speechChunkId,
+  SYLLABLE_MS,
+  syllablesOf,
+} from "../../../src/features/device/speech-track.js";
 
 describe("the derived speech track", () => {
   it.each([
@@ -39,5 +46,26 @@ describe("the derived speech track", () => {
     expect(SpeechTrackSchema.parse(track)).toEqual(track);
     expect(track).toMatchObject({ chunkId: "task01JDX7abcdef-3", frameMs: 50, ageMs: -412 });
     expect(speechChunkId("x".repeat(64), 12)).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+  });
+
+  it("measures audio's loudness a frame at a time, from a floor to the chunk's loudest frame", () => {
+    const rate = 16_000;
+    const tone = (amplitude: number, ms: number) =>
+      Array.from({ length: (rate * ms) / 1000 }, (_, index) => Math.round(amplitude * Math.sin((2 * Math.PI * 220 * index) / rate)));
+    // Loud, a tenth as loud (-20 dB), silent, and a last partial frame as loud as the first.
+    const samples = Int16Array.from([...tone(16_000, 50), ...tone(1_600, 50), ...tone(0, 50), ...tone(16_000, 20)]);
+    const levels = measuredLevels(samples, rate);
+    expect(levels).toHaveLength(4);
+    expect(levels[0]).toBe("9");
+    // -20 dB below the loudest, on a 0-9 scale over 50 dB minus the loudest's own: about 5.
+    expect(Number(levels[1])).toBe(
+      Math.round((9 * (20 * Math.log10(1_600 / 32_768 / Math.SQRT2) + 50)) / (20 * Math.log10(16_000 / 32_768 / Math.SQRT2) + 50)),
+    );
+    expect(levels[2]).toBe("0");
+    expect(levels[3]).toBe("9");
+    // A quiet voice moves as much as a loud one; silence moves nothing; a long chunk is cut where a frame ends.
+    expect(measuredLevels(Int16Array.from(tone(500, 50)), rate)).toBe("9");
+    expect(measuredLevels(new Int16Array(1600), rate)).toBe("00");
+    expect(measuredLevels(new Int16Array(rate * 30).fill(1000), rate)).toHaveLength(SPEECH_MAX_LEVELS);
   });
 });
