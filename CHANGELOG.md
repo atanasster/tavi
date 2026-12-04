@@ -14,6 +14,10 @@ change behaviour or stored data.
   in the web UI, or send in a chat app, is looked at the same way when the
   chat's model reads images. `tavi device status` shows how long the camera
   and the model took to read a look.
+- `tavi models bench --vision` measures how long a local model takes to read a
+  picture, and a device's camera asks for the largest picture that reads within
+  `camera.glanceBudgetMs` (4 s unless set; 448 pixels with no measurement),
+  smaller while the board is pressed. `tavi doctor` has a Vision line.
 
 ## 0.5.0 — 2026-11-23
 

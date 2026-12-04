@@ -48,6 +48,7 @@ const CONFIG_KEYS = [
   "voice.sessionIdleMs",
   "voice.speculativePrefill",
   "voice.shortFirstChunk",
+  "camera.glanceBudgetMs",
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
@@ -224,6 +225,11 @@ Keys:
                              its first comma or semicolon once it is 20
                              characters long, so the device starts speaking
                              sooner. Default: off
+  camera.glanceBudgetMs      500-60000: how long a spoken device's camera
+                             glance may take its model to read, in ms; the
+                             picture is the largest size that fits, by what
+                             tavi models bench --vision measured (448 pixels
+                             with no measurement). Default: 4000
   sensor.onArrive            What Home is asked when a spoken device's camera
   sensor.onLeave             sees someone arrive, leave or wave: one line,
   sensor.onWave              such as "Greet whoever came in, briefly". Default:

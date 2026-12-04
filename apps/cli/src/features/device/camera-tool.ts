@@ -13,13 +13,13 @@ import type { DeviceCamera } from "./camera.js";
 export const CAMERA_LOOK_TOOL_ID = "camera.look";
 /** How long the sidecar has to answer with a frame. */
 const CAMERA_CAPTURE_TIMEOUT_MS = 5_000;
-/** The longer side a frame is shrunk to by the sidecar: what a small vision model reads. */
-export const CAMERA_FRAME_MAX_EDGE = 768;
 
 export interface CameraToolDependencies {
   readonly camera: DeviceCamera;
   /** Whether the device's mute switch is on: then its camera is off too. */
   readonly muted: () => boolean;
+  /** The longer side the frame is shrunk to by the sidecar: a glance sized to the board (`glanceEdgeOf`). */
+  readonly glanceEdge: () => Promise<number>;
 }
 
 export function registerCameraTool(tools: ToolRegistry, deps: CameraToolDependencies): void {
@@ -36,7 +36,7 @@ export function registerCameraTool(tools: ToolRegistry, deps: CameraToolDependen
     inputSchema: z.strictObject({}),
     handler: async () => {
       if (deps.muted()) throw new TaviError("UNAVAILABLE", "the device's camera is off: its mute switch is on");
-      const { reference, frame } = await deps.camera.capture(CAMERA_CAPTURE_TIMEOUT_MS);
+      const { reference, frame } = await deps.camera.capture(CAMERA_CAPTURE_TIMEOUT_MS, await deps.glanceEdge());
       return {
         note: "A picture from the device's camera, now. It is not saved; only a model on a local connection sees it.",
         [TOOL_MEDIA_KEY]: { artifactId: reference, mediaType: frame.mediaType },

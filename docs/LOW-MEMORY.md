@@ -41,6 +41,17 @@ Under the device profile a chat runs under the voice prompt (`tavi system-prompt
 
 A 4 GB board rarely holds a chat model and a separate vision model at once. Serve one small vision-language model instead, with its projector, from `llama-server` (`llama-server -m model.gguf --mmproj mmproj.gguf -c 16384`), connect it with `tavi setup model` (it is found on its default port, 9931) and make it the default: the same model then answers and reads the images a chat views. With `--profile device` it stays the only model the board loads.
 
+### What a picture costs to read
+
+A vision model reads a picture as image tokens, and on a board those take most of a look's time. Measure what yours costs with `tavi models bench --vision <connection>`: it sends a test picture at 224, 448 and 768 pixels and records how many tokens each made and how long they took to read, from `llama-server`'s own timings. A device's owner then sizes each camera glance to the largest picture that reads within `camera.glanceBudgetMs` (4 s unless set); with no measurement it asks for 448 pixels. `tavi doctor` prints the Vision line: Home's model, whether it reads images, the glance's size and its measured cost. Measured figures for a Raspberry Pi 5, an RK3588 board and a Jetson Orin Nano will be published here; until then, run the bench on your own board.
+
+What `llama-server` offers for images, and what Tavi leaves as it is:
+
+- `--mmproj` loads the projector, the part that reads images; without it a model is text only. A Q8_0 projector, where the model ships one, takes less memory than the f16 one.
+- `--image-max-tokens` caps the tokens one image may make. It is a ceiling for safety, not the way to make a glance cheaper: the camera's smaller frame is.
+- Quantizing the KV cache (`-ctk q8_0 -ctv q8_0`) and a larger context (`-c`) are not defaults: the first costs speed on some boards and the second memory, so change them only after measuring.
+- Anything that changes before the image in the prompt (the system prompt, the tools, the chat's earlier turns) makes the server read the image again in full.
+
 On a connection at `llama-server`'s own address (`http://localhost:9931/v1`, what `tavi setup model --preset llamacpp` connects), every call asks the server to reuse the prompt prefix it already holds (`cache_prompt`), so a turn's long system prompt and tools are read once, not each turn. A server started with more than one slot (`-np`) gives each request the free slot whose cache matches it best, so Tavi names none. `tavi models discover` reads the context length set with `-c` from the server's `/props` and records it as the model's context. Constraining tool calls with a grammar is not used yet: a small model that writes a broken call is asked again, as on any server.
 
 ## 3. Install a low-memory service unit

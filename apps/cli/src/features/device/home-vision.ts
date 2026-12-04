@@ -1,0 +1,59 @@
+import { cameraGlanceBudgetMsOf, type ModelTarget } from "@tavi/contracts";
+import { modelReadsImages } from "@tavi/agent-host/models";
+
+import type { TaviRuntime } from "../../runtime/types.js";
+import { visionBenchOf } from "../models/vision-bench.js";
+import { glanceEdgeOf, predictedGlanceMs, type VisionBench } from "./glance.js";
+
+/**
+ * What a workspace's camera glance is sized from: Home's model now (its own when Home has one, else the default),
+ * whether it runs here, what `tavi models bench --vision` measured of it, and `camera.glanceBudgetMs`. One reading,
+ * so the owner's glance and `tavi doctor`'s Vision line say the same.
+ */
+export interface HomeVision {
+  readonly target: ModelTarget | undefined;
+  readonly local: boolean;
+  readonly bench: VisionBench | undefined;
+  readonly budgetMs: number;
+}
+
+export async function homeVisionOf(
+  runtime: Pick<TaviRuntime, "store" | "access" | "localChats" | "dataDirectory">,
+  workspace: string,
+): Promise<HomeVision> {
+  const repositories = runtime.store.asPort().repositories;
+  const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+  const home = principal === undefined ? undefined : await repositories.tasks.homeOf(workspace, principal);
+  const target = await runtime.localChats.chatModelOf(workspace, home);
+  return {
+    target,
+    local: target !== undefined && (await runtime.localChats.locality(target.connectionId)) === "local",
+    bench: target === undefined ? undefined : visionBenchOf(runtime.dataDirectory, target.connectionId, target.model),
+    budgetMs: cameraGlanceBudgetMsOf((await repositories.workspaceSettings.get(workspace)).settings),
+  };
+}
+
+/** What `tavi doctor` says of vision: Home's model, whether it reads images here, and the glance it would be sent. */
+export interface VisionReport {
+  readonly model: string;
+  readonly readsImages: boolean;
+  readonly local: boolean;
+  readonly measured: boolean;
+  readonly glanceEdge: number;
+  readonly glanceMs?: number;
+}
+
+/** The doctor's vision section, at the board's ease; undefined with no model. */
+export function visionReport(vision: HomeVision): VisionReport | undefined {
+  if (vision.target === undefined) return undefined;
+  const glanceEdge = glanceEdgeOf(vision.bench, vision.budgetMs);
+  const glanceMs = vision.bench === undefined ? undefined : predictedGlanceMs(vision.bench, glanceEdge);
+  return {
+    model: `${vision.target.connectionId}/${vision.target.model}`,
+    readsImages: modelReadsImages(vision.target.model),
+    local: vision.local,
+    measured: glanceMs !== undefined,
+    glanceEdge,
+    ...(glanceMs === undefined ? {} : { glanceMs }),
+  };
+}

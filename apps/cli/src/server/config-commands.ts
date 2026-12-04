@@ -100,6 +100,7 @@ import {
 } from "../features/models/actions.js";
 import type { OwnerModelTarget } from "../features/run/owner.js";
 import { resolveLiveTarget } from "../features/models/target.js";
+import { benchVisionAndRecord } from "../features/models/vision-bench.js";
 import type { LifecycleSyncNoKey, LifecycleSyncReport, StoredLifecycleReport } from "../features/models/lifecycle-sync.js";
 import type { ReplacePreview, ReplaceResult } from "../features/models/replace.js";
 import {
@@ -665,6 +666,18 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
             }
           }
           return await probePdfAndRecord(service, connection.connectionId, input.model, deps.modelCredential ?? deps.readSecret);
+        }
+        case "bench": {
+          const connection = await service.getConnection(connectionId());
+          await refuseKeyNotAModels(deps, connection.baseUrl, connection.credentialRef);
+          await refuseCredentialElsewhere(service, connection, deps.startupProviders);
+          return await benchVisionAndRecord(
+            service,
+            connection.connectionId,
+            input.model,
+            deps.modelCredential ?? deps.readSecret,
+            deps.dataDirectory,
+          );
         }
         case "test":
         case "discover": {

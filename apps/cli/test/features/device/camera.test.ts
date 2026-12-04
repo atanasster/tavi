@@ -15,12 +15,14 @@ const jpeg: CameraFrame = { mediaType: "image/jpeg", data: new Uint8Array([0xff,
 function answering(now: () => number = Date.now) {
   const camera = createDeviceCamera(now);
   const asked: string[] = [];
-  camera.attach((captureId) => {
+  const edges: number[] = [];
+  camera.attach((captureId, maxEdge) => {
     asked.push(captureId);
+    edges.push(maxEdge);
     queueMicrotask(() => camera.deliver(captureId, jpeg));
     return true;
   });
-  return { camera, asked };
+  return { camera, asked, edges };
 }
 
 describe("the device camera", () => {
@@ -29,9 +31,10 @@ describe("the device camera", () => {
   });
 
   it("takes a frame when asked, and keeps it under a fresh reference", async () => {
-    const { camera, asked } = answering();
-    const { reference, frame } = await camera.capture(1000);
+    const { camera, asked, edges } = answering();
+    const { reference, frame } = await camera.capture(1000, 448);
     expect(asked).toHaveLength(1);
+    expect(edges).toEqual([448]);
     expect(reference).toMatch(/^camera-frame:[0-9a-f-]{36}$/);
     expect(frame).toBe(jpeg);
     expect(cameraFrameOf(reference)).toBe(jpeg);
@@ -41,12 +44,12 @@ describe("the device camera", () => {
   it("forgets a frame after its time, and keeps only the latest few", async () => {
     let now = 1_000_000;
     const { camera } = answering(() => now);
-    const first = await camera.capture(1000);
+    const first = await camera.capture(1000, 448);
     expect(cameraFrameOf(first.reference, now + CAMERA_FRAME_TTL_MS + 1)).toBeUndefined();
     const references: string[] = [];
     for (let index = 0; index <= CAMERA_FRAMES_KEPT; index += 1) {
       now += 1;
-      references.push((await camera.capture(1000)).reference);
+      references.push((await camera.capture(1000, 448)).reference);
     }
     expect(cameraFrameOf(references[0] ?? "", now)).toBeUndefined();
     for (const reference of references.slice(1)) expect(cameraFrameOf(reference, now)).toBe(jpeg);
@@ -54,13 +57,13 @@ describe("the device camera", () => {
 
   it("is refused with no camera attached, or when the camera does not answer in time", async () => {
     const camera = createDeviceCamera();
-    await expect(camera.capture(1000)).rejects.toThrow("no camera is attached");
+    await expect(camera.capture(1000, 448)).rejects.toThrow("no camera is attached");
     vi.useFakeTimers();
     const silent = () => true;
     camera.attach(silent);
     expect(camera.attached).toBe(true);
     expect(camera.requestIs(silent)).toBe(true);
-    const late = camera.capture(500);
+    const late = camera.capture(500, 448);
     const refused = expect(late).rejects.toThrow("did not answer within 500 ms");
     await vi.advanceTimersByTimeAsync(501);
     await refused;
@@ -71,7 +74,7 @@ describe("the device camera", () => {
   it("lets go of a camera whose request can no longer be sent, at once rather than after the timeout", async () => {
     const camera = createDeviceCamera();
     camera.attach(() => false);
-    await expect(camera.capture(60_000)).rejects.toThrow("no camera is attached");
+    await expect(camera.capture(60_000, 448)).rejects.toThrow("no camera is attached");
     expect(camera.attached).toBe(false);
   });
 

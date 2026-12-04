@@ -24,6 +24,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { join, resolve } from "node:path";
 import { probeVideoDecoder } from "../video/host.js";
+import { benchVisionAndRecord } from "./vision-bench.js";
 import { modelsSuggestCommand } from "./suggest-command.js";
 import { modelsSyncCommand } from "./sync-command.js";
 import { modelsReplaceCommand } from "./replace-command.js";
@@ -164,6 +165,16 @@ export async function modelsCommand(
           const result = await probePdfAndRecord(service, requireConnection(options), options.model, resolve);
           return printModelsResult(options.action, result, io);
         }
+        case "bench": {
+          const result = await benchVisionAndRecord(
+            service,
+            requireConnection(options),
+            options.model,
+            (credentialRef) => credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)(),
+            options.dataDirectory,
+          );
+          return printModelsResult(options.action, result, io);
+        }
         case "test": {
           // Resolved lazily, inside the generation: a missing `--credential-file`
           // is a failed test to record, not a usage error before it.
@@ -225,7 +236,8 @@ function printModelsResult(action: ModelsCommandOptions["action"], result: unkno
   if (isTextOutput(io) || !COMPACT_MODEL_RESULTS.has(action)) emitJson(io, result);
   else io.stdout(`${JSON.stringify(result)}\n`);
   if (warning !== undefined) io.stderr(`${warning}\n`);
-  if (action === "test" || action === "probe") return (result as { readonly ok?: boolean }).ok === true ? EXIT.ok : EXIT.taskFailed;
+  if (action === "test" || action === "probe" || action === "bench")
+    return (result as { readonly ok?: boolean }).ok === true ? EXIT.ok : EXIT.taskFailed;
   return EXIT.ok;
 }
 
@@ -238,10 +250,13 @@ function modelsOnOwner(options: ResolvedDataDirectory<ModelsCommandOptions>, io:
       MODEL_WRITES.has(options.action) ||
       options.action === "test" ||
       options.action === "probe" ||
+      options.action === "bench" ||
       options.action === "discover" ||
       options.action === "video",
     // The PDF probe's own deadline is 30 s: the request waits past it, so its answer is the probe's.
     ...(options.action === "probe" ? { timeoutMs: 60_000 } : {}),
+    // A bench sends four requests, each allowed three minutes on a slow board.
+    ...(options.action === "bench" ? { timeoutMs: 13 * 60_000 } : {}),
     build: () => {
       // `suggest` and `sync` never reach here: each has its own path (`suggest-command.ts`, `sync-command.ts`).
       if (options.action === "suggest" || options.action === "sync" || options.action === "replace") return EXIT.usage;

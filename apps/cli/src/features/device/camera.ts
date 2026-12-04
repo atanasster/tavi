@@ -21,8 +21,11 @@ export interface CameraFrame {
   readonly data: Uint8Array;
 }
 
-/** Asks the sidecar for one frame: what its `device watch` subscription is sent. False when it could not be sent. */
-export type CaptureRequest = (captureId: string) => boolean;
+/**
+ * Asks the sidecar for one frame, its longer side shrunk to `maxEdge`: what its `device watch` subscription is sent.
+ * False when it could not be sent.
+ */
+export type CaptureRequest = (captureId: string, maxEdge: number) => boolean;
 
 export interface DeviceCamera {
   /** The sidecar that watches, by its subscription; `undefined` when it stops. */
@@ -30,8 +33,8 @@ export interface DeviceCamera {
   readonly attached: boolean;
   /** Whether `request` is the one attached now: a closing connection lets go only of its own. */
   requestIs(request: CaptureRequest): boolean;
-  /** One frame from the sidecar, kept under a fresh reference; refused when no camera answers in time. */
-  capture(timeoutMs: number): Promise<{ readonly reference: string; readonly frame: CameraFrame }>;
+  /** One frame from the sidecar at `maxEdge`, kept under a fresh reference; refused when no camera answers in time. */
+  capture(timeoutMs: number, maxEdge: number): Promise<{ readonly reference: string; readonly frame: CameraFrame }>;
   /** The sidecar's answer to a capture it was sent: false when nothing waits on that id. */
   deliver(captureId: string, frame: CameraFrame): boolean;
 }
@@ -67,7 +70,7 @@ export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
     requestIs(candidate) {
       return request === candidate;
     },
-    async capture(timeoutMs) {
+    async capture(timeoutMs, maxEdge) {
       const ask = request;
       const unattached = () => new TaviError("UNAVAILABLE", "no camera is attached: the device's sidecar is not watching");
       if (ask === undefined) throw unattached();
@@ -81,7 +84,7 @@ export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
           clearTimeout(timer);
           resolve(answer);
         });
-        if (ask(captureId)) return;
+        if (ask(captureId, maxEdge)) return;
         // Its subscription is gone (unsubscribed, or the connection is closing): no camera, now rather than in `timeoutMs`.
         clearTimeout(timer);
         waiting.delete(captureId);

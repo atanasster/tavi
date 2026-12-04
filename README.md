@@ -258,7 +258,8 @@ runs hot or short of memory, the owner asks its sidecar to ease off (`device.qos
 which the simulator prints). [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees (on a local vision model it takes the
-picture before the model is asked, so the model is asked once) and greet whoever comes in
+picture before the model is asked, so the model is asked once, and sizes the picture to
+what `tavi models bench --vision` measured your board reads within `camera.glanceBudgetMs`) and greet whoever comes in
 (never in its quiet hours, `sensor.quietHours`, which follow your heartbeat's
 hours or default to 22:00–08:00), chime and say so when a smoke alarm or the
 doorbell goes, and, with `sensor.decide on`, hold the doorbell until you are

@@ -253,6 +253,10 @@ export const DEVICE_VOICE_SESSION_IDLE_MS = 600_000;
 export const DEFAULT_VOICE_ENDPOINT_MS = 600;
 export const MIN_VOICE_ENDPOINT_MS = 200;
 export const MAX_VOICE_ENDPOINT_MS = 3_000;
+/** How long a device's camera glance may take its model to read (`camera.glanceBudgetMs`): what sizes the frame. */
+export const DEFAULT_CAMERA_GLANCE_BUDGET_MS = 4_000;
+export const MIN_CAMERA_GLANCE_BUDGET_MS = 500;
+export const MAX_CAMERA_GLANCE_BUDGET_MS = 60_000;
 
 /** How many independent read-only calls of one step run at the same time by default, and the most a workspace may allow; 1 runs them one at a time. */
 export const DEFAULT_PARALLEL_READS = 8;
@@ -464,6 +468,12 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceShortFirstChunk: z.boolean().optional(),
   /**
+   * `camera.glanceBudgetMs`: how long a spoken device's camera glance may take
+   * its model to read; the frame is the largest size that fits, by what
+   * `tavi models bench --vision` measured. Absent: `DEFAULT_CAMERA_GLANCE_BUDGET_MS`.
+   */
+  cameraGlanceBudgetMs: z.number().int().min(MIN_CAMERA_GLANCE_BUDGET_MS).max(MAX_CAMERA_GLANCE_BUDGET_MS).optional(),
+  /**
    * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
    * when a spoken device's camera sees someone arrive, leave, or wave
    * (`SENSOR_PROMPT_SETTINGS`), such as "Greet whoever came in, in one short
@@ -610,6 +620,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceSessionIdleMs",
   "voiceSpeculativePrefill",
   "voiceShortFirstChunk",
+  "cameraGlanceBudgetMs",
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",
@@ -761,6 +772,11 @@ export function speculativePrefillOn(settings: WorkspaceSettings): boolean {
 /** Whether a spoken reply's first chunk is cut short at its first clause (default off). */
 export function shortFirstChunkOn(settings: WorkspaceSettings): boolean {
   return settings.voiceShortFirstChunk === true;
+}
+
+/** How long a device's camera glance may take to read, in ms (`camera.glanceBudgetMs`). */
+export function cameraGlanceBudgetMsOf(settings: WorkspaceSettings): number {
+  return settings.cameraGlanceBudgetMs ?? DEFAULT_CAMERA_GLANCE_BUDGET_MS;
 }
 
 /** How many independent read-only calls of one step the workspace runs at the same time (1: one at a time). */

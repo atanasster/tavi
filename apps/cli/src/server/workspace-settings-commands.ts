@@ -37,6 +37,8 @@ import {
   MAX_VOICE_ENDPOINT_MS,
   MAX_VOICE_FOLLOW_UP_MS,
   MAX_VOICE_SESSION_IDLE_MS,
+  MAX_CAMERA_GLANCE_BUDGET_MS,
+  MIN_CAMERA_GLANCE_BUDGET_MS,
   MIN_VOICE_ENDPOINT_MS,
   MAX_VIDEO_KEEP_DAYS,
   MAX_KEPT_MODEL_REQUESTS,
@@ -783,7 +785,8 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     case "parallelReads":
     case "voiceFollowUpMs":
     case "voiceEndpointMs":
-    case "voiceSessionIdleMs": {
+    case "voiceSessionIdleMs":
+    case "cameraGlanceBudgetMs": {
       const [min, max] =
         key === "browserSessionIdleMinutes"
           ? [0, MAX_BROWSER_SESSION_IDLE_MINUTES]
@@ -795,7 +798,9 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
                 ? [MIN_VOICE_ENDPOINT_MS, MAX_VOICE_ENDPOINT_MS]
                 : key === "voiceSessionIdleMs"
                   ? [0, MAX_VOICE_SESSION_IDLE_MS]
-                  : [1, MAX_BROWSER_DOWNLOAD_MAX_MIB];
+                  : key === "cameraGlanceBudgetMs"
+                    ? [MIN_CAMERA_GLANCE_BUDGET_MS, MAX_CAMERA_GLANCE_BUDGET_MS]
+                    : [1, MAX_BROWSER_DOWNLOAD_MAX_MIB];
       const number = parseWholeNumberIn(value, min, max);
       if (number === undefined)
         throw refused("error.settings.wholeNumber", { value: JSON.stringify(value), min: String(min), max: String(max) }, key);

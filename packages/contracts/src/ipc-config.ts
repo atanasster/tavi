@@ -81,6 +81,8 @@ export const MODELS_ACTIONS = [
   "clear-default",
   "test",
   "probe",
+  // A local model's image reading timed at three sizes (`tavi models bench --vision`), kept for the camera's glance.
+  "bench",
   "discover",
   "chat",
   "set-chat",

@@ -6,6 +6,7 @@ import { boardHealth } from "./board.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
 import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
+import { homeVisionOf, visionReport } from "../device/home-vision.js";
 import { modelTargetsInUse, targetSourcesOf } from "../models/targets-in-use.js";
 import { onboardingStatus } from "../onboard/owner.js";
 import { ownerOnboardingDependencies } from "../onboard/owner-dependencies.js";
@@ -1055,6 +1056,8 @@ export async function buildDoctorDocument(
     pdf: await pdfDoctor(runtime, sandboxCheck),
     // The video tools: the person's FFmpeg, its build, and how its runs are confined here.
     video: await videoDoctor(runtime, sandboxCheck),
+    // Vision: Home's model, whether it reads images and runs here, and the camera glance a bench sized for it.
+    vision: visionReport(await homeVisionOf(runtime, DEFAULT_WORKSPACE_ID)) ?? null,
     tools: runtime.tools.list(),
     applicationTables: await runtime.store.listApplicationTables(),
     saverTables: await runtime.store.listSaverTables(),

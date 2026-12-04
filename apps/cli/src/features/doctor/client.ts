@@ -356,6 +356,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
       video["enabled"] === true ? t("cli.doctor.videoOn", { ffmpeg: String(video["ffmpeg"] ?? "missing") }) : t("cli.doctor.videoOff")
     }`,
     ...transcriptionLine(video, t),
+    ...visionLine(recordOf(report["vision"]), t),
     ...(typeof recordOf(report["taint"])["line"] === "string"
       ? [`  ${t("cli.doctor.taint", { line: String(recordOf(report["taint"])["line"]) })}`]
       : []),
@@ -372,6 +373,24 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
     t("cli.doctor.whole"),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+/** Doctor's vision line: Home's model, whether a camera's frame can be shown to it, and the glance it is sent. */
+function visionLine(vision: Record<string, unknown>, t: CoreT): string[] {
+  if (typeof vision["model"] !== "string") return [];
+  const reads = vision["readsImages"] === true;
+  const local = vision["local"] === true;
+  return [
+    `${reads && local ? "✓" : "–"} ${t("cli.doctor.vision", {
+      model: vision["model"],
+      reads: !reads ? t("cli.doctor.visionNoImages") : local ? t("cli.doctor.visionReads") : t("cli.doctor.visionRemote"),
+      edge: String(vision["glanceEdge"] ?? "?"),
+      cost:
+        typeof vision["glanceMs"] === "number"
+          ? t("cli.doctor.visionMeasured", { ms: String(vision["glanceMs"]) })
+          : t("cli.doctor.visionUnmeasured"),
+    })}`,
+  ];
 }
 
 /** Doctor's transcription line, for video speech and voice messages alike: ✓ ready, – with why none can run. */

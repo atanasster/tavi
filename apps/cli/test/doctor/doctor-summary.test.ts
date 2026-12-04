@@ -9,6 +9,23 @@ const report = (sections: Record<string, unknown>): DoctorDocument => sections a
 const line = (text: string, label: string): string | undefined => text.split("\n").find((entry) => entry.includes(` ${label}:`));
 
 describe("doctor's text summary", () => {
+  it("says of vision Home's model, whether a camera's frame reaches it, and the glance's size and measured cost", () => {
+    const vision = (value: unknown) => line(doctorSummary(report({ modelConfiguration: { connections: [] }, vision: value })), "Vision");
+    expect(vision({ model: "box/qwen3.5-2b", readsImages: true, local: true, measured: true, glanceEdge: 560, glanceMs: 3100 })).toBe(
+      "✓ Vision: box/qwen3.5-2b, reads images; a camera glance is 560 px, about 3100 ms to read as measured",
+    );
+    expect(vision({ model: "box/qwen3.5-2b", readsImages: true, local: true, measured: false, glanceEdge: 448 })).toBe(
+      "✓ Vision: box/qwen3.5-2b, reads images; a camera glance is 448 px, not measured (tavi models bench --vision)",
+    );
+    expect(vision({ model: "openai/gpt-5", readsImages: true, local: false, measured: false, glanceEdge: 448 })).toContain(
+      "– Vision: openai/gpt-5, reads images but is not local",
+    );
+    expect(vision({ model: "box/qwen3-4b", readsImages: false, local: true, measured: false, glanceEdge: 448 })).toContain(
+      "does not read images",
+    );
+    expect(vision(null)).toBeUndefined();
+  });
+
   it("says what the last model lifecycle sync stored: nothing, all well, or each model in use that warns", () => {
     const lifecycle = (value: unknown) => doctorSummary(report({ modelConfiguration: { connections: [], lifecycle: value } }));
     expect(line(lifecycle({ checkedAt: null, hint: "Set RHUMB_KEY", warnings: [] }), "Model lifecycle")).toBe(

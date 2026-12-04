@@ -24,6 +24,7 @@ const MODELS_ACTIONS = [
   "discover",
   "test",
   "probe",
+  "bench",
   "roles",
   "set-default",
   "clear-default",
@@ -91,6 +92,10 @@ Actions:
   probe <connection-id> --video     Send the model a 4-second clip of four
                                     digits; when it reads them back in order,
                                     it qualifies for tavi models video
+  bench <connection-id> --vision    Send a local model a test picture at three
+                                    sizes and record how long its image tokens
+                                    take to read (llama-server's timings); a
+                                    device's camera glance is sized from it
   video <connection-id> --enable <model> --yes
                                     Send that model whole videos a chat views
                                     (its catalog or a video probe must say it
@@ -183,6 +188,7 @@ export function parseModels(argv: readonly string[]): ParsedCommand {
     discover: ["--data-dir", "--credential-file"],
     test: ["--data-dir", "--model", "--credential-file"],
     probe: ["--data-dir", "--model", "--credential-file", "--pdf", "--video"],
+    bench: ["--data-dir", "--model", "--credential-file", "--vision"],
     roles: ["--data-dir"],
     "set-default": ["--data-dir", "--connection", "--model"],
     "clear-default": ["--data-dir"],
@@ -199,7 +205,7 @@ export function parseModels(argv: readonly string[]): ParsedCommand {
     usage: MODELS_USAGE,
     valued: allowed,
     // `--local-only` has always been taken by every action; the others only where they apply.
-    switches: ["--local-only", ...["--yes", "--pdf", "--video"].filter((name) => allowed.includes(name))],
+    switches: ["--local-only", ...["--yes", "--pdf", "--video", "--vision"].filter((name) => allowed.includes(name))],
     switchesInFlags: true,
     lists: ["--header", "--fallback"],
     unknown: (name) => `models ${action} does not accept ${name}`,
@@ -233,14 +239,26 @@ export function parseModels(argv: readonly string[]): ParsedCommand {
   // positionally.
   const roleAction = action === "set-role" || action === "clear-role";
   const connectionId = roleAction ? flags.get("--connection") : (positional ?? flags.get("--connection"));
-  const needsConnection = ["show", "add", "remove", "rebind", "discover", "test", "probe", "set-default", "set-role", "video"].includes(
-    action,
-  );
+  const needsConnection = [
+    "show",
+    "add",
+    "remove",
+    "rebind",
+    "discover",
+    "test",
+    "probe",
+    "bench",
+    "set-default",
+    "set-role",
+    "video",
+  ].includes(action);
   if (action === "video" && (flags.get("--enable") === undefined) === (flags.get("--disable") === undefined))
     throw new UsageError("models video needs one of --enable <model> or --disable <model>", MODELS_USAGE);
   // A probe is named, --pdf or --video: one of them, so a probe of one thing is never run for another.
   if (action === "probe" && (flags.get("--pdf") === undefined) === (flags.get("--video") === undefined))
     throw new UsageError("models probe needs one of --pdf or --video", MODELS_USAGE);
+  // What is benched is named, so a later kind of bench is never run in its place.
+  if (action === "bench" && flags.get("--vision") === undefined) throw new UsageError("models bench needs --vision", MODELS_USAGE);
   if (needsConnection && connectionId === undefined) {
     throw new UsageError(`models ${action} needs a connection id`, MODELS_USAGE);
   }

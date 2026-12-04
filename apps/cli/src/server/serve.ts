@@ -49,7 +49,9 @@ import {
 import { worldPortOf, registerSensorsSnapshotTool, SENSORS_SNAPSHOT_TOOL_ID, sensorSignalsSource } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import { createDeviceQos, type DeviceQos, type QosSend } from "../features/device/qos.js";
-import { CAMERA_FRAME_MAX_EDGE, CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
+import { CAMERA_LOOK_TOOL_ID, registerCameraTool } from "../features/device/camera-tool.js";
+import { glanceEdgeOf } from "../features/device/glance.js";
+import { homeVisionOf } from "../features/device/home-vision.js";
 import {
   createMotionLink,
   createTelemetryGate,
@@ -320,6 +322,8 @@ const MODELS_READS: ReadonlySet<string> = new Set([
   "voice-setup",
   "sync",
   "lifecycle",
+  // It keeps its timings beside the configuration (`vision-bench.json`), read at each glance.
+  "bench",
 ]);
 /** How long cut-off admissions get to publish their ends after being aborted. */
 const ABORT_GRACE_MS = 1_000;
@@ -810,7 +814,11 @@ export async function serve(
       startDeviceIdleFold(runtime, state);
       // A device's camera, through its sidecar: a frame for a local vision model, never kept.
       if (!runtime.tools.has(CAMERA_LOOK_TOOL_ID))
-        registerCameraTool(runtime.tools, { camera: deviceCameraOf(runtime), muted: () => sensorStateOf(runtime).muted });
+        registerCameraTool(runtime.tools, {
+          camera: deviceCameraOf(runtime),
+          muted: () => sensorStateOf(runtime).muted,
+          glanceEdge: async () => await cameraGlanceEdge(runtime, state.target.workspaceId),
+        });
     }
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
     // world state and its reflexes are set before anything moves.
@@ -1633,6 +1641,15 @@ export function deviceQosOf(runtime: object): DeviceQos {
   );
   deviceQoses.set(runtime, made);
   return made;
+}
+
+/**
+ * The longer side of the frame a device's camera is asked for now: sized to what `tavi models bench --vision`
+ * measured of Home's model, within the workspace's `camera.glanceBudgetMs`, and smaller while the board is pressed.
+ */
+async function cameraGlanceEdge(runtime: TaviRuntime, workspace: string): Promise<number> {
+  const { bench, budgetMs } = await homeVisionOf(runtime, workspace);
+  return glanceEdgeOf(bench, budgetMs, deviceQosOf(runtime).current.level);
 }
 
 /** Each owner's device camera, reached through whichever sidecar connection watches it (`device watch`). */
@@ -2878,12 +2895,12 @@ async function dispatchCommand(
               level,
               reasons: [...reasons],
             });
-          const ask: CaptureRequest = (captureId) =>
+          const ask: CaptureRequest = (captureId, maxEdge) =>
             connection.sendEvent(subscriptionId, {
               ...envelope(),
               kind: "camera.capture",
               captureId,
-              maxEdge: CAMERA_FRAME_MAX_EDGE,
+              maxEdge,
             });
           const push: EffectPush = (effect) =>
             connection.sendEvent(subscriptionId, {

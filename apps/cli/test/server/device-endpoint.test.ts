@@ -22,6 +22,8 @@ import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
+import { recordVisionBench } from "../../src/features/models/vision-bench.js";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
 import { modelStateOf } from "../../src/features/device/models.js";
 import { loadedSensorHub, sensorHubOf } from "../../src/features/device/sensors.js";
@@ -1917,6 +1919,82 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await second.close();
     await waitFor(() => !deviceCameraOf(handle.runtime).attached);
     await expect(handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never)).rejects.toThrow("no camera is attached");
+  });
+
+  it("asks for a glance sized to the board: 448 with no bench, one size smaller while the board conserves", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const qos = deviceQosOf(handle.runtime);
+    let reading = { availableRatio: 0.5, throttled: false };
+    qos.readWith(async () => reading);
+    await qos.check();
+    await qos.check();
+    const sidecar = await attachDevice(directory);
+    const asked: { readonly captureId: string; readonly maxEdge: number }[] = [];
+    sidecar.onEvent(({ event }) => {
+      if (event.kind === "camera.capture") asked.push({ captureId: event.captureId, maxEdge: event.maxEdge });
+    });
+    await sidecar.request("device", { action: "watch" }, "w");
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+    const lookOnce = async (): Promise<number> => {
+      const look = handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
+      const before = asked.length;
+      await waitFor(() => asked.length === before + 1);
+      const { captureId, maxEdge } = asked[before] ?? { captureId: "", maxEdge: 0 };
+      await sidecar.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data: jpeg }, `f-${captureId}`);
+      await look;
+      return maxEdge;
+    };
+    expect(await lookOnce()).toBe(448);
+    reading = { availableRatio: 0.5, throttled: true };
+    await qos.check();
+    expect(await lookOnce()).toBe(336);
+  });
+
+  it("sizes the glance from Home's model's bench, within the workspace's camera.glanceBudgetMs", async () => {
+    const directory = directories.create();
+    // Home's model reads an image token in 5 ms, a token per thousand pixels: 768 (≈442 tokens) reads in about 2.2 s.
+    recordVisionBench(directory, {
+      connectionId: "fixture",
+      model: "qwen3.5-2b",
+      measuredAt: "2026-12-03T00:00:00.000Z",
+      samples: [224, 448, 768].map((edge) => {
+        const imageTokens = Math.round((edge * Math.round(edge * 0.75)) / 1000);
+        return { edge, imageTokens, promptMs: imageTokens * 5 };
+      }),
+    });
+    const handle = await startDevice(directory, undefined, true, [], undefined, localVision);
+    const qos = deviceQosOf(handle.runtime);
+    qos.readWith(async () => ({ availableRatio: 0.5, throttled: false }));
+    await qos.check();
+    await qos.check();
+    const sidecar = await attachDevice(directory);
+    const asked: { readonly captureId: string; readonly maxEdge: number }[] = [];
+    sidecar.onEvent(({ event }) => {
+      if (event.kind === "camera.capture") asked.push({ captureId: event.captureId, maxEdge: event.maxEdge });
+    });
+    await sidecar.request("device", { action: "watch" }, "w");
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+    const lookOnce = async (): Promise<number> => {
+      const look = handle.runtime.tools.get("camera.look")?.handler({ input: {} } as never);
+      const before = asked.length;
+      await waitFor(() => asked.length === before + 1);
+      const { captureId, maxEdge } = asked[before] ?? { captureId: "", maxEdge: 0 };
+      await sidecar.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data: jpeg }, `f-${captureId}`);
+      await look;
+      return maxEdge;
+    };
+    expect(await lookOnce()).toBe(768);
+    // A budget of one second fits 336 (≈85 tokens, 0.4 s) and 448 (≈150 tokens, 0.75 s), not 560 (≈235, 1.2 s).
+    const settings = handle.runtime.store.asPort().repositories.workspaceSettings;
+    await settings.set({
+      workspaceId: "default",
+      settings: { cameraGlanceBudgetMs: 1000 },
+      expectedRevision: (await settings.get("default")).revision,
+      actor: "operator",
+      now: nowTimestamp(),
+    });
+    expect(await lookOnce()).toBe(448);
   });
 
   it("tells a watching sidecar the board's load, and a watch with no camera does not take the camera", async () => {
