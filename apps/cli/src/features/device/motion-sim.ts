@@ -201,7 +201,8 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       end("stopped", "a new goal");
       const { units, pastLimit } = extentOf(goal, limits);
       const blocked = goal.goal === "move" && options.blockAfterCm !== undefined && units > options.blockAfterCm;
-      const takes = (blocked ? units / 2 : units) * msPer;
+      // As long as its extent takes, or (version 3) as long as the owner asked it to take, whichever is longer.
+      const takes = Math.max((blocked ? units / 2 : units) * msPer, version >= 3 ? (goal.durationMs ?? 0) : 0);
       log(goalText(goal));
       running = { goal, timer: setTimeout(() => end(blocked ? "blocked" : pastLimit ? "limit" : "done"), takes) };
     };

@@ -128,7 +128,7 @@ export interface MotionLinkOptions {
 /** How long the controller has to answer hello. */
 const HELLO_TIMEOUT_MS = 3_000;
 
-interface Line {
+export interface MotionLine {
   /** False when the frame could not be written now: the line is busy or gone. */
   write(text: string): boolean;
   onLine(listener: (line: string) => void): void;
@@ -153,7 +153,7 @@ const ATTEND_GAP_MS = 1_000 / MOTION_ATTEND_PER_SECOND;
 const STOP_RETRY_MS = 5;
 
 /** `path` opened as a line: a unix socket (the simulated controller), else a serial device (`serial-line.ts`). */
-async function openLine(path: string, baud: number | undefined): Promise<Line> {
+export async function openMotionLine(path: string, baud: number | undefined): Promise<MotionLine> {
   const lineListeners: ((line: string) => void)[] = [];
   const closeListeners: (() => void)[] = [];
   let closed = false;
@@ -206,7 +206,7 @@ async function openLine(path: string, baud: number | undefined): Promise<Line> {
 }
 
 interface Connected {
-  readonly line: Line;
+  readonly line: MotionLine;
   readonly limits: MotionLimits;
   /** The version both sides speak: the lower of the two. */
   readonly version: number;
@@ -386,9 +386,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   };
 
   const connect = async (): Promise<Connected> => {
-    let line: Line;
+    let line: MotionLine;
     try {
-      line = await openLine(path, options.baud);
+      line = await openMotionLine(path, options.baud);
     } catch (error) {
       throw new TaviError("UNAVAILABLE", `the motion controller at ${path} cannot be reached: ${errorMessage(error)}`);
     }

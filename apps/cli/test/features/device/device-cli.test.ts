@@ -10,6 +10,7 @@ import { EXIT } from "../../../src/cli/exit.js";
 import { parseArgs } from "../../../src/cli/parse.js";
 import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
 import { deviceCliCommand, motionLine, sensorLines, type DeviceCliHost } from "../../../src/features/device/client.js";
+import { startSimulatedController } from "../../../src/features/device/motion-sim.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
 import { deviceFillers, devicePhrasesIn } from "../../../src/features/device/fillers.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
@@ -107,7 +108,17 @@ describe("tavi device", () => {
       cues: true,
       measuredTrack: true,
     });
+    expect(parseArgs(["device", "check-controller", "/dev/ttyACM0", "--baud", "115200", "--reboot"]).device).toEqual({
+      action: "check-controller",
+      controllerPath: "/dev/ttyACM0",
+      baud: 115_200,
+      reboot: true,
+    });
     for (const bad of [
+      ["device", "check-controller"],
+      ["device", "check-controller", "a", "b"],
+      ["device", "check-controller", "/dev/ttyACM0", "--baud", "1234"],
+      ["device", "simulate-controller", "--reboot"],
       ["device", "status", "--cues"],
       ["device"],
       ["device", "dance"],
@@ -397,4 +408,36 @@ describe("tavi device status's sensor lines", () => {
     ]);
     expect(sensorLines({ sources: [] }, true)).toEqual(["sensors: no quiet hours", "  nothing received yet"]);
   });
+
+  it("checks a controller's firmware, printing what it measured, and fails one that does not conform", async () => {
+    const data = directories.create();
+    const simulated = await startSimulatedController({ socketPath: join(data, "c.sock") });
+    try {
+      // What it measured is printed; whether it conforms at native USB's bounds is the unit tests', on a loaded machine.
+      const io = capture();
+      const code = await deviceCliCommand(optionsOf(["check-controller", simulated.socketPath], data), io.io, hostWith());
+      expect(io.out()).toMatch(/ {2}(ok {2}|FAIL) deadman: stopped [\d.]+ ms after the owner fell silent/);
+      expect(code).toBe(io.out().includes("It conforms.") ? EXIT.ok : EXIT.unavailable);
+      expect(io.err()).toContain("timing a stop");
+      const json = capture();
+      await deviceCliCommand(optionsOf(["check-controller", simulated.socketPath, "--format", "json"], data), json.io, hostWith());
+      expect(JSON.parse(json.out())).toMatchObject({ controller: { version: 3 }, checks: expect.any(Array) });
+    } finally {
+      await simulated.close();
+    }
+    // A path that is not there is refused in a line, not a crash.
+    const missing = capture();
+    expect(await deviceCliCommand(optionsOf(["check-controller", join(data, "nothing")], data), missing.io, hostWith())).toBe(
+      EXIT.unavailable,
+    );
+    expect(missing.err()).toContain("cannot be opened");
+    const nothing = capture();
+    const slow = await startSimulatedController({ socketPath: join(data, "slow.sock"), bootMs: 60_000 });
+    try {
+      expect(await deviceCliCommand(optionsOf(["check-controller", slow.socketPath], data), nothing.io, hostWith())).toBe(EXIT.unavailable);
+      expect(nothing.out()).toContain("FAIL handshake: no hello answered within 3000 ms");
+    } finally {
+      await slow.close();
+    }
+  }, 30_000);
 });

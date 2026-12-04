@@ -6,6 +6,14 @@ change behaviour or stored data.
 
 ## Unreleased
 
+### Added
+
+- `tavi device check-controller <path>`: checks a motion controller's firmware
+  on the board against the protocol and prints what it measured: the
+  handshake, a beat's round trip, a stop's round trip, garbage refused, a goal
+  replaced mid-move and the real deadman, and with `--reboot` a reset
+  mid-goal. DEVICE.md gains the firmware's specification.
+
 ### Changed
 
 - **A version 3 motion controller's head now moves on its own.** The new

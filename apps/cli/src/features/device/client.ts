@@ -34,6 +34,7 @@ import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, SIMULATED_VERSION, startSimulatedController } from "./motion-sim.js";
+import { checkController, controllerReportText } from "./controller-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
 
@@ -78,6 +79,8 @@ export async function deviceCliCommand(
         return await simulate(options, io, host);
       case "simulate-controller":
         return await simulateController(options, io);
+      case "check-controller":
+        return await checkControllerCommand(options, io);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -546,6 +549,22 @@ async function askSettingsOnEndpoint(directory: string): Promise<DeviceSettingsR
 }
 
 /** Stands in for the actuator controller until a signal stops it, saying each goal and how it ended. */
+/** How long `--reboot` waits for the board to be reset by hand. */
+const REBOOT_WAIT_MS = 15_000;
+
+/** `tavi device check-controller <path>`: the firmware's conformance, measured; exit 4 when it does not conform. */
+async function checkControllerCommand(options: DeviceCliOptions, io: CliIo): Promise<number> {
+  const path = resolve(options.controllerPath ?? "");
+  const report = await checkController(path, {
+    ...(options.baud === undefined ? {} : { baud: options.baud }),
+    ...(options.reboot === undefined ? {} : { rebootWithinMs: REBOOT_WAIT_MS }),
+    // What it is doing goes to stderr, so --format json's stdout stays one document.
+    say: (line) => io.stderr(`${line}\n`),
+  });
+  print(io, options, report, `${controllerReportText(report)}\n`);
+  return report.ok ? EXIT.ok : EXIT.unavailable;
+}
+
 async function simulateController(options: DeviceCliOptions, io: CliIo): Promise<number> {
   const socketPath = resolve(options.listen ?? "");
   const limits = SIMULATED_LIMITS;

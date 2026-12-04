@@ -8,9 +8,19 @@ import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cl
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
 import { sensorOf } from "./sensors.js";
+import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|ui`: a spoken device's own checks, run on the device. */
-const DEVICE_ACTIONS = ["setup", "test-mic", "test-speaker", "status", "simulate", "simulate-controller", "ui"] as const;
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|check-controller|ui`: a spoken device's own checks, run on the device. */
+const DEVICE_ACTIONS = [
+  "setup",
+  "test-mic",
+  "test-speaker",
+  "status",
+  "simulate",
+  "simulate-controller",
+  "check-controller",
+  "ui",
+] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
 /** The actions `tavi device` runs itself: `ui` is `tavi ui`'s. */
 type DeviceAction = Exclude<DeviceActionName, "ui">;
@@ -52,8 +62,17 @@ Actions:
                              socket, until stopped (Ctrl-C): tavi serve
                              --motion-controller <socket> moves it, and it says
                              each goal and how it ended. It speaks motion
-                             protocol 2: it reports its pose and takes the
-                             owner's reflexes
+                             protocol 3 (--protocol): it reports its pose,
+                             takes the owner's reflexes and shows its cues
+  check-controller <path>    Check a motion controller's firmware on the board
+                             (a serial device, or a simulated controller's
+                             socket) against the protocol: the handshake, a
+                             beat's round trip, a stop's, garbage on the line,
+                             a new goal mid-move and the deadman, with the
+                             numbers measured. It moves the head slowly within
+                             the limits the controller declares (a board with
+                             no head is turned, or driven a little: give it
+                             room); run it with no owner attached
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -116,6 +135,10 @@ Options:
   --pickup-after <ms>        (simulate-controller) Be picked up once, this long
                              after the owner first says hello: it stops what it
                              is doing (stopOnPickup) and reports the pickup
+  --baud <rate>              (check-controller) The serial line's rate, for a
+                             board behind a UART bridge (native USB ignores it)
+  --reboot                   (check-controller) Also check a reset mid-goal:
+                             press the board's reset button when asked
   --protocol <1|2|3>         (simulate-controller) The protocol version it
                              speaks (default 3: it shows the agent's cues on
                              its head); 2 or 1 stands in for an older board
@@ -160,6 +183,10 @@ export interface DeviceCliOptions {
   readonly pickupAfterMs?: number;
   /** (simulate-controller) The protocol version it speaks (default 3); 2 keeps the one before cues. */
   readonly protocol?: number;
+  /** (check-controller) The controller's serial device or socket, its line's rate, and whether to check a reset. */
+  readonly controllerPath?: string;
+  readonly baud?: number;
+  readonly reboot?: true;
   /** (status) The owner's last sensor decisions in words, from `decisions.jsonl`. */
   readonly decisions?: true;
   readonly format?: "text" | "json";
@@ -231,21 +258,33 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--data-dir",
     ],
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol"],
+    "check-controller": ["--baud", "--format"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
     usage: DEVICE_USAGE,
     valued: [...valued[action as DeviceActionName]],
-    switches: action === "status" ? ["--decisions"] : action === "simulate" ? ["--cues", "--measured-track"] : [],
+    switches:
+      action === "status"
+        ? ["--decisions"]
+        : action === "simulate"
+          ? ["--cues", "--measured-track"]
+          : action === "check-controller"
+            ? ["--reboot"]
+            : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
-      action !== "simulate"
-        ? `device ${action} takes no positional arguments`
-        : taken.length >= MAX_SIMULATED_UTTERANCES
-          ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-          : /\.wav$/i.test(token) || sensorOf(token) !== undefined
-            ? undefined
-            : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind), received ${JSON.stringify(token)}`,
+      action === "check-controller"
+        ? taken.length === 0
+          ? undefined
+          : "device check-controller takes one path"
+        : action !== "simulate"
+          ? `device ${action} takes no positional arguments`
+          : taken.length >= MAX_SIMULATED_UTTERANCES
+            ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
+            : /\.wav$/i.test(token) || sensorOf(token) !== undefined
+              ? undefined
+              : `device simulate takes WAV files and sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind), received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
@@ -293,6 +332,11 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--pickup-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
   const protocolFlag = flags.get("--protocol");
   if (protocolFlag !== undefined && !/^[1-3]$/.test(protocolFlag)) throw new UsageError("--protocol must be 1, 2 or 3", DEVICE_USAGE);
+  if (action === "check-controller" && positionals.length === 0)
+    throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
+  const baudFlag = flags.get("--baud");
+  if (baudFlag !== undefined && !(SERIAL_BAUD_RATES as readonly number[]).includes(Number(baudFlag)))
+    throw new UsageError(`--baud must be one of ${SERIAL_BAUD_RATES.join(", ")}`, DEVICE_USAGE);
   const outDirectory = flags.get("--out");
   const script = flags.get("--script");
   if (action === "simulate" && ((positionals.length === 0) === (script === undefined) || outDirectory === undefined))
@@ -309,6 +353,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         seconds,
         alsaDevice,
         utterances: action === "simulate" ? positionals : undefined,
+        controllerPath: action === "check-controller" ? positionals[0] : undefined,
+        baud: baudFlag === undefined ? undefined : Number(baudFlag),
+        reboot: switches.has("--reboot") ? (true as const) : undefined,
         outDirectory,
         approve: approve as (typeof APPROVALS)[number] | undefined,
         interruptAfter: interruptFlag === undefined ? undefined : Number(interruptFlag),
