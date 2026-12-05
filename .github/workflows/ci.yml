@@ -131,6 +131,42 @@ jobs:
         continue-on-error: true
         run: node evals/browser/timing.ts --iterations 5
 
+  profile-arm:
+    # The owner's profile on Linux arm64, recorded for comparison but never failing the run: the
+    # profiler at 3 iterations with a service unit's flags and a collection once idle, then what
+    # `tavi serve` loads, both uploaded as the `profile-arm` artifact. A hosted runner is not a
+    # board; its figures are for trends between runs.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.22.2
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Profile (recorded)
+        continue-on-error: true
+        run: >-
+          node scripts/profile-serve.mjs --iterations 3 --unit-flags --gc --machine github-arm64
+          --label profile-github-arm64 --out-dir reports/tier0-ci --serve-arg=--profile --serve-arg=device
+      - name: Serve loads (recorded)
+        continue-on-error: true
+        run: node scripts/serve-loads.mjs --profile device --out reports/tier0-ci/serve-loads-github-arm64.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: profile-arm
+          path: reports/tier0-ci/*.json
+          if-no-files-found: ignore
+
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

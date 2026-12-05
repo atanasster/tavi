@@ -719,6 +719,7 @@ flowchart LR
   ci --> cli["test-cli"]
   ci --> packages["test-packages on Node 22.22.2, 24 and 26"]
   ci --> miniweb["browser-miniweb: real Chromium on fixture pages"]
+  ci --> profileArm["profile-arm: the owner's profile on ubuntu-24.04-arm, recorded"]
   ci --> release["release: test:release"]
   ci --> windows["windows: four shards on windows-latest"]
   ci --> windowsArm["windows-arm: native modules, build, typecheck on windows-11-arm"]
@@ -736,6 +737,7 @@ flowchart LR
 | `test-cli` | Installs the Linux sandbox (bubblewrap, socat, ripgrep, and lifts Ubuntu 24.04's user-namespace restriction), since PDF processing and plugin workers run only confined, then `pnpm exec turbo run test --filter=@tavi/cli`, which builds the CLI (its `ui-dist` too) first. |
 | `test-packages` | Every other package's tests, a build of the canvas (for its bundle budget), then the repository-wide tests (`pnpm exec vitest run`), on Node 22.22.2, Node 24 and Node 26. |
 | `browser-miniweb` | Installs Chromium, then runs the browser's guards against real Chromium on local fixture pages (`tests/integration/browser-miniweb.real.test.ts` with `TAVI_REAL_TESTS=1`; zero cases run is a failure), then records the per-action timing bench (`evals/browser/timing.ts`), which never fails the run. |
+| `profile-arm` | On `ubuntu-24.04-arm`: `pnpm run build`, then `scripts/profile-serve.mjs` at 3 iterations with `--unit-flags --gc` and the device profile, and `scripts/serve-loads.mjs`, both uploaded as the `profile-arm` artifact (see [Linux arm64](#linux-arm64)). Recorded, not asserted: the job never fails the run, and a hosted runner is not a board, so its figures are for comparing runs. |
 | `release` | `pnpm run test:release`. |
 | `windows` | Native Windows, in four shards: `pnpm run build`, then on the first shard `pnpm run lint`, `pnpm run typecheck` and `pnpm run knip`, then a quarter of the repository-wide tests (`vitest run --project tavi-monorepo --shard=N/4`) and of every workspace's (`--project "@tavi/*"`, which does not fail the job until its first run has named every test file that needs POSIX). A test that needs POSIX skips there only through `needsPosix(import.meta.url)`, its file named with the reason in `POSIX_ONLY` (`@tavi/test-support`); `tests/posix-only.test.ts` holds the list's length, so after that first run it only shrinks. |
 | `windows-arm` | Windows 11 on Arm: `pnpm run build`, then loads the native modules (koffi, better-sqlite3, the keyring) from their arm64 builds, `pnpm run typecheck`, and the repository-wide tests (`vitest run --project tavi-monorepo`). |
