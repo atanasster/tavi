@@ -1108,6 +1108,7 @@ export const settings = {
   "settings.channelsPage.channelLabel": "Канал за новата връзка",
   "settings.channelsPage.add": "Добави връзка",
   "settings.channelsPage.noneInstalled": "Няма инсталиран канал.",
+  "settings.channelsPage.notRevoked": "Не е отменен при доставчика: {reason}",
   "settings.channelsPage.removedPurge":
     "{label} е премахната. Всичко, което е донесла, се изтрива след 24 часа; ако добавиш същия акаунт преди това, изтриването се отменя.",
   "settings.channelsPage.removed": "{label} е премахната.",

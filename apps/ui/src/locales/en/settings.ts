@@ -1104,6 +1104,7 @@ export const settings = {
   "settings.channelsPage.channelLabel": "New connection channel",
   "settings.channelsPage.add": "Add connection",
   "settings.channelsPage.noneInstalled": "No channel is installed.",
+  "settings.channelsPage.notRevoked": "Not revoked at the provider: {reason}",
   "settings.channelsPage.removedPurge":
     "{label} removed. What it brought in is erased in 24 hours; adding the same account back before then cancels it.",
   "settings.channelsPage.removed": "{label} removed.",

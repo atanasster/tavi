@@ -394,6 +394,8 @@ export interface ChannelsDeleteAnswer {
   readonly ok: true;
   /** When what it brought in is erased, on a channel that purges on removal; adding the same account back before then cancels it. */
   readonly purgeAfter?: string;
+  /** Why its sign-in was deleted here only, not revoked at the provider (its channel's pack left out of this install). */
+  readonly notRevoked?: string;
 }
 
 export interface ChannelsSaveAnswer {
@@ -467,6 +469,8 @@ export interface ChannelsOAuthDeviceStartAnswer {
 export interface ChannelsOAuthDisconnectAnswer {
   readonly ok: true;
   readonly keptBy: readonly string[];
+  /** Why its token was deleted here only, not revoked at the provider (its channel's pack left out of this install). */
+  readonly notRevoked?: string;
 }
 
 export interface ChannelsOAuthStatusAnswer {

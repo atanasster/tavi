@@ -732,6 +732,7 @@ export const terminal = {
   "cli.schedules.tokens.set": "{tokens} на пускане, заедно с помощниците, после спира",
   "cli.schedules.folder.own": "своя за всяко пускане",
   "cli.schedules.precheck.read": " (последна проверка: {time})",
+  "cli.schedules.email.idle": "; не се задейства: {reason}",
   "cli.schedules.webhook.off": "изключен",
   "cli.schedules.webhook.on": "включен на {url} (тайният ключ е от {time})",
   "cli.schedules.mayCall": "разрешено без надзор:",

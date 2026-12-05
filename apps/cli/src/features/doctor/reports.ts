@@ -358,15 +358,36 @@ const ON_BUT_MISSING: Readonly<Record<string, string>> = {
   "tavi.guard": "; until then every shell command asks first, or is refused where nobody can answer",
 };
 
-/** Each built-in channel's plugin, with the connections saved for its channel (in any workspace). */
-async function builtinChannelConnections(runtime: TaviRuntime): Promise<ReadonlyMap<string, readonly string[]>> {
-  const rows = await runtime.store.asPort().repositories.messagingConnections.list();
+/** A built-in channel's saved connections (in any workspace), and the schedules whose email trigger listens on one. */
+interface SavedOnChannel {
+  readonly connections: readonly string[];
+  readonly emailTriggers: readonly string[];
+}
+
+/** Each built-in channel's plugin, with what is saved on its channel. */
+async function builtinChannelConnections(runtime: TaviRuntime): Promise<ReadonlyMap<string, SavedOnChannel>> {
+  const repositories = runtime.store.asPort().repositories;
+  const rows = await repositories.messagingConnections.list();
   return new Map(
-    BUILTIN_CHANNELS.map((channel) => [
-      channel.pluginId,
-      rows.filter((row) => row.providerId === channel.descriptor.providerId).map((row) => row.connectionId),
-    ]),
+    await Promise.all(
+      BUILTIN_CHANNELS.map(async (channel): Promise<[string, SavedOnChannel]> => {
+        const connections = rows.filter((row) => row.providerId === channel.descriptor.providerId).map((row) => row.connectionId);
+        const triggered = await Promise.all(
+          connections.map(async (connectionId) => await repositories.schedules.emailTriggered(connectionId)),
+        );
+        return [channel.pluginId, { connections, emailTriggers: triggered.flat().map((schedule) => schedule.name) }];
+      }),
+    ),
   );
+}
+
+/** What stays off while a built-in channel's pack is missing: its saved connections, and the email triggers on them. */
+function closedWhileMissing(pluginId: string, saved: SavedOnChannel | undefined): string | undefined {
+  if (saved === undefined || saved.connections.length === 0) return undefined;
+  const connections = `its saved connections (${saved.connections.join(", ")}) stay closed`;
+  return saved.emailTriggers.length === 0
+    ? `${connections} until ${pluginId} is installed`
+    : `${connections}, and the email triggers of ${saved.emailTriggers.join(", ")} on them do not fire, until ${pluginId} is installed`;
 }
 
 /**
@@ -375,7 +396,7 @@ async function builtinChannelConnections(runtime: TaviRuntime): Promise<Readonly
  */
 function pluginPackagesReport(
   views: readonly PluginView[],
-  savedConnections: ReadonlyMap<string, readonly string[]> = new Map(),
+  savedOnChannels: ReadonlyMap<string, SavedOnChannel> = new Map(),
 ): PluginPackagesReport {
   const installed: string[] = [];
   const missing: PluginPackageMissing[] = [];
@@ -387,7 +408,7 @@ function pluginPackagesReport(
       continue;
     }
     const turnedOn = builtin.enabledByDefault === false && view.enabled;
-    const saved = savedConnections.get(builtin.id) ?? [];
+    const closed = closedWhileMissing(builtin.id, savedOnChannels.get(builtin.id));
     // Its own package, or a pack it needs (flight search's MCP client): the fix adds what is missing.
     const why = builtinMissing(builtin.id) ?? { package: builtin.package };
     missing.push({
@@ -396,7 +417,7 @@ function pluginPackagesReport(
       ...(why.pack === undefined ? {} : { pack: why.pack }),
       ...(turnedOn ? { warning: `it is on but ${builtin.id} is not installed${ON_BUT_MISSING[builtin.id] ?? ""}` } : {}),
       // A channel's connections saved before its pack was left out: kept, and closed until it is back.
-      ...(saved.length > 0 ? { warning: `its saved connections (${saved.join(", ")}) stay closed until ${builtin.id} is installed` } : {}),
+      ...(closed === undefined ? {} : { warning: closed }),
     });
   }
   return { installed, missing };

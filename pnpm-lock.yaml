@@ -370,9 +370,6 @@ importers:
       '@tavi/plugin-device':
         specifier: workspace:*
         version: link:../../packages/builtin/device
-      '@tavi/plugin-gmail':
-        specifier: workspace:*
-        version: link:../../packages/builtin/gmail
       '@tavi/plugin-limits':
         specifier: workspace:*
         version: link:../../packages/builtin/limits
@@ -440,6 +437,9 @@ importers:
       '@tavi/plugin-flights':
         specifier: workspace:*
         version: link:../../packages/builtin/flights
+      '@tavi/plugin-gmail':
+        specifier: workspace:*
+        version: link:../../packages/builtin/gmail
       '@tavi/plugin-guard':
         specifier: workspace:*
         version: link:../../packages/builtin/guard

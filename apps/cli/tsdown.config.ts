@@ -30,7 +30,13 @@ export default defineConfig({
       "@tavi/plugin-guard",
       "@tavi/plugin-flights",
       "@tavi/plugin-telegram/channel",
+      "@tavi/plugin-gmail/channel",
     ],
-    alwaysBundle: ["@tavi/plugin-router/manifest", "@tavi/plugin-guard/manifest", "@tavi/plugin-telegram/descriptor"],
+    alwaysBundle: [
+      "@tavi/plugin-router/manifest",
+      "@tavi/plugin-guard/manifest",
+      "@tavi/plugin-telegram/descriptor",
+      "@tavi/plugin-gmail/descriptor",
+    ],
   },
 });

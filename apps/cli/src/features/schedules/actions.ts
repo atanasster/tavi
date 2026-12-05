@@ -1,5 +1,6 @@
 import { alignedColumns } from "../../shared/terminal-text.js";
 import { scheduleWebhookUrl } from "./webhook.js";
+import { emailTriggerIdle } from "./email-trigger.js";
 import {
   DEFAULT_WORKSPACE_ID,
   TaviError,
@@ -529,18 +530,22 @@ export async function scheduledWorkThisMonth(
 /** `schedules show`: the schedule with its most recent fires, read in the workspace's effective zone. */
 export async function scheduleShow(
   repositories: Pick<PersistencePort["repositories"], "schedules" | "workspaceSettings"> &
-    Partial<Pick<PersistencePort["repositories"], "channelIngress">>,
+    Partial<Pick<PersistencePort["repositories"], "channelIngress" | "messagingConnections">>,
   schedule: ScheduleRecord,
 ): Promise<ScheduleShowResult> {
   const timezone = (await repositories.workspaceSettings.get(schedule.workspaceId)).settings.timezone ?? hostTimeZone();
   // Where a call reaches its webhook, while it has one: the public address, or the listener's own on this machine.
   const webhookUrl =
     schedule.webhook === undefined ? undefined : await scheduleWebhookUrl(repositories.channelIngress, schedule.scheduleId);
+  // Why its email trigger does not fire, while its connection's channel is left out of this install.
+  const emailTriggerIdleBecause =
+    repositories.messagingConnections === undefined ? undefined : await emailTriggerIdle(repositories.messagingConnections, schedule);
   return {
     ...schedule,
     timezone,
     recentFires: await repositories.schedules.listFires(schedule.scheduleId, SCHEDULE_SHOW_FIRES),
     ...(webhookUrl === undefined ? {} : { webhookUrl }),
+    ...(emailTriggerIdleBecause === undefined ? {} : { emailTriggerIdle: emailTriggerIdleBecause }),
   };
 }
 

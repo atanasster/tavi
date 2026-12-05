@@ -210,6 +210,21 @@ const sharesGrant = (record: {
 }): boolean =>
   sharedProviderOf(record.providerId) !== undefined && record.deletedAt === undefined && record.credentialRefs["oauth"] !== undefined;
 
+/**
+ * Why a signed-in connection's token is deleted here only, never revoked at its provider: its channel is a built-in one
+ * whose pack this install left out, so the client it signed in with, and whether another app keeps the provider's
+ * grant, are not weighed here. `undefined` for any other connection.
+ */
+function revokedHereOnly(record: {
+  readonly providerId: string;
+  readonly credentialRefs: Readonly<Record<string, string>>;
+}): string | undefined {
+  if (record.credentialRefs["oauth"] === undefined || channelDescriptorOf(record.providerId) !== undefined) return undefined;
+  const missing = builtinChannelMissing(record.providerId);
+  const label = missingBuiltinChannelDescriptor(record.providerId)?.label ?? record.providerId;
+  return missing === undefined ? undefined : `its sign-in was removed here only, not revoked at ${label}: ${missing.message}`;
+}
+
 /** The most pending sends a delete settles for its connection. */
 const PENDING_SWEEP_LIMIT = 10_000;
 
@@ -392,8 +407,9 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
       const accountRef = deps.messaging.statusOf(payload.connectionId)?.accountRef;
       const remembered = await rememberedAccount(deps.meta, payload.connectionId);
       // Signed out at the provider first, while its token is still there to name: there only when no other app keeps its grant.
-      if (existing.credentialRefs["oauth"] !== undefined)
-        await deps.revokeToken(existing, (await keptByOf(deps, existing)).length > 0 ? { upstream: false } : {});
+      const kept = (await keptByOf(deps, existing)).length > 0;
+      const notRevoked = kept ? undefined : revokedHereOnly(existing);
+      if (existing.credentialRefs["oauth"] !== undefined) await deps.revokeToken(existing, kept ? { upstream: false } : {});
       await connections.remove(payload.connectionId, deps.now());
       // Its grants go with it, on every channel: a connection saved again under the same id starts with none.
       await deps.repositories.messagingGrants.removeForConnection(payload.connectionId);
@@ -424,7 +440,11 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
       await forgetAccountChoices(deps, payload.connectionId);
       // A channel whose terms end with the app: what it brought in is erased after the grace.
       const purge = await schedulePurge({ repositories: deps.repositories, now: deps.now }, existing, accountRef, remembered);
-      return { ok: true as const, ...(purge === undefined ? {} : { purgeAfter: purge.purgeAfter }) };
+      return {
+        ok: true as const,
+        ...(purge === undefined ? {} : { purgeAfter: purge.purgeAfter }),
+        ...(notRevoked === undefined ? {} : { notRevoked }),
+      };
     }
     case "forget-sender": {
       const existing = await connections.get(payload.connectionId);
@@ -718,6 +738,10 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     }
     case "oauth-client-clear": {
       const descriptor = channelDescriptorOf(payload.providerId);
+      // Its channel's pack left out of this install: its signed-in connections could not be signed out first, so the
+      // client stays until the pack is back.
+      const missing = descriptor === undefined ? builtinChannelMissing(payload.providerId) : undefined;
+      if (missing !== undefined) throw missing;
       const provider = sharedProviderOf(payload.providerId);
       // The shared client signs other apps in too: it is changed, not forgotten, from one of them.
       if (
@@ -738,6 +762,9 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     case "oauth-start": {
       const record = configuredIn(deps, payload.workspaceId, payload.connectionId);
       const descriptor = channelDescriptorOf(record.providerId);
+      // Its channel's pack left out of this install: nothing could use the sign-in, so it says how to add it.
+      const missing = descriptor === undefined ? builtinChannelMissing(record.providerId) : undefined;
+      if (missing !== undefined) throw missing;
       const spec = descriptor === undefined ? undefined : oauthSpecOf(descriptor);
       if (descriptor === undefined || spec === undefined)
         throw keyedError("INVALID_INPUT", "error.oauth.notOAuth", { channel: descriptor?.label ?? record.providerId });
@@ -791,10 +818,12 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
         payload.upstream === false || !sharesGrant(existing)
           ? []
           : ((await deps.sharedGrants?.(payload.workspaceId))?.get(payload.connectionId) ?? []);
-      await deps.revokeToken(existing, payload.upstream === false || keptBy.length > 0 ? { upstream: false } : {});
+      const hereOnly = payload.upstream === false || keptBy.length > 0;
+      const notRevoked = hereOnly ? undefined : revokedHereOnly(existing);
+      await deps.revokeToken(existing, hereOnly ? { upstream: false } : {});
       await connections.setAuthState({ connectionId: payload.connectionId, authState: "revoked", dropToken: true, now: deps.now() });
       await reloaded(deps, payload.workspaceId, payload.connectionId);
-      return { ok: true, keptBy };
+      return { ok: true, keptBy, ...(notRevoked === undefined ? {} : { notRevoked }) };
     }
     case "oauth-callback":
       return await deps.oauth.callback({

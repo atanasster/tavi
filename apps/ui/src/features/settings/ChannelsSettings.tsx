@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { ChannelConnectionView, ChannelDescriptor, ChannelField, ChannelsRemovePreviewAnswer } from "@tavi/contracts";
+import type {
+  ChannelConnectionView,
+  ChannelDescriptor,
+  ChannelField,
+  ChannelsDeleteAnswer,
+  ChannelsRemovePreviewAnswer,
+} from "@tavi/contracts";
 
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
@@ -222,13 +228,20 @@ function Channels({ data, reload: reloadPage }: { data: Loaded; reload: () => vo
           onClose={() => setRemove(undefined)}
           onConfirm={(purging) =>
             run("remove", async () => {
-              const answer = await request(client, { action: "delete", workspaceId, connectionId: remove.connectionId });
+              const answer = await request<ChannelsDeleteAnswer>(client, {
+                action: "delete",
+                workspaceId,
+                connectionId: remove.connectionId,
+              });
               if (!answer.ok) return answer;
+              const removed = purging
+                ? t("settings.channelsPage.removedPurge", { label: remove.label })
+                : t("settings.channelsPage.removed", { label: remove.label });
+              // Its sign-in deleted here only, its channel's pack left out of this install: said, as the CLI says it.
+              const notRevoked = answer.value.notRevoked;
               return {
                 ok: true,
-                value: purging
-                  ? t("settings.channelsPage.removedPurge", { label: remove.label })
-                  : t("settings.channelsPage.removed", { label: remove.label }),
+                value: notRevoked === undefined ? removed : `${removed} ${t("settings.channelsPage.notRevoked", { reason: notRevoked })}`,
               };
             })
           }

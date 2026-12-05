@@ -61,6 +61,9 @@ import { ownerWords, yesNoHint } from "../../shared/terminal-words.js";
 import { keptByNote } from "../apps/shared-grants.js";
 import { relayOAuthCallbacks } from "../oauth/loopback.js";
 
+/** What a sign-out adds when its token was deleted here only, not revoked at the provider: why. */
+const notRevokedNote = (notRevoked: string | undefined): string => (notRevoked === undefined ? "" : `; ${notRevoked}`);
+
 /**
  * `tavi channels`: on the live owner when `tavi serve`
  * runs, so a change applies at once; else on the data directory, where no
@@ -350,12 +353,12 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
   const print = (value: unknown, text: string): void => io.stdout(options.format === "json" ? jsonText(value) : text);
   const workspaceId = options.workspaceId;
   // The channels as the owner that applies the change has them.
-  // `turningOnOrOff`: a built-in channel whose pack this install left out is read from the descriptor this build ships,
-  // since its saved connections may still be turned on or off (the owner checks nothing else changes).
-  const descriptorOf = async (providerId: string, turningOnOrOff = false): Promise<ChannelDescriptor> => {
+  // `withoutPack`: a built-in channel whose pack this install left out is read from the descriptor this build ships,
+  // since its saved connections may still be turned on or off (the owner checks nothing else changes) and signed out.
+  const descriptorOf = async (providerId: string, withoutPack = false): Promise<ChannelDescriptor> => {
     const found =
       (await ask<ChannelsCatalogAnswer>({ action: "catalog" })).channels.find((descriptor) => descriptor.providerId === providerId) ??
-      (turningOnOrOff ? missingBuiltinChannelDescriptor(providerId) : undefined);
+      (withoutPack ? missingBuiltinChannelDescriptor(providerId) : undefined);
     // A built-in channel whose pack this install left out says how to add it.
     if (found === undefined)
       throw (
@@ -363,15 +366,15 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
       );
     return found;
   };
-  const connectionOf = async (connectionId: string, turningOnOrOff = false) => {
+  const connectionOf = async (connectionId: string, withoutPack = false) => {
     const listed = await ask<ChannelsListAnswer>({ action: "list", workspaceId });
     const found = listed.connections.find((connection) => connection.connectionId === connectionId);
     if (found === undefined)
       throw new TaviError("NOT_FOUND", `No connection ${connectionId} in workspace ${workspaceId} (\`tavi channels list\`)`);
-    const descriptor = await descriptorOf(found.providerId, turningOnOrOff);
+    const descriptor = await descriptorOf(found.providerId, withoutPack);
     // Its own name, when it has one other than its channel's (listed as its provider id while the channel is missing):
     // saving no name keeps none.
-    const unnamed = found.label === descriptor.label || (turningOnOrOff && found.label === found.providerId);
+    const unnamed = found.label === descriptor.label || (withoutPack && found.label === found.providerId);
     const label = options.name ?? (unnamed ? undefined : found.label);
     return { connection: found, descriptor, current: declaredSettings(descriptor, found.settings), label };
   };
@@ -560,13 +563,17 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
       return;
     }
     case "disconnect": {
-      const { connection, descriptor } = await connectionOf(options.target ?? "");
+      // Signing out needs no channel code: one whose pack this install left out is signed out here (the owner says why).
+      const { connection, descriptor } = await connectionOf(options.target ?? "", true);
       const answer = await ask<ChannelsOAuthDisconnectAnswer>({
         action: "oauth-disconnect",
         workspaceId,
         connectionId: connection.connectionId,
       });
-      print(answer, `signed ${connection.connectionId} out of ${descriptor.label}${keptByNote(answer.keptBy ?? [])}\n`);
+      print(
+        answer,
+        `signed ${connection.connectionId} out of ${descriptor.label}${keptByNote(answer.keptBy ?? [])}${notRevokedNote(answer.notRevoked)}\n`,
+      );
       return;
     }
     case "people": {
@@ -696,7 +703,7 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
       const removed = await ask<ChannelsDeleteAnswer>({ action: "delete", workspaceId, connectionId });
       print(
         removed,
-        `removed ${connectionId}${removed.purgeAfter === undefined ? "" : `; what it brought in is erased after ${removed.purgeAfter} unless the same account is added back before then`}\n`,
+        `removed ${connectionId}${removed.purgeAfter === undefined ? "" : `; what it brought in is erased after ${removed.purgeAfter} unless the same account is added back before then`}${notRevokedNote(removed.notRevoked)}\n`,
       );
       return;
     }

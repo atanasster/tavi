@@ -301,6 +301,8 @@ export interface ScheduleEmailTriggerAnswer {
   readonly emailTrigger: "on" | "off";
   readonly trigger?: ScheduleEmailTrigger;
   readonly unchanged?: true;
+  /** `on` on a connection whose channel is not installed: saved, but it does not fire until it is, saying how to add it. */
+  readonly idle?: string;
 }
 
 export const SchedulesPayloadSchema = z.object({
@@ -375,6 +377,8 @@ export type ScheduleShowResult = ScheduleRecord & {
    * loopback address (`http://127.0.0.1:<port>/hooks/schedules/<id>`); absent before the ingress is configured.
    */
   readonly webhookUrl?: string;
+  /** Why its email trigger does not fire though it is on: its connection's channel is not installed, with how to add it. */
+  readonly emailTriggerIdle?: string;
 };
 
 /**

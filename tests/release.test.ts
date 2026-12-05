@@ -1070,7 +1070,7 @@ describe("the prebuilt installer", () => {
             true,
           );
         // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
-        // routing's, the guard's, flight search's and the Telegram channel's among them.
+        // routing's, the guard's, flight search's and the Telegram and Gmail channels' among them.
         expect(packPackagesBeside(repositoryRoot)).toEqual(
           expect.arrayContaining([
             "@tavi/plugin-router",
@@ -1078,6 +1078,7 @@ describe("the prebuilt installer", () => {
             "@tavi/plugin-guard",
             "@tavi/plugin-flights",
             "@tavi/plugin-telegram",
+            "@tavi/plugin-gmail",
           ]),
         );
         for (const name of packPackagesBeside(repositoryRoot))

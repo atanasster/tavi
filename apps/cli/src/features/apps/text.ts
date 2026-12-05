@@ -180,8 +180,10 @@ export function appsAnswerText(payload: AppsPayload, result: unknown, options: {
       return payload.on
         ? `the agent may browse ${payload.siteId} for ${payload.appId}, within its profile's rules and budgets\n`
         : `${payload.siteId} is off: the agent does not browse it for ${payload.appId}\n`;
-    case "configure":
-      return `${appNameOf(payload.appId)}'s OAuth client is saved\n`;
+    case "configure": {
+      const signedOut = (result as { readonly configured?: { readonly signedOut?: string } }).configured?.signedOut;
+      return `${appNameOf(payload.appId)}'s OAuth client is saved${signedOut === undefined ? "" : `; ${signedOut}`}\n`;
+    }
     default:
       return `${JSON.stringify(result)}\n`;
   }

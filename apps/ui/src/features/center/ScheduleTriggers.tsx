@@ -256,6 +256,12 @@ export function EmailTrigger({
             },
           )}
         </p>
+        {/* Its connection's channel left out of this install: the trigger stays on, and fires once it is back. */}
+        {schedule.emailTriggerIdle === undefined ? null : (
+          <p className="notice" role="status">
+            {t("center.triggers.emailIdle", { reason: schedule.emailTriggerIdle })}
+          </p>
+        )}
         <p className="muted">{warning}</p>
         <Failure message={failure} />
         <div className="actions">

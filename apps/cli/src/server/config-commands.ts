@@ -1628,6 +1628,16 @@ export async function appsOwnerCommand(
         const record = await repositories.messagingConnections.get(connectionId);
         if (record !== undefined) await runtime.oauthBroker.markMailConsentMissing(record);
       },
+      // Its token deleted here only (the provider's grant is left), and it is to be connected again.
+      expireSignIn: async (connection) => {
+        await runtime.oauthBroker.revoke(connection, { upstream: false });
+        await repositories.messagingConnections.setAuthState({
+          connectionId: connection.connectionId,
+          authState: "expired",
+          dropToken: true,
+          now: runtime.clock.now(),
+        });
+      },
       credentialRefs: async () => new Set((await listCredentialRefs(runtime.dataDirectory)).valid),
       dataDirectory: runtime.dataDirectory,
       now: () => runtime.clock.now(),

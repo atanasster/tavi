@@ -7,7 +7,7 @@ import {
   type OAuthClientStatus,
 } from "@tavi/contracts";
 
-import { channelDescriptors, channelGrantsOf, isBuiltinChannel } from "./catalog.js";
+import { channelDescriptors, channelGrantsOf, isBuiltinChannel, missingBuiltinChannelDescriptor } from "./catalog.js";
 import { oauthClientCredentialRefs } from "../apps/oauth-clients.js";
 import { createLocalCredentialStore, serializeCredentialAction } from "../credentials/store.js";
 
@@ -26,6 +26,15 @@ import { createLocalCredentialStore, serializeCredentialAction } from "../creden
 export function sharedProviderOf(providerId: string): string | undefined {
   // A plugin channel shares a provider's client only once the operator bound that client to it.
   return channelGrantsOf(providerId)?.provider;
+}
+
+/**
+ * The shared provider whose grant a saved connection of `providerId` holds: `sharedProviderOf`'s, and for a built-in
+ * channel whose pack this install left out, the one its shipped descriptor names. Its sign-in stays saved meanwhile,
+ * so a revoke of another app of that provider weighs it, and never ends its grant at the provider.
+ */
+export function savedGrantProviderOf(providerId: string): string | undefined {
+  return sharedProviderOf(providerId) ?? missingBuiltinChannelDescriptor(providerId)?.app?.provider;
 }
 
 /**

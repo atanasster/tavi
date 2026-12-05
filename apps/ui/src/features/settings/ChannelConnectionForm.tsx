@@ -379,8 +379,9 @@ function SignIn({
       return;
     }
     const kept = answer.value.keptBy ?? [];
+    const notRevoked = answer.value.notRevoked;
     setNote(
-      `${t("settings.signIn.signedOut", { label: descriptor.label })}${kept.length === 0 ? "" : ` ${t("settings.signIn.keeps", { kept: andList(kept) })}`}`,
+      `${t("settings.signIn.signedOut", { label: descriptor.label })}${kept.length === 0 ? "" : ` ${t("settings.signIn.keeps", { kept: andList(kept) })}`}${notRevoked === undefined ? "" : ` ${t("settings.channelsPage.notRevoked", { reason: notRevoked })}`}`,
     );
     onConnected();
   };

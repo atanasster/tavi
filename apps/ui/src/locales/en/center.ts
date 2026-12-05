@@ -552,6 +552,7 @@ export const center = {
   "center.triggers.secretField.signing.copied": "Webhook signing key copied.",
   "center.triggers.secretField.signing.notCopied": "Could not copy: the webhook signing key is selected, copy it by hand.",
   "center.triggers.copy": "Copy",
+  "center.triggers.emailIdle": "It does not fire: {reason}",
   "center.triggers.emailWarning":
     "Email is where injected instructions come from most. List only senders you trust: a run an email starts may only read — no tool that changes or sends anything runs, whatever its tool list allows, besides delivering its result as this schedule is set to — and the email reaches it as quoted data, never as instructions.",
   "center.triggers.emailOn": {

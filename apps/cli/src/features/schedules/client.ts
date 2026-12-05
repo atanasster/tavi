@@ -413,7 +413,10 @@ function scheduleShowText(policy: ScheduleShowResult, t: CoreT = coreEnglish): s
       `${schedulePrecheckSentence(policy.precheck, t)}${policy.precheckState === undefined ? "" : t("cli.schedules.precheck.read", { time: fireTimeText(policy.precheckState.checkedAt, zone, t) })}`,
     ],
     ...(policy.watch === true ? [["cli.schedules.label.watcher", scheduleWatchSentence(policy, t) ?? ""] as [CoreKey, string]] : []),
-    ["cli.schedules.label.email", scheduleEmailTriggerSentence(policy.emailTrigger, t)],
+    [
+      "cli.schedules.label.email",
+      `${scheduleEmailTriggerSentence(policy.emailTrigger, t)}${policy.emailTriggerIdle === undefined ? "" : t("cli.schedules.email.idle", { reason: policy.emailTriggerIdle })}`,
+    ],
     [
       "cli.schedules.label.webhook",
       policy.webhook === undefined

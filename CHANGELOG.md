@@ -78,6 +78,23 @@ change behaviour or stored data.
   without it, and `tavi doctor` names the saved connections that stay
   closed. The prebuilt installer installs every packed package, so a full
   install is unchanged.
+- The Gmail channel is a pack of its own too: `@tavi/plugin-gmail` is no
+  longer a dependency of the CLI; its descriptor is built in. Without it,
+  `tavi.gmail` is `not installed` and Gmail is gone from `tavi channels
+  types` and Connected apps' Discover, as Telegram is without its pack.
+  `tavi channels add gmail`, and signing a saved account in (`connect`, or
+  **Connect with Google**), changing its settings, its OAuth client, testing
+  or probing it, print `tavi.gmail is not installed. Install it with: tavi
+  plugins install tavi.gmail` and exit `4`. A saved account keeps its
+  settings, its Google sign-in and its place in Google's shared grant (signing
+  another Google app out does not revoke it at Google meanwhile); it is
+  listed as stopped with that reason, can be turned off and on, and
+  `disconnect` and `remove` still work, deleting its token here only and
+  saying it was not revoked at Google (Settings → Channels says so too).
+  Changing Google's OAuth client meanwhile signs it out here, to be connected
+  again once the pack is back, and says so. An email trigger on it can still
+  be turned on but does not fire, which turning it on, `tavi schedules show`,
+  the schedule's page and `tavi doctor` say.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

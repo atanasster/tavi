@@ -18,11 +18,12 @@ import { refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import { noSuchAccount } from "./accounts.js";
 import { appActivity, type ActivityAccount } from "./activity.js";
 import { approvedVersionOf, channelPresentationOf } from "./builtin.js";
-import { channelPluginOf } from "../channels/catalog.js";
+import { channelPluginOf, missingBuiltinChannelDescriptor } from "../channels/catalog.js";
+import { BUILTIN_CHANNELS } from "../plugins/catalog.js";
 import { mailboxToolSlug } from "./mailbox-catalog.js";
 import { appsCatalog, projectApps, resultOf, type AppsContext } from "./registry.js";
 import { sharedProviderOf } from "../channels/oauth.js";
-import { parseClientFile, saveSharedOAuthClient } from "./oauth-clients.js";
+import { oauthClientCredentialRefs, parseClientFile, saveSharedOAuthClient } from "./oauth-clients.js";
 import { pageRuleId, resolvePermission } from "./permissions.js";
 import { otherWaysIn, presetOf } from "../mcp/presets/index.js";
 import {
@@ -254,8 +255,9 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
           );
         } else plain[key] = value;
       }
+      let signedOut: string | undefined;
       if (typeof sharedId === "string" && provider !== undefined) {
-        await saveSharedClient(context, provider, {
+        signedOut = await saveSharedClient(context, provider, {
           clientId: sharedId.trim(),
           ...(typeof sharedSecret === "string" && sharedSecret.trim() !== ""
             ? { clientSecret: plainCredentialValue("clientSecret", sharedSecret) }
@@ -274,7 +276,7 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
       if (Object.keys(set).length > 0) resultOf(await context.plugins({ action: "config", pluginId: account.accountId, set, unset: [] }));
       // A key given again is not the one refused.
       if (Object.keys(secrets).length > 0) await noteRefusal(context, account.accountId, false);
-      return { configured: { appId: app.appId, accountId: account.accountId } };
+      return { configured: { appId: app.appId, accountId: account.accountId, ...(signedOut === undefined ? {} : { signedOut }) } };
     }
     case "test": {
       const app = await appOf(context, input.appId, input.workspaceId);
@@ -557,11 +559,12 @@ async function saveSharedClient(
   context: AppsContext,
   provider: string,
   client: { readonly clientId: string; readonly clientSecret?: string },
-): Promise<void> {
+): Promise<string | undefined> {
+  const signedOut = await signOutMissingChannels(context, provider, client.clientId);
   const channel = context.descriptors().find((descriptor) => sharedProviderOf(descriptor.providerId) === provider);
   if (channel === undefined || context.channels === undefined) {
     await saveSharedOAuthClient(context.dataDirectory, provider, client);
-    return;
+    return signedOut;
   }
   resultOf(
     await context.channels({
@@ -571,6 +574,43 @@ async function saveSharedClient(
       ...(client.clientSecret === undefined ? {} : { clientSecret: client.clientSecret }),
     }),
   );
+  return signedOut;
+}
+
+/**
+ * A shared client about to change, while a built-in channel of its provider has its pack left out of this install:
+ * that channel cannot sign its connections out at the provider, and a token is its client's alone, so each signed-in
+ * connection of it is signed out here (its token deleted, the provider's grant left) and marked to be connected again
+ * once the pack is back. What the answer says of it; `undefined` when none was.
+ */
+async function signOutMissingChannels(context: AppsContext, provider: string, nextClientId: string): Promise<string | undefined> {
+  const missing = BUILTIN_CHANNELS.filter(
+    (channel) =>
+      channel.descriptor.app?.provider === provider && missingBuiltinChannelDescriptor(channel.descriptor.providerId) !== undefined,
+  );
+  if (missing.length === 0 || context.expireSignIn === undefined) return undefined;
+  // Unreadable is another client: signed out, the safe side.
+  const current = await createLocalCredentialStore(context.dataDirectory)
+    .getSecret(oauthClientCredentialRefs(provider).id)
+    .catch(() => undefined);
+  if (current === nextClientId) return undefined;
+  const left: string[] = [];
+  for (const channel of missing) {
+    let any = false;
+    for (const workspaceId of context.workspaceIds())
+      for (const record of await context.connections(workspaceId)) {
+        if (
+          record.providerId !== channel.descriptor.providerId ||
+          record.deletedAt !== undefined ||
+          record.credentialRefs["oauth"] === undefined
+        )
+          continue;
+        await context.expireSignIn(record);
+        any = true;
+      }
+    if (any) left.push(`${channel.descriptor.label}'s sign-in was removed here; reconnect it once ${channel.pluginId} is installed`);
+  }
+  return left.length === 0 ? undefined : left.join("; ");
 }
 
 /**

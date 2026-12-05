@@ -34,9 +34,9 @@ import type { AppsActivitySources } from "./activity.js";
 import type { McpGrantFacts } from "./sources/mcp.js";
 import type { RegistryEntry } from "../mcp/registry.js";
 import { AVAILABLE_PRESETS, presetOf } from "../mcp/presets/index.js";
-import { sharedProviderFacts, sharedProviderOf } from "../channels/oauth.js";
+import { savedGrantProviderOf, sharedProviderFacts } from "../channels/oauth.js";
 import { createLocalCredentialStore } from "../credentials/store.js";
-import { channelGrantsOf } from "../channels/catalog.js";
+import { channelGrantsOf, missingBuiltinChannelDescriptor } from "../channels/catalog.js";
 import { channelPresentationOf } from "./builtin.js";
 import { oauthClientCredentialRefs } from "./oauth-clients.js";
 import { keptBy, type ProviderGrant } from "./shared-grants.js";
@@ -103,6 +103,11 @@ export interface AppsContext {
   readonly activity?: AppsActivitySources;
   /** *Not now* for one task's connect need, from an owner that runs tasks. */
   readonly declineConnect?: (waitId: string, workspaceId: string) => Promise<void>;
+  /**
+   * Signs a channel connection out here only (its token deleted, the provider's grant left) and marks it to be
+   * connected again: a shared client's change, for a built-in channel whose pack this install left out.
+   */
+  readonly expireSignIn?: (connection: { readonly connectionId: string; readonly providerId: string }) => Promise<void>;
   /** The channels command: a shared client changes through it, so a channel's sign-ins made with another are signed out. */
   readonly channels?: (payload: ChannelsPayload) => Promise<IpcAnswer<unknown>>;
 }
@@ -287,12 +292,14 @@ async function withKeptBy(context: AppsContext, apps: readonly ConnectableApp[])
   const add = (provider: string, grant: ProviderGrant): void => void grants.set(provider, [...(grants.get(provider) ?? []), grant]);
   for (const workspaceId of context.workspaceIds()) {
     for (const record of await context.connections(workspaceId)) {
-      const provider = sharedProviderOf(record.providerId);
+      // A built-in channel's whose pack this install left out counts too: its sign-in stays saved for when it is back.
+      const provider = savedGrantProviderOf(record.providerId);
       if (provider === undefined || record.deletedAt !== undefined || record.credentialRefs["oauth"] === undefined) continue;
       // A channel of a provider whose apps share a client signs in with that client only.
       const clientId = await sharedId(provider);
       // Named by its connection, as two of the same app (another workspace's Gmail) would read alike by app.
-      const app = context.descriptorOf(record.providerId)?.app?.name ?? record.providerId;
+      const app =
+        (context.descriptorOf(record.providerId) ?? missingBuiltinChannelDescriptor(record.providerId))?.app?.name ?? record.providerId;
       const where = workspaceId === "default" ? "" : ` in ${workspaceId}`;
       add(provider, {
         appName: `${app} (${record.label ?? record.connectionId}${where})`,

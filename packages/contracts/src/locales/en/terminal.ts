@@ -721,6 +721,7 @@ export const terminal = {
   "cli.schedules.tokens.set": "{tokens} a run, its workers included, then stopped",
   "cli.schedules.folder.own": "each run's own",
   "cli.schedules.precheck.read": " (last read {time})",
+  "cli.schedules.email.idle": "; it does not fire: {reason}",
   "cli.schedules.webhook.off": "off",
   "cli.schedules.webhook.on": "on at {url} (secret made {time})",
   "cli.schedules.mayCall": "may call unattended:",
