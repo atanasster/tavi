@@ -1,5 +1,7 @@
 import { defineConfig } from "tsdown";
 
+import { oneByteOutput } from "../../scripts/tsdown-preset.mjs";
+
 export default defineConfig({
   entry: [
     "src/index.ts",
@@ -25,4 +27,6 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: "node22",
+  // The Bulgarian catalogues stay UTF-8: an escaped letter is six characters against two bytes.
+  ...oneByteOutput({ utf8Chunks: ["core-bg", "core-canvas-bg"] }),
 });

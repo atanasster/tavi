@@ -83,6 +83,16 @@ pnpm run test:coverage  # every package's tests with coverage, summed per packag
   build also waits for `@tavi/ui`, then copies the canvas into
   `apps/cli/ui-dist` (`apps/cli/scripts/copy-canvas.mjs`). Outputs are
   `dist/`, `dist-plugin/` (external plugins) and `ui-dist/`.
+- A package on the shared preset (`scripts/tsdown-preset.mjs`, spread into its
+  `tsdown.config.ts` as `...oneByteOutput()`) emits ASCII JavaScript with no
+  JSDoc. V8 keeps a script's source one byte a character only while every
+  character is Latin-1; one arrow in a message would double the whole module in
+  memory. Legal comments, the bundler's annotations and the declaration files'
+  JSDoc stay. Chunks that are mostly non-Latin text (the Bulgarian catalogues)
+  are named in `utf8Chunks` and stay UTF-8, since an escaped letter is six
+  characters against two bytes; their source maps are moved to match.
+  `tests/dist-one-byte.test.ts` lists the packages on the preset and fails on a
+  code point above 255 outside those chunks.
 - `typecheck` needs the dependencies built. `test` builds the package itself
   first, and so its dependencies: several packages' tests run their own built
   workers and children (`@tavi/runtime`, `@tavi/plugin-worker`,
