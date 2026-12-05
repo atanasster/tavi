@@ -609,7 +609,14 @@ proxy. `tavi doctor` warns when the owner's environment names a proxy and the
 flag does not. MCP servers and plugin workers granted domains
 get the same refusals. On Linux the proxy needs the service's runtime
 directory (the generated unit's `RuntimeDirectory=tavi`, else
-`$XDG_RUNTIME_DIR`).
+`$XDG_RUNTIME_DIR`). On macOS it lives in `/private/tmp/tavi-srt-<uid>`, since
+your temporary folder (`/var/folders/…/T/`) is too deep for a socket path:
+Tavi makes it mode 0700 and refuses a run when it is a link, another user's or
+open to others, and no command, networked or not, reads or writes it — each
+run re-opens only its own proxy's folder in it, to read. A socket path holds
+104 bytes on macOS and 108 on Linux, so a run's proxy folder may be at most 80
+and 72 bytes long; a runtime directory deeper than that is refused
+(`UNAVAILABLE`).
 
 ## Credentials without holding them
 
@@ -896,7 +903,7 @@ Sandbox confinement, resource limits, and child-process isolation are split acro
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |
 | **Contracts & Ports** | `packages/contracts/src/sandbox.ts`, `sandbox-host.ts`, `confinement.ts`, `limits.ts`, `plugin-isolation.ts`, `shell-commands.ts` | `SandboxPort`, `ConfinementPort`, `SandboxHostPort`, `ResourceLimitPort`, `PluginIsolationPort`, policy schemas, tier definitions (`full`, `nested`, `unavailable`), and shell command guards. |
-| **OS Sandbox Adapter (`@tavi/plugin-sandbox`)** | `packages/builtin/sandbox/src/runtime.ts`, `srt-cli.ts`, `host.ts`, `host-process.ts`, `policy-compile.ts`, `paths.ts`, `egress.ts`, `ca.ts` | Wraps `@anthropic-ai/sandbox-runtime` (macOS Seatbelt and Linux bubblewrap + seccomp), compiles protected-name rules, runs live host tier probes, operates the per-run HTTP/TLS egress proxy (`egress.ts`) and ephemeral CA (`ca.ts` for `--sandbox-credential`), and exposes `ConfinementPort`. |
+| **OS Sandbox Adapter (`@tavi/plugin-sandbox`)** | `packages/builtin/sandbox/src/runtime.ts`, `srt-cli.ts`, `host.ts`, `host-process.ts`, `policy-compile.ts`, `paths.ts`, `egress.ts`, `egress-directory.ts`, `ca.ts` | Wraps `@anthropic-ai/sandbox-runtime` (macOS Seatbelt and Linux bubblewrap + seccomp), compiles protected-name rules, runs live host tier probes, operates the per-run HTTP/TLS egress proxy (`egress.ts`; its folder and socket-path budget in `egress-directory.ts`) and ephemeral CA (`ca.ts` for `--sandbox-credential`), and exposes `ConfinementPort`. |
 | **Resource Limits (`@tavi/plugin-limits`)** | `packages/builtin/limits/src/index.ts` | Implements `ResourceLimitPort` using Linux delegated cgroup v2 (`owner/` vs `sbx/`) or `systemd-run --user` scopes (advisory on macOS). |
 | **Child & Worker Kits** | `packages/child-kit/src/index.ts`, `packages/builtin/worker/src/{index,worker,protocol}.ts` | Single-use child supervision with RSS watchdog and kill ladder (`@tavi/child-kit`), and JSON-RPC stdio worker isolation for external plugins (`@tavi/plugin-worker`). |
 | **Single-Owner Wiring (`@tavi/cli`)** | `apps/cli/src/features/sandbox/host.ts`, `tools.ts`, `setup.ts`, `parse.ts`, `client.ts` | The single composition boundary (`features/sandbox/host.ts`, enforced by [`tests/boundaries.test.ts`](../tests/boundaries.test.ts)) that instantiates `@tavi/plugin-sandbox`, `@tavi/plugin-limits`, and `@tavi/plugin-worker`, registers `sandbox.run`, and implements `tavi sandbox check|setup`. |

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { SandboxPolicy, SandboxPort } from "@tavi/contracts";
@@ -136,6 +136,7 @@ describe("the parity table", () => {
 describe.skipIf(MODE !== "srt")(`parity on ${process.platform}`, () => {
   const platform = process.platform === "linux" ? "linux" : "darwin";
   let root = "";
+  let runtime = "";
   let sandbox: SandboxPort;
   const temp = temporaryDirectories();
   beforeAll(() => {
@@ -160,8 +161,10 @@ describe.skipIf(MODE !== "srt")(`parity on ${process.platform}`, () => {
     writeFileSync(join(paths.DENIED, "id_ed25519"), SECRET);
     writeFileSync(join(paths.OWNER_TMP, "spool"), SECRET);
     writeFileSync(join(paths.WORK, ".bashrc"), "");
-    // A network row's proxy keeps its sockets here on Linux: outside every denied folder, short enough for a socket path.
-    sandbox = createRuntimeSandbox({ host: createSandboxHost({ dataDirectory: join(root, "probe") }), runtimeDirectory: join(root, "rt") });
+    // A network row's proxy keeps its sockets here: outside every denied folder, and short enough for a socket path
+    // (80 bytes on macOS, 72 on Linux), which the temporary directory the root lies in is not on macOS.
+    runtime = mkdtempSync("/tmp/tavi-rt-");
+    sandbox = createRuntimeSandbox({ host: createSandboxHost({ dataDirectory: join(root, "probe") }), runtimeDirectory: runtime });
     for (const row of ROWS.filter((candidate) => candidate.darwin !== candidate.linux))
       console.info(`parity: ${row.id}: macOS ${row.darwin}, Linux ${row.linux}: ${row.reason ?? ""}`);
     for (const note of NOTED) console.info(`parity (noted): ${note}`);
@@ -172,6 +175,7 @@ describe.skipIf(MODE !== "srt")(`parity on ${process.platform}`, () => {
     delete process.env["TAVI_PARITY_TOKEN"];
     await sandbox.close?.();
     temp.cleanup();
+    rmSync(runtime, { recursive: true, force: true });
   });
 
   const policy = (): SandboxPolicy => ({

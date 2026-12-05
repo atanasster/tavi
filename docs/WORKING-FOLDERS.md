@@ -1116,6 +1116,10 @@ The remedy is a new chat, not an un-taint.
   - On Linux the proxy's sockets live in the service's runtime directory
     (`RuntimeDirectory=tavi` in the generated unit, else
     `$XDG_RUNTIME_DIR/tavi`); without one a run granted domains is refused.
+    On macOS they live in `/private/tmp/tavi-srt-<uid>` (mode 0700, yours
+    alone, closed to every command), since the temporary folder is too deep
+    for a socket path. A runtime directory too deep for the proxy's sockets
+    (a run's folder past 80 bytes on macOS, 72 on Linux) is refused.
 - **Platforms.** `sandbox.run` runs on macOS (Seatbelt) and on Linux
   (bubblewrap with seccomp and an empty network namespace), at the tier the
   host's check settles: `full`; `nested` only with `serve --sandbox-nested`,

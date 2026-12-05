@@ -6,8 +6,9 @@ import { basename, dirname, join } from "node:path";
 
 import type { SandboxCommand, SandboxPolicy } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { darwinEgressBase } from "../src/egress-directory.js";
 import { createRuntimeSandbox, runtimeSharedWritePaths, type SandboxRuntimeManager } from "../src/runtime.js";
 
 const temp = temporaryDirectories();
@@ -43,6 +44,9 @@ function spelled(path: string): string {
 
 /** The runtime's own shared write paths, appended to every run's `denyWrite` whatever the policy says (these tests compile for macOS, on any host). */
 const sharedWritePaths = (): string[] => [...new Set(runtimeSharedWritePaths(homedir(), "darwin").map(spelled))];
+
+/** The default home of network runs' proxy folders, closed to every macOS run, read and write (no runtime directory is set here). */
+const proxyFolders = (): string[] => (process.getuid === undefined ? [] : [spelled(darwinEgressBase(process.getuid()))]);
 
 function fakeManager(overrides: Partial<SandboxRuntimeManager> = {}): SandboxRuntimeManager {
   return {
@@ -131,6 +135,13 @@ describe("createRuntimeSandbox — capabilities", () => {
 });
 
 describe("createRuntimeSandbox — run", () => {
+  // No runtime directory of the host's: every macOS run denies the default home of the proxy folders.
+  beforeEach(() => {
+    vi.stubEnv("RUNTIME_DIRECTORY", undefined);
+    vi.stubEnv("XDG_RUNTIME_DIR", undefined);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
   it("throws UNAVAILABLE and never calls the manager when unavailable", async () => {
     const wrapWithSandboxArgv = vi.fn();
     const sandbox = createRuntimeSandbox({ manager: fakeManager({ wrapWithSandboxArgv }), platform: "linux" });
@@ -221,8 +232,8 @@ describe("createRuntimeSandbox — run", () => {
     await sandbox.run({ ...policy, filesystem: { ...policy.filesystem, denyPaths: ["/nonexistent-tavi-test-root/secrets"] } }, command);
     expect(capturedConfig).toMatchObject({
       filesystem: {
-        denyRead: ["/nonexistent-tavi-test-root/secrets"],
-        denyWrite: ["/nonexistent-tavi-test-root/secrets", ...sharedWritePaths()],
+        denyRead: ["/nonexistent-tavi-test-root/secrets", ...proxyFolders()],
+        denyWrite: ["/nonexistent-tavi-test-root/secrets", ...proxyFolders(), ...sharedWritePaths()],
       },
     });
   });
@@ -253,10 +264,10 @@ describe("createRuntimeSandbox — run", () => {
     );
     expect(capturedConfig).toMatchObject({
       filesystem: {
-        denyRead: ["/nonexistent-tavi-test-root/home"],
+        denyRead: ["/nonexistent-tavi-test-root/home", ...proxyFolders()],
         allowRead: ["/nonexistent-tavi-test-root/home/chat"],
         allowWrite: ["/nonexistent-tavi-test-root/home/chat"],
-        denyWrite: ["/nonexistent-tavi-test-root/plugin", ...sharedWritePaths()],
+        denyWrite: ["/nonexistent-tavi-test-root/plugin", ...proxyFolders(), ...sharedWritePaths()],
       },
     });
   });
@@ -322,7 +333,7 @@ describe("createRuntimeSandbox — run", () => {
       command,
     );
     expect(capturedConfig).toMatchObject({
-      filesystem: { allowRead: ["/workspace"], denyRead: ["/nonexistent-tavi-test-root/secrets"] },
+      filesystem: { allowRead: ["/workspace"], denyRead: ["/nonexistent-tavi-test-root/secrets", ...proxyFolders()] },
     });
   });
 
@@ -351,7 +362,11 @@ describe("createRuntimeSandbox — run", () => {
     const expectedAllow = join(realpathSync(real), "public");
     expect(denyTarget).not.toBe(expectedDeny); // the symlink really did change the string
     expect(capturedConfig).toMatchObject({
-      filesystem: { denyRead: [expectedDeny], denyWrite: [expectedDeny, ...sharedWritePaths()], allowRead: [expectedAllow] },
+      filesystem: {
+        denyRead: [expectedDeny, ...proxyFolders()],
+        denyWrite: [expectedDeny, ...proxyFolders(), ...sharedWritePaths()],
+        allowRead: [expectedAllow],
+      },
     });
   });
 
@@ -380,7 +395,7 @@ describe("createRuntimeSandbox — run", () => {
     // the same degrade-gracefully behavior a genuinely nonexistent
     // segment gets, never a thrown ELOOP.
     expect(capturedConfig).toMatchObject({
-      filesystem: { denyRead: [join(realpathSync(root), "a", "secret.txt")] },
+      filesystem: { denyRead: [join(realpathSync(root), "a", "secret.txt"), ...proxyFolders()] },
     });
   });
 

@@ -772,8 +772,10 @@ describe("network runs", () => {
     return { spawnImpl, spawns };
   }
 
+  /** Short, so a proxy's sockets fit a socket path (80 bytes on macOS, where the temporary directory is too deep). */
   function runtimeDirectory(): string {
-    const directory = directories.create("tavi-egress-");
+    const directory = mkdtempSync("/tmp/tavi-e-");
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     return directory;
   }
 
@@ -1199,6 +1201,64 @@ describe("network runs", () => {
       for (const path of cleanup.splice(0)) rmSync(path, { recursive: true, force: true });
     }
   });
+
+  it("refuses on macOS a runtime directory too deep for the proxy's sockets, and keeps one that fits", async () => {
+    // 80 bytes for the run's folder: `/srt/sandbox-run-N-xxxxxx` and the mux's `srt-mux-<pid>-<n>.sock` must still fit 104.
+    const { spawnImpl, spawns } = hostProcess(() => [{ type: "exit", code: 0, signal: null }]);
+    const deep = createRuntimeSandbox({
+      manager: manager(),
+      spawn: spawnImpl,
+      platform: "darwin",
+      runtimeDirectory: `/tmp/${"d".repeat(52)}`,
+    });
+    await expect(deep.run(networked, command)).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      message: expect.stringMatching(/too deep for the proxy's sockets \(a socket path holds 104 bytes\)/),
+    });
+    expect(spawns).toEqual([]);
+    // The depth Linux's 72 bytes refuse is one macOS takes.
+    const base = runtimeDirectory();
+    // Run numbers are the process's: room for four digits keeps the folder within 80 bytes, and past Linux's 72.
+    const fits = join(base, "d".repeat(80 - base.length - "/srt/sandbox-run-1234-abcdef".length - 1));
+    const macOS = createRuntimeSandbox({ manager: manager(), spawn: spawnImpl, platform: "darwin", runtimeDirectory: fits });
+    await macOS.run(networked, command);
+    expect(spawns[0]?.env["TMPDIR"]).toMatch(new RegExp(`^${fits}/srt/sandbox-run-\\d+-[0-9a-f]{6}$`));
+    const linux = createRuntimeSandbox({
+      manager: manager(),
+      spawn: spawnImpl,
+      platform: "linux",
+      host: host([{ tier: "full", mechanism: "bubblewrap", checks: [] }]),
+      runtimeDirectory: fits,
+    });
+    await expect(linux.run(networked, command)).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      message: expect.stringContaining("108 bytes"),
+    });
+  });
+
+  it.skipIf(process.platform !== "darwin")(
+    "keeps a macOS run's proxy folder in the user's own folder in /private/tmp by default, closed to every run",
+    async () => {
+      vi.stubEnv("RUNTIME_DIRECTORY", undefined);
+      vi.stubEnv("XDG_RUNTIME_DIR", undefined);
+      try {
+        const base = `/private/tmp/tavi-srt-${String(process.getuid?.())}`;
+        const { spawnImpl, spawns } = hostProcess(() => [{ type: "exit", code: 0, signal: null }]);
+        const sandbox = createRuntimeSandbox({ manager: manager(), spawn: spawnImpl, platform: "darwin" });
+        await sandbox.run(networked, command);
+        const folder = spawns[0]?.env["TMPDIR"] ?? "";
+        expect(folder).toMatch(new RegExp(`^${base}/srt/sandbox-run-\\d+-[0-9a-f]{6}$`));
+        expect(lstatSync(base).mode & 0o777).toBe(0o700);
+        // The whole default folder is denied, read and write; the run re-opens its own proxy folder alone to read.
+        const config = spawns[0]?.request["config"] as { filesystem: Record<string, readonly string[]> };
+        expect(config.filesystem["denyRead"]).toContain(base);
+        expect(config.filesystem["denyWrite"]).toContain(base);
+        expect(config.filesystem["allowRead"]).toContain(folder);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it("hands an inspected run's host process the owner's CA, and refuses one with nowhere to keep it", async () => {
     const caDirectory = runtimeDirectory();

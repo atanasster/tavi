@@ -49,6 +49,7 @@ import { hostProcessPath, shellQuote, srtHelperConfig } from "./paths.js";
 import { TAVI_BWRAP, srtHelpersDirectory } from "./srt-cli.js";
 import { dialedHost, egressDenyLists, hostProcessEventOf, type HostProcessRequest } from "./egress.js";
 import { compile, type CompileFs, type CompilePlatform } from "./policy-compile.js";
+import { darwinEgressBase, egressFits, privateFolderProblem, privateFolderRemedy } from "./egress-directory.js";
 
 export { runtimeSharedWritePaths } from "./policy-compile.js";
 
@@ -151,7 +152,10 @@ export interface RuntimeSandboxOptions {
   readonly killGraceMs?: number;
   /** Resource limits: each run in a cgroup of its own, entered before it runs; none by default. */
   readonly limits?: ResourceLimitPort;
-  /** Where network runs keep their proxy's sockets; by default the service's or the session's runtime directory. */
+  /**
+   * Where network runs keep their proxy's sockets; by default the service's or the session's runtime directory, else
+   * on macOS `/private/tmp/tavi-srt-<uid>`. A run is refused when its sockets would not fit a socket path there.
+   */
   readonly runtimeDirectory?: string;
   /**
    * Where the CA that terminates TLS toward credential hosts lives: a
@@ -1301,8 +1305,8 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
 
   /**
    * A network run: the srt host process, fed the compiled policy and
-   * the run's grants on fd 3, its `TMPDIR` under the service's runtime
-   * directory, its `cwd` the run's primary writable root (the command runs in
+   * the run's grants on fd 3, its `TMPDIR` the run's proxy folder
+   * (`egressDirectory`), its `cwd` the run's primary writable root (the command runs in
    * its own folder); each connection decided by the grants and reported back
    * for the audit.
    */
@@ -1462,19 +1466,45 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
   }
 
   /**
-   * Where a network run's srt keeps its bridge sockets and trust bundle: the
-   * service's runtime directory (`RuntimeDirectory=tavi`), else the session's
-   * (`$XDG_RUNTIME_DIR/tavi`) — never the temporary directory every policy
-   * denies. A socket path stays under the 108 bytes Linux allows. The run
-   * re-opens it for reading, since `$XDG_RUNTIME_DIR` is denied: bubblewrap
-   * would otherwise mask the sockets, and every request would go unanswered.
+   * Where network runs' srt keeps its bridge sockets, trust bundle and
+   * credential masks, a folder per run under its `srt/`: the caller's
+   * `runtimeDirectory`, else the service's runtime directory
+   * (`RuntimeDirectory=tavi`), else the session's (`$XDG_RUNTIME_DIR/tavi`),
+   * else on macOS `/private/tmp/tavi-srt-<uid>` (`darwinEgressBase`) — never the
+   * temporary directory every policy denies, and on macOS never the user's
+   * own (`/var/folders/…/T/`), too deep for a socket path. None on Linux
+   * without one of the first three.
    */
-  function egressDirectory(sessionId: string): string {
-    const base =
+  function egressBase(): string | undefined {
+    const uid = process.getuid?.();
+    return (
       options.runtimeDirectory ??
       process.env["RUNTIME_DIRECTORY"]?.split(":")[0] ??
       (process.env["XDG_RUNTIME_DIR"] === undefined ? undefined : join(process.env["XDG_RUNTIME_DIR"], "tavi")) ??
-      (platform === "linux" ? undefined : join(tmpdir(), `tavi-srt-${String(process.getuid?.() ?? "owner")}`));
+      (platform === "darwin" && uid !== undefined ? darwinEgressBase(uid) : undefined)
+    );
+  }
+
+  /** What holds the proxy folders, closed to every command on macOS: the default base whole, else the base's `srt/`. */
+  function egressDenies(): readonly string[] {
+    const base = egressBase();
+    if (base === undefined) return [];
+    const uid = process.getuid?.();
+    return [uid !== undefined && base === darwinEgressBase(uid) ? base : join(base, "srt")];
+  }
+
+  /**
+   * A network run's own proxy folder, under `egressBase()`. Every socket srt
+   * puts in it fits the platform's socket path (`egressDepthLimit`: 80 bytes
+   * on macOS, 72 on Linux), or the run is refused: Node 24 refuses a longer
+   * path. macOS's default base, in the folder every user writes, is taken
+   * only when it is this user's alone (`privateFolderProblem`). The run
+   * re-opens its own folder for reading, since the base is denied (every
+   * run's on macOS, `$XDG_RUNTIME_DIR` on Linux): bubblewrap would otherwise
+   * mask the sockets, and every request would go unanswered.
+   */
+  function egressDirectory(sessionId: string): string {
+    const base = egressBase();
     if (base === undefined) {
       throw new TaviError(
         "UNAVAILABLE",
@@ -1483,12 +1513,23 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       );
     }
     const directory = join(base, "srt", `${sessionId}-${randomBytes(3).toString("hex")}`);
-    if (platform === "linux" && directory.length > 64)
+    const socketPlatform = platform === "linux" ? "linux" : "darwin";
+    if (!egressFits(directory, socketPlatform))
       throw new TaviError(
         "UNAVAILABLE",
-        `the runtime directory ${base} is too deep for the proxy's sockets (a socket path holds 108 bytes)`,
+        `the runtime directory ${base} is too deep for the proxy's sockets (a socket path holds ${socketPlatform === "linux" ? 108 : 104} bytes)`,
         { details: { sessionId } },
       );
+    const uid = process.getuid?.();
+    if (platform === "darwin" && uid !== undefined && base === darwinEgressBase(uid)) {
+      const problem = privateFolderProblem(base, uid);
+      if (problem !== undefined)
+        throw new TaviError(
+          "UNAVAILABLE",
+          `the runtime directory ${base} for the sandbox proxy ${problem}: ${privateFolderRemedy(problem, base)}`,
+          { details: { sessionId } },
+        );
+    }
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     return directory;
   }
@@ -1533,10 +1574,21 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       // The one producer of srt's config: patterns on macOS, literals on Linux. On Linux srt runs its
       // seccomp helper from its package inside the sandbox, which may sit in a denied folder (Tavi under $HOME).
       const reopened = [...(compilePlatform === "linux" ? [srtHelpersDirectory()] : []), ...(egress === undefined ? [] : [egress])];
+      // On macOS every run's proxy folder is closed to every command, read and write, networked or not: the owner's
+      // entries in `/private/tmp` are readable, and another run's folder holds its proxy's socket, CA key and masks.
+      const proxies = platform === "darwin" ? egressDenies() : [];
       const readable =
-        reopened.length === 0
+        reopened.length === 0 && proxies.length === 0
           ? policy
-          : { ...policy, filesystem: { ...policy.filesystem, allowRead: [...policy.filesystem.allowRead, ...reopened] } };
+          : {
+              ...policy,
+              filesystem: {
+                ...policy.filesystem,
+                allowRead: [...policy.filesystem.allowRead, ...reopened],
+                denyRead: [...(policy.filesystem.denyRead ?? []), ...proxies],
+                denyWrite: [...(policy.filesystem.denyWrite ?? []), ...proxies],
+              },
+            };
       const { config, dropped } = compile(readable, command, compilePlatform, options.fs);
       // What this platform cannot express of the policy is said, never dropped silently.
       for (const entry of dropped) warn(`a run's policy entry was left out: ${entry}`);

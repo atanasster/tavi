@@ -25,8 +25,10 @@ import {
  * The Tavi srt host process: one
  * Node child per network run, so each run has its own srt proxy and its own
  * allowlist — srt's is process-global. The owner starts it with the
- * compiled policy on fd 3, `TMPDIR` under the service's runtime directory (so
- * srt's bridge sockets live outside the denied temporary directory)
+ * compiled policy on fd 3, `TMPDIR` a folder of the run's own under the
+ * service's runtime directory, or on macOS `/private/tmp/tavi-srt-<uid>` (so
+ * srt's sockets live outside the denied temporary directory, in a path short
+ * enough for a socket)
  * and `cwd` at the run's primary writable root (srt's own mandatory-deny scan
  * covers it).
  *

@@ -244,6 +244,17 @@ change behaviour or stored data.
   pointing model and lists the elements beside a clean screenshot for any
   other; `browser.visionMarks` (`auto`, `on`, `off`) decides it.
 
+### Fixed
+
+- On macOS with Node 24, every `sandbox.run` granted a domain failed with
+  `listen EINVAL`: its proxy's socket path, under the user's temporary folder
+  (`/var/folders/…/T/`), was longer than the 104 bytes a socket path holds,
+  which Node 22 let pass. A run's proxy folder is now in
+  `/private/tmp/tavi-srt-<uid>`, a folder of the user's own (mode 0700, never a
+  link) that no sandboxed command reads or writes. A runtime directory too
+  deep for the proxy's sockets is refused (`UNAVAILABLE`) on macOS as on Linux;
+  on Linux the limit is now 72 bytes, where it was 64 characters.
+
 ## 0.5.0 — 2026-11-23
 
 Tavi speaks Bulgarian: choose the language once, and the canvas, the
