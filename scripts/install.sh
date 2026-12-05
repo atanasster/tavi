@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 #
-# It needs Node.js 22.22.2 or later with npm, on macOS, Linux or WSL2. Every
+# It needs Node.js 24.15.0 or later with npm, on macOS, Linux or WSL2. Every
 # file is checked against the release's SHA256SUMS before anything is
 # installed. The packages go into one private tree ($TAVI_HOME/app, never the
 # global npm prefix), so no @tavi package is ever looked up on the npm
@@ -19,7 +19,7 @@
 #   TAVI_RELEASE_BASE   a URL or local folder to install from instead of GitHub
 set -eu
 
-NODE_FLOOR="22.22.2"
+NODE_FLOOR="24.15.0"
 REPOSITORY="atanasster/tavi"
 
 say() { printf 'tavi: %s\n' "$*"; }

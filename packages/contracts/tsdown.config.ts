@@ -26,7 +26,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  target: "node22",
+  target: "node24",
   // The Bulgarian catalogues stay UTF-8: an escaped letter is six characters against two bytes.
   ...oneByteOutput({ utf8Chunks: ["core-bg", "core-canvas-bg"] }),
 });

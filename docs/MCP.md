@@ -247,8 +247,8 @@ runtime: Seatbelt on macOS, bubblewrap on Linux), never inside Tavi:
 - it writes only to its home and the folders you grant;
 - it reaches **no network** unless granted domains (`--domain`), and then only
   those, through a proxy of its own: two servers running at once never reach
-  each other's domains. A Node server gets `NODE_USE_ENV_PROXY=1`, which needs
-  Node 22.21 or later, which Tavi's floor already meets; a granted domain never runs unsandboxed;
+  each other's domains. A Node server gets `NODE_USE_ENV_PROXY=1`, so Node's
+  `fetch` and `https` use that proxy; a granted domain never runs unsandboxed;
 - its environment is built from scratch: `PATH` to the runtime, its own `HOME`
   and temporary folder, the locale, and the variables its manifest names.
 
@@ -321,8 +321,7 @@ notice it raised (a drift, a login, a failure) in Tavi's words, and
 the server's own stderr, cleaned, with credential-shaped text scrubbed and
 every credential value it was given masked. `tavi doctor` runs the sandbox
 check and lists each server's state, its size on disk (each version kept, and
-its home; remove an old version to free it), and whether this Node (22.21 or
-later) lets a Node server reach the domains it is granted.
+its home; remove an old version to free it), and the Node.js it runs on.
 
 ## The review
 

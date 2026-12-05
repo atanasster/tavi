@@ -103,7 +103,7 @@ describe("the kill switch", () => {
     expect((doctor["tools"] as { schemaTokens: number }).schemaTokens).toBeGreaterThan(0);
     // Whether uv is there for Python servers: found with its path, or a note saying how to get it.
     expect(doctor["uv"]).toEqual(expect.objectContaining({ found: expect.any(Boolean) }));
-    // Its size on disk, per version and its home, and the Node in use against the 22.21 floor.
+    // Its size on disk, per version and its home, and the Node in use.
     const disk = (doctor["servers"] as { disk: { versions: { version: string; bytes: number }[]; homeBytes: number } }[])[0]?.disk;
     expect(disk?.versions).toEqual([{ version: "1.0.0", bytes: expect.any(Number) }]);
     expect(disk?.versions[0]?.bytes).toBeGreaterThan(0);

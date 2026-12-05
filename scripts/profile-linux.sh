@@ -18,7 +18,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${OUT:-$ROOT/reports/tier0}"
-NODE_VERSION="${NODE_VERSION:-22.22.2}"
+NODE_VERSION="${NODE_VERSION:-24.15.0}"
 BOARD_MEMORY="${BOARD_MEMORY:-4g}"
 BOARD_CPUS="${BOARD_CPUS:-4}"
 MODE="docker"

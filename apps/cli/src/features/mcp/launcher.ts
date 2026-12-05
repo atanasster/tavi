@@ -26,8 +26,7 @@ import type { TaviStdioOptions } from "./stdio-transport.js";
  *
  * A server reaches only its manifest's `network.domains`, through its own
  * srt proxy; one with none reaches nothing. A Node server finds the proxy
- * through `NODE_USE_ENV_PROXY`, which Node honours from 22.21, so a granted
- * network refuses to start on an older Node.
+ * through `NODE_USE_ENV_PROXY`, which every Node Tavi runs on honours.
  */
 
 /** Reads under `$HOME` a server may need: the runtime in use, never anything else of the person's. */
@@ -108,12 +107,6 @@ export function resolveArgv(manifest: PluginManifest, pluginDirectory: string): 
 /** SHA-256 of an external binary, recorded at approval and checked at each start. */
 export function fileSha256(path: string): string {
   return sha256Hex(readFileSync(path));
-}
-
-/** Whether this Node honours `NODE_USE_ENV_PROXY` (22.21 and later). */
-export function nodeHonoursEnvProxy(version: string = process.versions.node): boolean {
-  const [major = 0, minor = 0] = version.split(".").map(Number);
-  return major > 22 || (major === 22 && minor >= 21);
 }
 
 /**
@@ -240,12 +233,6 @@ export function stdioLaunch(launch: StdioLaunch, paths: LaunchPaths): Omit<TaviS
       );
   }
   const domains = block.network?.domains ?? [];
-  if (domains.length > 0 && block.external !== true && block.command?.[0] === "node" && !nodeHonoursEnvProxy()) {
-    throw new TaviError(
-      "UNSUPPORTED",
-      `${launch.pluginId} is granted ${domains.join(", ")}, which a Node server reaches through its proxy only on Node 22.21 or later; Tavi runs on Node ${process.versions.node}`,
-    );
-  }
   if (domains.length > 0 && launch.sandboxState === "none")
     throw new TaviError(
       "CONFLICT",

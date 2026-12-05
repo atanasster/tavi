@@ -10,7 +10,7 @@ export default defineConfig([
     dts: true,
     clean: true,
     sourcemap: true,
-    target: "node22",
+    target: "node24",
     ...oneByteOutput(),
   },
   {
@@ -26,7 +26,7 @@ export default defineConfig([
     dts: false,
     clean: false,
     sourcemap: false,
-    target: "node22",
+    target: "node24",
     ...oneByteOutput(),
     deps: { alwaysBundle: [/.*/] },
   },

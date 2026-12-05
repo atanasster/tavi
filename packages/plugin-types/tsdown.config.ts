@@ -9,5 +9,5 @@ export default defineConfig({
   deps: { dts: { alwaysBundle: [/^@tavi\/contracts/] } },
   clean: true,
   sourcemap: true,
-  target: "node22",
+  target: "node24",
 });

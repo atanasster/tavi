@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-e9a62b">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-1f6b55"></a>
-  <img alt="Node.js 22.22 or later" src="https://img.shields.io/badge/node-%E2%89%A5%2022.22-1f6b55">
+  <img alt="Node.js 24.15 or later" src="https://img.shields.io/badge/node-%E2%89%A5%2024.15-1f6b55">
   <img alt="macOS, Linux and WSL2" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20WSL2-1f6b55">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-e9a62b">
 </p>
@@ -154,7 +154,7 @@ is in [ARCHITECTURE](docs/ARCHITECTURE.md).
 
 ## Quick install
 
-On macOS, Linux or WSL2 with Node.js `>= 22.22.2`, install the latest release:
+On macOS, Linux or WSL2 with Node.js `>= 24.15.0`, install the latest release:
 
 ```bash
 curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
@@ -204,7 +204,7 @@ login, see [OPERATIONS](docs/OPERATIONS.md).
 
 | Need | What | For |
 | --- | --- | --- |
-| Required | Node.js `>= 22.22.2` | everything |
+| Required | Node.js `>= 24.15.0` | everything |
 | From source | pnpm `12.16.1` | building from a clone (`corepack enable`); the installer needs only npm |
 | Linux | bubblewrap, socat and ripgrep | the sandbox (macOS has one built in); `tavi sandbox check` says what is missing |
 | Optional | Chromium | the browser tools and PDF reports; the installer and `pnpm install` install it |

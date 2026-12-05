@@ -9,7 +9,7 @@ import { delay, needsPosix, temporaryDirectories } from "@tavi/test-support";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import type { McpEndpoint } from "../../src/features/mcp/client.js";
-import { nodeHonoursEnvProxy, stdioLaunch } from "../../src/features/mcp/launcher.js";
+import { stdioLaunch } from "../../src/features/mcp/launcher.js";
 import { ownerConfinement } from "../../src/features/sandbox/host.js";
 import { McpServerLog, readServerLog, scrubLogLine } from "../../src/features/mcp/logs.js";
 import { listProcesses } from "../../src/features/mcp/stdio-transport.js";
@@ -383,22 +383,6 @@ describe("per-server networks", () => {
     return plugin;
   };
 
-  it.skipIf(nodeHonoursEnvProxy())("refuses a granted network on a Node that cannot use the proxy, and any network unsandboxed", () => {
-    const data = directories.create();
-    expect(() =>
-      stdioLaunch(
-        {
-          pluginId: "mcp.net",
-          manifest: manifestFor("mcp.net", ["example.com"]),
-          pluginDirectory: install(data, "mcp.net"),
-          sandboxState: "srt",
-          env: {},
-        },
-        { dataDirectory: data, confinement: ownerConfinement() },
-      ),
-    ).toThrow(/Node 22.21 or later/);
-  });
-
   it("refuses a granted network unsandboxed", () => {
     const data = directories.create();
     expect(() =>
@@ -412,7 +396,7 @@ describe("per-server networks", () => {
         },
         { dataDirectory: data, confinement: ownerConfinement() },
       ),
-    ).toThrow(nodeHonoursEnvProxy() ? /only a sandbox can hold it to/ : /Node 22.21 or later|only a sandbox/);
+    ).toThrow(/only a sandbox can hold it to/);
   });
 
   // srt runs each server in its own process, so the owner's sandbox manager is free for `sandbox.run`, both ways round.
@@ -461,8 +445,8 @@ describe("per-server networks", () => {
   );
 
   // The first proof of per-server networks: two servers under their own srt processes each reach only their own domain, and a
-  // no-network one reaches none. Needs a Node with NODE_USE_ENV_PROXY and the network: TAVI_LIVE_NETWORK=1.
-  it.skipIf(posixOnly || !nodeHonoursEnvProxy() || process.env["TAVI_LIVE_NETWORK"] !== "1")(
+  // no-network one reaches none. Needs the network: TAVI_LIVE_NETWORK=1.
+  it.skipIf(posixOnly || process.env["TAVI_LIVE_NETWORK"] !== "1")(
     "keeps each server to its own domains while they run at once",
     async () => {
       const data = directories.create();

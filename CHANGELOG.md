@@ -111,6 +111,13 @@ change behaviour or stored data.
 
 ### Changed
 
+- Tavi needs Node.js 24.15.0 or later (it needed 22.22.2). On Node.js 23 or
+  older every command prints an upgrade message and exits `4`; on 24.0 to
+  24.14, `tavi serve`, `run`, `chat` and `ui` do, and the other commands run.
+  The installer checks the new floor, the packages are built for Node 24, and
+  CI tests on the floor, the newest 24 and 26. `tavi doctor`'s MCP section no
+  longer warns about a Node too old for a server's proxy: every supported Node
+  uses it.
 - LangSmith tracing can no longer be turned on from the environment:
   `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and their like, set for another
   program, used to send each turn to LangSmith when a key was set too. The

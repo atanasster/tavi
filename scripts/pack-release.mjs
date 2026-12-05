@@ -77,7 +77,7 @@ function main() {
   const install = [
     "## Install",
     "",
-    "macOS, Linux or WSL2, with Node.js 22.22.2 or later:",
+    "macOS, Linux or WSL2, with Node.js 24.15.0 or later:",
     "",
     "```bash",
     "curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh",

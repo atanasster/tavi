@@ -20,10 +20,12 @@ describe("node version floor", () => {
 
   it("compares versions part by part", () => {
     expect(nodeVersionReport("22.19.0")).toEqual({ version: "22.19.0", required: `>=${MIN_NODE_VERSION}`, ok: false });
-    expect(nodeVersionReport("22.22.2").ok).toBe(true);
-    expect(nodeVersionReport("22.100.0").ok).toBe(true);
-    expect(nodeVersionReport("24.0.0").ok).toBe(true);
-    expect(nodeVersionReport("21.99.99").ok).toBe(false);
+    expect(nodeVersionReport("22.22.2").ok).toBe(false);
+    expect(nodeVersionReport("24.14.9").ok).toBe(false);
+    expect(nodeVersionReport("24.15.0").ok).toBe(true);
+    expect(nodeVersionReport("24.100.0").ok).toBe(true);
+    expect(nodeVersionReport("26.0.0").ok).toBe(true);
+    expect(nodeVersionReport("23.99.99").ok).toBe(false);
   });
 
   it.each(["serve", "run", "chat", "ui"])(

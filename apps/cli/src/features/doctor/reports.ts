@@ -17,7 +17,6 @@ import { createReadStream, readdirSync, statSync, type Dirent } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { nodeHonoursEnvProxy } from "../mcp/launcher.js";
 import { pdfConfinement, pdfOcrAssets } from "../pdf/host.js";
 import { engineWarnings, parentProxyChecks, sandboxDoctorSection } from "../sandbox/setup.js";
 import { findUv } from "../mcp/pypi.js";
@@ -833,15 +832,7 @@ async function mcpDoctor(runtime: TaviRuntime, check: Promise<SandboxStatus>): P
         : { weakerSandbox: weaker.map(({ pluginId, version, sandboxState, warning }) => ({ pluginId, version, sandboxState, warning })) };
     })()),
     // Python servers are fetched with uv and run on an interpreter it manages.
-    // A Node server granted domains reaches them through its proxy only on Node 22.21 or later.
-    node: {
-      version: process.versions.node,
-      ...(nodeHonoursEnvProxy()
-        ? {}
-        : {
-            note: `Node ${process.versions.node} is older than 22.21: a Node MCP server granted a domain will not start; upgrade Node (same LTS line)`,
-          }),
-    },
+    node: { version: process.versions.node },
     uv:
       uvPath === undefined
         ? { found: false, note: "Python MCP servers (--pypi) need uv on PATH: https://docs.astral.sh/uv/, then `uv python install 3.12`" }

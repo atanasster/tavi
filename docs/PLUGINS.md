@@ -1080,8 +1080,7 @@ Approval decides where a plugin's code runs:
   and the only place it writes), and nothing else of `$HOME` or the data
   directory. A backup (`tavi backup`) copies the home, except `home/cache/`:
   keep there what the plugin can fetch again. It reaches only the hosts its
-  manifest's `network.domains` declares, through a proxy of its own (Node
-  needs 22.21+ to use it). Its
+  manifest's `network.domains` declares, through a proxy of its own. Its
   environment is its own, never the owner's: reading a credential-like variable
   it does not hold (`process.env.GITHUB_TOKEN`) throws, naming `secret(key)`,
   while any other absent variable is `undefined`. A `credential` setting reaches it

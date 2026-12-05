@@ -11,7 +11,7 @@ export default defineConfig({
   dts: { sourcemap: true },
   clean: true,
   sourcemap: true,
-  target: "node22",
+  target: "node24",
   ...oneByteOutput(),
   // The add-ons are found where they are installed, beside Tavi, never built into it:
   // the pose add-on's child is a file of its own package.

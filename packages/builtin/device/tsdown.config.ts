@@ -9,6 +9,6 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  target: "node22",
+  target: "node24",
   ...oneByteOutput(),
 });
