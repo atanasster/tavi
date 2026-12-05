@@ -11,7 +11,7 @@ Run `tavi onboard status`. Each step has a line: a tick for what is done, a circ
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left-dark.svg">
-  <img src="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left.svg" alt="tavi onboard status: Setup 1 of 7 done, Choose the model ticked and verified; About you, Where do you keep tasks?, Message Tavi from your phone, Web search, Keep Tavi running and Try something still open">
+  <img src="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left.svg" alt="tavi onboard status: Setup 1 of 8 done, Choose the model ticked and verified; About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Try something still open">
 </picture>
 
 ## 2. Open the checklist on Home
@@ -19,7 +19,7 @@ Run `tavi onboard status`. Each step has a line: a tick for what is done, a circ
 Run `tavi ui`. Above **Home** a **Setup checklist** card lists the open steps, one link each, with how many are done, **Continue setup** and **Dismiss**. While Tavi runs in a terminal rather than as a service, it also says that channels and schedules stop with `tavi serve`.
 
 <!-- cover -->
-![The Setup checklist card on Home: About you, Where do you keep tasks?, Message Tavi from your phone, Web search and Try something, with Continue setup and Dismiss](../../assets/use-cases/get-started/setup-checklist/02-open-the-checklist-on-home.webp)
+![The Setup checklist card on Home: About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Try something, with Continue setup and Dismiss](../../assets/use-cases/get-started/setup-checklist/02-open-the-checklist-on-home.webp)
 
 ## 3. Finish a step from the card
 
