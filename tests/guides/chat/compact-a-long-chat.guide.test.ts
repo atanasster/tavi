@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { homeId } from "../support/steps.js";
+import { homeId, showChatId } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 walkGuide("chat/compact-a-long-chat", {
@@ -26,7 +26,7 @@ walkGuide("chat/compact-a-long-chat", {
     "ask-for-fresh-context": async (walk) => {
       const page = await walk.page();
       await page.getByRole("button", { name: "Memory", exact: true }).click();
-      const context = page.getByRole("region", { name: "this chat's context" });
+      const context = page.getByRole("region", { name: "this chat's history" });
       await context.getByRole("button", { name: "Fresh context" }).click();
       await context.getByText("Your next message starts a new epoch.").waitFor();
       await walk.shot();
@@ -50,8 +50,7 @@ walkGuide("chat/compact-a-long-chat", {
     "read-the-summary": async (walk) => {
       const page = await walk.page();
       const id = homeId(walk.tavi);
-      await page.getByRole("tab", { name: "Details" }).click();
-      await page.getByText(id, { exact: true }).first().waitFor();
+      await showChatId(page, id);
       const screen = await walk.terminal({ title: "tavi tasks history", args: ["tasks", "history", id] });
       const text = screen.join("\n");
       expect(text).toContain("Earlier, in summary");

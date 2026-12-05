@@ -26,7 +26,7 @@ Send the chat its next message. A divider, **Epoch 1 began**, now sits above it:
 
 ## 4. Read the summary
 
-The chat panel's **Details** tab shows the chat's id under **Task**. Run `tavi tasks history <task-id>`: the export starts with **Earlier, in summary**, the requests the summary kept, then every turn, with the epoch notice where it began.
+The chat panel's **Details** tab shows the chat's id under **Technical details**, then **Task**. Run `tavi tasks history <task-id>`: the export starts with **Earlier, in summary**, the requests the summary kept, then every turn, with the epoch notice where it began.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/chat/compact-a-long-chat/04-read-the-summary-dark.svg">
