@@ -484,7 +484,9 @@ stack is 1 to 16 MiB right after a no-access guard of at most 64 KiB, an arena s
 region, a V8 page is aligned to and sized in 256 KiB. Beside them are the
 thread count and V8's own `total_physical_size` and `malloced_memory`, with
 `process.memoryUsage()`'s `external` and `arrayBuffers`. `--heap-snapshot` goes through the same
-preload. `--executable` and `--client` profile an installed release tree (its
+preload. `--plugins-off <id,id>` disables plugins before the owner starts and
+`--turns <n>` runs only the first n turns, as the capability ledger does.
+`--executable` and `--client` profile an installed release tree (its
 `node_modules/@tavi/cli/dist/executable.mjs` and
 `node_modules/@tavi/client/dist/node.mjs`) instead of this checkout's build.
 
@@ -551,6 +553,34 @@ serve path needs a reason in the commit that adds it to the allowlist. Beside
 it, the lazy-plugin case starts the owner with each plugin disabled and
 checks that a `lazy` plugin loads none of its code; a plugin still marked
 `loaded` does load it, and the change that makes it lazy flips the mark.
+
+### The capability ledger
+
+```bash
+node scripts/capability-ledger.mjs [--out reports/tier0/ledger.json] [--only <id,id>] \
+  [--iterations <n>] [--skip-memory] [--machine <label>]
+```
+
+What each optional capability costs, measured with its plugins on and off
+(a plugin that is off by default is enabled for its "on" runs): every non-core
+built-in plugin that ships in a package of its own, the add-ons, and the
+third-party extras (the MCP client, the terminal UI, plugin authoring). For each it records the
+installed bytes (tarball and unpacked size, and the installed packages only it
+brings, from the dependency closure the release gate walks); the modules and
+bytes it adds to what `tavi serve` loads, and whether its code still loads
+while it is off; the tool-schema bytes and estimated tokens it adds to a
+first turn under the `full`, `compact` and `voice` tool profiles, and the
+prompt bytes it adds beyond them; and, only for a capability whose code no
+longer loads while it is off, the heap and RSS after collection and the
+warm-cache start-up it adds (median of `--iterations` runs, default 6, the
+first of them cold). A figure that could not be taken is null, never zero:
+`memoryReason` says why a memory figure is missing, `error` why a run failed
+(desktop control off macOS), and `installed.missing` names a package that is
+not installed. `--only` refuses an id it does not know. The ledger
+also records what each plugin worker pays for its own copy of the worker
+bootstrap. `--skip-memory` skips the slow memory runs, and `--only` measures
+some capabilities. A run takes a few minutes, longer with the memory runs;
+take it on a quiet machine, as the profile.
 
 ### The voice slice
 

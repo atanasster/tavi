@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+/**
+ * The capability ledger: what each optional capability of the owner costs, measured, never estimated. For each
+ * non-core built-in plugin that ships in a package of its own, each add-on and each third-party extra it records
+ *
+ * 1. installed bytes: its tarball and unpacked size (first-party, from `npm pack --dry-run`; third-party, the
+ *    installed folder), and the installed packages only it brings, from the dependency closure the release gate walks;
+ * 2. the modules and bytes it adds to `tavi serve`'s load (`scripts/serve-loads.mjs` with its plugins on and off), and
+ *    whether its code still loads while it is off;
+ * 3. the tool-schema bytes and estimated tokens it adds to a first turn under the `full`, `compact` and `voice` tool
+ *    profiles, and (6) the first-turn prompt bytes it adds beyond them (a skill list, a prompt fragment), from the
+ *    profiler's stub with its plugins on and off;
+ * 4. heap after two collections and RSS, and (5) the start-up delta as the median of the warm-cache runs, with its
+ *    plugins on and off: only for a capability whose code no longer loads while it is off, else null with the reason;
+ * 7. per plugin worker, the cost of the worker's own copy of the worker bootstrap, since each worker is an isolate.
+ *
+ * Usage:
+ *   node scripts/capability-ledger.mjs [--out reports/tier0/ledger.json] [--only <id,id>] [--iterations <n>]
+ *     [--skip-memory] [--machine <label>]
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { loadState, PROFILE_METHOD } from "./profile-serve.mjs";
+import { recordServeLoads, summarizeLoads } from "./serve-loads.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const cliDirectory = join(root, "apps", "cli");
+const executable = join(cliDirectory, "dist", "executable.mjs");
+const client = join(root, "packages", "client", "dist", "node.mjs");
+const TOOL_PROFILES = ["full", "compact", "voice"];
+
+/**
+ * The capabilities measured: the plugins that turn each on, the first-party packages it ships in, and the third-party
+ * packages only it needs; `offByDefault` when its plugins are off until enabled, so its "on" runs enable them. Until
+ * the pack configuration exists this list is the ledger's own.
+ */
+export const CAPABILITIES = [
+  { id: "browser", plugins: ["tavi.browser"], packages: ["@tavi/plugin-browser"], external: [] },
+  { id: "browser-view", plugins: ["tavi.browserview"], packages: ["@tavi/plugin-browser-view"], external: [] },
+  { id: "site-skills", plugins: ["tavi.siteskills"], packages: ["@tavi/plugin-site-skills"], external: [] },
+  { id: "pdf", plugins: ["tavi.pdf"], packages: ["@tavi/plugin-pdf"], external: [] },
+  { id: "pdf-ocr", plugins: [], packages: ["@tavi/pdf-ocr"], external: [] },
+  { id: "video", plugins: ["tavi.video"], packages: ["@tavi/plugin-video"], external: [] },
+  { id: "video-transcribe", plugins: [], packages: ["@tavi/video-transcribe"], external: [] },
+  { id: "video-pose", plugins: [], packages: ["@tavi/video-pose"], external: [] },
+  { id: "desktop", plugins: ["tavi.desktop"], packages: ["@tavi/plugin-desktop"], external: [], offByDefault: true },
+  { id: "collectors", plugins: ["tavi.collectors"], packages: ["@tavi/plugin-collectors"], external: [] },
+  { id: "flights", plugins: ["tavi.flights"], packages: ["@tavi/plugin-flights"], external: [] },
+  { id: "router", plugins: ["tavi.router"], packages: ["@tavi/plugin-router"], external: [] },
+  { id: "guard", plugins: ["tavi.guard"], packages: ["@tavi/plugin-guard"], external: [], offByDefault: true },
+  { id: "telegram", plugins: ["tavi.telegram"], packages: ["@tavi/plugin-telegram"], external: [] },
+  { id: "gmail", plugins: ["tavi.gmail"], packages: ["@tavi/plugin-gmail"], external: [] },
+  { id: "mailgun", plugins: ["tavi.mailgun"], packages: ["@tavi/plugin-mailgun"], external: [] },
+  { id: "home-sensors", plugins: ["tavi.sensors"], packages: ["@tavi/plugin-sensors"], external: [] },
+  { id: "mcp", plugins: [], packages: [], external: ["@modelcontextprotocol/client", "ajv", "undici"] },
+  { id: "terminal-ui", plugins: [], packages: [], external: ["ink", "react"] },
+  { id: "authoring", plugins: [], packages: [], external: ["rolldown"] },
+];
+
+function parseArgs(argv) {
+  const options = {
+    out: join(root, "reports", "tier0", "ledger.json"),
+    only: undefined,
+    iterations: 6,
+    skipMemory: false,
+    machine: undefined,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--out") options.out = resolve(argv[++i] ?? "");
+    else if (arg === "--only") {
+      options.only = new Set((argv[++i] ?? "").split(",").filter(Boolean));
+      const unknown = [...options.only].filter((id) => !CAPABILITIES.some((capability) => capability.id === id));
+      if (unknown.length > 0 || options.only.size === 0)
+        throw new Error(
+          `--only takes capability ids (${CAPABILITIES.map((capability) => capability.id).join(", ")}); unknown: ${unknown.join(", ")}`,
+        );
+    } else if (arg === "--iterations") options.iterations = Math.max(2, Number.parseInt(argv[++i] ?? "", 10) || 6);
+    else if (arg === "--skip-memory") options.skipMemory = true;
+    else if (arg === "--machine") options.machine = argv[++i];
+    else throw new Error(`unknown option ${arg}`);
+  }
+  return options;
+}
+
+const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+/** The bytes of the files under `directory`, not counting nested `node_modules`. */
+function folderBytes(directory) {
+  let total = 0;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules") continue;
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) total += folderBytes(path);
+    else if (entry.isFile()) total += statSync(path).size;
+  }
+  return total;
+}
+
+/** A first-party package's folder in the workspace, by its name. */
+function workspaceFolders() {
+  const folders = new Map();
+  for (const parent of ["packages", join("packages", "builtin"), "apps"]) {
+    for (const entry of readdirSync(join(root, parent), { withFileTypes: true })) {
+      const manifest = join(root, parent, entry.name, "package.json");
+      if (entry.isDirectory() && existsSync(manifest))
+        folders.set(JSON.parse(readFileSync(manifest, "utf8")).name, join(root, parent, entry.name));
+    }
+  }
+  return folders;
+}
+
+/** `npm pack --dry-run` of a workspace package: its tarball size and unpacked size, in bytes. */
+function packedSize(folder) {
+  const result = spawnSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+    cwd: folder,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  if (result.status !== 0) return { tarballBytes: null, unpackedBytes: null };
+  const [packed] = JSON.parse(result.stdout);
+  return { tarballBytes: packed.size, unpackedBytes: packed.unpackedSize };
+}
+
+/** The sum of `values`, or null when any is null: a figure that could not be read is not zero. */
+export function sumOrNull(values) {
+  return values.some((value) => value === null || value === undefined) ? null : values.reduce((sum, value) => sum + value, 0);
+}
+
+/** The installed folder of `name` as the CLI (or, failing that, the workspace root) resolves it. */
+function installedFolder(name, folders) {
+  if (folders.has(name)) return folders.get(name);
+  for (const base of [cliDirectory, root]) {
+    const candidate = join(base, "node_modules", name);
+    if (existsSync(candidate)) return realpathSync(candidate);
+  }
+  return undefined;
+}
+
+/**
+ * The installed packages only `start` brings: its dependency closure less the closure of everything else the CLI
+ * depends on. Sizes are the installed folders' for third-party packages and the packed size for workspace ones.
+ */
+function closureOnly(start, others, installedClosure, folders, packedOf) {
+  const relativeTo = (folder) => relative(root, folder);
+  // As a packed install has them: a package's bundled code ships inside its own build.
+  const packedInstall = { bundled: "skip" };
+  const mine = installedClosure(root, start.map(relativeTo), packedInstall);
+  const theirs = new Set(installedClosure(root, others.map(relativeTo), packedInstall).map((entry) => entry.directory));
+  const only = mine.filter((entry) => !theirs.has(entry.directory));
+  const bytes = sumOrNull(
+    only.map((entry) =>
+      folders.get(entry.manifest.name) === entry.directory ? packedOf(entry.directory).unpackedBytes : folderBytes(entry.directory),
+    ),
+  );
+  return { packages: only.map((entry) => entry.manifest.name).sort(), bytes };
+}
+
+/** Runs the profiler once and returns its report. */
+function profile(args, work) {
+  const label = `ledger-${Math.random().toString(36).slice(2, 10)}`;
+  const result = spawnSync(process.execPath, [join(root, "scripts", "profile-serve.mjs"), "--label", label, "--out-dir", work, ...args], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off" },
+  });
+  if (result.status !== 0) throw new Error(`profile-serve ${args.join(" ")} failed: ${result.stderr}`);
+  return JSON.parse(readFileSync(join(work, `${label}.json`), "utf8"));
+}
+
+/** `on` less `off`, rounded; null when either side is missing. */
+export function delta(on, off, digits = 2) {
+  return typeof on === "number" && typeof off === "number" ? round(on - off, digits) : null;
+}
+
+/** The first turn's tool-schema and prompt figures a capability adds under one tool profile. */
+export function firstTurnCost(on, off) {
+  const toolBytes = delta(on.firstTurnToolSchemaBytes, off.firstTurnToolSchemaBytes, 0);
+  const promptBytes = delta(on.firstTurnPromptBytes, off.firstTurnPromptBytes, 0);
+  return {
+    toolSchemaBytes: toolBytes,
+    toolSchemaTokens: toolBytes === null ? null : Math.round(toolBytes / 4),
+    promptBeyondToolsBytes: toolBytes === null || promptBytes === null ? null : promptBytes - toolBytes,
+  };
+}
+
+/** The serve-path figures a capability adds: listing `base` (everything on) against `off` (its plugins off). */
+export function servePathCost(base, off, packages) {
+  const owned = new Set(packages);
+  const stillLoaded = off.packages.filter((entry) => owned.has(entry.package)).reduce((sum, entry) => sum + entry.modules, 0);
+  return {
+    modules: base.totals.modules - off.totals.modules,
+    bytes: base.totals.bytes - off.totals.bytes,
+    codeLoadsWhenOff: stillLoaded > 0,
+  };
+}
+
+/** The serve-path figures of packages that cannot be turned off: their modules in the listing of everything on. */
+function loadedOf(listing, packages) {
+  const owned = new Set(packages);
+  const entries = listing.packages.filter((entry) => owned.has(entry.package));
+  return {
+    modules: entries.reduce((sum, entry) => sum + entry.modules, 0),
+    bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0),
+    codeLoadsWhenOff: null,
+  };
+}
+
+/** What the worker bootstrap costs each plugin worker: its characters, and its heap if stored two bytes a character. */
+function perWorkerCost(folders) {
+  const path = join(folders.get("@tavi/plugin-worker") ?? "", "dist", "worker.mjs");
+  if (!existsSync(path)) return null;
+  const text = readFileSync(path, "utf8");
+  // V8 stores a script one byte a character only when every character is Latin-1.
+  const twoByte = [...text].some((character) => (character.codePointAt(0) ?? 0) > 255);
+  return {
+    file: relative(root, path).replaceAll("\\", "/"),
+    characters: text.length,
+    twoByte,
+    sourceHeapBytes: text.length * (twoByte ? 2 : 1),
+  };
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  if (!existsSync(executable) || !existsSync(client)) throw new Error("Build outputs missing. Run `pnpm run build` first.");
+  const { installedClosure } = await import(pathToFileURL(join(root, "tests", "support", "dependency-rules.ts")).href);
+  const folders = workspaceFolders();
+  const packed = new Map();
+  const packedOf = (folder) => {
+    if (!packed.has(folder)) packed.set(folder, packedSize(folder));
+    return packed.get(folder);
+  };
+  const cliManifest = JSON.parse(readFileSync(join(cliDirectory, "package.json"), "utf8"));
+  const cliDependencies = Object.keys(cliManifest.dependencies ?? {});
+  const capabilities = CAPABILITIES.filter((capability) => options.only === undefined || options.only.has(capability.id));
+  const work = mkdtempSync(join(tmpdir(), "tavi-ledger-"));
+  const load = loadState();
+  if (load.noisy) process.stderr.write(`[ledger] warning: the 1-minute load is ${load.loadAvg1m} on ${load.cores} cores (noisy: true)\n`);
+  const log = (line) => process.stderr.write(`[ledger] ${line}\n`);
+  try {
+    log("listing what the owner loads with everything on");
+    const baseListing = summarizeLoads(...listingArgs(await recordServeLoads({ executable, client })));
+    const baseProfiles = Object.fromEntries(
+      TOOL_PROFILES.map((toolProfile) => [
+        toolProfile,
+        profile(["--iterations", "1", "--turns", "1", "--tool-profile", toolProfile], work).median,
+      ]),
+    );
+    let baseMemory;
+    const memoryArgs = ["--iterations", String(options.iterations), "--turns", "1", "--gc", "--unit-flags"];
+    const entries = [];
+    for (const capability of capabilities) {
+      log(capability.id);
+      const own = [...capability.packages, ...capability.external];
+      const missing = own.filter((name) => installedFolder(name, folders) === undefined);
+      const start = own.map((name) => installedFolder(name, folders)).filter((folder) => folder !== undefined);
+      const others = cliDependencies
+        .filter((name) => !own.includes(name))
+        .map((name) => installedFolder(name, folders))
+        .filter((folder) => folder !== undefined);
+      const firstParty = capability.packages.map((name) => folders.get(name)).filter((folder) => folder !== undefined);
+      const sizes = firstParty.map((folder) => packedOf(folder));
+      const closure =
+        missing.length === 0 ? closureOnly(start, others, installedClosure, folders, packedOf) : { packages: [], bytes: null };
+      const installed = {
+        missing,
+        tarballBytes: firstParty.length === 0 || missing.length > 0 ? null : sumOrNull(sizes.map((size) => size.tarballBytes)),
+        unpackedBytes:
+          missing.length > 0
+            ? null
+            : firstParty.length > 0
+              ? sumOrNull(sizes.map((size) => size.unpackedBytes))
+              : start.reduce((sum, folder) => sum + folderBytes(folder), 0),
+        closureOnly: closure,
+      };
+      const entry = {
+        id: capability.id,
+        plugins: capability.plugins,
+        packages: capability.packages,
+        external: capability.external,
+        installed,
+        servePath: null,
+        firstTurn: null,
+        memory: null,
+        memoryReason: null,
+        error: null,
+      };
+      entries.push(entry);
+      if (capability.plugins.length === 0) {
+        entry.servePath = loadedOf(baseListing, [...own, ...closure.packages]);
+        entry.memoryReason = "no plugin turns it off";
+        continue;
+      }
+      // Its "on" side: the default owner, or one with its plugins enabled when they are off by default.
+      const onArgs = capability.offByDefault === true ? ["--plugins-on", capability.plugins.join(",")] : [];
+      const offArgs = ["--plugins-off", capability.plugins.join(",")];
+      try {
+        const onListing =
+          capability.offByDefault === true
+            ? summarizeLoads(...listingArgs(await recordServeLoads({ executable, client, pluginsOn: capability.plugins })))
+            : baseListing;
+        const offListing = summarizeLoads(...listingArgs(await recordServeLoads({ executable, client, pluginsOff: capability.plugins })));
+        entry.servePath = servePathCost(onListing, offListing, capability.packages);
+        entry.firstTurn = Object.fromEntries(
+          TOOL_PROFILES.map((toolProfile) => {
+            const turnArgs = ["--iterations", "1", "--turns", "1", "--tool-profile", toolProfile];
+            const on = onArgs.length === 0 ? baseProfiles[toolProfile] : profile([...turnArgs, ...onArgs], work).median;
+            return [toolProfile, firstTurnCost(on, profile([...turnArgs, ...offArgs], work).median)];
+          }),
+        );
+        if (entry.servePath.codeLoadsWhenOff) entry.memoryReason = "its code loads while it is off";
+        else if (options.skipMemory) entry.memoryReason = "not measured (--skip-memory)";
+        else {
+          let on;
+          if (onArgs.length === 0) {
+            baseMemory ??= profile(memoryArgs, work).median;
+            on = baseMemory;
+          } else on = profile([...memoryArgs, ...onArgs], work).median;
+          const off = profile([...memoryArgs, ...offArgs], work).median;
+          entry.memory = {
+            heapAfterGcMb: delta(on.collectedHeapUsedMb, off.collectedHeapUsedMb),
+            rssAfterGcMb: delta(on.collectedRssMb, off.collectedRssMb),
+            coldStartWarmMs: delta(on.coldStartWarmMs, off.coldStartWarmMs, 0),
+          };
+        }
+      } catch (error) {
+        // A plugin this platform cannot run (desktop control off macOS): its figures stay null, with why.
+        entry.error = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "failed";
+        entry.memoryReason ??= "not measured: a run failed";
+      }
+    }
+    const ledger = {
+      schema: 1,
+      method: PROFILE_METHOD,
+      recordedAt: new Date().toISOString(),
+      platform: `${process.platform}-${process.arch}`,
+      machine: options.machine ?? `${process.platform}-${process.arch}`,
+      node: process.versions.node,
+      load,
+      noisy: load.noisy,
+      memoryIterations: options.iterations,
+      perWorker: perWorkerCost(folders),
+      capabilities: entries,
+    };
+    mkdirSync(dirname(options.out), { recursive: true });
+    writeFileSync(options.out, `${JSON.stringify(ledger, null, 2)}\n`);
+    log(`saved ${relative(root, options.out)}`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** `recordServeLoads`' answer as `summarizeLoads`' arguments. */
+function listingArgs(recorded) {
+  return [recorded.records, recorded];
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

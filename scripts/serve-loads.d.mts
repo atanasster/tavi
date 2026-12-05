@@ -48,6 +48,7 @@ export function recordServeLoads(options: {
   readonly executable: string;
   readonly client: string;
   readonly serveArgs?: readonly string[];
+  readonly pluginsOn?: readonly string[];
   readonly pluginsOff?: readonly string[];
   readonly settleMs?: number;
   readonly env?: Readonly<Record<string, string>>;

@@ -43,7 +43,9 @@
  * collect twice once idle (a preload, `scripts/profile/gc-preload.mjs`, answers `SIGUSR2`) and records RSS, the heap
  * and, on Linux, `/proc/<pid>/smaps_rollup` after it. `--executable` and `--client` profile an installed release
  * tree instead of this checkout's build. `--machine <label>` names what ran it in the report (`docker-arm64`, a board's
- * model; default the platform), as `scripts/profile-linux.sh` does.
+ * model; default the platform), as `scripts/profile-linux.sh` does. `--plugins-on <id,id>` and `--plugins-off <id,id>`
+ * enable and disable those plugins before the owner starts, and `--turns <n>` runs only the first n turns of the workload: the capability ledger uses
+ * both to see what one plugin adds.
  */
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -120,6 +122,9 @@ function parseArgs(argv) {
     gc: false,
     compileCache: "on",
     machine: undefined,
+    turns: undefined,
+    pluginsOff: [],
+    pluginsOn: [],
     executable: join(root, "apps", "cli", "dist", "executable.mjs"),
     client: join(root, "packages", "client", "dist", "node.mjs"),
   };
@@ -144,6 +149,21 @@ function parseArgs(argv) {
       if (value !== "on" && value !== "off") throw new Error("--compile-cache takes on or off");
       options.compileCache = value;
     } else if (arg === "--machine") options.machine = argv[++i];
+    else if (arg === "--turns") options.turns = Math.max(1, Number.parseInt(argv[++i] ?? "", 10) || 1);
+    else if (arg === "--plugins-on")
+      options.pluginsOn.push(
+        ...(argv[++i] ?? "")
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      );
+    else if (arg === "--plugins-off")
+      options.pluginsOff.push(
+        ...(argv[++i] ?? "")
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      );
     else if (arg === "--executable") options.executable = resolve(argv[++i] ?? "");
     else if (arg === "--client") options.client = resolve(argv[++i] ?? "");
     else if (arg === "--slice") options.slice = resolve(argv[++i] ?? "");
@@ -1044,6 +1064,8 @@ async function runIteration(options, connectToOwner, { takeSnapshot, cache }) {
     if (options.toolProfile !== undefined) {
       runCli(options, ["config", "set", "tools.profile", options.toolProfile, "--data-dir", dataDir], childEnv);
     }
+    for (const id of options.pluginsOn) runCli(options, ["plugins", "enable", id, "--data-dir", dataDir], childEnv);
+    for (const id of options.pluginsOff) runCli(options, ["plugins", "disable", id, "--data-dir", dataDir], childEnv);
     if (options.promptPreset !== undefined) {
       runCli(options, ["system-prompt", "set", "--preset", options.promptPreset, "--data-dir", dataDir], childEnv);
     }
@@ -1116,7 +1138,8 @@ async function runIteration(options, connectToOwner, { takeSnapshot, cache }) {
     const callsPerTurn = [];
     const turnWindows = [];
     let taskId;
-    const prompts = options.workload === "voice" ? VOICE_PROMPTS : WORKLOAD_PROMPTS;
+    const workload = options.workload === "voice" ? VOICE_PROMPTS : WORKLOAD_PROMPTS;
+    const prompts = options.turns === undefined ? workload : workload.slice(0, options.turns);
 
     // Database writes over the turns (requests that changed rows) and, on Linux, the bytes the owner wrote.
     const writesBeforeTurns = await databaseWritesOf(client);
@@ -1446,6 +1469,9 @@ async function main() {
     compileCache: options.compileCache,
     runtime: options.runtime,
     serveArgs: options.serveArgs,
+    pluginsOn: options.pluginsOn,
+    pluginsOff: options.pluginsOff,
+    turns: options.turns ?? null,
     env: options.env,
     // The profile the owner ran with, as its `tavi doctor` said: `--profile device` makes it `voice` without the flag.
     toolProfile:

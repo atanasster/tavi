@@ -103,9 +103,9 @@ const sleep = (ms) => new Promise((settle) => setTimeout(settle, ms));
 
 /**
  * Starts the owner under the hook and returns its records with when it started and was ready. `serveArgs` follow
- * `serve --data-dir <dir>`; `pluginsOff` are disabled first. The data directory is deleted afterwards.
+ * `serve --data-dir <dir>`; `pluginsOn` are enabled and `pluginsOff` disabled first. The data directory is deleted afterwards.
  */
-export async function recordServeLoads({ executable, client, serveArgs = [], pluginsOff = [], settleMs = 2000, env = {} }) {
+export async function recordServeLoads({ executable, client, serveArgs = [], pluginsOn = [], pluginsOff = [], settleMs = 2000, env = {} }) {
   const work = mkdtempSync(join(tmpdir(), "tavi-loads-"));
   const dataDir = join(work, "data");
   const loadsDir = join(work, "loads");
@@ -113,12 +113,17 @@ export async function recordServeLoads({ executable, client, serveArgs = [], plu
   mkdirSync(loadsDir);
   const baseEnv = { ...process.env, TAVI_CREDENTIAL_KEYCHAIN: "off", ...env };
   try {
-    for (const id of pluginsOff) {
-      const result = spawnSync(process.execPath, [executable, "plugins", "disable", id, "--data-dir", dataDir], {
-        env: baseEnv,
-        encoding: "utf8",
-      });
-      if (result.status !== 0) throw new Error(`tavi plugins disable ${id} failed: ${result.stderr || result.stdout}`);
+    for (const [verb, ids] of [
+      ["enable", pluginsOn],
+      ["disable", pluginsOff],
+    ]) {
+      for (const id of ids) {
+        const result = spawnSync(process.execPath, [executable, "plugins", verb, id, "--data-dir", dataDir], {
+          env: baseEnv,
+          encoding: "utf8",
+        });
+        if (result.status !== 0) throw new Error(`tavi plugins ${verb} ${id} failed: ${result.stderr || result.stdout}`);
+      }
     }
     const { connectToOwner } = await import(pathToFileURL(client).href);
     const startedAt = Date.now();
