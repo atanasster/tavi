@@ -49,6 +49,7 @@ export const fixturePath = (slug: string, ...path: string[]): string => join(roo
 export async function skillsSection(open: (route: string) => Promise<Page>): Promise<{ page: Page; section: Locator }> {
   const page = await open("/center/identity");
   const section = page.locator("section.soul-skills");
+  // Its name is the version, the skill's id before it in words only a screen reader reads (spaced or not).
   await section.getByRole("heading", { name: "Skills", exact: true }).waitFor();
   await section.evaluate((element) => element.scrollIntoView({ block: "start" }));
   return { page, section };
@@ -56,11 +57,17 @@ export async function skillsSection(open: (route: string) => Promise<Page>): Pro
 
 /** Opens `skillId@version` from the Skills section's list, and waits for its text, hash and provenance. */
 export async function openVersion(page: Page, skillId: string, version: string): Promise<Locator> {
-  await page
-    .locator("section.soul-skills")
-    .getByRole("button", { name: new RegExp(`(^|[\\s·])${skillId}@${version.replace(/[.]/g, "\\.")}$`) })
+  const section = page.locator("section.soul-skills");
+  // Its name is the version, the skill's id before it in words only a screen reader reads (spaced or not).
+  await section
+    .getByRole("button", { name: new RegExp(`(^|[\\s·])${skillId}@\\s?${version.replace(/[.]/g, "\\.")}$`) })
     .first()
-    .click();
+    .click()
+    .catch(async (error: unknown) => {
+      // Say what the section did offer, rather than only that time ran out.
+      const offered = await section.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.textContent));
+      throw new Error(`no ${skillId}@${version} in Skills: ${JSON.stringify(offered)}`, { cause: error });
+    });
   const viewer = page.locator(`section.soul-skill-viewer[aria-label="${skillId}@${version}"]`);
   await viewer.getByText(/sha256 /).waitFor();
   return viewer;
