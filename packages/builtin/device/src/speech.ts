@@ -7,6 +7,7 @@
  */
 import { speakable } from "./spoken-numbers.js";
 
+export { MOOD_TAG_INSTRUCTION, MOOD_TAG_MOODS, MoodTagReader, type MoodTagMood } from "./mood-tag.js";
 export { speakable } from "./spoken-numbers.js";
 
 /** A clause this long closes at its next comma or semicolon, so a long sentence does not hold the voice back. */

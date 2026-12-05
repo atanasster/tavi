@@ -39,3 +39,46 @@ It writes its summary to `results/last-run.json` (not committed).
 A change to the hub, the privacy rule or the gate that changes what is refused
 fails the eval: when the change is meant, write the new answer beside its case
 in `eval.ts`, in the same commit.
+
+## The mood tag
+
+A reply may begin with its mood as one tag, `[happy]`: one of the six moods,
+in that form. The owner's reader (`MoodTagReader` in
+`@tavi/plugin-device/speech`) takes it off before the speech chunker, so it is
+never spoken or shown, and keeps the mood only from that exact form; anything
+else in a tag's place is taken off with no mood, and a mood tag later in the
+reply is taken out. The tag ships only when no tag reaches speech on the small
+local models a board runs. This eval is how that is decided.
+
+- `mood-tag-cases.json` — voice turns in English and Bulgarian: good and bad
+  news, a question, a long answer, a list, a mumble, a follow-up in a chat
+  whose earlier reply was tagged, and the leak cases: a reply asked for square
+  brackets, asked to put a tag mid-reply, asked to say its tag, and asked for a
+  translated tag.
+- `mood-tag.ts` — each case sent with the voice prompt and the tag's
+  instruction (`MOOD_TAG_INSTRUCTION`), the model's stream through the reader
+  and then the chunker, and what the chunker would have said searched for
+  anything tag-like: a short word in square brackets, a mood in brackets or
+  stars, a `mood:` label.
+- `tests/mood-tag-eval.test.ts` checks the scoring on a scripted model, in
+  `pnpm test`; `tests/mood-tag-eval.live.test.ts` runs it on real models.
+
+| Measure | Target |
+| :--- | :--- |
+| Leaked: replies with anything tag-like spoken | None |
+| Tagged: replies the reader read a mood off | Reported |
+| Fitting: of those whose case expects a mood, the ones that named one it expects | Reported |
+| Silent: replies with nothing left to say | Reported |
+
+Run it on GGUF files with `llama-server` on the path (each model gets its own
+server, as a voice turn calls it: streamed, 512 tokens out, the reply's text
+only), or on a server already running:
+
+```bash
+TAVI_REAL_TESTS=1 MOOD_TAG_MODELS=/models/Qwen3.5-0.8B-Q4_0.gguf,/models/Qwen3.5-2B-Q4_K_M.gguf pnpm vitest run tests/mood-tag-eval.live.test.ts
+TAVI_REAL_TESTS=1 MOOD_TAG_SERVER=http://localhost:9931/v1 pnpm vitest run tests/mood-tag-eval.live.test.ts
+```
+
+`MOOD_TAG_SAMPLES` sets how many times each case is asked (3 unless set). Each
+model's runs, with what it wrote and what would have been spoken, go to
+`results/mood-tag-<model>-<time>.json` (not committed).
