@@ -402,7 +402,8 @@
         "<root>/host-primary/home/Library/Keychains",
         "<root>/host-primary/tmp",
         "<root>/host-primary/tmp/tavi-501",
-        "<root>/host-primary/work"
+        "<root>/host-primary/work",
+        "<root>/runtime/srt"
       ],
       "allowRead": [
         "<root>/host-primary/data/chats/default/t1",
@@ -649,7 +650,8 @@
         "<root>/host-primary/work/project/**/[mM][iI][sS][eE].[lL][oO][cC][aA][lL].[tT][oO][mM][lL]",
         "<root>/host-primary/work/project/**/[mM][iI][sS][eE].[tT][oO][mM][lL]",
         "<root>/host-primary/work/project/**/[mM][iI][sS][eE]/[cC][oO][nN][fF][iI][gG].[tT][oO][mM][lL]",
-        "<root>/host-primary/work/project/[hH][eE][aA][dD]"
+        "<root>/host-primary/work/project/[hH][eE][aA][dD]",
+        "<root>/runtime/srt"
       ]
     }
   }

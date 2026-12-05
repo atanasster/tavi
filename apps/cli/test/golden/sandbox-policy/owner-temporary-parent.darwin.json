@@ -338,7 +338,8 @@
         "<root>/owner-temporary-parent/tmp/data",
         "<root>/owner-temporary-parent/tmp/tavi-501",
         "<root>/owner-temporary-parent/tmp/tavi-render-*",
-        "<root>/owner-temporary-parent/work"
+        "<root>/owner-temporary-parent/work",
+        "<root>/runtime/srt"
       ],
       "allowRead": [
         "<root>/owner-temporary-parent/tmp/data/chats/default/t1",
@@ -528,7 +529,8 @@
         "<root>/owner-temporary-parent/tmp/data/ui",
         "<root>/owner-temporary-parent/tmp/data/web-providers.json",
         "<root>/owner-temporary-parent/tmp/tavi-501",
-        "<root>/owner-temporary-parent/tmp/tavi-render-*"
+        "<root>/owner-temporary-parent/tmp/tavi-render-*",
+        "<root>/runtime/srt"
       ]
     }
   }

@@ -400,7 +400,8 @@
         "<root>/fs-root-home/home/.zshrc",
         "<root>/fs-root-home/home/Library/Keychains",
         "<root>/fs-root-home/tmp",
-        "<root>/fs-root-home/tmp/tavi-501"
+        "<root>/fs-root-home/tmp/tavi-501",
+        "<root>/runtime/srt"
       ],
       "allowRead": [
         "<root>/fs-root-home/home/.tavi/chats/default/t1",
@@ -647,7 +648,8 @@
         "<root>/fs-root-home/home/project/**/[mM][iI][sS][eE]/[cC][oO][nN][fF][iI][gG].[tT][oO][mM][lL]",
         "<root>/fs-root-home/home/project/[hH][eE][aA][dD]",
         "<root>/fs-root-home/tmp",
-        "<root>/fs-root-home/tmp/tavi-501"
+        "<root>/fs-root-home/tmp/tavi-501",
+        "<root>/runtime/srt"
       ]
     }
   }

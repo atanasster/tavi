@@ -177,7 +177,17 @@ async function compiled(policy: SandboxPolicy, platform: (typeof PLATFORMS)[numb
     queueMicrotask(() => listeners.get("close")?.(0));
     return child;
   }) as never;
-  const sandbox = createRuntimeSandbox({ manager, spawn, platform, host, fs: treeFs, bwrapPath: () => undefined });
+  // A runtime directory of the test's own: the default one (macOS's `/private/tmp/tavi-srt-<uid>`, or
+  // `$XDG_RUNTIME_DIR/tavi`) differs between hosts, and macOS closes it to every command.
+  const sandbox = createRuntimeSandbox({
+    manager,
+    spawn,
+    platform,
+    host,
+    fs: treeFs,
+    bwrapPath: () => undefined,
+    runtimeDirectory: join(root, "runtime"),
+  });
   await sandbox.run(policy, { command: "true", cwd: policy.filesystem.allowWrite[0] ?? root });
   await sandbox.close?.();
   return config;
