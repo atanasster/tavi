@@ -10,6 +10,7 @@ import {
   MOD_FAILURE_RULES,
   ModHookMatchSchema,
   ROUTER_PROVIDER_FAILURES,
+  keyedError,
   modFailureRuleOf,
   type PluginManifest,
   type SandboxCommand,
@@ -28,6 +29,7 @@ import {
 } from "@tavi/runtime";
 
 import { schemaFlags } from "../mcp/review.js";
+import { optionalImport } from "../../shared/optional-import.js";
 import { probeReadPaths } from "./probe-paths.js";
 import { withOwnerSandbox } from "../sandbox/host.js";
 import { listed, pluginLocaleReport, pluginLocaleReportOnDisk, type PluginLocaleCoverage } from "./validate-locales.js";
@@ -393,8 +395,10 @@ async function runRegister(
     // validate is a check for the plugin's author, never a boundary against a plugin that means to deceive it.)
     const marker = `${RESULT_MARKER}${randomUUID()}>>`;
     writeFileSync(source, runnerSource(manifest.entry ?? "", marker, english));
-    // The bundler is loaded only when a plugin is validated.
-    const { rolldown } = await import("rolldown");
+    // The bundler is loaded only when a plugin is validated, and is the `authoring` pack's: an install without it says how to add it.
+    const bundler = await optionalImport<typeof import("rolldown")>("rolldown", "rolldown", () => import("rolldown"));
+    if (bundler === undefined) throw keyedError("UNAVAILABLE", "error.plugin.authoringNotInstalled");
+    const { rolldown } = bundler;
     const bundle = await rolldown({
       input: source,
       platform: "node",

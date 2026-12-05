@@ -1029,6 +1029,8 @@ describe("the prebuilt installer", () => {
         expect(
           run(join(home, "bin", "tavi"), ["--version"], { encoding: "utf8", env: { ...process.env, TAVI_DATA_DIR: data } }).trim(),
         ).toContain(cliVersion);
+        // Every pack, the CLI's optional peers included: plugin authoring's bundler is there.
+        expect(existsSync(join(home, "tavi", "app", "node_modules", "rolldown", "package.json")), "rolldown is installed").toBe(true);
       },
       900_000,
     );

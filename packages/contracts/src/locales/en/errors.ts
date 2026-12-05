@@ -16,6 +16,7 @@ export const errors = {
   "error.routine.ownerRevoked": `{owner} is no longer allowed in this workspace: their routine can be viewed or archived, not {action}. Allow them again in ${navPathIn(nav, "nav.route.settings", "nav.settings.people")} to use it.`,
   "error.plugin.noCommand": "no plugin adds /{name}",
   "error.plugin.notInstalled": "{pluginId} is not installed. Install it with: tavi plugins install {pluginId}",
+  "error.plugin.authoringNotInstalled": "Plugin authoring is not installed. Install it with: tavi plugins install authoring",
   // Channels.
   "error.channels.notInstalled": "No channel {providerId} is installed",
   "error.channels.noConnection": "No such connection in this workspace",

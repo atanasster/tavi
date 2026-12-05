@@ -1,5 +1,5 @@
 import { jsonText } from "../../cli/output.js";
-import { EXIT, reportCommandFailure } from "../../cli/exit.js";
+import { EXIT, refusalExit, reportCommandFailure } from "../../cli/exit.js";
 import {
   PluginsPayloadSchema,
   describeRouterDeclaration,
@@ -423,7 +423,14 @@ export async function pluginsCommand(options: ResolvedDataDirectory<PluginsComma
   // Needs no owner and no data directory: it only reads the folder.
   if (options.action === "validate") {
     const directory = resolve(options.path ?? ".");
-    const report = await validatePlugin(directory, { builtins: new Set(BUILTIN_PLUGINS.map((plugin) => plugin.id)) });
+    let report;
+    try {
+      report = await validatePlugin(directory, { builtins: new Set(BUILTIN_PLUGINS.map((plugin) => plugin.id)) });
+    } catch (error) {
+      // Without the `authoring` pack it cannot bundle the plugin's code: the line says how to add it.
+      if (error instanceof TaviError && error.code === "UNAVAILABLE") return refusalExit(io, error);
+      throw error;
+    }
     // What the folder's code printed or threw is shown, so it is made safe for the terminal.
     print(report, terminalText(renderPluginValidation(directory, report)));
     return report.problems.length === 0 ? EXIT.ok : EXIT.taskFailed;

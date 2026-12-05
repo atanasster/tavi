@@ -111,6 +111,32 @@ if ! (cd "$staging" && npm_config_update_notifier=false npm install --no-audit -
   fail "npm install failed; the Tavi installed before, if any, is unchanged"
 fi
 [ -x "$staging/node_modules/.bin/tavi" ] || fail "the installed packages have no tavi command"
+# The CLI's optional peers (a pack's third-party package, such as plugin authoring's bundler): npm leaves them out
+# of a plain install, and this installer installs every pack, so each is added at the version the CLI asks for.
+# One `name@range` per line, read into the arguments so a range with a space stays one word.
+# shellcheck disable=SC2016 # JavaScript, not the shell's
+if ! peers="$(cd "$staging" && node -e '
+  const cli = require("@tavi/cli/package.json");
+  const meta = cli.peerDependenciesMeta ?? {};
+  for (const [name, range] of Object.entries(cli.peerDependencies ?? {}))
+    if (meta[name]?.optional === true) console.log(`${name}@${range}`);
+')"; then
+  rm -rf "$staging"
+  fail "could not read the CLI's optional packages; the Tavi installed before, if any, is unchanged"
+fi
+if [ -n "$peers" ]; then
+  set --
+  while IFS= read -r peer; do
+    [ -n "$peer" ] && set -- "$@" "$peer"
+  done <<EOF_PEERS
+$peers
+EOF_PEERS
+  say "adding the optional packages every pack needs: $*"
+  if ! (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --loglevel=error "$@"); then
+    rm -rf "$staging"
+    fail "npm install failed; the Tavi installed before, if any, is unchanged"
+  fi
+fi
 # The browser tools: Playwright at the version the browser plugin asks for, beside the CLI (the core install
 # leaves it out), and its Chromium. Neither is ever a reason for the install to fail.
 browser_later="cd $home/app && npm install playwright@<version> && npx playwright install chromium"

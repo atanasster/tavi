@@ -15,6 +15,11 @@ change behaviour or stored data.
   it, onboarding and `tavi channels add` do not offer its channel, and the
   router reports it as not installed. A full install has every package, so
   nothing changes there yet.
+- Plugin authoring is a pack of its own: the bundler `tavi plugins validate`
+  runs a plugin's `register` with (rolldown) is now an optional package of the
+  CLI. Without it, `validate` prints `Plugin authoring is not installed.
+  Install it with: tavi plugins install authoring` and exits `4`. The
+  prebuilt installer adds it, so a full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the
