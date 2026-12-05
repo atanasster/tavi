@@ -170,6 +170,7 @@ For a live check over many turns, `evals/memory/cache-gate.ts` reads `tavi docto
 | `memory-port-boundary.test.ts`, `memory-invariants.test.ts` | Every memory read and write goes through `MemoryServicePort`, and every numbered invariant in [MEMORY.md](MEMORY.md#invariants) maps to a test that runs and passes. |
 | `async-database-baseline.test.ts`, `async-checkpoint.test.ts`, `database-contention.test.ts`, `artifacts.test.ts` | The worker-thread SQLite baseline, the LangGraph checkpoint saver, concurrent reads and writes, and that the built entry points resolve from `dist` with migrations, the shared handle, WAL and an offline snapshot/restore ([ASYNC-PERSISTENCE.md](ASYNC-PERSISTENCE.md)). |
 | `confined-entries.test.ts` | The built entries that run confined (the plugin worker, the PDF and video children) import Node built-ins, their own chunks and their own package's dependencies, never a `@tavi/` package they could not read at load. |
+| `packs.test.ts` | The capability pack config (`scripts/packs.config.json`) agrees with the built-in catalog and the workspace ([Capability packs](#capability-packs)). |
 | `channel-names.test.ts` | Core never names a channel provider: outside the channel packages, a shrinking allowlist holds each file to the names it has today. |
 | `tool-references.test.ts` | Every tool the system prompt and tool descriptions name is a registered tool. |
 | `shared-helpers.test.ts` | Code uses the shared helper (`errorMessage`, `definedOnly`, `integerFlag`, `sleep`/`delay`, `temporaryDirectories`, the canvas mount) instead of writing it out; see [Shared code](#shared-code). |
@@ -212,6 +213,56 @@ rules:
   files it spawns, loads or serves by path (the sandbox's host process and
   policy compiler, the PDF and add-on children, the plugin worker, the browser
   view's script).
+
+### Capability packs
+
+`scripts/packs.config.json` is the one list of what Tavi is made of, by
+capability pack: a part a person can install or leave out. Nothing reads it at
+run time yet. Each pack has:
+
+- `id`, `title`, and `kind`: `core`, `engine`, `plugin`, `channel`,
+  `interface`, `tool` or `addon`.
+- `plugins`: the built-in plugin ids it brings, as the catalog
+  (`apps/cli/src/features/plugins/catalog.ts`) lists them.
+- `packages`: the first-party workspace packages it is made of. Every channel
+  pack lists `@tavi/channel-kit`, so the kit stays while any channel pack does.
+- `external`: third-party package names it alone brings; the version range is
+  read from the manifest that declares it (the CLI's, or a peer of the pack's
+  own package, as `playwright` is of `@tavi/plugin-browser`).
+- `needs` (installed with it) and `uses` (used when present; the feature
+  degrades without it).
+- `platforms`: `null` for every platform, or a list of `process.platform`
+  values such as `["darwin"]`.
+- `inFull`: whether a full install includes it.
+
+`profiles` names the packs of each install shape: `device` is `["core"]`, and
+`full` is every pack with `inFull`, in the order the packs are listed.
+
+`tests/packs.test.ts` holds the config to the code:
+
+- every built-in plugin the catalog marks core is in `core`, and every other
+  one is in exactly one pack; no pack names a plugin the catalog does not have;
+- every package named is a workspace package, in one pack only (the channel kit
+  aside); every workspace package is in a pack or deliberately outside them
+  (the external plugins' sources, test support, packages not yet wired); every
+  package a release packs, and every first-party package the CLI's install
+  reaches, is in a pack;
+- a pack's packages depend on first-party packages only within the packs it
+  needs (the CLI's own manifest aside, for now);
+- every `external` name is declared (as a dependency or peer, not a
+  devDependency) by the CLI or by one of the pack's own packages, is in one
+  pack only, and no other pack's package installs it;
+- a pack is an `addon` exactly when its packages are the engines' add-ons;
+- `needs` and `uses` name existing packs, `needs` has no cycle, and every pack
+  reaches `core` through it;
+- `profiles` names existing packs, `device` is exactly `["core"]`, `full` is
+  the `inFull` packs, and each profile holds what its packs need.
+
+To add a pack: add its entry with the plugins and packages it takes over (move
+them out of the pack that held them), set `needs`, `uses`, `platforms` and
+`inFull`, add its id to `profiles.full` if it is in a full install, and run
+`pnpm exec vitest run tests/packs.test.ts`. A new built-in plugin or workspace
+package fails that test until a pack lists it.
 
 ## Shared code
 
