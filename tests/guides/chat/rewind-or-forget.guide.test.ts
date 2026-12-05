@@ -60,7 +60,7 @@ walkGuide("chat/rewind-or-forget", {
     "forget-the-history": async (walk) => {
       const page = await walk.page();
       await page.getByRole("tab", { name: "Memory" }).click();
-      const section = page.getByRole("region", { name: "forget this chat's history" });
+      const section = page.getByRole("region", { name: "this chat's history", exact: true });
       await section.getByRole("button", { name: "Forget history…" }).click();
       await section.getByRole("button", { name: "Keep it" }).waitFor();
       await walk.shot(section);
