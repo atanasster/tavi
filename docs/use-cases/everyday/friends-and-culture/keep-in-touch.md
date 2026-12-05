@@ -10,7 +10,7 @@ Name the people you don't want to lose touch with, and Tavi reminds you each wee
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your people and how often in it: `Help me keep in touch with my old colleague Dana and my cousin Priya: remind me every week, on Sunday at 18:00, and suggest something to talk about.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New chat** above the chats to open a chat of its own and send the prompt with your people and how often in it: `Help me keep in touch with my old colleague Dana and my cousin Priya: remind me each Sunday at 18:00, and suggest something to talk about.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with Dana, Priya and every Sunday at 18:00 filled in](../../../assets/use-cases/everyday/friends-and-culture/keep-in-touch/01-ask-for-it.webp)
 
