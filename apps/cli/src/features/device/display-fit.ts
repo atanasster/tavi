@@ -111,8 +111,10 @@ export function fitToSink(frame: DisplayFrame, capabilities: DisplayCapabilities
       fitted = has("face") || has("status") ? frame : undefined;
       break;
     case "attend":
-    case "speech":
       fitted = has("face") && animates ? frame : undefined;
+      break;
+    case "speech":
+      fitted = has("face") && animates ? (capabilities.mouthShapes === true ? frame : withoutShapes(frame)) : undefined;
       break;
     case "caption":
       fitted = has("caption") ? { ...frame, caption: fitCaption(frame.caption) } : undefined;
@@ -144,6 +146,13 @@ export function fitToSink(frame: DisplayFrame, capabilities: DisplayCapabilities
   return fitted === undefined || options.lineBytes === undefined ? fitted : fitToLine(fitted, options.lineBytes);
 }
 
+/** A speech frame with its track's levels and not its mouth shapes. */
+function withoutShapes(frame: Extract<DisplayFrame, { type: "speech" }>): DisplayFrame {
+  if (frame.track.shapes === undefined) return frame;
+  const { shapes: _shapes, ...track } = frame.track;
+  return { ...frame, track };
+}
+
 /** The bytes a frame's fields take on a line. */
 function fieldBytes(frame: DisplayFrame): number {
   const { type: _type, ...fields } = frame;
@@ -168,6 +177,8 @@ function shortenUntil(text: string, over: (candidate: string) => number): string
  */
 function fitToLine(frame: DisplayFrame, bytes: number): DisplayFrame | undefined {
   if (fieldBytes(frame) <= bytes) return frame;
+  // A track whose shapes do not fit moves the mouth by its levels alone.
+  if (frame.type === "speech" && frame.track.shapes !== undefined) return fitToLine(withoutShapes(frame), bytes);
   if (frame.type === "caption") {
     const caption = frame.caption;
     const text = shortenUntil(

@@ -70,12 +70,26 @@ export const SPEECH_FRAME_MS = 50;
 /** The most levels one speech frame carries: 20 s at `SPEECH_FRAME_MS`, inside a motion line. A longer chunk is sent in parts. */
 export const SPEECH_MAX_LEVELS = 400;
 
+/**
+ * The mouth's shapes, Rhubarb's seven, which VRM's five visemes and Azure's 22 fold into: `A` closed (m, b, p), `B`
+ * slightly open on clenched teeth (most consonants), `C` open (eh, ae), `D` wide open (aa), `E` slightly rounded (ao,
+ * er), `F` puckered (uw, ow, w), `X` at rest (a pause).
+ */
+export const MOUTH_SHAPES = ["A", "B", "C", "D", "E", "F", "X"] as const;
+export type MouthShape = (typeof MOUTH_SHAPES)[number];
+const SHAPES_PATTERN = (min: number) => new RegExp(`^[${MOUTH_SHAPES.join("")}]{${String(min)},${String(SPEECH_MAX_LEVELS)}}$`);
+
 export const SpeechTrackSchema = z.strictObject({
   /** Which chunk of speech: the parts of one chunk share it. */
   chunkId: CueIdSchema,
   frameMs: z.number().int().min(10).max(200),
   /** One digit a frame, 0 (silent) to 9 (loudest): compact enough for a line a microcontroller reads. */
   levels: z.string().regex(new RegExp(`^[0-9]{0,${String(SPEECH_MAX_LEVELS)}}$`)),
+  /**
+   * The mouth's shape each frame (`MOUTH_SHAPES`), one letter a frame beside `levels`, when the voice engine gave its
+   * timings. Past its last letter the levels alone move the mouth. Sent only to a screen that reads it.
+   */
+  shapes: z.string().regex(SHAPES_PATTERN(0)).optional(),
   /** How long ago the first level began to play, in ms; negative when it will begin that much later. */
   ageMs: z.number().int().min(-60_000).max(60_000),
 });
@@ -89,6 +103,8 @@ export type SpeechTrack = z.infer<typeof SpeechTrackSchema>;
 export const MeasuredSpeechSchema = z.strictObject({
   frameMs: SpeechTrackSchema.shape.frameMs,
   levels: z.string().regex(new RegExp(`^[0-9]{1,${String(SPEECH_MAX_LEVELS)}}$`)),
+  /** The mouth's shape each frame, as the voice engine timed them (`SpeechTrack`'s `shapes`). */
+  shapes: z.string().regex(SHAPES_PATTERN(1)).optional(),
 });
 export type MeasuredSpeech = z.infer<typeof MeasuredSpeechSchema>;
 

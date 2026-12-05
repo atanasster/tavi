@@ -18,5 +18,10 @@ describe("the display's test vectors", () => {
     const mouth = Array.from({ length: 40 }, (_, frame) => at("a turn", 46 + frame, "mouthOpen"));
     expect(Math.max(...mouth)).toBeGreaterThan(50);
     expect(new Set(mouth).size).toBeGreaterThan(5);
+    // Shaped: the width moves with the shapes (D wider, F puckered), and the mouth opens wide on D.
+    const width = (frame: number) => at("speaking with mouth shapes", frame, "mouthWidth");
+    // Frames 11–14 are D and 27–30 F, each over the mood's width as its spring settles toward happy's.
+    expect(width(14) - width(29)).toBeGreaterThan(30);
+    expect(at("speaking with mouth shapes", 14, "mouthOpen")).toBe(80);
   });
 });

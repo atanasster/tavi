@@ -8,6 +8,14 @@ change behaviour or stored data.
 
 ### Added
 
+- A face can shape its mouth to the words. A sidecar whose voice engine
+  times its phonemes may add the mouth's shape each frame to the loudness it
+  measures (`device spoken`'s `track.shapes`: Rhubarb's seven shapes, `A`–`F`
+  and `X`), and a screen that says `mouthShapes` in its hello is sent them; the
+  reference face (`faceStep`) opens and widens or rounds the mouth by them, and
+  the face's test vectors have a scenario for it. Without shapes the mouth
+  moves with the loudness as before.
+
 - Screens for a spoken device: a screen process attaches to the device's
   socket (`device display`) and is sent the agent's face, captions (the
   reply's as each sentence sounds, yours as you speak), the approval the

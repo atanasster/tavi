@@ -5,6 +5,7 @@ import {
   FACE_CHANNELS,
   FACE_GESTURES,
   FACE_MIN_BLINK_GAP_MS,
+  FACE_MOUTH_SHAPES,
   FACE_PRESETS,
   type FaceInputs,
   type FaceNumbers,
@@ -122,6 +123,44 @@ describe("the face", () => {
     expect(mouth[12]).toBe(90);
     // The track ended at 300 ms: the mouth settles closed.
     expect(mouth.at(-1)).toBeLessThan(5);
+  });
+
+  it("shapes its mouth with the track's mouth shapes while speaking, and with its levels past their end", () => {
+    const speaking = cue("neutral", "speaking");
+    const track = { chunkId: "c1", frameMs: 100, levels: "999999", shapes: "ADFX", ageMs: 0 };
+    const { frames } = run(initialFace(), { cue: speaking, speech: track, expressive: false }, 1_000);
+    const at = (ms: number) => frames[ms / STEP_MS - 1] as FaceNumbers;
+    const width = FACE_PRESETS.neutral.mouthWidth;
+    // A shape sets how open the mouth is, even under a loud level: A closed, D wide open, F puckered, X at rest.
+    expect(Math.round(at(60).mouthOpen)).toBe(FACE_MOUTH_SHAPES.A.open);
+    expect(Math.round(at(160).mouthOpen)).toBe(FACE_MOUTH_SHAPES.D.open);
+    expect(Math.round(at(160).mouthWidth)).toBe(width + FACE_MOUTH_SHAPES.D.width);
+    expect(Math.round(at(260).mouthWidth)).toBe(width + FACE_MOUTH_SHAPES.F.width);
+    expect(Math.round(at(360).mouthOpen)).toBe(0);
+    // Past the shapes, the levels move it again; past the levels, it settles at the mood's own.
+    expect(Math.round(at(460).mouthOpen)).toBe(90);
+    expect(Math.round(at(460).mouthWidth)).toBe(width);
+    expect(at(980).mouthOpen).toBeLessThan(5);
+  });
+
+  it("leaves the mood's own mouth at rest (X), as a silent level does", () => {
+    const speaking = cue("surprised", "speaking");
+    const shaped = run(
+      initialFace(),
+      { cue: speaking, speech: { chunkId: "c", frameMs: 100, levels: "0000", shapes: "XXXX", ageMs: 0 } },
+      300,
+    );
+    const levels = run(initialFace(), { cue: speaking, speech: { chunkId: "c", frameMs: 100, levels: "0000", ageMs: 0 } }, 300);
+    expect(shaped.frames.at(-1)?.mouthOpen).toBe(levels.frames.at(-1)?.mouthOpen);
+    expect(shaped.frames.at(-1)?.mouthWidth).toBe(levels.frames.at(-1)?.mouthWidth);
+  });
+
+  it("gives every mouth shape an opening and a width within the mouth's range", () => {
+    for (const shape of Object.values(FACE_MOUTH_SHAPES)) {
+      expect(shape.open).toBeGreaterThanOrEqual(faceRange("mouthOpen").min);
+      expect(shape.open).toBeLessThanOrEqual(faceRange("mouthOpen").max);
+      expect(Math.abs(shape.width)).toBeLessThanOrEqual(20);
+    }
   });
 
   it("does a gesture once per id, and only while expressive", () => {

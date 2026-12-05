@@ -282,6 +282,17 @@ const drawsFace = (link: Connected): boolean =>
 /** Whether a board's screen draws a face that moves: it is sent the voice's levels, as a head that sways is. */
 const animatesFace = (link: Connected): boolean => drawsFace(link) && link.display?.update === "fast";
 
+/**
+ * A speech track as a line is sent it, given the face it animates (none for a head): the mouth's shapes only to a face
+ * that draws them and only while the frame still fits the line; a head has no mouth to shape, and a frame too long
+ * would be dropped whole.
+ */
+export function withShapesFor(face: DisplayCapabilities | undefined, track: SpeechTrack): SpeechTrack {
+  const { shapes, ...levels } = track;
+  if (shapes === undefined || face?.mouthShapes !== true) return levels;
+  return Buffer.byteLength(JSON.stringify(track)) <= screenLineBytes(face.maxLine ?? MOTION_MAX_LINE) ? track : levels;
+}
+
 /** Whether a controller shows a kind of cue: one that named none is sent every kind. */
 const shows = (link: Connected, kind: MotionCueKind): boolean => link.shows === undefined || link.shows.has(kind);
 
@@ -721,7 +732,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       const link = connected;
       // A head sways with the voice while it may move; a screen alone moves its face's mouth whenever it animates.
       if (link === undefined || link.version < 3 || !(expressiveNow(link) || animatesFace(link)) || !shows(link, "speech")) return;
-      link.send({ type: "speech", ...track });
+      link.send({ type: "speech", ...withShapesFor(animatesFace(link) ? link.display : undefined, track) });
     },
     cue(cue) {
       const levels = { lifecycle: cue.lifecycle, expression: cue.affect.expression };

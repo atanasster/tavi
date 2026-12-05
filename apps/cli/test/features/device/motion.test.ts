@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   createMotionLink,
+  withShapesFor,
   createTelemetryGate,
   type MotionLink,
   type MotionScreen,
@@ -280,9 +281,11 @@ describe("the motion link", () => {
     expect(heard.some((line) => line.includes(" cue ") && line.includes('"rev":3'))).toBe(false);
     motion.cue({ lifecycle: "speaking", affect: { expression: "happy" }, gesture: { id: "g1", kind: "nod", intensity: 1 } });
     // A face moves with the voice, and nods, with no envelope: it is not a head that moves.
-    motion.speech({ chunkId: "c0", frameMs: 50, levels: "3579", ageMs: 0 });
+    motion.speech({ chunkId: "c0", frameMs: 50, levels: "3579", shapes: "ACDX", ageMs: 0 });
     await waitFor(() => heard.some((line) => line.includes(" speech ") && line.includes('"chunkId":"c0"')));
     expect(heard.some((line) => line.includes(" cue ") && line.includes('"kind":"nod"'))).toBe(true);
+    // It said nothing of mouth shapes, so it is sent the levels alone.
+    expect(heard.some((line) => line.includes('"shapes"'))).toBe(false);
 
     // A touch on it is handed to the owner's gate.
     board?.write(`${encodeMotionFrame(2, { type: "input", input: { inputId: "t1", rev: 2, action: "accept", cardId: "c1" } }, 4)}\n`);
@@ -294,6 +297,30 @@ describe("the motion link", () => {
     await waitFor(() => screens.length === 2);
     expect(screens[1]).toBeUndefined();
     expect(screen.send({ type: "clear", clear: { rev: 4, what: "all" } })).toBe(false);
+  });
+
+  it("sends a line's face the mouth's shapes only when it draws them and they fit the line, and a head never", () => {
+    const face = {
+      catalog: ["face"],
+      face: "procedural",
+      width: 240,
+      height: 240,
+      shape: "round",
+      color: "rgb565",
+      update: "fast",
+      pointer: "none",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 2, columns: 20 },
+    } satisfies DisplayCapabilities;
+    const track = { chunkId: "c0", frameMs: 50, levels: "3579", shapes: "ACDX", ageMs: 0 };
+    const { shapes: _shapes, ...levels } = track;
+    expect(withShapesFor({ ...face, mouthShapes: true }, track)).toEqual(track);
+    expect(withShapesFor(face, track)).toEqual(levels);
+    expect(withShapesFor(undefined, track)).toEqual(levels);
+    const long = { ...track, levels: "5".repeat(400), shapes: "C".repeat(400) };
+    const { shapes: _longShapes, ...longLevels } = long;
+    expect(withShapesFor({ ...face, mouthShapes: true }, long)).toEqual(longLevels);
+    expect(withShapesFor({ ...face, mouthShapes: true, maxLine: 1024 }, long)).toEqual(long);
   });
 
   it("holds a board that is a head and a screen as a head: its face's voice and gestures only while it may move", async () => {

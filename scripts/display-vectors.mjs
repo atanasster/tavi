@@ -37,6 +37,20 @@ const SCENARIOS = [
     ],
   },
   {
+    name: "speaking with mouth shapes, then the levels alone past their end",
+    untilMs: 1_400,
+    inputs: [
+      {
+        atMs: 0,
+        frame: {
+          ...cue("speaking", "happy"),
+          speech: { chunkId: "t2-0", frameMs: 80, levels: "4688642468864", shapes: "XBCDCAEFBDX", ageMs: 0 },
+        },
+      },
+      { atMs: 1_200, frame: cue("idle", "happy") },
+    ],
+  },
+  {
     name: "sad after a failed turn, then neutral again",
     untilMs: 1_600,
     inputs: [

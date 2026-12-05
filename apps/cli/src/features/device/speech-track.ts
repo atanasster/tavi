@@ -84,6 +84,8 @@ export function speechTrackOf(
     chunkId: speechChunkId(input.taskId, input.chunkIndex),
     frameMs: input.frameMs,
     levels: input.levels,
+    // No more shapes than levels: past the last level there is nothing to shape.
+    ...(input.shapes === undefined ? {} : { shapes: input.shapes.slice(0, input.levels.length) }),
     ageMs: Math.max(-60_000, Math.min(60_000, Math.round(input.ageMs))),
   };
 }

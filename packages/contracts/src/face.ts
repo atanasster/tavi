@@ -4,6 +4,7 @@ import type {
   EmbodimentGaze,
   EmbodimentGestureKind,
   EmbodimentLifecycle,
+  MouthShape,
   SpeechTrack,
 } from "./embodiment.js";
 import { type SpringLimits, springStep, type SpringState } from "./spring.js";
@@ -21,7 +22,8 @@ import { type SpringLimits, springStep, type SpringState } from "./spring.js";
  *
  * - A **preset** per mood, reached through the shared spring.
  * - An **overlay** per lifecycle, over the mood: listening widens the eyes and holds the gaze; thinking looks up and
- *   away and blinks slower; speaking opens the mouth with the track's levels; asleep closes the eyes; muted and
+ *   away and blinks slower; speaking opens the mouth with the track's levels, or shapes it with the track's mouth
+ *   shapes when it has them (`FACE_MOUTH_SHAPES`); asleep closes the eyes; muted and
  *   error each add a mark (`faceMarks`) that does not rely on colour.
  * - **Gestures** as short moves of the same numbers, once per id.
  * - **Gaze** from `attend`: the azimuth and elevation, clamped to ±45° and scaled, times the weight.
@@ -235,11 +237,34 @@ function clampFace(face: Record<FaceChannel, number>): FaceNumbers {
   return face;
 }
 
-/** How open the mouth is at `playedMs` into a track: its level then, 0 to 9, as 0 to 90. */
-function mouthAt(speech: NonNullable<FaceState["speech"]>): number {
-  if (speech.playedMs < 0) return 0;
-  const level = speech.track.levels.charCodeAt(Math.floor(speech.playedMs / speech.track.frameMs)) - 48;
-  return Number.isInteger(level) && level >= 0 && level <= 9 ? level * 10 : 0;
+/**
+ * Each mouth shape as the face draws it: how open the mouth is, set, and how much wider (or, rounded and puckered,
+ * narrower) than the mood's own.
+ */
+export const FACE_MOUTH_SHAPES: { readonly [Shape in MouthShape]: { readonly open: number; readonly width: number } } = {
+  A: { open: 0, width: 0 },
+  B: { open: 15, width: 5 },
+  C: { open: 45, width: 10 },
+  D: { open: 80, width: 15 },
+  E: { open: 35, width: -10 },
+  F: { open: 20, width: -20 },
+  /** At rest: the mood's own mouth, as a silent level leaves it. */
+  X: { open: 0, width: 0 },
+};
+
+/**
+ * The mouth at `playedMs` into a track: its shape then, when the track has one for that frame, else its level, 0 to 9,
+ * as 0 to 90 open and the mood's own width.
+ */
+function mouthAt(speech: NonNullable<FaceState["speech"]>): { readonly open: number; readonly width: number; readonly shaped: boolean } {
+  if (speech.playedMs < 0) return { open: 0, width: 0, shaped: false };
+  const frame = Math.floor(speech.playedMs / speech.track.frameMs);
+  const shape = speech.track.shapes?.[frame];
+  // At rest (`X`) the mouth is the mood's own, as a silent level leaves it.
+  if (shape === "X") return { open: 0, width: 0, shaped: false };
+  if (shape !== undefined && Object.hasOwn(FACE_MOUTH_SHAPES, shape)) return { ...FACE_MOUTH_SHAPES[shape as MouthShape], shaped: true };
+  const level = speech.track.levels.charCodeAt(frame) - 48;
+  return { open: Number.isInteger(level) && level >= 0 && level <= 9 ? level * 10 : 0, width: 0, shaped: false };
 }
 
 /**
@@ -268,7 +293,9 @@ export function faceStep(state: FaceState, inputs: FaceInputs, dtMs: number): { 
   const voiced = cue.lifecycle === "speaking" ? speech : undefined;
 
   const target: Record<FaceChannel, number> = { ...faceTarget(cue, gaze) };
-  if (voiced !== undefined) target.mouthOpen = Math.max(target.mouthOpen, mouthAt(voiced));
+  const mouth = voiced === undefined ? undefined : mouthAt(voiced);
+  // A shape sets how open the mouth is; a level opens it at least that far.
+  if (mouth !== undefined) target.mouthOpen = mouth.shaped ? mouth.open : Math.max(target.mouthOpen, mouth.open);
 
   // Local life, the screen's own: blinks, darts and breath. Held still, none of it runs and its clocks stop.
   let life = state.life;
@@ -325,8 +352,12 @@ export function faceStep(state: FaceState, inputs: FaceInputs, dtMs: number): { 
       }
     }
   }
-  // The mouth follows the voice at once; a spring would lag a syllable behind.
-  if (voiced !== undefined) face.mouthOpen = target.mouthOpen;
+  // The mouth follows the voice at once; a spring would lag a syllable behind. Its shape widens or narrows it from
+  // the mood's width, which keeps its spring.
+  if (mouth !== undefined) {
+    face.mouthOpen = target.mouthOpen;
+    face.mouthWidth += mouth.width;
+  }
   face.eyeOpen *= 1 - blink;
 
   const next: FaceState = {

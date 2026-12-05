@@ -6,6 +6,7 @@ import {
   derivedSpeechTrack,
   measuredLevels,
   speechChunkId,
+  speechTrackOf,
   SYLLABLE_MS,
   syllablesOf,
 } from "../../../src/features/device/speech-track.js";
@@ -46,6 +47,15 @@ describe("the derived speech track", () => {
     expect(SpeechTrackSchema.parse(track)).toEqual(track);
     expect(track).toMatchObject({ chunkId: "task01JDX7abcdef-3", frameMs: 50, ageMs: -412 });
     expect(speechChunkId("x".repeat(64), 12)).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+  });
+
+  it("carries the mouth shapes a voice engine timed with its measured levels", () => {
+    const track = speechTrackOf({ taskId: "t1", chunkIndex: 0, ageMs: 0, frameMs: 50, levels: "3579", shapes: "ACDX" });
+    expect(SpeechTrackSchema.parse(track)).toEqual(track);
+    expect(track.shapes).toBe("ACDX");
+    expect(speechTrackOf({ taskId: "t1", chunkIndex: 0, ageMs: 0, frameMs: 50, levels: "3579" })).not.toHaveProperty("shapes");
+    // No more shapes than levels.
+    expect(speechTrackOf({ taskId: "t1", chunkIndex: 0, ageMs: 0, frameMs: 50, levels: "35", shapes: "ACDX" }).shapes).toBe("AC");
   });
 
   it("measures audio's loudness a frame at a time, from a floor to the chunk's loudest frame", () => {

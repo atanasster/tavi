@@ -104,6 +104,8 @@ export const DisplayCapabilitiesSchema = z.strictObject({
   maxLine: z.number().int().min(DISPLAY_DEFAULT_LINE).max(DISPLAY_LONGEST_LINE).optional(),
   /** The encodings it reads; absent, JSON alone. A later binary one is asked for here. */
   encodings: z.array(z.enum(DISPLAY_ENCODINGS)).min(1).max(DISPLAY_ENCODINGS.length).optional(),
+  /** The sink draws the mouth's shapes (`MOUTH_SHAPES`): it is sent a speech track's `shapes`, others are not. */
+  mouthShapes: z.boolean().optional(),
   /** The sink asks for stillness: the face only changes state, never moves on its own. */
   reducedMotion: z.boolean().optional(),
 });

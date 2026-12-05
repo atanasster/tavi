@@ -91,6 +91,21 @@ describe("fitting a frame to a screen", () => {
     expect(slow?.type === "scene" ? slow.scene.gaze : "missing").toBeUndefined();
   });
 
+  it("sends a speech track's mouth shapes only to a screen that draws them, and drops them from a line too short", () => {
+    const shaped: DisplayFrame = { type: "speech", rev: 3, track: { chunkId: "c", frameMs: 50, levels: "1357", shapes: "ABCD", ageMs: 0 } };
+    const levelsOnly = { type: "speech", rev: 3, track: { chunkId: "c", frameMs: 50, levels: "1357", ageMs: 0 } };
+    expect(fitToSink(shaped, PANEL)).toEqual(levelsOnly);
+    expect(fitToSink(shaped, { ...PANEL, mouthShapes: true })).toEqual(shaped);
+    const long: DisplayFrame = {
+      type: "speech",
+      rev: 3,
+      track: { chunkId: "c", frameMs: 50, levels: "5".repeat(300), shapes: "C".repeat(300), ageMs: 0 },
+    };
+    const fitted = fitToSink(long, { ...PANEL, mouthShapes: true }, { lineBytes: 480 });
+    expect(fitted?.type === "speech" ? fitted.track : undefined).toEqual({ chunkId: "c", frameMs: 50, levels: "5".repeat(300), ageMs: 0 });
+    expect(DisplayFrameSchema.safeParse(fitted).success).toBe(true);
+  });
+
   it("sends nothing for a catalog entry the screen lacks", () => {
     const card: DisplayFrame = {
       type: "card",
