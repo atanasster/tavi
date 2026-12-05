@@ -495,18 +495,28 @@ describe("prompt-cache routing by preset", () => {
     expect(ollama[0]).not.toHaveProperty("cache_prompt");
   });
 
-  it("asks llama-server's chat template not to think on a call that wants little reasoning, and no other call or endpoint", async () => {
+  it("asks llama-server's chat template not to think on a spoken call or one that wants little reasoning, and no other call or endpoint", async () => {
     const signal = new AbortController().signal;
     const local: Record<string, unknown>[] = [];
     const adapter = adapterOn("http://localhost:9931/v1", local);
     await adapter.stream(request({ reasoningEffort: "low" }), { signal, onEvent: () => {} });
     await adapter.stream(request(), { signal, onEvent: () => {} });
     await adapter.stream(request({ reasoningEffort: "high" }), { signal, onEvent: () => {} });
+    await adapter.stream(request({ spoken: true }), { signal, onEvent: () => {} });
     // A thinking model (Qwen3.5) otherwise spends a voice turn's whole cap thinking and says nothing.
-    expect(local.map((body) => body["chat_template_kwargs"])).toEqual([{ enable_thinking: false }, undefined, undefined]);
-    const ollama: Record<string, unknown>[] = [];
-    await adapterOn("http://localhost:11434/v1", ollama).stream(request({ reasoningEffort: "low" }), { signal, onEvent: () => {} });
-    expect(ollama[0]).not.toHaveProperty("chat_template_kwargs");
+    expect(local.map((body) => body["chat_template_kwargs"])).toEqual([
+      { enable_thinking: false },
+      undefined,
+      undefined,
+      { enable_thinking: false },
+    ]);
+    for (const baseUrl of ["http://localhost:11434/v1", "https://openrouter.ai/api/v1", "https://api.openai.com/v1"]) {
+      const elsewhere: Record<string, unknown>[] = [];
+      await adapterOn(baseUrl, elsewhere).stream(request({ spoken: true }), { signal, onEvent: () => {} });
+      expect(elsewhere[0]).not.toHaveProperty("chat_template_kwargs");
+      expect(elsewhere[0]).not.toHaveProperty("reasoning");
+      expect(elsewhere[0]).not.toHaveProperty("reasoning_effort");
+    }
   });
 });
 

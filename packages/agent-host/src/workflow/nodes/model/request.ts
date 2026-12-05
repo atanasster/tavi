@@ -142,9 +142,9 @@ export function callModel(
       tools: ctx.descriptors,
       // `v2` asks the transport to keep media stable for the prompt cache.
       ...(layout === "v2" ? { promptLayout: "v2" as const } : {}),
-      // A heartbeat check reads and reports, and a voice turn's reply is a sentence or two within a short cap: every
-      // call of such a turn thinks briefly, the same each call.
-      ...(site === "heartbeat" || voice === true ? { reasoningEffort: "low" as const } : {}),
+      // A heartbeat check reads and reports; every call of its turn thinks briefly, the same each call.
+      ...(site === "heartbeat" ? { reasoningEffort: "low" as const } : {}),
+      ...(voice === true ? { spoken: true as const } : {}),
     },
     {
       // The caller's signal, never a fabricated one: the CLI's SIGINT handler

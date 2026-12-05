@@ -145,8 +145,7 @@ export const ModelRequestSchema = z.object({
    */
   promptLayout: z.literal("v2").optional(),
   /**
-   * How hard a reasoning model thinks before it answers: `low` for a voice turn and for the background sites whose
-   * answer is short (a find, an extraction, a summary, a classification, a heartbeat check, a compaction). Sent as
+   * How hard a reasoning model thinks before it answers: `low` for the background sites whose answer is short (a find, an extraction, a summary, a classification, a heartbeat check, a compaction). Sent as
    * the preset takes it — OpenAI's `reasoning_effort` to a reasoning model, OpenRouter's `reasoning.effort` to an
    * OpenAI reasoning model there, and at `low` thinking turned off (`reasoning.enabled: false`) for Claude there,
    * which thinks unasked and could spend a short cap on it; at `low`, `llama-server`'s chat template is told not to
@@ -155,6 +154,12 @@ export const ModelRequestSchema = z.object({
    * o-series and GPT-5.1 and later refuse it.
    */
   reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
+  /**
+   * A voice turn's call: its reply is read aloud, within `VOICE_MAX_OUTPUT_TOKENS`. On `llama-server` the chat
+   * template is told not to think (`enable_thinking: false`), since a small thinking model spends the whole cap
+   * thinking and says nothing; every other endpoint is sent the call as it is.
+   */
+  spoken: z.literal(true).optional(),
   /**
    * Whether the model may call the offered tools: `none` keeps them listed (so the cached prefix holds) while
    * asking for an answer. Sent only with tools. Absent: the provider's default, `auto`. On Anthropic a change

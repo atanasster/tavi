@@ -954,8 +954,11 @@ describe("prefix continuity across a chat's model calls", () => {
         ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((tool) => tool.function.name);
       expect(names(bodies[0]!)).toEqual(["notes_read", "notes_archive"]);
       expect(bodies[0]).toMatch(/"max_(completion_)?tokens":512\b/);
-      // A spoken reply is short: every call of the turn asks for little reasoning, which turns Claude's thinking off here.
-      for (const body of bodies) expect(JSON.parse(body)).toMatchObject({ reasoning: { enabled: false } });
+      // Only llama-server is told anything of a spoken turn's thinking: Claude on OpenRouter is sent the call as it is.
+      for (const body of bodies) {
+        expect(JSON.parse(body)).not.toHaveProperty("reasoning");
+        expect(JSON.parse(body)).not.toHaveProperty("chat_template_kwargs");
+      }
       // Step one's call ran; the second, the turn's last, ran nothing.
       expect(bodies[1]).toContain("the notes");
       expect(bodies).toHaveLength(2);

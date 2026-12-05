@@ -102,8 +102,9 @@ export interface WireObservation {
   /** Sent `cache_prompt` (`promptCache.cachePrompt`): set only on `llama-server`. */
   readonly cachePrompt?: boolean;
   /**
-   * Sent `chat_template_kwargs.enable_thinking: false` (`withThinkingOff`): set only on `llama-server`, for a call
-   * that asks for little reasoning (`reasoningEffort: "low"`), where a thinking model could spend the whole cap on it.
+   * Sent `chat_template_kwargs.enable_thinking: false` (`withThinkingOff`): set only on `llama-server`, for a spoken
+   * call or one that asks for little reasoning (`reasoningEffort: "low"`), where a thinking model could spend the whole
+   * cap on it.
    */
   readonly thinkingOff?: boolean;
   /** Sent as OpenRouter's `reasoning` object (an effort, or thinking off): set only on OpenRouter. */
