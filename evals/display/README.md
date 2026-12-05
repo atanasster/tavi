@@ -78,8 +78,8 @@ local models a board runs. This eval is how that is decided.
 | Silent: replies with nothing left to say | Reported |
 
 Run it on GGUF files with `llama-server` on the path (each model gets its own
-server in turn, called as a voice turn calls it: streamed, 512 tokens out, the
-reply's text only), or on a server already running:
+server in turn, called as a voice turn calls it: streamed, 512 tokens out,
+no thinking, the reply's text only), or on a server already running:
 
 ```bash
 TAVI_REAL_TESTS=1 MOOD_TAG_MODELS=/models/Qwen3.5-0.8B-Q4_0.gguf,/models/Qwen3.5-2B-Q4_K_M.gguf pnpm vitest run tests/mood-tag-eval.live.test.ts
@@ -87,9 +87,9 @@ TAVI_REAL_TESTS=1 MOOD_TAG_SERVER=http://localhost:9931/v1 pnpm vitest run tests
 ```
 
 `MOOD_TAG_SAMPLES` sets how many times each case is asked (3 unless set).
-`MOOD_TAG_THINKING=off` asks the model not to think (`enable_thinking`): a
-small thinking model such as Qwen3.5 otherwise spends all 512 tokens thinking
-and says nothing. `MOOD_TAG_RESCORE` takes results files instead of models and
+The model is asked not to think (`enable_thinking: false`), as the owner asks
+it on a voice turn; `MOOD_TAG_THINKING=on` lets it think, and a small thinking
+model such as Qwen3.5 then spends all 512 tokens thinking and says nothing. `MOOD_TAG_RESCORE` takes results files instead of models and
 scores the replies saved in them again, against the reader and the leak check
 as they are now. Each
 model's runs, with what it wrote and what would have been spoken, go to

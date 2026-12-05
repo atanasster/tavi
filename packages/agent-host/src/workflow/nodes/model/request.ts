@@ -18,6 +18,8 @@ export interface ModelDispatch {
   readonly signal: AbortSignal;
   readonly outputCap: number | undefined;
   readonly site: ModelCallSite;
+  /** A voice turn: its reply is read aloud, within `VOICE_MAX_OUTPUT_TOKENS`. */
+  readonly voice?: boolean;
   /** The admission's `onHold`: told while the scheduler holds this call. */
   readonly onHold?: (held: boolean) => void;
   readonly cache: ReturnType<NonNullable<WorkflowScope["options"]["cacheFor"]>> | undefined;
@@ -123,7 +125,7 @@ export function callModel(
   attempt: string,
 ) {
   const { step } = ctx;
-  const { signal, outputCap, site, cache, onHold } = dispatch;
+  const { signal, outputCap, site, cache, onHold, voice } = dispatch;
   const { config, authorizedModels, current, layout, turnStepsSoFar } = step;
   const { observers } = step.scope;
   return authorizedModels.stream(
@@ -140,8 +142,9 @@ export function callModel(
       tools: ctx.descriptors,
       // `v2` asks the transport to keep media stable for the prompt cache.
       ...(layout === "v2" ? { promptLayout: "v2" as const } : {}),
-      // A heartbeat check reads and reports; every call of its turn thinks briefly, the same each call.
-      ...(site === "heartbeat" ? { reasoningEffort: "low" as const } : {}),
+      // A heartbeat check reads and reports, and a voice turn's reply is a sentence or two within a short cap: every
+      // call of such a turn thinks briefly, the same each call.
+      ...(site === "heartbeat" || voice === true ? { reasoningEffort: "low" as const } : {}),
     },
     {
       // The caller's signal, never a fabricated one: the CLI's SIGINT handler

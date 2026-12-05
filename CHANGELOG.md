@@ -87,6 +87,14 @@ change behaviour or stored data.
 
 ### Changed
 
+- **A local thinking model answers a spoken turn.** A spoken turn asks the
+  model to think briefly, as a heartbeat does, and on `llama-server` that
+  turns the model's thinking off (`enable_thinking: false`): a Qwen3.5 model
+  on a board spent the spoken reply's whole 512 tokens thinking and said
+  nothing. Any call that asks for little reasoning (a summary, an extraction,
+  a heartbeat check) is sent the same there. On OpenRouter, Claude's thinking
+  is off for a spoken turn.
+
 - **A version 3 motion controller's head now moves on its own.** The new
   `expressive` reflex, on by default, lets a head that declares an envelope nod
   as you finish speaking, glance away while Tavi thinks and look toward your

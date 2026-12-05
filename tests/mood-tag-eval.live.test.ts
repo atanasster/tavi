@@ -23,7 +23,7 @@ import { MOOD_TAG_INSTRUCTION, MoodTagReader, SpeechChunker } from "../packages/
  * The mood-tag eval on real models (evals/display/README.md): each GGUF in `MOOD_TAG_MODELS` (comma-separated paths)
  * served by its own `llama-server`, or the one server at `MOOD_TAG_SERVER` (its `/v1` URL); every case sampled
  * `MOOD_TAG_SAMPLES` times (3 unless set), or the replies saved in the results files `MOOD_TAG_RESCORE` names, scored
- * again against the reader as it is now; `MOOD_TAG_THINKING=off` asks the model not to think. It fails if any tag reaches speech, and writes each model's runs to
+ * again against the reader as it is now; the model is asked not to think, as a voice turn asks it, unless `MOOD_TAG_THINKING=on`. It fails if any tag reaches speech, and writes each model's runs to
  * `evals/display/results/`. Needs `TAVI_REAL_TESTS=1`.
  */
 
@@ -32,7 +32,7 @@ const models = (process.env["MOOD_TAG_MODELS"] ?? "").split(",").filter((path) =
 const server = process.env["MOOD_TAG_SERVER"];
 const samples = Number(process.env["MOOD_TAG_SAMPLES"] ?? "3");
 const rescore = (process.env["MOOD_TAG_RESCORE"] ?? "").split(",").filter((path) => path.trim() !== "");
-const thinking = process.env["MOOD_TAG_THINKING"] !== "off";
+const thinking = process.env["MOOD_TAG_THINKING"] === "on";
 const llamaServer = process.env["LLAMA_SERVER"] ?? "llama-server";
 const cases = parseCases(JSON.parse(readFileSync(join(root, "evals", "display", "mood-tag-cases.json"), "utf8")));
 const under: MoodTagUnderTest = {

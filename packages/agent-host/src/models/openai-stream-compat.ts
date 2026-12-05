@@ -80,6 +80,7 @@ import {
   withPromptCacheBreakpoints,
   withReasoning,
   withCachePrompt,
+  withThinkingOff,
   withSessionId,
   type CallCachePolicy,
 } from "./prompt-cache.js";
@@ -100,6 +101,11 @@ export interface WireObservation {
   readonly sessionId?: string;
   /** Sent `cache_prompt` (`promptCache.cachePrompt`): set only on `llama-server`. */
   readonly cachePrompt?: boolean;
+  /**
+   * Sent `chat_template_kwargs.enable_thinking: false` (`withThinkingOff`): set only on `llama-server`, for a call
+   * that asks for little reasoning (`reasoningEffort: "low"`), where a thinking model could spend the whole cap on it.
+   */
+  readonly thinkingOff?: boolean;
   /** Sent as OpenRouter's `reasoning` object (an effort, or thinking off): set only on OpenRouter. */
   readonly reasoning?: Readonly<Record<string, string | boolean>>;
   prefixHash?: string;
@@ -581,8 +587,9 @@ export function createOpenAiCompatibleTransport(
     const cachedBody =
       observation?.sessionId === undefined ? markedBody : (withSessionId(markedBody ?? body, observation.sessionId) ?? markedBody);
     const sessionBody = observation?.cachePrompt === true ? (withCachePrompt(cachedBody ?? body) ?? cachedBody) : cachedBody;
+    const thinkingBody = observation?.thinkingOff === true ? (withThinkingOff(sessionBody ?? body) ?? sessionBody) : sessionBody;
     const effortBody =
-      observation?.reasoning === undefined ? sessionBody : (withReasoning(sessionBody ?? body, observation.reasoning) ?? sessionBody);
+      observation?.reasoning === undefined ? thinkingBody : (withReasoning(thinkingBody ?? body, observation.reasoning) ?? thinkingBody);
     const parserBody = withPdfFileParser(effortBody ?? body, options.pdfEngine);
     const finalBody = parserBody ?? effortBody ?? (body === init?.body ? undefined : body);
     if (observation !== undefined) {

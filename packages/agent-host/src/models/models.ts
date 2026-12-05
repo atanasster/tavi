@@ -554,6 +554,8 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       ...(capabilities.sessionId === true ? { sessionId: cacheKeyDigest(cacheKey) } : {}),
       // llama-server: a call reuses the prefix its slot holds (the server picks the slot whose cache matches best).
       ...(capabilities.cachePrompt === true ? { cachePrompt: true } : {}),
+      // llama-server: a call that wants little reasoning asks the chat template not to think (Qwen3.5 thinks unasked).
+      ...(capabilities.cachePrompt === true && request.reasoningEffort === "low" ? { thinkingOff: true } : {}),
       ...openrouterReasoning(connection.baseUrl, request),
     };
     // Sign in with ChatGPT's connection speaks the Responses API, and so does OpenAI's native computer tool.

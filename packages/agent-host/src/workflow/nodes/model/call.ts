@@ -66,10 +66,8 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   const signal = admission?.signal ?? config?.signal ?? new AbortController().signal;
   const configuredCap = await options.maxOutputTokensFor?.(current.runId, current.invocation.workspaceId);
   // A spoken reply is read aloud: never longer than `VOICE_MAX_OUTPUT_TOKENS`.
-  const outputCap =
-    (await step.facts.voiceCore()) === undefined
-      ? configuredCap
-      : Math.min(configuredCap ?? VOICE_MAX_OUTPUT_TOKENS, VOICE_MAX_OUTPUT_TOKENS);
+  const voice = (await step.facts.voiceCore()) !== undefined;
+  const outputCap = voice ? Math.min(configuredCap ?? VOICE_MAX_OUTPUT_TOKENS, VOICE_MAX_OUTPUT_TOKENS) : configuredCap;
   // The ledger's site for this call: the adapter's own (a routine's), else the task's origin, else the call's place in its turn.
   const site: ModelCallSite = options.callSite ?? originSite(turnOrigin) ?? turnStepSite(finalStep, turnStepsSoFar);
   const cache = options.cacheFor?.(current.runId);
@@ -78,6 +76,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     outputCap,
     site,
     cache,
+    ...(voice ? { voice: true } : {}),
     ...(admission?.onHold === undefined ? {} : { onHold: admission.onHold }),
   };
 
