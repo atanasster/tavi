@@ -22,7 +22,12 @@ walkGuide("get-started/first-model", {
   steps: {
     "start-setup": async (walk) => {
       // The language comes first: Enter keeps English.
-      const screen = await walk.terminal({ title: "tavi onboard", args: ["onboard"], tty: true, input: [{ until: "Език", wait: 30 }, { text: "\r" }, { wait: 6 }] });
+      const screen = await walk.terminal({
+        title: "tavi onboard",
+        args: ["onboard"],
+        tty: true,
+        input: [{ until: "Език", wait: 30 }, { text: "\r" }, { wait: 6 }],
+      });
       const text = screen.join("\n");
       for (const provider of ["OpenRouter (recommended)", "Ollama", "Anthropic", "OpenAI", "Another provider"])
         expect(text).toContain(provider);

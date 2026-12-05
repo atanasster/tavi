@@ -30,7 +30,10 @@ walkGuide("memory-and-skills/update-a-memory", {
       await expect.poll(() => kept(walk).find((row) => row.recordId === home?.recordId)?.body, { timeout: 15_000 }).toMatch(/Porto/);
       // Replace takes the update's own title (the model words it), so the count is of facts about where you live.
       const homes = kept(walk).filter((row) => /Lisbon|Porto/i.test(`${row.title ?? ""} ${row.body ?? ""}`));
-      expect(homes.map((row) => row.recordId), "one home city, not two").toEqual([home?.recordId]);
+      expect(
+        homes.map((row) => row.recordId),
+        "one home city, not two",
+      ).toEqual([home?.recordId]);
       expect(waiting(walk)).toEqual([]);
       const center = await walk.open("/center/identity");
       const facts = memoryPane(center).locator("section.memory-group").filter({ hasText: /Porto/ });

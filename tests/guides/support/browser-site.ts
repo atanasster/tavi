@@ -174,7 +174,14 @@ export async function newChat(page: Page): Promise<void> {
   });
   await button.click({ timeout: 60_000 }).catch(async (error: unknown) => {
     // Say what the page showed instead, rather than only that time ran out.
-    const shown = ((await page.locator("body").innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").slice(0, 600);
+    const shown = (
+      (await page
+        .locator("body")
+        .textContent()
+        .catch(() => "")) ?? ""
+    )
+      .replace(/\s+/g, " ")
+      .slice(0, 600);
     throw new Error(`no New chat button on ${page.url()}: ${shown}`, { cause: error });
   });
 }

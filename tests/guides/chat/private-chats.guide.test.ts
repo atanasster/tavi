@@ -14,9 +14,7 @@ walkGuide("chat/private-chats", {
       const page = await walk.open("/");
       await showChats(page);
       await page.getByRole("button", { name: "New private chat" }).click();
-      await expect
-        .poll(() => composerHint(page))
-        .toBe("Start a private chat: memory off, forgotten a day after its last message…");
+      await expect.poll(() => composerHint(page)).toBe("Start a private chat: memory off, forgotten a day after its last message…");
       await walk.shot();
     },
     "talk-as-usual": async (walk) => {
