@@ -7,11 +7,11 @@ Give Tavi the one thing it needs to answer you: a model. Pick a provider, give i
 
 ## 1. Start setup
 
-Run `tavi onboard`. It opens on the model, the only step Tavi needs, and lists the providers: **OpenRouter** (one key for many models), **Ollama** on this computer, **Anthropic**, **OpenAI**, or **Another provider…** for any OpenAI-compatible endpoint.
+Run `tavi onboard`. It first asks which language Tavi speaks; press Enter to keep English. Then it opens on the model, the only step Tavi needs, and lists the providers: **OpenRouter** (one key for many models), **Ollama** on this computer, **Anthropic**, **OpenAI**, or **Another provider…** for any OpenAI-compatible endpoint.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/first-model/01-start-setup-dark.svg">
-  <img src="../../assets/use-cases/get-started/first-model/01-start-setup.svg" alt="tavi onboard: Welcome to Tavi, Tavi needs one model to answer you, and the five providers with OpenRouter recommended">
+  <img src="../../assets/use-cases/get-started/first-model/01-start-setup.svg" alt="tavi onboard: Welcome to Tavi, the Language / Език question with English chosen, Tavi needs one model to answer you, and the five providers with OpenRouter recommended">
 </picture>
 
 ## 2. Choose OpenRouter
