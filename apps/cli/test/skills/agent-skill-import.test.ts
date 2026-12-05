@@ -303,6 +303,25 @@ describe("Agent Skills packages", () => {
     expect(main_["files"]).toEqual(["SKILL.md", "references/style.md", "scripts/collect.sh"]);
     expect((await read({ skillId: "release-notes", path: "references/style.md" }))["text"]).toBe("Headings: Added, Fixed, Changed.");
     await expect(read({ skillId: "release-notes", path: "nope.md" })).rejects.toThrow(/has no file nope.md/);
+    // A skill whose allowed-tools a pack left out would provide is not loaded: the model is told which pack it needs.
+    const withoutPack = new ToolRegistry();
+    registerSkillTools(withoutPack, {
+      skills: port.repositories.skills,
+      rollout: port.repositories.skillRollout,
+      artifacts: store,
+      toolPackMissing: (toolId) => (toolId === "Bash(git log:*)" ? "terminal" : undefined),
+    });
+    await expect(
+      withoutPack.get(SKILLS_READ_ID)!.handler({
+        input: { skillId: "release-notes" },
+        context: { workspaceId: "default", principalId: "operator", runId: "task-1", caller: "test" },
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      message:
+        "Skill release-notes uses Bash(git log:*), which needs the terminal pack, which is not installed. Install it with: tavi plugins install terminal",
+    });
     store.close();
     // SkillService reads the stored bundle as one package: what a routine pins.
     expect(SkillService).toBeDefined();

@@ -28,7 +28,7 @@ import {
 import { temporaryDirectories } from "@tavi/test-support";
 import { SqliteStore } from "../support/database-fixture.js";
 import { type CliIo, EXIT, main } from "../../src/main.js";
-import { routineAction, routineFromChat, routineScheduleAction } from "../../src/features/routines/actions.js";
+import { routineAction, routineFromChat, routineScheduleAction, routineToolRefusal } from "../../src/features/routines/actions.js";
 
 const stores: SqliteStore[] = [];
 const directories = temporaryDirectories();
@@ -111,6 +111,7 @@ async function controlFixture(
   deliveryAuthorization?: "available",
   templateOf?: (id: string) => RoutineTemplate | undefined,
   languageOf?: (workspaceId: string) => Promise<"en" | "bg">,
+  researchToolRefusal?: (toolId: string) => Error | undefined,
 ) {
   const store = await SqliteStore.open({ databasePath: ":memory:", inMemory: true });
   stores.push(store);
@@ -137,6 +138,7 @@ async function controlFixture(
     wake: () => {},
     ...(templateOf === undefined ? {} : { templateOf }),
     ...(languageOf === undefined ? {} : { languageOf }),
+    ...(researchToolRefusal === undefined ? {} : { researchToolRefusal }),
   });
   return { store, routines, control };
 }
@@ -645,4 +647,49 @@ it("edits a routine-owned schedule end to end through main.ts, offline", async (
   expect(answer.deliveryReadiness).toEqual([
     { targetId: "chat", revision: answer.revision.revision, enabled: true, authorized: false, problem: "unverifiable" },
   ]);
+});
+
+it("refuses a routine bound to a tool of a pack left out, saying which pack to install, when it is saved and when it runs", async () => {
+  // The collectors pack's package, there or not; nothing is registered, as on an owner without the pack.
+  let collectorsInstalled = true;
+  const refusal = routineToolRefusal(
+    () => false,
+    (name) => collectorsInstalled || name !== "@tavi/plugin-collectors",
+  );
+  const f = await controlFixture(undefined, undefined, undefined, refusal);
+  const scope = { workspaceId: "default", principalId: "operator" };
+  const create = (operationKey: string) =>
+    routineAction(f.control, {
+      ...scope,
+      action: "create",
+      create: RoutineCreateSchema.parse({
+        ...routineDefaults("Europe/Sofia"),
+        operationKey,
+        name: "Project news",
+        objective: "Find the project's news",
+        agent: { agentId: `news-${operationKey}`, name: "News", instructions: "Find evidence" },
+        triggers: [{ id: "morning", kind: "daily", at: "09:00", timezone: "Europe/Sofia" }],
+        skills: [],
+        models: {
+          research: { primary: { connectionId: "fixture", model: "v1" }, fallbacks: [] },
+          synthesis: { primary: { connectionId: "fixture", model: "v1" }, fallbacks: [] },
+        },
+        permissions: { revision: 1, researchTools: ["web_search", "news.search"], allowedHosts: [], networkMode: "open_web" },
+      }),
+    });
+  const created = (await create("with-pack")) as RoutineDetail;
+  collectorsInstalled = false;
+  const needsPack = {
+    code: "UNAVAILABLE",
+    message:
+      "This routine researches with news.search, which needs the collectors pack, which is not installed. Install it with: tavi plugins install collectors",
+  };
+  await expect(create("without-pack")).rejects.toMatchObject(needsPack);
+  expect((await f.routines.list(scope)).length).toBe(1);
+  await expect(
+    routineAction(f.control, { ...scope, action: "run", routineId: created.routine.routineId, operationKey: "run" }),
+  ).rejects.toMatchObject(needsPack);
+  // Core's own tools are never refused for a pack: a search provider not set up is the setup check's to say.
+  expect(refusal("web_search")).toBeUndefined();
+  expect(refusal("web_fetch")).toBeUndefined();
 });

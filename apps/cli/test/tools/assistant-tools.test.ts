@@ -23,6 +23,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { temporaryDirectories, partialFake } from "@tavi/test-support";
 import { SqliteStore } from "../support/database-fixture.js";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import {
   ARTIFACT_READ_PAGE_BYTES,
@@ -349,6 +350,54 @@ describe("artifacts.read", () => {
       const refused = call("artifacts.read", { artifactId: theirs.artifactId });
       await expect(refused).rejects.toThrow(/no artifact .* in this chat/);
       await expect(refused).rejects.not.toThrow(/audio/);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("names pdf.read and the video tools only while they are registered", async () => {
+    const store = await openStore();
+    try {
+      const fixture = (id: string) => ({
+        id,
+        sink: "none" as const,
+        version: "1.0.0",
+        description: `${id} fixture`,
+        effect: "read-only" as const,
+        requiredPermissions: [],
+        inputSchema: z.looseObject({}),
+        handler: async () => ({}),
+      });
+      const described = (pdfOffered: boolean) => {
+        const registry = new ToolRegistry();
+        registerAssistantTools(registry, { searchHistory: async (input) => store.searchTaskHistory(input), artifacts: store, pdfOffered });
+        return registry.get("artifacts.read")?.description ?? "";
+      };
+      expect(described(false)).not.toContain("pdf.read");
+      expect(described(true)).toContain("PDFs to pdf.read");
+      const registry = new ToolRegistry();
+      registerAssistantTools(registry, { searchHistory: async (input) => store.searchTaskHistory(input), artifacts: store });
+      const call = (input: unknown) => registry.get("artifacts.read")?.handler({ input, context, signal: new AbortController().signal });
+      const video = await store.putArtifact({
+        workspaceId: "default",
+        contentType: "video/mp4",
+        body: new TextEncoder().encode("ftyp"),
+        reviewState: "approved",
+      });
+      const pdf = await store.putArtifact({
+        workspaceId: "default",
+        runId: "task-now",
+        contentType: "application/pdf",
+        body: new TextEncoder().encode("%PDF"),
+        reviewState: "approved",
+      });
+      // Without the video and pdf packs, the messages name only what is left.
+      await expect(call({ artifactId: video.artifactId })).rejects.toThrow(/not text: no tool here reads a video$/);
+      await expect(call({ artifactId: pdf.artifactId })).rejects.toThrow(/not text: for an image use artifacts\.view_image$/);
+      registry.register(fixture("video.frames"));
+      registry.register(fixture("pdf.read"));
+      await expect(call({ artifactId: video.artifactId })).rejects.toThrow(/read it with video\.frames or video\.transcribe$/);
+      await expect(call({ artifactId: pdf.artifactId })).rejects.toThrow(/artifacts\.view_image, for a PDF pdf\.read$/);
     } finally {
       store.close();
     }

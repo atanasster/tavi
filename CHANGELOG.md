@@ -175,6 +175,21 @@ change behaviour or stored data.
   install may leave it out by choice. A full install is unchanged, but for a
   routine whose PDF could not be rendered because Playwright or its Chromium
   is missing: its run's note now says which, and how to install it.
+- Nothing names a tool of a pack that is not installed. The agent's runtime
+  notes and tool descriptions, `tools.search`'s list of what waits behind it,
+  and what a tool says when it points elsewhere (`artifacts.read` and
+  `fs.read` on a PDF or a video, `audio.transcribe` on a video, `web_search`'s
+  pointer to `news.search`, `findings.*` on `browser.extract`) are read from
+  the tools registered, so a missing pack's tools are simply not named. A
+  routine whose research tools name one is refused when it is saved and when
+  it is run, and its setup check says the same: `This routine researches with
+  news.search, which needs the collectors pack, which is not installed.
+  Install it with: tavi plugins install collectors`. A skill whose `allowed-tools`
+  name one is refused at `tavi skills import`, and `skills.read` tells the
+  agent which pack it needs rather than loading it. `tavi browser live`
+  without the browser pack says how to install it, rather than finding no
+  sessions, and a missing Chromium's hint is the browser pack's own
+  (`npx playwright install chromium`).
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

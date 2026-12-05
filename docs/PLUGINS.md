@@ -125,6 +125,16 @@ package" for the plugin's own package counts as missing: a package that is
 there but misses one of its own dependencies is a broken install, and the error
 is shown as it is.
 
+A missing pack's tools are not registered, and nothing names them: the agent's
+runtime notes, tool descriptions and `tools.search`'s list are read from the
+tools registered. A routine whose research tools name one (`news.search`
+without the `collectors` pack) is refused when it is saved and when it is run,
+and its setup check says the same: `This routine researches with news.search,
+which needs the collectors pack, which is not installed. Install it with: tavi
+plugins install collectors`. A skill whose `allowed-tools` name one is refused
+by `tavi skills import`, and one imported before the pack was removed is not
+loaded: `skills.read` tells the agent which pack it needs, to pass on.
+
 ```mermaid
 stateDiagram-v2
   [*] --> enabled: installed, on by default

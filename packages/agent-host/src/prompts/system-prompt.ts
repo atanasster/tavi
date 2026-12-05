@@ -1,5 +1,6 @@
 import {
   ATTENDED_TASK_POLICY,
+  BROWSER_REQUEST_HANDOFF_TOOL_ID,
   MAX_TOOL_RESULT_BYTES,
   MAX_WORKFLOW_STEPS,
   VOICE_MAX_STEPS,
@@ -20,6 +21,7 @@ import {
 import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { sha256Hex } from "@tavi/node-kit";
+import { PDF_TOOLS, VIDEO_TOOLS } from "../tools/tool-routing.js";
 
 /**
  * The shipped system prompt as a versioned, exported source, and the rules that
@@ -404,6 +406,40 @@ export const SYSTEM_PROMPT_FACTS_HEADING = "Runtime facts for this response";
 
 /** The heading of the per-call note `renderStepFacts` writes, sent after the conversation. */
 export const STEP_FACTS_HEADING = "Runtime facts for this model step";
+
+/** The facts a turn's offered tools decide: each flag is whether its tool is in `turnToolIds`, so no fact names one that is not. */
+export function offeredToolFlags(
+  turnToolIds: ReadonlySet<string>,
+): Pick<
+  RuntimeFactsInput,
+  | "browserOffered"
+  | "handoffOffered"
+  | "extractOffered"
+  | "batchOffered"
+  | "spawnOffered"
+  | "checkOffered"
+  | "findOffered"
+  | "visionOffered"
+  | "pdfOffered"
+  | "videoOffered"
+  | "sendToOffered"
+> {
+  return {
+    browserOffered: [...turnToolIds].some((id) => id.startsWith("browser.")),
+    handoffOffered: turnToolIds.has(BROWSER_REQUEST_HANDOFF_TOOL_ID),
+    extractOffered: turnToolIds.has("browser.extract"),
+    batchOffered: turnToolIds.has("browser.batch"),
+    spawnOffered: turnToolIds.has("agents.spawn"),
+    checkOffered: turnToolIds.has("findings.check"),
+    findOffered: turnToolIds.has("browser.find"),
+    visionOffered: turnToolIds.has("browser.vision_act"),
+    // Any PDF tool: each returns the document's words, whose hidden text is data.
+    pdfOffered: PDF_TOOLS.some((id) => turnToolIds.has(id)),
+    // Any video tool: how frames are read, that angles come only from video.pose, and that no one is identified.
+    videoOffered: VIDEO_TOOLS.some((id) => turnToolIds.has(id)),
+    sendToOffered: turnToolIds.has("messaging.send_to"),
+  };
+}
 
 export interface RuntimeFactsInput {
   readonly policy: TaskExecutionPolicy;

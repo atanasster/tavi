@@ -37,6 +37,11 @@ export class RoutineControlService {
     templateOf?: (id: string) => RoutineTemplate | undefined;
     /** The workspace's language: a routine created from a setup writes its report in it. Absent, English. */
     languageOf?: (workspaceId: string) => Promise<Locale>;
+    /**
+     * Why a research tool a routine names cannot run here, as the error to refuse with (a pack this install left
+     * out): a create or update naming one is refused, and so is a run of a revision that does. Absent, none is.
+     */
+    researchToolRefusal?: (toolId: string) => Error | undefined;
   };
   constructor(options: RoutineControlService["options"]) {
     this.options = options;
@@ -44,11 +49,31 @@ export class RoutineControlService {
   private pinnedFolder(payload: RoutinesPayload): RoutinesPayload {
     return pinTemplate(pinFolder(payload, this.options.checkFolder), this.options.templateOf ?? (() => undefined));
   }
+  /** A create, update, run or preview whose research tools name one that cannot run here, refused before it is saved or started. */
+  private async refuseUnavailableTools(payload: RoutinesPayload): Promise<void> {
+    const refusal = this.options.researchToolRefusal;
+    if (refusal === undefined) return;
+    let tools: readonly string[] | undefined =
+      payload.action === "create"
+        ? payload.create?.permissions.researchTools
+        : payload.action === "update"
+          ? payload.update?.snapshot.permissions.researchTools
+          : undefined;
+    if ((payload.action === "run" || payload.action === "preview") && payload.routineId !== undefined) {
+      const scope = { workspaceId: payload.workspaceId, principalId: payload.principalId };
+      tools = (await this.options.routines.get(scope, payload.routineId, payload.revision)).revision.snapshot.permissions.researchTools;
+    }
+    for (const tool of tools ?? []) {
+      const error = refusal(tool);
+      if (error !== undefined) throw error;
+    }
+  }
   setupPermissions(): RoutineSnapshot["permissions"] {
     return routineSetupPermissions(this.options.allowedHosts);
   }
   async execute(payload: RoutinesPayload): Promise<unknown> {
     payload = this.pinnedFolder(payload);
+    await this.refuseUnavailableTools(payload);
     const now = this.options.now?.();
     const language =
       payload.action === "create" && payload.setup !== undefined ? await this.options.languageOf?.(payload.workspaceId) : undefined;

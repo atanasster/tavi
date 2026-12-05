@@ -1,7 +1,23 @@
 import { TaviError, keyedError, routineTriggerSpec, type RoutineEditResult, type RoutinesPayload } from "@tavi/contracts";
 import type { LabelSummary, ScheduleRecord, SchedulesPayload, TaskRecord } from "@tavi/contracts";
 import { type RoutineService, type RoutineControlService, changedSections, routineHash } from "@tavi/runtime";
+import { toolPackMissing } from "../plugins/catalog.js";
 import { composeSpec } from "../schedules/actions.js";
+
+/**
+ * Why a routine cannot research with `toolId` here: it is not `registered`, and the pack that provides it is not
+ * installed — the error that says which pack, and how to install it. `undefined` for any other tool, registered or not
+ * (a search provider not yet set up is the routine's setup check's to say).
+ */
+export function routineToolRefusal(
+  registered: (toolId: string) => boolean,
+  installed?: (packageName: string) => boolean,
+): (toolId: string) => TaviError | undefined {
+  return (toolId) => {
+    const pack = toolPackMissing(toolId, installed, registered);
+    return pack === undefined ? undefined : keyedError("UNAVAILABLE", "error.routine.toolNeedsPack", { toolId, pack });
+  };
+}
 
 /**
  * Shared owner action surface; CLI and model tools use the same checked service.

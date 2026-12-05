@@ -26,6 +26,8 @@ export interface BrowserLiveDependencies {
   readonly knownWorkspace: (workspaceId: string) => boolean;
   /** Who a hand-back is recorded as: the front end that asked (`operatorActor`). */
   readonly actor?: string;
+  /** Why there is no browser to watch: its pack not installed (`browserNotInstalled`); absent while it is. */
+  readonly unavailable?: () => Error | undefined;
 }
 
 export async function browserLiveCommand(
@@ -40,6 +42,9 @@ export async function browserLiveCommand(
       if (!deps.knownWorkspace(workspaceId)) {
         throw new TaviError("NOT_FOUND", `workspace ${workspaceId} is not configured on this owner`, { details: { workspaceId } });
       }
+      // Without the browser there are no sessions to watch: said so, with how to install it, not an empty view.
+      const unavailable = deps.unavailable?.();
+      if (unavailable !== undefined) throw unavailable;
       const answer = await deps.hub.watch({
         connection,
         requestId,

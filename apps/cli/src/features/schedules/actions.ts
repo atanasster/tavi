@@ -314,7 +314,7 @@ export async function writeSchedule(
     }
   if (patterns.includes("*"))
     invalid(
-      "`--allow '*'` grants every tool, including `sandbox.run` (arbitrary local command execution) in an unattended run. Name the tools instead, e.g. `--allow reports.*,messaging.send_to` — and add `--allow sandbox.run` explicitly if that is genuinely wanted.",
+      "`--allow '*'` grants every tool, including `sandbox.run` (arbitrary local command execution) in an unattended run. Name the tools instead, e.g. `--allow web_fetch,messaging.send_to` — and add `--allow sandbox.run` explicitly if that is genuinely wanted.",
     );
   const hasAlert = input.alertConnection !== undefined || input.alertDestination !== undefined;
   if (

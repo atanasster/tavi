@@ -173,7 +173,7 @@ export async function composeTools(composed: ChannelsContext) {
   // A planner reads what its browser workers kept: the task and every task under it.
   const taskTree = async (workspaceId: string, taskId: string): Promise<readonly string[]> =>
     (await readAgentTree(persistencePort.repositories, workspaceId, taskId)).nodes.map((node) => node.taskId);
-  registerFindingsTools(tools, { findings: keptFindings, now: () => clock.now(), taskTree });
+  registerFindingsTools(tools, { findings: keptFindings, now: () => clock.now(), taskTree, browserExtract: browserOn });
   // What a heartbeat turn reports, collected by its task for the host.
   const heartbeatReports = new HeartbeatReports();
   registerHeartbeatReportTool(tools, heartbeatReports);

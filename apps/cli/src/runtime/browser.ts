@@ -78,10 +78,8 @@ export async function composeBrowser(composed: SandboxContext) {
       ? { chromium: "installed" }
       : {
           chromium: "missing",
-          // Without the pack, Chromium is not the step: the browser itself is.
-          install: browserMissing
-            ? browserNotInstalled().message
-            : "pnpm --filter @tavi/plugin-browser exec playwright install chromium (npx playwright install chromium beside an installed Tavi)",
+          // Without the pack, Chromium is not the step: the browser itself is. With it, the pack says how to add its Chromium.
+          install: chromium === undefined ? browserNotInstalled().message : chromium.CHROMIUM_MISSING_MESSAGE,
         };
   const browserBoundary = async (): Promise<BrowserBoundary> => ({ ...boundaryOf(), ...(await chromiumState()) });
   const boundaryOf = (): BrowserBoundary => {

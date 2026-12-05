@@ -125,10 +125,17 @@ export function registerAudioTools(registry: ToolRegistryPort, options: AudioToo
     if (artifact.reviewState !== "approved")
       throw keyedError("NOT_AUTHORIZED", "error.video.notApproved", { artifactId, state: artifact.reviewState });
     if (!AUDIO_ARTIFACT_TYPES.includes(artifact.contentType))
-      throw keyedError("UNSUPPORTED", artifact.contentType.startsWith("video/") ? "error.audio.isVideo" : "error.audio.notAudioArtifact", {
-        artifactId,
-        type: artifact.contentType,
-      });
+      // A video is pointed at `video.transcribe` only while the video tools are there (`disabled` says why they are not).
+      throw keyedError(
+        "UNSUPPORTED",
+        artifact.contentType.startsWith("video/") && options.disabled === undefined
+          ? "error.audio.isVideo"
+          : "error.audio.notAudioArtifact",
+        {
+          artifactId,
+          type: artifact.contentType,
+        },
+      );
     if (artifact.byteSize > VIDEO_LIMITS.maxInputBytes)
       throw keyedError("INVALID_INPUT", "error.audio.tooLarge", { size: String(VIDEO_LIMITS.maxInputBytes / 1024 / 1024) });
     const bytes = await options.artifacts.readArtifactBody(artifact.artifactId);

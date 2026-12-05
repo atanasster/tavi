@@ -27,7 +27,7 @@ import { GUARD_MODS, GUARD_PLUGIN_ID, guardMods } from "@tavi/plugin-guard/manif
 
 import { COLLECTORS_PLUGIN_ID } from "../collectors/ids.js";
 import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-ids.js";
-import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
+import { FLIGHT_SEARCH_TOOL_ID, FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
 import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
 import { optionalImport, packInstalled } from "../../shared/optional-import.js";
 import { MCP_PACK, MCP_PACKAGES } from "../mcp/pack.js";
@@ -96,17 +96,50 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
     core: false,
     package: "@tavi/plugin-flights",
     needs: [{ pack: MCP_PACK, packages: MCP_PACKAGES }],
+    pack: "flights",
+    tools: [FLIGHT_SEARCH_TOOL_ID],
   },
   // The home systems' sensor sources (`sensor.sources`): started by the owner, left out while disabled.
   { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false, package: "@tavi/plugin-sensors" },
-  { id: BROWSER_ENGINE_PLUGIN_ID, description: said("tavi.browser"), core: false, package: "@tavi/plugin-browser" },
-  { id: PDF_ENGINE_PLUGIN_ID, description: said("tavi.pdf"), core: false, package: "@tavi/plugin-pdf" },
-  { id: VIDEO_ENGINE_PLUGIN_ID, description: said("tavi.video"), core: false, package: "@tavi/plugin-video" },
+  {
+    id: BROWSER_ENGINE_PLUGIN_ID,
+    description: said("tavi.browser"),
+    core: false,
+    package: "@tavi/plugin-browser",
+    pack: "browser",
+    tools: ["browser.*"],
+  },
+  { id: PDF_ENGINE_PLUGIN_ID, description: said("tavi.pdf"), core: false, package: "@tavi/plugin-pdf", pack: "pdf", tools: ["pdf.*"] },
+  {
+    id: VIDEO_ENGINE_PLUGIN_ID,
+    description: said("tavi.video"),
+    core: false,
+    package: "@tavi/plugin-video",
+    pack: "video",
+    tools: ["video.*"],
+  },
   { id: "tavi.sandbox", description: said("tavi.sandbox"), core: true },
   { id: "tavi.limits", description: said("tavi.limits"), core: true },
   { id: "tavi.worker", description: said("tavi.worker"), core: true },
   { id: SITE_SKILLS_PLUGIN_ID, description: said("tavi.siteskills"), core: false, package: "@tavi/plugin-site-skills" },
-  { id: COLLECTORS_PLUGIN_ID, description: said("tavi.collectors"), core: false, package: "@tavi/plugin-collectors" },
+  {
+    id: COLLECTORS_PLUGIN_ID,
+    description: said("tavi.collectors"),
+    core: false,
+    package: "@tavi/plugin-collectors",
+    pack: "collectors",
+    tools: [
+      "projects.get",
+      "ga4.report",
+      "gsc.query",
+      "gcp.billing",
+      "stripe.subscriptions",
+      "news.search",
+      "collect.daily",
+      "reports.generate",
+      "reports.history",
+    ],
+  },
   // Experimental: off until enabled, macOS only.
   {
     id: DESKTOP_PLUGIN_ID,
@@ -114,6 +147,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
     core: false,
     enabledByDefault: false,
     package: "@tavi/plugin-desktop",
+    pack: "desktop",
+    tools: ["desktop.*"],
   },
   // A first-party mod: off until enabled; its hooks join the turn while it is on.
   {
@@ -158,6 +193,66 @@ export function builtinMissing(
     if (name !== undefined) return { package: name, pack: need.pack };
   }
   return undefined;
+}
+
+/** The tools an optional pack provides (ids, or `family.*`), and the built-in that registers them: none without the pack. */
+export interface PackTools {
+  readonly pack: string;
+  /** The built-in whose package (and `needs`) the pack is; absent for the `mcp` pack, whose tools are the servers'. */
+  readonly pluginId?: string;
+  readonly tools: readonly string[];
+}
+
+/**
+ * The optional packs' tools: each built-in's that registers some (`BuiltinPluginInfo.pack` and `tools`), and the `mcp`
+ * pack's, its servers'. Without its pack none of these is registered, so what names one — a routine's research tools,
+ * a skill's `allowed-tools` — says it needs the pack (`toolPackMissing`) rather than failing part-way.
+ * `tests/tool-references.test.ts` holds this to the registrations, both ways, and to `scripts/packs.config.json`.
+ */
+export const PACK_TOOLS: readonly PackTools[] = [
+  ...BUILTIN_PLUGINS.flatMap((plugin) =>
+    plugin.pack === undefined || plugin.tools === undefined ? [] : [{ pack: plugin.pack, pluginId: plugin.id, tools: plugin.tools }],
+  ),
+  { pack: MCP_PACK, tools: ["mcp.*"] },
+];
+
+/** Whether `pattern` (an id or `family.*`) names `tool` (an id, or itself a `family.*` a skill may give): either covers the other. */
+function namesTool(pattern: string, tool: string): boolean {
+  const covers = (wide: string, narrow: string) => wide === narrow || (wide.endsWith(".*") && narrow.startsWith(wide.slice(0, -1)));
+  return covers(pattern, tool) || covers(tool, pattern);
+}
+
+/** The pack that provides `toolId` (an id or `family.*`); undefined for core's tools and a plugin's own. */
+export function packOfTool(toolId: string): PackTools | undefined {
+  return PACK_TOOLS.find((entry) => entry.tools.some((pattern) => namesTool(pattern, toolId)));
+}
+
+/**
+ * The pack `toolId` needs that is not installed here; undefined when it is, when the tool is no pack's, or when
+ * `registered` says something registered here answers it. A `family.*` the pack does not own whole (`reports.*`,
+ * where a plugin may add a tool of the family) is the pack's only when `registered` says nothing here matches it.
+ */
+export function toolPackMissing(
+  toolId: string,
+  installed: (packageName: string) => boolean = packInstalled,
+  registered?: (toolId: string) => boolean,
+): string | undefined {
+  if (registered?.(toolId) === true) return undefined;
+  const owner = packOfTool(toolId);
+  if (owner === undefined) return undefined;
+  if (toolId.endsWith(".*") && !owner.tools.includes(toolId) && registered === undefined) return undefined;
+  const missing =
+    owner.pluginId === undefined ? MCP_PACKAGES.some((name) => !installed(name)) : builtinMissing(owner.pluginId, installed) !== undefined;
+  return missing ? owner.pack : undefined;
+}
+
+/** Whether a tool `registry` holds answers `toolId`: the id itself, or for a `family.*` any tool of the family. */
+export function registeredIn(registry: {
+  get(id: string): unknown;
+  list(): readonly { readonly id: string }[];
+}): (toolId: string) => boolean {
+  return (toolId) =>
+    toolId.endsWith(".*") ? registry.list().some((tool) => tool.id.startsWith(toolId.slice(0, -1))) : registry.get(toolId) !== undefined;
 }
 
 /** The built-ins whose hooks a person reads a disclosure of, by the language it is read in. */

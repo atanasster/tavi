@@ -21,6 +21,11 @@ export const errors = {
   "error.plugin.mcpNotInstalled": "MCP servers are not installed. Install it with: tavi plugins install mcp",
   // A built-in whose own package is there, but not a pack its code needs (flight search's MCP client).
   "error.plugin.needsPack": "{pluginId} needs the {pack} pack, which is not installed. Install it with: tavi plugins install {pack}",
+  // A saved routine or skill that names a tool of a pack this install left out: said when it is saved and when it runs.
+  "error.routine.toolNeedsPack":
+    "This routine researches with {toolId}, which needs the {pack} pack, which is not installed. Install it with: tavi plugins install {pack}",
+  "error.skill.toolNeedsPack":
+    "Skill {skillId} uses {toolId}, which needs the {pack} pack, which is not installed. Install it with: tavi plugins install {pack}",
   // Channels.
   "error.channels.notInstalled": "No channel {providerId} is installed",
   "error.channels.noConnection": "No such connection in this workspace",

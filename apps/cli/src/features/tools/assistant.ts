@@ -145,6 +145,8 @@ export interface AssistantToolOptions {
    * Whether `video.frames` can read a workspace's videos now (it is offered and on): an animated GIF is then refused here and pointed there; otherwise it is shown as an image (its first frame).
    */
   readonly videoFramesAvailable?: (workspaceId: string) => Promise<boolean>;
+  /** Whether `pdf.read` is offered (the `pdf` pack, enabled): only then does `artifacts.read`'s description name it. */
+  readonly pdfOffered?: boolean;
 }
 
 /**
@@ -243,8 +245,7 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
     id: "artifacts.read",
     sink: "none",
     version: "1.0.0",
-    description:
-      "Page through a large tool result this chat kept whole as an artifact (its note names the artifactId), or another approved JSON or plain-text artifact of this chat. Pass `nextOffset` back as `offset` for the next page. Images go to artifacts.view_image, PDFs to pdf.read, audio (a voice message) to audio.transcribe.",
+    description: `Page through a large tool result this chat kept whole as an artifact (its note names the artifactId), or another approved JSON or plain-text artifact of this chat. Pass \`nextOffset\` back as \`offset\` for the next page. Images go to artifacts.view_image${options.pdfOffered === true ? ", PDFs to pdf.read" : ""}, audio (a voice message) to audio.transcribe.`,
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ReadArtifactInputSchema,
@@ -264,10 +265,13 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
             "UNSUPPORTED",
             `artifact ${parsed.artifactId} is ${artifact.contentType} (audio, e.g. a voice message), not text: read what is said in it with audio.transcribe`,
           );
+        // The video tools are named only while registered: their pack may be left out.
         if (artifact.contentType.startsWith("video/"))
           throw new TaviError(
             "UNSUPPORTED",
-            `artifact ${parsed.artifactId} is ${artifact.contentType}, not text: read it with video.frames or video.transcribe`,
+            registry.get("video.frames") === undefined
+              ? `artifact ${parsed.artifactId} is ${artifact.contentType}, not text: no tool here reads a video`
+              : `artifact ${parsed.artifactId} is ${artifact.contentType}, not text: read it with video.frames or video.transcribe`,
           );
       }
       // Refused alike when missing, another workspace's, internal, or another task's: the id is model-authored,
@@ -290,7 +294,7 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
       if (!READABLE_TEXT_TYPES.test(artifact.contentType))
         throw new TaviError(
           "UNSUPPORTED",
-          `artifact ${parsed.artifactId} is ${artifact.contentType}, not text: for an image use artifacts.view_image, for a PDF pdf.read`,
+          `artifact ${parsed.artifactId} is ${artifact.contentType}, not text: for an image use artifacts.view_image${registry.get("pdf.read") === undefined ? "" : ", for a PDF pdf.read"}`,
         );
       const body = await options.artifacts.readArtifactBody(artifact.artifactId);
       if (body === undefined) throw new TaviError("NOT_FOUND", `artifact ${parsed.artifactId}'s content is gone`);

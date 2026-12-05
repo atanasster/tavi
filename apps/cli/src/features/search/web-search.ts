@@ -506,6 +506,8 @@ export async function registerWebSearchTool(
     selection?: (context: InvocationContext) => ProviderSelection | undefined;
     /** Whether `web_fetch` is offered (the owner allows hosts to fetch): only then does the description point at it. */
     fetchOffered?: boolean;
+    /** Whether `news.search` is registered (the `collectors` pack): only then does the description point at it. */
+    newsSearchOffered?: boolean;
     /** The clock rate-limit cooldowns are kept by; the system clock by default. */
     now?: () => number;
   },
@@ -545,8 +547,9 @@ export async function registerWebSearchTool(
       "Search the web through the operator's configured search providers. Returns ranked sources (url, optional title and snippet) " +
       "and, when the provider gives one, a short synthesised answer. Cite the URLs you rely on. " +
       (execution.fetchOffered === true
-        ? "To read a page whose URL you have, use web_fetch; a configured project's own news, news.search."
-        : "To read a page whose URL you have, open it with a browser tool where one is offered; a configured project's own news, news.search."),
+        ? "To read a page whose URL you have, use web_fetch."
+        : "To read a page whose URL you have, open it with a browser tool where one is offered.") +
+      (execution.newsSearchOffered === true ? " For a configured project's own news, use news.search." : ""),
     effect: "external",
     voiceFiller: "lookingItUp",
     requiredPermissions: ["tools.invoke"],

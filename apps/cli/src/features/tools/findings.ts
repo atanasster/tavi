@@ -236,6 +236,8 @@ export interface FindingsToolOptions {
   readonly now: () => string;
   /** The task and the workers under it: a planner reads what its browser workers kept. Without it, the task alone. */
   readonly taskTree?: (workspaceId: string, taskId: string) => Promise<readonly string[]>;
+  /** Whether `browser.extract` is offered (the `browser` pack, enabled): only then do the descriptions name it. */
+  readonly browserExtract?: boolean;
 }
 
 /** Each task of the tree's findings of `kind`, the task's own first, at most `limit` in all. */
@@ -281,8 +283,7 @@ export function registerFindingsTools(registry: ToolRegistry, options: FindingsT
     id: "findings.add",
     sink: "none",
     version: "1.0.0",
-    description:
-      "Keep records you gathered for this task — flights, prices, listings — with the page they came from. They stay with the task when the conversation is shortened; browser.extract keeps its records by itself. Read them back with findings.list, and check them with findings.check before you answer.",
+    description: `Keep records you gathered for this task — flights, prices, listings — with the page they came from. They stay with the task when the conversation is shortened${options.browserExtract === true ? "; browser.extract keeps its records by itself" : ""}. Read them back with findings.list, and check them with findings.check before you answer.`,
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: FindingWriteInputSchema,
@@ -310,8 +311,7 @@ export function registerFindingsTools(registry: ToolRegistry, options: FindingsT
     id: "findings.list",
     sink: "none",
     version: "1.0.0",
-    description:
-      "The records this task and its workers have kept (findings.add, browser.extract), the task's own first, in the order they were found, of one kind or all. A worker's record names its task in `worker`. The next page: afterSeq (and afterWorker) from nextAfterSeq (and nextAfterWorker).",
+    description: `The records this task and its workers have kept (findings.add${options.browserExtract === true ? ", browser.extract" : ""}), the task's own first, in the order they were found, of one kind or all. A worker's record names its task in \`worker\`. The next page: afterSeq (and afterWorker) from nextAfterSeq (and nextAfterWorker).`,
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ListInputSchema,

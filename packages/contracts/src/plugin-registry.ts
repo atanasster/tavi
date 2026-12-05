@@ -1150,6 +1150,10 @@ export interface BuiltinPluginInfo {
    * plugin is not installed either, and enabling it names the pack to add. Absent: none.
    */
   readonly needs?: readonly { readonly pack: string; readonly packages: readonly string[] }[];
+  /** The optional pack (`scripts/packs.config.json`) its package is, when it registers tools: named in what asks for them. */
+  readonly pack?: string;
+  /** The tools it registers (ids, or `family.*`): none while its pack is not installed. */
+  readonly tools?: readonly string[];
 }
 
 /** Live state, when an owner answers: the host's phase for a composed plugin. */

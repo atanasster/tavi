@@ -23,6 +23,10 @@ export const errors = {
   "error.plugin.terminalUiNotInstalled": "Терминалният интерфейс не е инсталиран. Инсталирай го с: tavi plugins install terminal-ui",
   "error.plugin.mcpNotInstalled": "MCP сървърите не са инсталирани. Инсталирай ги с: tavi plugins install mcp",
   "error.plugin.needsPack": "{pluginId} се нуждае от пакета {pack}, който не е инсталиран. Инсталирай го с: tavi plugins install {pack}",
+  "error.routine.toolNeedsPack":
+    "Тази рутина използва за проучване {toolId}, за който е нужен пакетът {pack}. Пакетът не е инсталиран. Инсталирай го с: tavi plugins install {pack}",
+  "error.skill.toolNeedsPack":
+    "Умението {skillId} използва {toolId}, за който е нужен пакетът {pack}. Пакетът не е инсталиран. Инсталирай го с: tavi plugins install {pack}",
   // Channels.
   "error.channels.notInstalled": "Няма инсталиран канал {providerId}",
   "error.channels.noConnection": "В това работно пространство няма такава връзка",

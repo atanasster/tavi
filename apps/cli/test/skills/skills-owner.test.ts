@@ -98,3 +98,41 @@ describe("the owner's skills command", () => {
     store.close();
   });
 });
+
+describe("a skill naming a tool of a pack left out", () => {
+  it("is refused when it is imported, saying which pack to install, and imported once the pack is there", async () => {
+    const directory = directories.create();
+    const store = await SqliteStore.open({
+      databasePath: join(directory, "tavi.sqlite"),
+      artifactsDirectory: join(directory, "artifacts"),
+    });
+    let pdfInstalled = false;
+    const deps: SkillsCommandDependencies = {
+      service: new SkillService(store.asPort()),
+      skills: store.asPort().repositories.skills,
+      readArtifactBody: async (artifactId) => await store.readArtifactBody(artifactId),
+      principalOf: () => "owner-person",
+      toolPackMissing: (toolId) => (pdfInstalled || !toolId.startsWith("pdf.") ? undefined : "pdf"),
+    };
+    const payload: Parameters<typeof skillsOwnerCommand>[1] = {
+      action: "import",
+      workspaceId: "default",
+      skillId: "forms",
+      version: "1.0.0",
+      name: "Forms",
+      provenance: "team wiki",
+      allowedTools: ["Read", "pdf.fields", "pdf.fill"],
+      packageBase64: Buffer.from("Fill the form.").toString("base64"),
+    };
+    expect(await skillsOwnerCommand(deps, payload)).toMatchObject({
+      ok: false,
+      error: {
+        code: "UNAVAILABLE",
+        message: "Skill forms uses pdf.fields, which needs the pdf pack, which is not installed. Install it with: tavi plugins install pdf",
+      },
+    });
+    pdfInstalled = true;
+    expect(await skillsOwnerCommand(deps, payload)).toMatchObject({ ok: true });
+    store.close();
+  });
+});

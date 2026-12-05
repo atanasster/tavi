@@ -1,14 +1,15 @@
-import { isPlumbingOrigin, BROWSER_REQUEST_HANDOFF_TOOL_ID, MAX_TOOL_RESULT_BYTES, TaviError, type WorkflowMessage } from "@tavi/contracts";
+import { isPlumbingOrigin, MAX_TOOL_RESULT_BYTES, TaviError, type WorkflowMessage } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { turnRecallKey, defaultEstimateTokens } from "../../../context/context.js";
 import {
   NO_REACHABLE_CHANNELS_LINE,
+  offeredToolFlags,
   renderReachableChannels,
   renderRuntimeFacts,
   renderStepFacts,
   type RuntimeFactsInput,
 } from "../../../prompts/system-prompt.js";
-import { PDF_TOOLS, TOOL_SEARCH_ID, VIDEO_TOOLS } from "../../../tools/tool-routing.js";
+import { TOOL_SEARCH_ID } from "../../../tools/tool-routing.js";
 import { turnOpeningPerson } from "../../context-block.js";
 import { buildSystemPromptText } from "../../prompt.js";
 import { REPEAT_REFUSED_AT, readOnlyToolOf, repeatedToolCall } from "../../repeats.js";
@@ -88,23 +89,13 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     finalStep,
     askUserOffered: turnToolIds.has(ASK_USER_TOOL_ID),
     waitsOffered: turnToolIds.has(AGENTS_WAIT_TOOL_ID),
-    browserOffered: [...turnToolIds].some((id) => id.startsWith("browser.")),
-    handoffOffered: turnToolIds.has(BROWSER_REQUEST_HANDOFF_TOOL_ID),
-    extractOffered: turnToolIds.has("browser.extract"),
-    batchOffered: turnToolIds.has("browser.batch"),
-    spawnOffered: turnToolIds.has("agents.spawn"),
-    checkOffered: turnToolIds.has("findings.check"),
-    findOffered: turnToolIds.has("browser.find"),
-    visionOffered: turnToolIds.has("browser.vision_act"),
+    // What the offered tools bring (browsing, PDFs, videos, channels), each only while its tool is offered.
+    ...offeredToolFlags(turnToolIds),
     // Each offered built-in tool's own line, in tool-id order so the prompt's bytes stay put.
     toolGuidance: [...factsTools]
       .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
       .flatMap((definition) => (definition.promptGuidance === undefined ? [] : [definition.promptGuidance])),
     linksUncheckable,
-    // Any PDF tool: each returns the document's words, whose hidden text is data.
-    pdfOffered: PDF_TOOLS.some((id) => turnToolIds.has(id)),
-    // Any video tool: how frames are read, that angles come only from video.pose, and that no one is identified.
-    videoOffered: VIDEO_TOOLS.some((id) => turnToolIds.has(id)),
     ...(repeatedCall === undefined
       ? {}
       : {
@@ -128,7 +119,6 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     // The turn's folder, stamped once at admission: the same bytes for every call of the turn.
     ...(current.invocation.folder === undefined ? {} : { folder: current.invocation.folder }),
     ...(current.invocation.folderUnavailable === undefined ? {} : { folderUnavailable: current.invocation.folderUnavailable }),
-    sendToOffered: turnToolIds.has("messaging.send_to"),
     // A schedule's run that tells its person only when there is something is told how to say there is nothing.
     ...(current.invocation.scheduleNotify === undefined ? {} : { quietAllowed: true }),
     // A message-started turn answers on its channel, so it is told to reply with the tool.

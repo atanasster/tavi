@@ -1098,7 +1098,8 @@ export function registerFsTools(registry: ToolRegistry, options: FsToolOptions):
       if (bytes.includes(0))
         throw new TaviError(
           "UNSUPPORTED",
-          `${label} is binary; only text files are read (a PDF with pdf.read, anything else with sandbox.run)`,
+          // `pdf.read` is named only while it is registered: its pack may be left out.
+          `${label} is binary; only text files are read (${registry.get("pdf.read") === undefined ? "" : "a PDF with pdf.read, "}anything else with sandbox.run)`,
         );
       return bytes.toString("utf8");
     } finally {

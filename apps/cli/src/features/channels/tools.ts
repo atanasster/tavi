@@ -236,7 +236,7 @@ const MessagingSendToFileSchema = z.strictObject({
     .min(1)
     .optional()
     .describe(
-      "An authorized artifact reference, e.g. from `reports.generate`. The artifact must already be approved for release. Give this or path",
+      "An authorized artifact reference, such as a generated report's. The artifact must already be approved for release. Give this or path",
     ),
   path: z
     .string()

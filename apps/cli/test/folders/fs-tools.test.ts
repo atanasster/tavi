@@ -23,6 +23,7 @@ import {
 } from "@tavi/contracts";
 import { needsPosix, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import {
   clipDiff,
@@ -144,6 +145,24 @@ function gate(assessment: CallAssessment, rules: readonly ToolRule[], tainted = 
 }
 
 describe("file tools", () => {
+  it("points a binary file at pdf.read only while pdf.read is registered", async () => {
+    const { root, registry, call } = setup();
+    writeFileSync(join(root, "doc.pdf"), Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0x01]));
+    // Without the pdf pack, the message names only what is left.
+    await expect(call("fs.read", { path: "doc.pdf" })).rejects.toThrow("only text files are read (anything else with sandbox.run)");
+    registry.register({
+      id: "pdf.read",
+      sink: "none",
+      version: "1.0.0",
+      description: "PDF fixture",
+      effect: "read-only",
+      requiredPermissions: [],
+      inputSchema: z.looseObject({}),
+      handler: async () => ({}),
+    });
+    await expect(call("fs.read", { path: "doc.pdf" })).rejects.toThrow("(a PDF with pdf.read, anything else with sandbox.run)");
+  });
+
   it("reads a dev plugin's folder but never writes it, at the gate and at dispatch", async () => {
     // The fixture's root, with its `src` as a dev plugin's folder.
     const { root, data, context, assess } = setup();

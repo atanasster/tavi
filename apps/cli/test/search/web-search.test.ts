@@ -427,6 +427,25 @@ describe("web_search", () => {
     expect(some.get("web_search")).toMatchObject({ effect: "external", requiredPermissions: ["tools.invoke"] });
   });
 
+  it("names news.search in its description only while news.search is offered", async () => {
+    const described = async (newsSearchOffered: boolean) => {
+      const registry = new ToolRegistry();
+      await registerWebSearchTool(
+        registry,
+        () => [
+          createWebSearchAdapter(provider({ providerId: "t", kind: "tavily" }), {
+            readSecret: keys,
+            fetch: fakeFetch({ body: {} }).doFetch,
+          }),
+        ],
+        { ...searchExecution(), newsSearchOffered },
+      );
+      return registry.get("web_search")?.description ?? "";
+    };
+    expect(await described(false)).not.toContain("news.search");
+    expect(await described(true)).toContain("For a configured project's own news, use news.search.");
+  });
+
   it("passes the query down the selected chain until one answers, and names the providers when none does", async () => {
     const down = fakeFetch({ status: 503, body: {} });
     const up = fakeFetch({ body: { web: { results: [{ title: "B", url: "https://b.example" }] } } });

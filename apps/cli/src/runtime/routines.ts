@@ -20,6 +20,8 @@ import {
   navPath,
 } from "@tavi/contracts";
 import { browserMissingRenderer } from "../features/browser/lazy.js";
+import { routineToolRefusal } from "../features/routines/actions.js";
+import { registeredIn } from "../features/plugins/catalog.js";
 import { rememberedWorkspaceZone } from "../features/memory/owner.js";
 import { ANY_DESTINATION, destinationAllowed, parseDestinationEntry } from "../features/channels/destination.js";
 import { registerRoutineTools } from "../features/routines/tools.js";
@@ -298,6 +300,8 @@ export function composeRoutines(composed: WorkflowContext) {
     // What the worker now holds: a change in Allowed people is measured against it.
     for (const [workspaceId, sent] of Object.entries(people)) workerPeople.set(workspaceId, [...sent].sort().join("\u0000"));
   };
+  /** A research tool that is not registered because its pack is not installed: said so, with how to install it. */
+  const researchToolRefusal = routineToolRefusal(registeredIn(tools));
   /**
    * Why a routine cannot be evaluated (or run) on this owner, in words its
    * owner can act on, or `true`. The tools checked are the ones the routine's
@@ -337,10 +341,13 @@ export function composeRoutines(composed: WorkflowContext) {
     }
     for (const tool of snapshot.permissions.researchTools) {
       if (tools.get(tool) !== undefined) continue;
+      const refusal = researchToolRefusal(tool);
       problems.push(
-        tool === "web_search"
-          ? `No web search provider is configured. Add one in ${englishOf(navPath("nav.route.settings", "nav.settings.search"))}.`
-          : `The ${tool} tool this routine researches with is not available. Restart \`tavi serve\`; if it persists, check the owner's tool configuration.`,
+        refusal !== undefined
+          ? refusal.message
+          : tool === "web_search"
+            ? `No web search provider is configured. Add one in ${englishOf(navPath("nav.route.settings", "nav.settings.search"))}.`
+            : `The ${tool} tool this routine researches with is not available. Restart \`tavi serve\`; if it persists, check the owner's tool configuration.`,
       );
     }
     return problems.length === 0 ? true : problems.join(" ");
@@ -382,6 +389,8 @@ export function composeRoutines(composed: WorkflowContext) {
     // A routine's pinned folder is checked as a chat's primary is, when it is created.
     checkFolder: (path) => chatFolders.checkPrimary(path),
     templateOf: (id) => routineTemplates.get(id),
+    // A routine naming a tool of a pack left out is refused when it is saved and when it is run, saying which pack.
+    researchToolRefusal,
     // A routine set up here writes its report in the workspace's language.
     languageOf: async (workspaceId) => localeOf((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
   });

@@ -143,6 +143,12 @@ describe("audio.transcribe with nothing installed", () => {
     registerAudioTools(tools, { artifacts, enabled: async () => true });
     await expect(call(tools, { artifactId: clip.artifactId })).rejects.toThrow(/video\.transcribe/);
     await expect(call(tools, { artifactId: "art-none" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // Without the video tools (`disabled` says why), a video is refused without naming video.transcribe.
+    const without = new ToolRegistry();
+    registerAudioTools(without, { artifacts, enabled: async () => true, disabled: "the video pack is not installed" });
+    const refused = call(without, { artifactId: clip.artifactId });
+    await expect(refused).rejects.toThrow(`artifact ${clip.artifactId} is video/mp4, not audio`);
+    await expect(refused).rejects.not.toThrow(/video\.transcribe/);
   });
 });
 

@@ -25,8 +25,10 @@ import { answering, operatorActor } from "../../server/config-commands.js";
 import type { IpcAnswer } from "../../shared/ipc-decisions.js";
 import type { DatabaseClient } from "@tavi/runtime";
 
+import { toolPackMissing } from "../plugins/catalog.js";
 import { taskHistory } from "../tasks/history.js";
 import { proposedSkillBodyProblem } from "./propose.js";
+import { skillToolRefusal } from "./tools.js";
 
 /** A task's tool calls as its stored history holds them (`taskHistory`), and its workspace; `undefined` for a task the store does not hold. */
 export type TaskToolsReader = (taskId: string) => Promise<
@@ -48,6 +50,8 @@ export interface SkillsCommandDependencies {
   readonly readTaskTools?: TaskToolsReader;
   readonly now?: () => string;
   readonly fromBridge?: boolean;
+  /** The pack a tool of an imported skill's `allowed-tools` needs that is not installed; `toolPackMissing` by default. */
+  readonly toolPackMissing?: (toolId: string) => string | undefined;
 }
 
 /** A store's `TaskToolsReader`: the task's checkpointed calls, read as `tavi tasks <id>` reads them. */
@@ -180,6 +184,15 @@ export async function skillsOwnerCommand(
         // A page never imports: its provenance would be the page's word, read as the operator's own.
         if (deps.fromBridge === true)
           throw new TaviError("NOT_AUTHORIZED", "a skill is imported with `tavi skills import`, not from the canvas");
+        // A skill naming a tool of a pack this install left out is refused, saying which pack to install.
+        {
+          const refusal = skillToolRefusal(
+            payload.skillId,
+            payload.allowedTools,
+            deps.toolPackMissing ?? ((toolId) => toolPackMissing(toolId)),
+          );
+          if (refusal !== undefined) throw refusal;
+        }
         return await deps.service.import({
           actor,
           skillId: payload.skillId,

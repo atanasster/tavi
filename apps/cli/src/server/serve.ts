@@ -17,7 +17,8 @@ import type {
 import { MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
 import { channelsCommand } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
-import { builtinInstalled } from "../features/plugins/catalog.js";
+import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
+import { browserNotInstalled } from "../features/browser/lazy.js";
 import { commandsIn } from "../features/plugins/command-words.js";
 import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from "../features/plugins/localized.js";
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
@@ -3578,6 +3579,7 @@ async function dispatchCommand(
           hub: runtime.liveHub,
           knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
           actor: operatorActor(connection?.viaBridge() === true),
+          unavailable: () => (builtinInstalled(BROWSER_ENGINE_PLUGIN_ID) ? undefined : browserNotInstalled()),
         },
         value,
         connection,

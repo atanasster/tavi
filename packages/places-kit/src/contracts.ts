@@ -402,7 +402,7 @@ export const availabilityInput = (zod: Zod, mode: ObjectMode) => {
             .array(zod.string().url())
             .max(4)
             .optional()
-            .describe("ReserveAction targets from its JSON-LD (browser.structured)"),
+            .describe("ReserveAction targets from its JSON-LD (its schema.org data)"),
           slots: zod
             .array(zod.string().datetime({ offset: true }))
             .max(20)

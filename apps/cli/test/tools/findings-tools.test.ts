@@ -138,6 +138,16 @@ describe("findings.check", () => {
     });
   });
 
+  it("names browser.extract in its descriptions only while the browser offers it", () => {
+    const descriptions = (browserExtract: boolean) => {
+      const registry = new ToolRegistry();
+      registerFindingsTools(registry, { findings: partialFake<TaskFindingRepositoryPort>({}), now: () => "t", browserExtract });
+      return ["findings.add", "findings.list"].map((id) => registry.get(id)?.description ?? "");
+    };
+    for (const text of descriptions(false)) expect(text).not.toContain("browser.extract");
+    for (const text of descriptions(true)) expect(text).toContain("browser.extract");
+  });
+
   it("shows the best passing record first and the answer before the lists, and counts what it leaves out", async () => {
     const rows: TaskFinding[] = Array.from({ length: 40 }, (_, index) => finding(index + 1, { price: 1000 - index }));
     const repository = partialFake<TaskFindingRepositoryPort>({ list: async (input: { limit: number }) => rows.slice(0, input.limit) });

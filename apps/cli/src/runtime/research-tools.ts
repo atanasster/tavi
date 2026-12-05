@@ -27,6 +27,7 @@ import {
   fsRootResolver,
 } from "../features/folders/fs-tools.js";
 import { registerAuthoringTools } from "../features/plugins/authoring-tools.js";
+import { registeredIn, toolPackMissing } from "../features/plugins/catalog.js";
 import { COLLECTORS_PLUGIN_ID } from "../features/collectors/ids.js";
 import { optionalImport } from "../shared/optional-import.js";
 import { registerHttpTools } from "../features/http/tools.js";
@@ -84,6 +85,8 @@ export async function composeResearchTools(composed: HostsContext) {
       await withoutLocalChats(await store.searchTaskHistory(input), localChatModels, input.workspaceId, readerTaskId),
     artifacts: store,
     // An animated GIF goes to video.frames where it can read it; else it is seen as an image.
+    // Composed after the PDF tools: `artifacts.read` names `pdf.read` only while it is registered.
+    pdfOffered: tools.get("pdf.read") !== undefined,
     videoFramesAvailable: async (workspaceId) =>
       videoOffered && videoToolsOn((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
   });
@@ -93,6 +96,8 @@ export async function composeResearchTools(composed: HostsContext) {
     rollout: persistencePort.repositories.skillRollout,
     artifacts: store,
     warn: (message, fields) => logger.warn(message, fields),
+    // A skill naming a tool its pack would register, where none is: it says which pack to install.
+    toolPackMissing: (toolId) => toolPackMissing(toolId, undefined, registeredIn(tools)),
   });
   // A procedure the agent carried out, offered as a skill: it always waits for the person's review.
   registerSkillProposeTool(tools, {
@@ -191,6 +196,8 @@ export async function composeResearchTools(composed: HostsContext) {
         selection: (context) => webProviders.workspaces[context.workspaceId]?.search,
         // `web_fetch` is offered only with hosts to fetch (`--http-allow-host`): the description names it only then.
         fetchOffered: (options.httpAllowedHosts?.length ?? 0) > 0,
+        // Registered after composition, the brief's tools with it: `news.search` is named only while it is there.
+        newsSearchOffered: tools.get("news.search") !== undefined,
         resolve: async (provider, context) => {
           for (const id of externalInstances.ids("search", context.workspaceId)) {
             const resolved = externalInstances.resolveSearch(id, context);

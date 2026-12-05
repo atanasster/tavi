@@ -117,6 +117,21 @@ describe("capability packs (scripts/packs.config.json)", () => {
     expect(misplaced).toEqual([]);
   });
 
+  it("gives each built-in that registers tools the pack the config puts it in", () => {
+    const wrong = BUILTIN_PLUGINS.flatMap((plugin) => {
+      if (plugin.pack === undefined && plugin.tools === undefined) return [];
+      const holder = config.packs.find((pack) => pack.plugins.includes(plugin.id));
+      return plugin.pack !== undefined &&
+        plugin.tools !== undefined &&
+        plugin.tools.length > 0 &&
+        holder?.id === plugin.pack &&
+        holder.kind !== "core"
+        ? []
+        : [`${plugin.id}: pack ${plugin.pack ?? "none"}, config ${holder?.id ?? "none"}`];
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it("names only plugins the built-in catalog has", () => {
     const catalog = new Set(BUILTIN_PLUGINS.map((plugin) => plugin.id));
     const unknown = config.packs.flatMap((pack) =>

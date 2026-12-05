@@ -18,6 +18,7 @@ import {
   skillPackageFiles,
   skillProvenanceForeign,
   TaviError,
+  keyedError,
   type ArtifactRepositoryPort,
   type SkillRepositoryPort,
   type SkillRolloutRepositoryPort,
@@ -67,6 +68,8 @@ export interface SkillToolOptions {
   readonly artifacts: Pick<ArtifactRepositoryPort, "getArtifact" | "readArtifactBody">;
   /** Where a use that could not be recorded is said: the owner's log. */
   readonly warn?: (message: string, fields?: Record<string, unknown>) => void;
+  /** The pack a tool of a skill's `allowed-tools` needs that is not installed here; absent, none is missing. */
+  readonly toolPackMissing?: (toolId: string) => string | undefined;
 }
 
 /**
@@ -110,6 +113,22 @@ function provenanceLabel(provenance: string): ToolResultLabel {
   return { untrusted: true, source: provenance.startsWith("chat:") ? "agent" : "unknown-source" };
 }
 
+/**
+ * Why skill `skillId` cannot be used here: a tool of its `allowed-tools` needs a pack that is not installed (`missing`
+ * says which) — the error that names the pack and how to install it; `undefined` when none does.
+ */
+export function skillToolRefusal(
+  skillId: string,
+  allowedTools: readonly string[] | undefined,
+  missing: (toolId: string) => string | undefined,
+): TaviError | undefined {
+  for (const toolId of allowedTools ?? []) {
+    const pack = missing(toolId);
+    if (pack !== undefined) return keyedError("UNAVAILABLE", "error.skill.toolNeedsPack", { skillId, toolId, pack });
+  }
+  return undefined;
+}
+
 export function registerSkillTools(registry: ToolRegistry, options: SkillToolOptions): void {
   registry.register({
     id: SKILLS_READ_ID,
@@ -129,6 +148,12 @@ export function registerSkillTools(registry: ToolRegistry, options: SkillToolOpt
         activation === undefined ? undefined : await approvedVersion(options, workspaceId, parsed.skillId, activation.activeVersion);
       if (stored === undefined || !(await rolloutAllows(options, workspaceId, context.runId, stored))) throw missing;
       const version = stored.version;
+      // A skill whose tools a pack left out provides is said to need it, not followed until a call fails part-way.
+      const refusal =
+        options.toolPackMissing === undefined
+          ? undefined
+          : skillToolRefusal(parsed.skillId, stored.manifest.allowedTools, options.toolPackMissing);
+      if (refusal !== undefined) throw refusal;
       const artifact = await options.artifacts.getArtifact(stored.packageArtifactId);
       const bytes = await options.artifacts.readArtifactBody(stored.packageArtifactId);
       // Only the bytes the operator approved: the version's own hash, in its own workspace.
