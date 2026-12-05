@@ -702,14 +702,12 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
         return {};
       },
     },
-    {
-      // The daily brief's tools, composed with the owner's research tools while this is enabled (`runtime/research-tools.ts`).
-      id: COLLECTORS_PLUGIN_ID,
-      version: "0.0.0",
-      provides: [],
-      requires: [],
-      start: () => ({}),
-    },
+    // The daily brief's tools, composed with the owner's research tools while this is enabled (`runtime/research-tools.ts`).
+    // Its package is the `collectors` pack's: without it, it is not composed (`not_composed`, listed as not installed)
+    // and no collector or report tool is offered.
+    ...(builtinInstalled(COLLECTORS_PLUGIN_ID)
+      ? [{ id: COLLECTORS_PLUGIN_ID, version: "0.0.0", provides: [], requires: [], start: () => ({}) } satisfies PluginDefinition]
+      : []),
     {
       // A first-party mod, off until enabled: its hook joins every turn while it runs, and leaves at once when it is
       // disabled, without a restart. Its package is the `guard` pack's. Turned on in an install without it, it fails

@@ -358,9 +358,6 @@ importers:
       '@tavi/plugin-browser-view':
         specifier: workspace:*
         version: link:../../packages/builtin/browser-view
-      '@tavi/plugin-collectors':
-        specifier: workspace:*
-        version: link:../../packages/builtin/collectors
       '@tavi/plugin-defaults':
         specifier: workspace:*
         version: link:../../packages/builtin/defaults
@@ -428,6 +425,9 @@ importers:
       '@tavi/pdf-ocr':
         specifier: workspace:*
         version: link:../../packages/pdf-ocr
+      '@tavi/plugin-collectors':
+        specifier: workspace:*
+        version: link:../../packages/builtin/collectors
       '@tavi/plugin-desktop':
         specifier: workspace:*
         version: link:../../packages/builtin/desktop

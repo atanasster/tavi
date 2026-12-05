@@ -249,4 +249,15 @@ describe("CLI start-up imports", () => {
     expect(importing).toEqual([chunkOf("features/desktop/host.ts").slice(dist.length + 1)]);
     expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/desktop/host.ts"));
   });
+
+  // The daily brief's pack: imported statically only by its host's chunk, which the owner loads through optionalImport
+  // while `tavi.collectors` is on, so an install without the pack starts and lists the plugin as not installed.
+  it("imports @tavi/plugin-collectors only from its host's chunk, loaded through optionalImport", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const named = (specifier: string): boolean =>
+      specifier === "@tavi/plugin-collectors" || specifier.startsWith("@tavi/plugin-collectors/");
+    const importing = chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some(named));
+    expect(importing).toEqual([chunkOf("features/collectors/host.ts").slice(dist.length + 1)]);
+    expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/collectors/host.ts"));
+  });
 });

@@ -9,7 +9,10 @@ brief and stores it as a report you can open, list and chart over time.
 
 It is the built-in plugin `tavi.collectors` (`@tavi/plugin-collectors`,
 `packages/builtin/collectors`). Disable it with `tavi plugins disable
-tavi.collectors` and none of its tools is offered.
+tavi.collectors` and none of its tools is offered. Its code is the
+`collectors` pack's: in an install that left the pack out, `tavi plugins
+list` shows it as `not installed`, none of its tools is offered, `tavi doctor`
+lists the pack as missing, and `tavi plugins install tavi.collectors` adds it.
 
 - [How it works](#how-it-works)
 - [Set it up](#set-it-up)

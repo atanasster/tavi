@@ -123,6 +123,17 @@ change behaviour or stored data.
   `desktop.*` tool is offered, the workspaces' granted apps stay saved, and
   `tavi doctor` warns that it is on but not installed. The prebuilt installer
   installs every packed package, so a full install is unchanged.
+- The daily brief is a pack of its own: `@tavi/plugin-collectors`, the
+  collectors and report tools behind `tavi.collectors`, is no longer a
+  dependency of the CLI. Without it, `tavi plugins list` shows
+  `tavi.collectors` as `not installed` and `tavi plugins enable
+  tavi.collectors` says how to install it. On, as it is by default, it is not
+  composed, none of `projects.get`, the per-source collectors,
+  `collect.daily`, `reports.generate` or `reports.history` is offered, the
+  projects and the report history stay saved (`tavi projects`,
+  `tavi reports` still read them), and `tavi doctor` lists the pack as
+  missing, without a warning, since an install may leave it out by choice. A
+  full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the
