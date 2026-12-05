@@ -14,21 +14,21 @@
 <text x="20" y="203.0" xml:space="preserve"></text>
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">[Service]</tspan></text>
 <text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">Type=simple</tspan></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">ExecStart="~/.nvm/versions/node/v22.23.4/bin/node" "~/tavi/apps/cli/dist/executable.mjs" "serve" "--data-dir" "~/tavi-de</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">ExecStart="~/.nvm/versions/node/v24.22.3/bin/node" "~/tavi/apps/cli/dist/executable.mjs" "serve" "--data-dir" "~/tavi-de</tspan></text>
 <text x="20" y="279.0" xml:space="preserve"><tspan fill="#132620">mo" "--low-memory"</tspan></text>
 <text x="20" y="298.0" xml:space="preserve"><tspan fill="#132620">Environment=TAVI_SERVICE=1</tspan></text>
 <text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"</tspan></text>
 <text x="20" y="336.0" xml:space="preserve"><tspan fill="#132620">Environment=UV_THREADPOOL_SIZE=2</tspan></text>
-<text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620">MemoryHigh=320M</tspan></text>
-<text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">MemoryMax=512M</tspan></text>
-<text x="20" y="393.0" xml:space="preserve"><tspan fill="#132620">Restart=always</tspan></text>
-<text x="20" y="412.0" xml:space="preserve"><tspan fill="#132620">RestartSec=5</tspan></text>
-<text x="20" y="431.0" xml:space="preserve"><tspan fill="#132620">RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK</tspan></text>
-<text x="20" y="450.0" xml:space="preserve"><tspan fill="#132620">NoNewPrivileges=yes</tspan></text>
-<text x="20" y="469.0" xml:space="preserve"><tspan fill="#132620">LockPersonality=yes</tspan></text>
-<text x="20" y="488.0" xml:space="preserve"><tspan fill="#132620">SystemCallArchitectures=native</tspan></text>
-<text x="20" y="507.0" xml:space="preserve"><tspan fill="#132620"># Left out on purpose:</tspan></text>
-<text x="20" y="526.0" xml:space="preserve"><tspan fill="#132620">#   RestrictNamespaces=      bubblewrap needs user, mount, PID and network namespaces</tspan></text>
-<text x="20" y="545.0" xml:space="preserve"><tspan fill="#132620">#   PrivateUsers=            a user namespace of its own leaves bubblewrap none to make</tspan></text>
+<text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620"># glibc's allocator keeps one arena per allocating thread; two hold the owner's native memory closer.</tspan></text>
+<text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">Environment=MALLOC_ARENA_MAX=2</tspan></text>
+<text x="20" y="393.0" xml:space="preserve"><tspan fill="#132620">MemoryHigh=320M</tspan></text>
+<text x="20" y="412.0" xml:space="preserve"><tspan fill="#132620">MemoryMax=512M</tspan></text>
+<text x="20" y="431.0" xml:space="preserve"><tspan fill="#132620">Restart=always</tspan></text>
+<text x="20" y="450.0" xml:space="preserve"><tspan fill="#132620">RestartSec=5</tspan></text>
+<text x="20" y="469.0" xml:space="preserve"><tspan fill="#132620">RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK</tspan></text>
+<text x="20" y="488.0" xml:space="preserve"><tspan fill="#132620">NoNewPrivileges=yes</tspan></text>
+<text x="20" y="507.0" xml:space="preserve"><tspan fill="#132620">LockPersonality=yes</tspan></text>
+<text x="20" y="526.0" xml:space="preserve"><tspan fill="#132620">SystemCallArchitectures=native</tspan></text>
+<text x="20" y="545.0" xml:space="preserve"><tspan fill="#132620"># Left out on purpose:</tspan></text>
 </g>
 </svg>

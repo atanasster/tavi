@@ -67,7 +67,7 @@ const gcPreload = join(root, "scripts", "profile", "gc-preload.mjs");
  */
 export const UNIT_FLAGS = Object.freeze({
   nodeOptions: ["--max-old-space-size=192", "--max-semi-space-size=2"],
-  env: { UV_THREADPOOL_SIZE: "2" },
+  env: { UV_THREADPOOL_SIZE: "2", MALLOC_ARENA_MAX: "2" },
 });
 
 /** The method a report's figures were taken by; a report under another method is not compared with it. */

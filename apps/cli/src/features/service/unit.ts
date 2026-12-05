@@ -561,7 +561,9 @@ Environment=TAVI_SERVICE=1${
     input.lowMemory === true
       ? `
 Environment="NODE_OPTIONS=${LOW_MEMORY_NODE_OPTIONS.join(" ")}"
-Environment=UV_THREADPOOL_SIZE=2`
+Environment=UV_THREADPOOL_SIZE=2
+# glibc's allocator keeps one arena per allocating thread; two hold the owner's native memory closer.
+Environment=MALLOC_ARENA_MAX=2`
       : ""
   }${memoryLimits}${
     device === undefined

@@ -45,6 +45,7 @@ describe("Tier 1 low-memory presets", () => {
     expect(unit).toContain("--low-memory");
     expect(unit).toContain('Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"');
     expect(unit).toContain("Environment=UV_THREADPOOL_SIZE=2");
+    expect(unit).toContain("Environment=MALLOC_ARENA_MAX=2");
     expect(unit).toContain("MemoryHigh=320M");
     expect(unit).toContain("MemoryMax=512M");
   });

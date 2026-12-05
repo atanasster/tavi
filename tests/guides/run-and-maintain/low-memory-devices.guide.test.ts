@@ -79,6 +79,7 @@ walkGuide("run-and-maintain/low-memory-devices", {
       expect(unit).toMatch(/^ExecStart=.*"serve".*"--low-memory"/m);
       expect(unit).toContain('Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"');
       expect(unit).toContain("Environment=UV_THREADPOOL_SIZE=2");
+      expect(unit).toContain("Environment=MALLOC_ARENA_MAX=2");
       expect(unit).toContain("MemoryHigh=320M");
       walk.unwalked("systemctl --user enable: loading a unit would start a service on this machine");
     },
