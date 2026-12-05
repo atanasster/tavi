@@ -178,6 +178,10 @@ export async function send(page: Page, text: string): Promise<void> {
   await expect.poll(async () => (await box.getAttribute("placeholder")) ?? "", { timeout: 30_000 }).not.toMatch(/^Queue/);
 }
 
+/** What the chat box asks for: its placeholder's first line, without the keys a keyboard adds under it. */
+export const composerHint = async (page: Page): Promise<string> =>
+  ((await page.locator(".composer-box textarea").getAttribute("placeholder")) ?? "").split("\n")[0] ?? "";
+
 /**
  * Makes the system's temporary folder its real path (on macOS `/var/folders/…` is `/private/var/folders/…`), so the
  * throwaway data directory and the folders a walk makes there are spelled as the owner prints them and the pictures'

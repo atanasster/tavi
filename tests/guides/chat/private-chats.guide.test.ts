@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { chats, send, showChats } from "../support/steps.js";
+import { chats, composerHint, send, showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const MESSAGE = "I'm planning a surprise party for my friend Sam on 14 November. Suggest three themes, in one line.";
@@ -15,7 +15,7 @@ walkGuide("chat/private-chats", {
       await showChats(page);
       await page.getByRole("button", { name: "New private chat" }).click();
       await expect
-        .poll(() => page.locator(".composer-box textarea").getAttribute("placeholder"))
+        .poll(() => composerHint(page))
         .toBe("Start a private chat: memory off, forgotten a day after its last message…");
       await walk.shot();
     },

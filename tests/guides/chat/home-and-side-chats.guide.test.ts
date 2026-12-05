@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { type Chat, chats, send, showChats } from "../support/steps.js";
+import { type Chat, chats, composerHint, send, showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const HOME_MESSAGE = "We're thinking of a long weekend in Lisbon. In one sentence, what is it best known for?";
@@ -14,7 +14,7 @@ walkGuide("chat/home-and-side-chats", {
     "talk-in-home": async (walk) => {
       const page = await walk.open("/");
       await showChats(page);
-      await expect(page.locator(".composer-box textarea").getAttribute("placeholder")).resolves.toBe("Message Home…");
+      await expect(composerHint(page)).resolves.toBe("Message Home…");
       await send(page, HOME_MESSAGE);
       expect(chats(walk.tavi).filter((chat) => chat.chatKind === "home")).toHaveLength(1);
       await walk.shot(undefined, { mask: [page.locator(".run .markdown")] });
@@ -22,7 +22,7 @@ walkGuide("chat/home-and-side-chats", {
     "start-a-side-chat": async (walk) => {
       const page = await walk.page();
       await page.getByRole("button", { name: "New side chat" }).click();
-      await expect.poll(() => page.locator(".composer-box textarea").getAttribute("placeholder")).toBe("Start a side chat…");
+      await expect.poll(() => composerHint(page)).toBe("Start a side chat…");
       await send(page, SIDE_MESSAGE);
       const home = chats(walk.tavi).find((chat) => chat.chatKind === "home") as Chat;
       const side = chats(walk.tavi).find((chat) => chat.chatKind === "side");
