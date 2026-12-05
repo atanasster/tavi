@@ -27,7 +27,7 @@ Choose **New chat** above the chats to open a chat of its own and send the promp
 
 Tavi searches the trend sources for the topic with `trends.radar.search`, over the past week and the past month, and reads a sample of what they hold. It answers with the counts from the sources that count by the hour, such as stories on Hacker News. A source that can read only its newest posts, such as Bluesky when they fill its page, gives a sample of them and no count.
 
-The answer can quote headlines and posts, which name real people. Ask for the short version in the same chat: `Sum that up in three sentences, naming no person, account, headline or link: which sources you read, and what each one's count shows for this week. Use only counts the trend tools gave you.` The picture shows that summary.
+The answer can quote headlines and posts, which name real people. Ask for the short version in the same chat: `Sum that up in three sentences, naming no person, account, headline or link: which sources you read, and what each one's count shows for this week. Use only counts the trend tools gave you, and read no trend into one search.` The picture shows that summary.
 
 One search can't tell you whether the talk is speeding up: a week beside a month says little when most sources keep only recent posts. That takes a baseline, which the watch in step 4 builds and tests each topic against.
 
