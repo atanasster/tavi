@@ -24,7 +24,8 @@ walkGuide(GUIDE, {
   steps: {
     "encrypt-your-credentials": async (walk) => {
       const screen = await walk.terminal({ title: "tavi credentials encrypt", args: ["credentials", "encrypt"] });
-      expect(screen.join("\n")).toMatch(/created the key/);
+      // A new data directory is encrypted from the start: the command confirms it (an older one gets its key here).
+      expect(screen.join("\n")).toMatch(/created the key|already encrypted/);
     },
     "add-google-from-discover": async (walk) => {
       const page = await walk.open("/settings/apps/discover");
