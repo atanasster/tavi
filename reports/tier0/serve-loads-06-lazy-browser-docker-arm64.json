@@ -1,0 +1,7919 @@
+{
+  "recordedAt": "2026-12-05T10:12:15.995Z",
+  "platform": "linux-arm64",
+  "node": "24.15.0",
+  "profile": "device",
+  "pluginsOff": [],
+  "readyMs": 1140,
+  "settleMs": 2000,
+  "totals": {
+    "modules": 897,
+    "bytes": 15074665,
+    "beforeReady": {
+      "modules": 897,
+      "bytes": 15074665
+    },
+    "afterReady": {
+      "modules": 0,
+      "bytes": 0
+    }
+  },
+  "packages": [
+    {
+      "package": "@tavi/cli",
+      "modules": 123,
+      "bytes": 3834998,
+      "formats": {
+        "module": 122,
+        "json": 1
+      },
+      "firstLoadMs": 16,
+      "beforeReady": 123,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/runtime",
+      "modules": 14,
+      "bytes": 1773204,
+      "formats": {
+        "module": 14
+      },
+      "firstLoadMs": 107,
+      "beforeReady": 14,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/contracts",
+      "modules": 17,
+      "bytes": 1319119,
+      "formats": {
+        "module": 17
+      },
+      "firstLoadMs": 28,
+      "beforeReady": 17,
+      "afterReady": 0
+    },
+    {
+      "package": "zod",
+      "modules": 116,
+      "bytes": 1044171,
+      "formats": {
+        "module": 116
+      },
+      "firstLoadMs": 50,
+      "beforeReady": 116,
+      "afterReady": 0
+    },
+    {
+      "package": "@langchain/core",
+      "modules": 248,
+      "bytes": 956556,
+      "formats": {
+        "module": 248
+      },
+      "firstLoadMs": 241,
+      "beforeReady": 248,
+      "afterReady": 0
+    },
+    {
+      "package": "@modelcontextprotocol/client",
+      "modules": 7,
+      "bytes": 872603,
+      "formats": {
+        "module": 7
+      },
+      "firstLoadMs": 866,
+      "beforeReady": 7,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/agent-host",
+      "modules": 22,
+      "bytes": 860558,
+      "formats": {
+        "module": 22
+      },
+      "firstLoadMs": 75,
+      "beforeReady": 22,
+      "afterReady": 0
+    },
+    {
+      "package": "ai",
+      "modules": 2,
+      "bytes": 834239,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 92,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "langsmith",
+      "modules": 115,
+      "bytes": 665669,
+      "formats": {
+        "module": 115
+      },
+      "firstLoadMs": 255,
+      "beforeReady": 115,
+      "afterReady": 0
+    },
+    {
+      "package": "@langchain/langgraph",
+      "modules": 77,
+      "bytes": 514485,
+      "formats": {
+        "module": 77
+      },
+      "firstLoadMs": 339,
+      "beforeReady": 77,
+      "afterReady": 0
+    },
+    {
+      "package": "@ai-sdk/openai",
+      "modules": 1,
+      "bytes": 406956,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 87,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@ai-sdk/anthropic",
+      "modules": 1,
+      "bytes": 283147,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 79,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@ai-sdk/provider-utils",
+      "modules": 3,
+      "bytes": 274954,
+      "formats": {
+        "module": 3
+      },
+      "firstLoadMs": 82,
+      "beforeReady": 3,
+      "afterReady": 0
+    },
+    {
+      "package": "@ai-sdk/gateway",
+      "modules": 1,
+      "bytes": 140123,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 100,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-kit",
+      "modules": 4,
+      "bytes": 127337,
+      "formats": {
+        "module": 4
+      },
+      "firstLoadMs": 220,
+      "beforeReady": 4,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-sandbox",
+      "modules": 6,
+      "bytes": 112883,
+      "formats": {
+        "module": 6
+      },
+      "firstLoadMs": 226,
+      "beforeReady": 6,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-video",
+      "modules": 2,
+      "bytes": 95249,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 372,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "@modelcontextprotocol/core",
+      "modules": 3,
+      "bytes": 80178,
+      "formats": {
+        "module": 3
+      },
+      "firstLoadMs": 869,
+      "beforeReady": 3,
+      "afterReady": 0
+    },
+    {
+      "package": "es-module-lexer",
+      "modules": 1,
+      "bytes": 67627,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 207,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@langchain/langgraph-checkpoint",
+      "modules": 14,
+      "bytes": 65324,
+      "formats": {
+        "module": 14
+      },
+      "firstLoadMs": 240,
+      "beforeReady": 14,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-collectors",
+      "modules": 1,
+      "bytes": 60194,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 219,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@cfworker/json-schema",
+      "modules": 9,
+      "bytes": 54619,
+      "formats": {
+        "module": 9
+      },
+      "firstLoadMs": 297,
+      "beforeReady": 9,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/client",
+      "modules": 2,
+      "bytes": 52585,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 367,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/node-kit",
+      "modules": 1,
+      "bytes": 41277,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 77,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-gmail",
+      "modules": 4,
+      "bytes": 38336,
+      "formats": {
+        "module": 4
+      },
+      "firstLoadMs": 193,
+      "beforeReady": 4,
+      "afterReady": 0
+    },
+    {
+      "package": "@anthropic-ai/sandbox-runtime",
+      "modules": 4,
+      "bytes": 38210,
+      "formats": {
+        "module": 4
+      },
+      "firstLoadMs": 227,
+      "beforeReady": 4,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/sensors",
+      "modules": 1,
+      "bytes": 35770,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 954,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-telegram",
+      "modules": 3,
+      "bytes": 30691,
+      "formats": {
+        "module": 3
+      },
+      "firstLoadMs": 193,
+      "beforeReady": 3,
+      "afterReady": 0
+    },
+    {
+      "package": "better-sqlite3",
+      "modules": 15,
+      "bytes": 27998,
+      "formats": {
+        "unknown": 15
+      },
+      "firstLoadMs": 834,
+      "beforeReady": 15,
+      "afterReady": 0
+    },
+    {
+      "package": "@vercel/oidc",
+      "modules": 9,
+      "bytes": 25988,
+      "formats": {
+        "commonjs": 1,
+        "unknown": 8
+      },
+      "firstLoadMs": 103,
+      "beforeReady": 9,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-device",
+      "modules": 1,
+      "bytes": 25882,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 410,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "mustache",
+      "modules": 1,
+      "bytes": 23522,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 324,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-worker",
+      "modules": 1,
+      "bytes": 23192,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 225,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-pdf",
+      "modules": 1,
+      "bytes": 22627,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 382,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-mailgun",
+      "modules": 5,
+      "bytes": 21224,
+      "formats": {
+        "module": 5
+      },
+      "firstLoadMs": 193,
+      "beforeReady": 5,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/video-pose",
+      "modules": 2,
+      "bytes": 19197,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 892,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-flights",
+      "modules": 1,
+      "bytes": 18948,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 878,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-defaults",
+      "modules": 4,
+      "bytes": 18132,
+      "formats": {
+        "module": 4
+      },
+      "firstLoadMs": 220,
+      "beforeReady": 4,
+      "afterReady": 0
+    },
+    {
+      "package": "@ai-sdk/provider",
+      "modules": 1,
+      "bytes": 16245,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 82,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "eventsource",
+      "modules": 1,
+      "bytes": 14842,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 877,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-limits",
+      "modules": 1,
+      "bytes": 13520,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 226,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-browser",
+      "modules": 2,
+      "bytes": 13080,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 404,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "p-queue",
+      "modules": 3,
+      "bytes": 11887,
+      "formats": {
+        "commonjs": 1,
+        "unknown": 2
+      },
+      "firstLoadMs": 260,
+      "beforeReady": 3,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-router",
+      "modules": 2,
+      "bytes": 9446,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 193,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "eventemitter3",
+      "modules": 1,
+      "bytes": 9141,
+      "formats": {
+        "unknown": 1
+      },
+      "firstLoadMs": 430,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/video-transcribe",
+      "modules": 2,
+      "bytes": 9118,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 892,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "get-east-asian-width",
+      "modules": 4,
+      "bytes": 8917,
+      "formats": {
+        "module": 4
+      },
+      "firstLoadMs": 27,
+      "beforeReady": 4,
+      "afterReady": 0
+    },
+    {
+      "package": "js-tiktoken",
+      "modules": 2,
+      "bytes": 8891,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 306,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "eventsource-parser",
+      "modules": 2,
+      "bytes": 8627,
+      "formats": {
+        "module": 2
+      },
+      "firstLoadMs": 84,
+      "beforeReady": 2,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/child-kit",
+      "modules": 1,
+      "bytes": 7826,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 225,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/channel-kit",
+      "modules": 1,
+      "bytes": 7616,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 930,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "string-width",
+      "modules": 1,
+      "bytes": 6447,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 18,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-site-skills",
+      "modules": 1,
+      "bytes": 4648,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 220,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "base64-js",
+      "modules": 1,
+      "bytes": 3932,
+      "formats": {
+        "commonjs": 1
+      },
+      "firstLoadMs": 306,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "pkce-challenge",
+      "modules": 1,
+      "bytes": 2928,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 877,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-local",
+      "modules": 1,
+      "bytes": 2852,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 404,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-browser-view",
+      "modules": 1,
+      "bytes": 1664,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 193,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "p-timeout",
+      "modules": 1,
+      "bytes": 1326,
+      "formats": {
+        "unknown": 1
+      },
+      "firstLoadMs": 430,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@workflow/serde",
+      "modules": 1,
+      "bytes": 951,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 85,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "ansi-regex",
+      "modules": 1,
+      "bytes": 793,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 27,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/pdf-ocr",
+      "modules": 1,
+      "bytes": 775,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 886,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "strip-ansi",
+      "modules": 1,
+      "bytes": 626,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 27,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "@tavi/plugin-guard",
+      "modules": 1,
+      "bytes": 493,
+      "formats": {
+        "module": 1
+      },
+      "firstLoadMs": 218,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "p-finally",
+      "modules": 1,
+      "bytes": 302,
+      "formats": {
+        "unknown": 1
+      },
+      "firstLoadMs": 430,
+      "beforeReady": 1,
+      "afterReady": 0
+    },
+    {
+      "package": "node (built-in)",
+      "modules": 19,
+      "bytes": 0,
+      "formats": {
+        "builtin": 19
+      },
+      "firstLoadMs": 16,
+      "beforeReady": 19,
+      "afterReady": 0
+    }
+  ],
+  "files": [
+    {
+      "path": "apps/cli/dist/executable.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1598,
+      "ms": 16,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/node-version-DDzLneK1.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 664,
+      "ms": 16,
+      "beforeReady": true
+    },
+    {
+      "path": "node:os",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 16,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/exit-DLNccVNp.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4860,
+      "ms": 17,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/main.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 23444,
+      "ms": 17,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/terminal-text-u0zJ-7uL.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 5371,
+      "ms": 17,
+      "beforeReady": true
+    },
+    {
+      "path": "string-width/index.js",
+      "package": "string-width",
+      "format": "module",
+      "bytes": 6447,
+      "ms": 18,
+      "beforeReady": true
+    },
+    {
+      "path": "ansi-regex/index.js",
+      "package": "ansi-regex",
+      "format": "module",
+      "bytes": 793,
+      "ms": 27,
+      "beforeReady": true
+    },
+    {
+      "path": "get-east-asian-width/index.js",
+      "package": "get-east-asian-width",
+      "format": "module",
+      "bytes": 814,
+      "ms": 27,
+      "beforeReady": true
+    },
+    {
+      "path": "get-east-asian-width/lookup-data.js",
+      "package": "get-east-asian-width",
+      "format": "module",
+      "bytes": 4782,
+      "ms": 27,
+      "beforeReady": true
+    },
+    {
+      "path": "get-east-asian-width/lookup.js",
+      "package": "get-east-asian-width",
+      "format": "module",
+      "bytes": 2671,
+      "ms": 27,
+      "beforeReady": true
+    },
+    {
+      "path": "get-east-asian-width/utilities.js",
+      "package": "get-east-asian-width",
+      "format": "module",
+      "bytes": 650,
+      "ms": 27,
+      "beforeReady": true
+    },
+    {
+      "path": "strip-ansi/index.js",
+      "package": "strip-ansi",
+      "format": "module",
+      "bytes": 626,
+      "ms": 27,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/index.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 576894,
+      "ms": 28,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/heartbeat-DVBDD-HT.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 435003,
+      "ms": 40,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/core-canvas-en-Cf1LkPeu.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 129666,
+      "ms": 48,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/i18n.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 3374,
+      "ms": 48,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/locales/core-canvas.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 831,
+      "ms": 48,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/nav-path-ByCFBG16.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 1905,
+      "ms": 50,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/util.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 3434,
+      "ms": 50,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/zod-util-Dk4FqCef.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 6590,
+      "ms": 50,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 422,
+      "ms": 50,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/external.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1101,
+      "ms": 50,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/core.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6642,
+      "ms": 51,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 690,
+      "ms": 51,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/util.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 34840,
+      "ms": 51,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/errors.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 10871,
+      "ms": 52,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/parse.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 8267,
+      "ms": 52,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/schemas.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 107291,
+      "ms": 52,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/checks.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 19491,
+      "ms": 53,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/doc.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1290,
+      "ms": 54,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/memoizer.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 12517,
+      "ms": 54,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/regexes.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 11818,
+      "ms": 54,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/versions.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 70,
+      "ms": 54,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 2607,
+      "ms": 54,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ar.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5404,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/az.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4703,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/be.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6998,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/bg.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6029,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/bn.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5757,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ca.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4908,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ckb.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5948,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/cs.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4953,
+      "ms": 55,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/da.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4987,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/de.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4774,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/el.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5701,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/en.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5302,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/eo.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4784,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/es.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5591,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/fa.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5343,
+      "ms": 56,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/fi.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5007,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/fr-CA.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4749,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/fr.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5414,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/gu.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5930,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/he.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 12411,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/hi.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5940,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/hr.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5184,
+      "ms": 57,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/hu.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4871,
+      "ms": 58,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/hy.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6720,
+      "ms": 58,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/id.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4759,
+      "ms": 58,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/is.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4822,
+      "ms": 58,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/it.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4775,
+      "ms": 58,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ja.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5054,
+      "ms": 58,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ka.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6527,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/kh.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 111,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/km.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6509,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/kn.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6512,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ko.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5109,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/lt.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 8223,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/mk.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5399,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ms.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4674,
+      "ms": 59,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ne.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5819,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/nl.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4939,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/nn.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4678,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/no.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4693,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ota.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4723,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/pl.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5150,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ps.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5123,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/pt.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 7024,
+      "ms": 60,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/pt-BR.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 7024,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ro.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4883,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ru.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 7095,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/sk.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4949,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/sl.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4756,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/sv.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4841,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ta.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6688,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/tg.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5647,
+      "ms": 61,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/th.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6563,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/tk.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4458,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/tr.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4642,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ua.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 111,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/uk.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5665,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/ur.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5491,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/uz.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4844,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/vi.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4967,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/zh-CN.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4622,
+      "ms": 62,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/compile.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 92003,
+      "ms": 63,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/registries.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1540,
+      "ms": 63,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/yo.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4847,
+      "ms": 63,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/locales/zh-TW.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4672,
+      "ms": 63,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/api.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 28953,
+      "ms": 64,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/json-schema-generator.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 3857,
+      "ms": 65,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/json-schema-processors.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 34985,
+      "ms": 65,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/to-json-schema.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 29029,
+      "ms": 65,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/schemas.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 53354,
+      "ms": 66,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/json-schema.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 11,
+      "ms": 66,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/checks.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 690,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/compat.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1090,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/deep-partial.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 543,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/errors.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 2532,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/from-json-schema.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 38171,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/iso.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 556,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/parse.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1057,
+      "ms": 67,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/core-en-CfMaQsx7.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 137086,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/face-CiqQLfSx.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 10466,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/locales/core.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 555,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/url-text.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 3642,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/coerce.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 550,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/in-out.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 2190,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/core/visit.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 6643,
+      "ms": 68,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/build-id-DZFVrP6P.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 385,
+      "ms": 70,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/run-target-CqcxEPJ5.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 361985,
+      "ms": 70,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/inbound-parts.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 7468,
+      "ms": 70,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/argv-CdRUzZJE.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3314,
+      "ms": 73,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/data-directory-fLL9g06E.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1503,
+      "ms": 73,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/parse-DaXbGgGv.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 20768,
+      "ms": 73,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/presets-CuG3dtce.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 12544,
+      "ms": 73,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/target-Drm6Nek_.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4392,
+      "ms": 73,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/parse-3JY6VYnF.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 37128,
+      "ms": 74,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/profile-Be3Fh_3D.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 238,
+      "ms": 74,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/serial-line-CArRzH2M.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3261,
+      "ms": 74,
+      "beforeReady": true
+    },
+    {
+      "path": "node:child_process",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 74,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/parent-proxy-B6Z2GN85.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 603,
+      "ms": 75,
+      "beforeReady": true
+    },
+    {
+      "path": "node:tty",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 75,
+      "beforeReady": true
+    },
+    {
+      "path": "node:util",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 75,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/models-HL_LPfi0.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 54342,
+      "ms": 75,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/models.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 1433,
+      "ms": 75,
+      "beforeReady": true
+    },
+    {
+      "path": "node:crypto",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 76,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/openai-stream-compat-fJoUrKN2.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 23631,
+      "ms": 76,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/node-kit/dist/index.mjs",
+      "package": "@tavi/node-kit",
+      "format": "module",
+      "bytes": 41277,
+      "ms": 77,
+      "beforeReady": true
+    },
+    {
+      "path": "node:fs/promises",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 78,
+      "beforeReady": true
+    },
+    {
+      "path": "node:net",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 78,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/task-summarizer.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 13355,
+      "ms": 78,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/anthropic/dist/index.js",
+      "package": "@ai-sdk/anthropic",
+      "format": "module",
+      "bytes": 283147,
+      "ms": 79,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/scheduler-B4RRmFgC.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 5895,
+      "ms": 79,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/sweep-loop-DM1PtOGY.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 4770,
+      "ms": 79,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/provider-utils/dist/index.js",
+      "package": "@ai-sdk/provider-utils",
+      "format": "module",
+      "bytes": 180973,
+      "ms": 82,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/provider/dist/index.js",
+      "package": "@ai-sdk/provider",
+      "format": "module",
+      "bytes": 16245,
+      "ms": 82,
+      "beforeReady": true
+    },
+    {
+      "path": "eventsource-parser/dist/stream.js",
+      "package": "eventsource-parser",
+      "format": "module",
+      "bytes": 825,
+      "ms": 84,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/classic/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 177,
+      "ms": 84,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 351,
+      "ms": 84,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/provider-utils/dist/experimental-decision/index.js",
+      "package": "@ai-sdk/provider-utils",
+      "format": "module",
+      "bytes": 46292,
+      "ms": 85,
+      "beforeReady": true
+    },
+    {
+      "path": "@workflow/serde/dist/index.js",
+      "package": "@workflow/serde",
+      "format": "module",
+      "bytes": 951,
+      "ms": 85,
+      "beforeReady": true
+    },
+    {
+      "path": "eventsource-parser/dist/index.js",
+      "package": "eventsource-parser",
+      "format": "module",
+      "bytes": 7802,
+      "ms": 85,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/provider-utils/dist/experimental-extraction/index.js",
+      "package": "@ai-sdk/provider-utils",
+      "format": "module",
+      "bytes": 47689,
+      "ms": 86,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/openai/dist/index.js",
+      "package": "@ai-sdk/openai",
+      "format": "module",
+      "bytes": 406956,
+      "ms": 87,
+      "beforeReady": true
+    },
+    {
+      "path": "ai/dist/index.js",
+      "package": "ai",
+      "format": "module",
+      "bytes": 833879,
+      "ms": 92,
+      "beforeReady": true
+    },
+    {
+      "path": "@ai-sdk/gateway/dist/index.js",
+      "package": "@ai-sdk/gateway",
+      "format": "module",
+      "bytes": 140123,
+      "ms": 100,
+      "beforeReady": true
+    },
+    {
+      "path": "ai/dist/rolldown-runtime-D7D4PA-g.js",
+      "package": "ai",
+      "format": "module",
+      "bytes": 360,
+      "ms": 100,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/external.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 923,
+      "ms": 102,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 81,
+      "ms": 102,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/parse.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 207,
+      "ms": 102,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/schemas.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 32509,
+      "ms": 102,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/index.js",
+      "package": "@vercel/oidc",
+      "format": "commonjs",
+      "bytes": 1781,
+      "ms": 103,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/checks.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 703,
+      "ms": 103,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/coerce.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 690,
+      "ms": 103,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/deep-partial.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 476,
+      "ms": 103,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/in-out.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1623,
+      "ms": 103,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v4/mini/iso.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 1311,
+      "ms": 103,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/device-unit-CkRPZnsZ.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 7763,
+      "ms": 104,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/nearest-CJyP9vlF.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 854,
+      "ms": 104,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/parse-DXDaPsyP.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 21877,
+      "ms": 104,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/ui-client-CpOALB_J.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 5601,
+      "ms": 104,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/unit-CkNpLBKl.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 17286,
+      "ms": 104,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/parse-mCIZNXOi.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3029,
+      "ms": 105,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/parse-rbB2ksbT.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 30404,
+      "ms": 105,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/sensors-D-Rp4ZmC.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2937,
+      "ms": 105,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/store-CtQ7vzHE.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3134,
+      "ms": 105,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/locales/core-server.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 1111,
+      "ms": 105,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/io-bjSfxV3E.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1253,
+      "ms": 106,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/terminal-words-bW8JsALj.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2360,
+      "ms": 106,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/system-prompt.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 35098,
+      "ms": 106,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/first-run-CNdYLQH4.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2303,
+      "ms": 107,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/flags-B9XPGr__.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 830,
+      "ms": 107,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/log-file-CdEC6IB-.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3352,
+      "ms": 107,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-connection-DFs31UUX.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 6673,
+      "ms": 107,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/runtime-options-C30r00pw.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 7509,
+      "ms": 107,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/host-policy.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 4109,
+      "ms": 107,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/attached-transport-C-V8eIrT.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 921,
+      "ms": 108,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-W-V9eUZw.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 5401,
+      "ms": 108,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/eval-owner-DgwYiT4y.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 339,
+      "ms": 109,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/package.json",
+      "package": "@tavi/cli",
+      "format": "json",
+      "bytes": 3174,
+      "ms": 177,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/get-context.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 1323,
+      "ms": 181,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/get-vercel-oidc-token.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 3040,
+      "ms": 181,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/token-error.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 1399,
+      "ms": 181,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/auth-config.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 3169,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/auth-errors.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 1603,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/oauth.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 3176,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/token-io.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 2881,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "@vercel/oidc/dist/token-util.js",
+      "package": "@vercel/oidc",
+      "format": "unknown",
+      "bytes": 7616,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "node:fs",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "node:path",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 182,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/command-DfXvreV1.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 363200,
+      "ms": 188,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/catalog-C_U_9qJS.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 8291,
+      "ms": 192,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-CKUwry-g.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 8676,
+      "ms": 192,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/locales/core-en.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 56,
+      "ms": 192,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/browser-view/dist/manifest.mjs",
+      "package": "@tavi/plugin-browser-view",
+      "format": "module",
+      "bytes": 1664,
+      "ms": 193,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/gmail/dist/descriptor.mjs",
+      "package": "@tavi/plugin-gmail",
+      "format": "module",
+      "bytes": 3339,
+      "ms": 193,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/mailgun/dist/descriptor.mjs",
+      "package": "@tavi/plugin-mailgun",
+      "format": "module",
+      "bytes": 2447,
+      "ms": 193,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/router/dist/manifest.mjs",
+      "package": "@tavi/plugin-router",
+      "format": "module",
+      "bytes": 1718,
+      "ms": 193,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/telegram/dist/descriptor.mjs",
+      "package": "@tavi/plugin-telegram",
+      "format": "module",
+      "bytes": 2608,
+      "ms": 193,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/index.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 368671,
+      "ms": 194,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/control-X30D0PCQ.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 760547,
+      "ms": 199,
+      "beforeReady": true
+    },
+    {
+      "path": "es-module-lexer/dist/lexer.asm.js",
+      "package": "es-module-lexer",
+      "format": "module",
+      "bytes": 67627,
+      "ms": 207,
+      "beforeReady": true
+    },
+    {
+      "path": "node:v8",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 207,
+      "beforeReady": true
+    },
+    {
+      "path": "node:dns/promises",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 208,
+      "beforeReady": true
+    },
+    {
+      "path": "node:http",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 208,
+      "beforeReady": true
+    },
+    {
+      "path": "node:https",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "node:stream",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "node:tls",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "node:zlib",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/print-theme.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 961,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/contracts/dist/zod-util.mjs",
+      "package": "@tavi/contracts",
+      "format": "module",
+      "bytes": 77,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/snapshot-files-ChEfraLk.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 25115,
+      "ms": 216,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/protocol-BwPEclcR.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 2040,
+      "ms": 217,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/serialization-DO1EI7j0.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 2166,
+      "ms": 217,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/transport-Bc8xXoDc.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 40559,
+      "ms": 217,
+      "beforeReady": true
+    },
+    {
+      "path": "node:diagnostics_channel",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 218,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/guard/dist/manifest.mjs",
+      "package": "@tavi/plugin-guard",
+      "format": "module",
+      "bytes": 493,
+      "ms": 218,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/local-filesystem-CJyM-o7Z.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 1013,
+      "ms": 218,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/owner-process-D4e95aOA.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 5509,
+      "ms": 218,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/collectors/dist/index.mjs",
+      "package": "@tavi/plugin-collectors",
+      "format": "module",
+      "bytes": 60194,
+      "ms": 219,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-cbNglIuZ.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 50874,
+      "ms": 220,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/defaults/dist/onboarding.mjs",
+      "package": "@tavi/plugin-defaults",
+      "format": "module",
+      "bytes": 3693,
+      "ms": 220,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/site-skills/dist/index.mjs",
+      "package": "@tavi/plugin-site-skills",
+      "format": "module",
+      "bytes": 4648,
+      "ms": 220,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/plugin-kit/dist/onboarding.mjs",
+      "package": "@tavi/plugin-kit",
+      "format": "module",
+      "bytes": 295,
+      "ms": 220,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/catalog-BcXOFTNH.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 7898,
+      "ms": 221,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/registry-BiOfEq8i.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 56733,
+      "ms": 221,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/site-notes-CoW-H1hy.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 247151,
+      "ms": 222,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/fetch-Dzp7ZcsM.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3530,
+      "ms": 224,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/pkce-DCJMURJd.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4331,
+      "ms": 224,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/host-0mycGYUc.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 5043,
+      "ms": 225,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/worker/dist/index.mjs",
+      "package": "@tavi/plugin-worker",
+      "format": "module",
+      "bytes": 23192,
+      "ms": 225,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/child-kit/dist/index.mjs",
+      "package": "@tavi/child-kit",
+      "format": "module",
+      "bytes": 7826,
+      "ms": 225,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/limits/dist/index.mjs",
+      "package": "@tavi/plugin-limits",
+      "format": "module",
+      "bytes": 13520,
+      "ms": 226,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/sandbox/dist/runtime.mjs",
+      "package": "@tavi/plugin-sandbox",
+      "format": "module",
+      "bytes": 41355,
+      "ms": 226,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/sandbox/dist/srt-cli-CsSNF38Q.mjs",
+      "package": "@tavi/plugin-sandbox",
+      "format": "module",
+      "bytes": 9388,
+      "ms": 226,
+      "beforeReady": true
+    },
+    {
+      "path": "@anthropic-ai/sandbox-runtime/dist/sandbox/address.js",
+      "package": "@anthropic-ai/sandbox-runtime",
+      "format": "module",
+      "bytes": 6054,
+      "ms": 227,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/sandbox/dist/egress-CGmTJ7Ig.mjs",
+      "package": "@tavi/plugin-sandbox",
+      "format": "module",
+      "bytes": 12035,
+      "ms": 227,
+      "beforeReady": true
+    },
+    {
+      "path": "@anthropic-ai/sandbox-runtime/dist/sandbox/domain-pattern.js",
+      "package": "@anthropic-ai/sandbox-runtime",
+      "format": "module",
+      "bytes": 9995,
+      "ms": 228,
+      "beforeReady": true
+    },
+    {
+      "path": "@anthropic-ai/sandbox-runtime/dist/sandbox/parent-proxy.js",
+      "package": "@anthropic-ai/sandbox-runtime",
+      "format": "module",
+      "bytes": 21336,
+      "ms": 228,
+      "beforeReady": true
+    },
+    {
+      "path": "@anthropic-ai/sandbox-runtime/dist/utils/debug.js",
+      "package": "@anthropic-ai/sandbox-runtime",
+      "format": "module",
+      "bytes": 825,
+      "ms": 228,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/sandbox/dist/policy-compile.mjs",
+      "package": "@tavi/plugin-sandbox",
+      "format": "module",
+      "bytes": 26253,
+      "ms": 228,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/sandbox/dist/host.mjs",
+      "package": "@tavi/plugin-sandbox",
+      "format": "module",
+      "bytes": 23619,
+      "ms": 229,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/sandbox/dist/srt-cli.mjs",
+      "package": "@tavi/plugin-sandbox",
+      "format": "module",
+      "bytes": 233,
+      "ms": 229,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/card-words-Swku2oug.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3386,
+      "ms": 230,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/results-5JG5SnTM.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2744,
+      "ms": 230,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/workflow.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 413449,
+      "ms": 230,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/context-BuhtA4XC.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 58324,
+      "ms": 238,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/id.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 642,
+      "ms": 240,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/index.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 1330,
+      "ms": 240,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/checkpoint-So_4jYJN.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 14209,
+      "ms": 240,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/_virtual/_rolldown/runtime.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 335,
+      "ms": 241,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1094,
+      "ms": 241,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/max.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 150,
+      "ms": 241,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/nil.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 150,
+      "ms": 241,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/parse.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 628,
+      "ms": 241,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/validate.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 229,
+      "ms": 241,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/regex.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 274,
+      "ms": 242,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/rng.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 192,
+      "ms": 242,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/stringify.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1104,
+      "ms": 242,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v1.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2333,
+      "ms": 242,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v4.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 843,
+      "ms": 242,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v5.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 282,
+      "ms": 242,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/sha1.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1974,
+      "ms": 243,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v1ToV6.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 831,
+      "ms": 243,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v35.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1396,
+      "ms": 243,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v6.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 626,
+      "ms": 243,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/v7.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1883,
+      "ms": 243,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/load/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 10410,
+      "ms": 244,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/uuid/version.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 258,
+      "ms": 244,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/serde/jsonplus.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 5337,
+      "ms": 244,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/serde/types.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 1360,
+      "ms": 244,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/serde/utils/fast-safe-stringify/index.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 2778,
+      "ms": 244,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/load/import_constants.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 224,
+      "ms": 245,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/load/import_map.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 10260,
+      "ms": 245,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/load/map_keys.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 951,
+      "ms": 245,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/load/serializable.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5113,
+      "ms": 245,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/load/validation.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4091,
+      "ms": 245,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/agents.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 196,
+      "ms": 246,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/caches/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2901,
+      "ms": 246,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 13455,
+      "ms": 246,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/hash.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 271,
+      "ms": 246,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/js-sha256/hash.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 10811,
+      "ms": 246,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/errors/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 9039,
+      "ms": 247,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/ai.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 10571,
+      "ms": 247,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tools/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 885,
+      "ms": 247,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/json.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6694,
+      "ms": 247,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/namespace.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2379,
+      "ms": 247,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 13078,
+      "ms": 248,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/anthropic.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 12954,
+      "ms": 248,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/data.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2352,
+      "ms": 248,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 738,
+      "ms": 248,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/content/data.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6275,
+      "ms": 248,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/bedrock_converse.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7477,
+      "ms": 249,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1339,
+      "ms": 249,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/openai.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 18833,
+      "ms": 249,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/format.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1370,
+      "ms": 249,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/message.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 473,
+      "ms": 249,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/deepseek.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1965,
+      "ms": 250,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/google_genai.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2372,
+      "ms": 250,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/google_vertexai.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2495,
+      "ms": 250,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/groq.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3123,
+      "ms": 250,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/ollama.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1957,
+      "ms": 250,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/google.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4186,
+      "ms": 251,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/openrouter.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3791,
+      "ms": 251,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/block_translators/xai.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2945,
+      "ms": 251,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/metadata.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1885,
+      "ms": 251,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/tool.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4735,
+      "ms": 251,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/chat.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2184,
+      "ms": 252,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/function.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1573,
+      "ms": 252,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/callbacks/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3655,
+      "ms": 253,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/human.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1626,
+      "ms": 253,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/modifier.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1004,
+      "ms": 253,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/system.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2585,
+      "ms": 253,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/callbacks/manager.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 27673,
+      "ms": 254,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/env.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1824,
+      "ms": 254,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 15008,
+      "ms": 255,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/console.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7551,
+      "ms": 255,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/run_trees.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 47158,
+      "ms": 255,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/run_trees.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 135,
+      "ms": 255,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/address.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 5306,
+      "ms": 256,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/client.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 248373,
+      "ms": 256,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1049,
+      "ms": 256,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/env.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 8466,
+      "ms": 256,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 424,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/max.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 55,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/nil.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 55,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/parse.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 912,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/regex.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 171,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/stringify.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1822,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/validate.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 143,
+      "ms": 258,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/experimental/otel/constants.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3632,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/experimental/otel/translator.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 18956,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/singletons/otel.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 5014,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/api_url.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 242,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/rng.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 284,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/sha1.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2495,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/v35.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1837,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/v4.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1257,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/v5.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 265,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/v7.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3120,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/uuid/src/version.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 209,
+      "ms": 259,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/client.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 32104,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/async_caller.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 5899,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/is-network-error/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1522,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/messages.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 594,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/p-queue.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 175,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/p-retry/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 7052,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "p-queue/dist/index.js",
+      "package": "p-queue",
+      "format": "commonjs",
+      "bytes": 10183,
+      "ms": 260,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/error.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 4038,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/detect-platform.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 5878,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/errors.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1340,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/qs/stringify.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 11270,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/request-options.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 284,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/shims.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3094,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/tslib.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1080,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/query.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 231,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/sleep.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 167,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/uuid.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 597,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/values.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2864,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/version.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 61,
+      "ms": 261,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/pagination.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 11690,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/streaming.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 10858,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/decoders/line.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 5360,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/parse.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2083,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/qs/formats.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 275,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/qs/utils.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 7076,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/bytes.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 732,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/log.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2711,
+      "ms": 262,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/api-promise.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3273,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/resource.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 356,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/uploads.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 50,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/headers.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2492,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/to-file.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3533,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/uploads.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 5537,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/path.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3269,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/agents.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3129,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/annotation-queues/annotation-queues.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 4919,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/annotation-queues/items.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3885,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 868,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/shared.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 98,
+      "ms": 263,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/annotation-queues/runs.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3128,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/datasets/datasets.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 960,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/datasets/examples.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1080,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/datasets/experiment-runs.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 777,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/fleet/fleet.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 558,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/fleet/threads.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 585,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/info.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 523,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/issues.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1052,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/online-evaluators.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3096,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/product-feedback.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1144,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/prompt-webhooks.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2182,
+      "ms": 264,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/core/query-streaming.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3221,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/public/public.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 533,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/public/runs.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1967,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/runs/runs.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3865,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/runs/share.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1612,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/runs/streaming.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1785,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/sandboxes/boxes.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 7389,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/sandboxes/registries.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1742,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/sandboxes/sandboxes.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2080,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/sandboxes/snapshots.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2441,
+      "ms": 265,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/internal/utils/env.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 578,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/_uuid.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 6580,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/warn.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1054,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/sessions.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 999,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/threads/share.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2003,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/threads/streaming.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1859,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/threads/threads.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 4298,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/traces/streaming.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2271,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/resources/traces/traces.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3089,
+      "ms": 266,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/addressing.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3144,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/error.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 6425,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/fs.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2577,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/prompt_cache/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 10269,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/prompts.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1052,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/sampling.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1170,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/v2_migration.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2140,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/xxhash/xxhash.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 13762,
+      "ms": 267,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/singletons/fetch.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 2066,
+      "ms": 268,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/fast-safe-stringify/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 18485,
+      "ms": 268,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/profile-lock.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 3152,
+      "ms": 268,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/profiles.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 13453,
+      "ms": 268,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/serialize_worker.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 14258,
+      "ms": 268,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/worker_threads.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 473,
+      "ms": 268,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/tracer_langchain.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 8637,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/env.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 913,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/singletons/constants.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 701,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/singletons/traceable.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1756,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/context_vars.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1009,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/guard.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 375,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/utils/project.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 286,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/lib/uuid.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 1044,
+      "ms": 269,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/singletons/tracer.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 489,
+      "ms": 270,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/index.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 737,
+      "ms": 270,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/callbacks/promises.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 418,
+      "ms": 271,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/singletons/async_local_storage/globals.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 540,
+      "ms": 271,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/singletons/callbacks.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1862,
+      "ms": 271,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/trace_policy.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 513,
+      "ms": 271,
+      "beforeReady": true
+    },
+    {
+      "path": "langsmith/singletons/traceable.mjs",
+      "package": "langsmith",
+      "format": "module",
+      "bytes": 147,
+      "ms": 271,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/chat_history.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3714,
+      "ms": 272,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/singletons/async_local_storage/context.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5729,
+      "ms": 272,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/callbacks.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 422,
+      "ms": 272,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6168,
+      "ms": 273,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/transformers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 12266,
+      "ms": 273,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 65157,
+      "ms": 274,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/log_stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 8700,
+      "ms": 275,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/fast-json-patch/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 381,
+      "ms": 275,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/fast-json-patch/src/core.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 15435,
+      "ms": 275,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/fast-json-patch/src/duplex.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2334,
+      "ms": 275,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/fast-json-patch/src/helpers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3092,
+      "ms": 275,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/singletons/async_local_storage/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2070,
+      "ms": 276,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5202,
+      "ms": 276,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/config.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7337,
+      "ms": 277,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/singletons/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 667,
+      "ms": 277,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/event_stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 12085,
+      "ms": 277,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/signal.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1363,
+      "ms": 277,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/outputs.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1182,
+      "ms": 278,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/is-network-error/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 929,
+      "ms": 278,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/p-retry/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5594,
+      "ms": 278,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1772,
+      "ms": 279,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/root_listener.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1059,
+      "ms": 279,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/async_caller.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 8923,
+      "ms": 279,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/graph_mermaid.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5928,
+      "ms": 280,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/graph.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6767,
+      "ms": 280,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/json_schema.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4204,
+      "ms": 280,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/types/zod.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 22304,
+      "ms": 280,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/Options.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1014,
+      "ms": 284,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parseDef.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2048,
+      "ms": 284,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/selectParser.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4419,
+      "ms": 284,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/zodToJsonSchema.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2392,
+      "ms": 284,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/errorMessages.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 472,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/getRelativePath.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 337,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/any.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 518,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/array.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 985,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/errors.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 243,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/external.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 205,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/index.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 99,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/locales/en.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5602,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/ZodError.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 5061,
+      "ms": 285,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/helpers/parseUtil.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 3601,
+      "ms": 286,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/helpers/typeAliases.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 11,
+      "ms": 286,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/helpers/util.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 4055,
+      "ms": 286,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/types.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 131408,
+      "ms": 286,
+      "beforeReady": true
+    },
+    {
+      "path": "zod/v3/helpers/errorUtil.js",
+      "package": "zod",
+      "format": "module",
+      "bytes": 368,
+      "ms": 287,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/bigint.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1302,
+      "ms": 288,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/boolean.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 175,
+      "ms": 288,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/branded.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 239,
+      "ms": 288,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/catch.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 238,
+      "ms": 288,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/date.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1063,
+      "ms": 288,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/default.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 286,
+      "ms": 288,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/effects.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 335,
+      "ms": 289,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/enum.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 200,
+      "ms": 289,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/intersection.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1304,
+      "ms": 289,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/literal.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 584,
+      "ms": 289,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/map.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 780,
+      "ms": 289,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/record.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1970,
+      "ms": 289,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/nativeEnum.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 565,
+      "ms": 290,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/never.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 309,
+      "ms": 290,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/null.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 235,
+      "ms": 290,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/string.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 10242,
+      "ms": 290,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/nullable.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1098,
+      "ms": 291,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/number.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1399,
+      "ms": 291,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/object.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1943,
+      "ms": 291,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/optional.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 585,
+      "ms": 291,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/union.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2225,
+      "ms": 291,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/pipeline.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 639,
+      "ms": 292,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/promise.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 237,
+      "ms": 292,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/set.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 649,
+      "ms": 292,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/tuple.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 879,
+      "ms": 292,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/readonly.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 250,
+      "ms": 293,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/undefined.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 234,
+      "ms": 293,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/parsers/unknown.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 217,
+      "ms": 293,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/Refs.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 695,
+      "ms": 293,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/zod-to-json-schema/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2765,
+      "ms": 294,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/standard_schema.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1701,
+      "ms": 296,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/deep-compare-strict.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 1191,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/dereference.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 5436,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/format.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 8730,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/index.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 293,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/pointer.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 225,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/types.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 295,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/ucs2-length.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 487,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/validate.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 37268,
+      "ms": 297,
+      "beforeReady": true
+    },
+    {
+      "path": "@cfworker/json-schema/dist/esm/validator.js",
+      "package": "@cfworker/json-schema",
+      "format": "module",
+      "bytes": 694,
+      "ms": 298,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/iter.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1804,
+      "ms": 298,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/wrappers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 586,
+      "ms": 298,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/decisions/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3545,
+      "ms": 300,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/decisions/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 529,
+      "ms": 300,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/content/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 359,
+      "ms": 300,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/content/multimodal.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 191,
+      "ms": 300,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/content/tools.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 259,
+      "ms": 300,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/messages/notification.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2544,
+      "ms": 300,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/decisions/types.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5693,
+      "ms": 301,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/document_loaders/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 517,
+      "ms": 301,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/document_loaders/langsmith.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3406,
+      "ms": 301,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/documents/document.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 553,
+      "ms": 302,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/documents/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 552,
+      "ms": 302,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/documents/transformers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1519,
+      "ms": 302,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/embeddings.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 671,
+      "ms": 302,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/example_selectors/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1030,
+      "ms": 302,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/example_selectors/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 329,
+      "ms": 303,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/example_selectors/conditional.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1825,
+      "ms": 303,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/example_selectors/length_based.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4143,
+      "ms": 303,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/example_selectors/semantic_similarity.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4614,
+      "ms": 303,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 188,
+      "ms": 303,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/indexing/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7424,
+      "ms": 304,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/indexing/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 854,
+      "ms": 304,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/indexing/record_manager.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 343,
+      "ms": 304,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 9136,
+      "ms": 304,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompt_values.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2547,
+      "ms": 305,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/tiktoken.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 901,
+      "ms": 305,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/chat_models.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 23303,
+      "ms": 306,
+      "beforeReady": true
+    },
+    {
+      "path": "base64-js/index.js",
+      "package": "base64-js",
+      "format": "commonjs",
+      "bytes": 3932,
+      "ms": 306,
+      "beforeReady": true
+    },
+    {
+      "path": "js-tiktoken/dist/chunk-VL2OQCWN.js",
+      "package": "js-tiktoken",
+      "format": "module",
+      "bytes": 8818,
+      "ms": 306,
+      "beforeReady": true
+    },
+    {
+      "path": "js-tiktoken/dist/lite.js",
+      "package": "js-tiktoken",
+      "format": "module",
+      "bytes": 73,
+      "ms": 306,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/structured_output.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3452,
+      "ms": 312,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 376,
+      "ms": 312,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4030,
+      "ms": 312,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2803,
+      "ms": 312,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2201,
+      "ms": 312,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/branch.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5234,
+      "ms": 313,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/history.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6515,
+      "ms": 313,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/passthrough.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3122,
+      "ms": 313,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/runnables/router.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2703,
+      "ms": 313,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/bytes.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 626,
+      "ms": 314,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/transform.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2892,
+      "ms": 314,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/json.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1777,
+      "ms": 315,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/list.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5026,
+      "ms": 315,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/standard_schema.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1361,
+      "ms": 315,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/string.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2101,
+      "ms": 315,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/json_patch.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 452,
+      "ms": 315,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/refusal.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 660,
+      "ms": 316,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/structured.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7078,
+      "ms": 316,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/openai_tools/json_output_tools_parsers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6264,
+      "ms": 317,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/xml.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3426,
+      "ms": 317,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/sax-js/sax.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 32742,
+      "ms": 317,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 14384,
+      "ms": 318,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/types/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2838,
+      "ms": 318,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/compat.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 11922,
+      "ms": 319,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/event.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 209,
+      "ms": 319,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/llms.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 10916,
+      "ms": 319,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/openai_completions_stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 8296,
+      "ms": 320,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/language_models/profile.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 217,
+      "ms": 320,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/memory.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2478,
+      "ms": 321,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/openai_functions/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 644,
+      "ms": 321,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/openai_functions/json_output_functions_parsers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4525,
+      "ms": 321,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/output_parsers/openai_tools/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 798,
+      "ms": 322,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2048,
+      "ms": 322,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/chat.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 21003,
+      "ms": 322,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3129,
+      "ms": 322,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/prompt.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4266,
+      "ms": 323,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/string.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 794,
+      "ms": 323,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/image.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3108,
+      "ms": 324,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/template.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5167,
+      "ms": 324,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 325,
+      "ms": 324,
+      "beforeReady": true
+    },
+    {
+      "path": "mustache/mustache.mjs",
+      "package": "mustache",
+      "format": "module",
+      "bytes": 23522,
+      "ms": 324,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/dict.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2626,
+      "ms": 325,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/few_shot.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 8779,
+      "ms": 325,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/pipeline.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4382,
+      "ms": 325,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/prompts/structured.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1664,
+      "ms": 326,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/retrievers/document_compressors/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 543,
+      "ms": 326,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/retrievers/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3942,
+      "ms": 326,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/stores.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2353,
+      "ms": 327,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/structured_query/base.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3329,
+      "ms": 327,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/structured_query/functional.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 6242,
+      "ms": 327,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/structured_query/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1395,
+      "ms": 327,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/structured_query/ir.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2034,
+      "ms": 327,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/structured_query/utils.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2260,
+      "ms": 327,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/testing/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2145,
+      "ms": 328,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/testing/matchers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 8931,
+      "ms": 328,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5815,
+      "ms": 328,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/testing/fake_model_builder.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7221,
+      "ms": 329,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tools/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 13566,
+      "ms": 329,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/openai_stream_fixtures.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2903,
+      "ms": 329,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tools/types.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2481,
+      "ms": 330,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/tracers/run_collector.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1296,
+      "ms": 331,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/types/stream.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 203,
+      "ms": 331,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/chunk_array.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 482,
+      "ms": 331,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/context.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 3123,
+      "ms": 331,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/event_source_parse.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5371,
+      "ms": 332,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/format.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 203,
+      "ms": 332,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/function_calling.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2447,
+      "ms": 332,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/gateway.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1456,
+      "ms": 332,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/math.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 4854,
+      "ms": 333,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/ml-distance-euclidean/euclidean.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 329,
+      "ms": 333,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/ml-distance/distances.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 437,
+      "ms": 333,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/ml-distance/similarities.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 441,
+      "ms": 333,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/ssrf.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 7797,
+      "ms": 333,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/index.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2592,
+      "ms": 333,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/chat_models.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 9011,
+      "ms": 334,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/embeddings.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 2815,
+      "ms": 334,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/llms.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1556,
+      "ms": 335,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/message_history.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 1434,
+      "ms": 335,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/output_parsers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 519,
+      "ms": 335,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/retrievers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 538,
+      "ms": 335,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/runnables.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 438,
+      "ms": 336,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/tools.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 427,
+      "ms": 336,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/tracers.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 544,
+      "ms": 336,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/utils/testing/vectorstores.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 5343,
+      "ms": 336,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/core/dist/vectorstores.js",
+      "package": "@langchain/core",
+      "format": "module",
+      "bytes": 16386,
+      "ms": 336,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/base.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 9043,
+      "ms": 337,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/memory.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 17075,
+      "ms": 338,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/store/base.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 6968,
+      "ms": 338,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/store/batch.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 3142,
+      "ms": 338,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/store/memory.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 10394,
+      "ms": 338,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/store/utils.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 5397,
+      "ms": 338,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/cache/base.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 374,
+      "ms": 339,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/cache/index.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 53,
+      "ms": 339,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph-checkpoint/dist/cache/memory.js",
+      "package": "@langchain/langgraph-checkpoint",
+      "format": "module",
+      "bytes": 1431,
+      "ms": 339,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 4988,
+      "ms": 339,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/node.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 391,
+      "ms": 339,
+      "beforeReady": true
+    },
+    {
+      "path": "node:async_hooks",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 339,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/base.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 14399,
+      "ms": 340,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/constants.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 18699,
+      "ms": 340,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/errors.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 11762,
+      "ms": 340,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/utils/timeout.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1301,
+      "ms": 340,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/binop.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2581,
+      "ms": 341,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/last_value.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2750,
+      "ms": 341,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/annotation.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 3407,
+      "ms": 341,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/utils/config.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 10682,
+      "ms": 341,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/callbacks.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1052,
+      "ms": 342,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/hash.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 10639,
+      "ms": 342,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/interrupt.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 4537,
+      "ms": 342,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/runtime.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1995,
+      "ms": 342,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/messages_reducer.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 7287,
+      "ms": 343,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/convert.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 5847,
+      "ms": 344,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/mux.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 12391,
+      "ms": 344,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/stream-channel.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 6499,
+      "ms": 344,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/transformers/lifecycle.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 14670,
+      "ms": 344,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/transformers/messages.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 3348,
+      "ms": 344,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 458,
+      "ms": 345,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/run-stream.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 16164,
+      "ms": 345,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/transformers/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 107,
+      "ms": 345,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/transformers/subgraphs.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 4667,
+      "ms": 345,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/transformers/values.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1252,
+      "ms": 345,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/types.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 284,
+      "ms": 345,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/graph.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 19734,
+      "ms": 346,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/stream/subscription.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 4979,
+      "ms": 346,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/utils.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2796,
+      "ms": 346,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/read.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 5578,
+      "ms": 347,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/write.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 3353,
+      "ms": 347,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/callbacks.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 888,
+      "ms": 348,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/checkpoint.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2967,
+      "ms": 348,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 59480,
+      "ms": 348,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/utils/subgraph.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 540,
+      "ms": 348,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/algo.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 29601,
+      "ms": 349,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/io.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 5329,
+      "ms": 349,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/types.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 576,
+      "ms": 349,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/utils/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2956,
+      "ms": 349,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/call.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1513,
+      "ms": 350,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/debug.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 7383,
+      "ms": 350,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/loop.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 54492,
+      "ms": 351,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/stream.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 9394,
+      "ms": 351,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/replay.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2266,
+      "ms": 352,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/messages-v2.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 8447,
+      "ms": 353,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/messages.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 5074,
+      "ms": 353,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/retry.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 3807,
+      "ms": 354,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/runner.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 11164,
+      "ms": 354,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/timeout.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 6752,
+      "ms": 354,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/ephemeral_value.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1252,
+      "ms": 355,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/topic.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2483,
+      "ms": 355,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/pregel/validate.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2720,
+      "ms": 355,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/delta.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 5282,
+      "ms": 356,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/adapter.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1633,
+      "ms": 356,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/types.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 723,
+      "ms": 356,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1126,
+      "ms": 357,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/untracked_value.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2503,
+      "ms": 357,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/schema.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 7070,
+      "ms": 357,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/values/delta.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2452,
+      "ms": 357,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/values/reduced.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2487,
+      "ms": 357,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/values/untracked.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2122,
+      "ms": 357,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/any_value.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1169,
+      "ms": 358,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/dynamic_barrier_value.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2316,
+      "ms": 358,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/channels/named_barrier_value.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 3460,
+      "ms": 358,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/state.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 33837,
+      "ms": 358,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/prebuilt/messages.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1457,
+      "ms": 358,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 258,
+      "ms": 359,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/prebuilt/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 35,
+      "ms": 359,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/state/values/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 80,
+      "ms": 359,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/types.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 1702,
+      "ms": 360,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/zod/meta.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 5746,
+      "ms": 360,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/func/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 10123,
+      "ms": 361,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/message.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2673,
+      "ms": 361,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/messages_annotation.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 2986,
+      "ms": 361,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/web.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 4919,
+      "ms": 362,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/writer.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 485,
+      "ms": 362,
+      "beforeReady": true
+    },
+    {
+      "path": "@langchain/langgraph/dist/graph/index.js",
+      "package": "@langchain/langgraph",
+      "format": "module",
+      "bytes": 160,
+      "ms": 363,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/agent-wait-scheduler.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 3613,
+      "ms": 363,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/channel-words-BkZJobmS.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1758,
+      "ms": 364,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/oauth-B4dIa1-a.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 8189,
+      "ms": 364,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/shared-grants-37crCEJh.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1326,
+      "ms": 364,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/store-Upto6daH.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 11214,
+      "ms": 364,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/actions-Thx79uN9.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 19628,
+      "ms": 365,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/flow-BJi5HC53.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 23878,
+      "ms": 365,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/purge-B4u89yd8.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 6738,
+      "ms": 365,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/canvas-directory-pTePsqWx.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 362,
+      "ms": 366,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/lifecycle-sync-ZES5eP-4.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 16010,
+      "ms": 366,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/replacements-Dpg6b6OY.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 5889,
+      "ms": 366,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/rhumb-client-Dc4J_nCo.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 5494,
+      "ms": 366,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/ipc-decisions-DVnosO64.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 7161,
+      "ms": 367,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-SDr1r-nu.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 18472,
+      "ms": 367,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/replace-DRjdYp1x.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 9381,
+      "ms": 367,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/rounds-DJiLiULU.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1900,
+      "ms": 367,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/client/dist/index.mjs",
+      "package": "@tavi/client",
+      "format": "module",
+      "bytes": 718,
+      "ms": 367,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/client/dist/src-Dwnn_r8z.mjs",
+      "package": "@tavi/client",
+      "format": "module",
+      "bytes": 51867,
+      "ms": 367,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/config-commands-CJFl3wPo.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 92286,
+      "ms": 368,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-C7JG9Z92.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3701,
+      "ms": 368,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/accounts-BMtIG6Yb.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 629,
+      "ms": 369,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/email-trigger-DOJ3o2M_.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 50183,
+      "ms": 369,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/schedule-scheduler-n3R4CdUr.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 76520,
+      "ms": 370,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/schedule-scheduler.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 1024,
+      "ms": 370,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/host-Chci7L3N.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 26518,
+      "ms": 371,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/unattended-admission.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 644,
+      "ms": 371,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/glance-BlhEZ8hL.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1683,
+      "ms": 372,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/video/dist/index.mjs",
+      "package": "@tavi/plugin-video",
+      "format": "module",
+      "bytes": 274,
+      "ms": 372,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/video/dist/pose-engine-1KWSf6gS.mjs",
+      "package": "@tavi/plugin-video",
+      "format": "module",
+      "bytes": 94975,
+      "ms": 372,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/actions-B4BP0hJN.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 23266,
+      "ms": 373,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/web-search-CmvjlMhp.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 98537,
+      "ms": 374,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/history-owner-BfQroATc.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 13943,
+      "ms": 376,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-DnBnUC9Q.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 11024,
+      "ms": 376,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/agent-communication.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 42287,
+      "ms": 376,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/context.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 379,
+      "ms": 376,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-Cjkvar6N.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 16075,
+      "ms": 377,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/reports-Dw9A6bFK.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 60824,
+      "ms": 377,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/theme-BhkMLZGt.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1207,
+      "ms": 377,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/board-Cv9H6lOE.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2233,
+      "ms": 378,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/notices-CCV2lh_e.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 62922,
+      "ms": 378,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/facts-VxtQ1v8Q.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 9139,
+      "ms": 379,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/loopback-B-p_lO1z.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1656,
+      "ms": 379,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/onboarding-host.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 18807,
+      "ms": 379,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/consolidation-C7iiNR6W.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 45249,
+      "ms": 380,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-zemWlhek.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 44545,
+      "ms": 380,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/providers-CX-i6FJF.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 18305,
+      "ms": 381,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/recent-read-XMPfUA8O.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 525,
+      "ms": 381,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/slash-Cen6WVky.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 24784,
+      "ms": 381,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/setup-BlgmCwS-.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 13643,
+      "ms": 382,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/pdf/dist/host.mjs",
+      "package": "@tavi/plugin-pdf",
+      "format": "module",
+      "bytes": 22627,
+      "ms": 382,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/camera-CrIN-s_1.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4380,
+      "ms": 383,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/decisions-B1qyTMiv.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4254,
+      "ms": 383,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/disk-ClKjpyrl.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 594,
+      "ms": 383,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/history-C6tAywIt.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4667,
+      "ms": 383,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/vectors-M6LG1PhH.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 16585,
+      "ms": 383,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/speech-track-xDdbwmxP.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 38121,
+      "ms": 384,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/composition-vR-vZoZY.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 1293792,
+      "ms": 385,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/form-BCA7lxiE.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 32435,
+      "ms": 397,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/workspace-settings-commands-COcxri0s.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 27624,
+      "ms": 397,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/jobs-now-CXE1KWje.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2828,
+      "ms": 398,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/tools-aPWR-xOL.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 43701,
+      "ms": 398,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/when-text-BERKnbKF.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 726,
+      "ms": 398,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/broker-WMzP_P0u.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 9036,
+      "ms": 399,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/credential-revision-CVEbjawS.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 869,
+      "ms": 399,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/openrouter-BlleDzFO.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 7585,
+      "ms": 399,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/profile-BbQdWq9l.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 600,
+      "ms": 399,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/stdio-transport-DgnO10lh.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 10968,
+      "ms": 399,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-BKoRbj79.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 15043,
+      "ms": 400,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-BZiZ1Uq1.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 9744,
+      "ms": 400,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/text-DfO_mpBy.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 11382,
+      "ms": 400,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/mutations-DIzPd_uw.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 2237,
+      "ms": 401,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/tools-kHH-sbvR.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 14827,
+      "ms": 401,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/validate-BbnKIm3Z.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 28086,
+      "ms": 401,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/chat-scope-DrcBQJNV.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 8803,
+      "ms": 402,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/run-events-BnpVYI2a.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 29444,
+      "ms": 402,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/tools-DpU6PbdE.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 29464,
+      "ms": 402,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/inbox-Drx-l97r.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 6148,
+      "ms": 403,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/retention-DsOAXl3J.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 439,
+      "ms": 403,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/waiting-text-gxZA5mjR.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 968,
+      "ms": 403,
+      "beforeReady": true
+    },
+    {
+      "path": "node:timers/promises",
+      "package": "node (built-in)",
+      "format": "builtin",
+      "bytes": 0,
+      "ms": 404,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/checkpoint.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 71,
+      "ms": 404,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/browser/dist/chromium.mjs",
+      "package": "@tavi/plugin-browser",
+      "format": "module",
+      "bytes": 5418,
+      "ms": 404,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/browser/dist/identity.mjs",
+      "package": "@tavi/plugin-browser",
+      "format": "module",
+      "bytes": 7662,
+      "ms": 404,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/local/dist/connector.mjs",
+      "package": "@tavi/plugin-local",
+      "format": "module",
+      "bytes": 2852,
+      "ms": 404,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/heartbeat-delivery.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 10784,
+      "ms": 405,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/heartbeat-host.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 48786,
+      "ms": 405,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/ideas-host.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 29809,
+      "ms": 405,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/agent-host/dist/reminder-scheduler.mjs",
+      "package": "@tavi/agent-host",
+      "format": "module",
+      "bytes": 3328,
+      "ms": 406,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/defaults/dist/heartbeat.mjs",
+      "package": "@tavi/plugin-defaults",
+      "format": "module",
+      "bytes": 580,
+      "ms": 406,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/defaults/dist/ideas.mjs",
+      "package": "@tavi/plugin-defaults",
+      "format": "module",
+      "bytes": 10900,
+      "ms": 406,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/plugin-kit/dist/heartbeat.mjs",
+      "package": "@tavi/plugin-kit",
+      "format": "module",
+      "bytes": 2491,
+      "ms": 406,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/plugin-kit/dist/ideas.mjs",
+      "package": "@tavi/plugin-kit",
+      "format": "module",
+      "bytes": 111608,
+      "ms": 407,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/defaults/dist/memory.mjs",
+      "package": "@tavi/plugin-defaults",
+      "format": "module",
+      "bytes": 2959,
+      "ms": 408,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/plugin-kit/dist/memory.mjs",
+      "package": "@tavi/plugin-kit",
+      "format": "module",
+      "bytes": 12943,
+      "ms": 408,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/learned-Cf5UcSuK.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4241,
+      "ms": 409,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/owner-C-xHiHaz.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 7367,
+      "ms": 409,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/reset-d_uBBTUS.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 3444,
+      "ms": 409,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/workers-BwFejB0m.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 4092,
+      "ms": 409,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/device-profile-Imc3H-T2.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 378,
+      "ms": 410,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/device/dist/speech.mjs",
+      "package": "@tavi/plugin-device",
+      "format": "module",
+      "bytes": 25882,
+      "ms": 410,
+      "beforeReady": true
+    },
+    {
+      "path": "eventemitter3/index.js",
+      "package": "eventemitter3",
+      "format": "unknown",
+      "bytes": 9141,
+      "ms": 430,
+      "beforeReady": true
+    },
+    {
+      "path": "p-finally/index.js",
+      "package": "p-finally",
+      "format": "unknown",
+      "bytes": 302,
+      "ms": 430,
+      "beforeReady": true
+    },
+    {
+      "path": "p-queue/dist/lower-bound.js",
+      "package": "p-queue",
+      "format": "unknown",
+      "bytes": 646,
+      "ms": 430,
+      "beforeReady": true
+    },
+    {
+      "path": "p-queue/dist/priority-queue.js",
+      "package": "p-queue",
+      "format": "unknown",
+      "bytes": 1058,
+      "ms": 430,
+      "beforeReady": true
+    },
+    {
+      "path": "p-timeout/index.js",
+      "package": "p-timeout",
+      "format": "unknown",
+      "bytes": 1326,
+      "ms": 430,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/owner-attach.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 616,
+      "ms": 452,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/store-f3-fPrYa.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 149,
+      "ms": 585,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/database-direct.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 4340,
+      "ms": 827,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/database-handler-BlQdEzSS.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 548122,
+      "ms": 827,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/ownership-Bn3JrwKq.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 6662,
+      "ms": 832,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/runtime/dist/sqlite-loader-DV2Crcp2.mjs",
+      "package": "@tavi/runtime",
+      "format": "module",
+      "bytes": 3735,
+      "ms": 832,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/binding.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 2731,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/database.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 5683,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/index.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 149,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/backup.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 2380,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/explain.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 292,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/pragma.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 543,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/serialize.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 625,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/transaction.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 2855,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/wrappers.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 1152,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/sqlite-error.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 512,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/util.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 331,
+      "ms": 834,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/aggregate.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 1932,
+      "ms": 835,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/function.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 1396,
+      "ms": 835,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/inspect.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 174,
+      "ms": 835,
+      "beforeReady": true
+    },
+    {
+      "path": "better-sqlite3/lib/methods/table.js",
+      "package": "better-sqlite3",
+      "format": "unknown",
+      "bytes": 7243,
+      "ms": 835,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/client-wyj3XHUu.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 15607,
+      "ms": 865,
+      "beforeReady": true
+    },
+    {
+      "path": "apps/cli/dist/host-DPPXpbBj.mjs",
+      "package": "@tavi/cli",
+      "format": "module",
+      "bytes": 13178,
+      "ms": 865,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/index.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 79439,
+      "ms": 866,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/src-CeKsbNLO.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 310151,
+      "ms": 866,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/chunk-DYPzFuB5.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 1426,
+      "ms": 869,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/dialects-BAIiebX0.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 2107,
+      "ms": 869,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/core/dist/internal.mjs",
+      "package": "@modelcontextprotocol/core",
+      "format": "module",
+      "bytes": 11461,
+      "ms": 869,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs",
+      "package": "@modelcontextprotocol/core",
+      "format": "module",
+      "bytes": 59614,
+      "ms": 870,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/public-CvV4ZHkX.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 184093,
+      "ms": 871,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs",
+      "package": "@modelcontextprotocol/core",
+      "format": "module",
+      "bytes": 9103,
+      "ms": 871,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 294862,
+      "ms": 872,
+      "beforeReady": true
+    },
+    {
+      "path": "@modelcontextprotocol/client/dist/shimsNode.mjs",
+      "package": "@modelcontextprotocol/client",
+      "format": "module",
+      "bytes": 525,
+      "ms": 872,
+      "beforeReady": true
+    },
+    {
+      "path": "eventsource/dist/index.js",
+      "package": "eventsource",
+      "format": "module",
+      "bytes": 14842,
+      "ms": 877,
+      "beforeReady": true
+    },
+    {
+      "path": "pkce-challenge/dist/index.node.js",
+      "package": "pkce-challenge",
+      "format": "module",
+      "bytes": 2928,
+      "ms": 877,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/flights/dist/index.mjs",
+      "package": "@tavi/plugin-flights",
+      "format": "module",
+      "bytes": 18948,
+      "ms": 878,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/pdf-ocr/dist/index.mjs",
+      "package": "@tavi/pdf-ocr",
+      "format": "module",
+      "bytes": 775,
+      "ms": 886,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/video-pose/dist/index.mjs",
+      "package": "@tavi/video-pose",
+      "format": "module",
+      "bytes": 6685,
+      "ms": 892,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/video-pose/dist/run-C4b1vBq8.mjs",
+      "package": "@tavi/video-pose",
+      "format": "module",
+      "bytes": 12512,
+      "ms": 892,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/video-transcribe/dist/index.mjs",
+      "package": "@tavi/video-transcribe",
+      "format": "module",
+      "bytes": 5335,
+      "ms": 892,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/video-transcribe/dist/run-w37d6dXV.mjs",
+      "package": "@tavi/video-transcribe",
+      "format": "module",
+      "bytes": 3783,
+      "ms": 892,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/gmail/dist/channel.mjs",
+      "package": "@tavi/plugin-gmail",
+      "format": "module",
+      "bytes": 8196,
+      "ms": 930,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/gmail/dist/connector.mjs",
+      "package": "@tavi/plugin-gmail",
+      "format": "module",
+      "bytes": 15513,
+      "ms": 930,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/channel-kit/dist/index.mjs",
+      "package": "@tavi/channel-kit",
+      "format": "module",
+      "bytes": 7616,
+      "ms": 930,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/gmail/dist/tools.mjs",
+      "package": "@tavi/plugin-gmail",
+      "format": "module",
+      "bytes": 11288,
+      "ms": 931,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/mailgun/dist/channel.mjs",
+      "package": "@tavi/plugin-mailgun",
+      "format": "module",
+      "bytes": 490,
+      "ms": 932,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/mailgun/dist/connector.mjs",
+      "package": "@tavi/plugin-mailgun",
+      "format": "module",
+      "bytes": 8360,
+      "ms": 932,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/mailgun/dist/inbound.mjs",
+      "package": "@tavi/plugin-mailgun",
+      "format": "module",
+      "bytes": 5682,
+      "ms": 932,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/mailgun/dist/webhook.mjs",
+      "package": "@tavi/plugin-mailgun",
+      "format": "module",
+      "bytes": 4245,
+      "ms": 932,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/telegram/dist/channel.mjs",
+      "package": "@tavi/plugin-telegram",
+      "format": "module",
+      "bytes": 664,
+      "ms": 933,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/telegram/dist/connector-CBS8qmB2.mjs",
+      "package": "@tavi/plugin-telegram",
+      "format": "module",
+      "bytes": 27419,
+      "ms": 933,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/builtin/router/dist/index.mjs",
+      "package": "@tavi/plugin-router",
+      "format": "module",
+      "bytes": 7728,
+      "ms": 939,
+      "beforeReady": true
+    },
+    {
+      "path": "packages/sensors/dist/index.mjs",
+      "package": "@tavi/sensors",
+      "format": "module",
+      "bytes": 35770,
+      "ms": 954,
+      "beforeReady": true
+    }
+  ]
+}

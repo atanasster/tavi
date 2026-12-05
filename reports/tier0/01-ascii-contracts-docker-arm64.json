@@ -1,0 +1,978 @@
+{
+  "label": "01-ascii-contracts-docker-arm64",
+  "method": "tier0-v1",
+  "recordedAt": "2026-12-05T09:24:51.499Z",
+  "platform": "linux-arm64",
+  "machine": "docker-arm64",
+  "node": "22.22.2",
+  "load": {
+    "loadAvg1m": 1.51,
+    "cores": 4,
+    "noisy": false
+  },
+  "noisy": false,
+  "unitFlags": true,
+  "gc": true,
+  "compileCache": "on",
+  "runtime": "node",
+  "serveArgs": [
+    "--profile",
+    "device"
+  ],
+  "pluginsOn": [],
+  "pluginsOff": [],
+  "turns": null,
+  "env": {},
+  "toolProfile": "voice",
+  "promptPreset": "default",
+  "workload": "default",
+  "prefillMsPerToken": 0,
+  "decodeMsPerToken": 0,
+  "warmupMinutes": 0,
+  "iterations": 5,
+  "median": {
+    "coldStartMs": 1130.43,
+    "spawnToIpcJsonMs": 882.36,
+    "ipcJsonToDoctorMs": 251.57,
+    "idleRssMb": 286.01,
+    "collectedRssMb": 286.91,
+    "collectedHeapUsedMb": 92.6,
+    "collectedHeapTotalMb": 131.13,
+    "collectedExternalMb": 3.97,
+    "collectedPssMb": 262.39,
+    "collectedAnonymousMb": 228.63,
+    "peakRssMb": 303.18,
+    "settledRssMb": 303.18,
+    "idleThreads": 9,
+    "peakThreads": 9,
+    "turnFirstDeltaP50Ms": 26.81,
+    "turnFirstDeltaP95Ms": 83.66,
+    "turnTotalP50Ms": 26.95,
+    "turnTotalP95Ms": 85.49,
+    "turnFirstSentenceP50Ms": 26.81,
+    "turnFirstSentenceP95Ms": 83.67,
+    "modelCallsPerTurnP50": 1,
+    "backgroundModelCalls": 1,
+    "prefixCacheReusePct": 80.6,
+    "idleHeapUsedMb": 101.4,
+    "idleHeapTotalMb": 143.4,
+    "idleExternalMb": 5.2,
+    "firstTurnTools": 4,
+    "firstTurnToolSchemaBytes": 2863,
+    "firstTurnPromptBytes": 4823,
+    "firstTurnEstimatedTokens": 1206,
+    "sqliteKb": 2256,
+    "walKb": 4023.47,
+    "databaseWritesPerTurn": 21.7,
+    "writtenKbPerTurn": 595.6,
+    "coldStartWarmMs": 1130.43,
+    "coldStartColdMs": 1562.39
+  },
+  "runs": [
+    {
+      "compileCache": "cold",
+      "loadAvg1m": 1.51,
+      "coldStartMs": 1562.39,
+      "spawnToIpcJsonMs": 1238.17,
+      "ipcJsonToDoctorMs": 324.23,
+      "idleRssMb": 289.53,
+      "idleSmaps": {
+        "rssMb": 289.53,
+        "pssMb": 265.05,
+        "pssAnonMb": 231.26,
+        "pssFileMb": 33.79,
+        "anonymousMb": 231.26,
+        "privateDirtyMb": 231.29,
+        "swapMb": 0
+      },
+      "collected": {
+        "rssMb": 290.44,
+        "heapUsedMb": 92.6,
+        "heapTotalMb": 130.63,
+        "externalMb": 3.97,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 128.28,
+        "v8MallocedMb": 1.03,
+        "smaps": {
+          "rssMb": 290.44,
+          "pssMb": 265.96,
+          "pssAnonMb": 232.17,
+          "pssFileMb": 33.79,
+          "anonymousMb": 232.17,
+          "privateDirtyMb": 232.2,
+          "swapMb": 0
+        },
+        "threads": 9,
+        "rssByMapping": [
+          {
+            "kind": "V8 heap pages (anonymous, 256 KiB)",
+            "mappings": 492,
+            "rssMb": 120.41,
+            "pssMb": 120.41
+          },
+          {
+            "kind": "malloc arenas",
+            "mappings": 8,
+            "rssMb": 61.12,
+            "pssMb": 61.12
+          },
+          {
+            "kind": "node binary",
+            "mappings": 3,
+            "rssMb": 53.39,
+            "pssMb": 30.76
+          },
+          {
+            "kind": "malloc main arena ([heap])",
+            "mappings": 1,
+            "rssMb": 25.86,
+            "pssMb": 25.86
+          },
+          {
+            "kind": "anonymous, other",
+            "mappings": 68,
+            "rssMb": 21.5,
+            "pssMb": 21.5
+          },
+          {
+            "kind": "shared libraries",
+            "mappings": 21,
+            "rssMb": 3.4,
+            "pssMb": 1.56
+          },
+          {
+            "kind": "V8 code (anonymous, executable)",
+            "mappings": 14,
+            "rssMb": 2.66,
+            "pssMb": 2.66
+          },
+          {
+            "kind": "add-on linux-arm64.node",
+            "mappings": 3,
+            "rssMb": 1.72,
+            "pssMb": 1.72
+          },
+          {
+            "kind": "thread stacks",
+            "mappings": 10,
+            "rssMb": 0.27,
+            "pssMb": 0.27
+          },
+          {
+            "kind": "main thread stack",
+            "mappings": 1,
+            "rssMb": 0.06,
+            "pssMb": 0.06
+          },
+          {
+            "kind": "other files",
+            "mappings": 1,
+            "rssMb": 0.03,
+            "pssMb": 0.03
+          },
+          {
+            "kind": "kernel ([vdso], [vvar])",
+            "mappings": 1,
+            "rssMb": 0,
+            "pssMb": 0
+          }
+        ]
+      },
+      "collectedRssMb": 290.44,
+      "collectedHeapUsedMb": 92.6,
+      "collectedHeapTotalMb": 130.63,
+      "collectedExternalMb": 3.97,
+      "collectedPssMb": 265.96,
+      "collectedAnonymousMb": 232.17,
+      "peakRssMb": 313.73,
+      "settledRssMb": 313.73,
+      "idleThreads": 9,
+      "peakThreads": 9,
+      "turnFirstDeltaP50Ms": 26.81,
+      "turnFirstDeltaP95Ms": 83.88,
+      "turnFirstSentenceP50Ms": 26.81,
+      "turnFirstSentenceP95Ms": 83.89,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.6,
+      "idleHeapUsedMb": 101.5,
+      "idleHeapTotalMb": 144.4,
+      "idleExternalMb": 5.3,
+      "turnTotalP50Ms": 26.95,
+      "turnTotalP95Ms": 86.92,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4823,
+      "firstTurnEstimatedTokens": 1206,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4023.47,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": 596,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": {
+          "cpuMhz": null,
+          "throttled": null
+        },
+        "end": {
+          "cpuMhz": null,
+          "throttled": null
+        }
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.22.2",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 312.1,
+        "heapUsedMb": 115.7,
+        "heapTotalMb": 141.9,
+        "externalMb": 5.2,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 1.55,
+      "coldStartMs": 1129.54,
+      "spawnToIpcJsonMs": 877.82,
+      "ipcJsonToDoctorMs": 251.71,
+      "idleRssMb": 286.01,
+      "idleSmaps": {
+        "rssMb": 286.01,
+        "pssMb": 261.5,
+        "pssAnonMb": 227.73,
+        "pssFileMb": 33.76,
+        "anonymousMb": 227.73,
+        "privateDirtyMb": 227.76,
+        "swapMb": 0
+      },
+      "collected": {
+        "rssMb": 286.91,
+        "heapUsedMb": 92.6,
+        "heapTotalMb": 132.13,
+        "externalMb": 3.97,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 129.29,
+        "v8MallocedMb": 1.03,
+        "smaps": {
+          "rssMb": 286.91,
+          "pssMb": 262.39,
+          "pssAnonMb": 228.63,
+          "pssFileMb": 33.76,
+          "anonymousMb": 228.63,
+          "privateDirtyMb": 228.66,
+          "swapMb": 0
+        },
+        "threads": 9,
+        "rssByMapping": [
+          {
+            "kind": "V8 heap pages (anonymous, 256 KiB)",
+            "mappings": 489,
+            "rssMb": 119.58,
+            "pssMb": 119.58
+          },
+          {
+            "kind": "malloc arenas",
+            "mappings": 8,
+            "rssMb": 55.6,
+            "pssMb": 55.6
+          },
+          {
+            "kind": "node binary",
+            "mappings": 3,
+            "rssMb": 53.39,
+            "pssMb": 30.73
+          },
+          {
+            "kind": "malloc main arena ([heap])",
+            "mappings": 1,
+            "rssMb": 28.4,
+            "pssMb": 28.4
+          },
+          {
+            "kind": "anonymous, other",
+            "mappings": 69,
+            "rssMb": 21.77,
+            "pssMb": 21.77
+          },
+          {
+            "kind": "shared libraries",
+            "mappings": 21,
+            "rssMb": 3.41,
+            "pssMb": 1.56
+          },
+          {
+            "kind": "V8 code (anonymous, executable)",
+            "mappings": 14,
+            "rssMb": 2.66,
+            "pssMb": 2.66
+          },
+          {
+            "kind": "add-on linux-arm64.node",
+            "mappings": 3,
+            "rssMb": 1.72,
+            "pssMb": 1.72
+          },
+          {
+            "kind": "thread stacks",
+            "mappings": 10,
+            "rssMb": 0.27,
+            "pssMb": 0.27
+          },
+          {
+            "kind": "main thread stack",
+            "mappings": 1,
+            "rssMb": 0.06,
+            "pssMb": 0.06
+          },
+          {
+            "kind": "other files",
+            "mappings": 1,
+            "rssMb": 0.03,
+            "pssMb": 0.03
+          },
+          {
+            "kind": "kernel ([vdso], [vvar])",
+            "mappings": 1,
+            "rssMb": 0,
+            "pssMb": 0
+          }
+        ]
+      },
+      "collectedRssMb": 286.91,
+      "collectedHeapUsedMb": 92.6,
+      "collectedHeapTotalMb": 132.13,
+      "collectedExternalMb": 3.97,
+      "collectedPssMb": 262.39,
+      "collectedAnonymousMb": 228.63,
+      "peakRssMb": 290.57,
+      "settledRssMb": 290.57,
+      "idleThreads": 9,
+      "peakThreads": 9,
+      "turnFirstDeltaP50Ms": 25.6,
+      "turnFirstDeltaP95Ms": 81.38,
+      "turnFirstSentenceP50Ms": 25.6,
+      "turnFirstSentenceP95Ms": 81.39,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.6,
+      "idleHeapUsedMb": 101.3,
+      "idleHeapTotalMb": 143.4,
+      "idleExternalMb": 5.2,
+      "turnTotalP50Ms": 25.7,
+      "turnTotalP95Ms": 84.49,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4823,
+      "firstTurnEstimatedTokens": 1206,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4023.47,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": 593.6,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": {
+          "cpuMhz": null,
+          "throttled": null
+        },
+        "end": {
+          "cpuMhz": null,
+          "throttled": null
+        }
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.22.2",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 288.9,
+        "heapUsedMb": 115.5,
+        "heapTotalMb": 143.4,
+        "externalMb": 5.2,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 1.58,
+      "coldStartMs": 1100.01,
+      "spawnToIpcJsonMs": 864.73,
+      "ipcJsonToDoctorMs": 235.28,
+      "idleRssMb": 287.73,
+      "idleSmaps": {
+        "rssMb": 287.73,
+        "pssMb": 263.22,
+        "pssAnonMb": 229.45,
+        "pssFileMb": 33.76,
+        "anonymousMb": 229.45,
+        "privateDirtyMb": 229.48,
+        "swapMb": 0
+      },
+      "collected": {
+        "rssMb": 288.26,
+        "heapUsedMb": 92.63,
+        "heapTotalMb": 131.63,
+        "externalMb": 3.97,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 129.28,
+        "v8MallocedMb": 1.03,
+        "smaps": {
+          "rssMb": 288.26,
+          "pssMb": 263.75,
+          "pssAnonMb": 229.98,
+          "pssFileMb": 33.76,
+          "anonymousMb": 229.98,
+          "privateDirtyMb": 230.02,
+          "swapMb": 0
+        },
+        "threads": 9,
+        "rssByMapping": [
+          {
+            "kind": "V8 heap pages (anonymous, 256 KiB)",
+            "mappings": 494,
+            "rssMb": 121.05,
+            "pssMb": 121.05
+          },
+          {
+            "kind": "malloc arenas",
+            "mappings": 8,
+            "rssMb": 55.51,
+            "pssMb": 55.51
+          },
+          {
+            "kind": "node binary",
+            "mappings": 3,
+            "rssMb": 53.39,
+            "pssMb": 30.73
+          },
+          {
+            "kind": "malloc main arena ([heap])",
+            "mappings": 1,
+            "rssMb": 28.36,
+            "pssMb": 28.36
+          },
+          {
+            "kind": "anonymous, other",
+            "mappings": 69,
+            "rssMb": 21.77,
+            "pssMb": 21.77
+          },
+          {
+            "kind": "shared libraries",
+            "mappings": 21,
+            "rssMb": 3.41,
+            "pssMb": 1.56
+          },
+          {
+            "kind": "V8 code (anonymous, executable)",
+            "mappings": 14,
+            "rssMb": 2.66,
+            "pssMb": 2.66
+          },
+          {
+            "kind": "add-on linux-arm64.node",
+            "mappings": 3,
+            "rssMb": 1.72,
+            "pssMb": 1.72
+          },
+          {
+            "kind": "thread stacks",
+            "mappings": 10,
+            "rssMb": 0.27,
+            "pssMb": 0.27
+          },
+          {
+            "kind": "main thread stack",
+            "mappings": 1,
+            "rssMb": 0.06,
+            "pssMb": 0.06
+          },
+          {
+            "kind": "other files",
+            "mappings": 1,
+            "rssMb": 0.03,
+            "pssMb": 0.03
+          },
+          {
+            "kind": "kernel ([vdso], [vvar])",
+            "mappings": 1,
+            "rssMb": 0,
+            "pssMb": 0
+          }
+        ]
+      },
+      "collectedRssMb": 288.26,
+      "collectedHeapUsedMb": 92.63,
+      "collectedHeapTotalMb": 131.63,
+      "collectedExternalMb": 3.97,
+      "collectedPssMb": 263.75,
+      "collectedAnonymousMb": 229.98,
+      "peakRssMb": 313.01,
+      "settledRssMb": 313.01,
+      "idleThreads": 9,
+      "peakThreads": 9,
+      "turnFirstDeltaP50Ms": 26.41,
+      "turnFirstDeltaP95Ms": 83.66,
+      "turnFirstSentenceP50Ms": 26.41,
+      "turnFirstSentenceP95Ms": 83.67,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.6,
+      "idleHeapUsedMb": 96.2,
+      "idleHeapTotalMb": 144.5,
+      "idleExternalMb": 4.3,
+      "turnTotalP50Ms": 26.53,
+      "turnTotalP95Ms": 84.85,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4823,
+      "firstTurnEstimatedTokens": 1206,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4023.47,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": 595.6,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": {
+          "cpuMhz": null,
+          "throttled": null
+        },
+        "end": {
+          "cpuMhz": null,
+          "throttled": null
+        }
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.22.2",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 311.4,
+        "heapUsedMb": 115.6,
+        "heapTotalMb": 143.2,
+        "externalMb": 5.2,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 1.62,
+      "coldStartMs": 1130.43,
+      "spawnToIpcJsonMs": 882.36,
+      "ipcJsonToDoctorMs": 248.07,
+      "idleRssMb": 278.95,
+      "idleSmaps": {
+        "rssMb": 278.95,
+        "pssMb": 254.44,
+        "pssAnonMb": 220.68,
+        "pssFileMb": 33.76,
+        "anonymousMb": 220.68,
+        "privateDirtyMb": 220.71,
+        "swapMb": 0
+      },
+      "collected": {
+        "rssMb": 279.32,
+        "heapUsedMb": 92.6,
+        "heapTotalMb": 131.13,
+        "externalMb": 3.97,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 128.29,
+        "v8MallocedMb": 1.03,
+        "smaps": {
+          "rssMb": 279.32,
+          "pssMb": 254.82,
+          "pssAnonMb": 221.06,
+          "pssFileMb": 33.76,
+          "anonymousMb": 221.06,
+          "privateDirtyMb": 221.09,
+          "swapMb": 0
+        },
+        "threads": 9,
+        "rssByMapping": [
+          {
+            "kind": "V8 heap pages (anonymous, 256 KiB)",
+            "mappings": 484,
+            "rssMb": 118.18,
+            "pssMb": 118.18
+          },
+          {
+            "kind": "node binary",
+            "mappings": 3,
+            "rssMb": 53.39,
+            "pssMb": 30.73
+          },
+          {
+            "kind": "malloc arenas",
+            "mappings": 7,
+            "rssMb": 49.42,
+            "pssMb": 49.42
+          },
+          {
+            "kind": "malloc main arena ([heap])",
+            "mappings": 1,
+            "rssMb": 28.41,
+            "pssMb": 28.41
+          },
+          {
+            "kind": "anonymous, other",
+            "mappings": 69,
+            "rssMb": 21.77,
+            "pssMb": 21.77
+          },
+          {
+            "kind": "shared libraries",
+            "mappings": 21,
+            "rssMb": 3.4,
+            "pssMb": 1.56
+          },
+          {
+            "kind": "V8 code (anonymous, executable)",
+            "mappings": 14,
+            "rssMb": 2.66,
+            "pssMb": 2.66
+          },
+          {
+            "kind": "add-on linux-arm64.node",
+            "mappings": 3,
+            "rssMb": 1.72,
+            "pssMb": 1.72
+          },
+          {
+            "kind": "thread stacks",
+            "mappings": 10,
+            "rssMb": 0.27,
+            "pssMb": 0.27
+          },
+          {
+            "kind": "main thread stack",
+            "mappings": 1,
+            "rssMb": 0.06,
+            "pssMb": 0.06
+          },
+          {
+            "kind": "other files",
+            "mappings": 1,
+            "rssMb": 0.03,
+            "pssMb": 0.03
+          },
+          {
+            "kind": "kernel ([vdso], [vvar])",
+            "mappings": 1,
+            "rssMb": 0,
+            "pssMb": 0
+          }
+        ]
+      },
+      "collectedRssMb": 279.32,
+      "collectedHeapUsedMb": 92.6,
+      "collectedHeapTotalMb": 131.13,
+      "collectedExternalMb": 3.97,
+      "collectedPssMb": 254.82,
+      "collectedAnonymousMb": 221.06,
+      "peakRssMb": 303.18,
+      "settledRssMb": 303.18,
+      "idleThreads": 9,
+      "peakThreads": 9,
+      "turnFirstDeltaP50Ms": 29.54,
+      "turnFirstDeltaP95Ms": 89.13,
+      "turnFirstSentenceP50Ms": 29.54,
+      "turnFirstSentenceP95Ms": 89.14,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.6,
+      "idleHeapUsedMb": 101.4,
+      "idleHeapTotalMb": 142.6,
+      "idleExternalMb": 5.3,
+      "turnTotalP50Ms": 29.65,
+      "turnTotalP95Ms": 92.64,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4823,
+      "firstTurnEstimatedTokens": 1206,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4023.47,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": 596.8,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": {
+          "cpuMhz": null,
+          "throttled": null
+        },
+        "end": {
+          "cpuMhz": null,
+          "throttled": null
+        }
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.22.2",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 301.8,
+        "heapUsedMb": 115.7,
+        "heapTotalMb": 142.9,
+        "externalMb": 5.2,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 1.65,
+      "coldStartMs": 1144.05,
+      "spawnToIpcJsonMs": 892.48,
+      "ipcJsonToDoctorMs": 251.57,
+      "idleRssMb": 275.34,
+      "idleSmaps": {
+        "rssMb": 275.34,
+        "pssMb": 250.82,
+        "pssAnonMb": 217.05,
+        "pssFileMb": 33.76,
+        "anonymousMb": 217.05,
+        "privateDirtyMb": 217.09,
+        "swapMb": 0
+      },
+      "collected": {
+        "rssMb": 275.91,
+        "heapUsedMb": 92.6,
+        "heapTotalMb": 131.13,
+        "externalMb": 3.97,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 128.54,
+        "v8MallocedMb": 1.03,
+        "smaps": {
+          "rssMb": 275.91,
+          "pssMb": 251.4,
+          "pssAnonMb": 217.64,
+          "pssFileMb": 33.76,
+          "anonymousMb": 217.64,
+          "privateDirtyMb": 217.67,
+          "swapMb": 0
+        },
+        "threads": 9,
+        "rssByMapping": [
+          {
+            "kind": "V8 heap pages (anonymous, 256 KiB)",
+            "mappings": 483,
+            "rssMb": 118.28,
+            "pssMb": 118.28
+          },
+          {
+            "kind": "node binary",
+            "mappings": 3,
+            "rssMb": 53.39,
+            "pssMb": 30.73
+          },
+          {
+            "kind": "malloc arenas",
+            "mappings": 7,
+            "rssMb": 45.94,
+            "pssMb": 45.94
+          },
+          {
+            "kind": "malloc main arena ([heap])",
+            "mappings": 1,
+            "rssMb": 28.37,
+            "pssMb": 28.37
+          },
+          {
+            "kind": "anonymous, other",
+            "mappings": 69,
+            "rssMb": 21.77,
+            "pssMb": 21.77
+          },
+          {
+            "kind": "shared libraries",
+            "mappings": 21,
+            "rssMb": 3.41,
+            "pssMb": 1.56
+          },
+          {
+            "kind": "V8 code (anonymous, executable)",
+            "mappings": 14,
+            "rssMb": 2.66,
+            "pssMb": 2.66
+          },
+          {
+            "kind": "add-on linux-arm64.node",
+            "mappings": 3,
+            "rssMb": 1.72,
+            "pssMb": 1.72
+          },
+          {
+            "kind": "thread stacks",
+            "mappings": 10,
+            "rssMb": 0.27,
+            "pssMb": 0.27
+          },
+          {
+            "kind": "main thread stack",
+            "mappings": 1,
+            "rssMb": 0.05,
+            "pssMb": 0.05
+          },
+          {
+            "kind": "other files",
+            "mappings": 1,
+            "rssMb": 0.03,
+            "pssMb": 0.03
+          },
+          {
+            "kind": "kernel ([vdso], [vvar])",
+            "mappings": 1,
+            "rssMb": 0,
+            "pssMb": 0
+          }
+        ]
+      },
+      "collectedRssMb": 275.91,
+      "collectedHeapUsedMb": 92.6,
+      "collectedHeapTotalMb": 131.13,
+      "collectedExternalMb": 3.97,
+      "collectedPssMb": 251.4,
+      "collectedAnonymousMb": 217.64,
+      "peakRssMb": 279.78,
+      "settledRssMb": 279.78,
+      "idleThreads": 9,
+      "peakThreads": 9,
+      "turnFirstDeltaP50Ms": 27.2,
+      "turnFirstDeltaP95Ms": 82.37,
+      "turnFirstSentenceP50Ms": 27.2,
+      "turnFirstSentenceP95Ms": 82.38,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.6,
+      "idleHeapUsedMb": 101.4,
+      "idleHeapTotalMb": 142.4,
+      "idleExternalMb": 5.2,
+      "turnTotalP50Ms": 27.3,
+      "turnTotalP95Ms": 85.49,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4823,
+      "firstTurnEstimatedTokens": 1206,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4023.47,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": 593.6,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": {
+          "cpuMhz": null,
+          "throttled": null
+        },
+        "end": {
+          "cpuMhz": null,
+          "throttled": null
+        }
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.22.2",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 278.5,
+        "heapUsedMb": 115.6,
+        "heapTotalMb": 142.7,
+        "externalMb": 5.2,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    }
+  ]
+}

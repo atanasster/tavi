@@ -118,6 +118,13 @@ change behaviour or stored data.
 
 ### Changed
 
+- The owner's memory on a small device, measured step by step
+  ([docs/LOW-MEMORY.md](docs/LOW-MEMORY.md#after-the-core-work)): with the
+  device profile under the low-memory unit, on Linux arm64 it holds 262 MB
+  after collection (280 MB before) with 76 MB of heap (95 MB), and is ready in
+  912 ms with a warm cache (1,234 ms). The build writes one-byte output without
+  doc comments, only the owner's languages, MCP and the browser load when
+  first used.
 - The low-memory service unit (`tavi service unit --low-memory`, and every
   device-profile unit) adds `--max-semi-space-size=2` to `NODE_OPTIONS`. On
   Node 24 the owner then holds about 270 MB after collection instead of about

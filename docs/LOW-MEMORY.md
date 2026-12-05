@@ -120,6 +120,25 @@ The owner with `--profile device`, before the memory work: `reports/tier0/00-bas
 
 Taken with `node scripts/profile-serve.mjs --iterations 5 --unit-flags --gc --heap-snapshot --serve-arg=--profile --serve-arg=device` (the Linux run through `scripts/profile-linux.sh docker`, in a container limited to 4 cores), Node 22, medians of 5 runs. The container's run was marked `noisy` (a load of 5.1 on its 4 cores), so its times are for comparison only. A memory target for a board is compared with the RSS after two collections on Linux arm64, under the service unit's flags; a start-up target with the warm-cache start. Of the heap, 39 MB is strings, 33 MB of them module source, 14.5 MB of that the second byte of sources stored two bytes a character.
 
+### After the core work
+
+Each step measured at its own commit the way the baseline was (`reports/tier0/<step>-mac.json` and `<step>-docker-arm64.json`, with `serve-loads-<step>-*.json`), the last row at the current tip under the unit's flags as they now are (`reports/tier0/flags/`). RSS after two collections, the heap used, and the warm-cache start; Linux arm64 in the container, then the Mac.
+
+| Step | RSS | Heap used | Warm start |
+| :--- | ---: | ---: | ---: |
+| Baseline (Node 22) | 279.8 / 276.7 MB | 95.2 / 95.8 MB | 1,234 / 1,207 ms |
+| One-byte output for contracts | 286.9 / 272.6 MB | 92.6 / 93.2 MB | 1,130 / 1,209 ms |
+| One-byte output, no JSDoc, every package | 267.8 / 257.2 MB | 83.4 / 84.0 MB | 1,067 / 1,116 ms |
+| Only the languages the owner speaks | 259.3 / 255.7 MB | 82.1 / 82.8 MB | 1,068 / 1,137 ms |
+| MCP loaded at first use | 255.3 / 251.9 MB | 77.8 / 78.4 MB | 1,046 / 1,103 ms |
+| Node 24, the heap cap alone | 430.3 / 436.1 MB | 74.9 / 75.5 MB | — / 1,059 ms |
+| The browser loaded at first use | 438.7 / 431.3 MB | 74.8 / 75.1 MB | — / — |
+| Now: with the 2 MB semi-space and two arenas | 262.0 / 277.3 MB | 76.1 / 77.0 MB | 912 / 1,039 ms |
+
+The Node 24 rows hold the young generation V8 keeps there (see below); their container run was noisy where a time is missing. Bundling the agent host with its LangChain packages was tried and not kept: the serve path fell from 1,119 to 1,023 modules, but `@langchain/core` still loaded beside it through the runtime's checkpointer, two copies, and neither the heap (82.8 to 80.5 MB) nor the cold start moved beyond the runs' spread.
+
+So on Linux arm64 the owner holds 262 MB after collection, not the 130 MB aimed at, and is ready in 912 ms with a warm cache, not 800 ms. What is left, measured: of the 15.1 MB of code it loads, `@tavi/cli` is 3.8 MB (its `composition` chunk 1.3 MB, all hosts), `@tavi/runtime` 1.8 MB, `@tavi/contracts` 1.3 MB, `zod` 1.0 MB, `@langchain/core` and `langsmith` 1.6 MB, the MCP client 0.9 MB (flights uses it on the device profile) and the AI SDK 1.9 MB. In the baseline's heap, `zod`'s compiled code was 7.2 MB, the second largest after the CLI's 10.3 MB. Lazy schemas in contracts, splitting the composition chunk and one serve bundle are the levers left, each with its own decision.
+
 ### Node flags, measured
 
 The low-memory flags are `--max-old-space-size=192 --max-semi-space-size=2`. Node 24's V8 gives the young generation semi-spaces of up to 64 MB, against 16 MB on Node 22, and keeps them after a collection: under the heap cap alone the owner held 210 MB of heap for 75 MB used, and 431 MB of RSS. Measured with `--profile device`, `--unit-flags --gc --turns 10`, 5 runs each (`reports/tier0/flags/`, Linux arm64 in a container, then the Mac):
