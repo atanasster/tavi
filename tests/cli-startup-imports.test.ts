@@ -170,4 +170,19 @@ describe("CLI start-up imports", () => {
     expect(loaded.length).toBeGreaterThan(0);
     expect(new Set(loaded)).toEqual(new Set(["@tavi/plugin-router"]));
   });
+
+  // The guard mod's pack: its check is loaded when `tavi.guard` starts, and its manifest (its id and hooks' disclosure)
+  // is built in, so an install without the pack still lists the plugin and says what its hook would do.
+  it("loads @tavi/plugin-guard only by import(), and never its manifest, which is built in", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const statically = chunks.filter((file) =>
+      staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some((specifier) => specifier.startsWith("@tavi/plugin-guard")),
+    );
+    expect(statically).toEqual([]);
+    const loaded = chunks.flatMap((file) =>
+      importedBy(readFileSync(join(dist, file), "utf8")).filter((specifier) => specifier.startsWith("@tavi/plugin-guard")),
+    );
+    expect(loaded.length).toBeGreaterThan(0);
+    expect(new Set(loaded)).toEqual(new Set(["@tavi/plugin-guard"]));
+  });
 });

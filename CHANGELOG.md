@@ -41,6 +41,15 @@ change behaviour or stored data.
   own models as with routing off, and the routing settings stay saved. The
   prebuilt installer installs every packed package, so a full install is
   unchanged.
+- The guard mod is a pack of its own: `@tavi/plugin-guard`, the check behind
+  `tavi.guard`, is no longer a dependency of the CLI. Without it,
+  `tavi plugins list` shows `tavi.guard` as `not installed` and
+  `tavi plugins enable tavi.guard` says how to install it. A guard turned on
+  before its pack was removed fails closed: every shell command asks first,
+  or is refused where nobody can approve, saying how to install the pack or
+  turn the guard off, and `tavi doctor` warns that it is on but not
+  installed. The prebuilt installer installs every packed package, so a full
+  install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

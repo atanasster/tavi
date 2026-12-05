@@ -341,18 +341,34 @@ export interface DoctorDocument {
 /** `doctor`'s `pluginPackages`: each built-in with a package of its own (`BuiltinPluginInfo.package`), by whether it is installed. */
 interface PluginPackagesReport {
   readonly installed: readonly string[];
-  readonly missing: readonly { readonly pluginId: string; readonly package: string }[];
+  readonly missing: readonly { readonly pluginId: string; readonly package: string; readonly warning?: string }[];
 }
 
-/** The built-ins of `views` whose package an install may leave out, as installed or not. */
+/** What a built-in off by default does while a person has turned it on and its package is not installed. */
+const ON_BUT_MISSING: Readonly<Record<string, string>> = {
+  "tavi.guard": "; until then every shell command asks first, or is refused where nobody can answer",
+};
+
+/**
+ * The built-ins of `views` whose package an install may leave out, as installed or not. One off by default that a
+ * person turned on is warned about when missing: they asked for it, and it is not there.
+ */
 function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesReport {
   const installed: string[] = [];
-  const missing: { readonly pluginId: string; readonly package: string }[] = [];
+  const missing: { readonly pluginId: string; readonly package: string; readonly warning?: string }[] = [];
   for (const builtin of BUILTIN_PLUGINS) {
     if (builtin.package === undefined) continue;
     const view = views.find((candidate) => candidate.kind === "builtin" && candidate.id === builtin.id);
-    if (view?.installed === false) missing.push({ pluginId: builtin.id, package: builtin.package });
-    else installed.push(builtin.id);
+    if (view?.installed !== false) {
+      installed.push(builtin.id);
+      continue;
+    }
+    const turnedOn = builtin.enabledByDefault === false && view.enabled;
+    missing.push({
+      pluginId: builtin.id,
+      package: builtin.package,
+      ...(turnedOn ? { warning: `it is on but ${builtin.id} is not installed${ON_BUT_MISSING[builtin.id] ?? ""}` } : {}),
+    });
   }
   return { installed, missing };
 }

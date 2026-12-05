@@ -427,7 +427,11 @@ function pluginPackageLines(packages: Record<string, unknown>, t: CoreT): string
     `– ${t("cli.doctor.packagesMissing", {
       plugins: missing.map((entry) => `${String(entry["pluginId"])} (${String(entry["package"])})`).join(", "),
     })}`,
-    ...missing.map((entry) => `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(entry["pluginId"])}` })}`),
+    ...missing.flatMap((entry) => [
+      // One a person turned on: said, as it came, before how to add it.
+      ...(typeof entry["warning"] === "string" ? [`    ${String(entry["pluginId"])}: ${entry["warning"]}`] : []),
+      `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(entry["pluginId"])}` })}`,
+    ]),
   ];
 }
 

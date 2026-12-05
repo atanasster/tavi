@@ -379,9 +379,6 @@ importers:
       '@tavi/plugin-gmail':
         specifier: workspace:*
         version: link:../../packages/builtin/gmail
-      '@tavi/plugin-guard':
-        specifier: workspace:*
-        version: link:../../packages/builtin/guard
       '@tavi/plugin-limits':
         specifier: workspace:*
         version: link:../../packages/builtin/limits
@@ -452,6 +449,9 @@ importers:
       '@tavi/pdf-ocr':
         specifier: workspace:*
         version: link:../../packages/pdf-ocr
+      '@tavi/plugin-guard':
+        specifier: workspace:*
+        version: link:../../packages/builtin/guard
       '@tavi/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit

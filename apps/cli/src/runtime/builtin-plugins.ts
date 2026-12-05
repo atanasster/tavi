@@ -82,6 +82,7 @@ import { createHeartbeatTurnRunner } from "../features/heartbeat/turns.js";
 import { chooseRoleTarget, connectionLocality, startTaskSummarizer } from "@tavi/agent-host/task-summarizer";
 import { createReminderDelivery } from "../features/reminders/delivery.js";
 import { GUARD_MODS, GUARD_PLUGIN_ID } from "@tavi/plugin-guard/manifest";
+import { guardMissingCheck } from "../features/plugins/guard-missing.js";
 import {
   BUILTIN_CHANNELS,
   CHANNEL_HOST_PLUGIN_ID,
@@ -710,14 +711,25 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     },
     {
       // A first-party mod, off until enabled: its hook joins every turn while it runs, and leaves at once when it is
-      // disabled, without a restart.
+      // disabled, without a restart. Its package is the `guard` pack's. Turned on in an install without it, it fails
+      // closed rather than open: every shell command it would have read is asked about, or refused where nobody can
+      // answer, saying how to add it or turn it off (`guardMissingCheck`). Off, it is not composed, as any built-in.
       id: GUARD_PLUGIN_ID,
       version: "0.0.0",
       provides: [],
       requires: [],
       start: async ({ scope }) => {
-        const { guardCheck } = await import("@tavi/plugin-guard");
-        const withdraw = turnHooks.register(GUARD_PLUGIN_ID, GUARD_MODS.hooks, "tool.check", undefined, guardCheck);
+        const plugin = builtinInstalled(GUARD_PLUGIN_ID)
+          ? await optionalImport<typeof import("@tavi/plugin-guard")>(
+              "@tavi/plugin-guard",
+              "@tavi/plugin-guard",
+              () => import("@tavi/plugin-guard"),
+            )
+          : undefined;
+        if (plugin === undefined)
+          logger.warn("tavi.guard is on but not installed; every shell command asks first", { pluginId: GUARD_PLUGIN_ID });
+        const check = plugin?.guardCheck ?? guardMissingCheck;
+        const withdraw = turnHooks.register(GUARD_PLUGIN_ID, GUARD_MODS.hooks, "tool.check", undefined, check);
         late.liveBuiltinWithdrawals.set(GUARD_PLUGIN_ID, withdraw);
         scope.defer(() => {
           late.liveBuiltinWithdrawals.delete(GUARD_PLUGIN_ID);

@@ -26,7 +26,8 @@ export default defineConfig({
       "@tavi/video-transcribe",
       "@tavi/plugin-sensors",
       "@tavi/plugin-router",
+      "@tavi/plugin-guard",
     ],
-    alwaysBundle: ["@tavi/plugin-router/manifest"],
+    alwaysBundle: ["@tavi/plugin-router/manifest", "@tavi/plugin-guard/manifest"],
   },
 });

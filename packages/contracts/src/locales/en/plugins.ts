@@ -164,6 +164,9 @@ export const plugins = {
   "plugins.guard.disclosure": "Asks before a shell command that deletes or overwrites files, and says what it would touch.",
   "plugins.guard.reason": "This command {does}.",
   "plugins.guard.reasonPaths": "This command {does}: {paths}.",
+  // Said for every shell command while the guard is on but its package is not installed.
+  "plugins.guard.notInstalled":
+    "The tavi.guard plugin is on but not installed, so it cannot check this command. Install it with: tavi plugins install tavi.guard, or turn it off with: tavi plugins disable tavi.guard",
   "plugins.guard.does.overwrite": "overwrites a file",
   "plugins.guard.does.dropDatabase": "drops database objects",
   "plugins.guard.does.removeRecursive": "deletes files and folders recursively",

@@ -163,6 +163,8 @@ export const plugins = {
   "plugins.guard.disclosure": "Пита преди команда в терминала, която изтрива или презаписва файлове, и казва какво ще засегне.",
   "plugins.guard.reason": "Тази команда {does}.",
   "plugins.guard.reasonPaths": "Тази команда {does}: {paths}.",
+  "plugins.guard.notInstalled":
+    "Плъгинът tavi.guard е включен, но не е инсталиран, затова не може да провери тази команда. Инсталирайте го с: tavi plugins install tavi.guard или го изключете с: tavi plugins disable tavi.guard",
   "plugins.guard.does.overwrite": "презаписва файл",
   "plugins.guard.does.dropDatabase": "изтрива обекти от база данни",
   "plugins.guard.does.removeRecursive": "изтрива файлове и папки заедно със съдържанието им",

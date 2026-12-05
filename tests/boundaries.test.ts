@@ -165,6 +165,15 @@ describe("declared dependency direction", () => {
     expect(cli.devDependencies).toHaveProperty("@tavi/plugin-router", "workspace:*");
   });
 
+  it("keeps the guard mod's package, the `guard` pack's, a dev dependency of the CLI", () => {
+    expect(WORKSPACE).toContain("packages/builtin/guard");
+    expect(Object.keys(manifest("packages/builtin/guard/package.json").dependencies ?? {})).toEqual(["@tavi/contracts"]);
+    // A checkout has it; an install may leave the pack out (`scripts/packs.config.json`).
+    const cli = manifest("apps/cli/package.json");
+    expect(cli.dependencies ?? {}).not.toHaveProperty("@tavi/plugin-guard");
+    expect(cli.devDependencies).toHaveProperty("@tavi/plugin-guard", "workspace:*");
+  });
+
   it("keeps plug-in packages on no workspace package but contracts, the node kit and their own kits (a channel's, the channel kit)", () => {
     // The channel kit is what every channel connector shares,
     // and itself depends on nothing but contracts, so a channel on it is still on contracts alone.
