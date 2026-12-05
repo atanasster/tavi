@@ -1070,7 +1070,7 @@ All take `--data-dir <path>`. Full options are in
 
 ## Architecture
 
-Browser automation, confinement, live DevTools screencasting, and human takeover span `@tavi/contracts`, `@tavi/plugin-browser`, `@tavi/plugin-browser-view`, `@tavi/cli`, and `@tavi/ui`:
+Browser automation, confinement, live DevTools screencasting, and human takeover span `@tavi/contracts`, `@tavi/plugin-browser`, `@tavi/plugin-browser-view`, `@tavi/cli`, and `@tavi/canvas`:
 
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |

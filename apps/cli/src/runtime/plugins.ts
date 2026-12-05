@@ -49,8 +49,12 @@ export async function composePlugins(composed: AccessContext) {
     tools,
   } = composed;
   late.withdrawExternal = async () => undefined;
-  // UI built-ins carry the hash of the files the canvas build ships.
-  const builtinPluginInfos = builtinPluginsWithUi(builtCanvasDirectory());
+  // UI built-ins carry the hash of the files the canvas build ships. Without the `web-ui` pack there is no canvas: no
+  // UI built-in is offered, which an install may choose, so it is said once, not warned.
+  const canvasDirectory = builtCanvasDirectory();
+  if (canvasDirectory === undefined)
+    logger.info("the web canvas is not installed: no UI plugin is offered and `tavi ui` is unavailable", { package: "@tavi/canvas" });
+  const builtinPluginInfos = builtinPluginsWithUi(canvasDirectory);
   const pluginRegistry = new PluginRegistry({
     client: store,
     directory: join(options.dataDirectory, "plugins"),

@@ -1,5 +1,5 @@
 # Literal values in the canvas stylesheets and the plugin UI stylesheets
-# (`pnpm --filter @tavi/ui lint:css`; test/styles/plugin-css.test.ts runs the
+# (`pnpm --filter @tavi/canvas lint:css`; test/styles/plugin-css.test.ts runs the
 # same config over packages/builtin/browser-view/ui and examples/ui-plugins).
 # Every colour, alpha, spacing step, size, radius, stroke, type step, layer,
 # opacity, duration and easing is a token in src/styles/tokens.css, so a

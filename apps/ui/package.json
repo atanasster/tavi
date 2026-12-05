@@ -1,5 +1,5 @@
 {
-  "name": "@tavi/ui",
+  "name": "@tavi/canvas",
   "version": "0.5.0",
   "private": true,
   "license": "MIT",
@@ -14,7 +14,18 @@
     "url": "https://github.com/atanasster/tavi/issues"
   },
   "type": "module",
-  "description": "The tavi web canvas: a static bundle `tavi ui` serves, shipped inside @tavi/cli (never installed as a package)",
+  "description": "The tavi web canvas: the static bundle `tavi ui` serves (the `web-ui` pack), installed beside @tavi/cli",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      "./package.json": "./package.json"
+    }
+  },
   "scripts": {
     "build": "vite build && vite build -c vite.display.config.ts && node scripts/copy-plugins.mjs && pnpm --workspace-root run notices . dist/THIRD-PARTY-NOTICES.txt \"Third-party software bundled into the web canvas.\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -12,9 +12,9 @@ import {
   ADD_ON_ONLY,
   packPackagesBeside,
   HEADLESS_FORBIDDEN,
-  headlessPackageDirectories,
   installedClosure,
   licenceAllowed,
+  releasePackageDirectories,
   requiredFrameworkPeers,
   violations,
   type DependencyManifest,
@@ -70,14 +70,13 @@ interface WorkspacePackage {
 }
 
 /**
- * Everything a `tavi` install needs, packed: every workspace package but the
- * web canvas (whose build ships inside `@tavi/cli`), read from the tree as the
- * workspace gate reads it. That includes the private built-in plugin
+ * Everything a `tavi` install needs, packed: every headless workspace package and the web canvas (`@tavi/canvas`,
+ * the `web-ui` pack's static build), read from the tree as the workspace gate reads it. That includes the private built-in plugin
  * packages (`packages/builtin/*`), which exist nowhere but here (an install
  * of the CLI alone would ask the registry for them), and the client front
  * ends share.
  */
-const packages: WorkspacePackage[] = headlessPackageDirectories(repositoryRoot).map((directory) => {
+const packages: WorkspacePackage[] = releasePackageDirectories(repositoryRoot).map((directory) => {
   const manifest = JSON.parse(readFileSync(join(repositoryRoot, directory, "package.json"), "utf8")) as Record<string, unknown>;
   return { directory, name: String(manifest["name"]), manifest };
 });
@@ -293,7 +292,8 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
       for (const path of entries) {
         // The prefix check is the real guard; no sources, tests, fixtures or
         // installed dependencies may ship.
-        // The CLI also ships the web canvas's build, beside `dist/`:
+        // The CLI also ships the web canvas's build, beside `dist/`, for one release more (`@tavi/canvas` packs it as
+        // its `dist/`):
         // its page and tab icon, hashed scripts, stylesheet and bundled font
         // assets (KaTeX's stylesheet references woff2, woff and ttf faces, so
         // all three ship), plus the built-in UI plugins' built files under
@@ -403,20 +403,34 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     expect(carriers, "the adapted saver ships in some pack").not.toEqual([]);
   });
 
-  it("ships the web canvas inside the CLI's pack, and nowhere else", () => {
+  it("ships the web canvas as its own package, and in the CLI's pack for one release more", () => {
+    const builtRoot = join(repositoryRoot, "apps/ui/dist");
+    const builtFiles = (prefix: string) =>
+      [...walk(builtRoot)]
+        .filter((entry) => !entry.isDirectory)
+        .map((entry) => `${prefix}${relative(builtRoot, entry.path).split("\\").join("/")}`)
+        .sort();
+    // `@tavi/canvas`, the `web-ui` pack's package: its build as `dist/`, and nothing it is built from.
+    const canvas = packages.find((entry) => entry.name === "@tavi/canvas");
+    if (canvas === undefined) throw new Error("@tavi/canvas was not packed");
+    const packed = tarballEntries(tarballPath(canvas));
+    expect(packed.filter((path) => path.startsWith("package/dist/")).sort()).toEqual(builtFiles("package/dist/"));
+    expect(packed).toEqual(expect.arrayContaining(["package/dist/index.html", "package/dist/THIRD-PARTY-NOTICES.txt"]));
+    expect(packed.some((path) => /^package\/dist\/assets\/[^/]+\.js$/.test(path))).toBe(true);
+    const manifest = packedManifest(tarballPath(canvas));
+    // A package with nothing to install: its React DOM and Vite are inside its build.
+    for (const section of ["dependencies", "peerDependencies", "optionalDependencies"])
+      expect(manifest[section] ?? {}, `@tavi/canvas ${section}`).toEqual({});
+    // The CLI keeps a copy beside its `dist/`, where `tavi ui` looks when the package is absent, until that fallback goes.
     const cli = packages.find((entry) => entry.name === "@tavi/cli");
     if (cli === undefined) throw new Error("@tavi/cli was not packed");
     const entries = tarballEntries(tarballPath(cli));
-    const builtRoot = join(repositoryRoot, "apps/ui/dist");
-    const builtFiles = [...walk(builtRoot)]
-      .filter((entry) => !entry.isDirectory)
-      .map((entry) => `package/ui-dist/${relative(builtRoot, entry.path).split("\\").join("/")}`)
-      .sort();
-    expect(entries.filter((path) => path.startsWith("package/ui-dist/")).sort()).toEqual(builtFiles);
+    expect(entries.filter((path) => path.startsWith("package/ui-dist/")).sort()).toEqual(builtFiles("package/ui-dist/"));
     expect(entries).toContain("package/ui-dist/index.html");
     expect(entries, "the canvas carries its bundled packages' notices").toContain("package/ui-dist/THIRD-PARTY-NOTICES.txt");
-    expect(entries.some((path) => /^package\/ui-dist\/assets\/[^/]+\.js$/.test(path))).toBe(true);
-    expect(packages.map((entry) => entry.name)).not.toContain("@tavi/ui");
+    // Nothing the CLI installs pulls it in: it is installed beside the CLI, as the packs' packages are.
+    expect(Object.keys((packedManifest(tarballPath(cli))["dependencies"] ?? {}) as Record<string, string>)).not.toContain("@tavi/canvas");
+    expect(packPackagesBeside(repositoryRoot)).toContain("@tavi/canvas");
   });
 
   it("ships no test-only surface in any pack", () => {
@@ -706,8 +720,15 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
         return `${copy.version}=${prebuilt ? "prebuilt" : "compiled"}`;
       });
 
-      // The canvas `tavi ui` serves, where the installed CLI looks for it: beside its `dist/`.
-      expect(existsSync(join(nodeModules, "@tavi/cli", "ui-dist", "index.html")), "the web canvas is installed").toBe(true);
+      // The canvas `tavi ui` serves: a full install has the canvas package, built.
+      expect(existsSync(join(nodeModules, "@tavi", "canvas", "dist", "index.html")), "the web canvas is installed").toBe(true);
+      // And the installed CLI resolves it by its manifest, as `tavi ui` does.
+      expect(
+        run(process.execPath, ["--input-type=module", "-e", "console.log(import.meta.resolve('@tavi/canvas/package.json'))"], {
+          encoding: "utf8",
+          cwd: join(nodeModules, "@tavi", "cli"),
+        }).trim(),
+      ).toContain("/node_modules/@tavi/canvas/package.json");
 
       for (const entry of packages) {
         const installedPackage = join(nodeModules, entry.name);
@@ -1069,8 +1090,8 @@ describe("the prebuilt installer", () => {
           );
         // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
         // routing's, the guard's, flight search's, desktop control's, the daily brief's, the video and PDF engines', the
-        // browser's (its engine, live view and site skills), the Telegram, Gmail and Mailgun channels', and the channel
-        // kit they share (no package the CLI installs reaches it any more) among them.
+        // browser's (its engine, live view and site skills), the Telegram, Gmail and Mailgun channels', the channel
+        // kit they share (no package the CLI installs reaches it any more) and the web canvas among them.
         expect(packPackagesBeside(repositoryRoot)).toEqual(
           expect.arrayContaining([
             "@tavi/plugin-router",
@@ -1088,6 +1109,7 @@ describe("the prebuilt installer", () => {
             "@tavi/plugin-gmail",
             "@tavi/plugin-mailgun",
             "@tavi/channel-kit",
+            "@tavi/canvas",
           ]),
         );
         for (const name of packPackagesBeside(repositoryRoot))

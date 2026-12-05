@@ -80,8 +80,10 @@ pnpm run test:coverage  # every package's tests with coverage, summed per packag
 ```
 
 - `build` builds each package's dependencies first (`^build`). `@tavi/cli`'s
-  build also waits for `@tavi/ui`, then copies the canvas into
-  `apps/cli/ui-dist` (`apps/cli/scripts/copy-canvas.mjs`). Outputs are
+  build also waits for `@tavi/canvas` (`apps/ui`, a development dependency
+  of the CLI, so a checkout resolves it), then copies the canvas into
+  `apps/cli/ui-dist` (`apps/cli/scripts/copy-canvas.mjs`), where `tavi ui`
+  still looks when the package is absent. Outputs are
   `dist/`, `dist-plugin/` (external plugins) and `ui-dist/`.
 - A package on the shared preset (`scripts/tsdown-preset.mjs`, spread into its
   `tsdown.config.ts` as `...oneByteOutput()`) emits ASCII JavaScript with no
@@ -193,7 +195,7 @@ rules:
 - Its manifest names no plugin package in any dependency field (the plugin kit
   and plugin types aside).
 - Its `src/`, `test/` and `scripts/`, recursively, import no other plugin
-  package, nor `@tavi/cli`, `@tavi/ui`, `@tavi/agent-host` or `@tavi/runtime`,
+  package, nor `@tavi/cli`, `@tavi/canvas`, `@tavi/agent-host` or `@tavi/runtime`,
   and `@tavi/test-support` only from `test/`; each kind of the plugin kit,
   however deep its files nest, imports contracts and its own files alone.
 - Nothing in those directories climbs out of the package by a relative import or
@@ -667,7 +669,7 @@ The owner's start is cut by Node's compile cache (`bin/executable.ts` turns it o
 ## Web bundle budget
 
 ```bash
-pnpm --filter @tavi/ui analyze
+pnpm --filter @tavi/canvas analyze
 ```
 
 Builds the canvas into `apps/ui/dist/` and prints every chunk in

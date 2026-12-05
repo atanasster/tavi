@@ -21,7 +21,7 @@ import { run } from "./support/process.js";
  * (every word the canvas says, which views used to carry inline in their own,
  * often lazy, chunks) is in the first load, about 75 KiB, and the Bulgarian one
  * is a chunk of its own, about 90 KiB, fetched only when Bulgarian is chosen
- * (first load then 437 KiB, all JavaScript 901 KiB). To re-measure: `pnpm --filter @tavi/ui analyze` prints every
+ * (first load then 437 KiB, all JavaScript 901 KiB). To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
  */
@@ -31,11 +31,11 @@ const dist = join(root, "apps/ui/dist");
 const built = existsSync(join(dist, "index.html"));
 if (!built && process.env["CI"]) {
   // In CI a missing build is a failure, not a skip: a skipped budget would leave the run green.
-  throw new Error(`web bundle budget: ${dist} has no build in CI; build @tavi/ui before this suite`);
+  throw new Error(`web bundle budget: ${dist} has no build in CI; build @tavi/canvas before this suite`);
 }
 if (!built) {
   // Said, not silent: a budget that does not run should be visible in the suite's output.
-  console.warn(`web bundle budget skipped: ${dist} has no build; run \`pnpm run build\` (or \`pnpm --filter @tavi/ui build\`)`);
+  console.warn(`web bundle budget skipped: ${dist} has no build; run \`pnpm run build\` (or \`pnpm --filter @tavi/canvas build\`)`);
 }
 
 const KIB = 1024;

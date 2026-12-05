@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { headlessPackageDirectories } from "../tests/support/dependency-rules.ts";
+import { releasePackageDirectories } from "../tests/support/dependency-rules.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -67,7 +67,7 @@ function main() {
   mkdirSync(out, { recursive: true });
 
   if (!process.argv.includes("--no-build")) pnpm(["run", "build"]);
-  for (const directory of headlessPackageDirectories(root)) pnpm(["--filter", `./${directory}`, "pack", "--pack-destination", out]);
+  for (const directory of releasePackageDirectories(root)) pnpm(["--filter", `./${directory}`, "pack", "--pack-destination", out]);
 
   copyFileSync(join(root, "scripts", "install.sh"), join(out, "install.sh"));
   writeChecksums(out);

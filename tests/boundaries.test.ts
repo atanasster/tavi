@@ -122,22 +122,32 @@ describe("declared dependency direction", () => {
     }
   });
 
-  it("keeps the web canvas out of every install: private, built from devDependencies, depended on by nothing", () => {
+  it("keeps the web canvas a package with nothing to install, which only the CLI names, as a development dependency", () => {
     expect([...NOT_HEADLESS]).toEqual(["apps/ui"]);
-    const ui = manifest("apps/ui/package.json") as ReturnType<typeof manifest> & { readonly private?: boolean };
+    const ui = manifest("apps/ui/package.json") as ReturnType<typeof manifest> & {
+      readonly name?: string;
+      readonly private?: boolean;
+      readonly files?: readonly string[];
+    };
+    expect(ui.name).toBe("@tavi/canvas");
     expect(ui.private).toBe(true);
+    // Its build, and nothing it is built from.
+    expect(ui.files).toEqual(["dist"]);
     // Bundled, so nothing is a dependency an install would resolve — an
     // optional one is installed all the same.
     expect(ui.dependencies ?? {}).toEqual({});
     expect(ui.peerDependencies ?? {}).toEqual({});
     expect(ui.optionalDependencies ?? {}).toEqual({});
+    // The `web-ui` pack's package, installed beside the CLI: the CLI keeps it as a development dependency so a
+    // checkout resolves it, and nothing else names it.
     for (const path of CLOSURE) {
       const pkg = manifest(path);
       for (const section of SECTIONS) {
-        expect(Object.keys(pkg[section] ?? {}), `${path} ${section}`).not.toContain("@tavi/ui");
+        const allowed = path === "apps/cli/package.json" && section === "devDependencies";
+        expect(Object.keys(pkg[section] ?? {}).includes("@tavi/canvas"), `${path} ${section}`).toBe(allowed);
       }
     }
-    // The CLI ships its build, as files beside `dist/`.
+    // The CLI still ships a copy of its build, as files beside `dist/`, for one release.
     expect((manifest("apps/cli/package.json") as { readonly files?: readonly string[] }).files).toEqual(["dist", "ui-dist"]);
   });
 
@@ -796,7 +806,7 @@ describe("test support", () => {
     expect(violations("@tavi/runtime", { dependencies: { "@tavi/test-support": "workspace:*" } })).toEqual([
       "@tavi/test-support in dependencies",
     ]);
-    expect(violations("@tavi/ui", { optionalDependencies: { support: "npm:@tavi/test-support@0.1.0" } })).toEqual([
+    expect(violations("@tavi/canvas", { optionalDependencies: { support: "npm:@tavi/test-support@0.1.0" } })).toEqual([
       "@tavi/test-support in optionalDependencies",
     ]);
   });

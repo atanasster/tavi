@@ -185,6 +185,9 @@ const DEPENDENCY_EXCEPTIONS: Readonly<Record<string, Readonly<Record<string, rea
   "@tavi/cli": { react: ["devDependencies", "peerDependencies"], ink: ["devDependencies", "peerDependencies"] },
   // An optional peer npm does not install, and the tests' own copy.
   "@tavi/plugin-browser": { playwright: ["devDependencies", "peerDependencies"] },
+  // The web canvas's build: React and React DOM are bundled into its static files, development dependencies alone
+  // (its packed manifest keeps them, and no install resolves a package's development dependencies).
+  "@tavi/canvas": { react: ["devDependencies"], "react-dom": ["devDependencies"] },
 };
 
 /** Whether `pkg` may declare `dependency` in `section`. */
@@ -264,11 +267,18 @@ export function workspacePackageDirectories(repositoryRoot: string): string[] {
 
 /**
  * Workspace packages outside the headless closure, each listed deliberately,
- * never by omission: the web canvas (`apps/ui`) is a static
- * bundle `@tavi/cli`'s build copies into its `ui-dist/`. It is never packed or
- * installed, so its React DOM and Vite reach no consumer.
+ * never by omission: the web canvas (`apps/ui`, `@tavi/canvas`) is a static
+ * bundle built from development dependencies alone. It has no dependencies,
+ * so packing and installing it (`PACKED_NOT_HEADLESS`) brings its React DOM
+ * and Vite to no consumer.
  */
 export const NOT_HEADLESS: readonly string[] = ["apps/ui"];
+
+/**
+ * Of `NOT_HEADLESS`, what a release still packs: the web canvas, the `web-ui` pack's package, installed beside the CLI
+ * like the other packs' packages (`packPackagesBeside`).
+ */
+const PACKED_NOT_HEADLESS: readonly string[] = ["apps/ui"];
 
 /**
  * Add-ons a person installs beside `tavi`: packed
@@ -291,9 +301,9 @@ export function packPackagesBeside(repositoryRoot: string): string[] {
   // altogether is not "beside" it, and the release checks still miss it.
   const development = new Set(Object.keys(cli.devDependencies ?? {}));
   const reached = new Set(installedClosure(repositoryRoot, ["apps/cli"]).map((entry) => entry.manifest.name));
-  // Only what a release packs: the web canvas's package, in a pack of its own, is not one.
+  // Only what a release packs.
   const packed = new Set(
-    headlessPackageDirectories(repositoryRoot).map(
+    releasePackageDirectories(repositoryRoot).map(
       (directory) => (JSON.parse(readFileSync(join(repositoryRoot, directory, "package.json"), "utf8")) as DependencyManifest).name,
     ),
   );
@@ -357,6 +367,11 @@ export function headlessPackageDirectories(repositoryRoot: string): string[] {
       !TEST_SUPPORT.includes(directory) &&
       !NOT_YET_WIRED.includes(directory),
   );
+}
+
+/** The workspace packages a release packs: the headless ones, and the web canvas (`PACKED_NOT_HEADLESS`). */
+export function releasePackageDirectories(repositoryRoot: string): string[] {
+  return [...headlessPackageDirectories(repositoryRoot), ...PACKED_NOT_HEADLESS].sort();
 }
 
 export function readManifest(repositoryRoot: string, directory: string): DependencyManifest & Record<string, unknown> {

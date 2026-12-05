@@ -21,6 +21,14 @@ its own), and Ctrl-C to stop it. The owner and its runs are untouched. A tab
 whose sign-in has ended (`tavi ui` restarted, or 12 hours passed) says so; open
 a new link in that same tab and it loads again and signs in with it.
 
+The canvas is the `web-ui` pack: the package `@tavi/canvas`, its built page,
+installed beside the CLI (the prebuilt installer adds it). `tavi ui` serves it
+from there, or from the copy the CLI still carries in its `ui-dist/` for one
+release more. With neither, `tavi ui` prints `The web UI is not installed.
+Install it with: tavi plugins install web-ui` and exits `4`, owner or not;
+`tavi serve` still starts, says once in its log that the canvas is not
+installed, and offers no plugin's UI.
+
 `--idle-exit <minutes>` stops `tavi ui` once no tab has been open that long;
 asking for another link starts the wait again. On a device
 (`TAVI_PROFILE=device`) it defaults to 15: the web UI is for setup and
@@ -1454,7 +1462,7 @@ page follows it again.
 
 ## Architecture
 
-`tavi ui` combines a loopback HTTP + WebSocket bridge in `@tavi/cli`, a browser transport client in `@tavi/client/browser`, and the React 19 + Vite single-page application in `@tavi/ui`:
+`tavi ui` combines a loopback HTTP + WebSocket bridge in `@tavi/cli`, a browser transport client in `@tavi/client/browser`, and the React 19 + Vite single-page application in `@tavi/canvas`:
 
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |

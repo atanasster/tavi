@@ -94,7 +94,7 @@ A plugin can replace which steps setup walks and their words, for example a comp
 
 ## Architecture
 
-Onboarding and setup share a single readiness and checklist model across `@tavi/contracts`, `@tavi/plugin-kit/onboarding`, `@tavi/agent-host`, `@tavi/runtime`, `@tavi/cli`, and `@tavi/ui`:
+Onboarding and setup share a single readiness and checklist model across `@tavi/contracts`, `@tavi/plugin-kit/onboarding`, `@tavi/agent-host`, `@tavi/runtime`, `@tavi/cli`, and `@tavi/canvas`:
 
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |

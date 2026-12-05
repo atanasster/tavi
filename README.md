@@ -304,7 +304,7 @@ numbers Tavi relies on, how fast it stops and how soon it stops on its own when 
 | :--- | :--- |
 | `tavi onboard` / `setup` | Set up what is still open / go through every step again |
 | `tavi serve` | Start the owner |
-| `tavi chat` / `ui` / `run` | Terminal UI / web canvas / one task per command |
+| `tavi chat` / `ui` / `run` | Terminal UI / web canvas / one task per command; an install without the `terminal-ui` or `web-ui` pack says how to add it |
 | `tavi remote connect` | Use the owner on another computer (a Mac mini, a server) from this one, over SSH |
 | `tavi needs` / `approvals` / `answer` | What waits on you, and how to answer it |
 | `tavi schedules` / `reminders` / `heartbeat` | Unattended work |

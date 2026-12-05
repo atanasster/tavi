@@ -281,7 +281,7 @@
       "title": "Web canvas",
       "kind": "interface",
       "plugins": [],
-      "packages": ["@tavi/ui"],
+      "packages": ["@tavi/canvas"],
       "external": [],
       "needs": ["core"],
       "uses": [],

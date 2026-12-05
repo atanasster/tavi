@@ -404,6 +404,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
+      '@tavi/canvas':
+        specifier: workspace:*
+        version: link:../ui
       '@tavi/channel-kit':
         specifier: workspace:*
         version: link:../../packages/channel-kit

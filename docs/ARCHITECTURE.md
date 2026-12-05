@@ -24,7 +24,7 @@ It is a map for reading the code and navigating directly to each module's archit
   - [`@tavi/agent-host` — LangGraph workflow, context, models and hosts](#taviagent-host--langgraph-workflow-context-models-and-hosts)
   - [`@tavi/client` — host-neutral, Node and browser transports](#taviclient--host-neutral-node-and-browser-transports)
   - [`@tavi/cli` — composition root, server, TUI and feature verticals](#tavicli--composition-root-server-tui-and-feature-verticals)
-  - [`@tavi/ui` — web canvas views and state](#taviui--web-canvas-views-and-state)
+  - [`@tavi/canvas` — web canvas views and state](#tavicanvas--web-canvas-views-and-state)
 - [Persistence](#persistence)
 - [Models](#models)
   - [Token and prompt-cache behaviour](#token-and-prompt-cache-behaviour)
@@ -108,7 +108,7 @@ npm.
 | Path | Package | Role | Subsystem Architecture |
 | --- | --- | --- | --- |
 | `apps/cli` | `@tavi/cli` | The `tavi` binary (`src/bin/executable.ts`, which turns on Node's compile cache in a per-user cache folder, → `src/main.ts`, which hands each command to its handler): the command line itself (`src/cli/`: argv, exit codes, output, help, the parser), each command family's parser, client, owner-side handler, tools and slash commands (`src/features/<name>/`), `tavi serve` and its IPC routes (`src/server/`), `tavi chat` (Ink, `src/tui/`), `tavi ui`'s bridge (`src/server/ui-bridge.ts`), helpers several features share (`src/shared/`), and the one composition root (`src/runtime/composition.ts`, built part by part in `src/runtime/`) that puts the runtime, plugins, tools, channels and MCP together. Its tests mirror `src/` under `test/<feature>/`. | [CLI.md#architecture](CLI.md#architecture), [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture), [OPERATIONS.md#architecture](OPERATIONS.md#architecture) |
-| `apps/ui` | `@tavi/ui` | The web canvas: Vite and React (`src/main.tsx` → `src/App.tsx`, the shell that wires the routes, the chat, its panel and the overlays): shared primitives (`src/ui/`), hooks (`src/hooks/`) and helpers (`src/lib/`), each view with its data access (`src/features/<name>/`: the shell, the chat and its store, the transcript, the chat panel, the Command Center, Settings, apps, routines, ideas, Welcome, takeover and the plugin host), and the stylesheets (`src/styles/`). Its tests mirror `src/` under `test/`. Built into `apps/cli/ui-dist` and served by `tavi ui`; never installed as a package. | [WEB-UI.md#architecture](WEB-UI.md#architecture) |
+| `apps/ui` | `@tavi/canvas` | The web canvas: Vite and React (`src/main.tsx` → `src/App.tsx`, the shell that wires the routes, the chat, its panel and the overlays): shared primitives (`src/ui/`), hooks (`src/hooks/`) and helpers (`src/lib/`), each view with its data access (`src/features/<name>/`: the shell, the chat and its store, the transcript, the chat panel, the Command Center, Settings, apps, routines, ideas, Welcome, takeover and the plugin host), and the stylesheets (`src/styles/`). Its tests mirror `src/` under `test/`. Built into `apps/ui/dist`, the `web-ui` pack's package installed beside `@tavi/cli` (and still copied into `apps/cli/ui-dist` for one release), and served by `tavi ui`. | [WEB-UI.md#architecture](WEB-UI.md#architecture) |
 
 ### Core packages
 
@@ -531,7 +531,7 @@ Each feature directory co-locates its CLI flag parser (`parse.ts`), client comma
 - **1 built-in guard mod** (off until enabled with `tavi plugins enable tavi.guard`): `tavi.guard` (`@tavi/plugin-guard`, `packages/builtin/guard`), registered as an ordinary built-in plugin whose hook leaves the turn at once when it is disabled.
 - **1 built-in UI-only plugin** (framed by the web canvas): `tavi.browserview` (`@tavi/plugin-browser-view`).
 
-### `@tavi/ui` — web canvas views and state
+### `@tavi/canvas` — web canvas views and state
 
 `apps/ui/src/` is organized into 16 feature modules under `apps/ui/src/features/`, shared UI components under `apps/ui/src/ui/` (including `QrCode.tsx` for Telegram pairing), hooks under `apps/ui/src/hooks/`, utilities under `apps/ui/src/lib/`, and design-token stylesheets under `apps/ui/src/styles/` (`tokens.css`, enforced by `pnpm run lint:css` and `apps/ui/test/styles/`):
 

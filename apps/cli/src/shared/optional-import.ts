@@ -15,7 +15,7 @@ const nativeImport: Importer = async (specifier) => await import(specifier);
 const nativeResolve: Resolver = (specifier) => import.meta.resolve(specifier);
 
 /** Whether `error` is Node's answer for `packageName` itself not being installed, not for something it imports. */
-function isMissingPackage(error: unknown, packageName: string): boolean {
+export function isMissingPackage(error: unknown, packageName: string): boolean {
   const failure = error as { readonly code?: unknown; readonly message?: unknown } | null;
   return (
     failure?.code === "ERR_MODULE_NOT_FOUND" &&

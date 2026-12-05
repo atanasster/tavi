@@ -1540,7 +1540,7 @@ An older build refuses a data directory migrated by a newer one.
 
 ## Architecture
 
-One-shot runs, plain schedules, reminders, multi-agent delegation, project collectors, and agent routines span `@tavi/contracts`, `@tavi/agent-host`, `@tavi/runtime`, `@tavi/cli`, and `@tavi/ui`:
+One-shot runs, plain schedules, reminders, multi-agent delegation, project collectors, and agent routines span `@tavi/contracts`, `@tavi/agent-host`, `@tavi/runtime`, `@tavi/cli`, and `@tavi/canvas`:
 
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |

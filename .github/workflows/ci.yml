@@ -96,7 +96,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec turbo run test --filter='!@tavi/cli'
       # The web bundle budget (tests/ui-bundle.test.ts) measures the canvas's build, and fails in CI without one.
-      - run: pnpm exec turbo run build --filter=@tavi/ui
+      - run: pnpm exec turbo run build --filter=@tavi/canvas
       - name: Repository-wide tests
         run: pnpm exec vitest run
 

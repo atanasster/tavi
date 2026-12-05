@@ -65,7 +65,7 @@ export function manifestViolations(manifest: PackageManifest, pluginNames: Reado
 }
 
 /** What no plugin, kit or add-on imports: another plugin, or Tavi's own host and applications. */
-const HOST_PACKAGES: ReadonlySet<string> = new Set(["@tavi/cli", "@tavi/ui", "@tavi/agent-host", "@tavi/runtime"]);
+const HOST_PACKAGES: ReadonlySet<string> = new Set(["@tavi/cli", "@tavi/canvas", "@tavi/agent-host", "@tavi/runtime"]);
 
 /** The package a specifier names: its scope and name, without a subpath. */
 export function packageOf(specifier: string): string {

@@ -971,6 +971,10 @@ for it, and it runs in React's production build whatever `NODE_ENV` says.
 Serves the web canvas on `http://127.0.0.1:<port>` and bridges it to the
 live `tavi serve` of the data directory (exit `4` without one).
 
+The canvas is the `web-ui` pack (`@tavi/canvas`). Without it, `tavi ui` prints
+`The web UI is not installed. Install it with: tavi plugins install web-ui`
+and exits `4`, before looking for an owner.
+
 ```bash
 tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 ```

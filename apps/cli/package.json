@@ -55,6 +55,7 @@
     "@langchain/langgraph-checkpoint-sqlite": "catalog:",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
+    "@tavi/canvas": "workspace:*",
     "@tavi/pdf-ocr": "workspace:*",
     "@tavi/plugin-browser": "workspace:*",
     "@tavi/plugin-browser-view": "workspace:*",

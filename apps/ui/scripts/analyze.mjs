@@ -2,10 +2,10 @@
 // raw and gzipped size, the entry chunk (the one `index.html` loads) marked,
 // and the first load: the entry, the chunks `index.html` modulepreloads and the
 // stylesheets it links, all of which the browser fetches before the canvas
-// runs. `pnpm --filter @tavi/ui analyze` builds and prints the table; `--json`
+// runs. `pnpm --filter @tavi/canvas analyze` builds and prints the table; `--json`
 // prints the measurement as JSON instead, which `tests/ui-bundle.test.ts`
 // holds to the canvas's budget. The measurement reads the build and writes
-// nothing: a file left in `dist/` would ship inside `@tavi/cli`'s `ui-dist/`.
+// nothing: a file left in `dist/` would ship in `@tavi/canvas` and `@tavi/cli`'s `ui-dist/`.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import { gzipSync } from "node:zlib";
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const index = join(dist, "index.html");
 if (!existsSync(index)) {
-  console.error(`analyze: ${dist} has no index.html; run \`pnpm --filter @tavi/ui build\` first`);
+  console.error(`analyze: ${dist} has no index.html; run \`pnpm --filter @tavi/canvas build\` first`);
   process.exit(1);
 }
 

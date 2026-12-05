@@ -190,6 +190,15 @@ change behaviour or stored data.
   without the browser pack says how to install it, rather than finding no
   sessions, and a missing Chromium's hint is the browser pack's own
   (`npx playwright install chromium`).
+- The web canvas is a package of its own: `@tavi/canvas` (the `web-ui`
+  pack, renamed from `@tavi/ui`) packs the canvas's build and is installed
+  beside the CLI, which serves it from there. The CLI still carries its copy
+  in `ui-dist/` for one release, and serves that when the package is absent.
+  With neither, `tavi ui` prints `The web UI is not installed. Install it
+  with: tavi plugins install web-ui` and exits `4`; `tavi serve` still
+  starts, says once in its log that the canvas is not installed, and offers
+  no plugin's UI. The prebuilt installer installs every packed package, so a
+  full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

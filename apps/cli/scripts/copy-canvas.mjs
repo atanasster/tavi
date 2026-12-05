@@ -1,6 +1,6 @@
 // Ship the web canvas with the CLI: `apps/ui`'s build, copied
 // into `ui-dist/` beside `dist/` — not into `dist/`, which tsdown's `clean`
-// empties on every build. Turbo builds `@tavi/ui` first (`turbo.json`); a
+// empties on every build. Turbo builds `@tavi/canvas` first (`turbo.json`); a
 // canvas that is not there fails the build rather than shipping a CLI whose
 // `tavi ui` serves only its placeholder.
 import { cpSync, existsSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -12,7 +12,7 @@ const built = join(cli, "..", "ui", "dist");
 const target = join(cli, "ui-dist");
 
 if (!existsSync(join(built, "index.html"))) {
-  console.error(`copy-canvas: ${built} has no index.html; build @tavi/ui first (pnpm run build builds both)`);
+  console.error(`copy-canvas: ${built} has no index.html; build @tavi/canvas first (pnpm run build builds both)`);
   process.exit(1);
 }
 // A build run alone (`pnpm --filter @tavi/cli build`, not through turbo) may

@@ -49,7 +49,9 @@
     },
     "apps/cli": {
       // Fixture servers and mods the tests start by path, as child processes or plugin entries.
-      "entry": ["test/fixtures/**/*.mjs"]
+      "entry": ["test/fixtures/**/*.mjs"],
+      // The web canvas: never imported, only its manifest resolved (`src/canvas-directory.ts`) to serve its build.
+      "ignoreDependencies": ["@tavi/canvas"]
     },
     "apps/ui": {
       "ignoreDependencies": [
