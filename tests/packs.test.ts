@@ -244,8 +244,8 @@ describe("capability packs (scripts/packs.config.json)", () => {
         profile,
       ).toEqual([]);
     }
-    expect(config.profiles.device).toEqual(["core"]);
-    expect(config.profiles.full).toEqual(config.packs.filter((pack) => pack.inFull).map((pack) => pack.id));
+    expect(config.profiles["device"]).toEqual(["core"]);
+    expect(config.profiles["full"]).toEqual(config.packs.filter((pack) => pack.inFull).map((pack) => pack.id));
     // A profile installs what its packs need: each one is closed under `needs`.
     for (const [profile, ids] of Object.entries(config.profiles)) {
       const closed = new Set(ids.flatMap((id) => [...needed(id)]));
