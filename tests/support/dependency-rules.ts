@@ -278,6 +278,30 @@ export const NOT_HEADLESS: readonly string[] = ["apps/ui"];
 export const ADD_ONS: readonly string[] = ["@tavi/pdf-ocr", "@tavi/video-pose", "@tavi/video-transcribe"];
 
 /**
+ * The first-party packages of packs (`scripts/packs.config.json`) the CLI's install does not reach: the CLI keeps
+ * each as a development dependency, so a checkout has it while an install may leave its pack out, and loads it only
+ * by `optionalImport`. Like the add-ons, each is packed and installed beside the CLI; the add-ons are not listed.
+ */
+export function packPackagesBeside(repositoryRoot: string): string[] {
+  const config = JSON.parse(readFileSync(join(repositoryRoot, "scripts", "packs.config.json"), "utf8")) as {
+    readonly packs: readonly { readonly packages: readonly string[] }[];
+  };
+  const cli = JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as DependencyManifest;
+  // Kept by the CLI as a development dependency and nowhere in its install: a pack's package dropped from the CLI
+  // altogether is not "beside" it, and the release checks still miss it.
+  const development = new Set(Object.keys(cli.devDependencies ?? {}));
+  const reached = new Set(installedClosure(repositoryRoot, ["apps/cli"]).map((entry) => entry.manifest.name));
+  // Only what a release packs: the web canvas's package, in a pack of its own, is not one.
+  const packed = new Set(
+    headlessPackageDirectories(repositoryRoot).map(
+      (directory) => (JSON.parse(readFileSync(join(repositoryRoot, directory, "package.json"), "utf8")) as DependencyManifest).name,
+    ),
+  );
+  const names = new Set(config.packs.flatMap((pack) => pack.packages));
+  return [...names].filter((name) => development.has(name) && packed.has(name) && !reached.has(name) && !ADD_ONS.includes(name)).sort();
+}
+
+/**
  * Packages only an add-on may hold: allowed
  * in that add-on's graph, refused in every other manifest, so the CLI's
  * closure never reaches them. Not `HEADLESS_FORBIDDEN`: the install gate

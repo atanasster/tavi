@@ -26,6 +26,13 @@ change behaviour or stored data.
   Install it with: tavi plugins install terminal-ui` and exits `4`, and
   onboarding asks its questions as plain lines. The prebuilt installer adds
   them, so a full install is unchanged.
+- Home sensors are a pack of their own: `@tavi/plugin-sensors`, the Home
+  Assistant, MQTT and Matter sources behind `tavi.sensors`, is no longer a
+  dependency of the CLI. Without it, `tavi plugins list` shows `tavi.sensors`
+  as `not installed`, `tavi plugins enable tavi.sensors` says how to install
+  it, and the owner keeps the home systems and listed cameras saved but reads
+  none of them. The prebuilt installer installs every packed package, so a
+  full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

@@ -104,6 +104,8 @@ rm -rf "$staging"
 mkdir -p "$staging"
 printf '{ "name": "tavi-app", "private": true, "version": "0.0.0" }\n' >"$staging/package.json"
 say "installing (npm install; this takes a minute or two)"
+# Every packed package is named, not just the CLI: a pack's first-party package (such as home sensors') is only a
+# development dependency of the CLI, so npm would not pull it in, and this installer installs every pack.
 set --
 for name in $tarballs; do set -- "$@" "$work/$name"; done
 if ! (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --loglevel=error "$@"); then

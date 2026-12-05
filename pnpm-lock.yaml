@@ -400,9 +400,6 @@ importers:
       '@tavi/plugin-sandbox':
         specifier: workspace:*
         version: link:../../packages/builtin/sandbox
-      '@tavi/plugin-sensors':
-        specifier: workspace:*
-        version: link:../../packages/builtin/sensors
       '@tavi/plugin-site-skills':
         specifier: workspace:*
         version: link:../../packages/builtin/site-skills
@@ -461,6 +458,9 @@ importers:
       '@tavi/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      '@tavi/plugin-sensors':
+        specifier: workspace:*
+        version: link:../../packages/builtin/sensors
       '@tavi/test-support':
         specifier: workspace:*
         version: link:../../packages/test-support

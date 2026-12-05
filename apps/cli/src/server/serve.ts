@@ -17,6 +17,7 @@ import type {
 import { MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
 import { channelsCommand } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
+import { builtinInstalled } from "../features/plugins/catalog.js";
 import { commandsIn } from "../features/plugins/command-words.js";
 import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from "../features/plugins/localized.js";
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
@@ -120,6 +121,7 @@ import {
   TRANSCRIPT_PAGE_DEFAULT,
   NOTICES_LIST_DEFAULT,
   TaviError,
+  keyedError,
   type ChannelMailboxKit,
   parseCommandPayload,
   DEFAULT_WORKSPACE_ID,
@@ -1661,14 +1663,13 @@ const cameraToolWithdrawals = new WeakMap<object, () => void>();
 
 /**
  * Offers `camera.look`, again, with the cameras it looks through now: the device's own, under the device profile,
- * and the home's cameras the workspace lists (`camera.listed`), on any owner, while `tavi.sensors` is enabled. Neither:
+ * and the home's cameras the workspace lists (`camera.listed`), on any owner, while `tavi.sensors` is on (`sensorsOn`). Neither:
  * not offered.
  */
 async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Promise<void> {
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
-  const enabled = !(await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID);
-  const listed = enabled ? (settings.cameraListed ?? []) : [];
+  const listed = (await sensorsOn(runtime)) ? (settings.cameraListed ?? []) : [];
   cameraToolWithdrawals.get(runtime)?.();
   cameraToolWithdrawals.delete(runtime);
   listedCamerasOf.set(runtime, listed.length);
@@ -1689,6 +1690,9 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
     // In the workspace's language, with English beside Bulgarian.
     readText: async (frame) => await runtime.readImageText(frame.data, await runtime.ocrLanguageOf(workspaceId)),
     snapshot: async (camera, width) => {
+      // Its package left out of this install (the `home-sensors` pack): the line says how to add it.
+      if (!builtinInstalled(SENSORS_PLUGIN_ID))
+        throw keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: SENSORS_PLUGIN_ID });
       if ((await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID))
         throw new TaviError("UNAVAILABLE", "the home's cameras are off: tavi.sensors is disabled");
       return await homeCameraSnapshot(
@@ -1709,14 +1713,21 @@ function offerSnapshotTool(runtime: TaviRuntime): void {
 }
 
 /**
+ * Whether `tavi.sensors` runs: its package (the `home-sensors` pack's) is installed and it is not disabled. An
+ * install without the pack keeps its sources and listed cameras saved, and reads none, until the pack is added.
+ */
+async function sensorsOn(runtime: TaviRuntime): Promise<boolean> {
+  return builtinInstalled(SENSORS_PLUGIN_ID) && !(await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID);
+}
+
+/**
  * Starts, changes or stops the home systems the target workspace reads (`sensor.sources`), on any owner: what they
- * say reaches the world state. None while `tavi.sensors` is disabled.
+ * say reaches the world state. None while `tavi.sensors` is disabled or not installed.
  */
 async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState): Promise<void> {
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
-  const enabled = !(await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID);
-  await startSensorSources(runtime, enabled ? (settings.sensorSources ?? {}) : {}, {
+  await startSensorSources(runtime, (await sensorsOn(runtime)) ? (settings.sensorSources ?? {}) : {}, {
     now: () => new Date(runtime.clock.now()),
     monotonicMs,
     readSecret: runtime.readSecret,

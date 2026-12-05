@@ -1,8 +1,10 @@
-import { EXTERNAL_SAFETY_PER_HOUR, isSafetyKind, type SensorSourceAdapter, type SensorSources } from "@tavi/contracts";
+import { EXTERNAL_SAFETY_PER_HOUR, isSafetyKind, keyedError, type SensorSourceAdapter, type SensorSources } from "@tavi/contracts";
 import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/contracts";
 import { injectionPatternSignals } from "@tavi/runtime";
 
+import { optionalImport } from "../../shared/optional-import.js";
 import { sensorHubOf } from "../device/sensors.js";
+import { SENSORS_PLUGIN_ID } from "./ids.js";
 
 export { SENSORS_PLUGIN_ID } from "./ids.js";
 
@@ -51,12 +53,24 @@ interface SourceSet {
 
 const setsOf = new WeakMap<object, SourceSet>();
 
+type SensorsPlugin = typeof import("@tavi/plugin-sensors");
+
+/**
+ * `@tavi/plugin-sensors`, or the not-installed refusal naming how to add it: the package is the `home-sensors`
+ * pack's, which a smaller install leaves out.
+ */
+async function sensorsPlugin(): Promise<SensorsPlugin> {
+  const plugin = await optionalImport<SensorsPlugin>("@tavi/plugin-sensors", "@tavi/plugin-sensors", () => import("@tavi/plugin-sensors"));
+  if (plugin === undefined) throw keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: SENSORS_PLUGIN_ID });
+  return plugin;
+}
+
 async function defaultMake(
   adapter: SensorSourceAdapter,
   sources: SensorSources,
   options: SensorSourceOptions,
 ): Promise<SensorSource | undefined> {
-  const { createHomeAssistantSource, createMatterSource, createMqttSource } = await import("@tavi/plugin-sensors");
+  const { createHomeAssistantSource, createMatterSource, createMqttSource } = await sensorsPlugin();
   if (adapter === "matter") {
     const config = sources.matter;
     return config === undefined ? undefined : createMatterSource({ url: config.url, endpoints: config.entities, now: options.now });
@@ -193,9 +207,7 @@ export function sensorSourceReports(runtime: object): readonly SensorSourceRepor
 }
 
 /** Home Assistant's camera snapshot reader, from `@tavi/plugin-sensors`, loaded only when a look asks for one. */
-export async function homeAssistantSnapshotReader(): Promise<
-  Pick<typeof import("@tavi/plugin-sensors"), "fetchHomeAssistantSnapshot" | "SnapshotRefused">
-> {
-  const { fetchHomeAssistantSnapshot, SnapshotRefused } = await import("@tavi/plugin-sensors");
+export async function homeAssistantSnapshotReader(): Promise<Pick<SensorsPlugin, "fetchHomeAssistantSnapshot" | "SnapshotRefused">> {
+  const { fetchHomeAssistantSnapshot, SnapshotRefused } = await sensorsPlugin();
   return { fetchHomeAssistantSnapshot, SnapshotRefused };
 }

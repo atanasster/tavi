@@ -10,6 +10,7 @@ import { needsPosix, removeTemporaryDirectories, temporaryDirectory } from "@tav
 import {
   ADD_ONS,
   ADD_ON_ONLY,
+  packPackagesBeside,
   HEADLESS_FORBIDDEN,
   headlessPackageDirectories,
   installedClosure,
@@ -568,9 +569,15 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
         if (dependency.startsWith("@tavi/")) queue.push(dependency);
       }
     }
-    // Nothing packed that the CLI does not reach, but the add-ons: an unreachable package is one no install uses.
-    expect([...byName.keys()].filter((name) => !ADD_ONS.includes(name)).sort()).toEqual([...reached].sort());
-    for (const name of ADD_ONS) expect(byName.has(name), `${name} is packed`).toBe(true);
+    // Nothing packed that the CLI does not reach, but the add-ons and the packs' packages the CLI keeps only as
+    // development dependencies (`packPackagesBeside`): each is installed beside it, and an unreachable package
+    // otherwise is one no install uses.
+    const beside = [...ADD_ONS, ...packPackagesBeside(repositoryRoot)];
+    expect([...byName.keys()].filter((name) => !beside.includes(name)).sort()).toEqual([...reached].sort());
+    for (const name of beside) expect(byName.has(name), `${name} is packed`).toBe(true);
+    // A pack's package is not one the CLI's install pulls in: an install may leave its pack out.
+    const cliDependencies = (byName.get("@tavi/cli")?.["dependencies"] ?? {}) as Record<string, string>;
+    for (const name of packPackagesBeside(repositoryRoot)) expect(cliDependencies, `@tavi/cli depends on ${name}`).not.toHaveProperty(name);
   });
 
   it("keeps the CLI entry point and its declared dependencies", () => {
@@ -746,8 +753,10 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
         }
       }
       const reachableNames = [...reachable.values()].map((entry) => entry.name);
-      // The add-ons are installed beside the CLI, not reached from it (`ADD_ONS`).
-      for (const entry of packages.filter((candidate) => !ADD_ONS.includes(candidate.name))) {
+      // The add-ons and the packs' packages are installed beside the CLI, not reached from it (`ADD_ONS`,
+      // `packPackagesBeside`).
+      const beside = [...ADD_ONS, ...packPackagesBeside(repositoryRoot)];
+      for (const entry of packages.filter((candidate) => !beside.includes(candidate.name))) {
         expect(reachableNames, `${entry.name} must be reachable from @tavi/cli`).toContain(entry.name);
       }
       for (const forbidden of HEADLESS_FORBIDDEN) {
@@ -773,7 +782,9 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
       // optional ones, the TUI stack left to its own rule): no UI framework is a required peer anywhere, and
       // every shipped dependency is permissively licensed, read from the
       // packed install.
-      for (const candidate of installedClosure(installDirectory, [join("node_modules", "@tavi", "cli")], { bundled: "skip" })) {
+      // The packs' packages installed beside it are walked too: their graphs are the install's.
+      const walked = ["@tavi/cli", ...packPackagesBeside(repositoryRoot)].map((name) => join("node_modules", ...name.split("/")));
+      for (const candidate of installedClosure(installDirectory, walked, { bundled: "skip" })) {
         const name = candidate.manifest.name ?? candidate.directory;
         expect(requiredFrameworkPeers(candidate.manifest), name).toEqual([]);
         if (!name.startsWith("@tavi/"))
@@ -1055,6 +1066,11 @@ describe("the prebuilt installer", () => {
         // And the terminal UI's: Ink and React.
         for (const name of ["ink", "react"])
           expect(existsSync(join(home, "tavi", "app", "node_modules", name, "package.json")), `${name} is installed`).toBe(true);
+        // And each pack's first-party package the CLI keeps only as a development dependency, such as home sensors'.
+        for (const name of packPackagesBeside(repositoryRoot))
+          expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
+            true,
+          );
       },
       900_000,
     );
