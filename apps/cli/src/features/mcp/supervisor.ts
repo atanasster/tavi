@@ -7,6 +7,7 @@ import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
 
 import type { McpCallOptions, McpClientEvent, McpConnection, McpElicit, McpEndpoint, McpEraPrior } from "./client.js";
 import { inputDigest } from "./logs.js";
+import { loadMcpClient } from "./pack.js";
 import type { McpCallResult } from "./results.js";
 import { McpRunRecordSchema, processListing, sweep, type McpRunRecord } from "./stdio-transport.js";
 
@@ -328,7 +329,7 @@ export class McpSupervisor {
   async #connect(entry: Entry): Promise<McpConnection> {
     const epoch = entry.epoch;
     // The MCP client and its SDK are loaded when the first server starts, never at the owner's start.
-    const { McpConnection } = await import("./client.js");
+    const { McpConnection } = await loadMcpClient();
     const spec = await this.#specOf(entry);
     await this.#makeRoom(entry);
     let endpoint: Awaited<ReturnType<McpServerSpec["endpoint"]>>;

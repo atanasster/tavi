@@ -1065,10 +1065,15 @@ describe("the prebuilt installer", () => {
         // And the terminal UI's: Ink and React.
         for (const name of ["ink", "react"])
           expect(existsSync(join(home, "tavi", "app", "node_modules", name, "package.json")), `${name} is installed`).toBe(true);
+        // And MCP servers': the MCP SDK, AJV and undici.
+        for (const name of ["@modelcontextprotocol/client", "ajv", "undici"])
+          expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
+            true,
+          );
         // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
-        // routing's and the guard's among them.
+        // routing's, the guard's and flight search's among them.
         expect(packPackagesBeside(repositoryRoot)).toEqual(
-          expect.arrayContaining(["@tavi/plugin-router", "@tavi/plugin-sensors", "@tavi/plugin-guard"]),
+          expect.arrayContaining(["@tavi/plugin-router", "@tavi/plugin-sensors", "@tavi/plugin-guard", "@tavi/plugin-flights"]),
         );
         for (const name of packPackagesBeside(repositoryRoot))
           expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(

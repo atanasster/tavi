@@ -29,6 +29,7 @@ import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-ids.js";
 import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
 import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
 import { packInstalled } from "../../shared/optional-import.js";
+import { MCP_PACK, MCP_PACKAGES } from "../mcp/pack.js";
 
 /** The plugin that opens every installed channel's saved connections: core, since every channel plugin needs it. */
 export const CHANNEL_HOST_PLUGIN_ID = "tavi.channelhost";
@@ -87,7 +88,14 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
   { id: "tavi.mailgun", description: said("tavi.mailgun"), core: false, package: "@tavi/plugin-mailgun" },
   { id: "tavi.gmail", description: said("tavi.gmail"), core: false, package: "@tavi/plugin-gmail" },
   // Domain tools: composed with the owner's tools, left out while disabled.
-  { id: FLIGHTS_PLUGIN_ID, description: said("tavi.flights"), core: false, package: "@tavi/plugin-flights" },
+  // Kiwi's search is reached through the owner's MCP client: without the `mcp` pack, flight search is not installed either.
+  {
+    id: FLIGHTS_PLUGIN_ID,
+    description: said("tavi.flights"),
+    core: false,
+    package: "@tavi/plugin-flights",
+    needs: [{ pack: MCP_PACK, packages: MCP_PACKAGES }],
+  },
   // The home systems' sensor sources (`sensor.sources`): started by the owner, left out while disabled.
   { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false, package: "@tavi/plugin-sensors" },
   { id: BROWSER_ENGINE_PLUGIN_ID, description: said("tavi.browser"), core: false, package: "@tavi/plugin-browser" },
@@ -127,12 +135,28 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
 ];
 
 /**
- * Whether built-in `pluginId`'s package is installed beside this build (`packInstalled`); a built-in that names no
- * package, or an id this catalog does not have, always is.
+ * Whether built-in `pluginId`'s package is installed beside this build (`packInstalled`), and every pack it needs; a
+ * built-in that names no package, or an id this catalog does not have, always is.
  */
 export function builtinInstalled(pluginId: string, installed: (packageName: string) => boolean = packInstalled): boolean {
-  const name = BUILTIN_PLUGINS.find((plugin) => plugin.id === pluginId)?.package;
-  return name === undefined || installed(name);
+  return builtinMissing(pluginId, installed) === undefined;
+}
+
+/**
+ * Why built-in `pluginId` is not installed: its own package missing, or a pack it needs (`needs`); `undefined` when
+ * it is installed.
+ */
+export function builtinMissing(
+  pluginId: string,
+  installed: (packageName: string) => boolean = packInstalled,
+): { readonly package: string; readonly pack?: string } | undefined {
+  const builtin = BUILTIN_PLUGINS.find((plugin) => plugin.id === pluginId);
+  if (builtin?.package !== undefined && !installed(builtin.package)) return { package: builtin.package };
+  for (const need of builtin?.needs ?? []) {
+    const name = need.packages.find((candidate) => !installed(candidate));
+    if (name !== undefined) return { package: name, pack: need.pack };
+  }
+  return undefined;
 }
 
 /** The built-ins whose hooks a person reads a disclosure of, by the language it is read in. */

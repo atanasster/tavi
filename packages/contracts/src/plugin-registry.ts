@@ -1145,6 +1145,11 @@ export interface BuiltinPluginInfo {
    * the registry then lists the plugin as not installed. Absent: part of every install.
    */
   readonly package?: string;
+  /**
+   * The packs its code needs beside its own package, each with the packages it is known by: one of them missing, the
+   * plugin is not installed either, and enabling it names the pack to add. Absent: none.
+   */
+  readonly needs?: readonly { readonly pack: string; readonly packages: readonly string[] }[];
 }
 
 /** Live state, when an owner answers: the host's phase for a composed plugin. */

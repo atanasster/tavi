@@ -45,6 +45,7 @@ import { readServerLog } from "./logs.js";
 import { MCP_REGISTRY_DEFAULT, registryBase, searchRegistry, type RegistryEntry } from "./registry.js";
 import { noticeWords } from "./notices.js";
 import { loginRequired, type McpLogins, type McpRevocation } from "./oauth-provider.js";
+import { loadMcpClient, loadMcpSchemas, mcpInstalled, mcpNotInstalled } from "./pack.js";
 import { otherWayInRefusal, presetOf } from "./presets/index.js";
 import {
   carriedDecisions,
@@ -253,7 +254,9 @@ export type McpAnswer =
         readonly identity?: string;
       };
     }
-  | { readonly loggedOut: { readonly pluginId: string; readonly hadGrant: boolean; readonly confirmed: boolean } }
+  | {
+      readonly loggedOut: { readonly pluginId: string; readonly hadGrant: boolean; readonly confirmed: boolean; readonly skipped?: string };
+    }
   | { readonly finished: { readonly message: string } }
   | { readonly cancelled: { readonly flowId: string; readonly cancelled: boolean } }
   | { readonly line: { readonly pluginId: string; readonly text: string; readonly operator: boolean } }
@@ -280,7 +283,10 @@ export interface McpServerRow {
   readonly name: string;
   readonly enabled: boolean;
   readonly activeVersion?: string;
-  /** `running`, `stopped` (idle), `backing-off`, `failed`, `login-required`; `off` when MCP is off; `unknown` with no owner running. */
+  /**
+   * `running`, `stopped` (idle), `backing-off`, `failed`, `login-required`; `off` when MCP is off; `unknown` with no
+   * owner running; `unavailable` when the `mcp` pack is not installed, `reason` saying how to add it.
+   */
   readonly state: string;
   readonly reason?: string;
   readonly sandboxState?: McpSandboxState;
@@ -505,7 +511,7 @@ async function reviewOf(
   }));
   const era = (record?.eraPrior as McpEraPrior | undefined)?.kind;
   const changes = await changesSince(context, view, version.version, manifest, record);
-  const { inputFormOf } = await import("./schemas.js");
+  const { inputFormOf } = await loadMcpSchemas();
   const siblings = (name: string): readonly string[] => tools.map((tool) => tool.name).filter((other) => other !== name);
   return {
     pluginId: view.id,
@@ -602,7 +608,7 @@ async function searchLineOf(
 ): Promise<{ readonly text: string; readonly operator: boolean }> {
   const written = await context.searchLines?.get(pluginId);
   if (written !== undefined) return { text: written, operator: true };
-  const { inputFormOf } = await import("./schemas.js");
+  const { inputFormOf } = await loadMcpSchemas();
   // The tools the bridge registers: approved, with a schema that compiles.
   const registered = offeredMcpRecords(tools).filter((tool) => {
     try {
@@ -658,7 +664,7 @@ async function probe(context: McpActionContext, input: Extract<McpPayload, { act
   // Recorded before the probe, so no later step runs this version's code in another state.
   await context.mcp.putVersion(base);
   const { endpoint } = await endpointFor(manifest, view, base, context);
-  const { McpConnection } = await import("./client.js");
+  const { McpConnection } = await loadMcpClient();
   const connection = new McpConnection({
     endpoint,
     maxMessageBytes: block.maxMessageBytes,
@@ -753,7 +759,7 @@ async function approve(context: McpActionContext, input: Extract<McpPayload, { a
     presetOf(block.preset),
   );
   // A tool whose schema cannot register would never be offered: approve it only disabled.
-  const { inputFormOf } = await import("./schemas.js");
+  const { inputFormOf } = await loadMcpSchemas();
   const unregistrable = tools
     .filter((tool) => decisions[tool.name] !== "disabled")
     .filter((tool) => {
@@ -805,7 +811,26 @@ async function approve(context: McpActionContext, input: Extract<McpPayload, { a
   return reviewOf(context, after, versionOf(after, version.version), approvedBefore);
 }
 
+/**
+ * What answers without the `mcp` pack: what is saved (each server listed as unavailable, with why), its logs and
+ * files, the choices that only write settings, and signing out (the sign-in removed here, the server not asked).
+ * Anything that would run, reach or read a server through the MCP client is refused with how to add the pack.
+ */
+const WITHOUT_MCP_PACK: ReadonlySet<McpPayload["action"]> = new Set([
+  "list",
+  "logs",
+  "verify",
+  "reject",
+  "people",
+  "switch",
+  "registry",
+  "logout",
+  "login-status",
+  "login-cancel",
+]);
+
 export async function runMcpAction(context: McpActionContext, input: McpPayload, actor: string): Promise<McpAnswer> {
+  if (!WITHOUT_MCP_PACK.has(input.action) && !mcpInstalled()) throw mcpNotInstalled();
   switch (input.action) {
     case "probe":
       return { review: await probe(context, input, actor) };
@@ -951,6 +976,8 @@ export async function runMcpAction(context: McpActionContext, input: McpPayload,
 
 async function serverList(context: McpActionContext, workspaceId: string): Promise<McpServerList> {
   const enabled = (await context.enabled?.()) ?? MCP_ENABLED_DEFAULT;
+  // Without the `mcp` pack every saved server is kept, and none can run: each is unavailable, saying why.
+  const missing = mcpInstalled() ? undefined : mcpNotInstalled().message;
   const settings = context.workspaceSettings === undefined ? {} : (await context.workspaceSettings.get(workspaceId)).settings;
   const servers: McpServerRow[] = [];
   for (const view of await context.registry.list()) {
@@ -964,8 +991,17 @@ async function serverList(context: McpActionContext, workspaceId: string): Promi
       name: view.name,
       enabled: view.enabled,
       ...(view.activeVersion === undefined ? {} : { activeVersion: view.activeVersion }),
-      state: !enabled ? "off" : !view.enabled ? "disabled" : status === undefined ? "unknown" : status.state,
-      ...(status?.reason === undefined ? {} : { reason: status.reason }),
+      state:
+        missing !== undefined
+          ? "unavailable"
+          : !enabled
+            ? "off"
+            : !view.enabled
+              ? "disabled"
+              : status === undefined
+                ? "unknown"
+                : status.state,
+      ...(missing !== undefined ? { reason: missing } : status?.reason === undefined ? {} : { reason: status.reason }),
       ...(record === undefined ? {} : { sandboxState: record.sandboxState }),
       transport: view.mcp.transport,
       exposure: view.mcp.exposure,

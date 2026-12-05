@@ -1,5 +1,13 @@
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
-import { BROWSER_ENGINE_PLUGIN_ID, DESKTOP_PLUGIN_ID, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
+import {
+  BROWSER_ENGINE_PLUGIN_ID,
+  DESKTOP_PLUGIN_ID,
+  PDF_ENGINE_PLUGIN_ID,
+  VIDEO_ENGINE_PLUGIN_ID,
+  builtinMissing,
+} from "../features/plugins/catalog.js";
+import { MCP_SDK } from "../features/mcp/pack.js";
+import { optionalImport } from "../shared/optional-import.js";
 import { readsImagesOf } from "../features/models/reads-images.js";
 import { readAgentTree } from "../features/agents/tree.js";
 import { randomUUID } from "node:crypto";
@@ -71,6 +79,7 @@ export async function composeTools(composed: ChannelsContext) {
     keptFindings,
     late,
     limits,
+    logger,
     mcpHost,
     memory,
     modelAdapter,
@@ -235,8 +244,26 @@ export async function composeTools(composed: ChannelsContext) {
   }
   // Flight search as a domain tool, before browsing (`tavi.flights`): Kiwi.com's public MCP server, no key, and
   // Google Flights beside it — through SerpApi with the person's stored key, else Google's own page.
-  if (!disabledBuiltins.has(FLIGHTS_PLUGIN_ID)) {
-    const { registerOwnerFlightsTools } = await import("../features/flights/host.js");
+  // Its package is the `flights` pack's, and it reaches Kiwi through the `mcp` pack's client: without either, no tool is
+  // offered, and the plugin is listed as not installed, saying which.
+  const flightsMissing = disabledBuiltins.has(FLIGHTS_PLUGIN_ID) ? undefined : builtinMissing(FLIGHTS_PLUGIN_ID);
+  if (flightsMissing !== undefined)
+    logger.info("flight search is not composed: a package it needs is not installed", {
+      pluginId: FLIGHTS_PLUGIN_ID,
+      package: flightsMissing.package,
+      ...(flightsMissing.pack === undefined ? {} : { pack: flightsMissing.pack }),
+    });
+  const flightsHost =
+    disabledBuiltins.has(FLIGHTS_PLUGIN_ID) || flightsMissing !== undefined
+      ? undefined
+      : await optionalImport<typeof import("../features/flights/host.js")>(
+          "../features/flights/host.js",
+          // What its chunk imports statically: the plugin, and the MCP SDK through the client.
+          ["@tavi/plugin-flights", MCP_SDK],
+          () => import("../features/flights/host.js"),
+        );
+  if (flightsHost !== undefined) {
+    const { registerOwnerFlightsTools } = flightsHost;
     // Each workspace's language, followed after each settings write: a call's approval card is said in its workspace's.
     const languages = await workspaceLocales(persistencePort.repositories.workspaceSettings, DEFAULT_WORKSPACE_ID, (listener) =>
       composed.store.onWrite(listener),

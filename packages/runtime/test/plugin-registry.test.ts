@@ -424,6 +424,46 @@ describe("plugin registry", () => {
     expect(lean.show("acme.weather").installed).toBe(true);
   });
 
+  it("lists a built-in as not installed while a pack it needs is missing, and names that pack when it is enabled", () => {
+    const { dataDirectory } = registry();
+    const store = stores.at(-1)!;
+    const open = (missingPackages: readonly string[]) =>
+      new PluginRegistry({
+        repository: store.asPort().repositories.plugins,
+        directory: join(dataDirectory, "plugins"),
+        builtins: [
+          ...BUILTINS,
+          {
+            id: "tavi.flights",
+            description: "flights",
+            core: false,
+            package: "@tavi/plugin-flights",
+            needs: [{ pack: "mcp", packages: ["@modelcontextprotocol/client", "ajv", "undici"] }],
+          },
+        ],
+        missingPackages,
+      });
+    expect(open([]).show("tavi.flights").installed).toBe(true);
+    // Its own package missing: the plugin's own hint comes first.
+    expect(() => open(["@tavi/plugin-flights", "undici"]).enable("tavi.flights", "operator:cli")).toThrow(
+      "tavi.flights is not installed. Install it with: tavi plugins install tavi.flights",
+    );
+    // Only the pack it needs missing: that pack is named.
+    const withoutMcp = open(["undici"]);
+    expect(withoutMcp.show("tavi.flights").installed).toBe(false);
+    let refused: unknown;
+    try {
+      withoutMcp.enable("tavi.flights", "operator:cli");
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({
+      code: "INVALID_INPUT",
+      message: "tavi.flights needs the mcp pack, which is not installed. Install it with: tavi plugins install mcp",
+      i18n: { key: "error.plugin.needsPack", params: { pluginId: "tavi.flights", pack: "mcp" } },
+    });
+  });
+
   it("keeps a plugin's state while a version remains and clears it with the last one", () => {
     const { registry: plugins, dataDirectory } = registry();
     const store = stores.at(-1)!;

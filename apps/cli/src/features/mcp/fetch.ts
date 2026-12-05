@@ -5,6 +5,8 @@ import type { FetchLike } from "@modelcontextprotocol/client";
 import { TaviError } from "@tavi/contracts";
 import { addressTargets, classifyIpAddress, describeAddressRefusal, pinnedLookup, type AddressRefusal } from "@tavi/runtime";
 
+import { loadUndici } from "./pack.js";
+
 /**
  * The guarded fetch every request to a remote MCP server makes, OAuth
  * discovery, token and registration requests included:
@@ -85,7 +87,7 @@ export function guardedFetch(options: GuardedFetchOptions): FetchLike {
   return async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.href);
     const address = await guardedAddress(url, options);
-    const { Agent, fetch: undiciFetch } = await import("undici");
+    const { Agent, fetch: undiciFetch } = await loadUndici();
     const dispatcher = new Agent({ connect: { lookup: pinnedLookup(address) as never }, connections: 1 });
     try {
       const response = await undiciFetch(url, {

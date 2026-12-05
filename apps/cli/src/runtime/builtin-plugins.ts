@@ -663,15 +663,12 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
           },
         ] satisfies readonly PluginDefinition[])
       : []),
-    {
-      // A domain tool: `travel.flights_search` is composed with the owner's tools while this is enabled (`runtime/tools.ts`);
-      // its entry here is what the host reports it as, running.
-      id: FLIGHTS_PLUGIN_ID,
-      version: "0.0.0",
-      provides: [],
-      requires: [],
-      start: () => ({}),
-    },
+    // A domain tool: `travel.flights_search` is composed with the owner's tools while this is enabled (`runtime/tools.ts`);
+    // its entry here is what the host reports it as, running. Its package is the `flights` pack's, and it needs the
+    // `mcp` pack's client: without either it is not composed (`not_composed`, listed as not installed).
+    ...(builtinInstalled(FLIGHTS_PLUGIN_ID)
+      ? [{ id: FLIGHTS_PLUGIN_ID, version: "0.0.0", provides: [], requires: [], start: () => ({}) } satisfies PluginDefinition]
+      : []),
     // The engines: their tools are composed while each is enabled (`runtime/plugins.ts`, `runtime/tools.ts`); the
     // confinement ones are core, since every plugin runs under them. Entries here are what the host reports as running.
     ...[

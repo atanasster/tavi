@@ -61,6 +61,8 @@ export function mcpAccountHealth(facts: McpAccountFacts): AppHealth {
   if (facts.openNotices.includes("scope") || (facts.missingScopes ?? []).length > 0) worse("needs-access");
   if (facts.state === "login-required" || facts.openNotices.includes("login")) worse("needs-sign-in");
   if (facts.state === "failed" || facts.state === "backing-off" || facts.openNotices.includes("failed")) worse("error");
+  // Without the `mcp` pack no server can run: its reason says how to add the pack.
+  if (facts.state === "unavailable") worse("error");
   return health;
 }
 
@@ -136,7 +138,7 @@ export function mcpAccountRepair(appName: string, health: AppHealth, facts: McpA
         ...(facts.reason !== undefined
           ? { detail: facts.reason.slice(0, 300) }
           : detailed(facts.state === "backing-off" ? "app.repair.restarting" : "app.repair.failedRepeatedly")),
-        cli: `tavi mcp probe ${id}`,
+        cli: facts.state === "unavailable" ? "tavi plugins install mcp" : `tavi mcp probe ${id}`,
       };
     case "needs-sign-in":
       return {

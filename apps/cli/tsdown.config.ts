@@ -27,6 +27,7 @@ export default defineConfig({
       "@tavi/plugin-sensors",
       "@tavi/plugin-router",
       "@tavi/plugin-guard",
+      "@tavi/plugin-flights",
     ],
     alwaysBundle: ["@tavi/plugin-router/manifest", "@tavi/plugin-guard/manifest"],
   },

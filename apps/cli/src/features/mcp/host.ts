@@ -24,6 +24,7 @@ import { McpLogins, McpOAuthTokens, type McpGrantStore, type McpRevocation } fro
 import { checkDrift, type McpDrift } from "./drift.js";
 import { noticeWords, raiseMcpNotice, type McpNoticeDeliveryDeps } from "./notices.js";
 import { McpServerLog } from "./logs.js";
+import { mcpInstalled, mcpNotInstalled } from "./pack.js";
 import { credentialsEncrypted } from "../credentials/store.js";
 import { presetOf } from "./presets/index.js";
 import {
@@ -259,6 +260,10 @@ export interface McpHost {
 }
 
 export function createMcpHost(options: McpHostOptions): McpHost {
+  // Without the `mcp` pack nothing starts or registers, as with MCP off: the saved servers wait for it, and the
+  // owner serves chats without them.
+  const installed = mcpInstalled();
+  const enabled = async (): Promise<boolean> => installed && (await options.enabled());
   /** Credential values each server was given, masked in its log. */
   const secrets = new Map<string, readonly string[]>();
   const log = new McpServerLog(options.dataDirectory, (pluginId) => secrets.get(pluginId) ?? []);
@@ -295,8 +300,9 @@ export function createMcpHost(options: McpHostOptions): McpHost {
     }),
   };
   const spec = async (pluginId: string): Promise<McpServerSpec | undefined> => {
-    // Off, nothing starts (the kill switch).
-    if (mcpSlugOf(pluginId) === undefined || !(await options.enabled())) return undefined;
+    // Without the `mcp` pack a call says how to add it; off, nothing starts (the kill switch).
+    if (!installed && mcpSlugOf(pluginId) !== undefined) throw mcpNotInstalled();
+    if (mcpSlugOf(pluginId) === undefined || !(await enabled())) return undefined;
     const view = (await options.registry.list()).find((candidate) => candidate.id === pluginId);
     if (view === undefined || view.kind !== "mcp" || !view.enabled || view.activeVersion === undefined) return undefined;
     const version = view.versions.find((candidate) => candidate.version === view.activeVersion);
@@ -463,7 +469,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
     operatorOf: options.operatorOf,
     now: options.now,
     ...(options.log === undefined ? {} : { log: options.log }),
-    enabled: options.enabled,
+    enabled,
     ...definedOnly({
       searchLine: options.searchLine,
       storeImage: options.storeImage,
@@ -543,6 +549,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
   );
   const analyzerTool = async (pluginId: string, name: string): Promise<McpAnalyzerTool | { readonly missing: string }> => {
     if (mcpSlugOf(pluginId) === undefined) return { missing: `${pluginId} is not an MCP server's id (mcp.<name>)` };
+    if (!installed) return { missing: mcpNotInstalled().message };
     if (!(await options.enabled())) return { missing: "MCP is off (tavi mcp on)" };
     const view = (await options.registry.list()).find((candidate) => candidate.id === pluginId);
     if (view === undefined || view.kind !== "mcp") return { missing: `${pluginId} is not installed` };

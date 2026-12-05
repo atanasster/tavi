@@ -185,4 +185,30 @@ describe("CLI start-up imports", () => {
     expect(loaded.length).toBeGreaterThan(0);
     expect(new Set(loaded)).toEqual(new Set(["@tavi/plugin-guard"]));
   });
+
+  // The `mcp` pack (the MCP SDK, AJV, undici) and flight search's: each is imported statically only by the chunk an
+  // optionalImport loads (the MCP client's, the schemas', flight search's host), or by import() itself, so an install
+  // without them starts, serves chats and says how to add them. The owner's start reaches none of those chunks.
+  it("imports the mcp pack and @tavi/plugin-flights only from the chunks loaded through optionalImport", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const named = (specifier: string, names: readonly string[]): boolean =>
+      names.some((name) => specifier === name || specifier.startsWith(`${name}/`));
+    const importing = (names: readonly string[]): string[] =>
+      chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some((specifier) => named(specifier, names)));
+    const relative = (source: string): string => chunkOf(source).slice(dist.length + 1);
+    expect(importing(["@modelcontextprotocol/client", "@modelcontextprotocol/core"])).toEqual([relative("features/mcp/client.ts")]);
+    expect(importing(["ajv"])).toEqual([relative("features/mcp/schemas.ts")]);
+    expect(importing(["undici"])).toEqual([]);
+    expect(importing(["@tavi/plugin-flights"])).toEqual([relative("features/flights/host.ts")]);
+    // Loaded by import() where that is caught, the package's root alone (the catalog names flight search by its ids).
+    const loaded = chunks.flatMap((file) =>
+      importedBy(readFileSync(join(dist, file), "utf8")).filter((specifier) =>
+        named(specifier, ["@modelcontextprotocol/client", "undici", "@tavi/plugin-flights"]),
+      ),
+    );
+    expect(new Set(loaded)).toEqual(new Set(["@modelcontextprotocol/client", "undici", "@tavi/plugin-flights"]));
+    const owner = staticGraphOf(chunkOf("server/serve.ts"));
+    for (const source of ["features/mcp/client.ts", "features/mcp/schemas.ts", "features/flights/host.ts"])
+      expect(owner, `the owner's start reaches src/${source}`).not.toContain(chunkOf(source));
+  });
 });

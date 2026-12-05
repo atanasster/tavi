@@ -21,7 +21,7 @@ export interface PluginRegistryOptions {
   readonly directory: string;
   readonly builtins: readonly BuiltinPluginInfo[];
   /**
-   * Whether a built-in's package (`BuiltinPluginInfo.package`) is installed beside this build, asked once per
+   * Whether a built-in's package (`BuiltinPluginInfo.package`, or one of a pack it `needs`) is installed beside this build, asked once per
    * package by the front end that knows where its packages resolve from. Absent: every one is.
    */
   readonly packageInstalled?: (packageName: string) => boolean;
@@ -54,9 +54,14 @@ export class PluginRegistry {
     this.#missingPackages ??=
       installed === undefined
         ? []
-        : [...new Set(this.#options.builtins.flatMap((builtin) => (builtin.package === undefined ? [] : [builtin.package])))].filter(
-            (name) => !installed(name),
-          );
+        : [
+            ...new Set(
+              this.#options.builtins.flatMap((builtin) => [
+                ...(builtin.package === undefined ? [] : [builtin.package]),
+                ...(builtin.needs ?? []).flatMap((need) => need.packages),
+              ]),
+            ),
+          ].filter((name) => !installed(name));
     return this.#missingPackages;
   }
   snapshotDirectory(pluginId: string, version: string): string {

@@ -6,7 +6,7 @@ import { boardHealth } from "./board.js";
 import { type DisplayPanelReport, displayPanelReport } from "./display-panel.js";
 import { displayPortOf, type MotionPortReport, motionPortOf, motionPortReport } from "./motion-port.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
-import { BUILTIN_PLUGINS, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
+import { BUILTIN_PLUGINS, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID, builtinMissing } from "../plugins/catalog.js";
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
 import { homeVisionOf, visionReport } from "../device/home-vision.js";
 import { modelTargetsInUse, targetSourcesOf } from "../models/targets-in-use.js";
@@ -22,6 +22,7 @@ import { engineWarnings, parentProxyChecks, sandboxDoctorSection } from "../sand
 import { findUv } from "../mcp/pypi.js";
 import { schemaTokenCount } from "../mcp/review.js";
 import { weakerSandboxServersOf } from "../mcp/sandbox-nudge.js";
+import { mcpInstalled, mcpNotInstalled } from "../mcp/pack.js";
 import { credentialsEncrypted, plainCredentialStoreWarning } from "../credentials/store.js";
 import {
   sandboxConfines,
@@ -341,7 +342,15 @@ export interface DoctorDocument {
 /** `doctor`'s `pluginPackages`: each built-in with a package of its own (`BuiltinPluginInfo.package`), by whether it is installed. */
 interface PluginPackagesReport {
   readonly installed: readonly string[];
-  readonly missing: readonly { readonly pluginId: string; readonly package: string; readonly warning?: string }[];
+  /** `package` is the one not installed: the plugin's own, or one of the pack (`pack`) it needs. */
+  readonly missing: readonly PluginPackageMissing[];
+}
+
+interface PluginPackageMissing {
+  readonly pluginId: string;
+  readonly package: string;
+  readonly pack?: string;
+  readonly warning?: string;
 }
 
 /** What a built-in off by default does while a person has turned it on and its package is not installed. */
@@ -355,7 +364,7 @@ const ON_BUT_MISSING: Readonly<Record<string, string>> = {
  */
 function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesReport {
   const installed: string[] = [];
-  const missing: { readonly pluginId: string; readonly package: string; readonly warning?: string }[] = [];
+  const missing: PluginPackageMissing[] = [];
   for (const builtin of BUILTIN_PLUGINS) {
     if (builtin.package === undefined) continue;
     const view = views.find((candidate) => candidate.kind === "builtin" && candidate.id === builtin.id);
@@ -364,9 +373,12 @@ function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesRepor
       continue;
     }
     const turnedOn = builtin.enabledByDefault === false && view.enabled;
+    // Its own package, or a pack it needs (flight search's MCP client): the fix adds what is missing.
+    const why = builtinMissing(builtin.id) ?? { package: builtin.package };
     missing.push({
       pluginId: builtin.id,
-      package: builtin.package,
+      package: why.package,
+      ...(why.pack === undefined ? {} : { pack: why.pack }),
       ...(turnedOn ? { warning: `it is on but ${builtin.id} is not installed${ON_BUT_MISSING[builtin.id] ?? ""}` } : {}),
     });
   }
@@ -812,6 +824,8 @@ export function videoStatusDocument(runtime: TaviRuntime): Promise<Record<string
 async function mcpDoctor(runtime: TaviRuntime, check: Promise<SandboxStatus>): Promise<Record<string, unknown>> {
   const repositories = runtime.store.asPort().repositories;
   const enabled = mcpEnabledOf(await runtime.store.getMeta(MCP_ENABLED_SETTING));
+  // Without the `mcp` pack no server runs: each saved one is unavailable, saying how to add the pack.
+  const missing = mcpInstalled() ? undefined : mcpNotInstalled().message;
   const sandbox = await check;
   const uvPath = findUv();
   const servers = [];
@@ -831,6 +845,7 @@ async function mcpDoctor(runtime: TaviRuntime, check: Promise<SandboxStatus>): P
     servers.push({
       disk: { versions, homeBytes: directoryBytes(join(runtime.dataDirectory, "mcp", view.id)) },
       ...runtime.mcp.supervisor.status(view.id),
+      ...(missing === undefined ? {} : { state: "unavailable", reason: missing }),
       enabled: view.enabled,
       openNotices: (await repositories.mcp.listNotices({ pluginId: view.id, open: true })).map((notice) => notice.kind),
       ...(verified === undefined
@@ -879,7 +894,12 @@ async function mcpDoctor(runtime: TaviRuntime, check: Promise<SandboxStatus>): P
     .reduce((total, entry) => total + entry.calls, 0);
   return {
     enabled,
-    ...(enabled ? {} : { note: "MCP is off: no server runs and no MCP tool is offered (tavi mcp on)" }),
+    installed: missing === undefined,
+    ...(missing !== undefined
+      ? { note: missing }
+      : enabled
+        ? {}
+        : { note: "MCP is off: no server runs and no MCP tool is offered (tavi mcp on)" }),
     sandbox: sandboxConfines(sandbox)
       ? { works: true }
       : {

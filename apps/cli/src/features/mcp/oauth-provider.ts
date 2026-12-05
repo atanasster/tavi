@@ -10,6 +10,7 @@ import type {
 import { TaviError } from "@tavi/contracts";
 import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
 
+import { loadMcpSdk, mcpInstalled } from "./pack.js";
 import { cleanServerText } from "./results.js";
 import {
   endpointProblem,
@@ -39,9 +40,10 @@ import { randomToken } from "../oauth/pkce.js";
 
 /**
  * The MCP SDK, loaded on the first refresh or sign-in: the owner reads and
- * clears grants, and serves the client metadata document, without it.
+ * clears grants, and serves the client metadata document, without it, and
+ * without the `mcp` pack a sign-in or refresh is refused with how to add it.
  */
-const mcpSdk = () => import("@modelcontextprotocol/client");
+const mcpSdk = loadMcpSdk;
 
 /** The credential holding a server's grants. */
 export const mcpOAuthRef = (pluginId: string): string => `plugins.${pluginId}.oauth`;
@@ -72,7 +74,13 @@ interface StoredTokens {
 export interface McpRevocation {
   readonly hadGrant: boolean;
   readonly confirmed: boolean;
+  /** Why the server was not asked to revoke it: the sign-in was removed here alone. */
+  readonly skipped?: string;
 }
+
+/** Said when a sign-in is removed without the `mcp` pack, whose undici every request to a server needs. */
+export const REVOKE_NEEDS_MCP_PACK =
+  "its sign-in was removed here; revoking it at the server needs the mcp pack (tavi plugins install mcp)";
 
 export interface McpGrant {
   readonly issuer: string;
@@ -265,8 +273,10 @@ export class McpOAuthTokens {
   async revoke(pluginId: string, options: { readonly upstream?: boolean } = {}): Promise<McpRevocation> {
     this.#generation.set(pluginId, (this.#generation.get(pluginId) ?? 0) + 1);
     const grants = Object.values(parseGrants(await this.#store.read(mcpOAuthRef(pluginId))).grants);
-    let confirmed = grants.length > 0 && options.upstream !== false;
-    for (const grant of options.upstream === false ? [] : grants) {
+    // Without the `mcp` pack no request reaches the server: the sign-in is removed here, saying why it was not revoked.
+    const skipped = grants.length > 0 && options.upstream !== false && !mcpInstalled() ? REVOKE_NEEDS_MCP_PACK : undefined;
+    let confirmed = grants.length > 0 && options.upstream !== false && skipped === undefined;
+    for (const grant of options.upstream === false || skipped !== undefined ? [] : grants) {
       const metadata = grant.metadata;
       const endpoint =
         metadata !== undefined && "revocation_endpoint" in metadata && typeof metadata.revocation_endpoint === "string"
@@ -293,7 +303,7 @@ export class McpOAuthTokens {
       if (answer?.ok !== true) confirmed = false;
     }
     await this.#store.delete(mcpOAuthRef(pluginId));
-    return { hadGrant: grants.length > 0, confirmed };
+    return { hadGrant: grants.length > 0, confirmed, ...(skipped === undefined ? {} : { skipped }) };
   }
 
   /** Stores a new grant, the server's latest. */

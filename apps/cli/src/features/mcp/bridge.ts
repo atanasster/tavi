@@ -48,6 +48,7 @@ import { cleanServerText, mcpResultLabel, mcpServerDisplayName, serverLine, type
 import { cleanDefinition, collisionSuffixed, defaultSearchLine, normalizedHints } from "./review.js";
 import type { McpElicit, McpProgress } from "./client.js";
 import { LEGACY_QUESTION_MS, planElicitation } from "./elicitation.js";
+import { loadMcpSchemas } from "./pack.js";
 import { presetOf } from "./presets/index.js";
 import { parsePromptCommand, promptArguments, promptCommands, promptText } from "./prompts.js";
 import type { McpSupervisor } from "./supervisor.js";
@@ -633,7 +634,7 @@ export class McpBridge {
       (block.exposure === "auto" && (counted > MCP_AUTO_LISTED_MAX || counted > (await this.#room(pluginId))));
     const registrations: ExternalToolRegistration[] = [];
     // AJV is loaded with the first server whose tools register, never at the owner's start.
-    const schemas = await import("./schemas.js");
+    const schemas = await loadMcpSchemas();
     for (const tool of approved) {
       const registration = this.#registration(schemas, {
         pluginId,

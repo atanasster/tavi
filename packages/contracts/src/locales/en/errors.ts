@@ -18,6 +18,9 @@ export const errors = {
   "error.plugin.notInstalled": "{pluginId} is not installed. Install it with: tavi plugins install {pluginId}",
   "error.plugin.authoringNotInstalled": "Plugin authoring is not installed. Install it with: tavi plugins install authoring",
   "error.plugin.terminalUiNotInstalled": "The terminal UI is not installed. Install it with: tavi plugins install terminal-ui",
+  "error.plugin.mcpNotInstalled": "MCP servers are not installed. Install it with: tavi plugins install mcp",
+  // A built-in whose own package is there, but not a pack its code needs (flight search's MCP client).
+  "error.plugin.needsPack": "{pluginId} needs the {pack} pack, which is not installed. Install it with: tavi plugins install {pack}",
   // Channels.
   "error.channels.notInstalled": "No channel {providerId} is installed",
   "error.channels.noConnection": "No such connection in this workspace",

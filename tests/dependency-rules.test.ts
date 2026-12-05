@@ -9,9 +9,10 @@ const contracts = resolve(dirname(fileURLToPath(import.meta.url)), "../packages/
 
 /** The rule table both gates read, exercised on violations rather than only on passing manifests. */
 describe("the headless closure's dependency rules", () => {
-  it("allows react in the CLI's dependencies only", () => {
-    expect(isAllowed("@tavi/cli", "react", "dependencies")).toBe(true);
-    expect(isAllowed("@tavi/cli", "react", "peerDependencies")).toBe(false);
+  it("allows react in the CLI alone, as the terminal-ui pack's optional peer and a dev dependency", () => {
+    expect(isAllowed("@tavi/cli", "react", "peerDependencies")).toBe(true);
+    expect(isAllowed("@tavi/cli", "react", "devDependencies")).toBe(true);
+    expect(isAllowed("@tavi/cli", "react", "dependencies")).toBe(false);
     expect(isAllowed("@tavi/runtime", "react", "devDependencies")).toBe(false);
     expect(isAllowed("@tavi/client", "react", "dependencies")).toBe(false);
   });
@@ -41,9 +42,11 @@ describe("the headless closure's dependency rules", () => {
     expect(violations("@tavi/agent-host", { peerDependencies: { "react-reconciler": "0.33.0" } })).toEqual([
       "react-reconciler in peerDependencies",
     ]);
-    expect(violations("@tavi/cli", { dependencies: { ink: "7.1.1", react: "19.2.8" } })).toEqual([]);
-    // Ink is a runtime dependency of the CLI, not a dev-only one.
-    expect(violations("@tavi/cli", { devDependencies: { ink: "7.1.1" } })).toEqual(["ink in devDependencies"]);
+    expect(
+      violations("@tavi/cli", { devDependencies: { ink: "7.1.1", react: "19.2.8" }, peerDependencies: { ink: "7.1.1", react: "19.2.8" } }),
+    ).toEqual([]);
+    // Ink is the `terminal-ui` pack's optional peer of the CLI, never a dependency every install gets.
+    expect(violations("@tavi/cli", { dependencies: { ink: "7.1.1" } })).toEqual(["ink in dependencies"]);
     expect(violations("@tavi/cli", { dependencies: { "react-reconciler": "0.33.0" } })).toEqual(["react-reconciler in dependencies"]);
   });
 

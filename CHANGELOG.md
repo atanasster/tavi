@@ -50,6 +50,20 @@ change behaviour or stored data.
   turn the guard off, and `tavi doctor` warns that it is on but not
   installed. The prebuilt installer installs every packed package, so a full
   install is unchanged.
+- MCP servers and flight search are packs of their own: the MCP SDK, AJV and
+  undici (the `mcp` pack) are now optional packages of the CLI, and
+  `@tavi/plugin-flights` (the `flights` pack, which needs `mcp`) is no longer
+  a dependency of it. Without `mcp`, adding, importing, probing, reviewing
+  or signing in to a server prints `MCP servers are not installed. Install it
+  with: tavi plugins install mcp` (`tavi mcp` exits `4`); the owner starts no
+  server and offers no MCP tool, keeps every saved server, and lists each as
+  `unavailable` with that reason, as `tavi mcp list` and `tavi doctor` do.
+  Listing, logs, `on`/`off`, signing out and removing still work: the
+  sign-in is deleted here without asking the server to revoke it, and the
+  command says so. Without either pack, `tavi plugins list` shows
+  `tavi.flights` as `not installed`, and `tavi plugins enable tavi.flights`
+  says what to install (the `mcp` pack, when only it is missing). The
+  prebuilt installer adds them, so a full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

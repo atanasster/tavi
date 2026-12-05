@@ -391,6 +391,8 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
     ...Object.entries(workloads).map(([workload, limit]) => `    ${workload}: ${String(limit)}`),
     ...(typeof limits["detail"] === "string" ? [`    ${limits["detail"]}`] : []),
     ...pluginPackageLines(recordOf(report["pluginPackages"]), t),
+    // The `mcp` pack left out (a smaller install by choice): no server runs, and the line says how to add it.
+    ...(recordOf(report["mcp"])["installed"] === false ? [`– ${String(recordOf(report["mcp"])["note"])}`] : []),
     // On without FFmpeg, every video call fails: that needs the person, like a missing bubblewrap.
     `${video["enabled"] !== true ? "–" : mark(typeof video["ffmpeg"] === "string" && video["ffmpeg"] !== "missing")} ${
       video["enabled"] === true ? t("cli.doctor.videoOn", { ffmpeg: String(video["ffmpeg"] ?? "missing") }) : t("cli.doctor.videoOff")
@@ -430,7 +432,8 @@ function pluginPackageLines(packages: Record<string, unknown>, t: CoreT): string
     ...missing.flatMap((entry) => [
       // One a person turned on: said, as it came, before how to add it.
       ...(typeof entry["warning"] === "string" ? [`    ${String(entry["pluginId"])}: ${entry["warning"]}`] : []),
-      `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(entry["pluginId"])}` })}`,
+      // A pack the plugin needs is added by its own name; the plugin's own package, by the plugin's.
+      `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(typeof entry["pack"] === "string" ? entry["pack"] : entry["pluginId"])}` })}`,
     ]),
   ];
 }

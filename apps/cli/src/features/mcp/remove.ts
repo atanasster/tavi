@@ -164,7 +164,9 @@ export async function removeMcpServer(
   });
   const deleted = [...references.filter((reference) => !kept.includes(reference)), ...(revocation.hadGrant ? [mcpOAuthRef(pluginId)] : [])];
   const unconfirmed =
-    revocation.hadGrant && !revocation.confirmed ? "its sign-in was forgotten, but the server did not confirm revoking it" : undefined;
+    revocation.hadGrant && !revocation.confirmed
+      ? (revocation.skipped ?? "its sign-in was forgotten, but the server did not confirm revoking it")
+      : undefined;
   const noticesDeleted = await deps.mcp.deleteNotices(pluginId);
   await deps.clearSearchLine(pluginId);
   const grantsDeleted = toolIds.length === 0 ? 0 : await deps.deleteSessionGrants(toolIds);

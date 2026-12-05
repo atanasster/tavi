@@ -2937,7 +2937,7 @@ An MCP server is a plugin too (kind `mcp`, id `mcp.<name>`): `tavi plugins` list
 
 ### `tavi mcp`
 
-Add, probe, review and approve MCP servers ([MCP.md](MCP.md); also in Settings → Plugins → MCP servers). Under a live `tavi serve` each action runs on the owner over IPC; otherwise on the data directory. Only the operator can: no tool, chat or channel reaches these.
+Add, probe, review and approve MCP servers ([MCP.md](MCP.md); also in Settings → Plugins → MCP servers). Under a live `tavi serve` each action runs on the owner over IPC; otherwise on the data directory. Only the operator can: no tool, chat or channel reaches these. MCP servers are the `mcp` pack's. Without it, what reaches a server — `add`, `import`, `login`, `probe`, `show`, `approve`, `review`, `line`, `search` — prints `MCP servers are not installed. Install it with: tavi plugins install mcp` and exits `4`; `list` (each saved server `unavailable`, with that reason), `logs`, `verify`, `reject`, `people`, `on`/`off`, `registry`, `logout` and `remove-all` still answer. A sign-out or a removal then deletes the sign-in here without asking the server to revoke it, and says so.
 
 ```bash
 tavi mcp add <name> --url <url> [--header Name=value|Name=[prefix]@setting]... [--lan] [--oauth]

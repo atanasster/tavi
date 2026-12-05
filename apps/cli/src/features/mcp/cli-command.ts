@@ -1,5 +1,5 @@
 import { emitJson, jsonText } from "../../cli/output.js";
-import { EXIT, reportCommandFailure } from "../../cli/exit.js";
+import { EXIT, refusalExit, reportCommandFailure } from "../../cli/exit.js";
 import {
   type PluginsPayload,
   type PluginView,
@@ -32,6 +32,7 @@ import { type CliIo, readStdinLine } from "../../cli/io.js";
 import { configOnOwner } from "../../cli/owner.js";
 import { withStorePreservingOwnership } from "../../cli/store.js";
 import { offlineMcpContext } from "./offline-context.js";
+import { mcpInstalled, mcpNotInstalled } from "./pack.js";
 
 /** The registry address the owner searches: asked of a running owner (which holds the data directory), read from it otherwise. */
 async function registryUrlOf(dataDirectory: string, io: CliIo): Promise<string | undefined> {
@@ -133,7 +134,9 @@ export async function mcpCommand(
           ? `${answer.loggedOut.pluginId} was not signed in\n`
           : answer.loggedOut.confirmed
             ? `${answer.loggedOut.pluginId} signed out: its sign-in revoked at the server, and forgotten\n`
-            : `${answer.loggedOut.pluginId} signed out: its sign-in forgotten here, but the server did not confirm revoking it (revoke Tavi's access in the server's own settings)\n`,
+            : answer.loggedOut.skipped !== undefined
+              ? `${answer.loggedOut.pluginId} signed out: ${answer.loggedOut.skipped}\n`
+              : `${answer.loggedOut.pluginId} signed out: its sign-in forgotten here, but the server did not confirm revoking it (revoke Tavi's access in the server's own settings)\n`,
       );
     else if ("line" in answer)
       print(
@@ -149,6 +152,10 @@ export async function mcpCommand(
     else print(answer.rejected, `${answer.rejected.pluginId}@${answer.rejected.version} rejected\n`);
     return "verified" in answer && !answer.verified.ok ? EXIT.taskFailed : EXIT.ok;
   };
+  // Adding, importing and signing in reach a server through the `mcp` pack's client: refused without it, with how to
+  // add it. Everything else answers from what is saved, or is refused by the action itself when it needs the client.
+  if ((options.action === "login" || options.action === "import" || options.action === "add") && !mcpInstalled())
+    return refusalExit(io, mcpNotInstalled());
   if (options.action === "logs") {
     // The log is a file the owner appends to: read here, owner or not.
     const lines = await readServerLog(options.dataDirectory, options.pluginId, options.lines);

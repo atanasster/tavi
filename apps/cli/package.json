@@ -31,7 +31,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
     "@tavi/agent-host": "workspace:*",
     "@tavi/child-kit": "workspace:*",
     "@tavi/client": "workspace:*",
@@ -43,7 +42,6 @@
     "@tavi/plugin-defaults": "workspace:*",
     "@tavi/plugin-desktop": "workspace:*",
     "@tavi/plugin-device": "workspace:*",
-    "@tavi/plugin-flights": "workspace:*",
     "@tavi/plugin-gmail": "workspace:*",
     "@tavi/plugin-limits": "workspace:*",
     "@tavi/plugin-local": "workspace:*",
@@ -57,9 +55,7 @@
     "@tavi/plugin-worker": "workspace:*",
     "@tavi/runtime": "workspace:*",
     "@tavi/sensors": "workspace:*",
-    "ajv": "8.20.0",
     "string-width": "8.3.0",
-    "undici": "8.12.4",
     "ws": "catalog:",
     "yaml": "2.9.1",
     "zod": "catalog:"
@@ -67,8 +63,10 @@
   "devDependencies": {
     "@cantoo/pdf-lib": "catalog:",
     "@langchain/langgraph-checkpoint-sqlite": "catalog:",
+    "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@tavi/pdf-ocr": "workspace:*",
+    "@tavi/plugin-flights": "workspace:*",
     "@tavi/plugin-guard": "workspace:*",
     "@tavi/plugin-kit": "workspace:*",
     "@tavi/plugin-router": "workspace:*",
@@ -79,19 +77,30 @@
     "@tavi/channel-kit": "workspace:*",
     "@types/react": "catalog:",
     "@types/ws": "catalog:",
+    "ajv": "8.20.0",
     "ink": "7.1.1",
     "react": "catalog:",
     "rolldown": "1.3.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "undici": "8.12.4",
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "ajv": "8.20.0",
     "ink": "7.1.1",
     "react": "catalog:",
-    "rolldown": "1.3.2"
+    "rolldown": "1.3.2",
+    "undici": "8.12.4"
   },
   "peerDependenciesMeta": {
+    "@modelcontextprotocol/client": {
+      "optional": true
+    },
+    "ajv": {
+      "optional": true
+    },
     "ink": {
       "optional": true
     },
@@ -99,6 +108,9 @@
       "optional": true
     },
     "rolldown": {
+      "optional": true
+    },
+    "undici": {
       "optional": true
     }
   },

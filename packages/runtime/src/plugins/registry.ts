@@ -598,8 +598,8 @@ export interface PluginRegistryOptions {
   readonly directory: string;
   readonly builtins: readonly BuiltinPluginInfo[];
   /**
-   * The built-ins' packages (`BuiltinPluginInfo.package`) not installed beside this build: their plugins are listed
-   * as not installed, and enabling one is refused. Absent: every one is installed.
+   * The built-ins' packages (`BuiltinPluginInfo.package`, and those of the packs in `needs`) not installed beside this
+   * build: their plugins are listed as not installed, and enabling one is refused. Absent: every one is installed.
    */
   readonly missingPackages?: readonly string[];
   readonly now?: () => string;
@@ -627,9 +627,14 @@ export class PluginRegistry {
     this.#now = options.now ?? nowTimestamp;
   }
 
-  /** Whether a built-in's package is installed: one that ships in every install always is. */
+  /** Whether a built-in's package is installed, and every pack it needs: one that ships in every install always is. */
   #installed(builtin: BuiltinPluginInfo): boolean {
-    return builtin.package === undefined || !this.#missingPackages.has(builtin.package);
+    return (builtin.package === undefined || !this.#missingPackages.has(builtin.package)) && this.#missingPack(builtin) === undefined;
+  }
+
+  /** The first pack a built-in needs whose packages are not all installed. */
+  #missingPack(builtin: BuiltinPluginInfo): string | undefined {
+    return builtin.needs?.find((need) => need.packages.some((name) => this.#missingPackages.has(name)))?.pack;
   }
 
   snapshotDirectory(pluginId: string, version: string): string {
@@ -851,7 +856,11 @@ export class PluginRegistry {
     const builtin = this.#builtins.get(pluginId);
     if (builtin !== undefined) {
       if (version !== undefined) throw new TaviError("INVALID_INPUT", `${pluginId} is built in and has no versions to choose`);
-      if (!this.#installed(builtin)) throw keyedError("INVALID_INPUT", "error.plugin.notInstalled", { pluginId });
+      // Its own package first; then a pack it needs, named, since installing the plugin alone would not do.
+      const pack = this.#missingPack(builtin);
+      if (builtin.package !== undefined && this.#missingPackages.has(builtin.package))
+        throw keyedError("INVALID_INPUT", "error.plugin.notInstalled", { pluginId });
+      if (pack !== undefined) throw keyedError("INVALID_INPUT", "error.plugin.needsPack", { pluginId, pack });
       const setting = this.#repository.getSetting(pluginId);
       return this.#put(pluginId, { enabled: true, config: setting?.config ?? {} }, by);
     }
