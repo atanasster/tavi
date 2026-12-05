@@ -115,6 +115,14 @@ change behaviour or stored data.
 - Turning a saved connection of a built-in channel whose pack is missing off
   or on is no longer refused when the client sends a setting's default (a
   Mailgun connection's region) that the saved connection left out.
+- Desktop control is a pack of its own: `@tavi/plugin-desktop`, the macOS
+  helper's bridge behind `tavi.desktop`, is no longer a dependency of the
+  CLI. Without it, `tavi plugins list` shows `tavi.desktop` as
+  `not installed` and `tavi plugins enable tavi.desktop` says how to install
+  it. One turned on before its pack was left out is not composed, no
+  `desktop.*` tool is offered, the workspaces' granted apps stay saved, and
+  `tavi doctor` warns that it is on but not installed. The prebuilt installer
+  installs every packed package, so a full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

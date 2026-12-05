@@ -356,6 +356,7 @@ interface PluginPackageMissing {
 /** What a built-in off by default does while a person has turned it on and its package is not installed. */
 const ON_BUT_MISSING: Readonly<Record<string, string>> = {
   "tavi.guard": "; until then every shell command asks first, or is refused where nobody can answer",
+  "tavi.desktop": "; until then no desktop tool is offered",
 };
 
 /** A built-in channel's saved connections (in any workspace), and the schedules whose email trigger listens on one. */

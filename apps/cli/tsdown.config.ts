@@ -29,6 +29,7 @@ export default defineConfig({
       "@tavi/plugin-router",
       "@tavi/plugin-guard",
       "@tavi/plugin-flights",
+      "@tavi/plugin-desktop",
       "@tavi/plugin-telegram/channel",
       "@tavi/plugin-gmail/channel",
       "@tavi/plugin-mailgun/channel",

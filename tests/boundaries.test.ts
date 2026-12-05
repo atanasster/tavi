@@ -182,6 +182,14 @@ describe("declared dependency direction", () => {
     expect(cli.devDependencies).toHaveProperty("@tavi/plugin-flights", "workspace:*");
   });
 
+  it("keeps desktop control's package, the `desktop` pack's, a dev dependency of the CLI", () => {
+    expect(WORKSPACE).toContain("packages/builtin/desktop");
+    // A checkout has it; an install may leave the pack out (`scripts/packs.config.json`).
+    const cli = manifest("apps/cli/package.json");
+    expect(cli.dependencies ?? {}).not.toHaveProperty("@tavi/plugin-desktop");
+    expect(cli.devDependencies).toHaveProperty("@tavi/plugin-desktop", "workspace:*");
+  });
+
   it("keeps the built-in channels' packages that left the CLI's install, and the channel kit, dev dependencies of the CLI", () => {
     // Each channel pack's: a checkout has it, an install may leave the pack out (`scripts/packs.config.json`). The
     // channel kit is reached only through the channels' packages, never by the CLI's own code.

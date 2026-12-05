@@ -186,6 +186,7 @@ describe("tavi.desktop as a built-in", () => {
       expect(observe).toBeUndefined();
       return;
     }
+    expect(second.plugins.status(DESKTOP_PLUGIN_ID).phase).not.toBe("not_composed");
     expect(second.tools.get("desktop.act")).toBeDefined();
     await expect(
       observe?.handler({

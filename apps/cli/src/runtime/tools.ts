@@ -194,12 +194,26 @@ export async function composeTools(composed: ChannelsContext) {
     });
   registerHeartbeatFetchTool(tools, heartbeatReports, heartbeatFetchPage, sitePolicy);
   // Desktop control (`tavi.desktop`, experimental, off until enabled): macOS only, one helper for the owner, a gate per
-  // workspace over the apps it granted (`desktop.grantedApps`).
-  if (!disabledBuiltins.has(DESKTOP_PLUGIN_ID) && process.platform === "darwin") {
-    // Loaded only when the plugin is on: a disabled plugin costs no heap.
-    const { DESKTOP_STOPPED_NOTICE, createDesktopWorkspaces, createOwnerDesktopBridge, requireDesktopHelper } = await import(
-      "../features/desktop/host.js"
-    );
+  // workspace over the apps it granted (`desktop.grantedApps`). Its package is the `desktop` pack's: without it no
+  // `desktop.*` tool is offered, and the plugin is listed as not installed.
+  const desktopOn = !disabledBuiltins.has(DESKTOP_PLUGIN_ID) && process.platform === "darwin";
+  const desktopMissing = desktopOn ? builtinMissing(DESKTOP_PLUGIN_ID) : undefined;
+  if (desktopMissing !== undefined)
+    logger.warn("tavi.desktop is on but not installed; no desktop tool is offered", {
+      pluginId: DESKTOP_PLUGIN_ID,
+      package: desktopMissing.package,
+    });
+  // Loaded only when the plugin is on and installed: a disabled plugin costs no heap.
+  const desktopHost =
+    !desktopOn || desktopMissing !== undefined
+      ? undefined
+      : await optionalImport<typeof import("../features/desktop/host.js")>(
+          "../features/desktop/host.js",
+          "@tavi/plugin-desktop",
+          () => import("../features/desktop/host.js"),
+        );
+  if (desktopHost !== undefined) {
+    const { DESKTOP_STOPPED_NOTICE, createDesktopWorkspaces, createOwnerDesktopBridge, requireDesktopHelper } = desktopHost;
     // The helper's abort hotkey stops every workspace's gate.
     const bridge = createOwnerDesktopBridge(options.dataDirectory, () => workspaces.abortAll());
     late.desktopBridge = bridge;

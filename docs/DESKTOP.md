@@ -13,7 +13,10 @@ Desktop control is the built-in plugin `tavi.desktop`: macOS only, off until
 you enable it. To use it:
 
 1. **Enable it**, then restart `tavi serve`:
-   `tavi plugins enable tavi.desktop`.
+   `tavi plugins enable tavi.desktop`. Its code is the `desktop` pack's
+   (`@tavi/plugin-desktop`): in an install that left the pack out,
+   `tavi plugins list` shows it as `not installed` and enabling it says how
+   to install it (`tavi plugins install tavi.desktop`).
 2. **Build its helper**, once, on the Mac it runs on. The plugin ships the
    helper as Swift source (`native/helper.swift`); Tavi looks for the built
    helper at `<data directory>/desktop/tavi-desktop-helper`. Until it is there,

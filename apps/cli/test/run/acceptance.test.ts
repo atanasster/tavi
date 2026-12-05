@@ -431,7 +431,8 @@ describe.skipIf(posixOnly)("acceptance: the owner's lazy plugins", () => {
       if (plugin.expected === "lazy") expect(code, plugin.id).toEqual([]);
       else expect(code, `${plugin.id} loads its code while disabled; once it no longer does, mark it lazy`).not.toEqual([]);
     }
-    expect(modulesOf(loads, "gmail")).toContain("descriptor");
+    // Channel descriptors are inlined into the CLI build (`deps.alwaysBundle`), so none loads from its package.
+    expect(modulesOf(loads, "gmail")).not.toContain("descriptor");
   }, 120_000);
 
   it("load a channel's code, and the router's, once their plugins are on", async () => {

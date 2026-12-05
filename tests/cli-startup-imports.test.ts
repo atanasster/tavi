@@ -239,4 +239,14 @@ describe("CLI start-up imports", () => {
     for (const source of ["features/mcp/client.ts", "features/mcp/schemas.ts", "features/flights/host.ts"])
       expect(owner, `the owner's start reaches src/${source}`).not.toContain(chunkOf(source));
   });
+
+  // Desktop control's pack: imported statically only by its host's chunk, which the owner loads through optionalImport
+  // while `tavi.desktop` is on, so an install without the pack starts and lists the plugin as not installed.
+  it("imports @tavi/plugin-desktop only from its host's chunk, loaded through optionalImport", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const named = (specifier: string): boolean => specifier === "@tavi/plugin-desktop" || specifier.startsWith("@tavi/plugin-desktop/");
+    const importing = chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some(named));
+    expect(importing).toEqual([chunkOf("features/desktop/host.ts").slice(dist.length + 1)]);
+    expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/desktop/host.ts"));
+  });
 });

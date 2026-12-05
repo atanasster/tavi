@@ -364,9 +364,6 @@ importers:
       '@tavi/plugin-defaults':
         specifier: workspace:*
         version: link:../../packages/builtin/defaults
-      '@tavi/plugin-desktop':
-        specifier: workspace:*
-        version: link:../../packages/builtin/desktop
       '@tavi/plugin-device':
         specifier: workspace:*
         version: link:../../packages/builtin/device
@@ -431,6 +428,9 @@ importers:
       '@tavi/pdf-ocr':
         specifier: workspace:*
         version: link:../../packages/pdf-ocr
+      '@tavi/plugin-desktop':
+        specifier: workspace:*
+        version: link:../../packages/builtin/desktop
       '@tavi/plugin-flights':
         specifier: workspace:*
         version: link:../../packages/builtin/flights
