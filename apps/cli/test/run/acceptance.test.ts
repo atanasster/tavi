@@ -442,6 +442,7 @@ interface ServeLoads {
     executable: string;
     client: string;
     serveArgs: readonly string[];
+    pluginsOff?: readonly string[];
   }): Promise<{ records: unknown[]; startedAt: number; readyAt: number }>;
   summarizeLoads(
     records: unknown[],
@@ -478,5 +479,33 @@ describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
     expect(summary.totals.bytes, "bytes of modules the device owner loads").toBeLessThanOrEqual(ceiling?.bytes ?? 0);
     // An English workspace with no device connected loads no other language's catalogue.
     expect(summary.files.map((file) => file.path).filter((path) => /core-(canvas-)?bg\b/.test(path))).toEqual([]);
+  }, 120_000);
+
+  // The MCP client, its SDK, AJV and undici are loaded when the first MCP server starts (or flights, which uses
+  // the client): an owner with neither loads none of them. eventsource-parser stays: the AI SDK loads it.
+  it("loads no MCP client, AJV or undici with flights off and no MCP server", async () => {
+    const loads = (await import(pathToFileURL(join(repositoryRoot, "scripts", "serve-loads.mjs")).href)) as ServeLoads;
+    const recorded = await loads.recordServeLoads({
+      executable,
+      client: join(repositoryRoot, "packages", "client", "dist", "node.mjs"),
+      serveArgs: ["--profile", "device"],
+      pluginsOff: ["tavi.flights"],
+    });
+    const mcpOnly = new Set([
+      "@modelcontextprotocol/client",
+      "@modelcontextprotocol/core",
+      "ajv",
+      "undici",
+      "fast-uri",
+      "eventsource",
+      "pkce-challenge",
+      "json-schema-traverse",
+      "fast-deep-equal",
+    ]);
+    const summary = loads.summarizeLoads(recorded.records, recorded);
+    const loaded = loads.thirdPartyPackages(summary);
+    // The recording saw the owner start: its database is among what it loaded.
+    expect(loaded).toContain("better-sqlite3");
+    expect(loaded.filter((name) => mcpOnly.has(name))).toEqual([]);
   }, 120_000);
 });

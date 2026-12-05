@@ -1,17 +1,11 @@
-import {
-  OAuthError,
-  auth,
-  computeScopeUnion,
-  discoverOAuthServerInfo,
-  refreshAuthorization,
-  validateAuthorizationResponseIssuer,
-  type AuthorizationServerMetadata,
-  type FetchLike,
-  type OAuthClientInformationMixed,
-  type OAuthClientMetadata,
-  type OAuthClientProvider,
-  type OAuthDiscoveryState,
-  type OAuthTokens,
+import type {
+  AuthorizationServerMetadata,
+  FetchLike,
+  OAuthClientInformationMixed,
+  OAuthClientMetadata,
+  OAuthClientProvider,
+  OAuthDiscoveryState,
+  OAuthTokens,
 } from "@modelcontextprotocol/client";
 import { TaviError } from "@tavi/contracts";
 import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -42,6 +36,12 @@ import { randomToken } from "../oauth/pkce.js";
  * (single-flight) a minute before it expires. A refused refresh makes the
  * server `login-required`, its notice naming the cause.
  */
+
+/**
+ * The MCP SDK, loaded on the first refresh or sign-in: the owner reads and
+ * clears grants, and serves the client metadata document, without it.
+ */
+const mcpSdk = () => import("@modelcontextprotocol/client");
 
 /** The credential holding a server's grants. */
 export const mcpOAuthRef = (pluginId: string): string => `plugins.${pluginId}.oauth`;
@@ -196,6 +196,8 @@ export class McpOAuthTokens {
 
   /** Notes the scopes a refused call named, for the next sign-in to ask for beside what it has. */
   async noteWantedScope(pluginId: string, scope: string): Promise<void> {
+    // Loaded before the read, so nothing waits between reading the grants and writing them back.
+    const { computeScopeUnion } = await mcpSdk();
     const file = parseGrants(await this.#store.read(mcpOAuthRef(pluginId)));
     if (file.latest === undefined) return;
     const wanted = computeScopeUnion(file.wanted, scope);
@@ -207,6 +209,7 @@ export class McpOAuthTokens {
   async scopeToKeep(pluginId: string): Promise<string | undefined> {
     const file = parseGrants(await this.#store.read(mcpOAuthRef(pluginId)));
     const latest = file.latest === undefined ? undefined : file.grants[file.latest];
+    const { computeScopeUnion } = await mcpSdk();
     return computeScopeUnion(latest?.tokens.scope, file.wanted);
   }
 
@@ -226,6 +229,7 @@ export class McpOAuthTokens {
   async #refresh(pluginId: string, grant: McpGrant, generation: number): Promise<string> {
     const refreshToken = grant.tokens.refresh_token;
     if (refreshToken === undefined) throw loginRequired(pluginId, "its sign-in expired and gave no refresh token");
+    const { OAuthError, refreshAuthorization } = await mcpSdk();
     let tokens: OAuthTokens;
     try {
       tokens = await refreshAuthorization(grant.authorizationServerUrl, {
@@ -577,6 +581,7 @@ export class McpLogins implements OAuthCallbackHandler {
     const fetchFn = this.#options.fetchFor(input.pluginId);
     // Discovery through the guarded fetch (a private address only with `lan`), then Tavi's own refusals: the
     // protected-resource metadata the server names in its 401 first (RFC 9728 §5.1), its well-known paths otherwise.
+    const { auth, computeScopeUnion, discoverOAuthServerInfo } = await mcpSdk();
     let info: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
     try {
       const resourceMetadataUrl = await challengedMetadataUrl(server.url, fetchFn);
@@ -728,6 +733,7 @@ export class McpLogins implements OAuthCallbackHandler {
       flow.detail = detail;
       return { ok: false, message: `${flow.pluginId} was not signed in: ${detail}` };
     };
+    const { auth, validateAuthorizationResponseIssuer } = await mcpSdk();
     // RFC 9207: an answer, an error's included, must come from the server the sign-in went to.
     const metadata = flow.provider.discoveryState()?.authorizationServerMetadata;
     try {

@@ -4,7 +4,6 @@ import { isIP } from "node:net";
 import type { FetchLike } from "@modelcontextprotocol/client";
 import { TaviError } from "@tavi/contracts";
 import { addressTargets, classifyIpAddress, describeAddressRefusal, pinnedLookup, type AddressRefusal } from "@tavi/runtime";
-import { Agent, fetch as undiciFetch } from "undici";
 
 /**
  * The guarded fetch every request to a remote MCP server makes, OAuth
@@ -19,7 +18,8 @@ import { Agent, fetch as undiciFetch } from "undici";
  * - no ambient proxy: the dispatcher connects directly, whatever the
  *   environment says.
  *
- * The per-message cap is applied on top (`cappedFetch`).
+ * The per-message cap is applied on top (`cappedFetch`). undici is loaded on
+ * the first request, so building the fetch loads nothing.
  */
 
 /** Addresses a server is never reached at, `lan` or not: the cloud metadata services. */
@@ -85,6 +85,7 @@ export function guardedFetch(options: GuardedFetchOptions): FetchLike {
   return async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.href);
     const address = await guardedAddress(url, options);
+    const { Agent, fetch: undiciFetch } = await import("undici");
     const dispatcher = new Agent({ connect: { lookup: pinnedLookup(address) as never }, connections: 1 });
     try {
       const response = await undiciFetch(url, {

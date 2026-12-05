@@ -34,7 +34,7 @@ import { sha256Hex } from "@tavi/node-kit";
 import type { FetchLike } from "@modelcontextprotocol/client";
 import { readPluginManifest, type PluginRegistry } from "@tavi/runtime";
 
-import { McpConnection, type McpEndpoint, type McpEraPrior } from "./client.js";
+import type { McpConnection, McpEndpoint, McpEraPrior } from "./client.js";
 import { guardedFetch } from "./fetch.js";
 import { createOwnerSandboxHost, offlineOwnerConfinement, ownerDenyRead, readOwnerReadRoots } from "../sandbox/host.js";
 import { fileSha256, stdioLaunch } from "./launcher.js";
@@ -59,7 +59,6 @@ import {
   shadowingWarningRefs,
 } from "./review.js";
 import { definitionChangeLine, definitionDiff, type McpDefinitionDiff } from "./definition-diff.js";
-import { inputFormOf } from "./schemas.js";
 
 /**
  * The `mcp` actions, shared by the owner's IPC
@@ -506,6 +505,7 @@ async function reviewOf(
   }));
   const era = (record?.eraPrior as McpEraPrior | undefined)?.kind;
   const changes = await changesSince(context, view, version.version, manifest, record);
+  const { inputFormOf } = await import("./schemas.js");
   const siblings = (name: string): readonly string[] => tools.map((tool) => tool.name).filter((other) => other !== name);
   return {
     pluginId: view.id,
@@ -602,6 +602,7 @@ async function searchLineOf(
 ): Promise<{ readonly text: string; readonly operator: boolean }> {
   const written = await context.searchLines?.get(pluginId);
   if (written !== undefined) return { text: written, operator: true };
+  const { inputFormOf } = await import("./schemas.js");
   // The tools the bridge registers: approved, with a schema that compiles.
   const registered = offeredMcpRecords(tools).filter((tool) => {
     try {
@@ -657,6 +658,7 @@ async function probe(context: McpActionContext, input: Extract<McpPayload, { act
   // Recorded before the probe, so no later step runs this version's code in another state.
   await context.mcp.putVersion(base);
   const { endpoint } = await endpointFor(manifest, view, base, context);
+  const { McpConnection } = await import("./client.js");
   const connection = new McpConnection({
     endpoint,
     maxMessageBytes: block.maxMessageBytes,
@@ -751,6 +753,7 @@ async function approve(context: McpActionContext, input: Extract<McpPayload, { a
     presetOf(block.preset),
   );
   // A tool whose schema cannot register would never be offered: approve it only disabled.
+  const { inputFormOf } = await import("./schemas.js");
   const unregistrable = tools
     .filter((tool) => decisions[tool.name] !== "disabled")
     .filter((tool) => {

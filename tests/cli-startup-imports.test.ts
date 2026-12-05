@@ -30,6 +30,12 @@ const HEAVY = [
   "@tavi/sensors",
   "@tavi/plugin-sensors",
   "rolldown",
+  // The MCP client and SDK, loaded when the first MCP server (or flights) starts; AJV with the first MCP tool's
+  // schemas, undici with the first remote MCP request.
+  "@modelcontextprotocol/client",
+  "@modelcontextprotocol/core",
+  "ajv",
+  "undici",
 ];
 /** The host allowlist language alone: a pure module with no runtime behind it, which the CLI's flag check needs. */
 const ALLOWED = new Set(["@tavi/runtime/host-policy"]);

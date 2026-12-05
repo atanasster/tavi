@@ -1,5 +1,5 @@
 {
-  "about": "What tavi serve --profile device may load before and just after it is ready, as scripts/serve-loads.mjs lists it: the npm packages it may load (shared by every platform) and, per platform, the most modules and bytes. Each ceiling was set at its platform's measured figure plus 5% (Linux in linux/arm64 and linux/amd64 containers). Since the one-byte build, the Linux byte ceilings are (the Mac figure + 247 bytes, the difference the containers measured before) plus 5%; the Linux module ceilings are still the containers' own. Ceilings go down, and rise only in the commit that adds a package to the serve path, with that commit's reason.",
+  "about": "What tavi serve --profile device may load before and just after it is ready, as scripts/serve-loads.mjs lists it: the npm packages it may load (shared by every platform) and, per platform, the most modules and bytes. Each ceiling was set at its platform's measured figure plus 5% (Linux in linux/arm64 and linux/amd64 containers). Since the one-byte build, the Linux byte ceilings are (the Mac figure + 247 bytes, the difference the containers measured before) plus 5%; the Linux module ceilings are (the Mac figure − 2, the difference the containers measured) plus 5%. Ceilings go down, and rise only in the commit that adds a package to the serve path, with that commit's reason.",
   "packages": [
     "@ai-sdk/anthropic",
     "@ai-sdk/gateway",
@@ -16,7 +16,6 @@
     "@vercel/oidc",
     "@workflow/serde",
     "ai",
-    "ajv",
     "ansi-regex",
     "base64-js",
     "better-sqlite3",
@@ -24,11 +23,8 @@
     "eventemitter3",
     "eventsource",
     "eventsource-parser",
-    "fast-deep-equal",
-    "fast-uri",
     "get-east-asian-width",
     "js-tiktoken",
-    "json-schema-traverse",
     "langsmith",
     "mustache",
     "p-finally",
@@ -37,21 +33,20 @@
     "pkce-challenge",
     "string-width",
     "strip-ansi",
-    "undici",
     "zod"
   ],
   "ceilings": {
     "darwin-arm64": {
-      "modules": 1178,
-      "bytes": 17790915
+      "modules": 945,
+      "bytes": 16131085
     },
     "linux-arm64": {
-      "modules": 1175,
-      "bytes": 17791174
+      "modules": 943,
+      "bytes": 16131345
     },
     "linux-x64": {
-      "modules": 1175,
-      "bytes": 17791174
+      "modules": 943,
+      "bytes": 16131345
     }
   }
 }

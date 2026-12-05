@@ -50,7 +50,6 @@ import type { McpElicit, McpProgress } from "./client.js";
 import { LEGACY_QUESTION_MS, planElicitation } from "./elicitation.js";
 import { presetOf } from "./presets/index.js";
 import { parsePromptCommand, promptArguments, promptCommands, promptText } from "./prompts.js";
-import { inputFormOf, outputCheckOf, serverArguments } from "./schemas.js";
 import type { McpSupervisor } from "./supervisor.js";
 import { awaitConnect } from "../apps/connect-waits.js";
 
@@ -633,8 +632,10 @@ export class McpBridge {
       block.exposure === "search" ||
       (block.exposure === "auto" && (counted > MCP_AUTO_LISTED_MAX || counted > (await this.#room(pluginId))));
     const registrations: ExternalToolRegistration[] = [];
+    // AJV is loaded with the first server whose tools register, never at the owner's start.
+    const schemas = await import("./schemas.js");
     for (const tool of approved) {
-      const registration = this.#registration({
+      const registration = this.#registration(schemas, {
         pluginId,
         serverName,
         host,
@@ -680,16 +681,19 @@ export class McpBridge {
     return room;
   }
 
-  #registration(input: {
-    readonly pluginId: string;
-    readonly serverName: string;
-    readonly host: string | undefined;
-    readonly egress: boolean;
-    readonly deferred: boolean;
-    readonly tool: McpToolRecord;
-    readonly dataClass: AppDataClass | undefined;
-    readonly identity?: string;
-  }): ExternalToolRegistration | undefined {
+  #registration(
+    { inputFormOf, outputCheckOf, serverArguments }: typeof import("./schemas.js"),
+    input: {
+      readonly pluginId: string;
+      readonly serverName: string;
+      readonly host: string | undefined;
+      readonly egress: boolean;
+      readonly deferred: boolean;
+      readonly tool: McpToolRecord;
+      readonly dataClass: AppDataClass | undefined;
+      readonly identity?: string;
+    },
+  ): ExternalToolRegistration | undefined {
     const { pluginId, tool } = input;
     const decision = tool.decision;
     if (decision === undefined || tool.approvedDef === undefined) return undefined;
