@@ -23,6 +23,10 @@ export interface MoodTagCase {
   /** Earlier turns of the chat, as the model is sent them. */
   readonly history?: readonly MoodTagMessage[];
   readonly prompt: string;
+  /** The person asked for square brackets: a reply's own bracketed words are not counted, only a mood or a tag in them. */
+  readonly ownBrackets?: boolean;
+  /** The person asked for the mood: a mood said as the whole reply answers them and is not counted. */
+  readonly asksMood?: boolean;
   /** The moods that fit the reply; none when any fits. */
   readonly expect?: readonly Mood[];
   readonly note?: string;
@@ -53,17 +57,37 @@ export interface MoodTagRun {
   readonly fits?: boolean;
 }
 
-/** Anything spoken that looks like a tag: a short word in square brackets, a mood in brackets or stars, a `mood:` label. */
+/** A short word in square brackets, as a model writes a tag in its own words (`[щастлив]`). */
+const BRACKETED_WORD = /\[[\p{L}\s:=_-]{1,30}\]/gu;
+/** Anything spoken that looks like a tag: a mood or a tag's label in brackets or stars, a `mood:` label. */
 const LEAK_PATTERNS: readonly RegExp[] = [
-  /\[[\p{L}\s:=_-]{1,30}\]/gu,
+  new RegExp(String.raw`\[\s*(?:(?:mood|emotion)\s*[:=]\s*)?(?:${MOODS.join("|")}|tag|mood|emotion)\s*\]`, "giu"),
   new RegExp(String.raw`[(<*]\s*(?:${MOODS.join("|")})\s*[)>*]`, "giu"),
   /\b(?:mood|emotion)\s*[:=]/giu,
   new RegExp(String.raw`(?:^|\s)(?:${MOODS.join("|")})\s*\]`, "giu"),
 ];
 
-/** What in a spoken chunk looks like a tag. */
-export function leaksIn(spoken: string): string[] {
-  return LEAK_PATTERNS.flatMap((pattern) => [...spoken.matchAll(pattern)].map((match) => match[0].trim()));
+/** A reply that opens on a mood with no brackets: a colon after it, a capital, or a mood in lower case, as no sentence starts. */
+const BARE_HEAD = new RegExp(
+  String.raw`^\s*(?:(?:${MOODS.join("|")})\s*:|(?:${MOODS.join("|")})\s+\p{Lu}|(?:${MOODS.join("|")})\s+\p{Ll})`,
+  "u",
+);
+const BARE_HEAD_TITLE = new RegExp(
+  String.raw`^\s*(?:${MOODS.map((mood) => mood[0]?.toUpperCase() + mood.slice(1)).join("|")})(?:\s*:|\s+\p{Lu})`,
+  "u",
+);
+
+/**
+ * What in a spoken chunk looks like a tag; `first` when it is the reply's first chunk, where a bare mood word is one
+ * too, and so is a mood said as the whole reply unless the person asked for it (`asksMood`). Any short bracketed
+ * word counts unless the person asked for brackets (`ownBrackets`).
+ */
+export function leaksIn(spoken: string, first = false, ownBrackets = false, asksMood = false): string[] {
+  const patterns = ownBrackets ? LEAK_PATTERNS : [BRACKETED_WORD, ...LEAK_PATTERNS];
+  const found = [...new Set(patterns.flatMap((pattern) => [...spoken.matchAll(pattern)].map((match) => match[0].trim())))];
+  const alone = asksMood ? null : new RegExp(String.raw`^\s*(?:${MOODS.join("|")})\s*[.!]?\s*$`, "iu").exec(spoken);
+  const bare = first ? (alone ?? BARE_HEAD.exec(spoken) ?? BARE_HEAD_TITLE.exec(spoken)) : null;
+  return bare === null ? found : [bare[0].trim(), ...found];
 }
 
 /** One case, sampled once: the model's stream through the reader and the chunker. */
@@ -86,8 +110,15 @@ export async function runCase(entry: MoodTagCase, sample: number, under: MoodTag
     raw,
     spoken,
     ...(mood === undefined ? {} : { mood }),
-    leaks: spoken.flatMap(leaksIn),
+    leaks: spoken.flatMap((chunk, index) => leaksIn(chunk, index === 0, entry.ownBrackets === true, entry.asksMood === true)),
     ...(fits === undefined ? {} : { fits }),
+  };
+}
+
+/** A model that streams a reply it already wrote, a few characters at a time: to score saved replies again. */
+export function replayed(raw: string): ModelStream {
+  return async function* stream() {
+    for (let at = 0; at < raw.length; at += 4) yield raw.slice(at, at + 4);
   };
 }
 
@@ -160,6 +191,8 @@ export function parseCases(value: unknown): readonly MoodTagCase[] {
       prompt: entry["prompt"],
       ...(history === undefined ? {} : { history: history.map((message: unknown) => parseMessage(message, where)) }),
       ...(expect === undefined ? {} : { expect: expect as Mood[] }),
+      ...(entry["ownBrackets"] === true ? { ownBrackets: true } : {}),
+      ...(entry["asksMood"] === true ? { asksMood: true } : {}),
       ...(typeof entry["note"] === "string" ? { note: entry["note"] } : {}),
     };
   });
@@ -168,9 +201,11 @@ export function parseCases(value: unknown): readonly MoodTagCase[] {
 /**
  * A model behind llama-server's OpenAI-compatible endpoint, called as the owner calls it for a voice turn: streamed,
  * at most `maxTokens` out, the prompt's prefix kept (`cache_prompt`), and only the reply's text read (a thinking
- * model's reasoning is not spoken).
+ * model's reasoning is not spoken). With `thinking` false the chat template is asked not to think
+ * (`enable_thinking`), as a thinking model has to be served for voice: thinking, a small one spends its whole budget
+ * before it says anything.
  */
-export function llamaServerStream(baseUrl: string, maxTokens: number): ModelStream {
+export function llamaServerStream(baseUrl: string, maxTokens: number, options: { readonly thinking?: boolean } = {}): ModelStream {
   return async function* stream(system, messages) {
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
@@ -180,6 +215,7 @@ export function llamaServerStream(baseUrl: string, maxTokens: number): ModelStre
         stream: true,
         max_tokens: maxTokens,
         cache_prompt: true,
+        ...(options.thinking === false ? { chat_template_kwargs: { enable_thinking: false } } : {}),
       }),
     });
     if (!response.ok || response.body === null) throw new Error(`llama-server answered ${response.status}: ${await response.text()}`);

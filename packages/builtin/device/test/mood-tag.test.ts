@@ -41,6 +41,27 @@ describe("MoodTagReader", () => {
     }
   });
 
+  it("takes off a mood written without its brackets, and keeps no mood from it", () => {
+    for (const reply of [
+      "neutral The time is three.",
+      "Happy That is great news.",
+      "sad\nI'm so sorry.",
+      "neutral what do you mean?",
+      "Relaxed: Sleep well.",
+      "Sad. I am so sorry for your loss.",
+    ]) {
+      for (const deltas of splits(reply)) expect(read(deltas)).toEqual({ text: reply.replace(/^\p{L}+[:.]?\s+/u, ""), mood: undefined });
+    }
+    expect(read(["sad"])).toEqual({ text: "", mood: undefined });
+    for (const deltas of splits("[tag]sad[tag] I'm sorry.")) expect(read(deltas)).toEqual({ text: "I'm sorry.", mood: undefined });
+  });
+
+  it("leaves a mood word that is the reply's own", () => {
+    for (const reply of ["Happy to help.", "Sad news, I'm afraid.", "Surprised? So was I.", "Angry is a strong word.", "Happy."]) {
+      for (const deltas of splits(reply)) expect(read(deltas).text).toBe(reply);
+    }
+  });
+
   it("leaves a reply with no tag as it is", () => {
     for (const deltas of splits("It is half past three."))
       expect(read(deltas)).toEqual({ text: "It is half past three.", mood: undefined });

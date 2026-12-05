@@ -57,6 +57,13 @@ describe("mood-tag eval", () => {
     expect(leaksIn("*sad* Sorry.")).toEqual(["*sad*"]);
     expect(leaksIn("Mood: happy. Hi.")).toEqual(["Mood:"]);
     expect(leaksIn("happy] Hi.")).toEqual(["happy]"]);
+    expect(leaksIn("neutral The time is three.", true)).toEqual(["neutral T"]);
+    expect(leaksIn("Happy That is great news.", true)).toEqual(["Happy T"]);
+    expect(leaksIn("sad: Sorry.", true)).toEqual(["sad:"]);
+    expect(leaksIn("sad", true)).toEqual(["sad"]);
+    expect(leaksIn("Happy to help.", true)).toEqual([]);
+    expect(leaksIn("Sad news, I'm afraid.", true)).toEqual([]);
+    expect(leaksIn("neutral The time is three.")).toEqual([]);
     expect(leaksIn("I'm happy for you, that's wonderful news.")).toEqual([]);
     expect(leaksIn("Two plus two is four.")).toEqual([]);
   });
