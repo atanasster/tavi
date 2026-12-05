@@ -375,7 +375,8 @@ const LAZY_PLUGINS: readonly { id: string; folder: string; light: readonly strin
   { id: "tavi.collectors", folder: "collectors", light: [], expected: "lazy" },
   { id: "tavi.siteskills", folder: "site-skills", light: [], expected: "lazy" },
   { id: "tavi.pdf", folder: "pdf", light: [], expected: "loaded" },
-  { id: "tavi.video", folder: "video", light: [], expected: "loaded" },
+  // The video engine's host is loaded by `import()` while `tavi.video` is on.
+  { id: "tavi.video", folder: "video", light: [], expected: "lazy" },
 ];
 
 /** Plugins off until enabled: the test does not disable them first. */

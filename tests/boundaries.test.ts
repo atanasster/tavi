@@ -198,6 +198,14 @@ describe("declared dependency direction", () => {
     expect(cli.devDependencies).toHaveProperty("@tavi/plugin-collectors", "workspace:*");
   });
 
+  it("keeps the video engine's package, the `video` pack's, a dev dependency of the CLI", () => {
+    expect(WORKSPACE).toContain("packages/builtin/video");
+    // A checkout has it; an install may leave the pack out (`scripts/packs.config.json`).
+    const cli = manifest("apps/cli/package.json");
+    expect(cli.dependencies ?? {}).not.toHaveProperty("@tavi/plugin-video");
+    expect(cli.devDependencies).toHaveProperty("@tavi/plugin-video", "workspace:*");
+  });
+
   it("keeps the built-in channels' packages that left the CLI's install, and the channel kit, dev dependencies of the CLI", () => {
     // Each channel pack's: a checkout has it, an install may leave the pack out (`scripts/packs.config.json`). The
     // channel kit is reached only through the channels' packages, never by the CLI's own code.

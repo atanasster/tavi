@@ -382,9 +382,6 @@ importers:
       '@tavi/plugin-types':
         specifier: workspace:*
         version: link:../../packages/plugin-types
-      '@tavi/plugin-video':
-        specifier: workspace:*
-        version: link:../../packages/builtin/video
       '@tavi/plugin-worker':
         specifier: workspace:*
         version: link:../../packages/builtin/worker
@@ -455,6 +452,9 @@ importers:
       '@tavi/plugin-telegram':
         specifier: workspace:*
         version: link:../../packages/builtin/telegram
+      '@tavi/plugin-video':
+        specifier: workspace:*
+        version: link:../../packages/builtin/video
       '@tavi/test-support':
         specifier: workspace:*
         version: link:../../packages/test-support

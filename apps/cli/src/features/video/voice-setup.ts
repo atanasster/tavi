@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { AnalyzerConfigSchema, type VoiceSetupStatus } from "@tavi/contracts";
+import { AnalyzerConfigSchema, TaviError, type VoiceSetupStatus } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { writeFileAtomic } from "@tavi/node-kit";
 
@@ -41,6 +41,11 @@ const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 
 export interface VoiceSetupOptions {
   readonly dataDirectory: string;
+  /**
+   * Why voice messages cannot be set up on this owner at all (the video plugin turned off, or its pack not
+   * installed): the status says it as what is missing, and the job does not start.
+   */
+  readonly unavailable?: string;
   readonly platform?: NodeJS.Platform;
   /** Whether the person's FFmpeg (and ffprobe) are found now. */
   readonly ffmpegFound: () => boolean;
@@ -184,6 +189,19 @@ export function createVoiceSetup(options: VoiceSetupOptions): VoiceSetup {
 
   const status = async (): Promise<VoiceSetupStatus> => {
     const supported = platform === "darwin" || platform === "linux";
+    // Without the video plugin there is no decoder to turn a voice message into audio: nothing here to install.
+    if (options.unavailable !== undefined)
+      return {
+        supported,
+        ready: false,
+        ffmpeg: false,
+        whisper: false,
+        model: modelPresent(),
+        automatic: false,
+        missing: [options.unavailable.slice(0, 300)],
+        commands: [],
+        modelInfo: { file: model.file, megabytes: Math.round(model.bytes / 1_000_000), licence: model.licence },
+      };
     const ffmpeg = options.ffmpegFound();
     const whisper = await options.whisperFound();
     const configured = configuredModel(options.dataDirectory);
@@ -298,6 +316,7 @@ export function createVoiceSetup(options: VoiceSetupOptions): VoiceSetup {
   return {
     status,
     start: async () => {
+      if (options.unavailable !== undefined) throw new TaviError("UNAVAILABLE", `Voice messages cannot be set up: ${options.unavailable}`);
       if (job?.state !== "running") {
         job = { state: "running", phase: "install", message: "Starting" };
         // The job outlives the request: its progress is read with status().

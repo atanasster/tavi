@@ -134,6 +134,19 @@ change behaviour or stored data.
   `tavi reports` still read them), and `tavi doctor` lists the pack as
   missing, without a warning, since an install may leave it out by choice. A
   full install is unchanged.
+- Video understanding is a pack of its own: `@tavi/plugin-video`, the decoder
+  and analysers behind `tavi.video`, is no longer a dependency of the CLI, and
+  the owner loads it only while `tavi.video` is on. Without it,
+  `tavi plugins list` shows `tavi.video` as `not installed` and
+  `tavi plugins enable tavi.video` says how to install it. On, as it is by
+  default, it is not composed and no `video.*` tool is offered;
+  `audio.transcribe` still answers a voice message, saying the audio arrived
+  and how to install the pack, as do voice setup (`tavi setup voice`) and
+  `tavi models probe --video`; and `tavi doctor` lists the pack as missing,
+  without a warning, since an install may leave it out by choice. With
+  `tavi.video` turned off, voice setup (`tavi setup voice`) now refuses and
+  says how to turn it on, instead of installing FFmpeg and whisper.cpp. A
+  full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

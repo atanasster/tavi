@@ -32,6 +32,10 @@ describe("the engines as built-in plugins", () => {
       const ids = second.tools.list().map((tool) => tool.id);
       expect(ids.filter((id) => id.startsWith("browser.") || id.startsWith("pdf.") || id.startsWith("video."))).toEqual([]);
       expect(ids).toContain("fs.read");
+      // Turned off, video still answers a voice note, and voice setup says how to turn it back on.
+      expect(ids).toContain("audio.transcribe");
+      expect((await second.voiceSetup.status()).missing.join(" ")).toContain("tavi plugins enable tavi.video");
+      await expect(second.voiceSetup.start()).rejects.toThrow("tavi plugins enable tavi.video");
     } finally {
       await second.close();
     }

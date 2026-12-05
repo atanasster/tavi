@@ -831,6 +831,13 @@ async function videoDoctor(runtime: TaviRuntime, sandbox: Promise<SandboxStatus>
   const repositories = runtime.store.asPort().repositories;
   if ((await runtime.plugins.registry.disabledBuiltins()).has(VIDEO_ENGINE_PLUGIN_ID))
     return { enabled: false, engine: "disabled", note: `\`tavi plugins enable ${VIDEO_ENGINE_PLUGIN_ID}\` offers the video tools again` };
+  // Its pack left out: listed with the missing packages, without a warning, since an install may leave it out by choice.
+  if (builtinMissing(VIDEO_ENGINE_PLUGIN_ID) !== undefined)
+    return {
+      enabled: false,
+      engine: "not installed",
+      note: `@tavi/plugin-video is not installed, so the video tools are not offered: \`tavi plugins install ${VIDEO_ENGINE_PLUGIN_ID}\` adds them`,
+    };
   const enabled = videoToolsOn((await repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings);
   const offIn: string[] = [];
   for (const workspaceId of runtime.access.workspaceIds())

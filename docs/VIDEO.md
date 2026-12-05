@@ -57,6 +57,13 @@ Tavi ships no codec, no model and no dataset whose licence it could not
 confirm as permissive. You install what the tools run on, under the
 licences you hold.
 
+The tools themselves are the built-in plugin `tavi.video`, whose code is the
+`video` pack's (`@tavi/plugin-video`): in an install that left the pack out,
+`tavi plugins list` shows it as `not installed`, no `video.*` tool is offered,
+a voice message's `audio.transcribe` and voice setup say how to install it,
+`tavi doctor` lists the pack as missing, and `tavi plugins install tavi.video`
+adds it.
+
 | What | For | How |
 | --- | --- | --- |
 | **FFmpeg** (required) | Every video tool | `brew install ffmpeg`, or `apt install ffmpeg`. Without it the tools are not offered, and `tavi doctor` says how to add it. `tavi serve --video-ffmpeg <path>` and `--video-ffprobe <path>` name one off your `PATH` |
@@ -349,6 +356,6 @@ Video decoding, frame extraction, speech transcription, and pose biomechanics ar
 | **Contracts & Ports** | `packages/contracts/src/video.ts`, `video-engine.ts`, `video-sniff.ts`, `movement-templates.ts` | `VideoDecoderPort`, `VideoAnalyzerPort`, `VideoPoseEnginePort`, `video.*` tool schemas, container header sniffing, and movement template schemas. |
 | **Video Engine (`@tavi/plugin-video`)** | `packages/builtin/video/src/decoder.ts`, `ffmpeg.ts`, `supervise.ts`, `run.ts`, `sniff.ts`, `subtitles.ts`, `registry.ts`, `command-analyzer.ts`, `mcp-analyzer.ts`, `angles.ts`, `reps.ts`, `smooth.ts`, `template-engine.ts`, `templates.ts`, `overlay.ts` | Supervises sandboxed `ffmpeg`/`ffprobe` runs (`decoder.ts`, `supervise.ts`), orchestrates analyzer chains (`registry.ts`, `command-analyzer.ts`, `mcp-analyzer.ts`), computes 2D joint angles and rep phases (`angles.ts`, `reps.ts`, `template-engine.ts`), and renders skeleton overlays (`overlay.ts`). Its entry point is what the owner composes: the decoder, analyser and registry factories, FFmpeg discovery, the pose engine (`pose-engine.ts`) and the PDF engine's OCR as an analyser (`pdf-ocr-analyzer.ts`); `@tavi/plugin-video/internals` holds the building blocks the evals drive one at a time. |
 | **Transcription & Pose Add-ons** | `packages/video-transcribe/src/index.ts` (`@tavi/video-transcribe`), `packages/video-pose/src/index.ts` (`@tavi/video-pose`) | Optional local analyzers wrapping `whisper.cpp` and ONNX pose/person-detection models (`RTMPose` with optional `RTMDet-nano` person detector), passed into `@tavi/plugin-video` via ports. |
-| **Single-Owner Wiring & Tools** | `apps/cli/src/features/video/host.ts`, `tools.ts`, `audio.ts`, `retention.ts` | Single point where `@tavi/plugin-video`, `@tavi/video-pose`, and `@tavi/video-transcribe` are wired with `ConfinementPort`; registers `video.info`, `video.frames`, `video.view`, `video.transcribe`, `video.pose` and `audio.transcribe` (a voice message's speech, through the decoder's `openAudio`), and runs the 30-day media retention sweep. What needs no plugin package (`doctor`'s facts, the confinement mode, `analyzers.json` and the MCP servers it names) is in `probe.ts`, which `tavi plugins`, the lifecycle and the model commands read without loading the decoder. |
+| **Single-Owner Wiring & Tools** | `apps/cli/src/features/video/host.ts`, `tools.ts`, `audio.ts`, `retention.ts` | Single point where `@tavi/plugin-video`, `@tavi/video-pose`, and `@tavi/video-transcribe` are wired with `ConfinementPort`; registers `video.info`, `video.frames`, `video.view`, `video.transcribe`, `video.pose` and `audio.transcribe` (a voice message's speech, through the decoder's `openAudio`), and runs the 30-day media retention sweep. What needs no plugin package (`doctor`'s facts, the confinement mode, `analyzers.json` and the MCP servers it names) is in `probe.ts`, which `tavi plugins`, the lifecycle and the model commands read without loading the decoder; `host.ts` itself is loaded through `load-host.ts` (`optionalImport`), only while `tavi.video` is on and installed, or for doctor and the decoder's probe. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [evals/video/README.md](../evals/video/README.md), and [evals/video/RECORDING.md](../evals/video/RECORDING.md).

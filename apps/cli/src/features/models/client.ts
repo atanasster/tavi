@@ -180,7 +180,8 @@ export async function modelsCommand(
             credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)();
           if (options.probe === "video") {
             // The decoder's host is loaded for this probe alone: the other model commands never load `@tavi/plugin-video`.
-            const { probeVideoDecoder } = await import("../video/host.js");
+            // Without its pack, the probe is refused with how to install it.
+            const { probeVideoDecoder } = await (await import("../video/load-host.js")).requireVideoHost();
             const decoder = await probeVideoDecoder(options.dataDirectory);
             try {
               return printModelsResult(

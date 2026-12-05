@@ -260,4 +260,15 @@ describe("CLI start-up imports", () => {
     expect(importing).toEqual([chunkOf("features/collectors/host.ts").slice(dist.length + 1)]);
     expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/collectors/host.ts"));
   });
+
+  // The video engine's pack: imported statically only by its host's chunk, which the owner loads through optionalImport
+  // while `tavi.video` is on (and the decoder's probe and doctor when asked), so an install without the pack starts
+  // and lists the plugin as not installed.
+  it("imports @tavi/plugin-video only from its host's chunk, loaded through optionalImport", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const named = (specifier: string): boolean => specifier === "@tavi/plugin-video" || specifier.startsWith("@tavi/plugin-video/");
+    const importing = chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some(named));
+    expect(importing).toEqual([chunkOf("features/video/host.ts").slice(dist.length + 1)]);
+    expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/video/host.ts"));
+  });
 });

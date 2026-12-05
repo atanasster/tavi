@@ -656,7 +656,8 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
           await refuseCredentialElsewhere(service, connection, deps.startupProviders);
           if (input.probe === "video") {
             // The decoder's host is loaded for this probe alone: `tavi plugins` and the other config commands never load it.
-            const { probeVideoDecoder } = await import("../features/video/host.js");
+            // Without its pack, the probe is refused with how to install it.
+            const { probeVideoDecoder } = await (await import("../features/video/load-host.js")).requireVideoHost();
             const decoder = await probeVideoDecoder(deps.dataDirectory, deps.videoBinaries ?? {});
             try {
               return await probeVideoAndRecord(service, connection.connectionId, input.model, deps.modelCredential ?? deps.readSecret, {

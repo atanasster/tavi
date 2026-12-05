@@ -7,7 +7,6 @@ import {
   type AnalyzerEntry,
   type AnalyzerManifest,
   type ConfinementPort,
-  type VideoAnalyzerRegistry,
   type VideoAnalyzerPort,
   type VideoCapability,
   type VideoDecoderPort,
@@ -40,8 +39,8 @@ import {
   mcpAnalyzerServer,
   videoMcpExchange,
   type AnalyzerChainEntry,
-  type AnalyzerChains,
   type McpEntry,
+  type VideoAnalyzers,
   type VideoHostOptions,
 } from "./probe.js";
 
@@ -229,12 +228,6 @@ type BuiltinEntry = Extract<AnalyzerEntry, { readonly type: "builtin" }>;
 export type BuiltinAnalyzers = Partial<
   Record<BuiltinEntry["id"], (entry: BuiltinEntry) => VideoAnalyzerPort | { readonly missing: string }>
 >;
-
-export interface VideoAnalyzers extends AnalyzerChains {
-  readonly registry: VideoAnalyzerRegistry;
-  /** Closes every analyser. */
-  close(): Promise<void>;
-}
 
 /**
  * The owner's analysers, from `analyzers.json`, in its order per capability:
@@ -424,47 +417,6 @@ export function createVideoAnalyzers(
   return { registry, chains, close: async () => registry.close(), ...("error" in loaded ? { configError: loaded.error } : {}) };
 }
 
-/** The owner's analysers, whose chains can be read again from `analyzers.json` while it runs (voice setup writes it). */
-export interface ReloadableAnalyzers extends VideoAnalyzers {
-  reload(): Promise<void>;
-}
-
-/** How long a replaced set of analysers lives on: a call already running on one finishes before it is closed. */
-const REPLACED_ANALYZERS_CLOSE_MS = 10 * 60_000;
-
-/**
- * `initial`, behind a registry that always asks the latest: `reload` reads them again with `read` (absent: nothing to
- * read again, as for a test's own registry) and closes the ones replaced once a running call has had time to end.
- */
-export function reloadableAnalyzers(initial: VideoAnalyzers, read?: () => Promise<VideoAnalyzers>): ReloadableAnalyzers {
-  let current = initial;
-  return {
-    registry: {
-      for: (capability) => current.registry.for(capability),
-      first: (call, options) => current.registry.first(call, options),
-      analyze: (request, options) => current.registry.analyze(request, options),
-    },
-    get chains() {
-      return current.chains;
-    },
-    get configError() {
-      return current.configError;
-    },
-    close: async () => await current.close(),
-    reload: async () => {
-      if (read === undefined) return;
-      const replaced = current;
-      current = await read();
-      setTimeout(() => void replaced.close().catch(() => undefined), REPLACED_ANALYZERS_CLOSE_MS).unref();
-    },
-  };
-}
-
-/** The person's whisper.cpp CLI, as the transcription add-on finds it; undefined when either is not installed. */
-export async function findWhisperCli(): Promise<string | undefined> {
-  return (await loadVideoTranscribeAddOn())?.findWhisper();
-}
-
 /** The owner's pose arithmetic and overlays, the built-in ones: what `video.pose` measures and draws with. */
 export function videoPoseEngine(): VideoPoseEnginePort {
   return createVideoPoseEngine();
@@ -490,6 +442,11 @@ interface VideoTranscribeAddOn {
 /** `@tavi/video-transcribe` when it is installed beside Tavi; undefined when it is not, and a broken install is the owner's to see. */
 export async function loadVideoTranscribeAddOn(): Promise<VideoTranscribeAddOn | undefined> {
   return optionalImport<VideoTranscribeAddOn>("@tavi/video-transcribe", "@tavi/video-transcribe", () => import("@tavi/video-transcribe"));
+}
+
+/** The person's whisper.cpp CLI, as the transcription add-on finds it; undefined when either is not installed. */
+export async function findWhisperCli(): Promise<string | undefined> {
+  return (await loadVideoTranscribeAddOn())?.findWhisper();
 }
 
 /** `@tavi/video-pose` when it is installed beside Tavi; undefined when it is not, and `doctor` says so. */

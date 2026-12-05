@@ -29,27 +29,21 @@ import {
   type ModelTarget,
   type InvocationContext,
   promptLayoutOf,
+  TaviError,
 } from "@tavi/contracts";
 import { HeartbeatReports, registerHeartbeatFetchTool, registerHeartbeatReportTool } from "../features/heartbeat/turns.js";
 import { folderFileReader, folderFileTaint, folderFileWriter, fsRootResolver, registerFsTools } from "../features/folders/fs-tools.js";
 import { htmlToText, publicFetch } from "@tavi/runtime";
 import { memoryActorFrom } from "../features/memory/tools.js";
 import { createPdfEngine, pdfOcrAssets } from "../features/pdf/host.js";
+import { loadVideoHost } from "../features/video/load-host.js";
 import {
-  createVideoAnalyzers,
-  createVideoDecoder,
-  loadVideoPoseAddOn,
-  loadVideoTranscribeAddOn,
-  resolveVideoMcpTools,
-  findWhisperCli,
+  noVideoAnalyzers,
   reloadableAnalyzers,
-  videoBuiltins,
-  videoFfmpeg,
-  videoPoseEngine,
+  transcribeSetupNote,
   type ReloadableAnalyzers,
   type VideoAnalyzers,
-} from "../features/video/host.js";
-import { transcribeSetupNote } from "../features/video/probe.js";
+} from "../features/video/probe.js";
 import { createVoiceSetup } from "../features/video/voice-setup.js";
 import { attendedVideoOrigin, registerVideoTools } from "../features/video/tools.js";
 import { registerAudioTools } from "../features/video/audio.js";
@@ -345,37 +339,63 @@ export async function composeTools(composed: ChannelsContext) {
   // Video understanding: the person's own FFmpeg, found now and run on the
   // first call, each video read in a confined, capped run. Without FFmpeg the tools are not offered and `doctor` says
   // how to install it. The decoder is a port: `@tavi/plugin-video` by default, put together in `features/video/host.ts`.
+  // That package is the `video` pack's: its host is loaded only while `tavi.video` is on and installed (a disabled
+  // plugin costs no heap); otherwise no `video.*` tool is offered and voice messages say why.
+  const videoOn = !disabledBuiltins.has(VIDEO_ENGINE_PLUGIN_ID);
+  const videoMissing = videoOn ? builtinMissing(VIDEO_ENGINE_PLUGIN_ID) : undefined;
+  // On by default, and an install may leave its pack out by choice: said, not warned.
+  if (videoMissing !== undefined)
+    logger.info("video understanding is not composed: its package is not installed", {
+      pluginId: VIDEO_ENGINE_PLUGIN_ID,
+      package: videoMissing.package,
+    });
+  const videoHost = videoOn && videoMissing === undefined ? await loadVideoHost() : undefined;
+  // Why there is no decoder here, when there is none: the plugin turned off, or its pack not installed.
+  const videoUnavailable =
+    videoHost !== undefined
+      ? undefined
+      : !videoOn
+        ? `the video plugin (${VIDEO_ENGINE_PLUGIN_ID}) is turned off here (turn it on with \`tavi plugins enable ${VIDEO_ENGINE_PLUGIN_ID}\`, then restart tavi serve)`
+        : `the video plugin (${VIDEO_ENGINE_PLUGIN_ID}) is not installed here (install it with \`tavi plugins install ${VIDEO_ENGINE_PLUGIN_ID}\`, then restart tavi serve)`;
   const videoOptions = { ...(options.video ?? {}), host: sandboxHost, ...(limits === undefined ? {} : { limits }) };
   late.videoDecoder = overrides.videoDecoderOverride === undefined ? undefined : Promise.resolve(overrides.videoDecoderOverride);
   const videoDecoderOf = (): Promise<VideoDecoderPort> =>
-    (late.videoDecoder ??= createVideoDecoder(options.dataDirectory, confinement, videoOptions));
-  const videoOffered = overrides.videoDecoderOverride !== undefined || !("missing" in videoFfmpeg(videoOptions));
+    (late.videoDecoder ??=
+      videoHost === undefined
+        ? Promise.reject(new TaviError("UNAVAILABLE", `No video decoder: ${videoUnavailable ?? "the video host is not loaded"}`))
+        : videoHost.createVideoDecoder(options.dataDirectory, confinement, videoOptions));
+  // Offered only with the host loaded: an embedder's decoder stands in for FFmpeg, never for a plugin turned off or a
+  // pack left out (animated pictures are sent to `video.frames` only while it is offered).
+  const videoOffered =
+    videoHost !== undefined && (overrides.videoDecoderOverride !== undefined || !("missing" in videoHost.videoFfmpeg(videoOptions)));
   // The owner's analysers: `<data>/video/analyzers.json`'s chains, read at start and again when voice setup writes it;
-  // `doctor` lists them.
+  // `doctor` lists them. None without the video host.
   const readAnalyzers = async (): Promise<VideoAnalyzers> =>
-    createVideoAnalyzers(
-      options.dataDirectory,
-      confinement,
-      videoOptions,
-      videoBuiltins(
-        options.dataDirectory,
-        confinement,
-        videoOptions,
-        await loadVideoPoseAddOn(),
-        await loadVideoTranscribeAddOn(),
-        pdfEngine,
-      ),
-      await resolveVideoMcpTools(options.dataDirectory, mcpHost),
-    );
+    videoHost === undefined
+      ? noVideoAnalyzers()
+      : videoHost.createVideoAnalyzers(
+          options.dataDirectory,
+          confinement,
+          videoOptions,
+          videoHost.videoBuiltins(
+            options.dataDirectory,
+            confinement,
+            videoOptions,
+            await videoHost.loadVideoPoseAddOn(),
+            await videoHost.loadVideoTranscribeAddOn(),
+            pdfEngine,
+          ),
+          await videoHost.resolveVideoMcpTools(options.dataDirectory, mcpHost),
+        );
   const videoAnalyzers: ReloadableAnalyzers =
     overrides.videoAnalyzersOverride === undefined
       ? reloadableAnalyzers(await readAnalyzers(), readAnalyzers)
       : reloadableAnalyzers({ registry: overrides.videoAnalyzersOverride, chains: {}, close: async () => undefined });
-  if (videoOffered && !disabledBuiltins.has(VIDEO_ENGINE_PLUGIN_ID)) {
+  if (videoOffered) {
     registerVideoTools(tools, {
       decoder: videoDecoderOf,
       analyzers: videoAnalyzers.registry,
-      pose: videoPoseEngine(),
+      pose: videoHost.videoPoseEngine(),
       // The rule the adapter's resolveVideo applies when the clip is sent: the task's own origin.
       attended: async (runId) => attendedVideoOrigin((await persistencePort.repositories.tasks.get(runId))?.origin),
       artifacts: persistencePort.repositories.artifacts,
@@ -392,16 +412,14 @@ export async function composeTools(composed: ChannelsContext) {
   // FFmpeg is looked for at each call, not only at start: voice setup may install it while the owner runs.
   const ffmpegMissing = (): string | undefined => {
     if (overrides.videoDecoderOverride !== undefined) return undefined;
-    const found = videoFfmpeg(videoOptions);
+    if (videoHost === undefined) return videoUnavailable;
+    const found = videoHost.videoFfmpeg(videoOptions);
     return "missing" in found ? found.missing : undefined;
   };
-  // Registered even with the video plugin off: a voice note's line names this tool, which then says how to turn it on.
+  // Registered even with the video plugin off or not installed: a voice note's line names this tool, which then says
+  // how to turn it on or install it.
   registerAudioTools(tools, {
-    ...(disabledBuiltins.has(VIDEO_ENGINE_PLUGIN_ID)
-      ? {
-          disabled: `the video plugin (${VIDEO_ENGINE_PLUGIN_ID}) is turned off here (turn it on with \`tavi plugins enable ${VIDEO_ENGINE_PLUGIN_ID}\`, then restart tavi serve)`,
-        }
-      : {}),
+    ...(videoUnavailable === undefined ? {} : { disabled: videoUnavailable }),
     decoder: async () => {
       // A decoder made before FFmpeg was installed is the missing one: made again now that it is found.
       const made = await videoDecoderOf();
@@ -418,8 +436,10 @@ export async function composeTools(composed: ChannelsContext) {
   });
   const voiceSetup = createVoiceSetup({
     dataDirectory: options.dataDirectory,
+    ...(videoUnavailable === undefined ? {} : { unavailable: videoUnavailable }),
     ffmpegFound: () => ffmpegMissing() === undefined,
-    whisperFound: async () => (await findWhisperCli()) !== undefined,
+    // Asked only while the video host is loaded: without it, voice setup says what is unavailable instead.
+    whisperFound: async () => (await videoHost?.findWhisperCli()) !== undefined,
     transcriberReady: () => videoAnalyzers.registry.for("transcribe").length > 0,
     reload: () => videoAnalyzers.reload(),
   });

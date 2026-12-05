@@ -7,6 +7,7 @@ import {
   type AnalyzerEntry,
   type ResourceLimitPort,
   type SandboxHostPort,
+  type VideoAnalyzerRegistry,
   type VideoCapability,
   type VideoDecoderFacts,
 } from "@tavi/contracts";
@@ -19,7 +20,8 @@ import { NoFollowReadError, readNoFollowSync } from "@tavi/node-kit";
  * configuration in `<data>/video/analyzers.json` and the MCP servers it names.
  * `tavi plugins`, the lifecycle and the model commands read these; the decoder
  * and the analysers themselves are put together in `host.ts`. This module
- * imports no plugin package.
+ * imports no plugin package: `host.ts` is reached only through `load-host.ts`,
+ * since `@tavi/plugin-video` is the `video` pack's and an install may leave it out.
  */
 
 export interface VideoHostOptions {
@@ -206,4 +208,63 @@ export function transcribeSetupNote(analyzers: AnalyzerChains): string | undefin
   if (chain.some((entry) => entry.status === "ready")) return undefined;
   if (chain.length === 0) return "no transcription analyser (whisper.cpp with a ggml model) is named in analyzers.json";
   return chain.map((entry) => `${entry.id}: ${entry.note ?? entry.status}`).join("; ");
+}
+
+export interface VideoAnalyzers extends AnalyzerChains {
+  readonly registry: VideoAnalyzerRegistry;
+  /** Closes every analyser. */
+  close(): Promise<void>;
+}
+
+/** No analyser at all: what the owner has while the video host is not loaded (`tavi.video` off or not installed). */
+export function noVideoAnalyzers(): VideoAnalyzers {
+  return {
+    registry: {
+      for: () => [],
+      first: () => undefined,
+      analyze: async (request) => ({
+        ok: false,
+        error: { code: "unavailable", retryable: false, message: `no analyser does ${request.capability} here` },
+        tried: [],
+      }),
+    },
+    chains: {},
+    close: async () => undefined,
+  };
+}
+
+/** The owner's analysers, whose chains can be read again from `analyzers.json` while it runs (voice setup writes it). */
+export interface ReloadableAnalyzers extends VideoAnalyzers {
+  reload(): Promise<void>;
+}
+
+/** How long a replaced set of analysers lives on: a call already running on one finishes before it is closed. */
+const REPLACED_ANALYZERS_CLOSE_MS = 10 * 60_000;
+
+/**
+ * `initial`, behind a registry that always asks the latest: `reload` reads them again with `read` (absent: nothing to
+ * read again, as for a test's own registry) and closes the ones replaced once a running call has had time to end.
+ */
+export function reloadableAnalyzers(initial: VideoAnalyzers, read?: () => Promise<VideoAnalyzers>): ReloadableAnalyzers {
+  let current = initial;
+  return {
+    registry: {
+      for: (capability) => current.registry.for(capability),
+      first: (call, options) => current.registry.first(call, options),
+      analyze: (request, options) => current.registry.analyze(request, options),
+    },
+    get chains() {
+      return current.chains;
+    },
+    get configError() {
+      return current.configError;
+    },
+    close: async () => await current.close(),
+    reload: async () => {
+      if (read === undefined) return;
+      const replaced = current;
+      current = await read();
+      setTimeout(() => void replaced.close().catch(() => undefined), REPLACED_ANALYZERS_CLOSE_MS).unref();
+    },
+  };
 }

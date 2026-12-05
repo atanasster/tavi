@@ -6,6 +6,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { forgetHeartbeatHistory } from "../features/heartbeat/owner.js";
 import { reminderReplyTarget } from "../features/reminders/delivery.js";
 import { folderReadScope } from "../features/folders/fs-tools.js";
+import { requireVideoHost } from "../features/video/load-host.js";
 import { videoAnalyzerFacts, videoDoctorFacts } from "../features/video/probe.js";
 import { pruneMemoryVectors } from "../features/memory/vectors.js";
 import { BUILD_ID } from "../build-id.js";
@@ -339,7 +340,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     },
     videoDoctor: async (sandbox) => {
       // The host is loaded here, not at start: `tavi plugins` and the rest of the lifecycle never need the decoder.
-      const { videoFfmpeg } = await import("../features/video/host.js");
+      // Without its pack, `tavi.video` is said as not installed.
+      const { videoFfmpeg } = await requireVideoHost();
       const found = videoFfmpeg(videoOptions);
       return {
         ...videoDoctorFacts(
