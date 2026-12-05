@@ -58,7 +58,7 @@ export async function skillsSection(open: (route: string) => Promise<Page>): Pro
 export async function openVersion(page: Page, skillId: string, version: string): Promise<Locator> {
   await page
     .locator("section.soul-skills")
-    .getByRole("button", { name: new RegExp(`· ${skillId}@${version.replace(/[.]/g, "\\.")}$`) })
+    .getByRole("button", { name: new RegExp(`(^|[\\s·])${skillId}@${version.replace(/[.]/g, "\\.")}$`) })
     .first()
     .click();
   const viewer = page.locator(`section.soul-skill-viewer[aria-label="${skillId}@${version}"]`);
