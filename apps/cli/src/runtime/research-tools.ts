@@ -27,7 +27,8 @@ import {
   fsRootResolver,
 } from "../features/folders/fs-tools.js";
 import { registerAuthoringTools } from "../features/plugins/authoring-tools.js";
-import { COLLECTORS_PLUGIN_ID, registerOwnerCollectorTools } from "../features/collectors/host.js";
+import { COLLECTORS_PLUGIN_ID } from "../features/collectors/ids.js";
+import { optionalImport } from "../shared/optional-import.js";
 import { registerHttpTools } from "../features/http/tools.js";
 import { WEB_SEARCH_ENDPOINTS, registerWebSearchTool, searchKeyProblem } from "../features/search/web-search.js";
 import { withoutLocalChats } from "../features/models/local-chats.js";
@@ -239,8 +240,17 @@ export async function composeResearchTools(composed: HostsContext) {
   // fixed provider endpoints, `read-only` so an unattended run never raises an approval interrupt, and per-source
   // isolation so one dead credential costs a section, not the report. Then the brief's rendering step: the PDF
   // becomes an `approved` artifact, never a tool result — it is already past the 64 KiB gate the moment it exists.
-  if (!disabledBuiltins.has(COLLECTORS_PLUGIN_ID))
-    registerOwnerCollectorTools(
+  // The host is loaded only while the plugin is enabled, so a disabled one never loads `@tavi/plugin-collectors`;
+  // without the package there are no brief tools to register.
+  const collectors = disabledBuiltins.has(COLLECTORS_PLUGIN_ID)
+    ? undefined
+    : await optionalImport<typeof import("../features/collectors/host.js")>(
+        "../features/collectors/host.js",
+        "@tavi/plugin-collectors",
+        () => import("../features/collectors/host.js"),
+      );
+  if (collectors !== undefined)
+    collectors.registerOwnerCollectorTools(
       tools,
       {
         dataDirectory: options.dataDirectory,

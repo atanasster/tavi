@@ -1,7 +1,16 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SITE_NOTE_ABI, SiteNoteSchema, TaviError, type PluginManifest, type SiteNote, type SiteRecipeStep } from "@tavi/contracts";
+import {
+  SITE_NOTE_ABI,
+  SiteNoteSchema,
+  TaviError,
+  siteSkillOfNote,
+  type PluginManifest,
+  type SiteNote,
+  type SiteRecipeStep,
+  type SiteSkillRegistryPort,
+} from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import type { SitesOn } from "../apps/sharing.js";
 import { enabledPluginEntries, type SitePluginSource } from "./site-policy.js";
@@ -26,6 +35,26 @@ export const OPERATOR_SITE_NOTES = "@operator";
 export interface EnabledSiteNote {
   readonly from: string;
   readonly note: SiteNote;
+}
+
+/**
+ * The registry's entry for the plugins' and the operator's site notes, apart
+ * from any plugin's own. The owner's registry searches it first, so a note the
+ * operator turned on is taken before a built-in skill for the same host.
+ */
+export const SITE_NOTES_ENTRY = "@site-notes";
+
+/**
+ * Puts the site notes the operator turned on in the owner's site-skill registry,
+ * in place of the ones there before, each framed as reference notes from whoever
+ * wrote it. The site switch's reads call it when the notes change, so a note
+ * turned on or off shows from the next navigation.
+ */
+export function showSiteNotes(registry: SiteSkillRegistryPort, notes: readonly EnabledSiteNote[]): () => void {
+  return registry.add(
+    SITE_NOTES_ENTRY,
+    notes.map(({ from, note }) => siteSkillOfNote(note, from)),
+  );
 }
 
 /** An operator's note on disk: its file, the digest its switch names, and the note (none when the file does not read as one). */

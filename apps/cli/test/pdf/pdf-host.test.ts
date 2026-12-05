@@ -13,7 +13,7 @@ import {
 } from "@tavi/contracts";
 import { delay, temporaryDirectories } from "@tavi/test-support";
 
-import { pdfConfinementFacts } from "../../src/features/doctor/reports.js";
+import { pdfConfinementFacts, pdfDoctor } from "../../src/features/doctor/reports.js";
 import { pdfConfinement, pdfOcrAssets, pdfSandbox, settledPdfEngine } from "../../src/features/pdf/host.js";
 import { ownerConfinement } from "../../src/features/sandbox/host.js";
 
@@ -209,6 +209,29 @@ describe("tavi doctor's PDF confinement", () => {
       works: false,
       cause: "no srt",
     });
+  });
+});
+
+describe("tavi doctor without the PDF pack", () => {
+  /** What `pdfDoctor` reads of the runtime before it loads the host: the engine enabled. */
+  const runtime = {
+    store: { asPort: () => ({ repositories: {} }) },
+    plugins: { registry: { disabledBuiltins: async () => new Set<string>() } },
+  } as unknown as Parameters<typeof pdfDoctor>[0];
+  const sandbox = Promise.resolve<SandboxStatus>({ tier: "full", checks: [] });
+  const notFound = (packageName: string): Error =>
+    Object.assign(new Error(`Cannot find package '${packageName}' imported from /app/dist/executable.mjs`), {
+      code: "ERR_MODULE_NOT_FOUND",
+    });
+
+  it("says the pack is not installed, with how to add it, instead of failing", async () => {
+    const facts = await pdfDoctor(runtime, sandbox, () => Promise.reject(notFound("@tavi/plugin-pdf")));
+    expect(facts).toMatchObject({ enabled: false, engine: "not installed" });
+    expect(facts["note"]).toContain("tavi plugins install tavi.pdf");
+  });
+
+  it("fails on a broken install: a package missing inside the pack is the owner's to see", async () => {
+    await expect(pdfDoctor(runtime, sandbox, () => Promise.reject(notFound("@embedpdf/pdfium")))).rejects.toThrow(/@embedpdf\/pdfium/);
   });
 });
 

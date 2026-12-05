@@ -16,7 +16,7 @@ import { createInMemoryArtifactRepository } from "@tavi/test-support/fakes";
 import { ToolRegistry } from "@tavi/runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { transcribeSetupNote } from "../../src/features/video/host.js";
+import { transcribeSetupNote } from "../../src/features/video/probe.js";
 import { noTranscriberMessage, registerAudioTools, type AudioToolOptions } from "../../src/features/video/audio.js";
 
 const context: InvocationContext = { workspaceId: "w1", principalId: "operator", runId: "task-1", caller: "test" };

@@ -356,7 +356,7 @@ describe("the built executable", () => {
 
 /**
  * A plugin the owner loads only while it is on is reached only by an `await import()` once its plugin starts. The
- * owner is started with each such plugin disabled, under a resolve hook that records every module it loads, and their
+ * owner is started with each such plugin disabled, under a load hook that records every module it loads, and their
  * code is held out of what it loaded: only a channel's descriptor or a plugin's manifest, which the catalog lists them
  * by, may load. A plugin marked `loaded` still loads its code while disabled; the step that makes it lazy flips it,
  * and this test then holds it to that.
@@ -371,21 +371,25 @@ const LAZY_PLUGINS: readonly { id: string; folder: string; light: readonly strin
   { id: "tavi.desktop", folder: "desktop", light: [], expected: "lazy" },
   // The browser's Chromium check (the renderer's capabilities) and its identity (web_fetch's signer) are light.
   { id: "tavi.browser", folder: "browser", light: ["chromium", "identity"], expected: "lazy" },
+  // The brief's tools and the built-in site skills are loaded by `import()` while their plugins are enabled.
+  { id: "tavi.collectors", folder: "collectors", light: [], expected: "lazy" },
+  { id: "tavi.siteskills", folder: "site-skills", light: [], expected: "lazy" },
   { id: "tavi.pdf", folder: "pdf", light: [], expected: "loaded" },
   { id: "tavi.video", folder: "video", light: [], expected: "loaded" },
-  { id: "tavi.collectors", folder: "collectors", light: [], expected: "loaded" },
-  { id: "tavi.siteskills", folder: "site-skills", light: [], expected: "loaded" },
 ];
 
 /** Plugins off until enabled: the test does not disable them first. */
 const OFF_BY_DEFAULT = new Set(["tavi.guard", "tavi.desktop"]);
 
-/** Records each module's URL as it resolves, and writes them to `TAVI_TEST_LOADS` when the process exits. */
+/**
+ * Records each module's URL as it loads, and writes them to `TAVI_TEST_LOADS` when the process exits. Loads, not
+ * resolutions: the owner resolves a built-in's package to tell whether it is installed, which loads none of its code.
+ */
 const RECORD_LOADS = `data:text/javascript,${encodeURIComponent(`
 import { registerHooks } from "node:module";
 import { writeFileSync } from "node:fs";
 const loaded = new Set();
-registerHooks({ resolve(specifier, context, next) { const resolved = next(specifier, context); loaded.add(resolved.url); return resolved; } });
+registerHooks({ load(url, context, next) { loaded.add(url); return next(url, context); } });
 process.on("exit", () => writeFileSync(process.env.TAVI_TEST_LOADS, [...loaded].join("\\n")));
 `)}`;
 
@@ -434,6 +438,9 @@ describe.skipIf(posixOnly)("acceptance: the owner's lazy plugins", () => {
     const loads = await loadsOf(["serve", "--data-dir", directories.create()], true);
     expect(modulesOf(loads, "gmail")).toContain("channel");
     expect(modulesOf(loads, "router")).toContain("index");
+    // The hook sees the brief's tools and the site skills once on: their lazy check above is not vacuous.
+    expect(modulesOf(loads, "collectors")).toContain("index");
+    expect(modulesOf(loads, "site-skills")).toContain("index");
   }, 120_000);
 });
 

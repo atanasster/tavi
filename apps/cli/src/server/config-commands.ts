@@ -80,7 +80,6 @@ import { refusalFrom, refuse, targetRefusal, type IpcAnswer } from "../shared/ip
 import { join } from "node:path";
 import { sleep } from "@tavi/node-kit";
 
-import { probeVideoDecoder } from "../features/video/host.js";
 import {
   connectionDocument,
   connectionRecord,
@@ -656,6 +655,8 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
           await refuseKeyNotAModels(deps, connection.baseUrl, connection.credentialRef);
           await refuseCredentialElsewhere(service, connection, deps.startupProviders);
           if (input.probe === "video") {
+            // The decoder's host is loaded for this probe alone: `tavi plugins` and the other config commands never load it.
+            const { probeVideoDecoder } = await import("../features/video/host.js");
             const decoder = await probeVideoDecoder(deps.dataDirectory, deps.videoBinaries ?? {});
             try {
               return await probeVideoAndRecord(service, connection.connectionId, input.model, deps.modelCredential ?? deps.readSecret, {

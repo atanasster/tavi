@@ -35,13 +35,13 @@ import {
   resolveVideoMcpTools,
   findWhisperCli,
   reloadableAnalyzers,
-  transcribeSetupNote,
   videoBuiltins,
   videoFfmpeg,
   videoPoseEngine,
   type ReloadableAnalyzers,
   type VideoAnalyzers,
 } from "../features/video/host.js";
+import { transcribeSetupNote } from "../features/video/probe.js";
 import { createVoiceSetup } from "../features/video/voice-setup.js";
 import { attendedVideoOrigin, registerVideoTools } from "../features/video/tools.js";
 import { registerAudioTools } from "../features/video/audio.js";

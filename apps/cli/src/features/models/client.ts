@@ -24,7 +24,6 @@ import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { join, resolve } from "node:path";
 import { totalmem } from "node:os";
-import { probeVideoDecoder } from "../video/host.js";
 import { benchVisionAndRecord } from "./vision-bench.js";
 import { visionSetupLines, visionSetupPlan } from "./vision-setup.js";
 import { glanceBudgetMsOf } from "../device/home-vision.js";
@@ -180,6 +179,8 @@ export async function modelsCommand(
           const resolve = (credentialRef: string) =>
             credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)();
           if (options.probe === "video") {
+            // The decoder's host is loaded for this probe alone: the other model commands never load `@tavi/plugin-video`.
+            const { probeVideoDecoder } = await import("../video/host.js");
             const decoder = await probeVideoDecoder(options.dataDirectory);
             try {
               return printModelsResult(

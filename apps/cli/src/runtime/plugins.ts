@@ -17,7 +17,7 @@ import {
 import { errorMessage } from "@tavi/contracts/util";
 import { PluginRegistry } from "@tavi/runtime";
 import { join } from "node:path";
-import { videoMcpExchange, videoMcpServers } from "../features/video/host.js";
+import { videoMcpExchange, videoMcpServers } from "../features/video/probe.js";
 import { APPS_SHARING_SETTING, parseSharing, sharingOf } from "../features/apps/sharing.js";
 import { createLocalCredentialStore, serializeCredentialAction } from "../features/credentials/store.js";
 import { createMcpHost } from "../features/mcp/host.js";

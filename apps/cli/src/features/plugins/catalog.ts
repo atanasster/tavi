@@ -24,8 +24,8 @@ import { hashPluginDirectory } from "@tavi/runtime";
 
 import { GUARD_MODS, GUARD_PLUGIN_ID, guardMods } from "@tavi/plugin-guard/manifest";
 
-import { COLLECTORS_PLUGIN_ID } from "../collectors/host.js";
-import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-host.js";
+import { COLLECTORS_PLUGIN_ID } from "../collectors/ids.js";
+import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-ids.js";
 import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
 import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
 import { packInstalled } from "../../shared/optional-import.js";

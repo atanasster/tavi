@@ -14,14 +14,8 @@ import { EXIT, main } from "../../src/main.js";
 import type { McpAnalyzerTool } from "../../src/features/mcp/host.js";
 import { serverPolicy, stdioLaunch } from "../../src/features/mcp/launcher.js";
 import { definitionHash, definitionOf } from "../../src/features/mcp/review.js";
-import {
-  analyzerConfigPath,
-  createVideoAnalyzers,
-  resolveVideoMcpTools,
-  videoMcpExchange,
-  videoMcpServers,
-  type VideoMcpClient,
-} from "../../src/features/video/host.js";
+import { createVideoAnalyzers, resolveVideoMcpTools, type VideoMcpClient } from "../../src/features/video/host.js";
+import { analyzerConfigPath, videoMcpExchange, videoMcpServers } from "../../src/features/video/probe.js";
 import { analyzerAssessment } from "../../src/features/video/tools.js";
 import { capture } from "../support/attached-owner.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";

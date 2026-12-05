@@ -26,7 +26,8 @@ import { ToolRegistry } from "@tavi/runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { FolderFile } from "../../src/features/folders/fs-tools.js";
-import { videoConfinement, videoDenyRead, videoDoctorFacts, videoPoseEngine, videoSandbox } from "../../src/features/video/host.js";
+import { videoDenyRead, videoPoseEngine, videoSandbox } from "../../src/features/video/host.js";
+import { videoConfinement, videoDoctorFacts } from "../../src/features/video/probe.js";
 import {
   attendedVideoResolver,
   NO_POSE_ANALYZER,

@@ -121,6 +121,9 @@ change behaviour or stored data.
 - The owner loads the built-in browser's engine, live view and page renderer
   only when they are first used: one whose browser is off or idle starts with
   about 290 KB less code loaded.
+- A disabled `tavi.collectors` or `tavi.siteskills` loads none of its code
+  (about 65 KB less at start with both off), and `tavi plugins` no longer
+  loads the video engine.
 - Tavi needs Node.js 24.15.0 or later (it needed 22.22.2). On Node.js 23 or
   older every command prints an upgrade message and exits `4`; on 24.0 to
   24.14, `tavi serve`, `run`, `chat` and `ui` do, and the other commands run.

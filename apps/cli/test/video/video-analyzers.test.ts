@@ -11,15 +11,13 @@ import { createAnalyzerRegistry, createCommandAnalyzer } from "@tavi/plugin-vide
 import { temporaryDirectories } from "@tavi/test-support";
 
 import {
-  analyzerConfigPath,
   createVideoAnalyzers,
   pdfOcrAnalyzer,
-  loadAnalyzerConfig,
   loadVideoPoseAddOn,
   loadVideoTranscribeAddOn,
-  videoAnalyzerFacts,
   videoBuiltins,
 } from "../../src/features/video/host.js";
+import { analyzerConfigPath, loadAnalyzerConfig, videoAnalyzerFacts } from "../../src/features/video/probe.js";
 import { analyzerAssessment, approvedRemoteAnalyzer, unattendedHint } from "../../src/features/video/tools.js";
 import { CONFORMANCE_CASES, runAnalyzerConformance } from "../../../../tests/support/video-analyzer-conformance.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";

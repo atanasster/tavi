@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { analyzerConfigPath } from "../../src/features/video/host.js";
+import { analyzerConfigPath } from "../../src/features/video/probe.js";
 import {
   brewReason,
   createVoiceSetup,

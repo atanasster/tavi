@@ -1,9 +1,16 @@
+import { COLLECTORS_PLUGIN_ID as PLUGIN_ID } from "@tavi/plugin-collectors";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { COLLECTORS_PLUGIN_ID } from "../../src/features/collectors/host.js";
+import { COLLECTORS_PLUGIN_ID } from "../../src/features/collectors/ids.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+
+describe("the owner's collectors id", () => {
+  it("is the plugin's own, spelled where the plugin need not be loaded", () => {
+    expect(COLLECTORS_PLUGIN_ID).toBe(PLUGIN_ID);
+  });
+});
 
 describe("tavi.collectors as a built-in", () => {
   const directories = temporaryDirectories();

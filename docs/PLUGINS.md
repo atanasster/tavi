@@ -90,8 +90,8 @@ A disabled non-core plugin is left out when the owner next starts; its own
 settings stay with its command (`tavi schedules`, `tavi channels`).
 Disabling `tavi.router` in a running owner also stops its routing at once, so
 no further task data is sent; the restart only unloads its code.
-`tavi.flights`, `tavi.sensors`, `tavi.desktop`, `tavi.router`, `tavi.guard` and the
-channels (`tavi.telegram`, `tavi.mailgun`, `tavi.gmail`) are not even loaded
+`tavi.flights`, `tavi.sensors`, `tavi.desktop`, `tavi.router`, `tavi.guard`,
+`tavi.collectors`, `tavi.siteskills` and the channels (`tavi.telegram`, `tavi.mailgun`, `tavi.gmail`) are not even loaded
 while they are disabled: the owner imports their code only when their plugin
 starts, so a disabled one costs no memory (about 1.4 MB of heap for flights).
 The catalog still lists a disabled channel by its descriptor, and the router
@@ -100,7 +100,8 @@ browser's engine and live view load at its first use, and its page renderer at
 the first page a report or routine renders: an owner whose browser is off or
 unused loads only its Chromium check and the identity `web_fetch` signs with.
 The PDF and video engines stay loaded when their tools are off, since reports
-and video ingestion use them too.
+and video ingestion use them too; `tavi plugins` loads neither, and `tavi models
+probe --video` loads the video engine for the probe alone.
 
 A non-core built-in whose code ships in a package of its own (the browser, PDF,
 video and desktop engines, the browser view, site skills, collectors, flights,

@@ -3,19 +3,23 @@ import { join } from "node:path";
 import { SITE_NOTE_ABI, type PluginManifest, type SiteNote } from "@tavi/contracts";
 import { SiteSkillRegistry } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
+import { SITE_SKILLS_PLUGIN_ID as PLUGIN_SITE_SKILLS_ID } from "@tavi/plugin-site-skills";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseBrowser } from "../../src/features/browser/parse.js";
 import {
   OPERATOR_SITE_NOTES,
+  SITE_NOTES_ENTRY,
   enabledSiteNotes,
   operatorNoteKey,
   readOperatorSiteNotes,
   readPluginSiteNotes,
   recipeNoteId,
+  showSiteNotes,
   siteNoteFromRecipe,
 } from "../../src/features/browser/site-notes.js";
-import { SITE_NOTES_ENTRY, addBuiltinSiteSkills, showSiteNotes } from "../../src/features/browser/site-skills-host.js";
+import { SITE_SKILLS_PLUGIN_ID } from "../../src/features/browser/site-skills-ids.js";
+import { addBuiltinSiteSkills } from "../../src/features/browser/site-skills-host.js";
 
 const note = (id: string, hosts: string[], extra: Partial<SiteNote> = {}): SiteNote => ({
   abi: SITE_NOTE_ABI,
@@ -133,5 +137,11 @@ describe("site notes", () => {
     });
     expect(parseBrowser(["site-notes", "--off", "mine"])).toMatchObject({ browser: { turn: { id: "mine", on: false } } });
     expect(() => parseBrowser(["site-notes", "--on", "a", "--off", "b"])).toThrow(/one of --propose, --on and --off/);
+  });
+});
+
+describe("the owner's site-skills id", () => {
+  it("is the plugin's own, spelled where the plugin need not be loaded", () => {
+    expect(SITE_SKILLS_PLUGIN_ID).toBe(PLUGIN_SITE_SKILLS_ID);
   });
 });

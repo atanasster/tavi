@@ -6,7 +6,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { forgetHeartbeatHistory } from "../features/heartbeat/owner.js";
 import { reminderReplyTarget } from "../features/reminders/delivery.js";
 import { folderReadScope } from "../features/folders/fs-tools.js";
-import { videoAnalyzerFacts, videoDoctorFacts, videoFfmpeg } from "../features/video/host.js";
+import { videoAnalyzerFacts, videoDoctorFacts } from "../features/video/probe.js";
 import { pruneMemoryVectors } from "../features/memory/vectors.js";
 import { BUILD_ID } from "../build-id.js";
 import { countCheckpoints, reconcileCheckpointReceipts, RECONCILIATION_TASK_LIMIT } from "./checkpoints.js";
@@ -338,6 +338,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       ...(options.video?.ffprobe === undefined ? {} : { ffprobe: options.video.ffprobe }),
     },
     videoDoctor: async (sandbox) => {
+      // The host is loaded here, not at start: `tavi plugins` and the rest of the lifecycle never need the decoder.
+      const { videoFfmpeg } = await import("../features/video/host.js");
       const found = videoFfmpeg(videoOptions);
       return {
         ...videoDoctorFacts(

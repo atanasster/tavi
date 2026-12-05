@@ -380,6 +380,84 @@ describe("declared dependency direction", () => {
     for (const file of sources("apps/cli/src")) expect(reachesHost(file), file).toBe(false);
   });
 
+  it("keeps the plugin hosts off the catalog and composition: their ids and probes live apart, the hosts are reached by import()", () => {
+    const text = (file: string): string => readFileSync(join(repositoryRoot, file), "utf8");
+    /**
+     * The source files `entry` loads before its own code runs, following relative static imports, and the packages
+     * they import statically; types load nothing.
+     */
+    const staticClosure = (entry: string): ReadonlySet<string> => {
+      const seen = new Set<string>();
+      const pending = [entry];
+      for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+        if (seen.has(file)) continue;
+        seen.add(file);
+        if (!file.startsWith("apps/")) continue;
+        for (const specifier of staticallyImportedBy(text(file).replace(/import\s+type\s[^;]*?;/gs, ""))) {
+          if (!specifier.startsWith(".")) {
+            seen.add(specifier);
+            continue;
+          }
+          const base = posix.join(posix.dirname(file), specifier).replace(/\.js$/, "");
+          const found = [`${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(join(repositoryRoot, candidate)));
+          if (found !== undefined) pending.push(found);
+        }
+      }
+      return seen;
+    };
+    const hosts = {
+      collectors: "apps/cli/src/features/collectors/host.ts",
+      siteSkills: "apps/cli/src/features/browser/site-skills-host.ts",
+      video: "apps/cli/src/features/video/host.ts",
+      pdf: "apps/cli/src/features/pdf/host.ts",
+    };
+    // The closure follows imports: the check below is not vacuous.
+    expect(staticClosure("apps/cli/src/runtime/composition.ts").has("apps/cli/src/runtime/builtin-plugins.ts")).toBe(true);
+    expect(staticClosure("apps/cli/src/runtime/composition.ts").has("@tavi/contracts")).toBe(true);
+    const packages = {
+      collectors: "@tavi/plugin-collectors",
+      siteSkills: "@tavi/plugin-site-skills",
+      video: "@tavi/plugin-video",
+      pdf: "@tavi/plugin-pdf",
+    };
+    /** Whether `closure` holds `name`, or one of its subpaths. */
+    const holdsPackage = (closure: ReadonlySet<string>, name: string): boolean =>
+      [...closure].some((specifier) => specifier === name || specifier.startsWith(`${name}/`));
+    // The catalog names every built-in by id alone: it reaches no host, and none of their packages.
+    const catalog = staticClosure("apps/cli/src/features/plugins/catalog.ts");
+    for (const host of Object.values(hosts)) expect(catalog.has(host), host).toBe(false);
+    for (const name of Object.values(packages)) expect(holdsPackage(catalog, name), name).toBe(false);
+    // Composition reaches the collectors' and site skills' hosts and packages only by import(), while their plugins are enabled.
+    const composition = staticClosure("apps/cli/src/runtime/composition.ts");
+    for (const host of [hosts.collectors, hosts.siteSkills]) expect(composition.has(host), host).toBe(false);
+    for (const name of [packages.collectors, packages.siteSkills]) expect(holdsPackage(composition, name), name).toBe(false);
+    for (const [importer, host] of [
+      ["apps/cli/src/runtime/research-tools.ts", "../features/collectors/host.js"],
+      ["apps/cli/src/runtime/builtin-plugins.ts", "../features/browser/site-skills-host.js"],
+    ] as const)
+      expect(text(importer), importer).toMatch(new RegExp(`\\(\\)\\s*=>\\s*import\\(\\s*"${host.replaceAll(".", "\\.")}"\\s*\\)`));
+    // `tavi plugins`, the lifecycle, the model commands and doctor read video's probes, never its host, and doctor
+    // loads the PDF host when it builds its section.
+    for (const entry of [
+      "apps/cli/src/runtime/plugins.ts",
+      "apps/cli/src/runtime/lifecycle.ts",
+      "apps/cli/src/features/models/client.ts",
+      "apps/cli/src/server/config-commands.ts",
+      "apps/cli/src/features/doctor/reports.ts",
+    ]) {
+      const reached = staticClosure(entry);
+      for (const host of [hosts.video, hosts.pdf]) expect(reached.has(host), `${entry} reaches ${host}`).toBe(false);
+      for (const name of [packages.video, packages.pdf]) expect(holdsPackage(reached, name), `${entry} reaches ${name}`).toBe(false);
+    }
+    // The probes import no plugin package: contracts and the node kit alone.
+    const probe = importedBy(text("apps/cli/src/features/video/probe.ts")).filter((specifier) => !specifier.startsWith("node:"));
+    expect(probe).toContain("@tavi/contracts");
+    expect(probe.filter((specifier) => !["@tavi/contracts", "@tavi/contracts/util", "@tavi/node-kit"].includes(specifier))).toEqual([]);
+    // The ids are spelled without the plugins: no import at all.
+    for (const ids of ["apps/cli/src/features/collectors/ids.ts", "apps/cli/src/features/browser/site-skills-ids.ts"])
+      expect(importedBy(text(ids)), ids).toEqual([]);
+  });
+
   it("keeps the sandbox modules replaceable: one owner module names them, everything else sees the ports", () => {
     const sources = (directory: string): string[] =>
       (readdirSync(join(repositoryRoot, directory), { recursive: true }) as string[])

@@ -17,7 +17,7 @@ import { createReadStream, readdirSync, statSync, type Dirent } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { pdfConfinement, pdfOcrAssets } from "../pdf/host.js";
+import { optionalImport, type Importer } from "../../shared/optional-import.js";
 import { engineWarnings, parentProxyChecks, sandboxDoctorSection } from "../sandbox/setup.js";
 import { findUv } from "../mcp/pypi.js";
 import { schemaTokenCount } from "../mcp/review.js";
@@ -664,6 +664,18 @@ export async function routineReportsDoctor(
   };
 }
 
+/** The package the PDF tools ship in; without it doctor says the pack is missing. */
+const PDF_PACKAGE = "@tavi/plugin-pdf";
+
+/** The PDF host's module, as a type alone: doctor loads it when the section is built. */
+type PdfHost = typeof import("../pdf/host.js");
+
+/** What doctor takes from the PDF host. */
+type PdfDoctorHost = Pick<PdfHost, "pdfOcrAssets" | "pdfConfinement">;
+
+/** How the PDF parser child runs here, as `features/pdf/host.ts` decides it. */
+type PdfConfinement = ReturnType<PdfHost["pdfConfinement"]>;
+
 /**
  * Doctor's `pdf` section: whether the PDF tools are on in the default workspace, and
  * how the single-use parser child is confined on this host — under srt (no
@@ -672,11 +684,24 @@ export async function routineReportsDoctor(
  * where serve was started with `--pdf-allow-unconfined`, with the sandbox's
  * fix and `pdf.enabled off` named.
  */
-async function pdfDoctor(runtime: TaviRuntime, sandbox: Promise<SandboxStatus>): Promise<Record<string, unknown>> {
+export async function pdfDoctor(
+  runtime: Pick<TaviRuntime, "store" | "plugins" | "access" | "sandboxHost" | "pdfAllowUnconfined">,
+  sandbox: Promise<SandboxStatus>,
+  importer: Importer = async () => await import("../pdf/host.js"),
+): Promise<Record<string, unknown>> {
   const repositories = runtime.store.asPort().repositories;
   // The engine turned off: its tools are not offered, whatever a workspace's setting says.
   if ((await runtime.plugins.registry.disabledBuiltins()).has(PDF_ENGINE_PLUGIN_ID))
     return { enabled: false, engine: "disabled", note: `\`tavi plugins enable ${PDF_ENGINE_PLUGIN_ID}\` offers the PDF tools again` };
+  // The host is loaded here, not at start: once composition no longer imports it, a doctor without the PDF pack
+  // says so instead of failing.
+  const host = await optionalImport<PdfDoctorHost>("../pdf/host.js", PDF_PACKAGE, importer);
+  if (host === undefined)
+    return {
+      enabled: false,
+      engine: "not installed",
+      note: `${PDF_PACKAGE} is not installed, so the PDF tools are not offered: \`tavi plugins install ${PDF_ENGINE_PLUGIN_ID}\` adds them`,
+    };
   const enabled = pdfToolsOn((await repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings);
   // Every workspace the owner serves where the tools are off, not only the default one.
   const offIn: string[] = [];
@@ -686,7 +711,7 @@ async function pdfDoctor(runtime: TaviRuntime, sandbox: Promise<SandboxStatus>):
   let ocr: string;
   try {
     ocr =
-      (await pdfOcrAssets()) === undefined
+      (await host.pdfOcrAssets()) === undefined
         ? "not installed (scanned pages stay images; covered text is reported, not checked)"
         : "installed";
   } catch (error) {
@@ -695,7 +720,7 @@ async function pdfDoctor(runtime: TaviRuntime, sandbox: Promise<SandboxStatus>):
   }
   const facts = { enabled, ...(offIn.length === 0 ? {} : { offIn }), ocr };
   const check = await sandbox;
-  const confinement = pdfConfinement({
+  const confinement = host.pdfConfinement({
     host: runtime.sandboxHost,
     ...(runtime.pdfAllowUnconfined === true ? { allowUnconfined: true } : {}),
   });
@@ -703,7 +728,7 @@ async function pdfDoctor(runtime: TaviRuntime, sandbox: Promise<SandboxStatus>):
 }
 
 /** The `pdf` section's confinement facts: how the parser child runs here, and what to do where it is refused or bare. */
-export function pdfConfinementFacts(confinement: ReturnType<typeof pdfConfinement>, check: SandboxStatus): Record<string, unknown> {
+export function pdfConfinementFacts(confinement: PdfConfinement, check: SandboxStatus): Record<string, unknown> {
   const because = check.cause === undefined ? "" : `, because ${check.cause}`;
   if (confinement === "refused") {
     // Refused while the sandbox is unavailable here; the sandbox's own fix confines it, or the owner allows it bare.

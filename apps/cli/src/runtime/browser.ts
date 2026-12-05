@@ -24,8 +24,13 @@ import {
   enabledSiteProfiles,
   keepingFindings,
 } from "../features/browser/site-policy.js";
-import { SITE_NOTES_DIRECTORY, enabledSiteNotes, type EnabledSiteNote } from "../features/browser/site-notes.js";
-import { SITE_NOTES_ENTRY, showSiteNotes } from "../features/browser/site-skills-host.js";
+import {
+  SITE_NOTES_DIRECTORY,
+  SITE_NOTES_ENTRY,
+  enabledSiteNotes,
+  showSiteNotes,
+  type EnabledSiteNote,
+} from "../features/browser/site-notes.js";
 import { browserDisplay, browserProfileDirectory } from "../features/browser/profile.js";
 import { createRecipeRecorder } from "../features/browser/site-recipes.js";
 import { registerBrowserTools } from "../features/sandbox/tools.js";

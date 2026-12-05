@@ -7,7 +7,7 @@ import { AnalyzerConfigSchema, type VoiceSetupStatus } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { writeFileAtomic } from "@tavi/node-kit";
 
-import { analyzerConfigPath } from "./host.js";
+import { analyzerConfigPath } from "./probe.js";
 
 /**
  * Setting up voice messages, for onboarding's voice step and `tavi doctor`'s

@@ -89,15 +89,16 @@ import {
   VIDEO_ENGINE_PLUGIN_ID,
   DESKTOP_PLUGIN_ID,
 } from "../features/plugins/catalog.js";
-import { COLLECTORS_PLUGIN_ID } from "../features/collectors/host.js";
+import { COLLECTORS_PLUGIN_ID } from "../features/collectors/ids.js";
 import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
-import { SITE_SKILLS_PLUGIN_ID, addBuiltinSiteSkills } from "../features/browser/site-skills-host.js";
+import { SITE_SKILLS_PLUGIN_ID } from "../features/browser/site-skills-ids.js";
 import { dirname } from "node:path";
 import { WEB_SEARCH_ENDPOINTS, createWebSearchAdapter } from "../features/search/web-search.js";
 import { sweepVideoRetention } from "../features/video/retention.js";
 import { createMemoryVectorBackfill, embeddingRefusal, memoryVectorsDoctor, workspacePrincipals } from "../features/memory/vectors.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { freeBytesAt } from "../shared/disk.js";
+import { optionalImport } from "../shared/optional-import.js";
 import {
   DEFAULT_RETENTION_SWEEP_INTERVAL_MS,
   DEFAULT_TRANSPORT_RETENTION_DAYS,
@@ -668,13 +669,20 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       "tavi.worker",
     ].map((id): PluginDefinition => ({ id, version: "0.0.0", provides: [], requires: [], start: () => ({}) })),
     {
-      // The built-in site skills, in the registry the browser tools read while this runs.
+      // The built-in site skills, in the registry the browser tools read while this runs. The host module is loaded
+      // here, at the start, so the owner never loads `@tavi/plugin-site-skills` while this is disabled; without the
+      // package there are no built-in skills to add.
       id: SITE_SKILLS_PLUGIN_ID,
       version: "0.0.0",
       provides: [],
       requires: [],
-      start: ({ scope }) => {
-        scope.defer(addBuiltinSiteSkills(siteSkills));
+      start: async ({ scope }) => {
+        const host = await optionalImport<typeof import("../features/browser/site-skills-host.js")>(
+          "../features/browser/site-skills-host.js",
+          "@tavi/plugin-site-skills",
+          () => import("../features/browser/site-skills-host.js"),
+        );
+        if (host !== undefined) scope.defer(host.addBuiltinSiteSkills(siteSkills));
         return {};
       },
     },
