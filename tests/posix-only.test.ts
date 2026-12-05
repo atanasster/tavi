@@ -17,7 +17,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // do not fail the job until then); from that run on, this only comes down.
 // 12: the device endpoint (a Unix socket a Windows owner never opens) came after the first run.
 // 13: the motion controller's serial line (a POSIX terminal device; Windows reaches a controller by socket).
-const MAX_POSIX_ONLY = 13;
+// 14: the profiler's preload, asked by SIGUSR2 (the low-memory profile is measured on Linux and macOS).
+const MAX_POSIX_ONLY = 14;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

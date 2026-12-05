@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { temporaryDirectories } from "@tavi/test-support";
+import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -115,7 +115,7 @@ describe("profile-serve's comparable runs", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("profile-serve's preload", () => {
+describe.skipIf(needsPosix(import.meta.url))("profile-serve's preload", () => {
   it("collects on SIGUSR2 and writes the memory figures where the request says", async () => {
     const control = directories.create();
     const out = join(control, "gc.json");
@@ -128,8 +128,7 @@ describe.skipIf(process.platform === "win32")("profile-serve's preload", () => {
       await new Promise<void>((ready) => child.stdout.once("data", () => ready()));
       writeFileSync(join(control, "request.json"), JSON.stringify({ action: "gc", out }));
       child.kill("SIGUSR2");
-      const deadline = Date.now() + 10_000;
-      while (!existsSync(out) && Date.now() < deadline) await new Promise((wait) => setTimeout(wait, 50));
+      await waitFor(() => existsSync(out), 10_000, { intervalMs: 50, what: "the collected figures" });
       const written = JSON.parse(readFileSync(out, "utf8"));
       expect(written.memoryUsage.heapUsed).toBeGreaterThan(0);
       expect(written.heapStatistics.heap_size_limit).toBeGreaterThan(0);

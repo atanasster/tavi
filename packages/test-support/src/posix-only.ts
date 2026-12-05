@@ -31,6 +31,7 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     file: "apps/cli/test/features/device/serial-line.test.ts",
     reason: "a serial controller is a POSIX terminal device, made here as a pseudo-terminal; Windows reaches one by socket",
   },
+  { file: "tests/profile-serve.test.ts", reason: "the profiler asks its preload by SIGUSR2, a signal Windows does not deliver" },
 ];
 
 /**
