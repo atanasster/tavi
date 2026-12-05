@@ -271,4 +271,15 @@ describe("CLI start-up imports", () => {
     expect(importing).toEqual([chunkOf("features/video/host.ts").slice(dist.length + 1)]);
     expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/video/host.ts"));
   });
+
+  // The PDF engine's pack: imported statically only by its host's chunk, which the owner loads through optionalImport
+  // while `tavi.pdf` or `tavi.video` is on (and a picture's text, and doctor, when asked), so an install without the
+  // pack starts and lists the plugin as not installed.
+  it("imports @tavi/plugin-pdf only from its host's chunk, loaded through optionalImport", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const named = (specifier: string): boolean => specifier === "@tavi/plugin-pdf" || specifier.startsWith("@tavi/plugin-pdf/");
+    const importing = chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some(named));
+    expect(importing).toEqual([chunkOf("features/pdf/host.ts").slice(dist.length + 1)]);
+    expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/pdf/host.ts"));
+  });
 });

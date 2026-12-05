@@ -35,7 +35,7 @@ import { HeartbeatReports, registerHeartbeatFetchTool, registerHeartbeatReportTo
 import { folderFileReader, folderFileTaint, folderFileWriter, fsRootResolver, registerFsTools } from "../features/folders/fs-tools.js";
 import { htmlToText, publicFetch } from "@tavi/runtime";
 import { memoryActorFrom } from "../features/memory/tools.js";
-import { createPdfEngine, pdfOcrAssets } from "../features/pdf/host.js";
+import { loadPdfHost, pdfNotInstalled } from "../features/pdf/load-host.js";
 import { loadVideoHost } from "../features/video/load-host.js";
 import {
   noVideoAnalyzers,
@@ -303,17 +303,54 @@ export async function composeTools(composed: ChannelsContext) {
   // unavailable a call is refused unless `serve --pdf-allow-unconfined` runs it bare, which `doctor` says.
   // The engine is a port: `@tavi/plugin-pdf` by default, put together with its confinement and the OCR
   // add-on in `features/pdf/host.ts`, or an override; the tools see only `PdfEnginePort`.
+  // That package is the `pdf` pack's: its host is loaded at start only while it is installed and `tavi.pdf` is on, or
+  // the video engine will be composed (a contact sheet's labels and the `pdf-ocr` analyser ask the engine at once);
+  // reading a picture's text loads it on its first call. Without the pack no `pdf.*` tool is offered, and what renders
+  // or reads through the engine says how to install it.
   late.pdfService = overrides.pdfOverride;
+  const pdfOn = !disabledBuiltins.has(PDF_ENGINE_PLUGIN_ID);
+  const pdfMissing = builtinMissing(PDF_ENGINE_PLUGIN_ID);
+  // On by default, and an install may leave its pack out by choice: said, not warned.
+  if (pdfOn && pdfMissing !== undefined)
+    logger.info("PDF reading and writing is not composed: its package is not installed", {
+      pluginId: PDF_ENGINE_PLUGIN_ID,
+      package: pdfMissing.package,
+    });
+  const videoComposed = !disabledBuiltins.has(VIDEO_ENGINE_PLUGIN_ID) && builtinMissing(VIDEO_ENGINE_PLUGIN_ID) === undefined;
+  let pdfHost = pdfMissing === undefined && (pdfOn || videoComposed) ? await loadPdfHost() : undefined;
   // Scans are read by OCR where the add-on is installed.
-  const pdfOcr = await pdfOcrAssets();
-  const pdfEngine = (): PdfEnginePort =>
-    (late.pdfService ??= createPdfEngine(options.dataDirectory, pdfOcr, confinement, {
+  let pdfOcr = await pdfHost?.pdfOcrAssets();
+  /** The engine: an embedder's, else the built-in one once its host is loaded; refused with how to install the pack. */
+  const pdfEngine = (): PdfEnginePort => {
+    if (late.pdfService !== undefined) return late.pdfService;
+    if (pdfHost === undefined) throw pdfNotInstalled();
+    return (late.pdfService = pdfHost.createPdfEngine(options.dataDirectory, pdfOcr, confinement, {
       host: sandboxHost,
       ...(limits === undefined ? {} : { limits }),
       ...(options.pdf?.allowUnconfined === true ? { allowUnconfined: true } : {}),
     }));
-  // Offered while `tavi.pdf` is enabled; the engine itself stays, for what renders through it (video sheets' fonts).
-  if (!disabledBuiltins.has(PDF_ENGINE_PLUGIN_ID))
+  };
+  /** The engine for a caller that may wait: the host loaded now when it was not at start (and is installed). */
+  // Loaded once however many callers arrive together: the OCR assets are read before the host is published, so no
+  // caller builds (and caches) an engine without them. A failed load is tried again on the next call.
+  let pdfLoading: Promise<void> | undefined;
+  const pdfEngineLoaded = async (): Promise<PdfEnginePort> => {
+    if (late.pdfService === undefined && pdfHost === undefined && pdfMissing === undefined)
+      await (pdfLoading ??= (async () => {
+        const host = await loadPdfHost();
+        pdfOcr = await host?.pdfOcrAssets();
+        pdfHost = host;
+      })().catch((error: unknown) => {
+        pdfLoading = undefined;
+        throw error;
+      }));
+    return pdfEngine();
+  };
+  // The built-in engine (or an embedder's) is there to render and read through, whether or not `tavi.pdf` is on.
+  const pdfAvailable = late.pdfService !== undefined || pdfHost !== undefined;
+  // Offered while `tavi.pdf` is enabled and installed; the engine itself stays, for what renders through it (video
+  // sheets' fonts).
+  if (pdfOn && pdfMissing === undefined)
     registerPdfTools(tools, {
       service: pdfEngine,
       artifacts: persistencePort.repositories.artifacts,
@@ -402,8 +439,9 @@ export async function composeTools(composed: ChannelsContext) {
       readFile: folderFileReader(fsToolOptions),
       fileTaint: folderFileTaint(fsToolOptions),
       enabled: async (workspaceId) => videoToolsOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
-      // A sheet's time labels, where the person's FFmpeg can draw text: the PDF engine's core font.
-      font: () => pdfEngine().coreFonts()[0] ?? new Uint8Array(),
+      // A sheet's time labels, where the person's FFmpeg can draw text: the PDF engine's core font. Without the engine
+      // (the `pdf` pack left out), sheets are drawn without labels.
+      ...(pdfAvailable ? { font: () => pdfEngine().coreFonts()[0] ?? new Uint8Array() } : {}),
       now: () => Date.parse(clock.now()),
     });
   }
@@ -445,7 +483,7 @@ export async function composeTools(composed: ChannelsContext) {
   });
   /** The text in one picture held in memory, read by the PDF engine's confined OCR child (`readPictureText`). */
   const readImageText = async (image: Uint8Array, language: OcrLanguage): Promise<string> =>
-    await readPictureText(pdfEngine(), image, language);
+    await readPictureText(await pdfEngineLoaded(), image, language);
 
   return {
     builtinWorkerOf,

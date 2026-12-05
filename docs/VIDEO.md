@@ -69,7 +69,7 @@ adds it.
 | **FFmpeg** (required) | Every video tool | `brew install ffmpeg`, or `apt install ffmpeg`. Without it the tools are not offered, and `tavi doctor` says how to add it. `tavi serve --video-ffmpeg <path>` and `--video-ffprobe <path>` name one off your `PATH` |
 | **The pose add-on** (`@tavi/video-pose`, with `onnxruntime-node`) and an RTMPose ONNX model | `video.pose` | See *Measuring a movement* |
 | **The transcription add-on** (`@tavi/video-transcribe`), whisper.cpp and a ggml model | `video.transcribe`, `audio.transcribe` | `brew install whisper-cpp`, or a build of your own on `PATH`; the model goes in `<data>/video/models`, named in `analyzers.json` (see *Analysers*) |
-| **The PDF tools' OCR add-on** (`@tavi/pdf-ocr`) | `video.frames { ocr: true }` | As for scanned PDFs ([PDF.md](PDF.md)) |
+| **The PDF tools' OCR add-on** (`@tavi/pdf-ocr`) | `video.frames { ocr: true }` | As for scanned PDFs ([PDF.md](PDF.md)). It needs the `pdf` pack (`tavi.pdf`); without that pack, contact sheets are also drawn without their time labels |
 | **Your own analysers** | Any of the three | A command or an MCP server (see *Analysers*) |
 | **A remote analyser or a native video model** | Optional | It sends what it is handed off the machine; see *What leaves the machine* |
 | **Datasets** | Measuring pose accuracy yourself | `node evals/video/pose-eval.ts --dataset <dir> --analyzer <entry.json>` (see [evals/video/README.md](../evals/video/README.md)). Every major video and motion-capture dataset is non-commercial, so none is in the repository |

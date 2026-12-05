@@ -32,6 +32,7 @@ export default defineConfig({
       "@tavi/plugin-desktop",
       "@tavi/plugin-collectors",
       "@tavi/plugin-video",
+      "@tavi/plugin-pdf/host",
       "@tavi/plugin-telegram/channel",
       "@tavi/plugin-gmail/channel",
       "@tavi/plugin-mailgun/channel",

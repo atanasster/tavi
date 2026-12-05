@@ -761,8 +761,8 @@ export async function pdfDoctor(
   // The engine turned off: its tools are not offered, whatever a workspace's setting says.
   if ((await runtime.plugins.registry.disabledBuiltins()).has(PDF_ENGINE_PLUGIN_ID))
     return { enabled: false, engine: "disabled", note: `\`tavi plugins enable ${PDF_ENGINE_PLUGIN_ID}\` offers the PDF tools again` };
-  // The host is loaded here, not at start: once composition no longer imports it, a doctor without the PDF pack
-  // says so instead of failing.
+  // The host is loaded here, not at start: a doctor without the PDF pack (its own, an install may leave it out) says
+  // so, without a warning, instead of failing.
   const host = await optionalImport<PdfDoctorHost>("../pdf/host.js", PDF_PACKAGE, importer);
   if (host === undefined)
     return {

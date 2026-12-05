@@ -147,6 +147,17 @@ change behaviour or stored data.
   `tavi.video` turned off, voice setup (`tavi setup voice`) now refuses and
   says how to turn it on, instead of installing FFmpeg and whisper.cpp. A
   full install is unchanged.
+- PDF reading and writing is a pack of its own: `@tavi/plugin-pdf`, the
+  engine behind `tavi.pdf` and the OCR add-on, is no longer a dependency of
+  the CLI, and the owner loads it only while `tavi.pdf` or `tavi.video` is on,
+  or when a picture's text is first read. Without it, `tavi plugins list`
+  shows `tavi.pdf` as `not installed` and `tavi plugins enable tavi.pdf` says
+  how to install it. On, as it is by default, it is not composed and no
+  `pdf.*` tool is offered; video's contact sheets are drawn without their
+  time labels; reading a picture's text (desktop control's Bulgarian screen
+  text, a camera's) and video's `pdf-ocr` analyser say how to install it; and
+  `tavi doctor` lists the pack as missing, without a warning, since an install
+  may leave it out by choice. A full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

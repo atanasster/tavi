@@ -1069,9 +1069,9 @@ describe("the prebuilt installer", () => {
             true,
           );
         // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
-        // routing's, the guard's, flight search's, desktop control's, the daily brief's, the video engine's, the Telegram,
-        // Gmail and Mailgun channels', and the channel kit they share (no package the CLI installs reaches it any more)
-        // among them.
+        // routing's, the guard's, flight search's, desktop control's, the daily brief's, the video and PDF engines', the
+        // Telegram, Gmail and Mailgun channels', and the channel kit they share (no package the CLI installs reaches it
+        // any more) among them.
         expect(packPackagesBeside(repositoryRoot)).toEqual(
           expect.arrayContaining([
             "@tavi/plugin-router",
@@ -1081,6 +1081,7 @@ describe("the prebuilt installer", () => {
             "@tavi/plugin-desktop",
             "@tavi/plugin-collectors",
             "@tavi/plugin-video",
+            "@tavi/plugin-pdf",
             "@tavi/plugin-telegram",
             "@tavi/plugin-gmail",
             "@tavi/plugin-mailgun",

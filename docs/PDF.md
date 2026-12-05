@@ -163,6 +163,14 @@ tavi config set pdf.enabled off
 turns the PDF tools off in a workspace (they refuse). `tavi doctor` reports
 the setting and how PDFs are parsed on this host.
 
+The tools themselves are the built-in plugin `tavi.pdf`, whose code is the
+`pdf` pack's (`@tavi/plugin-pdf`; the OCR add-on needs it): in an install that
+left the pack out, `tavi plugins list` shows it as `not installed`, no `pdf.*`
+tool is offered, video's contact sheets are drawn without their time labels,
+reading a picture's text (desktop control's Bulgarian screen text, a camera's)
+and video's `pdf-ocr` analyser say how to install it, `tavi doctor` lists the
+pack as missing, and `tavi plugins install tavi.pdf` adds it.
+
 ## Scanned pages, and text something is drawn over
 
 A scanned page is a picture of text, with little or no text to read. With the
@@ -275,6 +283,6 @@ PDF parsing, hidden-text detection, OCR, and form filling are isolated behind `P
 | **Contracts & Ports** | `packages/contracts/src/pdf.ts`, `pdf-engine.ts`, `pdf-classify.ts`, `protected-fields.ts` | `PdfEnginePort`, `PdfOcrAssets`, `pdf.*` tool schemas, field classification, and source-verification contracts. |
 | **PDF Engine (`@tavi/plugin-pdf`)** | `packages/builtin/pdf/src/host.ts`, `engine.ts`, `child.ts`, `read-pdfium.ts`, `write-pdflib.ts`, `hidden-text.ts`, `layout.ts`, `boxes.ts`, `labels.ts`, `ocr.ts`, `ocr-child.ts`, `png.ts`, `pdfium.ts`, `assets.ts`, `protocol.ts` | Implements `PdfEnginePort`: spawns single-use sandboxed child processes (`child.ts`, `ocr-child.ts`) using `@tavi/child-kit`, reads positioned text and geometry via WebAssembly PDFium (`read-pdfium.ts`), detects covered/hidden text (`hidden-text.ts`), reconstructs Markdown tables/columns (`layout.ts`), and fills/overlays forms via `pdf-lib` (`write-pdflib.ts`). |
 | **OCR Add-on (`@tavi/pdf-ocr`)** | `packages/pdf-ocr/src/index.ts` | Optional asset bundle (`PdfOcrAssets`) handed to `@tavi/plugin-pdf` at composition time without a direct package dependency. |
-| **Single-Owner Wiring & Tools** | `apps/cli/src/features/pdf/host.ts`, `apps/cli/src/features/pdf/tools.ts` | Single point where `@tavi/plugin-pdf` and `@tavi/pdf-ocr` are wired with `ConfinementPort`; registers `pdf.read`, `pdf.fields`, `pdf.render`, `pdf.view`, `pdf.fill`, and `pdf.overlay`. |
+| **Single-Owner Wiring & Tools** | `apps/cli/src/features/pdf/host.ts`, `apps/cli/src/features/pdf/tools.ts` | Single point where `@tavi/plugin-pdf` and `@tavi/pdf-ocr` are wired with `ConfinementPort`; registers `pdf.read`, `pdf.fields`, `pdf.render`, `pdf.view`, `pdf.fill`, and `pdf.overlay`. `host.ts` itself is loaded through `load-host.ts` (`optionalImport`), only while `tavi.pdf` or `tavi.video` is on and the pack installed, on a picture's first text read, or for doctor. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [evals/pdf/README.md](../evals/pdf/README.md) for the PDF evaluation corpus.

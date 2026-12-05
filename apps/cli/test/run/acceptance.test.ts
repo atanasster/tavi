@@ -374,7 +374,8 @@ const LAZY_PLUGINS: readonly { id: string; folder: string; light: readonly strin
   // The brief's tools and the built-in site skills are loaded by `import()` while their plugins are enabled.
   { id: "tavi.collectors", folder: "collectors", light: [], expected: "lazy" },
   { id: "tavi.siteskills", folder: "site-skills", light: [], expected: "lazy" },
-  { id: "tavi.pdf", folder: "pdf", light: [], expected: "loaded" },
+  // The PDF engine's host is loaded by `import()` while `tavi.pdf` or `tavi.video` is on, or for a picture's text.
+  { id: "tavi.pdf", folder: "pdf", light: [], expected: "lazy" },
   // The video engine's host is loaded by `import()` while `tavi.video` is on.
   { id: "tavi.video", folder: "video", light: [], expected: "lazy" },
 ];

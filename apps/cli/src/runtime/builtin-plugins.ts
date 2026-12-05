@@ -673,12 +673,12 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       : []),
     // The engines: their tools are composed while each is enabled (`runtime/plugins.ts`, `runtime/tools.ts`); the
     // confinement ones are core, since every plugin runs under them. Entries here are what the host reports as running.
-    // Desktop control's package is the `desktop` pack's, and the video engine's the `video` pack's: without one, its
-    // plugin is not composed (`not_composed`, listed as not installed) and none of its `desktop.*` or `video.*` tools
-    // is offered.
+    // Desktop control's package is the `desktop` pack's, the PDF engine's the `pdf` pack's and the video engine's the
+    // `video` pack's: without one, its plugin is not composed (`not_composed`, listed as not installed) and none of its
+    // `desktop.*`, `pdf.*` or `video.*` tools is offered.
     ...[
       BROWSER_ENGINE_PLUGIN_ID,
-      PDF_ENGINE_PLUGIN_ID,
+      ...(builtinInstalled(PDF_ENGINE_PLUGIN_ID) ? [PDF_ENGINE_PLUGIN_ID] : []),
       ...(builtinInstalled(VIDEO_ENGINE_PLUGIN_ID) ? [VIDEO_ENGINE_PLUGIN_ID] : []),
       ...(builtinInstalled(DESKTOP_PLUGIN_ID) ? [DESKTOP_PLUGIN_ID] : []),
       "tavi.sandbox",

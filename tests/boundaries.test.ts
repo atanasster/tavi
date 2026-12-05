@@ -206,6 +206,14 @@ describe("declared dependency direction", () => {
     expect(cli.devDependencies).toHaveProperty("@tavi/plugin-video", "workspace:*");
   });
 
+  it("keeps the PDF engine's package, the `pdf` pack's, a dev dependency of the CLI", () => {
+    expect(WORKSPACE).toContain("packages/builtin/pdf");
+    // A checkout has it; an install may leave the pack out (`scripts/packs.config.json`).
+    const cli = manifest("apps/cli/package.json");
+    expect(cli.dependencies ?? {}).not.toHaveProperty("@tavi/plugin-pdf");
+    expect(cli.devDependencies).toHaveProperty("@tavi/plugin-pdf", "workspace:*");
+  });
+
   it("keeps the built-in channels' packages that left the CLI's install, and the channel kit, dev dependencies of the CLI", () => {
     // Each channel pack's: a checkout has it, an install may leave the pack out (`scripts/packs.config.json`). The
     // channel kit is reached only through the channels' packages, never by the CLI's own code.
@@ -502,10 +510,11 @@ describe("declared dependency direction", () => {
     const catalog = staticClosure("apps/cli/src/features/plugins/catalog.ts");
     for (const host of Object.values(hosts)) expect(catalog.has(host), host).toBe(false);
     for (const name of Object.values(packages)) expect(holdsPackage(catalog, name), name).toBe(false);
-    // Composition reaches the collectors' and site skills' hosts and packages only by import(), while their plugins are enabled.
+    // Composition reaches the collectors', site skills', video's and PDF's hosts and packages only by import(), while
+    // their plugins are enabled (the PDF host also while video is, or once a picture's text is read).
     const composition = staticClosure("apps/cli/src/runtime/composition.ts");
-    for (const host of [hosts.collectors, hosts.siteSkills]) expect(composition.has(host), host).toBe(false);
-    for (const name of [packages.collectors, packages.siteSkills]) expect(holdsPackage(composition, name), name).toBe(false);
+    for (const host of Object.values(hosts)) expect(composition.has(host), host).toBe(false);
+    for (const name of Object.values(packages)) expect(holdsPackage(composition, name), name).toBe(false);
     for (const [importer, host] of [
       ["apps/cli/src/runtime/research-tools.ts", "../features/collectors/host.js"],
       ["apps/cli/src/runtime/builtin-plugins.ts", "../features/browser/site-skills-host.js"],
