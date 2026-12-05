@@ -155,4 +155,19 @@ describe("CLI start-up imports", () => {
     expect(statically).toEqual([]);
     expect(chunks.some((file) => importedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/plugin-sensors"))).toBe(true);
   });
+
+  // Model routing's pack: the provider is loaded when `tavi.router` starts, and its manifest, which the catalog reads
+  // as data, is built in, so an install without the pack still lists the plugin and reads its settings' schema.
+  it("loads @tavi/plugin-router only by import(), and never its manifest, which is built in", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const statically = chunks.filter((file) =>
+      staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some((specifier) => specifier.startsWith("@tavi/plugin-router")),
+    );
+    expect(statically).toEqual([]);
+    const loaded = chunks.flatMap((file) =>
+      importedBy(readFileSync(join(dist, file), "utf8")).filter((specifier) => specifier.startsWith("@tavi/plugin-router")),
+    );
+    expect(loaded.length).toBeGreaterThan(0);
+    expect(new Set(loaded)).toEqual(new Set(["@tavi/plugin-router"]));
+  });
 });

@@ -19,6 +19,14 @@ export default defineConfig({
   // name here also matching a subpath would keep that subpath out even when `alwaysBundle` names it, so a pack's
   // manifest or descriptor the catalog reads as data goes in `alwaysBundle` and is inlined.
   deps: {
-    neverBundle: ["better-sqlite3", "@tavi/pdf-ocr", "@tavi/video-pose", "@tavi/video-transcribe", "@tavi/plugin-sensors"],
+    neverBundle: [
+      "better-sqlite3",
+      "@tavi/pdf-ocr",
+      "@tavi/video-pose",
+      "@tavi/video-transcribe",
+      "@tavi/plugin-sensors",
+      "@tavi/plugin-router",
+    ],
+    alwaysBundle: ["@tavi/plugin-router/manifest"],
   },
 });

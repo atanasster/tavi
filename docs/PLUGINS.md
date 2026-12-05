@@ -57,7 +57,7 @@ owner:
 | `tavi.providerreadiness`, `tavi.providers` | yes | `core` | Provider activation before admissions open, account-scoped search/fetch/model provider factories |
 | `tavi.logger`, `tavi.persistence`, `tavi.tools`, `tavi.access`, `tavi.clock` | yes | `core` | Logging, the store, the tool registry, access policy, the clock |
 | `tavi.models`, `tavi.workflow` | yes | `core` | Model connections and the task workflow (when a model is configured) |
-| `tavi.router` | no | `router` | The Jev (TypeSafe) routing provider; see [ROUTER.md](ROUTER.md) |
+| `tavi.router` | no | `router` | The Jev (TypeSafe) routing provider (`@tavi/plugin-router`); see [ROUTER.md](ROUTER.md); not installed, no provider is composed, `tavi router status` reports it `not-installed`, `tavi router set-provider tavi.router` says how to install it, and chats run on their own models as with routing off, the saved routing settings kept |
 | `tavi.retention` | no | `core` | The six-hourly retention sweep (`serve` only) |
 | `tavi.agentwaitscheduler` | no | `core` | Wakes tasks waiting on agent replies |
 | `tavi.schedules` | no | `core` | Fires recurring schedules |

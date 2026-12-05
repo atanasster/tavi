@@ -158,7 +158,11 @@ describe("declared dependency direction", () => {
   it("ships the native router with only contracts, and zod for its own settings' schema, as runtime dependencies", () => {
     expect(WORKSPACE).toContain("packages/builtin/router");
     expect(Object.keys(manifest("packages/builtin/router/package.json").dependencies ?? {})).toEqual(["@tavi/contracts", "zod"]);
-    expect(manifest("apps/cli/package.json").dependencies).toHaveProperty("@tavi/plugin-router", "workspace:*");
+    // The `router` pack's package: a dev dependency of the CLI, so a checkout has it while an install may leave the
+    // pack out (`scripts/packs.config.json`).
+    const cli = manifest("apps/cli/package.json");
+    expect(cli.dependencies ?? {}).not.toHaveProperty("@tavi/plugin-router");
+    expect(cli.devDependencies).toHaveProperty("@tavi/plugin-router", "workspace:*");
   });
 
   it("keeps plug-in packages on no workspace package but contracts, the node kit and their own kits (a channel's, the channel kit)", () => {

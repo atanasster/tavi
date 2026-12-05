@@ -59,6 +59,7 @@ import {
   MEMORY_PORT_CONFORMANCE,
   WEB_SEARCH_ALLOW_RULE_ID,
   SCHEDULED_BUDGET_NOTICE_PERCENT,
+  keyedError,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
@@ -1044,7 +1045,15 @@ export async function buildDoctorDocument(
             ...runtime.plugins,
             providers: runtime.routerProviders,
           });
-          const candidate = await routerProviderCandidate(runtime.plugins.registry, selection.provider);
+          // A provider this install left out (a built-in's pack, or a plugin never installed) is said with how to add
+          // it; the candidate check, which refuses one, is not asked.
+          const candidate =
+            state.state === "not-installed"
+              ? {
+                  ok: false as const,
+                  reason: keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: selection.provider }).message,
+                }
+              : await routerProviderCandidate(runtime.plugins.registry, selection.provider);
           const usable =
             candidate.ok &&
             candidate.enabled &&

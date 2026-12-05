@@ -1,6 +1,7 @@
 import {
   RouterPayloadSchema,
   TaviError,
+  keyedError,
   pluginRunningVersion,
   routerProviderSettings,
   type ModelPriceSheet,
@@ -81,7 +82,10 @@ export type RouterProviderCandidate = { readonly ok: true; readonly enabled: boo
 export async function routerProviderCandidate(registry: PluginRegistry, providerId: string): Promise<RouterProviderCandidate> {
   let enabled: boolean;
   try {
-    enabled = (await registry.show(providerId)).enabled;
+    const view = await registry.show(providerId);
+    // A built-in whose package this install left out (its pack's): refused with how to add it.
+    if (view.installed === false) throw keyedError("INVALID_INPUT", "error.plugin.notInstalled", { pluginId: providerId });
+    enabled = view.enabled;
   } catch (error) {
     if (error instanceof TaviError && error.code === "NOT_FOUND") return { ok: false, reason: `${providerId} is not installed` };
     throw error;

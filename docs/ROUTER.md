@@ -113,7 +113,7 @@ Activation remains an operator decision after held-out quality, total cost per s
 
 ## Packaging and deployment
 
-Build with `pnpm run build`, verify types with `pnpm run typecheck`, and run `pnpm run test:release` for an installed-tarball check outside the repository. The release closure includes `@tavi/plugin-router`; it has no runtime workspace dependency beyond contracts.
+Build with `pnpm run build`, verify types with `pnpm run typecheck`, and run `pnpm run test:release` for an installed-tarball check outside the repository. `@tavi/plugin-router` is the `router` pack's package: the CLI keeps it as a development dependency and the prebuilt installer installs it beside the CLI. It has no runtime workspace dependency beyond contracts. An install without it lists `tavi.router` as not installed, reports the provider `not-installed`, and runs every chat unrouted.
 
 The release test runs installed `router status` and verifies all modes and egress categories are off on a new directory. Routine parent/worker fixtures pass routing hooks that throw if reached, covering excluded adapters through success, failure and recovery. A task with no saved route runs unrouted. Back up the data directory before upgrading: migrations add accounting, router and projection tables to the existing backup/export set.
 

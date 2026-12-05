@@ -394,9 +394,6 @@ importers:
       '@tavi/plugin-pdf':
         specifier: workspace:*
         version: link:../../packages/builtin/pdf
-      '@tavi/plugin-router':
-        specifier: workspace:*
-        version: link:../../packages/builtin/router
       '@tavi/plugin-sandbox':
         specifier: workspace:*
         version: link:../../packages/builtin/sandbox
@@ -458,6 +455,9 @@ importers:
       '@tavi/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      '@tavi/plugin-router':
+        specifier: workspace:*
+        version: link:../../packages/builtin/router
       '@tavi/plugin-sensors':
         specifier: workspace:*
         version: link:../../packages/builtin/sensors

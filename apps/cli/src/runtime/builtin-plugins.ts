@@ -27,6 +27,7 @@ import {
   type ResourceScope,
   JEV_PROVIDER_ID,
   TaviError,
+  keyedError,
   type DependencyBag,
   BUILTIN_HEARTBEAT_PROVIDER_ID,
   BUILTIN_IDEAS_PROVIDER_ID,
@@ -88,6 +89,7 @@ import {
   PDF_ENGINE_PLUGIN_ID,
   VIDEO_ENGINE_PLUGIN_ID,
   DESKTOP_PLUGIN_ID,
+  builtinInstalled,
 } from "../features/plugins/catalog.js";
 import { COLLECTORS_PLUGIN_ID } from "../features/collectors/ids.js";
 import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
@@ -386,24 +388,36 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     // The Jev routing provider. The guard is host code and always composed;
     // this plugin only binds the provider it runs behind. Disabled, no provider
     // object exists and the guard's effective configuration turns routing off.
-    {
-      id: JEV_PROVIDER_ID,
-      version: "0.0.0",
-      provides: [],
-      requires: [LoggerService],
-      start: async ({ scope }) => {
-        const { createJevProvider } = await import("@tavi/plugin-router");
-        const unbind = routerProviders.bind(
-          JEV_PROVIDER_ID,
-          createJevProvider({
-            readSecret: (reference) => secrets.getSecret(reference),
-            ...(overrides.routerFetch === undefined ? {} : { fetch: overrides.routerFetch }),
-          }),
-        );
-        scope.defer(unbind);
-        return {};
-      },
-    },
+    // Its package is the `router` pack's: an install without it composes no
+    // provider (`not_composed`, listed as not installed), and chats run on their
+    // own targets as with routing off.
+    ...(builtinInstalled(JEV_PROVIDER_ID)
+      ? [
+          {
+            id: JEV_PROVIDER_ID,
+            version: "0.0.0",
+            provides: [],
+            requires: [LoggerService],
+            start: async ({ scope }) => {
+              const plugin = await optionalImport<typeof import("@tavi/plugin-router")>(
+                "@tavi/plugin-router",
+                "@tavi/plugin-router",
+                () => import("@tavi/plugin-router"),
+              );
+              if (plugin === undefined) throw keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: JEV_PROVIDER_ID });
+              const unbind = routerProviders.bind(
+                JEV_PROVIDER_ID,
+                plugin.createJevProvider({
+                  readSecret: (reference) => secrets.getSecret(reference),
+                  ...(overrides.routerFetch === undefined ? {} : { fetch: overrides.routerFetch }),
+                }),
+              );
+              scope.defer(unbind);
+              return {};
+            },
+          } satisfies PluginDefinition,
+        ]
+      : []),
     // A retention sweep: a daily daemon accumulates
     // transport rows forever, and the path from there to "the disk is full and
     // the alert about it cannot be written" has no other gate on it.

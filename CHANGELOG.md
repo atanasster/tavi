@@ -33,6 +33,14 @@ change behaviour or stored data.
   it, and the owner keeps the home systems and listed cameras saved but reads
   none of them. The prebuilt installer installs every packed package, so a
   full install is unchanged.
+- Model routing is a pack of its own: `@tavi/plugin-router`, the Jev provider
+  behind `tavi.router`, is no longer a dependency of the CLI. Without it,
+  `tavi plugins list` shows `tavi.router` as `not installed`, enabling it or
+  selecting it with `tavi router set-provider` says how to install it, and
+  `tavi router status` reports the provider `not-installed`; chats run on their
+  own models as with routing off, and the routing settings stay saved. The
+  prebuilt installer installs every packed package, so a full install is
+  unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

@@ -600,7 +600,6 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
         "@tavi/agent-host",
         "@tavi/runtime",
         "@tavi/plugin-browser",
-        "@tavi/plugin-router",
         "@tavi/plugin-defaults",
         "@tavi/plugin-local",
         "@tavi/plugin-mailgun",
@@ -1066,7 +1065,9 @@ describe("the prebuilt installer", () => {
         // And the terminal UI's: Ink and React.
         for (const name of ["ink", "react"])
           expect(existsSync(join(home, "tavi", "app", "node_modules", name, "package.json")), `${name} is installed`).toBe(true);
-        // And each pack's first-party package the CLI keeps only as a development dependency, such as home sensors'.
+        // And each pack's first-party package the CLI keeps only as a development dependency: home sensors' and
+        // model routing's among them.
+        expect(packPackagesBeside(repositoryRoot)).toEqual(expect.arrayContaining(["@tavi/plugin-router", "@tavi/plugin-sensors"]));
         for (const name of packPackagesBeside(repositoryRoot))
           expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
             true,
