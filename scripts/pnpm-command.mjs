@@ -14,10 +14,11 @@ export function pnpmCommand(entry) {
 /**
  * The pnpm that started this process, from `npm_execpath`, or undefined when
  * that is not pnpm: run under npm or npx it is npm's `npm-cli.js`, which would
- * read pnpm's arguments (`--filter <dir> pack`) as npm's.
+ * read pnpm's arguments (`--filter <dir> pack`) as npm's. Corepack starts
+ * pnpm 12 as its native binary, `pnpm-native`.
  */
 export function startingPnpm(execpath = process.env.npm_execpath) {
-  if (execpath === undefined || !/^pnpm(\.[cm]?js|\.exe)?$/i.test(basename(execpath))) return undefined;
+  if (execpath === undefined || !/^pnpm(-native)?(\.[cm]?js|\.exe)?$/i.test(basename(execpath))) return undefined;
   return pnpmCommand(execpath);
 }
 
