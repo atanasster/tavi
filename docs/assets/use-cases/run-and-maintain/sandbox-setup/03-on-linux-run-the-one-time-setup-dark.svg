@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="627" viewBox="0 0 880 627" role="img">
-<rect width="880" height="627" rx="12" fill="#141e1a" stroke="#26332e"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="646" viewBox="0 0 880 646" role="img">
+<rect width="880" height="646" rx="12" fill="#141e1a" stroke="#26332e"/>
 <circle cx="22" cy="18" r="6" fill="#e5675e"/><circle cx="42" cy="18" r="6" fill="#e9a62b"/><circle cx="62" cy="18" r="6" fill="#5bbd72"/>
 <text x="440" y="23" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#9aaba3">tavi sandbox --help</text>
 <line x1="0" y1="36" x2="880" y2="36" stroke="#26332e"/>
@@ -21,17 +21,18 @@
 <text x="20" y="336.0" xml:space="preserve"><tspan fill="#e6efea">  --apply                    (setup) Run the block with sudo after showing it</tspan></text>
 <text x="20" y="355.0" xml:space="preserve"><tspan fill="#e6efea">  --remove                   (setup) Undo what setup did</tspan></text>
 <text x="20" y="374.0" xml:space="preserve"><tspan fill="#e6efea">  --copy                     (setup) Make the bubblewrap copy even where nothing</tspan></text>
-<text x="20" y="393.0" xml:space="preserve"><tspan fill="#e6efea">                             restricts user namespaces (an SELinux host's choice)</tspan></text>
-<text x="20" y="412.0" xml:space="preserve"><tspan fill="#e6efea">  --refresh-hook             (setup) Also re-copy bubblewrap after every apt run</tspan></text>
-<text x="20" y="431.0" xml:space="preserve"><tspan fill="#e6efea">  --group &lt;name&gt;             (setup) The group that may run the copy: the</tspan></text>
-<text x="20" y="450.0" xml:space="preserve"><tspan fill="#e6efea">                             service's (default: tavi when that group exists,</tspan></text>
-<text x="20" y="469.0" xml:space="preserve"><tspan fill="#e6efea">                             else the group of the account that ran sudo, else</tspan></text>
-<text x="20" y="488.0" xml:space="preserve"><tspan fill="#e6efea">                             yours)</tspan></text>
-<text x="20" y="507.0" xml:space="preserve"><tspan fill="#e6efea">  --nested                   (check) Probe srt's weaker nested mode, as</tspan></text>
-<text x="20" y="526.0" xml:space="preserve"><tspan fill="#e6efea">                             serve --sandbox-nested runs</tspan></text>
-<text x="20" y="545.0" xml:space="preserve"><tspan fill="#e6efea">  --format &lt;text|json&gt;       (check) Output format (default: text)</tspan></text>
-<text x="20" y="564.0" xml:space="preserve"><tspan fill="#e6efea">  --data-dir &lt;path&gt;          (check) Data directory (default: $TAVI_DATA_DIR, else your user data di</tspan></text>
-<text x="20" y="583.0" xml:space="preserve"><tspan fill="#e6efea">rectory)</tspan></text>
-<text x="20" y="602.0" xml:space="preserve"><tspan fill="#e6efea">  -h, --help                 Show this help</tspan></text>
+<text x="20" y="393.0" xml:space="preserve"><tspan fill="#e6efea">                             restricts user namespaces (an SELinux host's</tspan></text>
+<text x="20" y="412.0" xml:space="preserve"><tspan fill="#e6efea">                             choice)</tspan></text>
+<text x="20" y="431.0" xml:space="preserve"><tspan fill="#e6efea">  --refresh-hook             (setup) Also re-copy bubblewrap after every apt run</tspan></text>
+<text x="20" y="450.0" xml:space="preserve"><tspan fill="#e6efea">  --group &lt;name&gt;             (setup) The group that may run the copy: the</tspan></text>
+<text x="20" y="469.0" xml:space="preserve"><tspan fill="#e6efea">                             service's (default: tavi when that group exists,</tspan></text>
+<text x="20" y="488.0" xml:space="preserve"><tspan fill="#e6efea">                             else the group of the account that ran sudo, else</tspan></text>
+<text x="20" y="507.0" xml:space="preserve"><tspan fill="#e6efea">                             yours)</tspan></text>
+<text x="20" y="526.0" xml:space="preserve"><tspan fill="#e6efea">  --nested                   (check) Probe srt's weaker nested mode, as</tspan></text>
+<text x="20" y="545.0" xml:space="preserve"><tspan fill="#e6efea">                             serve --sandbox-nested runs</tspan></text>
+<text x="20" y="564.0" xml:space="preserve"><tspan fill="#e6efea">  --format &lt;text|json&gt;       (check) Output format (default: text)</tspan></text>
+<text x="20" y="583.0" xml:space="preserve"><tspan fill="#e6efea">  --data-dir &lt;path&gt;          (check) Data directory (default: $TAVI_DATA_DIR,</tspan></text>
+<text x="20" y="602.0" xml:space="preserve"><tspan fill="#e6efea">                             else your user data directory)</tspan></text>
+<text x="20" y="621.0" xml:space="preserve"><tspan fill="#e6efea">  -h, --help                 Show this help</tspan></text>
 </g>
 </svg>

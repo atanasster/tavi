@@ -5,7 +5,7 @@
 <line x1="0" y1="36" x2="880" y2="36" stroke="#d9e0dc"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">{</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">  "taskId": "task-mw2g0mgx-6",</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">  "taskId": "task-mxahq8zm-6",</tspan></text>
 <text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620">  "generation": 1,</tspan></text>
 <text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620">  "terminatedBy": "operator",</tspan></text>
 <text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620">  "reason": "the owner was killed",</tspan></text>

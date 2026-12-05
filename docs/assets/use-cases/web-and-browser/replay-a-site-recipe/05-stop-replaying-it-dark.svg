@@ -5,7 +5,7 @@
 <line x1="0" y1="36" x2="880" y2="36" stroke="#26332e"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">127.0.0.1's recipe no longer replays.</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">127.0.0.1 — 2 times, last 2026-11-07, 3 results</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">127.0.0.1 — 1 time, last 2026-12-05, 3 results</tspan></text>
 <text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">  click button "Fiction"</tspan></text>
 <text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">  click checkbox "In stock only"</tspan></text>
 <text x="20" y="146.0" xml:space="preserve"><tspan fill="#e6efea">  click button "Sort by price"</tspan></text>

@@ -6,8 +6,8 @@
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">Tavi 0.5.0</tspan></text>
 <text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">✓ Node 24.22.3 (needs &gt;=24.15.0)</tspan></text>
-<text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">✓ Runtime: node v24.22.3, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 449.7 MB RSS (heap 79.4 of 239.</tspan></text>
-<text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">3 MB, external 6 MB)</tspan></text>
+<text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">✓ Runtime: node v24.22.3, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools compact, 379.9 MB RSS (heap 81.6 of 236.</tspan></text>
+<text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">1 MB, external 6 MB)</tspan></text>
 <text x="20" y="146.0" xml:space="preserve"><tspan fill="#e6efea">– Database: not checked (the owner holds it)</tspan></text>
 <text x="20" y="165.0" xml:space="preserve"><tspan fill="#e6efea">✓ Migrations up to 0033_settings_center_kind</tspan></text>
 </g>

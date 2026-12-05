@@ -32,7 +32,7 @@ walkGuide("run-and-maintain/upgrade", {
       // Ctrl-C in its terminal, as a reader stops theirs: the walk's own owner only.
       await stopOwner(walk.dataDir);
       walk.unwalked("launchctl bootout / systemctl --user stop: the walk's owner is not a service on this machine");
-      const screen = await walk.terminal({ title: "tavi doctor --format text", args: ["doctor", "--format", "text"], lines: 5 });
+      const screen = await walk.terminal({ title: "tavi doctor --format text", args: ["doctor", "--format", "text"], lines: 7 });
       const text = screen.join("\n");
       expect(text).toContain("No owner is running");
       expect(text).toContain("Database: quick check, no problems");
@@ -53,7 +53,7 @@ walkGuide("run-and-maintain/upgrade", {
     },
     "start-tavi-again": async (walk) => {
       await restartOwner(walk.dataDir, []);
-      const screen = await walk.terminal({ title: "tavi doctor --format text", args: ["doctor", "--format", "text"], lines: 5 });
+      const screen = await walk.terminal({ title: "tavi doctor --format text", args: ["doctor", "--format", "text"], lines: 7 });
       const text = screen.join("\n");
       expect(text).toContain("The owner is running");
       expect(text).toMatch(/Migrations up to \d{4}_/);

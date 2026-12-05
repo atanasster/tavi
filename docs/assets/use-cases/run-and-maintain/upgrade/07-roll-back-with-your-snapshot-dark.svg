@@ -4,8 +4,8 @@
 <text x="524" y="23" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#9aaba3">tavi restore</text>
 <line x1="0" y1="36" x2="1048" y2="36" stroke="#26332e"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-<text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">restored 30 migration(s) from ~/upgrade/before-upgrade</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">moved the previous database to ~/tavi-demo/tavi.sqlite.pre-restore-2026-11-07T23-07-11-555Z</tspan></text>
+<text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">restored 33 migration(s) from ~/upgrade/before-upgrade</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">moved the previous database to ~/tavi-demo/tavi.sqlite.pre-restore-2026-12-05T14-00-49-998Z</tspan></text>
 <text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">database only (the snapshot carries no other files)</tspan></text>
 </g>
 </svg>

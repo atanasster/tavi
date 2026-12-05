@@ -5,7 +5,7 @@
 <line x1="0" y1="36" x2="1384" y2="36" stroke="#26332e"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">snapshot ~/upgrade/before-upgrade (2.0 MB)</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">  157 table(s), 60 row(s), 30 migration(s)</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">  158 table(s), 63 row(s), 33 migration(s)</tspan></text>
 <text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">  includes: database</tspan></text>
 <text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">  excluded: credentials/, chats/.trash/, chats/*/*/.tmp/, chats/*/*/.home/, credentials.key, provider-bindings.key, logs/, owner.process.json, owner.lock</tspan></text>
 </g>

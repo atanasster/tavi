@@ -6,7 +6,7 @@
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">Tavi 0.5.0</tspan></text>
 <text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">✓ Node 24.22.3 (needs &gt;=24.15.0)</tspan></text>
-<text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620">✓ Runtime: node v24.22.3, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools voice, 452 MB RSS (heap 81.9 of 238.8 MB, external 6 MB)</tspan></text>
+<text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620">✓ Runtime: node v24.22.3, persistence in-process, SQLite cache 4000 KiB / mmap 0 B, tools voice, 454.7 MB RSS (heap 84.3 of 234.1 MB, external 6 MB)</tspan></text>
 <text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620">✓ Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync</tspan></text>
 <text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620">✓ Model scheduler: background calls wait for 30 s without a chat call; 0 waiting, 0 stopped for a chat</tspan></text>
 <text x="20" y="165.0" xml:space="preserve"><tspan fill="#132620">– Database: not checked (the owner holds it)</tspan></text>
