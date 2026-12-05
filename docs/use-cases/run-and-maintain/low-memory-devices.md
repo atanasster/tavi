@@ -3,7 +3,7 @@
 Run Tavi on a 2–4 GB single-board computer or mini-PC: a short tool list and prompt for a small local model, a lean `tavi serve`, and a service unit that keeps both across restarts. About ten minutes.
 
 > **Uses:** workspace settings (`tavi config set tools.profile compact`) · the shipped prompts (`tavi system-prompt set --preset compact` or `--preset voice`) · low-memory mode (`tavi serve --low-memory`) · service units (`tavi service unit --low-memory`) · the device profile (`tavi serve --profile device`) · the health check (`tavi doctor`)
-> **Before you start:** Tavi installed, with `TAVI_SKIP_CHROMIUM=1` on a board with no room for the browser ([Install Tavi](../get-started/install.md)) · a local model, if Tavi is to run without the cloud ([Run on a local model](local-models.md))
+> **Before you start:** Tavi installed: built from source with `TAVI_SKIP_CHROMIUM=1` on a board with no room for the browser, or with the prebuilt installer's `TAVI_INSTALL_PROFILE=device` (Tavi's core alone; `TAVI_PACKS` adds what you need, such as `TAVI_PACKS=pdf`) ([Install Tavi](../get-started/install.md#a-prebuilt-release-instead)) · a local model, if Tavi is to run without the cloud ([Run on a local model](local-models.md))
 
 ## 1. Keep fewer tools up front
 

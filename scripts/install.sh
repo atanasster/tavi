@@ -4,20 +4,32 @@
 #
 #   curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 #
-# It needs Node.js 24.15.0 or later with npm, on macOS, Linux or WSL2. Every
-# file is checked against the release's SHA256SUMS before anything is
-# installed. The packages go into one private tree ($TAVI_HOME/app, never the
-# global npm prefix), so no @tavi package is ever looked up on the npm
-# registry, and `tavi` is linked into $TAVI_BIN_DIR. Running it again
-# installs the newer release in place; your data directory is not touched.
+# It needs Node.js 24.15.0 or later with npm, on macOS, Linux or WSL2. The
+# release's packs.json says what each capability pack is made of; the packs
+# chosen, with every pack they need, are installed and nothing else. Every
+# file is checked before anything is installed: packs.json against the
+# release's SHA256SUMS, each package against both. The packages go into one
+# private tree ($TAVI_HOME/app, never the global npm prefix), so no @tavi
+# package is ever looked up on the npm registry, no package's install script
+# runs, and `tavi` is linked into $TAVI_BIN_DIR. Running it again installs the
+# newer release in place, with the packs installed before; your data directory
+# is not touched.
 #
 # Settings, from the environment:
-#   TAVI_VERSION        a release such as 0.1.0 (default: the latest)
-#   TAVI_HOME           where the app is kept (default: ~/.tavi)
-#   TAVI_BIN_DIR        where `tavi` is linked (default: ~/.local/bin)
-#   TAVI_SKIP_CHROMIUM  1 skips the browser tools (Playwright and its Chromium)
-#   TAVI_RELEASE_BASE   a URL or local folder to install from instead of GitHub
-set -eu
+#   TAVI_INSTALL_PROFILE  device (Tavi's core alone) or full (every pack; the default)
+#   TAVI_PACKS            a comma-separated list of packs to add, such as pdf,telegram; core is always installed
+#   TAVI_VERSION          a release such as 0.1.0 (default: the latest)
+#   TAVI_HOME             where the app is kept (default: ~/.tavi)
+#   TAVI_BIN_DIR          where `tavi` is linked (default: ~/.local/bin)
+#   TAVI_SKIP_CHROMIUM    1 skips Playwright and its Chromium (implied when the browser pack is not installed)
+#   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
+#
+# The packs: TAVI_INSTALL_PROFILE's, else on an upgrade the ones
+# $TAVI_HOME/app/.tavi-install.json lists (an install from before that file is
+# counted as full), else on a fresh install the full profile, or core alone
+# when TAVI_PACKS is set; then TAVI_PACKS's are added. TAVI_PROFILE, the
+# device preset `tavi serve` reads, does not choose packs.
+set -euf
 
 NODE_FLOOR="24.15.0"
 REPOSITORY="atanasster/tavi"
@@ -56,6 +68,33 @@ else
 fi
 home="${TAVI_HOME:-$HOME/.tavi}"
 bin="${TAVI_BIN_DIR:-$HOME/.local/bin}"
+marker=".tavi-install.json"
+
+# One install into a home at a time: a second would remove the first one's trees.
+mkdir -p "$home"
+lock="$home/.install.lock"
+mkdir "$lock" 2>/dev/null || fail "another install into $home is running (if none is, remove $lock)"
+work=""
+cleanup() {
+  rm -rf "$lock"
+  if [ -n "$work" ]; then rm -rf "$work"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+# An install stopped between its two renames (app → app.old, app.new → app) leaves no app. The new tree is complete
+# once its marker is written, the last thing an install does in it: then it is finished, else the one before is back.
+if [ ! -e "$home/app" ]; then
+  if [ -f "$home/app.new/$marker" ]; then
+    say "finishing an install that stopped while swapping in the new one"
+    mv "$home/app.new" "$home/app"
+    rm -rf "$home/app.old"
+  elif [ -d "$home/app.old" ]; then
+    say "an install stopped while swapping in the new one: the one before it is back"
+    mv "$home/app.old" "$home/app"
+    rm -rf "$home/app.new"
+  fi
+fi
 
 # A URL is downloaded; anything else is a local folder (a release packed with scripts/pack-release.mjs).
 fetch() {
@@ -73,91 +112,205 @@ fetch() {
   esac
 }
 
+# Checks the files in $work against a list of `<sha256>  <file>` lines.
+check_sums() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$work" && sha256sum -c --quiet "$1")
+  elif command -v shasum >/dev/null 2>&1; then
+    (cd "$work" && shasum -a 256 -c --quiet "$1")
+  else
+    fail "sha256sum or shasum is needed to check the download"
+  fi
+}
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/tavi-install.XXXXXX")"
-trap 'rm -rf "$work"' EXIT INT TERM
 
 say "downloading the release from $base"
 fetch SHA256SUMS "$work/SHA256SUMS"
-tarballs="$(awk '$2 ~ /\.tgz$/ { print $2 }' "$work/SHA256SUMS")"
-[ -n "$tarballs" ] || fail "the release's SHA256SUMS lists no packages"
-for name in $tarballs; do
+listed="$(awk '{ print $2 }' "$work/SHA256SUMS")"
+for name in $listed; do
   case "$name" in
   */* | .*) fail "the release's SHA256SUMS names an unexpected file: $name" ;;
   esac
-  fetch "$name" "$work/$name"
 done
+grep '  packs\.json$' "$work/SHA256SUMS" >"$work/manifest.sha256" ||
+  fail "the release at $base has no packs.json: it is older than pack selection, so install it with its own installer, $base/install.sh"
+fetch packs.json "$work/packs.json"
+check_sums manifest.sha256 || fail "the release's packs.json does not match SHA256SUMS; nothing was installed"
 
-# Every package is checked before anything is installed.
-grep '\.tgz$' "$work/SHA256SUMS" >"$work/packages.sha256"
-if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$work" && sha256sum -c --quiet packages.sha256) || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
-elif command -v shasum >/dev/null 2>&1; then
-  (cd "$work" && shasum -a 256 -c --quiet packages.sha256) || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
-else
-  fail "sha256sum or shasum is needed to check the download"
-fi
+# Which packs: the profile and packs asked for, else the ones installed before, else the full profile; with every
+# pack they need, less those that do not run here. Writes packs.txt (their ids), packages.sha256 (their tarballs,
+# with the digest packs.json and SHA256SUMS agree on), external.txt (their third-party packages, `name@range`),
+# playwright.txt (the browser's Playwright range) and the marker.
+# shellcheck disable=SC2016 # JavaScript, not the shell's
+node -e '
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const [work, previous, hadApp, releaseBase] = process.argv.slice(1);
+  const note = (message) => console.log(`tavi: ${message}`);
+  const stop = (message) => {
+    console.error(`tavi: ${message}`);
+    process.exit(1);
+  };
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(work, "packs.json"), "utf8"));
+  } catch {
+    stop("the release'"'"'s packs.json could not be read; nothing was installed");
+  }
+  if (manifest?.schema !== 1 || !Array.isArray(manifest.packs) || typeof manifest.profiles !== "object")
+    stop("the release'"'"'s packs.json is not one this installer reads (schema 1); nothing was installed");
+  const byId = new Map(manifest.packs.map((pack) => [pack.id, pack]));
+  if (!byId.has("core")) stop("the release'"'"'s packs.json has no core pack; nothing was installed");
+  const ids = [...byId.keys()];
+  const words = (value) => (value ?? "").split(",").map((word) => word.trim()).filter((word) => word !== "");
+  if ((process.env.TAVI_PROFILE ?? "").trim() !== "")
+    note("TAVI_PROFILE is the runtime'"'"'s setting and does not choose packs; TAVI_INSTALL_PROFILE does");
+  const profile = (process.env.TAVI_INSTALL_PROFILE ?? "").trim();
+  const asked = words(process.env.TAVI_PACKS);
+  const profiles = Object.keys(manifest.profiles);
+  if (profile !== "" && !profiles.includes(profile))
+    stop(`TAVI_INSTALL_PROFILE=${profile} is no profile; the profiles are: ${profiles.join(", ")}`);
+  const unknown = asked.filter((id) => !byId.has(id));
+  if (unknown.length > 0) stop(`TAVI_PACKS names no pack ${unknown.join(", ")}; the packs are: ${ids.join(", ")}`);
+  // The packs to start from; TAVI_PACKS adds to them.
+  let base;
+  if (profile !== "") base = manifest.profiles[profile];
+  else if (fs.existsSync(previous)) {
+    let before;
+    try {
+      before = JSON.parse(fs.readFileSync(previous, "utf8")).packs;
+    } catch {}
+    if (!Array.isArray(before) || !before.every((id) => typeof id === "string"))
+      stop(`${previous} could not be read; set TAVI_INSTALL_PROFILE or TAVI_PACKS to choose the packs`);
+    const gone = before.filter((id) => !byId.has(id));
+    if (gone.length > 0) note(`no longer in this release, so left out: ${gone.join(", ")}`);
+    base = before.filter((id) => byId.has(id));
+    note("keeping the packs installed before (TAVI_PACKS adds to them; TAVI_INSTALL_PROFILE starts again from a profile)");
+  } else if (hadApp === "1") {
+    note("the install before kept every pack: so does this one");
+    base = manifest.profiles.full;
+  } else base = asked.length > 0 ? [] : manifest.profiles.full;
+  const chosen = [...base, ...asked];
 
-# Installed beside the current app, then swapped in: a failed install leaves the one before it working.
-mkdir -p "$home"
+  // Core and every pack a chosen one needs, then less the packs that do not run here and those needing one of them.
+  const wanted = new Set(["core", ...chosen]);
+  for (const id of wanted) for (const need of byId.get(id).needs ?? []) wanted.add(need);
+  const runsHere = (pack) => pack.platforms == null || pack.platforms.includes(process.platform);
+  const kept = new Set();
+  for (const pack of manifest.packs.filter((pack) => wanted.has(pack.id)))
+    if (runsHere(pack)) kept.add(pack.id);
+    else note(`${pack.id} runs only on ${pack.platforms.join(", ")}: left out`);
+  for (let dropped = true; dropped; ) {
+    dropped = false;
+    for (const id of kept) {
+      const missing = (byId.get(id).needs ?? []).filter((need) => !kept.has(need));
+      if (missing.length === 0) continue;
+      kept.delete(id);
+      dropped = true;
+      note(`${id} needs ${missing.join(", ")}, which does not run here: left out`);
+    }
+  }
+  if (!kept.has("core")) stop(`Tavi'"'"'s core does not run on ${process.platform}`);
+  const packs = manifest.packs.filter((pack) => kept.has(pack.id));
+
+  const sums = new Map(
+    fs.readFileSync(path.join(work, "SHA256SUMS"), "utf8").split("\n").filter((line) => line.trim() !== "")
+      .map((line) => line.trim().split(/\s+\*?/))
+      .map(([digest, file]) => [file, digest]),
+  );
+  const tarballs = new Map();
+  const external = new Map();
+  let playwright = "";
+  for (const pack of packs) {
+    for (const entry of pack.packages) {
+      if (typeof entry.file !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/.test(entry.file))
+        stop(`the release'"'"'s packs.json names an unexpected file: ${entry.file}`);
+      if (typeof entry.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry.sha256))
+        stop(`the release'"'"'s packs.json has no digest for ${entry.file}`);
+      if (sums.get(entry.file) !== entry.sha256)
+        stop(`packs.json and SHA256SUMS disagree about ${entry.file}; nothing was installed`);
+      tarballs.set(entry.file, entry.sha256);
+    }
+    for (const { name, range } of pack.external) {
+      // Each becomes one `name@range` argument of npm: never an option, never more than a package and its range.
+      if (typeof name !== "string" || !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name))
+        stop(`the release'"'"'s packs.json names an unexpected package: ${name}`);
+      if (typeof range !== "string" || !/^[0-9A-Za-z.^~<>=|*+][0-9A-Za-z.^~<>=|*+ -]*$/.test(range))
+        stop(`the release'"'"'s packs.json names an unexpected range for ${name}: ${range}`);
+      // Playwright is the browser tools'"'"' engine, added after the install and never a reason for it to fail.
+      if (name === "playwright") playwright = range;
+      else external.set(name, range);
+    }
+  }
+  const lines = (entries) => entries.map((entry) => `${entry}\n`).join("");
+  fs.writeFileSync(path.join(work, "packs.txt"), lines(packs.map((pack) => pack.id)));
+  fs.writeFileSync(path.join(work, "packages.sha256"), lines([...tarballs].map(([file, digest]) => `${digest}  ${file}`)));
+  fs.writeFileSync(path.join(work, "external.txt"), lines([...external].map(([name, range]) => `${name}@${range}`)));
+  fs.writeFileSync(path.join(work, "playwright.txt"), playwright);
+  const installed = { schema: 1, version: manifest.version, releaseBase, packs: packs.map((pack) => pack.id) };
+  fs.writeFileSync(path.join(work, "marker.json"), `${JSON.stringify(installed, null, 2)}\n`);
+  note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
+' "$work" "$home/app/$marker" "$([ -d "$home/app" ] && echo 1 || echo 0)" "$base" || exit 1
+
+# Only the chosen packs' packages are downloaded, and each is checked before anything is installed.
+tarballs="$(awk '{ print $2 }' "$work/packages.sha256")"
+for name in $tarballs; do fetch "$name" "$work/$name"; done
+check_sums packages.sha256 || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
+
+npm_install() {
+  (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --ignore-scripts --loglevel=error "$@")
+}
+
+# Built beside the current app, then swapped in: a failed install leaves the one before it working.
 staging="$home/app.new"
 rm -rf "$staging"
 mkdir -p "$staging"
 printf '{ "name": "tavi-app", "private": true, "version": "0.0.0" }\n' >"$staging/package.json"
 say "installing (npm install; this takes a minute or two)"
-# Every packed package is named, not just the CLI: a pack's first-party package (such as home sensors') is only a
-# development dependency of the CLI, so npm would not pull it in, and this installer installs every pack.
+# Every package of the chosen packs is named, not just the CLI: a pack's first-party package (such as home sensors')
+# is only a development dependency of the CLI, so npm would not pull it in. Then each pack's third-party packages
+# (such as plugin authoring's bundler, an optional peer npm leaves out), at the range packs.json names; one per line,
+# read into the arguments so a range with a space stays one word.
 set --
 for name in $tarballs; do set -- "$@" "$work/$name"; done
-if ! (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --loglevel=error "$@"); then
+while IFS= read -r package; do
+  [ -n "$package" ] && set -- "$@" "$package"
+done <"$work/external.txt"
+if ! npm_install "$@"; then
   rm -rf "$staging"
   fail "npm install failed; the Tavi installed before, if any, is unchanged"
 fi
-[ -x "$staging/node_modules/.bin/tavi" ] || fail "the installed packages have no tavi command"
-# The CLI's optional peers (a pack's third-party package, such as plugin authoring's bundler): npm leaves them out
-# of a plain install, and this installer installs every pack, so each is added at the version the CLI asks for.
-# One `name@range` per line, read into the arguments so a range with a space stays one word.
-# shellcheck disable=SC2016 # JavaScript, not the shell's
-if ! peers="$(cd "$staging" && node -e '
-  const cli = require("@tavi/cli/package.json");
-  const meta = cli.peerDependenciesMeta ?? {};
-  for (const [name, range] of Object.entries(cli.peerDependencies ?? {}))
-    if (meta[name]?.optional === true) console.log(`${name}@${range}`);
-')"; then
+if [ ! -x "$staging/node_modules/.bin/tavi" ]; then
   rm -rf "$staging"
-  fail "could not read the CLI's optional packages; the Tavi installed before, if any, is unchanged"
+  fail "the installed packages have no tavi command; the Tavi installed before, if any, is unchanged"
 fi
-if [ -n "$peers" ]; then
-  set --
-  while IFS= read -r peer; do
-    [ -n "$peer" ] && set -- "$@" "$peer"
-  done <<EOF_PEERS
-$peers
-EOF_PEERS
-  say "adding the optional packages every pack needs: $*"
-  if ! (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --loglevel=error "$@"); then
-    rm -rf "$staging"
-    fail "npm install failed; the Tavi installed before, if any, is unchanged"
-  fi
-fi
-# The browser tools: Playwright at the version the browser plugin asks for, beside the CLI (the core install
-# leaves it out), and its Chromium. Neither is ever a reason for the install to fail.
-browser_later="cd $home/app && npm install playwright@<version> && npx playwright install chromium"
-case "${TAVI_SKIP_CHROMIUM:-}" in
-"" | 0 | false)
-  wanted="$(cd "$staging" && node -p 'require("@tavi/plugin-browser/package.json").peerDependencies.playwright' 2>/dev/null || true)"
-  say "adding Playwright and Chromium for the browser tools"
-  if [ -n "$wanted" ] && (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --loglevel=error "playwright@$wanted"); then
-    node "$staging/node_modules/playwright/cli.js" install chromium >/dev/null 2>&1 ||
-      say "Chromium could not be downloaded now; later: cd $home/app && npx playwright install chromium"
-  else
-    say "Playwright could not be installed now; the browser tools stay off until: $browser_later"
-  fi
-  ;;
-*) say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browser_later" ;;
-esac
 
+# The browser tools: Playwright at the version the browser pack names, beside the CLI, and its Chromium. Neither is
+# ever a reason for the install to fail.
+if grep -qx browser "$work/packs.txt"; then
+  wanted="$(cat "$work/playwright.txt")"
+  browser_later="cd $home/app && npm install --ignore-scripts playwright@${wanted:-<version>} && npx playwright install chromium"
+  case "${TAVI_SKIP_CHROMIUM:-}" in
+  "" | 0 | false)
+    say "adding Playwright and Chromium for the browser tools"
+    if [ -n "$wanted" ] && npm_install "playwright@$wanted"; then
+      node "$staging/node_modules/playwright/cli.js" install chromium >/dev/null 2>&1 ||
+        say "Chromium could not be downloaded now; later: cd $home/app && npx playwright install chromium"
+    else
+      say "Playwright could not be installed now; the browser tools stay off until: $browser_later"
+    fi
+    ;;
+  *) say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browser_later" ;;
+  esac
+fi
+
+# The marker last, whole or not at all: it is what makes app.new complete. Everything is on disk before the swap.
+cp "$work/marker.json" "$staging/$marker.tmp"
+mv "$staging/$marker.tmp" "$staging/$marker"
+sync
 rm -rf "$home/app.old"
-[ -d "$home/app" ] && mv "$home/app" "$home/app.old"
+if [ -d "$home/app" ]; then mv "$home/app" "$home/app.old"; fi
 mv "$staging" "$home/app"
 rm -rf "$home/app.old"
 

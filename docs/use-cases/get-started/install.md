@@ -67,6 +67,16 @@ Run `tavi serve` in one terminal and leave it running: it is the owner, the back
   <img src="../../assets/use-cases/get-started/install/04-start-tavi-and-open-the-chat.svg" alt="tavi chat with no model set up: Run tavi onboard now (about 2 minutes)? Y/n">
 </picture>
 
+## A prebuilt release instead
+
+To skip the build, install a release with its installer (it needs Node.js and npm, not pnpm or Git):
+
+```bash
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
+```
+
+It installs every pack into `~/.tavi/app` and links `tavi` into `~/.local/bin`. On a small device, put `TAVI_INSTALL_PROFILE=device` before `sh` for Tavi's core alone, and add the packs you need with `TAVI_PACKS`, such as `TAVI_PACKS=pdf,telegram`; each comes with the packs it needs. Running it again updates every pack it installed and keeps the same packs: `TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a profile. The [README](../../../README.md#quick-install) lists its other settings.
+
 ## What Tavi will and won't do
 
 Nothing is installed outside the folder you cloned and your shell's startup file: there is no global package and no `sudo`. Before `tavi serve`, `tavi chat`, `tavi ui`, `tavi onboard` and `tavi setup`, `scripts/tavi.mjs` rebuilds whatever changed in your checkout since the last build (`TAVI_NO_REBUILD=1` skips that check). Tavi's data stays in its own data directory on this computer.

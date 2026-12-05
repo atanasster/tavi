@@ -160,12 +160,28 @@ On macOS, Linux or WSL2 with Node.js `>= 24.15.0`, install the latest release:
 curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 ```
 
-The installer checks every package against the release's `SHA256SUMS`,
-installs them into `~/.tavi/app` and links `tavi` into `~/.local/bin`, with
-Playwright and Chromium for the browser tools. Run it again to update; your
-data directory is not touched. `TAVI_VERSION=0.5.0` picks a release,
-`TAVI_HOME` and `TAVI_BIN_DIR` move the install, and `TAVI_SKIP_CHROMIUM=1`
-leaves the browser tools out.
+The installer checks every package against the release's `packs.json` and
+`SHA256SUMS`, installs them into `~/.tavi/app` without running any package's
+install script, and links `tavi` into `~/.local/bin`, with Playwright and
+Chromium for the browser tools. By default it installs every pack. On a small
+device, `TAVI_INSTALL_PROFILE=device` installs Tavi's core alone, and
+`TAVI_PACKS=pdf,telegram` adds packs (each with the packs it needs; core is
+always there):
+
+```bash
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | TAVI_INSTALL_PROFILE=device TAVI_PACKS=pdf sh
+```
+
+On a first install, `TAVI_PACKS` alone installs core and the packs listed; a
+pack the release does not have is refused, with the list of the ones it has.
+Run the installer again to update: it keeps the packs
+`~/.tavi/app/.tavi-install.json` lists and updates them all together;
+`TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a
+profile. (`TAVI_PROFILE`, the device preset `tavi serve` reads, does not choose
+packs.) Your data directory is not touched. `TAVI_VERSION=0.5.0` picks a
+release, `TAVI_HOME` and `TAVI_BIN_DIR` move the install (two installs side by
+side each need their own), and `TAVI_SKIP_CHROMIUM=1` leaves Playwright and
+Chromium out (as does an install without the `browser` pack).
 
 To build from source instead:
 

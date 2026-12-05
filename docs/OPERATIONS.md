@@ -548,6 +548,20 @@ it again finishes.
 4. Start `tavi serve`; it applies new migrations.
 5. Restart `tavi ui` and any other long-running client.
 
+With the prebuilt installer (`install.sh`, [README](../README.md#quick-install)),
+step 3 is running it again with the same `TAVI_HOME`. It builds the new release
+in `$TAVI_HOME/app.new` and swaps it in only once it is complete, so a failed
+install leaves the one before it working; one install into a home runs at a
+time. It installs the packs `$TAVI_HOME/app/.tavi-install.json` lists (an
+install from before that file gets every pack), and every one of them at the
+new version: packs of two releases are never mixed. `TAVI_PACKS` adds packs,
+and `TAVI_INSTALL_PROFILE` starts again from a profile (`device` is core
+alone); `TAVI_PROFILE`, the runtime's device preset, does not change them. A
+marker that cannot be read stops the upgrade until you set one of the two. An
+install stopped between its two renames, leaving no `app`, is finished or
+undone by the next run before it does anything else. On a device, `TAVI_HOME`
+and `TAVI_BIN_DIR` are all it needs, with the Node it runs on first on `PATH`.
+
 A build with new migrations makes the directory unreadable to older builds:
 rolling back is `tavi restore` from the backup. A CLI and an owner of different
 builds (different IPC protocol) refuse to talk, with "restart the service".

@@ -59,8 +59,8 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
  */
 export async function packRelease(out) {
   mkdirSync(out, { recursive: true });
-  // SHA256SUMS lists every tarball in `out` and install.sh installs them all, so one this run did not pack would be
-  // installed while packs.json leaves it out.
+  // SHA256SUMS lists every tarball in `out`, so one this run did not pack would be listed and shipped while packs.json,
+  // which install.sh installs from, leaves it out.
   const stale = readdirSync(out).filter((name) => name.endsWith(".tgz"));
   if (stale.length > 0) throw new Error(`${out} already holds tarballs (${stale.join(", ")}): pack a release into an empty folder`);
   const { EmbeddedPackManifestSchema, PackManifestSchema } = await import("@tavi/contracts");
@@ -81,8 +81,9 @@ export async function packRelease(out) {
 
 /**
  * `SHA256SUMS` in `directory`: one line per tarball, the pack manifest and the
- * installer, as `sha256sum -c` and `shasum -a 256 -c` read them. The tarballs
- * are what install.sh installs, each checked against its line first.
+ * installer, as `sha256sum -c` and `shasum -a 256 -c` read them. install.sh
+ * checks packs.json against its line, and each tarball of the packs it installs
+ * against its line and packs.json's digest.
  */
 export function writeChecksums(directory) {
   const files = readdirSync(directory)

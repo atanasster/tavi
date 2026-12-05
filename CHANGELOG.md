@@ -209,6 +209,24 @@ change behaviour or stored data.
   where nothing was measured. The CLI carries its own copy in
   `dist/packs.json`, without tarball names or digests, so it knows the packs
   offline. The schema is `PackManifestSchema` in `@tavi/contracts`.
+- The prebuilt installer installs the packs you choose:
+  `TAVI_INSTALL_PROFILE=device` is Tavi's core alone, `full` (the default)
+  every pack, and `TAVI_PACKS` (such as `pdf,telegram`) adds packs, each
+  installed with the packs it needs and core always; on a first install,
+  `TAVI_PACKS` alone is core and those packs. A pack the release does not
+  have is refused with the list of the ones it has, and a pack that does not
+  run on this platform is left out. It downloads only those packs' packages,
+  checks `packs.json` against `SHA256SUMS` and each package against both, and
+  runs no package's install script (`npm install --ignore-scripts`;
+  better-sqlite3 and koffi ship prebuilt). It records what it installed in
+  `$TAVI_HOME/app/.tavi-install.json`, and an upgrade installs the same packs,
+  all at the new version, plus any `TAVI_PACKS` names (an install from before
+  the file is counted as full; a file that cannot be read stops the upgrade).
+  `TAVI_PROFILE`, the runtime's device preset, does not choose packs. One
+  install into a home runs at a time, and one stopped between its two renames
+  is finished or undone by the next run. Playwright and Chromium come only
+  with the `browser` pack. A release without `packs.json` is refused: install
+  it with its own installer.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

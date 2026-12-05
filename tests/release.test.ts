@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -1092,32 +1092,141 @@ describe("the prebuilt installer", () => {
   });
 
   describe.skipIf(posixOnly)("from a release folder", () => {
-    /** Run the installer against `release`, into a fresh home; its status, output and where it would install. */
-    const install = (release: string, extra: NodeJS.ProcessEnv = {}) => {
-      const home = temporaryDirectory("tavi-installer-home-");
+    /**
+     * Run the installer against `release`, into `home` (a fresh one unless given); its status, output and where it
+     * installed. Node's own folder is first on `PATH`, as a device's bundled Node is.
+     */
+    const install = (release: string, extra: NodeJS.ProcessEnv = {}, home = temporaryDirectory("tavi-installer-home-")) => {
+      // The installer's settings come only from `extra`, never from the shell running the tests.
+      const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, TAVI_SKIP_CHROMIUM, ...inherited } = process.env;
       const result = spawnSync("sh", [installer], {
         encoding: "utf8",
         env: {
-          ...process.env,
+          ...inherited,
+          PATH: `${dirname(process.execPath)}${delimiter}${process.env["PATH"] ?? ""}`,
           TAVI_RELEASE_BASE: release,
           TAVI_HOME: join(home, "tavi"),
           TAVI_BIN_DIR: join(home, "bin"),
           npm_config_cache: join(home, ".npm-cache"),
+          npm_config_update_notifier: "false",
           ...extra,
         },
       });
       return { status: result.status, output: `${result.stdout}${result.stderr}`, home };
     };
+    /** The marker an install leaves in its app folder. */
+    const markerOf = (home: string): Record<string, unknown> =>
+      JSON.parse(readFileSync(join(home, "tavi", "app", ".tavi-install.json"), "utf8")) as Record<string, unknown>;
+    /** The packs an install chose, from the line it prints before installing anything. */
+    const chosenPacks = (output: string): string | undefined => /^tavi: packs: (.*)$/m.exec(output)?.[1];
+
+    /**
+     * A release folder of stand-in packs: each pack one stand-in tarball (not a package, so npm refuses it and the
+     * install stops after choosing its packs), with packs.json and SHA256SUMS naming them as `packRelease` does.
+     * `edit` may change the manifest before it is written; SHA256SUMS lists the files the folder holds.
+     */
+    const standInRelease = (
+      packs: readonly { readonly id: string; readonly needs?: readonly string[]; readonly platforms?: readonly string[] }[],
+      edit: (manifest: { packs: { packages: { file: string; sha256: string }[] }[] }) => void = () => {},
+    ): string => {
+      const release = temporaryDirectory("tavi-installer-release-");
+      const digest = (file: string) =>
+        createHash("sha256")
+          .update(readFileSync(join(release, file)))
+          .digest("hex");
+      const manifest = {
+        schema: 1,
+        version: "0.0.1",
+        profiles: { device: ["core"], full: packs.map((pack) => pack.id) },
+        packs: packs.map((pack) => {
+          const file = `tavi-${pack.id}-0.0.1.tgz`;
+          writeFileSync(join(release, file), `stand-in for the ${pack.id} pack`);
+          return {
+            id: pack.id,
+            packages: [{ name: `@tavi/${pack.id}`, version: "0.0.1", file, sha256: digest(file) }],
+            external: [],
+            needs: pack.needs ?? [],
+            uses: [],
+            platforms: pack.platforms ?? null,
+          };
+        }),
+      };
+      edit(manifest);
+      writeFileSync(join(release, "packs.json"), JSON.stringify(manifest));
+      const files = readdirSync(release).sort();
+      writeFileSync(join(release, "SHA256SUMS"), files.map((file) => `${digest(file)}  ${file}\n`).join(""));
+      return release;
+    };
+    const STAND_IN_PACKS = [
+      { id: "core" },
+      { id: "pdf", needs: ["core"] },
+      { id: "ocr", needs: ["pdf"] },
+      { id: "elsewhere", needs: ["core"], platforms: ["no-such-platform"] },
+      { id: "beside-elsewhere", needs: ["elsewhere"] },
+    ];
+    /**
+     * A home with an app installed before: a file standing for it and, unless `undefined`, its marker's packs (a
+     * string is the marker's whole text).
+     */
+    const homeWithApp = (packs: readonly string[] | string | undefined): string => {
+      const home = temporaryDirectory("tavi-installer-home-");
+      mkdirSync(join(home, "tavi", "app"), { recursive: true });
+      writeFileSync(join(home, "tavi", "app", "before"), "the install before");
+      if (packs !== undefined)
+        writeFileSync(
+          join(home, "tavi", "app", ".tavi-install.json"),
+          typeof packs === "string" ? packs : JSON.stringify({ schema: 1, version: "0.0.0", releaseBase: "", packs }),
+        );
+      return home;
+    };
 
     it("refuses a package that does not match SHA256SUMS, installing nothing", () => {
-      const release = temporaryDirectory("tavi-installer-release-");
-      writeFileSync(join(release, "tavi-cli-0.1.0.tgz"), "not the packed bytes");
-      writeFileSync(join(release, "SHA256SUMS"), `${"0".repeat(64)}  tavi-cli-0.1.0.tgz\n`);
+      const release = standInRelease([{ id: "core" }]);
+      writeFileSync(join(release, "tavi-core-0.0.1.tgz"), "not the packed bytes");
       const { status, output, home } = install(release);
       expect(status).toBe(1);
       expect(output).toContain("does not match SHA256SUMS; nothing was installed");
       expect(existsSync(join(home, "tavi", "app"))).toBe(false);
       expect(existsSync(join(home, "bin", "tavi"))).toBe(false);
+    });
+
+    it("refuses a packs.json that does not match SHA256SUMS", () => {
+      const release = standInRelease([{ id: "core" }]);
+      writeFileSync(join(release, "packs.json"), "{}");
+      const { status, output } = install(release);
+      expect(status).toBe(1);
+      expect(output).toContain("packs.json does not match SHA256SUMS; nothing was installed");
+    });
+
+    it("refuses a package whose packs.json digest is not SHA256SUMS's, or whose file is outside the release", () => {
+      const refused = (release: string, message: string) => {
+        const { status, output, home } = install(release);
+        expect(status, output).toBe(1);
+        expect(output).toContain(message);
+        expect(existsSync(join(home, "tavi", "app"))).toBe(false);
+      };
+      refused(
+        standInRelease([{ id: "core" }], (manifest) => {
+          for (const entry of manifest.packs[0]?.packages ?? []) entry.sha256 = "f".repeat(64);
+        }),
+        "packs.json and SHA256SUMS disagree about tavi-core-0.0.1.tgz; nothing was installed",
+      );
+      refused(
+        standInRelease([{ id: "core" }], (manifest) => {
+          for (const entry of manifest.packs[0]?.packages ?? []) entry.file = "../x.tgz";
+        }),
+        "packs.json names an unexpected file: ../x.tgz",
+      );
+    });
+
+    it("refuses to run beside another install into the same home", () => {
+      const home = temporaryDirectory("tavi-installer-home-");
+      mkdirSync(join(home, "tavi", ".install.lock"), { recursive: true });
+      const { status, output } = install(standInRelease([{ id: "core" }]), {}, home);
+      expect(status).toBe(1);
+      expect(output).toContain(`another install into ${join(home, "tavi")} is running`);
+      // Its lock is the other install's: left in place.
+      expect(existsSync(join(home, "tavi", ".install.lock"))).toBe(true);
     });
 
     it("refuses a SHA256SUMS that names a file outside the release", () => {
@@ -1128,60 +1237,231 @@ describe("the prebuilt installer", () => {
       expect(output).toContain("names an unexpected file: ../elsewhere.tgz");
     });
 
-    it.skipIf(!installGateEnabled)(
-      "installs the packed artifacts and links a tavi that runs, as a person runs it",
-      () => {
+    it("refuses a pack the release does not have, naming the ones it has", () => {
+      const { status, output, home } = install(packDirectory, { TAVI_PACKS: "pdf,no-such-pack" });
+      expect(status).toBe(1);
+      expect(output).toContain(
+        `TAVI_PACKS names no pack no-such-pack; the packs are: ${packsJson()
+          .packs.map((pack) => pack.id)
+          .join(", ")}`,
+      );
+      expect(existsSync(join(home, "tavi", "app"))).toBe(false);
+      expect(install(packDirectory, { TAVI_INSTALL_PROFILE: "tiny" }).output).toContain(
+        "TAVI_INSTALL_PROFILE=tiny is no profile; the profiles are: device, full",
+      );
+    });
+
+    it("installs the packs asked for with every pack they need, less those that do not run here", () => {
+      const release = standInRelease(STAND_IN_PACKS);
+      const offline = { npm_config_offline: "true" };
+      // `needs` is followed through: ocr needs pdf, which needs core, which every install has.
+      expect(chosenPacks(install(release, { ...offline, TAVI_PACKS: "ocr" }).output)).toBe("core, pdf, ocr");
+      const elsewhere = install(release, { ...offline, TAVI_PACKS: "beside-elsewhere" }).output;
+      expect(elsewhere).toContain("elsewhere runs only on no-such-platform: left out");
+      expect(elsewhere).toContain("beside-elsewhere needs elsewhere, which does not run here: left out");
+      expect(chosenPacks(elsewhere)).toBe("core");
+      // A profile and packs together: both.
+      expect(chosenPacks(install(release, { ...offline, TAVI_INSTALL_PROFILE: "device", TAVI_PACKS: "pdf" }).output)).toBe("core, pdf");
+      // TAVI_PROFILE is the runtime's device preset: said, and not followed.
+      const runtime = install(release, { ...offline, TAVI_PROFILE: "device" }).output;
+      expect(runtime).toContain("TAVI_PROFILE is the runtime's setting and does not choose packs; TAVI_INSTALL_PROFILE does");
+      expect(chosenPacks(runtime)).toBe("core, pdf, ocr");
+      // No variable, no install before: the full profile, less what does not run here.
+      expect(chosenPacks(install(release, offline).output)).toBe("core, pdf, ocr");
+    });
+
+    it("keeps the packs an upgrade's marker lists, and counts an install from before markers as full", () => {
+      const release = standInRelease(STAND_IN_PACKS);
+      const offline = { npm_config_offline: "true" };
+      const marked = install(release, offline, homeWithApp(["pdf", "retired"]));
+      expect(marked.output).toContain("no longer in this release, so left out: retired");
+      expect(chosenPacks(marked.output)).toBe("core, pdf");
+      // The stand-ins are no packages, so npm refuses them: the install before is untouched.
+      expect(marked.status).toBe(1);
+      expect(marked.output).toContain("npm install failed; the Tavi installed before, if any, is unchanged");
+      expect(readFileSync(join(marked.home, "tavi", "app", "before"), "utf8")).toBe("the install before");
+      expect(existsSync(join(marked.home, "tavi", "app.new"))).toBe(false);
+      expect(chosenPacks(install(release, offline, homeWithApp(undefined)).output)).toBe("core, pdf, ocr");
+      // TAVI_PACKS adds to what an upgrade keeps, and TAVI_PROFILE (the runtime's) changes nothing.
+      expect(chosenPacks(install(release, { ...offline, TAVI_PACKS: "ocr" }, homeWithApp(["pdf"])).output)).toBe("core, pdf, ocr");
+      expect(chosenPacks(install(release, { ...offline, TAVI_PROFILE: "device" }, homeWithApp(["pdf"])).output)).toBe("core, pdf");
+      // TAVI_INSTALL_PROFILE starts again from its profile.
+      expect(chosenPacks(install(release, { ...offline, TAVI_INSTALL_PROFILE: "device" }, homeWithApp(["pdf"])).output)).toBe("core");
+      // A marker that cannot be read stops the upgrade rather than guess, leaving the install before as it was.
+      const unreadable = install(release, offline, homeWithApp("{"));
+      expect(unreadable.status).toBe(1);
+      expect(unreadable.output).toContain("could not be read; set TAVI_INSTALL_PROFILE or TAVI_PACKS to choose the packs");
+      expect(readFileSync(join(unreadable.home, "tavi", "app", "before"), "utf8")).toBe("the install before");
+    });
+
+    it("finishes a swap that stopped with the new install complete, and undoes one that stopped before", () => {
+      const release = standInRelease([{ id: "core" }]);
+      // Stopped between the renames: no app. The run is refused once it reads packs.json, after the recovery.
+      const stopped = (newComplete: boolean): string => {
+        const home = temporaryDirectory("tavi-installer-home-");
+        for (const folder of ["app.new", "app.old"]) {
+          mkdirSync(join(home, "tavi", folder), { recursive: true });
+          writeFileSync(join(home, "tavi", folder, "which"), folder);
+        }
+        if (newComplete) writeFileSync(join(home, "tavi", "app.new", ".tavi-install.json"), JSON.stringify({ schema: 1, packs: ["core"] }));
+        const { status, output } = install(release, { TAVI_PACKS: "no-such-pack" }, home);
+        expect(status).toBe(1);
+        expect(output).toContain(newComplete ? "finishing an install that stopped" : "the one before it is back");
+        expect(existsSync(join(home, "tavi", "app.new"))).toBe(false);
+        expect(existsSync(join(home, "tavi", "app.old"))).toBe(false);
+        return readFileSync(join(home, "tavi", "app", "which"), "utf8");
+      };
+      expect(stopped(true)).toBe("app.new");
+      expect(stopped(false)).toBe("app.old");
+    });
+
+    describe("installing the packed release", () => {
+      /** The full install's run and the npm cache it filled, which every later install here reads offline. */
+      let full: ReturnType<typeof install> | undefined;
+      let npmCache = "";
+      const fullInstall = (): ReturnType<typeof install> => {
+        if (full === undefined) throw new Error("the full install did not run");
+        return full;
+      };
+      const offline = (): NodeJS.ProcessEnv => ({ npm_config_cache: npmCache, npm_config_offline: "true", TAVI_SKIP_CHROMIUM: "1" });
+      /** The @tavi packages an install holds. */
+      const taviPackages = (home: string): string[] =>
+        readdirSync(join(home, "tavi", "app", "node_modules", "@tavi"))
+          .map((name) => `@tavi/${name}`)
+          .sort();
+      const packageNames = (ids: readonly string[]): string[] =>
+        [
+          ...new Set(
+            packsJson()
+              .packs.filter((pack) => ids.includes(pack.id))
+              .flatMap((pack) => pack.packages.map((entry) => entry.name)),
+          ),
+        ].sort();
+
+      beforeAll(() => {
+        if (!installGateEnabled) return;
+        npmCache = temporaryDirectory("tavi-installer-npm-cache-");
         // The release folder as `packRelease` wrote it: the tarballs, packs.json, the installer and SHA256SUMS.
-        const { status, output, home } = install(packDirectory, { TAVI_SKIP_CHROMIUM: "1", npm_config_update_notifier: "false" });
-        expect(status, output).toBe(0);
-        expect(output).toContain("next: tavi setup");
-        const cliVersion = (JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as { version: string })
-          .version;
-        const data = join(home, "data");
-        mkdirSync(data, { recursive: true, mode: 0o700 });
-        expect(
-          run(join(home, "bin", "tavi"), ["--version"], { encoding: "utf8", env: { ...process.env, TAVI_DATA_DIR: data } }).trim(),
-        ).toContain(cliVersion);
-        // Every pack, the CLI's optional peers included: plugin authoring's bundler is there.
-        expect(existsSync(join(home, "tavi", "app", "node_modules", "rolldown", "package.json")), "rolldown is installed").toBe(true);
-        // And the terminal UI's: Ink and React.
-        for (const name of ["ink", "react"])
-          expect(existsSync(join(home, "tavi", "app", "node_modules", name, "package.json")), `${name} is installed`).toBe(true);
-        // And MCP servers': the MCP SDK, AJV and undici.
-        for (const name of ["@modelcontextprotocol/client", "ajv", "undici"])
-          expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
-            true,
+        full = install(packDirectory, { TAVI_SKIP_CHROMIUM: "1", npm_config_cache: npmCache });
+      }, 900_000);
+
+      it.skipIf(!installGateEnabled)(
+        "installs the packed artifacts and links a tavi that runs, as a person runs it",
+        () => {
+          const { status, output, home } = fullInstall();
+          expect(status, output).toBe(0);
+          expect(output).toContain("next: tavi setup");
+          const cliVersion = (JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as { version: string })
+            .version;
+          const data = join(home, "data");
+          mkdirSync(data, { recursive: true, mode: 0o700 });
+          expect(
+            run(join(home, "bin", "tavi"), ["--version"], { encoding: "utf8", env: { ...process.env, TAVI_DATA_DIR: data } }).trim(),
+          ).toContain(cliVersion);
+          // Every pack, the CLI's optional peers included: plugin authoring's bundler is there.
+          expect(existsSync(join(home, "tavi", "app", "node_modules", "rolldown", "package.json")), "rolldown is installed").toBe(true);
+          // And the terminal UI's: Ink and React.
+          for (const name of ["ink", "react"])
+            expect(existsSync(join(home, "tavi", "app", "node_modules", name, "package.json")), `${name} is installed`).toBe(true);
+          // And MCP servers': the MCP SDK, AJV and undici.
+          for (const name of ["@modelcontextprotocol/client", "ajv", "undici"])
+            expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
+              true,
+            );
+          // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
+          // routing's, the guard's, flight search's, desktop control's, the daily brief's, the video and PDF engines', the
+          // browser's (its engine, live view and site skills), the Telegram, Gmail and Mailgun channels', the channel
+          // kit they share (no package the CLI installs reaches it any more) and the web canvas among them.
+          expect(packPackagesBeside(repositoryRoot)).toEqual(
+            expect.arrayContaining([
+              "@tavi/plugin-router",
+              "@tavi/plugin-sensors",
+              "@tavi/plugin-guard",
+              "@tavi/plugin-flights",
+              "@tavi/plugin-desktop",
+              "@tavi/plugin-collectors",
+              "@tavi/plugin-video",
+              "@tavi/plugin-pdf",
+              "@tavi/plugin-browser",
+              "@tavi/plugin-browser-view",
+              "@tavi/plugin-site-skills",
+              "@tavi/plugin-telegram",
+              "@tavi/plugin-gmail",
+              "@tavi/plugin-mailgun",
+              "@tavi/channel-kit",
+              "@tavi/canvas",
+            ]),
           );
-        // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
-        // routing's, the guard's, flight search's, desktop control's, the daily brief's, the video and PDF engines', the
-        // browser's (its engine, live view and site skills), the Telegram, Gmail and Mailgun channels', the channel
-        // kit they share (no package the CLI installs reaches it any more) and the web canvas among them.
-        expect(packPackagesBeside(repositoryRoot)).toEqual(
-          expect.arrayContaining([
-            "@tavi/plugin-router",
-            "@tavi/plugin-sensors",
-            "@tavi/plugin-guard",
-            "@tavi/plugin-flights",
-            "@tavi/plugin-desktop",
-            "@tavi/plugin-collectors",
-            "@tavi/plugin-video",
-            "@tavi/plugin-pdf",
-            "@tavi/plugin-browser",
-            "@tavi/plugin-browser-view",
-            "@tavi/plugin-site-skills",
-            "@tavi/plugin-telegram",
-            "@tavi/plugin-gmail",
-            "@tavi/plugin-mailgun",
-            "@tavi/channel-kit",
-            "@tavi/canvas",
-          ]),
-        );
-        for (const name of packPackagesBeside(repositoryRoot))
-          expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
-            true,
-          );
-      },
-      900_000,
-    );
+          for (const name of packPackagesBeside(repositoryRoot))
+            expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
+              true,
+            );
+        },
+        900_000,
+      );
+
+      it.skipIf(!installGateEnabled)("marks the full install with the full profile's packs that run here", () => {
+        const { home } = fullInstall();
+        const runsHere = (pack: PackManifest["packs"][number]) => pack.platforms === null || pack.platforms.includes(process.platform);
+        const ids = packsJson()
+          .packs.filter((pack) => packsJson().profiles.full.includes(pack.id) && runsHere(pack))
+          .map((pack) => pack.id);
+        expect(markerOf(home)).toEqual({ schema: 1, version: packsJson().version, releaseBase: packDirectory, packs: ids });
+        expect(taviPackages(home)).toEqual(packageNames(ids));
+      });
+
+      it.skipIf(!installGateEnabled)(
+        "installs core alone for TAVI_INSTALL_PROFILE=device, its native modules loading without install scripts, and upgrades it as core",
+        () => {
+          const device = install(packDirectory, { ...offline(), TAVI_INSTALL_PROFILE: "device" });
+          expect(device.status, device.output).toBe(0);
+          expect(markerOf(device.home)).toEqual({ schema: 1, version: packsJson().version, releaseBase: packDirectory, packs: ["core"] });
+          expect(taviPackages(device.home)).toEqual(packageNames(["core"]));
+          for (const name of ["ink", "rolldown", "ajv", "playwright"])
+            expect(existsSync(join(device.home, "tavi", "app", "node_modules", name)), `${name} is not installed`).toBe(false);
+          // better-sqlite3 and koffi ship prebuilt binaries: they load, from where the runtime and node-kit resolve
+          // them, though `--ignore-scripts` ran no install script.
+          const app = join(device.home, "tavi", "app", "node_modules", "@tavi");
+          const loads = (from: string, source: string) =>
+            run(process.execPath, ["-e", source], { encoding: "utf8", cwd: join(app, from) }).trim();
+          expect(
+            loads("runtime", "const D = require('better-sqlite3'); console.log(new D(':memory:').prepare('select 41 + 1 as x').get().x)"),
+          ).toBe("42");
+          expect(loads("node-kit", "console.log(require('koffi').sizeof('int32_t'))")).toBe("4");
+
+          // An upgrade with neither variable keeps the marker's packs.
+          const upgrade = install(packDirectory, offline(), device.home);
+          expect(upgrade.status, upgrade.output).toBe(0);
+          expect(upgrade.output).toContain("keeping the packs installed before");
+          expect(markerOf(device.home)["packs"]).toEqual(["core"]);
+          expect(taviPackages(device.home)).toEqual(packageNames(["core"]));
+          for (const folder of ["app.new", "app.old"]) expect(existsSync(join(device.home, "tavi", folder)), folder).toBe(false);
+        },
+        600_000,
+      );
+
+      it.skipIf(!installGateEnabled)(
+        "installs TAVI_PACKS=pdf with core, beside another install that stays its own",
+        () => {
+          const pdf = install(packDirectory, { ...offline(), TAVI_PACKS: "pdf" });
+          const device = install(packDirectory, { ...offline(), TAVI_INSTALL_PROFILE: "device" });
+          for (const { status, output } of [pdf, device]) expect(status, output).toBe(0);
+          // pdf needs core alone.
+          expect(markerOf(pdf.home)["packs"]).toEqual(["core", "pdf"]);
+          expect(taviPackages(pdf.home)).toEqual(packageNames(["core", "pdf"]));
+          expect(taviPackages(device.home)).toEqual(packageNames(["core"]));
+          // Each `tavi` is its own install's: the link and the command it runs.
+          for (const { home } of [pdf, device]) {
+            expect(realpathSync(join(home, "bin", "tavi")).startsWith(realpathSync(join(home, "tavi", "app")))).toBe(true);
+            const data = join(home, "data");
+            mkdirSync(data, { recursive: true, mode: 0o700 });
+            expect(
+              run(join(home, "bin", "tavi"), ["--version"], { encoding: "utf8", env: { ...process.env, TAVI_DATA_DIR: data } }).trim(),
+            ).toContain(packsJson().version);
+          }
+        },
+        600_000,
+      );
+    });
   });
 });
