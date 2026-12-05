@@ -65,10 +65,13 @@ const gcPreload = join(root, "scripts", "profile", "gc-preload.mjs");
  * What a low-memory service unit sets for the owner (`apps/cli/src/features/service/unit.ts`, which `--profile device`
  * implies): `--unit-flags` runs the profiled owner under the same, so its heap is capped as a device's is.
  */
-export const UNIT_FLAGS = Object.freeze({ nodeOptions: ["--max-old-space-size=192"], env: { UV_THREADPOOL_SIZE: "2" } });
+export const UNIT_FLAGS = Object.freeze({
+  nodeOptions: ["--max-old-space-size=192", "--max-semi-space-size=2"],
+  env: { UV_THREADPOOL_SIZE: "2" },
+});
 
 /** The method a report's figures were taken by; a report under another method is not compared with it. */
-export const PROFILE_METHOD = "tier0-v1";
+export const PROFILE_METHOD = "tier0-v2";
 
 const WORKLOAD_PROMPTS = [
   "Say hello in one word.",
@@ -1011,11 +1014,13 @@ export async function stopOwner(owner, graceMs = 3000) {
  */
 export function ownerEnvironment(options, base, { cacheDirectory, control, preload }) {
   const env = { ...base };
-  const nodeOptions = [base.NODE_OPTIONS ?? ""];
+  // The unit's flags first, the caller's after: V8 keeps a repeated flag's last value, so `--env NODE_OPTIONS=…` wins.
+  const nodeOptions = [];
   if (options.unitFlags) {
     nodeOptions.push(...UNIT_FLAGS.nodeOptions);
     Object.assign(env, UNIT_FLAGS.env);
   }
+  nodeOptions.push(base.NODE_OPTIONS ?? "");
   if (preload) {
     nodeOptions.push(`--import=${pathToFileURL(gcPreload).href}`);
     env.TAVI_PROFILE_CONTROL = control;
@@ -1466,6 +1471,8 @@ async function main() {
     load,
     noisy: load.noisy,
     unitFlags: options.unitFlags,
+    // The V8 flags the owner ran with, the unit's and the caller's: a report taken under other flags is another method.
+    nodeOptions: [...(options.unitFlags ? UNIT_FLAGS.nodeOptions : []), ...(options.env.NODE_OPTIONS ?? "").split(" ").filter(Boolean)],
     gc: options.gc,
     compileCache: options.compileCache,
     runtime: options.runtime,

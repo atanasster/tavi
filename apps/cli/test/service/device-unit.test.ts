@@ -102,7 +102,7 @@ describe("tavi service unit for a spoken device", () => {
     expect(out).toContain("OOMScoreAdjust=-500");
     expect(out).toContain("CPUWeight=200");
     // The device profile implies low memory, and its unit takes the same caps.
-    expect(out).toContain("Environment=NODE_OPTIONS=--max-old-space-size=192");
+    expect(out).toContain('Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"');
     expect(out).toContain("MemoryMax=512M");
     expect(out).toMatch(/ReadWritePaths=[^\n]*\/run\/tavi-device/);
     expect(out).toMatch(/ExecStart=[^\n]* "serve" "--data-dir" "\/var\/lib\/tavi\/data" "--profile" "device"\n/);

@@ -118,6 +118,11 @@ change behaviour or stored data.
 
 ### Changed
 
+- The low-memory service unit (`tavi service unit --low-memory`, and every
+  device-profile unit) adds `--max-semi-space-size=2` to `NODE_OPTIONS`. On
+  Node 24 the owner then holds about 270 MB after collection instead of about
+  430 MB, and says its first sentence sooner. Render the unit again to pick it
+  up.
 - The owner loads the built-in browser's engine, live view and page renderer
   only when they are first used: one whose browser is off or idle starts with
   about 290 KB less code loaded.

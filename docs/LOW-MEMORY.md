@@ -16,7 +16,7 @@ tavi system-prompt set --preset compact
 Start `tavi serve` with `--low-memory` and a bounded V8 heap:
 
 ```bash
-NODE_OPTIONS=--max-old-space-size=192 UV_THREADPOOL_SIZE=2 \
+NODE_OPTIONS="--max-old-space-size=192 --max-semi-space-size=2" UV_THREADPOOL_SIZE=2 \
   tavi serve --low-memory
 ```
 
@@ -122,7 +122,19 @@ Taken with `node scripts/profile-serve.mjs --iterations 5 --unit-flags --gc --he
 
 ### Node flags, measured
 
-`--max-old-space-size=192` stays the low-memory default. Measured with `--profile device` and `--workload voice` (a Mac, 3 runs): the owner idles at about 95 MB of JavaScript heap, so `--max-old-space-size=128` leaves it no room, and it did not become ready within 40 s. `--max-semi-space-size=1` saved 4 MB of heap but added 12 MB of RSS, so it is not set. `--optimize-for-size` is refused in `NODE_OPTIONS`: to try it on a board, add it by hand to the `node` command line in the rendered unit (`ExecStart` or `ProgramArguments`; `tavi service unit` does not write it, and rendering the unit again drops it). Keep any of these flags only when the profile above shows it saving memory and the time to the first sentence at p95 grows by no more than 5%.
+The low-memory flags are `--max-old-space-size=192 --max-semi-space-size=2`. Node 24's V8 gives the young generation semi-spaces of up to 64 MB, against 16 MB on Node 22, and keeps them after a collection: under the heap cap alone the owner held 210 MB of heap for 75 MB used, and 431 MB of RSS. Measured with `--profile device`, `--unit-flags --gc --turns 10`, 5 runs each (`reports/tier0/flags/`, Linux arm64 in a container, then the Mac):
+
+| Flags | RSS after two collections | Heap held | First sentence p95 | Warm start |
+| :--- | ---: | ---: | ---: | ---: |
+| `--max-old-space-size=192` alone | 431 / 431 MB | 210 MB | 94 / 87 ms | 915 / 1,038 ms |
+| with `--max-semi-space-size=2` | 271 / 277 MB | 85 MB | 67 / 58 ms | 901 / 1,039 ms |
+| with `--max-semi-space-size=4` | 284 / 293 MB | 90 MB | 66 / 58 ms | 855 / 1,022 ms |
+| with `--max-semi-space-size=8` | 305 / 316 MB | 99 MB | 66 / 54 ms | 829 / 968 ms |
+| with `--max-semi-space-size=16` | 368 / 358 MB | 115 MB | 68 / 53 ms | 822 / 984 ms |
+| `--max-old-space-size=160` | 413 / 431 MB | 210 MB | 95 / 88 ms | 918 / 1,079 ms |
+| `--max-old-space-size=128` | 405 / 420 MB | 209 MB | 99 / 92 ms | 948 / 1,071 ms |
+
+The 2 MB semi-space saves the most memory and shortens the time to the first sentence, so it is set. A lower old-space cap saves nothing while the young generation is what is held, so 192 MB stays. The compile cache, which the CLI turns on itself, makes the warm start 210 ms (Linux) and 245 ms (Mac) shorter than with it off. `--optimize-for-size` is refused in `NODE_OPTIONS`: to try it on a board, add it by hand to the `node` command line in the rendered unit (`ExecStart` or `ProgramArguments`; `tavi service unit` does not write it, and rendering the unit again drops it). Keep any of these flags only when the profile above shows it saving memory and the time to the first sentence at p95 grows by no more than 5%.
 
 Add `--workload voice` with `--prefill-ms-per-token` and `--decode-ms-per-token` to see how a slower model and its prefix cache shape the time to the first spoken sentence, and `--heap-snapshot` to see what the owner's heap holds. [DEVELOPMENT.md](DEVELOPMENT.md#owner-memory-and-voice-latency-profile) lists every option; board profiles go to `reports/physical-agent-profile/`.
 

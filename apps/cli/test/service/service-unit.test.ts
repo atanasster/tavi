@@ -598,6 +598,11 @@ describe("the Windows logon task", () => {
     windowsUser: "PC\\Ana",
   } as const;
 
+  it("runs a low-memory owner under the unit's V8 flags, ahead of the script", () => {
+    const task = renderServiceUnit({ ...TASK, lowMemory: true });
+    expect(task).toContain(`<Arguments>--max-old-space-size=192 --max-semi-space-size=2 ${TASK.executablePath} serve`);
+  });
+
   it("starts at the account's logon, as it with least privilege, restarted after a failure, with no window", () => {
     const task = renderServiceUnit({ ...TASK, serveArgs: ["--api-key-file", "C:\\keys\\model key.txt"] });
     expect(task).toMatch(/<LogonTrigger>\s*<Enabled>true<\/Enabled>\s*<UserId>PC\\Ana<\/UserId>/);

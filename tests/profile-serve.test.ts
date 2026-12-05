@@ -18,6 +18,7 @@ import {
   summarize,
   UNIT_FLAGS,
 } from "../scripts/profile-serve.mjs";
+import { LOW_MEMORY_NODE_OPTIONS } from "../apps/cli/src/features/service/unit.js";
 
 const root = join(import.meta.dirname, "..");
 const directories = temporaryDirectories({ prefix: "tavi-profile-" });
@@ -104,13 +105,14 @@ describe("profile-serve's comparable runs", () => {
     expect(unit["NODE_COMPILE_CACHE"]).toBeUndefined();
     expect(unit["UV_THREADPOOL_SIZE"]).toBe("2");
     expect(unit["NODE_OPTIONS"]).toContain("--max-old-space-size=192");
+    expect(unit["NODE_OPTIONS"]).toContain("--max-semi-space-size=2");
     expect(unit["NODE_OPTIONS"]).toMatch(/--import=file:.*gc-preload\.mjs/);
     expect(unit["TAVI_PROFILE_CONTROL"]).toBe("/control");
   });
 
   it("runs the owner with the flags the low-memory service unit writes", () => {
+    expect(UNIT_FLAGS.nodeOptions).toEqual([...LOW_MEMORY_NODE_OPTIONS]);
     const unit = readFileSync(join(root, "apps", "cli", "src", "features", "service", "unit.ts"), "utf8");
-    for (const flag of UNIT_FLAGS.nodeOptions) expect(unit).toContain(`NODE_OPTIONS=${flag}`);
     for (const [name, value] of Object.entries(UNIT_FLAGS.env)) expect(unit).toContain(`${name}=${value}`);
   });
 });

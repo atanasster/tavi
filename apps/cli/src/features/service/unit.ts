@@ -26,6 +26,9 @@ const SYSTEMD_CREDENTIAL_KEY_NAME = "tavi-credential-key";
  * review and place themselves; without it the unit is printed.
  */
 
+/** The V8 flags a low-memory unit runs the owner with: the heap cap, and the young generation held to 2 MB semi-spaces. */
+export const LOW_MEMORY_NODE_OPTIONS = ["--max-old-space-size=192", "--max-semi-space-size=2"] as const;
+
 export const SERVICE_UNIT_KINDS = ["launchd", "systemd", "task"] as const;
 export type ServiceUnitKind = (typeof SERVICE_UNIT_KINDS)[number];
 
@@ -255,7 +258,7 @@ export function renderServiceUnit(input: RenderServiceUnitInput): string {
       input.lowMemory === true
         ? `
     <key>NODE_OPTIONS</key>
-    <string>--max-old-space-size=192</string>
+    <string>${LOW_MEMORY_NODE_OPTIONS.join(" ")}</string>
     <key>UV_THREADPOOL_SIZE</key>
     <string>2</string>`
         : "";
@@ -368,12 +371,7 @@ function renderLogonTask(input: RenderServiceUnitInput, args: readonly string[])
     <Exec>
       <Command>${xmlEscape(input.nodePath)}</Command>
       <Arguments>${xmlEscape(
-        windowsCommandLine([
-          ...(input.lowMemory === true ? ["--max-old-space-size=192"] : []),
-          input.executablePath,
-          ...args,
-          "--windowless",
-        ]),
+        windowsCommandLine([...(input.lowMemory === true ? LOW_MEMORY_NODE_OPTIONS : []), input.executablePath, ...args, "--windowless"]),
       )}</Arguments>
     </Exec>
   </Actions>
@@ -562,7 +560,7 @@ Environment=TAVI_DEVICE_DIR=${systemdPathEscape(device.directory)}
 Environment=TAVI_SERVICE=1${
     input.lowMemory === true
       ? `
-Environment=NODE_OPTIONS=--max-old-space-size=192
+Environment="NODE_OPTIONS=${LOW_MEMORY_NODE_OPTIONS.join(" ")}"
 Environment=UV_THREADPOOL_SIZE=2`
       : ""
   }${memoryLimits}${

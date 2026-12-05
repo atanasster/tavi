@@ -17,7 +17,7 @@
 <text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">ExecStart="~/.nvm/versions/node/v22.23.4/bin/node" "~/tavi/apps/cli/dist/executable.mjs" "serve" "--data-dir" "~/tavi-de</tspan></text>
 <text x="20" y="279.0" xml:space="preserve"><tspan fill="#132620">mo" "--low-memory"</tspan></text>
 <text x="20" y="298.0" xml:space="preserve"><tspan fill="#132620">Environment=TAVI_SERVICE=1</tspan></text>
-<text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">Environment=NODE_OPTIONS=--max-old-space-size=192</tspan></text>
+<text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"</tspan></text>
 <text x="20" y="336.0" xml:space="preserve"><tspan fill="#132620">Environment=UV_THREADPOOL_SIZE=2</tspan></text>
 <text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620">MemoryHigh=320M</tspan></text>
 <text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">MemoryMax=512M</tspan></text>

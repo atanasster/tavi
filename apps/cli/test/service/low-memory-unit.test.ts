@@ -43,7 +43,7 @@ describe("Tier 1 low-memory presets", () => {
       systemd: { scope: "user" },
     });
     expect(unit).toContain("--low-memory");
-    expect(unit).toContain("Environment=NODE_OPTIONS=--max-old-space-size=192");
+    expect(unit).toContain('Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"');
     expect(unit).toContain("Environment=UV_THREADPOOL_SIZE=2");
     expect(unit).toContain("MemoryHigh=320M");
     expect(unit).toContain("MemoryMax=512M");
@@ -84,7 +84,7 @@ describe("Tier 1 low-memory presets", () => {
     });
     expect(unit.match(/--low-memory/g)?.length).toBe(1);
     expect(unit).toContain("<key>NODE_OPTIONS</key>");
-    expect(unit).toContain("--max-old-space-size=192");
+    expect(unit).toContain("<string>--max-old-space-size=192 --max-semi-space-size=2</string>");
     expect(unit).toContain("<key>UV_THREADPOOL_SIZE</key>");
   });
 

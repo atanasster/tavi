@@ -77,7 +77,7 @@ walkGuide("run-and-maintain/low-memory-devices", {
       walk.tavi("service", "unit", "--kind", "systemd", "--scope", "user", "--low-memory", "--out", service);
       const unit = readFileSync(service, "utf8");
       expect(unit).toMatch(/^ExecStart=.*"serve".*"--low-memory"/m);
-      expect(unit).toContain("Environment=NODE_OPTIONS=--max-old-space-size=192");
+      expect(unit).toContain('Environment="NODE_OPTIONS=--max-old-space-size=192 --max-semi-space-size=2"');
       expect(unit).toContain("Environment=UV_THREADPOOL_SIZE=2");
       expect(unit).toContain("MemoryHigh=320M");
       walk.unwalked("systemctl --user enable: loading a unit would start a service on this machine");
