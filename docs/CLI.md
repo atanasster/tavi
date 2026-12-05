@@ -1666,7 +1666,7 @@ tavi bindings <action> [options]
 
 ### `tavi channels`
 
-Configure the channels' connections from a terminal: the same IPC `channels` command Settings → Channels uses ([CHANNELS.md](CHANNELS.md)). With `tavi serve` running it goes to the live owner and applies at once; otherwise it works on the data directory, and the owner opens what was saved at its next start (a test send and the webhook listener need a running owner, exit 4). Offline it knows the channels of enabled plugins from their approved manifests, running none of their code.
+Configure the channels' connections from a terminal: the same IPC `channels` command Settings → Channels uses ([CHANNELS.md](CHANNELS.md)). With `tavi serve` running it goes to the live owner and applies at once; otherwise it works on the data directory, and the owner opens what was saved at its next start (a test send and the webhook listener need a running owner, exit 4). Offline it knows the channels of enabled plugins from their approved manifests, running none of their code. A built-in channel is its own pack: without it (Telegram's, `@tavi/plugin-telegram`) `types` does not list it, `add`, and `set`, `secret`, `test`, `probe` and `link` on a saved connection of it, print `tavi.telegram is not installed. Install it with: tavi plugins install tavi.telegram` and exit `4`, while `list` shows the saved connection `stopped` with that reason, `enable` and `disable` still turn it on and off (it opens once the pack is back), and `remove` still removes it.
 
 ```bash
 tavi channels <action> [options]

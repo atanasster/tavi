@@ -223,6 +223,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     vectorWorkspaces,
     workflow,
   } = composed;
+  /** The built-in channels whose packages this install has: only they are composed. */
+  const installedBuiltinChannels = BUILTIN_CHANNELS.filter((channel) => builtinInstalled(channel.pluginId));
   /**
    * A device's reminders and schedules, held while its clock is not synchronised and reads earlier than the newest
    * chat the owner stored: a board with no real-time clock boots at a past time until NTP answers.
@@ -1739,7 +1741,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     },
     // Each built-in channel is its own plugin: it installs its channel (descriptor, connector) as it starts and
     // withdraws it as it stops. Disabled, its channel is not installed, and a channel plugin may take its provider id.
-    ...BUILTIN_CHANNELS.map(
+    // Its package is its pack's: an install without it composes no plugin (`not_composed`, listed as not installed).
+    ...installedBuiltinChannels.map(
       (channel): PluginDefinition => ({
         id: channel.pluginId,
         version: "0.0.0",
@@ -1762,7 +1765,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       provides: [],
       requires: [LoggerService],
       // After the built-in channel plugins that run: their channels are installed before connections open.
-      optional: BUILTIN_CHANNELS.map((channel) => builtinChannelService(channel.pluginId)),
+      optional: installedBuiltinChannels.map((channel) => builtinChannelService(channel.pluginId)),
       start: async ({ dependencies, scope }) => {
         const log = dependencies.get(LoggerService);
         // Deferred first, so a connection opened before a later one failed is still closed.

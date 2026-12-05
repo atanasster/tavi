@@ -182,6 +182,16 @@ describe("declared dependency direction", () => {
     expect(cli.devDependencies).toHaveProperty("@tavi/plugin-flights", "workspace:*");
   });
 
+  it("keeps the built-in channels' packages that left the CLI's install, and the channel kit, dev dependencies of the CLI", () => {
+    // Each channel pack's: a checkout has it, an install may leave the pack out (`scripts/packs.config.json`). The
+    // channel kit is reached only through the channels' packages, never by the CLI's own code.
+    const cli = manifest("apps/cli/package.json");
+    for (const name of ["@tavi/plugin-telegram", "@tavi/channel-kit"]) {
+      expect(cli.dependencies ?? {}, name).not.toHaveProperty(name);
+      expect(cli.devDependencies, name).toHaveProperty(name, "workspace:*");
+    }
+  });
+
   it("declares the `mcp` pack's third-party packages as the CLI's optional peers, pinned, and dev dependencies", () => {
     const cli = manifest("apps/cli/package.json") as ReturnType<typeof manifest> & {
       readonly peerDependenciesMeta?: Record<string, { readonly optional?: boolean }>;

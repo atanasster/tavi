@@ -64,8 +64,8 @@ describe("a built-in plugin that is not installed", () => {
   it("is not a channel tavi channels can add offline, as setup does not offer it", async () => {
     const at = ["--data-dir", directories.create()];
     const refused = await tavi(["channels", "add", "telegram", "--disabled", ...at]);
-    expect(refused.code).not.toBe(EXIT.ok);
-    expect(refused.stderr).toContain("No channel telegram is installed");
+    expect(refused.code).toBe(EXIT.unavailable);
+    expect(refused.stderr).toContain("tavi.telegram is not installed. Install it with: tavi plugins install tavi.telegram");
     const added = await tavi(["channels", "add", "gmail", "--disabled", ...at]);
     expect(added.code, added.stderr).toBe(EXIT.ok);
   });

@@ -391,9 +391,6 @@ importers:
       '@tavi/plugin-site-skills':
         specifier: workspace:*
         version: link:../../packages/builtin/site-skills
-      '@tavi/plugin-telegram':
-        specifier: workspace:*
-        version: link:../../packages/builtin/telegram
       '@tavi/plugin-types':
         specifier: workspace:*
         version: link:../../packages/plugin-types
@@ -455,6 +452,9 @@ importers:
       '@tavi/plugin-sensors':
         specifier: workspace:*
         version: link:../../packages/builtin/sensors
+      '@tavi/plugin-telegram':
+        specifier: workspace:*
+        version: link:../../packages/builtin/telegram
       '@tavi/test-support':
         specifier: workspace:*
         version: link:../../packages/test-support

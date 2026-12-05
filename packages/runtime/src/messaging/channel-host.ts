@@ -51,6 +51,11 @@ export interface ChannelHostOptions {
   /** The workspaces this owner serves: only their saved connections are opened. */
   readonly workspaceIds: readonly string[];
   readonly descriptorOf: (providerId: string) => ChannelDescriptor | undefined;
+  /**
+   * Why a provider's channel is not installed, when the host knows more than that it is not (a pack this install left
+   * out, with how to add it): the status detail of its connections in place of `PROVIDER_MISSING`.
+   */
+  readonly missingDetail?: (providerId: string) => string | undefined;
   readonly attachments?: Readonly<Record<string, ChannelAttachment>>;
   readonly log: Pick<LoggerPort, "info" | "warn" | "error">;
   readonly now: () => string;
@@ -246,9 +251,16 @@ export class ChannelHost {
 
   #statusOf(record: ChannelRecord): MessagingConnectionStatus {
     if (!record.enabled) return { state: "stopped", detail: "disabled", since: this.#options.now() };
+    // Not opened here (a host that only reads, offline) while its channel is not installed: why, when the host knows.
+    const missing =
+      this.#options.descriptorOf(record.providerId) === undefined ? this.#options.missingDetail?.(record.providerId) : undefined;
     return (
       this.#failures.get(record.connectionId) ??
-      this.#options.messaging.statusOf(record.connectionId) ?? { state: "stopped", since: this.#options.now() }
+      this.#options.messaging.statusOf(record.connectionId) ?? {
+        state: "stopped",
+        ...(missing === undefined ? {} : { detail: missing }),
+        since: this.#options.now(),
+      }
     );
   }
 
@@ -257,13 +269,15 @@ export class ChannelHost {
     // Its channel is not installed (a plugin disabled or removed): shown, kept closed, and opened by a reload once
     // the channel is back. Nothing about it is deleted, and nothing else fails.
     if (descriptor === undefined) {
-      if (this.#failures.get(record.connectionId)?.detail !== PROVIDER_MISSING) {
+      const detail = this.#options.missingDetail?.(record.providerId) ?? PROVIDER_MISSING;
+      if (this.#failures.get(record.connectionId)?.detail !== detail) {
         this.#options.log.warn("messaging connection's channel is not installed; it stays closed", {
           connectionId: record.connectionId,
           providerId: record.providerId,
+          detail,
         });
       }
-      this.#failures.set(record.connectionId, { state: "stopped", detail: PROVIDER_MISSING, since: this.#options.now() });
+      this.#failures.set(record.connectionId, { state: "stopped", detail, since: this.#options.now() });
       await this.#options.messaging.closeConnection(record.connectionId);
       return;
     }

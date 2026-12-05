@@ -6,7 +6,7 @@ import { boardHealth } from "./board.js";
 import { type DisplayPanelReport, displayPanelReport } from "./display-panel.js";
 import { displayPortOf, type MotionPortReport, motionPortOf, motionPortReport } from "./motion-port.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
-import { BUILTIN_PLUGINS, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID, builtinMissing } from "../plugins/catalog.js";
+import { BUILTIN_CHANNELS, BUILTIN_PLUGINS, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID, builtinMissing } from "../plugins/catalog.js";
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
 import { homeVisionOf, visionReport } from "../device/home-vision.js";
 import { modelTargetsInUse, targetSourcesOf } from "../models/targets-in-use.js";
@@ -358,11 +358,25 @@ const ON_BUT_MISSING: Readonly<Record<string, string>> = {
   "tavi.guard": "; until then every shell command asks first, or is refused where nobody can answer",
 };
 
+/** Each built-in channel's plugin, with the connections saved for its channel (in any workspace). */
+async function builtinChannelConnections(runtime: TaviRuntime): Promise<ReadonlyMap<string, readonly string[]>> {
+  const rows = await runtime.store.asPort().repositories.messagingConnections.list();
+  return new Map(
+    BUILTIN_CHANNELS.map((channel) => [
+      channel.pluginId,
+      rows.filter((row) => row.providerId === channel.descriptor.providerId).map((row) => row.connectionId),
+    ]),
+  );
+}
+
 /**
  * The built-ins of `views` whose package an install may leave out, as installed or not. One off by default that a
  * person turned on is warned about when missing: they asked for it, and it is not there.
  */
-function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesReport {
+function pluginPackagesReport(
+  views: readonly PluginView[],
+  savedConnections: ReadonlyMap<string, readonly string[]> = new Map(),
+): PluginPackagesReport {
   const installed: string[] = [];
   const missing: PluginPackageMissing[] = [];
   for (const builtin of BUILTIN_PLUGINS) {
@@ -373,6 +387,7 @@ function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesRepor
       continue;
     }
     const turnedOn = builtin.enabledByDefault === false && view.enabled;
+    const saved = savedConnections.get(builtin.id) ?? [];
     // Its own package, or a pack it needs (flight search's MCP client): the fix adds what is missing.
     const why = builtinMissing(builtin.id) ?? { package: builtin.package };
     missing.push({
@@ -380,6 +395,8 @@ function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesRepor
       package: why.package,
       ...(why.pack === undefined ? {} : { pack: why.pack }),
       ...(turnedOn ? { warning: `it is on but ${builtin.id} is not installed${ON_BUT_MISSING[builtin.id] ?? ""}` } : {}),
+      // A channel's connections saved before its pack was left out: kept, and closed until it is back.
+      ...(saved.length > 0 ? { warning: `its saved connections (${saved.join(", ")}) stay closed until ${builtin.id} is installed` } : {}),
     });
   }
   return { installed, missing };
@@ -1061,7 +1078,7 @@ export async function buildDoctorDocument(
           }),
       ...(plugin.commands === undefined ? {} : { commands: plugin.commands.map((command) => command.name) }),
     })),
-    pluginPackages: pluginPackagesReport(registered),
+    pluginPackages: pluginPackagesReport(registered, await builtinChannelConnections(runtime)),
     // A canvas role whose chosen plugin can no longer fill it: the built-in stands in, or nothing does.
     uiRoleFallbacks: await (async () => {
       const settings = (await runtime.store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings;

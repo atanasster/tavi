@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  keyedError,
   modHookViewsOf,
   type BuiltinPluginInfo,
   type BuiltinRouterProvider,
@@ -28,7 +29,7 @@ import { COLLECTORS_PLUGIN_ID } from "../collectors/ids.js";
 import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-ids.js";
 import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
 import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
-import { packInstalled } from "../../shared/optional-import.js";
+import { optionalImport, packInstalled } from "../../shared/optional-import.js";
 import { MCP_PACK, MCP_PACKAGES } from "../mcp/pack.js";
 
 /** The plugin that opens every installed channel's saved connections: core, since every channel plugin needs it. */
@@ -207,18 +208,30 @@ export interface BuiltinChannel {
 }
 
 /**
- * A built-in channel: its descriptor's module, and its code's module, imported only when the plugin starts. Its
- * plugin is `tavi.<provider id>`. Each module gives its own under the names every built-in channel's share.
+ * A built-in channel: its descriptor's module, built in as data (`deps.alwaysBundle`), and its code's module, imported
+ * only when the plugin starts. Its plugin is `tavi.<provider id>`, whose package (`BuiltinPluginInfo.package`) is its
+ * pack's: an install may leave it out, and the code then loads as "not installed", with how to add it. Each module
+ * gives its own under the names every built-in channel's share.
  */
 function builtinChannel(
   own: { readonly descriptor: ChannelDescriptor; readonly descriptorIn: (t: CoreT) => ChannelDescriptor },
   code: () => Promise<{ readonly channel: BuiltinChannelCode }>,
 ): BuiltinChannel {
+  const pluginId = `tavi.${own.descriptor.providerId}`;
+  const packageName = BUILTIN_PLUGINS.find((plugin) => plugin.id === pluginId)?.package;
   return {
-    pluginId: `tavi.${own.descriptor.providerId}`,
+    pluginId,
     descriptor: own.descriptor,
     descriptorIn: own.descriptorIn,
-    load: async () => (await code()).channel,
+    load: async () => {
+      // Only the channel's own package missing is "not installed": the channel kit missing under it is a broken install.
+      const loaded =
+        packageName === undefined
+          ? await code()
+          : await optionalImport<{ readonly channel: BuiltinChannelCode }>(`${packageName}/channel`, packageName, code);
+      if (loaded === undefined) throw keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId });
+      return loaded.channel;
+    },
   };
 }
 

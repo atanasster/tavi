@@ -312,7 +312,7 @@ Settings → Channels lists the current workspace's connections, each with its s
 
 **A channel that is no longer installed**
 
-- A connection whose channel is not installed (a channel plugin disabled or removed) is shown as *provider missing* and kept closed. It can still be removed.
+- A connection whose channel is not installed (a channel plugin disabled or removed) is shown as *provider missing* and kept closed. It can still be removed. A built-in channel whose pack this install left out (Telegram's, `tavi plugins install tavi.telegram`) says that instead, with how to install it; changing its settings or secrets, testing or pairing it is refused with the same words until it is, while turning it off or on still works.
 - Nothing about it is deleted, and it opens again once the channel is back.
 
 **Pacing and delivery status**

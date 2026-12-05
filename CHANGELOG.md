@@ -64,6 +64,20 @@ change behaviour or stored data.
   `tavi.flights` as `not installed`, and `tavi plugins enable tavi.flights`
   says what to install (the `mcp` pack, when only it is missing). The
   prebuilt installer adds them, so a full install is unchanged.
+- The Telegram channel is a pack of its own: `@tavi/plugin-telegram` (with
+  `@tavi/channel-kit`, which the channels share) is no longer a dependency of
+  the CLI; its descriptor is built in. Without it, `tavi plugins list` shows
+  `tavi.telegram` as `not installed`, enabling it says how to install it,
+  `tavi channels types` does not offer Telegram, and `tavi channels add
+  telegram`, and changing a saved bot's settings or secrets, testing or
+  pairing it, print `tavi.telegram is not installed. Install it with: tavi
+  plugins install tavi.telegram` and exit `4`. A saved bot stays saved,
+  listed as stopped with that reason (and in Connected apps), can be turned
+  off and on, and can still be removed; no channel plugin can take the
+  `telegram` provider id meanwhile. The owner starts and serves chats
+  without it, and `tavi doctor` names the saved connections that stay
+  closed. The prebuilt installer installs every packed package, so a full
+  install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

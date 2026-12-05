@@ -33,7 +33,9 @@ import { zodIssues } from "@tavi/contracts/zod-util";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import {
   CHANNELS_SHARED_CLIENTS_SETTING,
+  builtinChannelMissing,
   channelDescriptorOf,
+  missingBuiltinChannelDescriptor,
   parseSharedClients,
   registerBuiltinChannelsOf,
   registerChannelDescriptor,
@@ -102,6 +104,8 @@ export async function channelsCliCommand(options: ResolvedDataDirectory<Channels
         connections: repositories.messagingConnections,
         workspaceIds: [options.workspaceId],
         descriptorOf: channelDescriptorOf,
+        // A built-in channel whose pack this install left out: its connections say so, with how to add it.
+        missingDetail: (providerId) => builtinChannelMissing(providerId)?.message,
         log: { info: () => undefined, warn: () => undefined, error: () => undefined },
         now: nowTimestamp,
       });
@@ -346,21 +350,29 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
   const print = (value: unknown, text: string): void => io.stdout(options.format === "json" ? jsonText(value) : text);
   const workspaceId = options.workspaceId;
   // The channels as the owner that applies the change has them.
-  const descriptorOf = async (providerId: string): Promise<ChannelDescriptor> => {
-    const found = (await ask<ChannelsCatalogAnswer>({ action: "catalog" })).channels.find(
-      (descriptor) => descriptor.providerId === providerId,
-    );
-    if (found === undefined) throw new TaviError("NOT_FOUND", `No channel ${providerId} is installed (\`tavi channels types\`)`);
+  // `turningOnOrOff`: a built-in channel whose pack this install left out is read from the descriptor this build ships,
+  // since its saved connections may still be turned on or off (the owner checks nothing else changes).
+  const descriptorOf = async (providerId: string, turningOnOrOff = false): Promise<ChannelDescriptor> => {
+    const found =
+      (await ask<ChannelsCatalogAnswer>({ action: "catalog" })).channels.find((descriptor) => descriptor.providerId === providerId) ??
+      (turningOnOrOff ? missingBuiltinChannelDescriptor(providerId) : undefined);
+    // A built-in channel whose pack this install left out says how to add it.
+    if (found === undefined)
+      throw (
+        builtinChannelMissing(providerId) ?? new TaviError("NOT_FOUND", `No channel ${providerId} is installed (\`tavi channels types\`)`)
+      );
     return found;
   };
-  const connectionOf = async (connectionId: string) => {
+  const connectionOf = async (connectionId: string, turningOnOrOff = false) => {
     const listed = await ask<ChannelsListAnswer>({ action: "list", workspaceId });
     const found = listed.connections.find((connection) => connection.connectionId === connectionId);
     if (found === undefined)
       throw new TaviError("NOT_FOUND", `No connection ${connectionId} in workspace ${workspaceId} (\`tavi channels list\`)`);
-    const descriptor = await descriptorOf(found.providerId);
-    // Its own name, when it has one other than its channel's: saving no name keeps none.
-    const label = options.name ?? (found.label === descriptor.label ? undefined : found.label);
+    const descriptor = await descriptorOf(found.providerId, turningOnOrOff);
+    // Its own name, when it has one other than its channel's (listed as its provider id while the channel is missing):
+    // saving no name keeps none.
+    const unnamed = found.label === descriptor.label || (turningOnOrOff && found.label === found.providerId);
+    const label = options.name ?? (unnamed ? undefined : found.label);
     return { connection: found, descriptor, current: declaredSettings(descriptor, found.settings), label };
   };
   /**
@@ -513,7 +525,7 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
     case "set":
     case "enable":
     case "disable": {
-      const { connection, descriptor, current, label } = await connectionOf(options.target ?? "");
+      const { connection, descriptor, current, label } = await connectionOf(options.target ?? "", options.action !== "set");
       saved(
         await ask<ChannelsSaveAnswer>({
           action: "save",

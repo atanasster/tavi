@@ -1,6 +1,13 @@
-import { TaviError, type ChannelCalendarKit, type ChannelDescriptor, type ChannelMailboxKit, type PersistencePort } from "@tavi/contracts";
+import {
+  TaviError,
+  keyedError,
+  type ChannelCalendarKit,
+  type ChannelDescriptor,
+  type ChannelMailboxKit,
+  type PersistencePort,
+} from "@tavi/contracts";
 
-import { BUILTIN_CHANNELS, builtinInstalled, type BuiltinChannelCode } from "../plugins/catalog.js";
+import { BUILTIN_CHANNELS, builtinInstalled, builtinMissing, type BuiltinChannelCode } from "../plugins/catalog.js";
 
 /**
  * The channels this owner knows: every registered
@@ -126,6 +133,34 @@ export function registerEnabledBuiltinChannels(
   return () => {
     for (const release of releases) release();
   };
+}
+
+/**
+ * A built-in channel whose plugin's package (its pack's) this install left out, as the refusal of what needs its code,
+ * saying how to add it; `undefined` for one installed, or a provider id no built-in channel has.
+ */
+export function builtinChannelMissing(providerId: string, installed?: (packageName: string) => boolean): TaviError | undefined {
+  const channel = BUILTIN_CHANNELS.find((candidate) => candidate.descriptor.providerId === providerId);
+  const why = channel === undefined ? undefined : builtinMissing(channel.pluginId, installed);
+  if (channel === undefined || why === undefined) return undefined;
+  return why.pack === undefined
+    ? keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: channel.pluginId })
+    : keyedError("UNAVAILABLE", "error.plugin.needsPack", { pluginId: channel.pluginId, pack: why.pack });
+}
+
+/**
+ * The descriptor this build ships for a built-in channel whose pack this install left out (built in as data): what a
+ * saved connection of it is checked against when only turned on or off. `undefined` while its pack is installed.
+ */
+export function missingBuiltinChannelDescriptor(providerId: string): ChannelDescriptor | undefined {
+  return builtinChannelMissing(providerId) === undefined
+    ? undefined
+    : BUILTIN_CHANNELS.find((channel) => channel.descriptor.providerId === providerId)?.descriptor;
+}
+
+/** The refusal of what needs channel `providerId` while none is installed: with how to add it, when its pack is left out. */
+export function channelNotInstalled(providerId: string): TaviError {
+  return builtinChannelMissing(providerId) ?? keyedError("NOT_FOUND", "error.channels.notInstalled", { providerId });
 }
 
 /** The plugin a channel came from; `undefined` for a builtin one. */

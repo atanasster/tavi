@@ -15,9 +15,10 @@ export default defineConfig({
   ...oneByteOutput(),
   // The add-ons are found where they are installed, beside Tavi, never built into it:
   // the pose add-on's child is a file of its own package. So is a pack's first-party package, which the CLI keeps as a
-  // dev dependency (an install may leave the pack out) and loads only by `optionalImport`. Each is named exactly: a
-  // name here also matching a subpath would keep that subpath out even when `alwaysBundle` names it, so a pack's
-  // manifest or descriptor the catalog reads as data goes in `alwaysBundle` and is inlined.
+  // dev dependency (an install may leave the pack out) and loads only by `optionalImport`. Each is named exactly as it is
+  // imported (a built-in channel's code by its `/channel` subpath): a name here also matching a subpath would keep that
+  // subpath out even when `alwaysBundle` names it, so a pack's manifest or descriptor the catalog reads as data goes in
+  // `alwaysBundle` and is inlined.
   deps: {
     neverBundle: [
       "better-sqlite3",
@@ -28,7 +29,8 @@ export default defineConfig({
       "@tavi/plugin-router",
       "@tavi/plugin-guard",
       "@tavi/plugin-flights",
+      "@tavi/plugin-telegram/channel",
     ],
-    alwaysBundle: ["@tavi/plugin-router/manifest", "@tavi/plugin-guard/manifest"],
+    alwaysBundle: ["@tavi/plugin-router/manifest", "@tavi/plugin-guard/manifest", "@tavi/plugin-telegram/descriptor"],
   },
 });

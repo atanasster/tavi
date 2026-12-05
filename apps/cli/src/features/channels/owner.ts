@@ -24,6 +24,7 @@ import {
   type ChannelsListAnswer,
   type ChannelsOAuthDisconnectAnswer,
   type ChannelsPayload,
+  type MessagingConnectionRecord,
   type ChannelsOAuthStartAnswer,
   type ChannelsOAuthDeviceStartAnswer,
   type ChannelsOAuthStatusAnswer,
@@ -51,9 +52,12 @@ import { type ChannelHost, type ChannelRecord, isTrustedProxyEntry, type Pairing
 import {
   CHANNELS_INGRESS_TRUSTED_PROXIES_SETTING,
   CHANNELS_SHARED_CLIENTS_SETTING,
+  builtinChannelMissing,
   channelDescriptorOf,
   channelDescriptors,
+  channelNotInstalled,
   channelPluginOf,
+  missingBuiltinChannelDescriptor,
   channelPluginVersionOf,
   parseSharedClients,
   parseTrustedProxies,
@@ -292,13 +296,12 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
       };
     }
     case "save": {
-      const descriptor = channelDescriptorOf(payload.providerId);
-      if (descriptor === undefined) throw keyedError("NOT_FOUND", "error.channels.notInstalled", { providerId: payload.providerId });
       // Removed connections too: an id is its connection's for good, so a reused one is checked against it.
       const existing =
         payload.connectionId === undefined
           ? undefined
           : (await connections.list(undefined, { includeDeleted: true })).find((record) => record.connectionId === payload.connectionId);
+      const descriptor = channelDescriptorOf(payload.providerId) ?? onlyTurnedOnOrOff(payload, existing);
       if (existing !== undefined && existing.workspaceId !== payload.workspaceId)
         throw keyedError("NOT_AUTHORIZED", "error.channels.noConnection");
       if (existing !== undefined && existing.providerId !== descriptor.providerId)
@@ -527,6 +530,9 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     case "test": {
       const record = configuredIn(deps, payload.workspaceId, payload.connectionId);
       const descriptor = channelDescriptorOf(record.providerId);
+      // Its channel's pack left out of this install: nothing could send, so it says how to add it.
+      const missing = descriptor === undefined ? builtinChannelMissing(record.providerId) : undefined;
+      if (missing !== undefined) throw missing;
       const destination =
         payload.direct === true ? await directTestDestination(deps, payload, record) : testDestination(deps, payload, record);
       if (destination === undefined) throw keyedError("UNAVAILABLE", "error.channels.notOpen", { connectionId: payload.connectionId });
@@ -549,6 +555,9 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     case "probe": {
       const record = configuredIn(deps, payload.workspaceId, payload.connectionId);
       const descriptor = channelDescriptorOf(record.providerId);
+      // Its channel's pack left out of this install: nothing could send, so it says how to add it.
+      const missing = descriptor === undefined ? builtinChannelMissing(record.providerId) : undefined;
+      if (missing !== undefined) throw missing;
       const probed = await deps.messaging
         .probe?.(payload.connectionId)
         .catch((error: unknown) => ({ ok: false, detail: errorMessage(error), setup: undefined }));
@@ -652,7 +661,7 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     }
     case "oauth-client": {
       const descriptor = channelDescriptorOf(payload.providerId);
-      if (descriptor === undefined) throw keyedError("NOT_FOUND", "error.channels.notInstalled", { providerId: payload.providerId });
+      if (descriptor === undefined) throw channelNotInstalled(payload.providerId);
       // A client secret is a secret like a sign-in's token: kept only in an encrypted store.
       if (payload.clientSecret !== undefined && !credentialsEncrypted(deps.dataDirectory)) {
         throw keyedError("NOT_CONFIGURED", "error.channels.clientSecretNeedsEncryption", { app: descriptor.app?.name ?? descriptor.label });
@@ -884,6 +893,39 @@ async function redirectUriFor(
   return `${origin}/oauth/callback`;
 }
 
+/**
+ * A saved connection of a built-in channel whose pack this install left out may still be turned on or off: checked
+ * against the descriptor this build ships, a save that changes nothing else goes through (it stays closed until the
+ * pack is back). Any other save needs the channel, and is refused with how to add it.
+ */
+function onlyTurnedOnOrOff(
+  payload: Extract<ChannelsPayload, { readonly action: "save" }>,
+  existing: MessagingConnectionRecord | undefined,
+): ChannelDescriptor {
+  const shipped = missingBuiltinChannelDescriptor(payload.providerId);
+  const unchanged =
+    shipped !== undefined &&
+    existing !== undefined &&
+    existing.deletedAt === undefined &&
+    existing.workspaceId === payload.workspaceId &&
+    existing.providerId === payload.providerId &&
+    Object.keys(payload.secrets ?? {}).length === 0 &&
+    (payload.label === undefined || payload.label === existing.label) &&
+    // A setting its channel no longer declares is dropped on a save, as on any other.
+    sameSettings(
+      payload.settings,
+      Object.fromEntries(Object.entries(existing.settings).filter(([key]) => shipped.settings.some((field) => field.key === key))),
+    );
+  if (!unchanged) throw channelNotInstalled(payload.providerId);
+  return shipped;
+}
+
+/** Whether two connections' settings are the same values, whatever their keys' order. */
+function sameSettings(left: Readonly<Record<string, unknown>>, right: Readonly<Record<string, unknown>>): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  return [...keys].every((key) => JSON.stringify(left[key]) === JSON.stringify(right[key]));
+}
+
 /** Where a test to a target goes, as its channel names one. */
 function testDestination(
   deps: ChannelsCommandDependencies,
@@ -949,7 +991,7 @@ function descriptorForSenderAction(
 ): { readonly record: ChannelRecord; readonly descriptor: ChannelDescriptor } {
   const record = configuredIn(deps, workspaceId, connectionId);
   const descriptor = channelDescriptorOf(record.providerId);
-  if (descriptor === undefined) throw keyedError("NOT_FOUND", "error.channels.notInstalled", { providerId: record.providerId });
+  if (descriptor === undefined) throw channelNotInstalled(record.providerId);
   if (trustUnverified !== undefined && descriptor.sender.authentication !== "per-message") {
     throw keyedError("INVALID_INPUT", "error.channels.verifiesEverySender", { channel: descriptor.label });
   }

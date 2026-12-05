@@ -604,7 +604,6 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
         "@tavi/plugin-local",
         "@tavi/plugin-mailgun",
         "@tavi/plugin-sandbox",
-        "@tavi/plugin-telegram",
       ]),
     );
     // The Node the CLI needs travels with it, as the workspace declares it.
@@ -1071,9 +1070,15 @@ describe("the prebuilt installer", () => {
             true,
           );
         // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
-        // routing's, the guard's and flight search's among them.
+        // routing's, the guard's, flight search's and the Telegram channel's among them.
         expect(packPackagesBeside(repositoryRoot)).toEqual(
-          expect.arrayContaining(["@tavi/plugin-router", "@tavi/plugin-sensors", "@tavi/plugin-guard", "@tavi/plugin-flights"]),
+          expect.arrayContaining([
+            "@tavi/plugin-router",
+            "@tavi/plugin-sensors",
+            "@tavi/plugin-guard",
+            "@tavi/plugin-flights",
+            "@tavi/plugin-telegram",
+          ]),
         );
         for (const name of packPackagesBeside(repositoryRoot))
           expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(

@@ -186,6 +186,34 @@ describe("CLI start-up imports", () => {
     expect(new Set(loaded)).toEqual(new Set(["@tavi/plugin-guard"]));
   });
 
+  // A channel's pack: its code is loaded when its plugin (`tavi.<channel>`) starts, and its descriptor, which the catalog
+  // lists the channel by, is built in as data, so an install without the pack still knows the channel's saved connections.
+  it.each(["telegram"])("loads @tavi/plugin-%s's channel only by import(), its descriptor built in", (channel) => {
+    const name = `@tavi/plugin-${channel}`;
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const statically = chunks.filter((file) =>
+      staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some(
+        (specifier) => specifier === name || specifier.startsWith(`${name}/`),
+      ),
+    );
+    expect(statically).toEqual([]);
+    const loaded = chunks.flatMap((file) =>
+      importedBy(readFileSync(join(dist, file), "utf8")).filter((specifier) => specifier === name || specifier.startsWith(`${name}/`)),
+    );
+    expect(new Set(loaded)).toEqual(new Set([`${name}/channel`]));
+    // Of the package, only the descriptor is inlined, in the catalog's chunk (a chunk with no map only re-exports).
+    const inlined = chunks
+      .filter((file) => existsSync(join(dist, `${file}.map`)))
+      .flatMap((file) =>
+        sourcesOf(join(dist, file))
+          .filter((source) => source.includes(`/packages/builtin/${channel}/`))
+          .map((source) => `${file}: ${source}`),
+      );
+    expect(inlined).toEqual([
+      `${chunkOf("features/plugins/catalog.ts").slice(dist.length + 1)}: ../../../packages/builtin/${channel}/dist/descriptor.mjs`,
+    ]);
+  });
+
   // The `mcp` pack (the MCP SDK, AJV, undici) and flight search's: each is imported statically only by the chunk an
   // optionalImport loads (the MCP client's, the schemas', flight search's host), or by import() itself, so an install
   // without them starts, serves chats and says how to add them. The owner's start reaches none of those chunks.

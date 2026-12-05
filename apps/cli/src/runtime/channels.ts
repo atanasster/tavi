@@ -23,10 +23,11 @@ import {
   type ChannelView,
   createMessagingService,
 } from "@tavi/runtime";
-import { BUILTIN_CHANNELS, type BuiltinChannel, type BuiltinChannelCode } from "../features/plugins/catalog.js";
+import { BUILTIN_CHANNELS, builtinInstalled, type BuiltinChannel, type BuiltinChannelCode } from "../features/plugins/catalog.js";
 import {
   CHANNELS_INGRESS_TRUSTED_PROXIES_SETTING,
   CHANNELS_SHARED_CLIENTS_SETTING,
+  builtinChannelMissing,
   channelDescriptorOf,
   channelDescriptors,
   parseSharedClients,
@@ -238,8 +239,9 @@ export async function composeChannels(composed: OauthContext) {
   };
   // Set before the first hold is taken: a registration that fails leaves the ones before it to release.
   late.releaseBuiltinChannels = releaseBuiltinChannels;
+  // One whose package (its pack's) this install left out is not named: its saved connections stay, closed, saying why.
   for (const channel of BUILTIN_CHANNELS)
-    if (!disabledBuiltins.has(channel.pluginId))
+    if (!disabledBuiltins.has(channel.pluginId) && builtinInstalled(channel.pluginId))
       builtinDescriptors.set(channel.pluginId, registerBuiltinChannelDescriptor(channel.descriptor));
   /**
    * A built-in channel, as its plugin (`tavi.telegram`, …) starts: through the same installation a channel plugin's
@@ -273,6 +275,8 @@ export async function composeChannels(composed: OauthContext) {
     connections: persistencePort.repositories.messagingConnections,
     workspaceIds: options.openSavedChannels === true ? options.workspaces.map((grant) => grant.workspaceId) : [],
     descriptorOf: channelDescriptorOf,
+    // A built-in channel whose pack this install left out: its connections say so, with how to add it.
+    missingDetail: (providerId) => builtinChannelMissing(providerId)?.message,
     log: logger,
     now: () => clock.now(),
     ...(options.messagingOpenAttempts === undefined ? {} : { openAttempts: options.messagingOpenAttempts }),
