@@ -370,6 +370,60 @@ describe("plugin registry", () => {
     expect(plugins.list().some((plugin) => plugin.id === "acme.weather")).toBe(false);
   });
 
+  it("lists a built-in whose package is missing as not installed, keeps its setting, and refuses to enable it", () => {
+    const dataDirectory = temp();
+    const store = new SqliteStore({
+      databasePath: join(dataDirectory, "tavi.sqlite"),
+      artifactsDirectory: join(dataDirectory, "artifacts"),
+    });
+    stores.push(store);
+    const builtins: readonly BuiltinPluginInfo[] = [
+      ...BUILTINS,
+      { id: "tavi.pdf", description: "pdf", core: false, package: "@tavi/plugin-pdf" },
+      { id: "tavi.video", description: "video", core: false, package: "@tavi/plugin-video" },
+    ];
+    const open = (missingPackages?: readonly string[]) =>
+      new PluginRegistry({
+        repository: store.asPort().repositories.plugins,
+        directory: join(dataDirectory, "plugins"),
+        builtins,
+        ...(missingPackages === undefined ? {} : { missingPackages }),
+      });
+    // Every package there (the default): each is installed, a built-in with no package of its own too.
+    const full = open();
+    expect(full.list().map((plugin) => [plugin.id, plugin.installed])).toEqual([
+      ["tavi.persistence", true],
+      ["tavi.schedules", true],
+      ["tavi.pdf", true],
+      ["tavi.video", true],
+    ]);
+    full.disable("tavi.pdf", "operator:cli");
+
+    const lean = open(["@tavi/plugin-pdf", "@tavi/plugin-video"]);
+    expect(lean.show("tavi.pdf")).toMatchObject({ installed: false, enabled: false });
+    expect(lean.show("tavi.video")).toMatchObject({ installed: false, enabled: true });
+    expect(lean.show("tavi.schedules").installed).toBe(true);
+    expect(() => lean.enable("tavi.pdf", "operator:cli")).toThrow(
+      "tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf",
+    );
+    let refused: unknown;
+    try {
+      lean.enable("tavi.video", "operator:cli");
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({
+      code: "INVALID_INPUT",
+      i18n: { key: "error.plugin.notInstalled", params: { pluginId: "tavi.video" } },
+    });
+    // Disabling stays possible, and the setting is kept for when the package is back.
+    lean.disable("tavi.video", "operator:cli");
+    expect(open().show("tavi.video")).toMatchObject({ installed: true, enabled: false });
+    // An installed plugin is installed by definition.
+    lean.install(pluginSource(), "operator:cli");
+    expect(lean.show("acme.weather").installed).toBe(true);
+  });
+
   it("keeps a plugin's state while a version remains and clears it with the last one", () => {
     const { registry: plugins, dataDirectory } = registry();
     const store = stores.at(-1)!;

@@ -736,6 +736,8 @@ export const settings = {
   "settings.plugins.loadsNext": "loads at next start",
   "settings.plugins.core": "core",
   "settings.plugins.awaitsReview": "awaits review",
+  "settings.plugins.notInstalled": "not installed",
+  "settings.plugins.installWith": "Not installed. Install it with {command}",
   "settings.plugins.workerTitle": "Runs as a confined worker",
   "settings.plugins.inProcessTitle": "Runs in the owner's process, with its privileges",
   "settings.plugins.tools": "Tools: {tools}",

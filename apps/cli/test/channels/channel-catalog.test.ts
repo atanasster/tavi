@@ -61,6 +61,18 @@ describe("the channel catalog", () => {
     release();
     expect(channelDescriptorOf("telegram")).toBeUndefined();
   });
+
+  it("leaves out, for a reader with no owner, a built-in channel whose plugin's package is not installed", () => {
+    const release = registerEnabledBuiltinChannels(
+      () => true,
+      (name) => name !== "@tavi/plugin-telegram",
+    );
+    expect(channelDescriptorOf("telegram")).toBeUndefined();
+    expect(isBuiltinChannel("gmail")).toBe(true);
+    expect(isBuiltinChannel("mailgun")).toBe(true);
+    release();
+    expect(channelDescriptorOf("gmail")).toBeUndefined();
+  });
 });
 
 describe("a built-in channel's plugin", () => {

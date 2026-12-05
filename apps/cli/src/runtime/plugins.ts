@@ -3,6 +3,7 @@ import { channelWords, workspaceLocaleOf } from "../features/channels/channel-wo
 import { builtinPluginsWithUi } from "../features/plugins/catalog.js";
 import { snapshotDevPlugin } from "../features/plugins/dev.js";
 import { builtCanvasDirectory } from "../canvas-directory.js";
+import { packInstalled } from "../shared/optional-import.js";
 import {
   MCP_ENABLED_SETTING,
   uniqueRules,
@@ -53,6 +54,7 @@ export async function composePlugins(composed: AccessContext) {
     client: store,
     directory: join(options.dataDirectory, "plugins"),
     builtins: builtinPluginInfos,
+    packageInstalled: packInstalled,
     now: () => clock.now(),
     withdraw: (id, version) => late.withdrawExternal(id, version),
   });

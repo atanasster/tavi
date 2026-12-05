@@ -30,7 +30,10 @@ export async function routerProviderState(
   if (live?.providers.get(providerId) !== undefined) return { state: "running" };
   let enabled: boolean;
   try {
-    enabled = (await registry.show(providerId)).enabled;
+    const view = await registry.show(providerId);
+    // A built-in whose package this install left out is not installed, whatever its setting says.
+    if (view.installed === false) return { state: "not-installed" };
+    enabled = view.enabled;
   } catch (error) {
     if (error instanceof TaviError && error.code === "NOT_FOUND") return { state: "not-installed" };
     throw error;

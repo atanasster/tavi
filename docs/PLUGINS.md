@@ -23,7 +23,7 @@ work, asking Tavi to write one in a chat (with worked examples), installing,
 updating and uninstalling.
 
 ```bash
-tavi plugins list                                  # built-in and installed, with state
+tavi plugins list                                  # built-in and installed, with state (enabled, disabled, not installed)
 tavi plugins validate ./weather-plugin            # what install would refuse; register run in the sandbox (macOS, Linux)
 tavi serve --dev-plugin ./weather-plugin          # while writing one: runs unapproved, reloads on save (read-only to Tavi's file tools)
 tavi plugins install ./weather-plugin             # copied and hash-pinned, proposed
@@ -101,6 +101,37 @@ the first page a report or routine renders: an owner whose browser is off or
 unused loads only its Chromium check and the identity `web_fetch` signs with.
 The PDF and video engines stay loaded when their tools are off, since reports
 and video ingestion use them too.
+
+A non-core built-in whose code ships in a package of its own (the browser, PDF,
+video and desktop engines, the browser view, site skills, collectors, flights,
+home sensors, the router, the guard and the three channels) is **not
+installed** when that package is not beside Tavi. Today every install has all of
+them, so none is. When one is missing, `tavi plugins list` and `show` say
+`not installed` in the state column, Settings → Plugins shows it so with the
+command that adds it and no switch or settings, `tavi doctor` lists it under
+`pluginPackages.missing`, and setup does not offer what needs it (its channel,
+or voice messages without the video plugin). Enabling it is refused with
+`tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf`.
+Its enabled or disabled setting is kept, and applies again once the package is
+back. A core built-in's code ships with every install. Only Node's "cannot find
+package" for the plugin's own package counts as missing: a package that is
+there but misses one of its own dependencies is a broken install, and the error
+is shown as it is.
+
+```mermaid
+stateDiagram-v2
+  [*] --> enabled: installed, on by default
+  [*] --> disabled: installed, off by default (desktop, guard)
+  [*] --> not_installed: its package was never installed
+  enabled --> disabled: tavi plugins disable
+  disabled --> enabled: tavi plugins enable
+  enabled --> not_installed: its package is left out
+  disabled --> not_installed: its package is left out
+  not_installed --> enabled: its package is back, the setting was on
+  not_installed --> disabled: its package is back, the setting was off
+  not_installed --> not_installed: enable is refused
+  not_installed --> not_installed: tavi plugins disable (the kept setting turns off)
+```
 
 ### Reference replacements
 

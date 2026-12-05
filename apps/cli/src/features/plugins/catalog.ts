@@ -28,6 +28,7 @@ import { COLLECTORS_PLUGIN_ID } from "../collectors/host.js";
 import { SITE_SKILLS_PLUGIN_ID } from "../browser/site-skills-host.js";
 import { FLIGHTS_PLUGIN_ID } from "../flights/ids.js";
 import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
+import { packInstalled } from "../../shared/optional-import.js";
 
 /** The plugin that opens every installed channel's saved connections: core, since every channel plugin needs it. */
 export const CHANNEL_HOST_PLUGIN_ID = "tavi.channelhost";
@@ -49,7 +50,8 @@ function said(pluginId: string): string {
  * Plugins settings page present them. `core` cannot be disabled: it provides a
  * service another plugin depends on, or it is the confinement every plugin runs
  * under (`tavi.sandbox`, `tavi.limits`, `tavi.worker`). The others can be
- * switched off; composition leaves a disabled one out.
+ * switched off; composition leaves a disabled one out. `package` names the npm package a plugin's code ships in when
+ * an install may leave it out; the core ones ship in packages every install has, and name none.
  * `test/plugins.test.ts` pins this list against what composition composes.
  */
 export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
@@ -61,7 +63,7 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
   { id: "tavi.tools", description: said("tavi.tools"), core: true },
   { id: "tavi.access", description: said("tavi.access"), core: true },
   { id: "tavi.clock", description: said("tavi.clock"), core: true },
-  { id: "tavi.router", description: said("tavi.router"), core: false },
+  { id: "tavi.router", description: said("tavi.router"), core: false, package: "@tavi/plugin-router" },
   { id: "tavi.models", description: said("tavi.models"), core: true },
   { id: "tavi.workflow", description: said("tavi.workflow"), core: true },
   { id: "tavi.retention", description: said("tavi.retention"), core: false },
@@ -81,27 +83,28 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
   { id: "tavi.localmessaging", description: said("tavi.localmessaging"), core: true },
   { id: CHANNEL_HOST_PLUGIN_ID, description: said("tavi.channelhost"), core: true },
   // The built-in channels, each its own plugin: disabled, its channel is not installed, and a plugin may take its place.
-  { id: "tavi.telegram", description: said("tavi.telegram"), core: false },
-  { id: "tavi.mailgun", description: said("tavi.mailgun"), core: false },
-  { id: "tavi.gmail", description: said("tavi.gmail"), core: false },
+  { id: "tavi.telegram", description: said("tavi.telegram"), core: false, package: "@tavi/plugin-telegram" },
+  { id: "tavi.mailgun", description: said("tavi.mailgun"), core: false, package: "@tavi/plugin-mailgun" },
+  { id: "tavi.gmail", description: said("tavi.gmail"), core: false, package: "@tavi/plugin-gmail" },
   // Domain tools: composed with the owner's tools, left out while disabled.
-  { id: FLIGHTS_PLUGIN_ID, description: said("tavi.flights"), core: false },
+  { id: FLIGHTS_PLUGIN_ID, description: said("tavi.flights"), core: false, package: "@tavi/plugin-flights" },
   // The home systems' sensor sources (`sensor.sources`): started by the owner, left out while disabled.
-  { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false },
-  { id: BROWSER_ENGINE_PLUGIN_ID, description: said("tavi.browser"), core: false },
-  { id: PDF_ENGINE_PLUGIN_ID, description: said("tavi.pdf"), core: false },
-  { id: VIDEO_ENGINE_PLUGIN_ID, description: said("tavi.video"), core: false },
+  { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false, package: "@tavi/plugin-sensors" },
+  { id: BROWSER_ENGINE_PLUGIN_ID, description: said("tavi.browser"), core: false, package: "@tavi/plugin-browser" },
+  { id: PDF_ENGINE_PLUGIN_ID, description: said("tavi.pdf"), core: false, package: "@tavi/plugin-pdf" },
+  { id: VIDEO_ENGINE_PLUGIN_ID, description: said("tavi.video"), core: false, package: "@tavi/plugin-video" },
   { id: "tavi.sandbox", description: said("tavi.sandbox"), core: true },
   { id: "tavi.limits", description: said("tavi.limits"), core: true },
   { id: "tavi.worker", description: said("tavi.worker"), core: true },
-  { id: SITE_SKILLS_PLUGIN_ID, description: said("tavi.siteskills"), core: false },
-  { id: COLLECTORS_PLUGIN_ID, description: said("tavi.collectors"), core: false },
+  { id: SITE_SKILLS_PLUGIN_ID, description: said("tavi.siteskills"), core: false, package: "@tavi/plugin-site-skills" },
+  { id: COLLECTORS_PLUGIN_ID, description: said("tavi.collectors"), core: false, package: "@tavi/plugin-collectors" },
   // Experimental: off until enabled, macOS only.
   {
     id: DESKTOP_PLUGIN_ID,
     description: said("tavi.desktop"),
     core: false,
     enabledByDefault: false,
+    package: "@tavi/plugin-desktop",
   },
   // A first-party mod: off until enabled; its hooks join the turn while it is on.
   {
@@ -110,10 +113,27 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
     core: false,
     enabledByDefault: false,
     mods: GUARD_MODS,
+    package: "@tavi/plugin-guard",
   },
   // UI only: nothing composes it; the canvas frames it.
-  { id: BROWSER_VIEW_MANIFEST.id, description: BROWSER_VIEW_MANIFEST.description, core: false, uiOnly: true, ui: BROWSER_VIEW_MANIFEST.ui },
+  {
+    id: BROWSER_VIEW_MANIFEST.id,
+    description: BROWSER_VIEW_MANIFEST.description,
+    core: false,
+    uiOnly: true,
+    ui: BROWSER_VIEW_MANIFEST.ui,
+    package: "@tavi/plugin-browser-view",
+  },
 ];
+
+/**
+ * Whether built-in `pluginId`'s package is installed beside this build (`packInstalled`); a built-in that names no
+ * package, or an id this catalog does not have, always is.
+ */
+export function builtinInstalled(pluginId: string, installed: (packageName: string) => boolean = packInstalled): boolean {
+  const name = BUILTIN_PLUGINS.find((plugin) => plugin.id === pluginId)?.package;
+  return name === undefined || installed(name);
+}
 
 /** The built-ins whose hooks a person reads a disclosure of, by the language it is read in. */
 const BUILTIN_MODS_IN: Readonly<Record<string, (t: CoreT) => ModsDeclaration>> = { [GUARD_PLUGIN_ID]: guardMods };

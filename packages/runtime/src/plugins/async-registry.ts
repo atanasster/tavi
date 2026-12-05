@@ -20,6 +20,11 @@ export interface PluginRegistryOptions {
   readonly client: DatabaseClient;
   readonly directory: string;
   readonly builtins: readonly BuiltinPluginInfo[];
+  /**
+   * Whether a built-in's package (`BuiltinPluginInfo.package`) is installed beside this build, asked once per
+   * package by the front end that knows where its packages resolve from. Absent: every one is.
+   */
+  readonly packageInstalled?: (packageName: string) => boolean;
   readonly now?: () => string;
   /** Durable revocation has committed; abort the loaded generation before returning, resolving to a warning if its cleanup failed. */
   readonly withdraw?: (pluginId: string, version?: string) => Promise<string | undefined>;
@@ -30,11 +35,29 @@ export type Withdrawal<T> = T & { readonly cleanupWarning?: string };
 
 export class PluginRegistry {
   readonly #options: PluginRegistryOptions;
+  #missingPackages: readonly string[] | undefined;
   constructor(options: PluginRegistryOptions) {
     this.#options = options;
   }
   #configuration(): PluginRegistryConfiguration {
-    return { directory: this.#options.directory, builtins: this.#options.builtins, timestamp: this.#options.now?.() ?? nowTimestamp() };
+    const missingPackages = this.#missing();
+    return {
+      directory: this.#options.directory,
+      builtins: this.#options.builtins,
+      ...(missingPackages.length === 0 ? {} : { missingPackages }),
+      timestamp: this.#options.now?.() ?? nowTimestamp(),
+    };
+  }
+  /** The built-ins' packages not installed, read once: a package is added or removed only while no owner runs. */
+  #missing(): readonly string[] {
+    const installed = this.#options.packageInstalled;
+    this.#missingPackages ??=
+      installed === undefined
+        ? []
+        : [...new Set(this.#options.builtins.flatMap((builtin) => (builtin.package === undefined ? [] : [builtin.package])))].filter(
+            (name) => !installed(name),
+          );
+    return this.#missingPackages;
   }
   snapshotDirectory(pluginId: string, version: string): string {
     return join(this.#options.directory, pluginId, version);

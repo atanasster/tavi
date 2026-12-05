@@ -42,6 +42,7 @@ import { fittedText, pageWidth, terminalText } from "../../shared/terminal-text.
 import { mcpRemovalDeps, removeMcpServer } from "../mcp/remove.js";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { minuteUtc } from "../../shared/minute-utc.js";
+import { packInstalled } from "../../shared/optional-import.js";
 import { prefixedId } from "@tavi/node-kit";
 import { join, resolve } from "node:path";
 import { operatorActor } from "../../server/config-commands.js";
@@ -113,6 +114,7 @@ export async function pluginsUiCommand(options: ResolvedDataDirectory<PluginsUiO
         client: store,
         directory: join(options.dataDirectory, "plugins"),
         builtins: builtinPluginsWithUi(builtCanvasDirectory()),
+        packageInstalled: packInstalled,
       });
       const settings = store.asPort().repositories.workspaceSettings;
       const access: PluginsUiAccess = {
@@ -215,9 +217,19 @@ const EFFECT_KEYS: Readonly<Record<string, CoreKey>> = {
 const effectWord = (effect: string, t: CoreT): string =>
   t === coreEnglish || !Object.hasOwn(EFFECT_KEYS, effect) ? effect : t(EFFECT_KEYS[effect] as CoreKey);
 
+/** A plugin's state in words: not installed outranks the setting it keeps (an owner from before the field says nothing). */
+const stateWord = (plugin: PluginView, t: CoreT): string =>
+  t(
+    plugin.installed === false
+      ? "cli.plugins.state.notInstalled"
+      : plugin.enabled
+        ? "cli.plugins.state.enabled"
+        : "cli.plugins.state.disabled",
+  );
+
 /** Text for one plugin row: id, kind, state, version, and the owner's phase when attached. */
 function pluginLine(plugin: PluginView, t: CoreT = coreEnglish): string {
-  const state = t(plugin.enabled ? "cli.plugins.state.enabled" : "cli.plugins.state.disabled");
+  const state = stateWord(plugin, t);
   const version = plugin.kind === "builtin" ? t("cli.plugins.builtIn") : (plugin.activeVersion ?? plugin.versions.at(-1)?.version ?? "-");
   const pending = plugin.versions.filter((version) => version.reviewState === "proposed").map((version) => version.version);
   // Each field is cleaned on its own: terminalText strips control characters, tabs included.
@@ -255,7 +267,7 @@ export function pluginDetail(plugin: PluginView, columns: number | undefined = u
       dev: plugin.dev === true ? t("cli.plugins.show.dev") : "",
     }),
     t("cli.plugins.show.state", {
-      state: t(plugin.enabled ? "cli.plugins.state.enabled" : "cli.plugins.state.disabled"),
+      state: stateWord(plugin, t),
       phase: phaseText(plugin, t),
     }),
   ];
@@ -490,7 +502,12 @@ export async function pluginsCommand(options: ResolvedDataDirectory<PluginsComma
     render: async (result, client) =>
       render(result as Exclude<PluginAnswer, PluginUiAnswer>, worded ? await ownerWords(client) : coreEnglish),
     offline: async (store) => {
-      const registry = new PluginRegistry({ client: store, directory: join(options.dataDirectory, "plugins"), builtins: BUILTIN_PLUGINS });
+      const registry = new PluginRegistry({
+        client: store,
+        directory: join(options.dataDirectory, "plugins"),
+        builtins: BUILTIN_PLUGINS,
+        packageInstalled: packInstalled,
+      });
       return render(
         (await runPluginAction(registry, payload, "operator:cli", undefined, {
           workspaceSettings: store.asPort().repositories.workspaceSettings,

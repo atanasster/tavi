@@ -227,6 +227,20 @@ describe("tavi.router as a plugin", () => {
     expect(await routerProviderState(registry, "tavi.router", live)).toEqual({ state: "failed", error: "no credential" });
     expect(await routerProviderState(registry, "acme.router", live)).toEqual({ state: "not-installed" });
   });
+
+  it("reports the built-in router as not installed when its package is missing, whatever its setting", async () => {
+    const { directory, store } = await seeded();
+    cleanup.push(() => store.close());
+    const registry = new PluginRegistry({
+      client: store,
+      directory: join(directory, "plugins"),
+      builtins: BUILTIN_PLUGINS,
+      packageInstalled: (name) => name !== "@tavi/plugin-router",
+    });
+    const live = { providers: { get: () => undefined }, status: () => ({ phase: "not_composed" as const }) };
+    expect(await routerProviderState(registry, "tavi.router", live)).toEqual({ state: "not-installed" });
+    expect(await routerProviderState(registry, "tavi.router")).toEqual({ state: "not-installed" });
+  });
 });
 
 describe("saved model routes without a provider", () => {

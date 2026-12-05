@@ -18,14 +18,18 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-async function offline() {
+async function offline(packageInstalled?: (packageName: string) => boolean) {
   const directory = directories.create();
   const store = await DatabaseClient.open({
     databasePath: join(directory, "tavi.sqlite"),
     artifactsDirectory: join(directory, "artifacts"),
   });
   cleanup.push(async () => await store.close());
-  const transport = offlineTransport(store, { dataDirectory: directory, principalOf: () => "operator" });
+  const transport = offlineTransport(store, {
+    dataDirectory: directory,
+    principalOf: () => "operator",
+    ...(packageInstalled === undefined ? {} : { packageInstalled }),
+  });
   const enable = async (pluginId: string, enabled: boolean) => {
     await store
       .asPort()
@@ -61,6 +65,19 @@ describe("the offline transport", () => {
     await enable("tavi.telegram", false);
     expect(await channels()).not.toBe("unavailable");
     for (const pluginId of ["tavi.mailgun", "tavi.gmail"]) await enable(pluginId, false);
+    expect(await channels()).toBe("unavailable");
+  });
+
+  it("offers no channel whose plugin's package is not installed, enabled or not", async () => {
+    const missing = new Set(["@tavi/plugin-mailgun", "@tavi/plugin-gmail"]);
+    const { transport, enable } = await offline((name) => !missing.has(name));
+    const channels = async () =>
+      (await transport.request<OnboardingStatus>("onboarding", { action: "status", workspaceId: "default", surface: "cli" })).steps.find(
+        (step) => step.kind === "channels",
+      )?.state;
+    expect(await channels()).not.toBe("unavailable");
+    // Telegram is the one installed: with it off, nothing is left to set up, though the others are still enabled.
+    await enable("tavi.telegram", false);
     expect(await channels()).toBe("unavailable");
   });
 });

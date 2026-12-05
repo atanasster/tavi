@@ -599,6 +599,7 @@ export const terminal = {
   /** `tavi plugins list|show` and `tavi schedules` in the terminal: English says it as before. */
   "cli.plugins.state.enabled": "enabled",
   "cli.plugins.state.disabled": "disabled",
+  "cli.plugins.state.notInstalled": "not installed",
   "cli.plugins.kind.builtin": "builtin",
   "cli.plugins.kind.external": "external",
   "cli.plugins.kind.mcp": "mcp",
@@ -909,6 +910,8 @@ export const terminal = {
   "cli.doctor.startedWith": "started with {flags}",
   "cli.doctor.videoOn": "Video: on, ffmpeg {ffmpeg}",
   "cli.doctor.videoOff": "Video: off",
+  "cli.doctor.packagesInstalled": "Built-in plugins: every one installed",
+  "cli.doctor.packagesMissing": "Built-in plugins not installed: {plugins}",
   "cli.doctor.vision": "Vision: {model}, {reads}; a camera glance is {edge} px, {cost}",
   "cli.doctor.visionReads": "reads images",
   "cli.doctor.visionNoImages": "does not read images",

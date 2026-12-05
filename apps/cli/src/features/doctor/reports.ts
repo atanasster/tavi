@@ -6,7 +6,7 @@ import { boardHealth } from "./board.js";
 import { type DisplayPanelReport, displayPanelReport } from "./display-panel.js";
 import { displayPortOf, type MotionPortReport, motionPortOf, motionPortReport } from "./motion-port.js";
 import type { ModelSchedulerStatus } from "@tavi/agent-host/models";
-import { PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
+import { BUILTIN_PLUGINS, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
 import { homeVisionOf, visionReport } from "../device/home-vision.js";
 import { modelTargetsInUse, targetSourcesOf } from "../models/targets-in-use.js";
@@ -332,7 +332,28 @@ export interface DoctorDocument {
   /** The default workspace's memory: settings, provider, digest, review and vectors. */
   readonly memory: Record<string, unknown>;
   readonly browser: BrowserBoundary;
+  /** The built-ins whose code ships in a package an install may leave out: those installed, and those not. */
+  readonly pluginPackages: PluginPackagesReport;
   readonly [key: string]: unknown;
+}
+
+/** `doctor`'s `pluginPackages`: each built-in with a package of its own (`BuiltinPluginInfo.package`), by whether it is installed. */
+interface PluginPackagesReport {
+  readonly installed: readonly string[];
+  readonly missing: readonly { readonly pluginId: string; readonly package: string }[];
+}
+
+/** The built-ins of `views` whose package an install may leave out, as installed or not. */
+function pluginPackagesReport(views: readonly PluginView[]): PluginPackagesReport {
+  const installed: string[] = [];
+  const missing: { readonly pluginId: string; readonly package: string }[] = [];
+  for (const builtin of BUILTIN_PLUGINS) {
+    if (builtin.package === undefined) continue;
+    const view = views.find((candidate) => candidate.kind === "builtin" && candidate.id === builtin.id);
+    if (view?.installed === false) missing.push({ pluginId: builtin.id, package: builtin.package });
+    else installed.push(builtin.id);
+  }
+  return { installed, missing };
 }
 
 /**
@@ -899,6 +920,7 @@ export async function buildDoctorDocument(
     const display = await displayPanelReport();
     return display === undefined ? {} : { display };
   };
+  const registered = await runtime.plugins.registry.list(runtime.plugins);
   return {
     buildId: runtime.host.buildId,
     node: nodeVersionReport(),
@@ -931,10 +953,11 @@ export async function buildDoctorDocument(
     browser: await runtime.browserBoundary(),
     // Every plugin the registry knows, with its phase here: an external one that failed to load
     // (or, from an offline doctor, one verified without being imported) is not in the host's list.
-    pluginRegistry: (await runtime.plugins.registry.list(runtime.plugins)).map((plugin) => ({
+    pluginRegistry: registered.map((plugin) => ({
       id: plugin.id,
       kind: plugin.kind,
       enabled: plugin.enabled,
+      ...(plugin.installed === false ? { installed: false } : {}),
       core: plugin.core,
       ...definedOnly({
         activeVersion: plugin.activeVersion,
@@ -976,10 +999,11 @@ export async function buildDoctorDocument(
           }),
       ...(plugin.commands === undefined ? {} : { commands: plugin.commands.map((command) => command.name) }),
     })),
+    pluginPackages: pluginPackagesReport(registered),
     // A canvas role whose chosen plugin can no longer fill it: the built-in stands in, or nothing does.
     uiRoleFallbacks: await (async () => {
       const settings = (await runtime.store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings;
-      const { fallbacks } = resolveContributions(pluginUiEntries(await runtime.plugins.registry.list(runtime.plugins)), settings);
+      const { fallbacks } = resolveContributions(pluginUiEntries(registered), settings);
       return fallbacks.map((fallback) => ({
         workspaceId: DEFAULT_WORKSPACE_ID,
         ...fallback,

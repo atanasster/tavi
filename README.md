@@ -308,7 +308,7 @@ numbers Tavi relies on, how fast it stops and how soon it stops on its own when 
 | `tavi remote connect` | Use the owner on another computer (a Mac mini, a server) from this one, over SSH |
 | `tavi needs` / `approvals` / `answer` | What waits on you, and how to answer it |
 | `tavi schedules` / `reminders` / `heartbeat` | Unattended work |
-| `tavi channels` / `apps` / `mcp` / `plugins` | Channels, connected apps, MCP servers and plugins |
+| `tavi channels` / `apps` / `mcp` / `plugins` | Channels, connected apps, MCP servers and plugins; `tavi plugins list` and `tavi doctor` also say which built-in plugins this install left out (`not installed`) |
 | `tavi memory` / `skills` | What Tavi remembers and the procedures it knows |
 | `tavi models replace <connection>/<model> --with <model>` | Move every use of a model (defaults, roles, routines, heartbeats, chats) to another, after listing them and asking; Settings → Models has a Replace button for models that retire |
 | `tavi models sync` | With a free [Rhumb](https://rhumbdata.com) key (`RHUMB_KEY`), say which models in use retire or change, and what could replace them; `serve` checks daily, and `tavi doctor`, Settings → Models, the chat's model picker and `/models` show it |

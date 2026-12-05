@@ -390,6 +390,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
     ...(optIns.length === 0 ? [] : [`    ${t("cli.doctor.startedWith", { flags: optIns.join(", ") })}`]),
     ...Object.entries(workloads).map(([workload, limit]) => `    ${workload}: ${String(limit)}`),
     ...(typeof limits["detail"] === "string" ? [`    ${limits["detail"]}`] : []),
+    ...pluginPackageLines(recordOf(report["pluginPackages"]), t),
     // On without FFmpeg, every video call fails: that needs the person, like a missing bubblewrap.
     `${video["enabled"] !== true ? "–" : mark(typeof video["ffmpeg"] === "string" && video["ffmpeg"] !== "missing")} ${
       video["enabled"] === true ? t("cli.doctor.videoOn", { ffmpeg: String(video["ffmpeg"] ?? "missing") }) : t("cli.doctor.videoOff")
@@ -412,6 +413,22 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
     t("cli.doctor.whole"),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The built-ins whose package this install left out, each with how to add it: a smaller install by choice, so not
+ * a failure. Nothing from an owner too old to report it.
+ */
+function pluginPackageLines(packages: Record<string, unknown>, t: CoreT): string[] {
+  if (!Array.isArray(packages["missing"])) return [];
+  const missing = packages["missing"].map(recordOf);
+  if (missing.length === 0) return [`✓ ${t("cli.doctor.packagesInstalled")}`];
+  return [
+    `– ${t("cli.doctor.packagesMissing", {
+      plugins: missing.map((entry) => `${String(entry["pluginId"])} (${String(entry["package"])})`).join(", "),
+    })}`,
+    ...missing.map((entry) => `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(entry["pluginId"])}` })}`),
+  ];
 }
 
 /** Doctor's vision line: Home's model, whether a camera's frame can be shown to it, and the glance it is sent. */

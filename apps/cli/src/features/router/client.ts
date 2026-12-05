@@ -3,6 +3,7 @@ import { emitJson } from "../../cli/output.js";
 import { EXIT, reportFailure } from "../../cli/exit.js";
 import { PluginRegistry, RouterRepository, ModelAccounting } from "@tavi/runtime";
 import { BUILTIN_PLUGINS } from "../plugins/catalog.js";
+import { packInstalled } from "../../shared/optional-import.js";
 import { routerCommand as executeRouterCommand, routerProviderCandidate, routerProviderPricing, routerProviderState } from "./owner.js";
 import { RouterPayloadSchema, TaviError } from "@tavi/contracts";
 import { zodIssues } from "@tavi/contracts/zod-util";
@@ -57,7 +58,12 @@ export async function routerCliCommand(options: ResolvedDataDirectory<RouterComm
     if (attached !== undefined) return attached;
     return await withStore(options.dataDirectory, async (store) => {
       const credentials = createLocalCredentialStore(options.dataDirectory);
-      const registry = new PluginRegistry({ client: store, directory: join(options.dataDirectory, "plugins"), builtins: BUILTIN_PLUGINS });
+      const registry = new PluginRegistry({
+        client: store,
+        directory: join(options.dataDirectory, "plugins"),
+        builtins: BUILTIN_PLUGINS,
+        packageInstalled: packInstalled,
+      });
       const result = await executeRouterCommand(
         {
           repository: new RouterRepository(store, () => true),

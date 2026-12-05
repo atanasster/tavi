@@ -39,6 +39,7 @@ import {
 
 import type { McpAnalyzerTool, McpHost } from "../mcp/host.js";
 import { ownerDenyRead, readOwnerReadRoots } from "../sandbox/host.js";
+import { optionalImport } from "../../shared/optional-import.js";
 
 /**
  * Where the owner puts video understanding's modules together: the decoder
@@ -666,24 +667,14 @@ interface VideoTranscribeAddOn {
   ) => { readonly entry: Extract<AnalyzerEntry, { readonly type: "command" }> } | { readonly missing: string };
 }
 
-/** An add-on's module when it is installed beside Tavi; undefined when it is not, and a broken install is the owner's to see. */
-async function loadAddOn<T>(load: () => Promise<unknown>): Promise<T | undefined> {
-  try {
-    return (await load()) as T;
-  } catch (error) {
-    if ((error as { readonly code?: unknown } | null)?.code === "ERR_MODULE_NOT_FOUND") return undefined;
-    throw error;
-  }
-}
-
-/** `@tavi/video-transcribe` when it is installed beside Tavi; undefined when it is not. */
+/** `@tavi/video-transcribe` when it is installed beside Tavi; undefined when it is not, and a broken install is the owner's to see. */
 export async function loadVideoTranscribeAddOn(): Promise<VideoTranscribeAddOn | undefined> {
-  return loadAddOn<VideoTranscribeAddOn>(() => import("@tavi/video-transcribe"));
+  return optionalImport<VideoTranscribeAddOn>("@tavi/video-transcribe", "@tavi/video-transcribe", () => import("@tavi/video-transcribe"));
 }
 
 /** `@tavi/video-pose` when it is installed beside Tavi; undefined when it is not, and `doctor` says so. */
 export async function loadVideoPoseAddOn(): Promise<VideoPoseAddOn | undefined> {
-  return loadAddOn<VideoPoseAddOn>(() => import("@tavi/video-pose"));
+  return optionalImport<VideoPoseAddOn>("@tavi/video-pose", "@tavi/video-pose", () => import("@tavi/video-pose"));
 }
 
 /**

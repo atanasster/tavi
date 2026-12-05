@@ -11,6 +11,7 @@ export function dispatchPluginRegistry(port: PersistencePort, operation: string,
     mcp: port.repositories.mcp,
     directory: configuration.directory,
     builtins: configuration.builtins,
+    ...(configuration.missingPackages === undefined ? {} : { missingPackages: configuration.missingPackages }),
     now: () => configuration.timestamp,
   });
   switch (operation) {

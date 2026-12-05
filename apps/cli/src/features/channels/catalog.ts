@@ -1,6 +1,6 @@
 import { TaviError, type ChannelCalendarKit, type ChannelDescriptor, type ChannelMailboxKit, type PersistencePort } from "@tavi/contracts";
 
-import { BUILTIN_CHANNELS, type BuiltinChannelCode } from "../plugins/catalog.js";
+import { BUILTIN_CHANNELS, builtinInstalled, type BuiltinChannelCode } from "../plugins/catalog.js";
 
 /**
  * The channels this owner knows: every registered
@@ -93,20 +93,35 @@ export function registerBuiltinChannelDescriptor(descriptor: ChannelDescriptor):
   };
 }
 
-/** The built-in channels whose plugins this data directory has enabled (every one, until one is disabled), registered. */
-export async function registerBuiltinChannelsOf(repositories: Pick<PersistencePort["repositories"], "plugins">): Promise<() => void> {
+/**
+ * The built-in channels whose plugins this data directory has enabled (every one, until one is disabled) and whose
+ * packages are installed (`packageInstalled`, `packInstalled` by default), registered.
+ */
+export async function registerBuiltinChannelsOf(
+  repositories: Pick<PersistencePort["repositories"], "plugins">,
+  packageInstalled?: (packageName: string) => boolean,
+): Promise<() => void> {
   const settings = new Map((await repositories.plugins.listSettings()).settings.map((setting) => [setting.pluginId, setting.enabled]));
-  return registerEnabledBuiltinChannels((pluginId) => settings.get(pluginId) !== false);
+  return registerEnabledBuiltinChannels((pluginId) => settings.get(pluginId) !== false, packageInstalled);
 }
 
 /**
  * For a reader without the owner (`tavi channels`, bindings, an offline context): the built-in channels whose
- * plugins are enabled, registered as an owner's start would, before any plugin's channel is.
+ * plugins are enabled, registered as an owner's start would, before any plugin's channel is. One whose plugin's
+ * package this install left out is not: there is no channel to add.
  */
-export function registerEnabledBuiltinChannels(enabled: (pluginId: string) => boolean): () => void {
+export function registerEnabledBuiltinChannels(
+  enabled: (pluginId: string) => boolean,
+  packageInstalled?: (packageName: string) => boolean,
+): () => void {
   const releases: (() => void)[] = [];
   for (const channel of BUILTIN_CHANNELS)
-    if (enabled(channel.pluginId) && !builtinHolds.has(channel.descriptor.providerId) && !descriptors.has(channel.descriptor.providerId))
+    if (
+      enabled(channel.pluginId) &&
+      builtinInstalled(channel.pluginId, packageInstalled) &&
+      !builtinHolds.has(channel.descriptor.providerId) &&
+      !descriptors.has(channel.descriptor.providerId)
+    )
       releases.push(registerBuiltinChannelDescriptor(channel.descriptor));
   return () => {
     for (const release of releases) release();

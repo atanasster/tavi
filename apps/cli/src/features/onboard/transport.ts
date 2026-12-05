@@ -11,7 +11,7 @@ import {
   type SearchPayload,
   type WorkspaceSettingsPayload,
 } from "@tavi/contracts";
-import { BUILTIN_CHANNELS, createBuiltinOnboardingProvider } from "../plugins/catalog.js";
+import { BUILTIN_CHANNELS, builtinInstalled, createBuiltinOnboardingProvider } from "../plugins/catalog.js";
 import { BUILTIN_ONBOARDING_PROVIDER_ID, OnboardingProviderRegistry } from "@tavi/agent-host/onboarding-host";
 import { ModelConfigService, type DatabaseClient } from "@tavi/runtime";
 
@@ -38,7 +38,13 @@ export { attachedTransport, type OnboardTransport } from "./attached-transport.j
  */
 export function offlineTransport(
   store: DatabaseClient,
-  options: { readonly dataDirectory: string; readonly principalOf: (workspaceId: string) => string | undefined; readonly now?: () => Date },
+  options: {
+    readonly dataDirectory: string;
+    readonly principalOf: (workspaceId: string) => string | undefined;
+    readonly now?: () => Date;
+    /** Whether a built-in's package is installed beside this build (`packInstalled`); a test passes its own. */
+    readonly packageInstalled?: (packageName: string) => boolean;
+  },
 ): OnboardTransport {
   const now = options.now ?? (() => new Date());
   const repositories = store.asPort().repositories;
@@ -71,7 +77,11 @@ export function offlineTransport(
   const on = (pluginId: string) => enabled.get(pluginId) !== false;
   const providers = new OnboardingProviderRegistry();
   let uninstallBuiltin: (() => void) | undefined;
-  const channelKinds = () => BUILTIN_CHANNELS.filter((channel) => on(channel.pluginId)).map((channel) => channel.descriptor.providerId);
+  // A channel whose plugin's package this install left out is not offered: there is nothing to set up.
+  const channelKinds = () =>
+    BUILTIN_CHANNELS.filter((channel) => on(channel.pluginId) && builtinInstalled(channel.pluginId, options.packageInstalled)).map(
+      (channel) => channel.descriptor.providerId,
+    );
   const sources = (workspaceId: string): OnboardingFactSources => ({
     repositories,
     modelConfig,

@@ -36,6 +36,7 @@ export const onboarding = {
   "onboarding.voice.unavailable": "Не е налично на този компютър",
   "onboarding.voice.unsupportedPlatform": "Настройва се само на macOS и Linux",
   "onboarding.voice.pluginOff": "Плъгинът за видео ({plugin}) е изключен",
+  "onboarding.voice.pluginNotInstalled": "Плъгинът за видео ({plugin}) не е инсталиран",
   "onboarding.voice.ready": "Превръщат се в текст на този компютър",
   "onboarding.voice.missing": { one: "Липсва: {missing}", other: "Липсват: {missing}" },
   "onboarding.voice.part.model": "{before}модел за реч{after}",

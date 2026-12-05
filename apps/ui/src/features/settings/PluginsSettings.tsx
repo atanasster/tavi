@@ -173,7 +173,7 @@ function HookActivity({ pluginId }: { readonly pluginId: string }) {
  * loaded by the owner: it applies at once, so it has no start to wait for.
  */
 function phaseBadge(plugin: PluginView): string | undefined {
-  if (plugin.phase === undefined || plugin.phase === "ready") return undefined;
+  if (plugin.phase === undefined || plugin.phase === "ready" || plugin.installed === false) return undefined;
   if (plugin.phase === "not_composed")
     return plugin.enabled && !canvasOnly(plugin) ? translateNow("settings.plugins.loadsNext") : undefined;
   return plugin.phase.replace("_", " ");
@@ -237,6 +237,8 @@ export function PluginsSettings({
     const proposed = plugin.versions.filter((version) => version.reviewState === "proposed");
     const approved = plugin.versions.some((version) => version.reviewState === "approved");
     const awaitingReview = !plugin.enabled && !approved && proposed.length > 0;
+    // A built-in whose package this install left out: nothing to switch or set up until it is installed.
+    const notInstalled = plugin.installed === false;
     const phase = phaseBadge(plugin);
     const router = pluginRunningVersion(plugin)?.router;
     const runningVersion = pluginRunningVersion(plugin);
@@ -249,7 +251,9 @@ export function PluginsSettings({
             {plugin.activeVersion === undefined ? null : <span className="muted">{plugin.activeVersion} </span>}
             {plugin.core ? <span className="badge">{t("settings.plugins.core")}</span> : null}
             {/* One badge says where it stands: a plugin nobody has approved yet awaits review, not "disabled". */}
-            {awaitingReview ? (
+            {notInstalled ? (
+              <span className="badge">{t("settings.plugins.notInstalled")}</span>
+            ) : awaitingReview ? (
               <span className="badge badge-warning">{t("settings.plugins.awaitsReview")}</span>
             ) : plugin.enabled ? null : (
               <StatusBadge status="disabled" />
@@ -460,7 +464,12 @@ export function PluginsSettings({
                   </RowAction>
                 </span>
               ))}
-          {plugin.core ? null : (
+          {notInstalled ? (
+            <span className="note">
+              {withParts(t("settings.plugins.installWith"), { command: <Command>{`tavi plugins install ${plugin.id}`}</Command> })}
+            </span>
+          ) : null}
+          {plugin.core || notInstalled ? null : (
             <RowAction
               aria-label={t(plugin.enabled ? "settings.search.disableLabel" : "settings.search.enableLabel", { id: plugin.id })}
               disabled={busy !== undefined || (plugin.kind !== "builtin" && !plugin.enabled && !approved)}
@@ -476,9 +485,10 @@ export function PluginsSettings({
               {plugin.enabled ? t("settings.action.disable") : t("settings.action.enable")}
             </RowAction>
           )}
-          {Object.keys(plugin.configFields).length === 0 &&
-          (pluginRunningVersion(plugin)?.capabilities?.length ?? 0) === 0 &&
-          (plugin.instances?.length ?? 0) === 0 ? null : (
+          {notInstalled ||
+          (Object.keys(plugin.configFields).length === 0 &&
+            (pluginRunningVersion(plugin)?.capabilities?.length ?? 0) === 0 &&
+            (plugin.instances?.length ?? 0) === 0) ? null : (
             <RowAction
               aria-label={t("settings.plugins.settingsLabel", { pluginId: plugin.id })}
               disabled={busy !== undefined}

@@ -14,6 +14,7 @@ import {
 } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { createPdfService } from "@tavi/plugin-pdf/host";
+import { optionalImport } from "../../shared/optional-import.js";
 
 /**
  * Where the owner puts the PDF modules together: the engine (`@tavi/plugin-pdf`, or an override), its confinement
@@ -114,15 +115,13 @@ export function pdfConfinement(options: Omit<PdfHostOptions, "limits"> = {}): "s
  * Tavi; undefined when it is not, and `pdf.read` leaves scans as images.
  */
 export async function pdfOcrAssets(): Promise<PdfOcrAssets | undefined> {
-  let addOn: { readonly ocrAssets: () => PdfOcrAssets };
-  try {
-    addOn = await import("@tavi/pdf-ocr");
-  } catch (error) {
-    // Not installed is the ordinary case; anything else (a broken install) is the owner's to see.
-    if ((error as { readonly code?: unknown } | null)?.code === "ERR_MODULE_NOT_FOUND") return undefined;
-    throw error;
-  }
-  return addOn.ocrAssets();
+  // Not installed is the ordinary case; anything else (a broken install) is the owner's to see.
+  const addOn = await optionalImport<{ readonly ocrAssets: () => PdfOcrAssets }>(
+    "@tavi/pdf-ocr",
+    "@tavi/pdf-ocr",
+    () => import("@tavi/pdf-ocr"),
+  );
+  return addOn?.ocrAssets();
 }
 
 /** The owner's PDF engine: the built-in one, confined, with the OCR add-on when it is installed. */

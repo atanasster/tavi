@@ -8,6 +8,13 @@ change behaviour or stored data.
 
 ### Added
 
+- A built-in plugin whose package is not installed is shown as `not
+  installed`: in `tavi plugins list` and `show`, in `tavi doctor` (which lists
+  the missing packages and says how to install each), and in the web UI's
+  plugin settings, which offers no setup for it. `tavi plugins enable` refuses
+  it, onboarding and `tavi channels add` do not offer its channel, and the
+  router reports it as not installed. A full install has every package, so
+  nothing changes there yet.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

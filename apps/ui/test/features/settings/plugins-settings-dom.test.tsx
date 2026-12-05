@@ -172,6 +172,48 @@ describe("Plugins settings", () => {
     expect(badges).not.toContain("not composed");
   });
 
+  it("shows a built-in whose package is not installed as such, with how to install it, and offers nothing to switch or set", async () => {
+    const pdf: PluginView = {
+      ...base,
+      id: "tavi.pdf",
+      kind: "builtin",
+      runsOwnerCode: true,
+      name: "tavi.pdf",
+      enabled: true,
+      installed: false,
+      core: false,
+      phase: "not_composed",
+      configFields: { language: { type: "string" } },
+    };
+    // From an owner before the field: installed, as before.
+    const older: PluginView = {
+      ...base,
+      id: "tavi.video",
+      kind: "builtin",
+      runsOwnerCode: true,
+      name: "tavi.video",
+      enabled: true,
+      core: false,
+    };
+    const client: SettingsClient = {
+      request: async () => ({ ok: true, result: { plugins: [pdf, older] } }) as ClientResponse,
+    };
+    const view = await mount(
+      <InWorkspace client={client}>
+        <PluginsSettings />
+      </InWorkspace>,
+    );
+    const row = view.querySelector("#plugin-row-tavi\\.pdf");
+    const badges = [...(row?.querySelectorAll(".badge") ?? [])].map((badge) => badge.textContent);
+    expect(badges).toEqual(["not installed"]);
+    expect(row?.textContent).toContain("Not installed. Install it with tavi plugins install tavi.pdf");
+    expect(byAria(view, "Disable tavi.pdf")).toBeNull();
+    expect(byAria(view, "Enable tavi.pdf")).toBeNull();
+    expect(byAria(view, "Settings for tavi.pdf")).toBeNull();
+    expect(byAria(view, "Disable tavi.video")).not.toBeNull();
+    expect(view.querySelector("#plugin-row-tavi\\.video")?.textContent).not.toContain("not installed");
+  });
+
   it("says an enabled plugin not loaded yet loads at next start, and nothing more of an approved, disabled one", async () => {
     const weather = PLUGINS.find((plugin) => plugin.id === "acme.weather")!;
     const approved = weather.versions.map((version) => ({ ...version, reviewState: "approved" as const }));

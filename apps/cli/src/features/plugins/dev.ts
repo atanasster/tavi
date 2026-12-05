@@ -82,6 +82,7 @@ export function devPluginView(load: DevPluginLoad, source: string): PluginView {
     name: manifest.name,
     description: manifest.description,
     enabled: true,
+    installed: true,
     core: false,
     activeVersion: manifest.version,
     versions: [

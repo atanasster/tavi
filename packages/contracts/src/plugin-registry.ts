@@ -1140,6 +1140,11 @@ export interface BuiltinPluginInfo {
   readonly enabledByDefault?: false;
   /** Its hooks into the turn, declared as an external plugin's are, so its review reads the same. */
   readonly mods?: ModsDeclaration;
+  /**
+   * The npm package its code ships in, when that is not one every install has: an install may leave it out, and
+   * the registry then lists the plugin as not installed. Absent: part of every install.
+   */
+  readonly package?: string;
 }
 
 /** Live state, when an owner answers: the host's phase for a composed plugin. */
@@ -1205,6 +1210,12 @@ export interface PluginView {
   readonly name: string;
   readonly description: string;
   readonly enabled: boolean;
+  /**
+   * False for a built-in whose package (`BuiltinPluginInfo.package`) is not installed beside Tavi: it cannot be
+   * enabled, and its `enabled` is the setting it keeps for when it is installed again. Every other plugin is
+   * installed. An owner from before this field leaves it out: read absent as installed.
+   */
+  readonly installed?: boolean;
   readonly core: boolean;
   readonly activeVersion?: string;
   /** Each installed version with what it declares, so a review sees the version it decides on. */

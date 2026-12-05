@@ -740,6 +740,8 @@ export const settings = {
   "settings.plugins.loadsNext": "зарежда се при следващо пускане",
   "settings.plugins.core": "основен",
   "settings.plugins.awaitsReview": "чака преглед",
+  "settings.plugins.notInstalled": "не е инсталиран",
+  "settings.plugins.installWith": "Не е инсталиран. Инсталирай го с {command}",
   "settings.plugins.workerTitle": "Работи като ограничен процес",
   "settings.plugins.inProcessTitle": "Работи в процеса на сървъра на Tavi, с неговите права",
   "settings.plugins.tools": "Инструменти: {tools}",

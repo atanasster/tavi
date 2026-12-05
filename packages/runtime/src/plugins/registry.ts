@@ -38,6 +38,7 @@ import {
   type SiteProfile,
   pluginUiFiles,
   TaviError,
+  keyedError,
   pluginConfigProblems,
   modHookViewsOf,
   pluginToolViews,
@@ -596,6 +597,11 @@ export interface PluginRegistryOptions {
   /** `<dataDir>/plugins`: one immutable snapshot per installed version. */
   readonly directory: string;
   readonly builtins: readonly BuiltinPluginInfo[];
+  /**
+   * The built-ins' packages (`BuiltinPluginInfo.package`) not installed beside this build: their plugins are listed
+   * as not installed, and enabling one is refused. Absent: every one is installed.
+   */
+  readonly missingPackages?: readonly string[];
   readonly now?: () => string;
 }
 
@@ -609,6 +615,7 @@ export class PluginRegistry {
   readonly #mcp: McpRepositoryPort | undefined;
   readonly #directory: string;
   readonly #builtins: ReadonlyMap<string, BuiltinPluginInfo>;
+  readonly #missingPackages: ReadonlySet<string>;
   readonly #now: () => string;
 
   constructor(options: PluginRegistryOptions) {
@@ -616,7 +623,13 @@ export class PluginRegistry {
     this.#mcp = options.mcp;
     this.#directory = options.directory;
     this.#builtins = new Map(options.builtins.map((plugin) => [plugin.id, plugin]));
+    this.#missingPackages = new Set(options.missingPackages ?? []);
     this.#now = options.now ?? nowTimestamp;
+  }
+
+  /** Whether a built-in's package is installed: one that ships in every install always is. */
+  #installed(builtin: BuiltinPluginInfo): boolean {
+    return builtin.package === undefined || !this.#missingPackages.has(builtin.package);
   }
 
   snapshotDirectory(pluginId: string, version: string): string {
@@ -838,6 +851,7 @@ export class PluginRegistry {
     const builtin = this.#builtins.get(pluginId);
     if (builtin !== undefined) {
       if (version !== undefined) throw new TaviError("INVALID_INPUT", `${pluginId} is built in and has no versions to choose`);
+      if (!this.#installed(builtin)) throw keyedError("INVALID_INPUT", "error.plugin.notInstalled", { pluginId });
       const setting = this.#repository.getSetting(pluginId);
       return this.#put(pluginId, { enabled: true, config: setting?.config ?? {} }, by);
     }
@@ -1065,6 +1079,7 @@ export class PluginRegistry {
         name: builtin.id,
         description: builtin.description,
         enabled: this.#builtinEnabled(builtin, setting),
+        installed: this.#installed(builtin),
         core: builtin.core,
         versions: [],
         tools: [],
@@ -1089,6 +1104,7 @@ export class PluginRegistry {
         name: current.manifest.name,
         description: current.manifest.description,
         enabled: setting?.enabled ?? false,
+        installed: true,
         core: false,
         ...(setting?.activeVersion === undefined ? {} : { activeVersion: setting.activeVersion }),
         versions: versions.map((record) => ({

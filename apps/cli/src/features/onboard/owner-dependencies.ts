@@ -59,7 +59,15 @@ export function ownerOnboardingDependencies(
       });
     },
     voice: async () => {
-      // Off with the video plugin: its decoder is what turns a voice message into audio a transcriber reads.
+      // Without the video plugin's package, or off with the video plugin: its decoder is what turns a voice message
+      // into audio a transcriber reads. Not installed, there is nothing to set up.
+      if ((await runtime.plugins.registry.show(VIDEO_ENGINE_PLUGIN_ID)).installed === false)
+        return {
+          supported: false,
+          unsupported: { key: "onboarding.voice.pluginNotInstalled", params: { plugin: VIDEO_ENGINE_PLUGIN_ID } },
+          ready: false,
+          missing: [],
+        };
       if ((await runtime.plugins.registry.disabledBuiltins()).has(VIDEO_ENGINE_PLUGIN_ID))
         return {
           supported: false,
