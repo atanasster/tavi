@@ -342,6 +342,28 @@ function storeSearchKeys(run, file) {
 }
 
 /**
+ * Until the page opened from a `tavi ui` link has exchanged its token and kept the session's secret in the tab's
+ * storage (`SESSION_SECRET_KEY` in apps/ui/src/features/startup/start.ts). The page does that after its `load`
+ * event: a page opened before then has scrubbed the token from its address and kept nothing, so it asks for a new
+ * link. Throws, with what the page says, when it does not sign in.
+ */
+async function signedIn(page) {
+  try {
+    await page.waitForFunction(() => sessionStorage.getItem("tavi.session") !== null, undefined, { timeout: 60_000 });
+  } catch (error) {
+    const shown = (
+      (await page
+        .locator("body")
+        .textContent()
+        .catch(() => "")) ?? ""
+    )
+      .replace(/\s+/g, " ")
+      .slice(0, 300);
+    throw new Error(`the canvas did not sign in with its link: ${shown}`, { cause: error });
+  }
+}
+
+/**
  * One throwaway data directory and its owner: `configured` gives it the model
  * connection (with `keyFile` when `withModel`), the search keys in `searchKeys`
  * (a `KEY=value` file; Tavily is then added with its key) and runs `seed` (tavi
@@ -399,6 +421,7 @@ export async function openSession({
     const page = await context.newPage();
     // A link signs in once; the session cookie it leaves serves every page after it.
     await page.goto(link);
+    await signedIn(page);
     return { context, page, link };
   }
   return { dataDir, tavi: run, openUi };

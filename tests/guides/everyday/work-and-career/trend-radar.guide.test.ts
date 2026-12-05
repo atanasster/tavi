@@ -12,7 +12,7 @@ const TOPIC = "WebAssembly";
 const PROMPT = recipePrompt("work.trend-radar", { topic: TOPIC });
 
 const SUMMARY =
-  "Sum that up in three sentences, naming no person, account, headline or link: which sources you read, and what each one's count shows for this week. Use only counts the trend tools gave you.";
+  "Sum that up in three sentences, naming no person, account, headline or link: which sources you read, and what each one's count shows for this week. Use only counts the trend tools gave you, and read no trend into one search.";
 
 const WATCH = `Watch ${TOPIC} with the Trends app and tell me when it takes off.`;
 
