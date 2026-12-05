@@ -14,6 +14,7 @@ import type { WorkflowAdapterOptions } from "./options.js";
 import { createWorkflowScope } from "./scope.js";
 import { GraphState } from "./state.js";
 import { createTurnSupport } from "./turns.js";
+import { disableRemoteTracing } from "./tracing.js";
 
 /**
  * The adapter satisfies the published port. The annotation is what keeps the
@@ -22,6 +23,8 @@ import { createTurnSupport } from "./turns.js";
 export type WorkflowAdapter = ReturnType<typeof createWorkflowAdapter>;
 
 export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
+  // Cleared as the owner composes its workflow, before it starts a process that would inherit a tracing switch.
+  disableRemoteTracing();
   // `workerModelUrls` reads the compiled graph's state, and the graph is compiled from the nodes built on that scope.
   let graph: CompiledWorkflowGraph | undefined;
   const scope = createWorkflowScope(options, {

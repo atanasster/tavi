@@ -5,6 +5,7 @@ import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 import { AgentStateDataSchema, type CheckpointDescriptor } from "@tavi/contracts";
 import { CallSchema } from "./dispatch.js";
 import { GraphState, type WorkflowNode } from "./state.js";
+import { disableRemoteTracing } from "./tracing.js";
 import { AGENTS_WAIT_TOOL_ID, ASK_USER_TOOL_ID } from "./waits.js";
 
 /** Minimal structural view of a compiled graph; avoids naming LangGraph's internals. */
@@ -13,6 +14,8 @@ interface InvokableGraph {
 }
 
 export async function invokeGraph(graph: InvokableGraph, input: unknown, config: RunnableConfig): Promise<unknown> {
+  // Read by LangChain on every run, so cleared before each: a switch set since the last run turns nothing on.
+  disableRemoteTracing();
   // Each admitted task owns an independent checkpoint namespace. A worker
   // admitted from a tool must not inherit LangGraph's ambient parent-node
   // configuration, which treats its approval interrupt as a subgraph interrupt.

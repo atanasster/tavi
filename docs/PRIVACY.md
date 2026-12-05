@@ -7,7 +7,10 @@ the features listed below, and only when you use them.
 - **No telemetry.** Tavi has no analytics, crash reporting, usage pings or
   update checks. The usage measures `tavi doctor` reports (model calls,
   tokens, the onboarding checklist's progress) are read from your own
-  database and never leave it.
+  database and never leave it. The agent framework's tracing to LangSmith
+  stays off even when `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` or their
+  like are set in your environment for another program: the owner clears
+  them before every run, for itself and the processes it starts.
 - **No account.** Tavi has no service of its own to sign in to.
 
 ## What reaches the network, and when

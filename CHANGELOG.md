@@ -111,6 +111,11 @@ change behaviour or stored data.
 
 ### Changed
 
+- LangSmith tracing can no longer be turned on from the environment:
+  `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and their like, set for another
+  program, used to send each turn to LangSmith when a key was set too. The
+  owner now clears them before every run.
+
 - **A local thinking model answers a spoken turn.** On `llama-server`, a
   spoken turn's calls tell the model not to think (`enable_thinking: false`):
   a Qwen3.5 model on a board spent the spoken reply's whole 512 tokens
