@@ -13,7 +13,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { join } from "node:path";
 import { createFolderPromotion } from "../features/folders/promotion.js";
 import { createEgressCheck, listedAddresses } from "../features/browser/address-guard.js";
-import { createOwnerBrowser, createOwnerLiveSource, ownerBrowserIdentity, ownerBrowserInstalled } from "../features/browser/host.js";
+import { lazyBrowser, lazyLiveSource, ownerBrowserInstalled } from "../features/browser/lazy.js";
 import { folderFileReader, folderFileTaint } from "../features/folders/fs-tools.js";
 import { WORKLOAD_DEFAULTS, ownerDenyRead } from "../features/sandbox/host.js";
 import { APPS_SITES_SETTING, parseSites, type SitesOn } from "../features/apps/sharing.js";
@@ -36,12 +36,9 @@ import type { SandboxContext } from "./sandbox.js";
 export function composeBrowser(composed: SandboxContext) {
   const { clock, confinement, folderSpace, late, limits, logger, options, overrides, persistencePort, store } = composed;
   // The live browser view: nothing
-  // streams until someone watches, and nothing streamed is kept.
-  const liveSource =
-    overrides.liveOverride ??
-    createOwnerLiveSource({
-      onError: (error) => logger.warn("live browser view failed", { error: errorMessage(error) }),
-    });
+  // streams until someone watches, and nothing streamed is kept. Its producer loads with the engine, below.
+  const lazyLive = lazyLiveSource();
+  const liveSource = overrides.liveOverride ?? lazyLive.live;
   // Chromium confined on Linux: headless, unless the operator switched the sandbox off. Chromium cannot start
   // inside srt on macOS, where its own sandbox is the boundary; a headed window on Linux runs as before.
   const confineBrowser = process.platform === "linux" && browserDisplay() === "headless" && options.sandboxPinnedOff !== true;
@@ -103,68 +100,81 @@ export function composeBrowser(composed: SandboxContext) {
   };
   // Which frames a session may read is the browser tools' decision, known once they are registered below; none until then.
   let frameHostAllowed: (frameOrigin: string, pageUrl: string, sessionId: string) => boolean = () => false;
+  // The engine loads at its first use (`features/browser/lazy.ts`): an owner whose browser is off or unused never loads it.
   const browser =
     overrides.browserOverride ??
-    createOwnerBrowser({
-      // A profile per workspace, the operator's locale and zone, and a browser that says it is Chrome.
-      display: browserDisplay(),
-      ...(confineBrowser
-        ? {
-            confinement: {
-              confinement,
-              limits,
-              // srt reads by deny list on Linux: every folder the owner gives a chat is denied to the browser too.
-              denyRead: ownerDenyRead(options),
-              scratchDirectory: join(options.dataDirectory, "browser-scratch"),
-              ...(options.sandboxNested === true ? { nested: true } : {}),
-              // `TAVI_BROWSER_LINUX_CHROMIUM=headless-shell`: Playwright's headless shell only.
-              ...(linuxChromium === "headless-shell" ? { chromium: "headless-shell" as const } : {}),
-              // The private network is held off at srt's proxy, but for the addresses the operator opened.
-              privateAddresses: { except: listedAddresses(options.browserAllowedHosts ?? []) },
-              onMode: (mode, failures) => {
-                browserMode = mode;
-                // A weaker Chromium sandbox than the full one is said where an operator looks: nothing weakens quietly.
-                if (mode === "full") logger.info("the browser runs confined", { chromiumSandbox: mode });
-                else
-                  logger.warn(
-                    `the browser runs confined with Chromium's ${mode === "none" ? "sandbox off (srt alone)" : "seccomp layer only"}`,
-                    { chromiumSandbox: mode, strongerFailed: failures },
-                  );
-              },
-            },
-          }
-        : {}),
-      identity: ownerBrowserIdentity(),
-      profileDirectory: (workspaceId) => browserProfileDirectory(options.dataDirectory, workspaceId),
-      onWarning: (message) => logger.warn(message),
-      stagingDirectory: ownerStagingDirectory(),
-      live: liveSource,
-      artifacts: persistencePort.repositories.artifacts,
-      pdf: () => late.pdfService,
-      // Browser history and card thumbnails.
-      history: persistencePort.repositories.browserHistory,
-      now: () => clock.now(),
-      noThumbnailHosts: async (workspaceId) =>
-        effectiveNoThumbnailHosts((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
-      // The workspace's `browser.sessionIdleMinutes` and `browser.downloadMaxMiB`: a settings read that fails is said, and the
-      // browser keeps its default.
-      sessionIdleMinutes: async (workspaceId) => browserSessionIdleMinutes(await browserSettings(workspaceId)),
-      downloadMaxMiB: async (workspaceId) => browserDownloadMaxMiB(await browserSettings(workspaceId)),
-      onHistoryError: (error) => logger.warn("browser history write failed", { error: errorMessage(error) }),
-      isFrameHostAllowed: (frameOrigin, pageUrl, _workspaceId, sessionId) => frameHostAllowed(frameOrigin, pageUrl, sessionId),
-      // Every connection the browser makes held to the address rule the tools hold a navigation to: through an egress
-      // proxy of its own, which connects only to the address it checked. A confined browser's only way out is srt's
-      // proxy, which holds it to the same rule (`privateAddresses` above).
-      ...(confineBrowser
-        ? {}
-        : {
-            egress: createEgressCheck(allowedHostsOption),
-            onEgressRefused: (refusal: { readonly host: string; readonly reason: string }) =>
-              logger.warn("the browser refused a connection to this machine or a private network", {
-                host: refusal.host,
-                reason: refusal.reason,
-              }),
+    lazyBrowser(async () => {
+      const host = await import("../features/browser/host.js");
+      // Attached once: a load retried after a later step failed keeps the producer its listeners were handed to.
+      const live =
+        overrides.liveOverride ??
+        lazyLive.attached() ??
+        lazyLive.attach(
+          host.createOwnerLiveSource({
+            onError: (error) => logger.warn("live browser view failed", { error: errorMessage(error) }),
           }),
+        );
+      return host.createOwnerBrowser({
+        // A profile per workspace, the operator's locale and zone, and a browser that says it is Chrome.
+        display: browserDisplay(),
+        ...(confineBrowser
+          ? {
+              confinement: {
+                confinement,
+                limits,
+                // srt reads by deny list on Linux: every folder the owner gives a chat is denied to the browser too.
+                denyRead: ownerDenyRead(options),
+                scratchDirectory: join(options.dataDirectory, "browser-scratch"),
+                ...(options.sandboxNested === true ? { nested: true } : {}),
+                // `TAVI_BROWSER_LINUX_CHROMIUM=headless-shell`: Playwright's headless shell only.
+                ...(linuxChromium === "headless-shell" ? { chromium: "headless-shell" as const } : {}),
+                // The private network is held off at srt's proxy, but for the addresses the operator opened.
+                privateAddresses: { except: listedAddresses(options.browserAllowedHosts ?? []) },
+                onMode: (mode, failures) => {
+                  browserMode = mode;
+                  // A weaker Chromium sandbox than the full one is said where an operator looks: nothing weakens quietly.
+                  if (mode === "full") logger.info("the browser runs confined", { chromiumSandbox: mode });
+                  else
+                    logger.warn(
+                      `the browser runs confined with Chromium's ${mode === "none" ? "sandbox off (srt alone)" : "seccomp layer only"}`,
+                      { chromiumSandbox: mode, strongerFailed: failures },
+                    );
+                },
+              },
+            }
+          : {}),
+        identity: host.ownerBrowserIdentity(),
+        profileDirectory: (workspaceId) => browserProfileDirectory(options.dataDirectory, workspaceId),
+        onWarning: (message) => logger.warn(message),
+        stagingDirectory: ownerStagingDirectory(),
+        live,
+        artifacts: persistencePort.repositories.artifacts,
+        pdf: () => late.pdfService,
+        // Browser history and card thumbnails.
+        history: persistencePort.repositories.browserHistory,
+        now: () => clock.now(),
+        noThumbnailHosts: async (workspaceId) =>
+          effectiveNoThumbnailHosts((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
+        // The workspace's `browser.sessionIdleMinutes` and `browser.downloadMaxMiB`: a settings read that fails is said, and the
+        // browser keeps its default.
+        sessionIdleMinutes: async (workspaceId) => browserSessionIdleMinutes(await browserSettings(workspaceId)),
+        downloadMaxMiB: async (workspaceId) => browserDownloadMaxMiB(await browserSettings(workspaceId)),
+        onHistoryError: (error) => logger.warn("browser history write failed", { error: errorMessage(error) }),
+        isFrameHostAllowed: (frameOrigin, pageUrl, _workspaceId, sessionId) => frameHostAllowed(frameOrigin, pageUrl, sessionId),
+        // Every connection the browser makes held to the address rule the tools hold a navigation to: through an egress
+        // proxy of its own, which connects only to the address it checked. A confined browser's only way out is srt's
+        // proxy, which holds it to the same rule (`privateAddresses` above).
+        ...(confineBrowser
+          ? {}
+          : {
+              egress: createEgressCheck(allowedHostsOption),
+              onEgressRefused: (refusal: { readonly host: string; readonly reason: string }) =>
+                logger.warn("the browser refused a connection to this machine or a private network", {
+                  host: refusal.host,
+                  reason: refusal.reason,
+                }),
+            }),
+      });
     });
   // What led to results on each site, learned and shown again.
   const recipes = createRecipeRecorder(

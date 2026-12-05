@@ -1,6 +1,8 @@
+import { existsSync, readdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
 
-import { refusedEarly } from "@tavi/contracts";
+import { refusedEarly, type RenderCapabilities } from "@tavi/contracts";
 import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, LaunchOptions } from "playwright";
 
 /**
@@ -124,6 +126,19 @@ export function playwrightInstalled(resolve: (specifier: string) => string = (sp
   }
 }
 
+/**
+ * What the PDF renderer over the default Chromium reports it can do, without loading Playwright or the renderer:
+ * the owner reads it at composition and loads the renderer at the first render.
+ */
+export function playwrightRenderCapabilities(installed: () => boolean = playwrightInstalled): RenderCapabilities {
+  if (!installed()) return { available: false, provider: "playwright", detail: PLAYWRIGHT_MISSING_MESSAGE };
+  return {
+    available: true,
+    provider: "playwright",
+    detail: "headless Chromium; readiness is confirmed by the first render, not probed here",
+  };
+}
+
 /** Read in a worker: it imports Playwright, says where its Chromium is, and exits. */
 const EXECUTABLE_PATH_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
@@ -152,4 +167,64 @@ export async function chromiumExecutablePath(
     // Once a message settled it, a later reject is ignored.
     worker.once("exit", (code) => reject(new Error(`the Chromium path check exited with code ${code}`)));
   });
+}
+
+/** Playwright's folder of browsers, from one browser's executable (`…/ms-playwright/chromium-1243/…`). */
+export function browsersRoot(executable: string): string {
+  for (let directory = dirname(executable); directory !== dirname(directory); directory = dirname(directory)) {
+    if (/^chromium(?:_headless_shell)?-\d+$/.test(basename(directory))) return dirname(directory);
+  }
+  return dirname(executable);
+}
+
+/**
+ * Whether a browser is here to launch: Playwright resolves, and its Chromium
+ * or the headless shell beside it was downloaded. What the owner reads before
+ * offering the browser tools, so a model is not handed tools that can only
+ * fail with `CAPABILITY_MISSING` (and a person asked to approve them). Read
+ * afresh on each call (the owner rereads it at most every half minute):
+ * `npx playwright install chromium` while the owner runs offers them soon after.
+ */
+export async function chromiumInstalled(
+  load: () => Promise<Pick<BrowserType, "executablePath">> = async () => {
+    const path = await chromiumExecutablePath();
+    return { executablePath: () => path };
+  },
+  exists: (path: string) => boolean = existsSync,
+  list?: (directory: string) => readonly string[],
+): Promise<boolean> {
+  let executable: string;
+  try {
+    executable = (await load()).executablePath();
+  } catch {
+    // Playwright not installed (or broken): nothing to launch.
+    return false;
+  }
+  return exists(executable) || headlessShellOf(executable, ...(list === undefined ? [] : [list])) !== undefined;
+}
+
+/**
+ * The headless shell beside a Chromium (`chromium_headless_shell-<rev>`), when
+ * Playwright installed it: what a confined headless launch runs. The full
+ * browser's process singleton needs `socket(AF_UNIX)`, which srt's Linux
+ * filter refuses; the shell has none.
+ */
+export function headlessShellOf(
+  executable: string,
+  list: (directory: string) => readonly string[] = (directory) => readdirSync(directory),
+): string | undefined {
+  const root = browsersRoot(executable);
+  const revision = /chromium-(\d+)/.exec(executable)?.[1];
+  if (revision === undefined) return undefined;
+  const folder = join(root, `chromium_headless_shell-${revision}`);
+  const entries = (directory: string): readonly string[] => {
+    try {
+      return list(directory);
+    } catch {
+      // Not there, or a file (the install's own markers sit beside the platform folder).
+      return [];
+    }
+  };
+  const platform = entries(folder).find((entry) => entries(join(folder, entry)).includes("chrome-headless-shell"));
+  return platform === undefined ? undefined : join(folder, platform, "chrome-headless-shell");
 }

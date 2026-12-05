@@ -2,7 +2,7 @@ import { recordingVoicePrefix, speculativePrefill, type SpokenReplyHolder } from
 import { cameraFrameOf } from "../features/device/camera.js";
 import { providerCredentialRevision } from "../features/models/credential-revision.js";
 import { z } from "zod";
-import { ownerRequestSigner } from "../features/browser/host.js";
+import { ownerRequestSigner } from "../features/browser/signing.js";
 import {
   type ProviderInstance,
   type ProviderExecutionOptions,

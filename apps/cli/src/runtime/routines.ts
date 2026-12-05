@@ -19,7 +19,7 @@ import {
   localeOf,
   navPath,
 } from "@tavi/contracts";
-import { createOwnerRenderer } from "../features/browser/host.js";
+import { createOwnerRenderer } from "../features/browser/lazy.js";
 import { rememberedWorkspaceZone } from "../features/memory/owner.js";
 import { ANY_DESTINATION, destinationAllowed, parseDestinationEntry } from "../features/channels/destination.js";
 import { registerRoutineTools } from "../features/routines/tools.js";

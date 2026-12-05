@@ -96,8 +96,11 @@ while they are disabled: the owner imports their code only when their plugin
 starts, so a disabled one costs no memory (about 1.4 MB of heap for flights).
 The catalog still lists a disabled channel by its descriptor, and the router
 and guard by their manifests, which are all that load of them. The
-browser, PDF and video engines stay loaded when their tools are off, since
-page rendering, reports and video ingestion use them too.
+browser's engine and live view load at its first use, and its page renderer at
+the first page a report or routine renders: an owner whose browser is off or
+unused loads only its Chromium check and the identity `web_fetch` signs with.
+The PDF and video engines stay loaded when their tools are off, since reports
+and video ingestion use them too.
 
 ### Reference replacements
 

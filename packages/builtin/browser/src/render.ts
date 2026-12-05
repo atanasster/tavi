@@ -6,7 +6,7 @@ import { TaviError, type RenderCapabilities, type RenderedDocument, type RenderP
 import { errorMessage } from "@tavi/contracts/util";
 import type { Browser, Page } from "playwright";
 
-import { PLAYWRIGHT_MISSING_MESSAGE, launchChromium, playwrightInstalled } from "./chromium.js";
+import { launchChromium, playwrightInstalled, playwrightRenderCapabilities } from "./chromium.js";
 
 /**
  * Real HTML → PDF renderer over Playwright's Chromium.
@@ -64,14 +64,7 @@ export function createPlaywrightRenderer(options: PlaywrightRendererOptions = {}
   return {
     capabilities(): RenderCapabilities {
       // Only the default launch speaks for Playwright; an injected one makes no claim.
-      if (options.launch === undefined && !(options.playwrightInstalled ?? playwrightInstalled)()) {
-        return { available: false, provider: "playwright", detail: PLAYWRIGHT_MISSING_MESSAGE };
-      }
-      return {
-        available: true,
-        provider: "playwright",
-        detail: "headless Chromium; readiness is confirmed by the first render, not probed here",
-      };
+      return playwrightRenderCapabilities(options.launch === undefined ? (options.playwrightInstalled ?? playwrightInstalled) : () => true);
     },
 
     async renderPdf(input: RenderPdfInput): Promise<RenderedDocument> {

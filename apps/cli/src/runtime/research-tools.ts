@@ -13,7 +13,7 @@ import {
   localeOf,
   navPath,
 } from "@tavi/contracts";
-import { createOwnerRenderer } from "../features/browser/host.js";
+import { createOwnerRenderer } from "../features/browser/lazy.js";
 import { registerAssistantTools } from "../features/tools/assistant.js";
 import { registerMathTool } from "../features/tools/math.js";
 import { registerSkillProposeTool } from "../features/skills/propose.js";

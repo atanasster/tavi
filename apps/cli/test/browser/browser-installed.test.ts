@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ownerBrowserInstalled } from "../../src/features/browser/host.js";
+import { ownerBrowserInstalled } from "../../src/features/browser/lazy.js";
 
 afterEach(() => {
   vi.useRealTimers();

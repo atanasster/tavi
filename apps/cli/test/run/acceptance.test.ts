@@ -369,7 +369,8 @@ const LAZY_PLUGINS: readonly { id: string; folder: string; light: readonly strin
   { id: "tavi.guard", folder: "guard", light: ["manifest"], expected: "lazy" },
   { id: "tavi.flights", folder: "flights", light: [], expected: "lazy" },
   { id: "tavi.desktop", folder: "desktop", light: [], expected: "lazy" },
-  { id: "tavi.browser", folder: "browser", light: [], expected: "loaded" },
+  // The browser's Chromium check (the renderer's capabilities) and its identity (web_fetch's signer) are light.
+  { id: "tavi.browser", folder: "browser", light: ["chromium", "identity"], expected: "lazy" },
   { id: "tavi.pdf", folder: "pdf", light: [], expected: "loaded" },
   { id: "tavi.video", folder: "video", light: [], expected: "loaded" },
   { id: "tavi.collectors", folder: "collectors", light: [], expected: "loaded" },
@@ -479,6 +480,14 @@ describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
     expect(summary.totals.bytes, "bytes of modules the device owner loads").toBeLessThanOrEqual(ceiling?.bytes ?? 0);
     // An English workspace with no device connected loads no other language's catalogue.
     expect(summary.files.map((file) => file.path).filter((path) => /core-(canvas-)?bg\b/.test(path))).toEqual([]);
+    // The browser's engine, live view and renderer load at their first use, not at start: its Chromium check and
+    // identity may load, nothing else of it.
+    expect(
+      summary.files
+        .map((file) => file.path)
+        .filter((path) => path.includes("packages/builtin/browser/dist/") && !/\/(chromium|identity)\.mjs$/.test(path)),
+      "browser modules the device owner loads at start",
+    ).toEqual([]);
   }, 120_000);
 
   // The MCP client, its SDK, AJV and undici are loaded when the first MCP server starts (or flights, which uses

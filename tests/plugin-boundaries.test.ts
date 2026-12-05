@@ -190,7 +190,17 @@ const COMPOSITION: readonly CompositionOwner[] = [
   { packages: ["@tavi/plugin-pdf", "@tavi/pdf-ocr"], owners: { "features/pdf/host.ts": "any" } },
   { packages: ["@tavi/plugin-video", "@tavi/video-pose", "@tavi/video-transcribe"], owners: { "features/video/host.ts": "any" } },
   { packages: ["@tavi/plugin-sandbox", "@tavi/plugin-limits", "@tavi/plugin-worker"], owners: { "features/sandbox/host.ts": "any" } },
-  { packages: ["@tavi/plugin-browser"], owners: { "features/browser/host.ts": "any" } },
+  // The browser's engine is put together in its host, reached by `import()` at first use; at start the owner holds
+  // stand-ins that take the light Chromium check and load the renderer at the first render, and `web_fetch` signs
+  // with the browser's identity alone.
+  {
+    packages: ["@tavi/plugin-browser"],
+    owners: {
+      "features/browser/host.ts": ["./playwright", "./live"],
+      "features/browser/lazy.ts": ["./chromium", "./render"],
+      "features/browser/signing.ts": ["./identity"],
+    },
+  },
   { packages: ["@tavi/plugin-desktop"], owners: { "features/desktop/host.ts": "any" } },
   { packages: ["@tavi/plugin-flights"], owners: { "features/flights/host.ts": "any" } },
   { packages: ["@tavi/plugin-collectors"], owners: { "features/collectors/host.ts": "any" } },

@@ -18,7 +18,7 @@ import {
   workspacePackageDirectories,
   type DependencyManifest,
 } from "./support/dependency-rules.js";
-import { importedBy } from "./support/imports.js";
+import { importedBy, staticallyImportedBy } from "./support/imports.js";
 
 /**
  * Package boundary checks.
@@ -350,6 +350,34 @@ describe("declared dependency direction", () => {
     const toolImports = internal("apps/cli/src/features/video/tools.ts");
     expect(toolImports).toContain("@tavi/contracts");
     expect(toolImports.filter((specifier) => specifier !== "@tavi/contracts" && !specifier.startsWith("@tavi/contracts/"))).toEqual([]);
+  });
+
+  it("keeps the browser engine off the owner's start: its host is reached only by import(), its stand-ins name its light modules", () => {
+    const sources = (directory: string): string[] =>
+      (readdirSync(join(repositoryRoot, directory), { recursive: true }) as string[])
+        .filter((name) => /\.(ts|tsx|mts)$/.test(name))
+        .map((name) => join(directory, name));
+    const text = (file: string): string => readFileSync(join(repositoryRoot, file), "utf8");
+    const browserModules = (specifiers: readonly string[]): string[] =>
+      specifiers.filter((specifier) => specifier.startsWith("@tavi/plugin-browser/"));
+    // The engine's wrapper and the live view's producer, only in the host the owner imports at first use.
+    expect(browserModules(staticallyImportedBy(text("apps/cli/src/features/browser/host.ts"))).sort()).toEqual([
+      "@tavi/plugin-browser/live",
+      "@tavi/plugin-browser/playwright",
+    ]);
+    // What loads at start names only the light modules: the Chromium check and the request signer's identity.
+    expect(browserModules(staticallyImportedBy(text("apps/cli/src/features/browser/lazy.ts")))).toEqual(["@tavi/plugin-browser/chromium"]);
+    expect(browserModules(staticallyImportedBy(text("apps/cli/src/features/browser/signing.ts")))).toEqual([
+      "@tavi/plugin-browser/identity",
+    ]);
+    const host = join(repositoryRoot, "apps/cli/src/features/browser/host.js");
+    const namesHost = (file: string, specifiers: readonly string[]): boolean =>
+      specifiers.some((specifier) => specifier.startsWith(".") && join(repositoryRoot, dirname(file), specifier) === host);
+    const reachesHost = (file: string): boolean => namesHost(file, staticallyImportedBy(text(file)));
+    const importers = sources("apps/cli/src").filter((file) => namesHost(file, importedBy(text(file))));
+    // The host is imported: the check below is not vacuous.
+    expect(importers.map((file) => file.split(sep).join("/"))).toEqual(["apps/cli/src/runtime/browser.ts"]);
+    for (const file of sources("apps/cli/src")) expect(reachesHost(file), file).toBe(false);
   });
 
   it("keeps the sandbox modules replaceable: one owner module names them, everything else sees the ports", () => {

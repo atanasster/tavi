@@ -6,7 +6,8 @@ import { temporaryDirectories } from "@tavi/test-support";
 import type { Browser, BrowserContext, BrowserType, LaunchOptions } from "playwright";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { browsersRoot, chromiumInstalled, createConfinedChromium, headlessShellOf } from "../src/confined.js";
+import { browsersRoot, chromiumInstalled, headlessShellOf } from "../src/chromium.js";
+import { createConfinedChromium } from "../src/confined.js";
 
 /** Chromium confined, against a fake Playwright and confinement: what a launch is given, and how a mode is chosen. */
 

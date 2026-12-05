@@ -21,6 +21,11 @@
       "types": "./dist/chromium.d.mts",
       "import": "./dist/chromium.mjs"
     },
+    "./identity": {
+      "development": "./src/identity.ts",
+      "types": "./dist/identity.d.mts",
+      "import": "./dist/identity.mjs"
+    },
     "./live": {
       "development": "./src/live.ts",
       "types": "./dist/live.d.mts",
@@ -70,6 +75,10 @@
       "./chromium": {
         "types": "./dist/chromium.d.mts",
         "import": "./dist/chromium.mjs"
+      },
+      "./identity": {
+        "types": "./dist/identity.d.mts",
+        "import": "./dist/identity.mjs"
       },
       "./live": {
         "types": "./dist/live.d.mts",

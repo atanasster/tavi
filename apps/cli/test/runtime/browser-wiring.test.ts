@@ -28,9 +28,9 @@ vi.mock("../../src/features/browser/host.js", async (importOriginal) => {
       built.browser = options;
       return createFixtureBrowser();
     },
-    ownerRequestSigner: () => signer,
   };
 });
+vi.mock("../../src/features/browser/signing.js", () => ({ ownerRequestSigner: () => signer }));
 vi.mock("@tavi/runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tavi/runtime")>();
   return {
@@ -66,8 +66,20 @@ async function compose(): Promise<TaviRuntime> {
 }
 
 describe("the browser's production wiring", () => {
+  it("builds the engine at its first use, not at composition", async () => {
+    const runtime = await compose();
+    expect(built.browser).toBeUndefined();
+    // A task's end, with no session, does not build it either.
+    await runtime.browser.taskEnded?.("t1");
+    expect(built.browser).toBeUndefined();
+    const session = await runtime.browser.createSession({ workspaceId: "default", taskId: "t1" });
+    expect(built.browser).toBeDefined();
+    expect(session.sessionId).toBeTruthy();
+  });
+
   it("asks the browser tools which frames a session may read: its page's own host, never another", async () => {
-    await compose();
+    const runtime = await compose();
+    await runtime.browser.createSession({ workspaceId: "default", taskId: "t1" });
     const allowed = built.browser?.isFrameHostAllowed;
     expect(allowed).toBeDefined();
     expect(allowed?.("https://shop.example", "https://shop.example/cart", "default", "s1")).toBe(true);
