@@ -635,6 +635,26 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
         npm_config_update_notifier: "false",
       },
     });
+    // The terminal UI (`terminal-ui`'s Ink and React) is a pack of the CLI's optional peers, which npm leaves out:
+    // `tavi chat` is run from this install below, so they are added at the versions the packed CLI asks for.
+    const cli = packages.find((entry) => entry.name === "@tavi/cli");
+    if (cli === undefined) throw new Error("cli package missing");
+    const peers = (packedManifest(tarballPath(cli)) as { readonly peerDependencies?: Record<string, string> }).peerDependencies ?? {};
+    const terminalUi = ["ink", "react"].map((name) => {
+      const range = peers[name];
+      // An undeclared peer would install whatever the registry has last: the packed CLI must name its version.
+      if (range === undefined) throw new Error(`the packed CLI declares no ${name} peer`);
+      return `${name}@${range}`;
+    });
+    run("npm", ["install", "--no-audit", "--no-fund", ...terminalUi], {
+      encoding: "utf8",
+      cwd: installDirectory,
+      env: {
+        ...process.env,
+        npm_config_cache: join(installDirectory, ".npm-cache"),
+        npm_config_update_notifier: "false",
+      },
+    });
   }, 900_000);
 
   it.skipIf(!installGateEnabled)(
@@ -741,7 +761,8 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
       // peer or an installed optional one — and before the CLI declares it,
       // nothing may install it at all.
       const cli = [...reachable.values()].find((installedPackage) => installedPackage.name === "@tavi/cli");
-      const cliDeclaresReact = cli !== undefined && "react" in (readInstalledManifest(cli).dependencies ?? {});
+      const cliManifest = cli === undefined ? undefined : readInstalledManifest(cli);
+      const cliDeclaresReact = cliManifest !== undefined && "react" in { ...cliManifest.dependencies, ...cliManifest.peerDependencies };
       if (!cliDeclaresReact) expect(names, "react is installed with no declared consumer").not.toContain("react");
       const ours = [...reachable.values()].filter((candidate) => candidate.name.startsWith("@tavi/") && candidate.name !== "@tavi/cli");
       for (const entry of ours) {
@@ -1031,6 +1052,9 @@ describe("the prebuilt installer", () => {
         ).toContain(cliVersion);
         // Every pack, the CLI's optional peers included: plugin authoring's bundler is there.
         expect(existsSync(join(home, "tavi", "app", "node_modules", "rolldown", "package.json")), "rolldown is installed").toBe(true);
+        // And the terminal UI's: Ink and React.
+        for (const name of ["ink", "react"])
+          expect(existsSync(join(home, "tavi", "app", "node_modules", name, "package.json")), `${name} is installed`).toBe(true);
       },
       900_000,
     );

@@ -524,8 +524,25 @@ describe("declared dependency direction", () => {
   it("pins Ink exactly: the chat's live-region bound depends on 7.1.1's rule for clearing the terminal", () => {
     // Moving the pin is a decision, not an update: re-check that `tavi chat`'s live region stays under the
     // viewport against Ink's `shouldClearTerminalForFrame` first, then change this line with it.
-    const cli = manifest("apps/cli/package.json") as { readonly dependencies?: Record<string, string> };
-    expect(cli.dependencies?.["ink"]).toBe("7.1.1");
+    const cli = manifest("apps/cli/package.json") as ReturnType<typeof manifest> & {
+      readonly peerDependenciesMeta?: Record<string, { readonly optional?: boolean }>;
+    };
+    // Pinned where the pack config says: in the CLI's dependencies while core holds it; a pack's third-party
+    // package is an optional peer instead, and a dev dependency so a checkout has it.
+    const packs = (
+      JSON.parse(readFileSync(join(repositoryRoot, "scripts", "packs.config.json"), "utf8")) as {
+        readonly packs: readonly { readonly id: string; readonly external: readonly string[] }[];
+      }
+    ).packs;
+    const pack = packs.find((candidate) => candidate.external.includes("ink"));
+    expect(pack, "the pack that holds Ink").toBeDefined();
+    if (pack?.id === "core") expect(cli.dependencies?.["ink"]).toBe("7.1.1");
+    else {
+      expect(cli.dependencies?.["ink"]).toBeUndefined();
+      expect(cli.peerDependencies?.["ink"]).toBe("7.1.1");
+      expect(cli.peerDependenciesMeta?.["ink"]?.optional).toBe(true);
+      expect(cli.devDependencies?.["ink"]).toBe("7.1.1");
+    }
   });
 
   it("pins the AI SDK exactly, with one copy of each of its packages in the lockfile", () => {

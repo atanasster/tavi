@@ -537,7 +537,7 @@ tavi onboard import [--from openclaw|hermes] [--dry-run] [--with-secrets] [--jso
 - **First idea:** three prompts at once from `ideas chips` (ideas, or chips for what Tavi can do here, else the flow's own), and a background `ideas refresh` on an owner while Ideas are on; the chosen one opens `tavi chat --draft`, unsent.
 - **Apps and search:** the canvas's; `tavi setup search` adds a provider here, and `tavi apps connect <app>` connects an app (`tavi apps connect gmail`, say).
 - **Owner:** with a running `tavi serve`, every write and verify goes through it over IPC; with none, the data directory is opened here and the same commands run in this process.
-- **Prompts:** Ink at a terminal; one line per prompt, numbered choices and no live region with `--plain`, `TERM=dumb`, `TAVI_SCREEN_READER=1`, or when standard input is not a terminal.
+- **Prompts:** Ink at a terminal; one line per prompt, numbered choices and no live region with `--plain`, `TERM=dumb`, `TAVI_SCREEN_READER=1`, when standard input is not a terminal, or on an install without the `terminal-ui` pack. Without that pack the chosen first idea is not opened in `tavi chat`: setup prints the line saying how to install the pack, then `start it with: tavi chat --draft '<idea>'`, so the idea can be opened once the pack is added.
 - **Exit codes:** `0` no required step open, `3` one open, `4` an owner is needed, `130` cancelled (progress kept).
 - **First run:** `tavi chat` and `tavi run` at a terminal, on an install that has no model and was never set up, ask at each start until a model is set up: *No model is set up. Run `tavi onboard` now (about 2 minutes)? [Y/n]*. `tavi serve` asks nothing: it prints one line saying to run `tavi chat` or `tavi ui` (or `tavi onboard`), then serves; under `TAVI_SERVICE=1` it prints nothing. Ctrl-C there stops the command too (exit `130`). An install that had a model before onboarding existed is never asked. Without a terminal, `tavi run`'s error names `tavi onboard`.
 
@@ -663,6 +663,10 @@ A task with no running turn — finished, or suspended on an approval, a review 
 A terminal UI over a live `tavi serve`. The first prompt you type is dispatched
 to the owner as a run, with an approval policy of `client`, and its stream is
 rendered as it arrives.
+
+The terminal UI (Ink and React) is the `terminal-ui` pack. Without it, `tavi
+chat` prints `The terminal UI is not installed. Install it with: tavi plugins
+install terminal-ui` and exits `4`, before any setup is offered.
 
 ```text
 tavi chat [--workspace <id>] [--principal <id>] [--data-dir <path>]

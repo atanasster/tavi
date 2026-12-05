@@ -103,6 +103,20 @@ describe("CLI start-up imports", () => {
     expect(heavyReachedFrom(chunkOf(source))).toEqual([]);
   });
 
+  // Ink and React are the `terminal-ui` pack's, which an install may leave out: only the terminal UI's chunk, loaded
+  // by import() where that is caught, imports them, and no other command reaches them.
+  it("imports Ink and React only from the terminal UI's chunk", () => {
+    const tui = chunkOf("tui/index.ts");
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const importing = chunks.filter((file) =>
+      staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some(
+        (specifier) => ["ink", "react"].includes(specifier) || specifier.startsWith("react/"),
+      ),
+    );
+    expect(importing).toEqual([tui.slice(dist.length + 1)]);
+    expect(staticGraphOf(join(dist, "main.mjs"))).not.toContain(tui);
+  });
+
   // Attaching asks for the discovery files, the ownership probe and the IPC client
   // alone: `@tavi/runtime/owner-attach`, never the runtime's root, whose import
   // loads the SQLite loader and every repository and service.

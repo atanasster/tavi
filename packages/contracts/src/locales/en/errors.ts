@@ -17,6 +17,7 @@ export const errors = {
   "error.plugin.noCommand": "no plugin adds /{name}",
   "error.plugin.notInstalled": "{pluginId} is not installed. Install it with: tavi plugins install {pluginId}",
   "error.plugin.authoringNotInstalled": "Plugin authoring is not installed. Install it with: tavi plugins install authoring",
+  "error.plugin.terminalUiNotInstalled": "The terminal UI is not installed. Install it with: tavi plugins install terminal-ui",
   // Channels.
   "error.channels.notInstalled": "No channel {providerId} is installed",
   "error.channels.noConnection": "No such connection in this workspace",

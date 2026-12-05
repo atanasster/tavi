@@ -129,9 +129,9 @@ function resolveFrom(from: string, name: string): string | undefined {
  * dependencies, required peers and installed optional dependencies, at every
  * depth. A package's `taviBundled` development dependencies count as its
  * dependencies: their code ships inside its build (`@tavi/plugin-pdf`'s
- * child), so their licences and peers are the install's too. The CLI's TUI
- * stack is left out (it is ruled per package by `DEPENDENCY_EXCEPTIONS`), as
- * are other devDependencies. `bundled: "skip"` walks a packed install, where
+ * child), so their licences and peers are the install's too. Optional peers
+ * are left out, the CLI's TUI stack among them (the `terminal-ui` pack's, ruled
+ * per package by `DEPENDENCY_EXCEPTIONS`), as are devDependencies. `bundled: "skip"` walks a packed install, where
  * bundled packages are not installed.
  */
 export function installedClosure(
@@ -146,9 +146,8 @@ export function installedClosure(
     if (seen.has(directory)) continue;
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as InstalledEntry["manifest"];
     seen.set(directory, { directory, manifest });
-    const tui = manifest.name === "@tavi/cli" ? (TUI_STACK as readonly string[]) : [];
     const required = [
-      ...Object.keys(manifest.dependencies ?? {}).filter((name) => !tui.includes(name)),
+      ...Object.keys(manifest.dependencies ?? {}),
       // Bundled code is not installed from a packed artifact; the release gate checks its notices ship instead.
       ...(options.bundled === "walk" ? (manifest.taviBundled ?? []) : []),
       ...Object.keys(manifest.peerDependencies ?? {}).filter((name) => manifest.peerDependenciesMeta?.[name]?.optional !== true),
@@ -181,9 +180,9 @@ export type Section = (typeof SECTIONS)[number];
 
 /** By package name, so the workspace manifests and the packed ones read the same table. */
 const DEPENDENCY_EXCEPTIONS: Readonly<Record<string, Readonly<Record<string, readonly Section[]>>>> = {
-  // The TUI: React and Ink, in the CLI and nowhere else. The CLI
-  // declares no reconciler of its own; Ink brings it.
-  "@tavi/cli": { react: ["dependencies", "devDependencies"], ink: ["dependencies"] },
+  // The TUI: React and Ink, in the CLI and nowhere else, as the `terminal-ui` pack's optional peers (and dev
+  // dependencies, so a checkout has them). The CLI declares no reconciler of its own; Ink brings it.
+  "@tavi/cli": { react: ["devDependencies", "peerDependencies"], ink: ["devDependencies", "peerDependencies"] },
   // An optional peer npm does not install, and the tests' own copy.
   "@tavi/plugin-browser": { playwright: ["devDependencies", "peerDependencies"] },
 };

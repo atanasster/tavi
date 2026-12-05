@@ -29,6 +29,14 @@ describe("optionalImport", () => {
     await expect(optionalImport("@tavi/plugin-pdf", "@tavi/plugin-pdf", () => Promise.reject(longer))).rejects.toBe(longer);
   });
 
+  it("answers undefined for a chunk of Tavi's own when any package of the pack it imports is not installed", async () => {
+    const chunk = "../tui/index.js";
+    for (const missing of ["ink", "react"])
+      await expect(optionalImport(chunk, ["ink", "react"], () => Promise.reject(notFound(missing)))).resolves.toBe(undefined);
+    const inner = notFound("yoga-layout");
+    await expect(optionalImport(chunk, ["ink", "react"], () => Promise.reject(inner))).rejects.toBe(inner);
+  });
+
   it("throws any other failure", async () => {
     const syntax = new SyntaxError("Unexpected token");
     await expect(optionalImport("@tavi/plugin-pdf", "@tavi/plugin-pdf", () => Promise.reject(syntax))).rejects.toBe(syntax);

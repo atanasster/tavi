@@ -20,6 +20,12 @@ change behaviour or stored data.
   CLI. Without it, `validate` prints `Plugin authoring is not installed.
   Install it with: tavi plugins install authoring` and exits `4`. The
   prebuilt installer adds it, so a full install is unchanged.
+- The terminal UI is a pack of its own: Ink and React, which `tavi chat` and
+  onboarding's prompts at a terminal use, are now optional packages of the
+  CLI. Without them, `tavi chat` prints `The terminal UI is not installed.
+  Install it with: tavi plugins install terminal-ui` and exits `4`, and
+  onboarding asks its questions as plain lines. The prebuilt installer adds
+  them, so a full install is unchanged.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

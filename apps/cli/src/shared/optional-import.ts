@@ -27,13 +27,20 @@ function isMissingPackage(error: unknown, packageName: string): boolean {
 /**
  * The module `specifier` names (`packageName` or one of its subpaths), or `undefined` when `packageName` is not
  * installed. Any other failure, a package missing inside it included, is thrown. A caller that wants the bundler and
- * the type checker to see the specifier passes `() => import("<it>")` as `importer`.
+ * the type checker to see the specifier passes `() => import("<it>")` as `importer`. A module of Tavi's own that
+ * imports a pack's packages statically (a CLI chunk) is imported the same way, naming every one of them: it is
+ * `undefined` when any of them is not installed.
  */
-export async function optionalImport<T>(specifier: string, packageName: string, importer: Importer = nativeImport): Promise<T | undefined> {
+export async function optionalImport<T>(
+  specifier: string,
+  packageName: string | readonly string[],
+  importer: Importer = nativeImport,
+): Promise<T | undefined> {
   try {
     return (await importer(specifier)) as T;
   } catch (error) {
-    if (isMissingPackage(error, packageName)) return undefined;
+    const names: readonly string[] = typeof packageName === "string" ? [packageName] : packageName;
+    if (names.some((name) => isMissingPackage(error, name))) return undefined;
     throw error;
   }
 }

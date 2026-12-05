@@ -1,14 +1,16 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { keyedError } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
-import { EXIT } from "./cli/exit.js";
+import { EXIT, refusalExit } from "./cli/exit.js";
 import { BUILD_ID } from "./build-id.js";
 import { UsageError, parseArgs, type ParsedCommand } from "./cli/parse.js";
 import { formatHelp, formatVersion } from "./cli/help.js";
 import { fittedText, pageWidth } from "./shared/terminal-text.js";
 import { resolveDataDirectory } from "./shared/data-directory.js";
+import { loadTerminalUi } from "./shared/terminal-ui.js";
 import { MIN_NODE_VERSION, nodeVersionReport } from "./shared/node-version.js";
 import { checkoutRevision } from "./cli/checkout-revision.js";
 import { type CliIo, DEFAULT_IO } from "./cli/io.js";
@@ -550,13 +552,16 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       // profiling marks (~148 MiB), which a long conversation accumulates, and a
       // `NODE_ENV` left over in a shell is not a choice to pay that.
       process.env["NODE_ENV"] = "production";
+      // Loaded for this command alone: no other command pays for React, Ink and Yoga. They are the `terminal-ui`
+      // pack's, and an install without it says how to add it before any setup is offered.
+      const terminalUi = await loadTerminalUi();
+      if (terminalUi === undefined) return refusalExit(io, keyedError("UNAVAILABLE", "error.plugin.terminalUiNotInstalled"));
       // A replay plays a recording and calls no model, so it is never offered setup.
       if (parsed.chat.replay === undefined) {
         const stopped = await offerFirstRun(resolveCommand(parsed.chat).dataDirectory, io, options.onboard ?? {}, "chat");
         if (stopped !== undefined) return stopped;
       }
-      // Loaded for this command alone: no other command pays for React, Ink and Yoga.
-      const { runChat } = await import("./tui/index.js");
+      const { runChat } = terminalUi;
       return runChat(
         resolveCommand(parsed.chat),
         { stdout: process.stdout, stdin: process.stdin, stderr: io.stderr },

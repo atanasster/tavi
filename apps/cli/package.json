@@ -61,8 +61,6 @@
     "@tavi/runtime": "workspace:*",
     "@tavi/sensors": "workspace:*",
     "ajv": "8.20.0",
-    "ink": "7.1.1",
-    "react": "catalog:",
     "string-width": "8.3.0",
     "undici": "8.12.4",
     "ws": "catalog:",
@@ -81,15 +79,25 @@
     "@tavi/channel-kit": "workspace:*",
     "@types/react": "catalog:",
     "@types/ws": "catalog:",
+    "ink": "7.1.1",
+    "react": "catalog:",
     "rolldown": "1.3.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "ink": "7.1.1",
+    "react": "catalog:",
     "rolldown": "1.3.2"
   },
   "peerDependenciesMeta": {
+    "ink": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
     "rolldown": {
       "optional": true
     }

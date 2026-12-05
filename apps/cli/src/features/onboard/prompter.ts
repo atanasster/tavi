@@ -1,6 +1,7 @@
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
 import { yesNoHint, yesNoOf } from "../../shared/terminal-words.js";
+import { loadTerminalUi } from "../../shared/terminal-ui.js";
 
 /**
  * The prompts `tavi onboard` and `tavi setup` ask: pure questions answered by a renderer. The steps never touch a
@@ -213,4 +214,15 @@ export function wantsPlainPrompts(
   options: { readonly plain?: boolean; readonly isTty: boolean },
 ): boolean {
   return options.plain === true || !options.isTty || env["TERM"] === "dumb" || env["TAVI_SCREEN_READER"] === "1";
+}
+
+/**
+ * An interactive terminal's prompter: Ink's, loaded from `tavi chat`'s own chunk (no other run pays for React), or,
+ * without the `terminal-ui` pack, plain lines on `streams`, as `--plain` asks them.
+ */
+export async function createTerminalPrompter(streams: LinePrompterStreams): Promise<Prompter> {
+  const terminalUi = await loadTerminalUi();
+  return terminalUi === undefined
+    ? createLinePrompter(streams)
+    : terminalUi.createInkPrompter({ stdin: process.stdin, stdout: process.stdout });
 }
