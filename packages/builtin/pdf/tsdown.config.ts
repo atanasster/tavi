@@ -1,5 +1,7 @@
 import { defineConfig } from "tsdown";
 
+import { oneByteOutput } from "../../../scripts/tsdown-preset.mjs";
+
 export default defineConfig([
   {
     entry: ["src/host.ts"],
@@ -9,6 +11,7 @@ export default defineConfig([
     clean: true,
     sourcemap: true,
     target: "node22",
+    ...oneByteOutput(),
   },
   {
     // The child is spawned, never imported, and bundles everything it runs: under srt it may read its own
@@ -24,6 +27,7 @@ export default defineConfig([
     clean: false,
     sourcemap: false,
     target: "node22",
+    ...oneByteOutput(),
     deps: { alwaysBundle: [/.*/] },
   },
 ]);

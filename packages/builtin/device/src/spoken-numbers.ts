@@ -88,7 +88,8 @@ export function speakable(text: string, language: string): string {
   // Money: a currency sign, the amount, and a scale after it ($2.5 billion, $5k).
   const magnitude = lang.magnitudes.map(([pattern]) => pattern.source).join("|");
   out = out.replace(
-    new RegExp(String.raw`([$€£])\s?(${n})(?:\s?(${magnitude}))?(?![\p{L}\p{N}])`, "gu"),
+    // The euro sign as an escape: no bundler may escape a raw template, and the built file stays one byte a character.
+    new RegExp(String.raw`([$\u20AC£])\s?(${n})(?:\s?(${magnitude}))?(?![\p{L}\p{N}])`, "gu"),
     (match, sign: string, raw: string, scale: string | undefined) => {
       const currency = lang.currencies[sign];
       if (currency === undefined) return match;

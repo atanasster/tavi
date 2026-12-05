@@ -1,5 +1,7 @@
 import { defineConfig } from "tsdown";
 
+import { oneByteOutput } from "../../../scripts/tsdown-preset.mjs";
+
 /**
  * Two builds: the manifest, for the owner and the CLI (Node), and the viewer,
  * one browser script with nothing inline and no eval, under its document's
@@ -16,6 +18,7 @@ export default defineConfig([
     clean: true,
     sourcemap: true,
     target: "node22",
+    ...oneByteOutput(),
   },
   {
     entry: { live: "src/live.ts" },

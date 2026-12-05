@@ -1,5 +1,7 @@
 import { defineConfig } from "tsdown";
 
+import { oneByteOutput } from "../../../scripts/tsdown-preset.mjs";
+
 /**
  * The package's three entry points, and two built files nothing imports:
  * `host-process`, which `paths.ts` spawns as srt's host process, and
@@ -13,4 +15,5 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: "node22",
+  ...oneByteOutput(),
 });

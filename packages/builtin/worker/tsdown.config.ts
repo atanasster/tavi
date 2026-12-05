@@ -1,5 +1,7 @@
 import { defineConfig } from "tsdown";
 
+import { oneByteOutput } from "../../../scripts/tsdown-preset.mjs";
+
 export default defineConfig([
   {
     entry: ["src/index.ts"],
@@ -9,6 +11,7 @@ export default defineConfig([
     clean: true,
     sourcemap: true,
     target: "node22",
+    ...oneByteOutput(),
   },
   {
     // The worker runs confined, reading only its own folder: one file, zod and the message formatter inside it.
@@ -19,6 +22,7 @@ export default defineConfig([
     clean: false,
     sourcemap: false,
     target: "node22",
+    ...oneByteOutput(),
     noExternal: ["zod", "@tavi/contracts/i18n"],
   },
 ]);

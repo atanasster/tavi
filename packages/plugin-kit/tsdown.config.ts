@@ -1,4 +1,6 @@
 import { defineConfig } from "tsdown";
+
+import { oneByteOutput } from "../../scripts/tsdown-preset.mjs";
 export default defineConfig({
   entry: {
     heartbeat: "src/heartbeat/index.ts",
@@ -12,4 +14,5 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: "node22",
+  ...oneByteOutput({ utf8Chunks: ["ideas"] }),
 });

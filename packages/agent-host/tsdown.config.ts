@@ -1,5 +1,7 @@
 import { defineConfig } from "tsdown";
 
+import { oneByteOutput } from "../../scripts/tsdown-preset.mjs";
+
 export default defineConfig({
   tsconfig: "tsconfig.build.json",
   entry: {
@@ -26,5 +28,6 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: "node22",
+  ...oneByteOutput(),
   deps: { neverBundle: ["better-sqlite3"] },
 });

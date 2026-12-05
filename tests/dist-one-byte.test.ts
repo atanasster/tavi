@@ -17,11 +17,40 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Each package on the preset, with the chunk names (before the hash) it keeps in UTF-8. */
 const PACKAGES: readonly { readonly dir: string; readonly utf8Chunks: readonly string[] }[] = [
   { dir: "packages/contracts", utf8Chunks: ["core-bg", "core-canvas-bg"] },
+  { dir: "packages/runtime", utf8Chunks: [] },
+  { dir: "packages/agent-host", utf8Chunks: [] },
+  { dir: "packages/client", utf8Chunks: [] },
+  { dir: "packages/node-kit", utf8Chunks: [] },
+  { dir: "packages/child-kit", utf8Chunks: [] },
+  // A catalogue of ideas, a quarter of it Cyrillic: escaped it would cost more than two bytes a character.
+  { dir: "packages/plugin-kit", utf8Chunks: ["ideas"] },
+  { dir: "packages/sensors", utf8Chunks: [] },
+  { dir: "apps/cli", utf8Chunks: [] },
+  { dir: "packages/builtin/browser", utf8Chunks: [] },
+  { dir: "packages/builtin/browser-view", utf8Chunks: [] },
+  { dir: "packages/builtin/collectors", utf8Chunks: [] },
+  { dir: "packages/builtin/defaults", utf8Chunks: [] },
+  { dir: "packages/builtin/desktop", utf8Chunks: [] },
+  { dir: "packages/builtin/device", utf8Chunks: [] },
+  { dir: "packages/builtin/flights", utf8Chunks: [] },
+  { dir: "packages/builtin/gmail", utf8Chunks: [] },
+  { dir: "packages/builtin/guard", utf8Chunks: [] },
+  { dir: "packages/builtin/limits", utf8Chunks: [] },
+  { dir: "packages/builtin/local", utf8Chunks: [] },
+  { dir: "packages/builtin/mailgun", utf8Chunks: [] },
+  { dir: "packages/builtin/pdf", utf8Chunks: [] },
+  { dir: "packages/builtin/router", utf8Chunks: [] },
+  { dir: "packages/builtin/sandbox", utf8Chunks: [] },
+  { dir: "packages/builtin/sensors", utf8Chunks: [] },
+  { dir: "packages/builtin/site-skills", utf8Chunks: [] },
+  { dir: "packages/builtin/telegram", utf8Chunks: [] },
+  { dir: "packages/builtin/video", utf8Chunks: [] },
+  { dir: "packages/builtin/worker", utf8Chunks: [] },
 ];
 
-/** Whether `file` (relative to dist) is one of the hashed chunks named in `utf8Chunks`: `core-bg-<hash>.mjs`. */
+/** Whether `file` (relative to dist) is a chunk named in `utf8Chunks`: `core-bg-<hash>.mjs`, or an entry `ideas.mjs`. */
 function isUtf8Chunk(file: string, utf8Chunks: readonly string[]): boolean {
-  return utf8Chunks.some((name) => new RegExp(`^${name}-[A-Za-z0-9_-]{8}\\.mjs$`).test(file));
+  return utf8Chunks.some((name) => new RegExp(`^${name}(-[A-Za-z0-9_-]{8})?\\.mjs$`).test(file));
 }
 
 /** The generated columns of a v3 source map, per line, decoded from base64 VLQ. */
@@ -67,10 +96,13 @@ describe("one-byte build output", () => {
       }
       expect(wide).toEqual([]);
     });
-    it.skipIf(!built)(`${dir}: its UTF-8 chunks are written in UTF-8`, () => {
-      const chunks = builtModules(dist).filter((file) => isUtf8Chunk(file, utf8Chunks));
-      expect(chunks).toHaveLength(utf8Chunks.length);
-      for (const file of chunks) expect(readFileSync(join(dist, file), "utf8"), file).toMatch(/[^\x00-\xff]/u);
+    if (utf8Chunks.length === 0) continue;
+    it.skipIf(!built)(`${dir}: each of its UTF-8 chunks is written in UTF-8`, () => {
+      for (const name of utf8Chunks) {
+        const chunks = builtModules(dist).filter((file) => isUtf8Chunk(file, [name]));
+        expect(chunks, name).toHaveLength(1);
+        for (const file of chunks) expect(readFileSync(join(dist, file), "utf8"), file).toMatch(/[^\x00-\xff]/u);
+      }
     });
     it.skipIf(!built)(`${dir}: its UTF-8 chunks' source maps stay within each line`, () => {
       for (const file of builtModules(dist).filter((name) => isUtf8Chunk(name, utf8Chunks))) {
