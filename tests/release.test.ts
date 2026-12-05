@@ -602,7 +602,6 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
         "@tavi/plugin-browser",
         "@tavi/plugin-defaults",
         "@tavi/plugin-local",
-        "@tavi/plugin-mailgun",
         "@tavi/plugin-sandbox",
       ]),
     );
@@ -1070,7 +1069,8 @@ describe("the prebuilt installer", () => {
             true,
           );
         // And each pack's first-party package the CLI keeps only as a development dependency: home sensors', model
-        // routing's, the guard's, flight search's and the Telegram and Gmail channels' among them.
+        // routing's, the guard's, flight search's, the Telegram, Gmail and Mailgun channels', and the channel kit they share
+        // (no package the CLI installs reaches it any more) among them.
         expect(packPackagesBeside(repositoryRoot)).toEqual(
           expect.arrayContaining([
             "@tavi/plugin-router",
@@ -1079,6 +1079,8 @@ describe("the prebuilt installer", () => {
             "@tavi/plugin-flights",
             "@tavi/plugin-telegram",
             "@tavi/plugin-gmail",
+            "@tavi/plugin-mailgun",
+            "@tavi/channel-kit",
           ]),
         );
         for (const name of packPackagesBeside(repositoryRoot))

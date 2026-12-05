@@ -188,7 +188,7 @@ describe("CLI start-up imports", () => {
 
   // A channel's pack: its code is loaded when its plugin (`tavi.<channel>`) starts, and its descriptor, which the catalog
   // lists the channel by, is built in as data, so an install without the pack still knows the channel's saved connections.
-  it.each(["telegram", "gmail"])("loads @tavi/plugin-%s's channel only by import(), its descriptor built in", (channel) => {
+  it.each(["telegram", "gmail", "mailgun"])("loads @tavi/plugin-%s's channel only by import(), its descriptor built in", (channel) => {
     const name = `@tavi/plugin-${channel}`;
     const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
     const statically = chunks.filter((file) =>

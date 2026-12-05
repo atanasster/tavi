@@ -222,6 +222,34 @@ describe("createChannelIngress", () => {
     expect(calls.verify).toBe(0);
   });
 
+  it("refuses a saved connection kept closed as an unknown one, logging why at most once an hour per connection", async () => {
+    const warned: { message: string; fields?: Record<string, unknown> }[] = [];
+    const asked: string[] = [];
+    const { send, calls, advance } = await setup({
+      closedBecause: (connectionId) => {
+        asked.push(connectionId);
+        return connectionId === "kept" ? "its pack is not installed" : undefined;
+      },
+      log: { error: () => {}, warn: (message, fields) => void warned.push({ message, ...(fields === undefined ? {} : { fields }) }) },
+    });
+    for (let attempt = 0; attempt < 3; attempt += 1)
+      expect(await send("POST", "/hooks/kept/events", "k:x")).toEqual({ status: 404, body: "not found" });
+    expect(await send("POST", "/hooks/nobody/events", "k:x")).toEqual({ status: 404, body: "not found" });
+    expect(warned).toEqual([
+      {
+        message: "ingress: a request to a connection that stays closed was refused",
+        fields: { connectionId: "kept", reason: "its pack is not installed" },
+      },
+    ]);
+    // Asked once for the saved connection in the hour (its later requests are throttled before it is), once for the other.
+    expect(asked).toEqual(["kept", "nobody"]);
+    advance(60 * 60 * 1000);
+    await send("POST", "/hooks/kept/events", "k:x");
+    expect(warned).toHaveLength(2);
+    expect(asked).toEqual(["kept", "nobody", "kept"]);
+    expect(calls.verify).toBe(0);
+  });
+
   it("charges an address's failures, and refuses it before reading a body once they are spent, without touching others", async () => {
     let clock = Date.parse(AT);
     const guards = createIngressGuards({ now: () => new Date(clock).toISOString(), failureBurst: 3 });

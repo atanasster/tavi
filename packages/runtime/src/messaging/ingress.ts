@@ -28,7 +28,17 @@ export interface ChannelIngressOptions {
   readonly now?: () => string;
   readonly rateBurst?: number;
   readonly ratePerSecond?: number;
-  readonly log?: { error(message: string, fields?: Record<string, unknown>): void };
+  readonly log?: {
+    error(message: string, fields?: Record<string, unknown>): void;
+    warn?(message: string, fields?: Record<string, unknown>): void;
+  };
+  /**
+   * Why a saved connection that is not open is, when the owner knows more than that (its channel's pack left out of
+   * this install, with how to add it). A request to it is answered as one to any unknown connection, its body never read
+   * and nothing run, and the reason is logged at most once an hour per connection, so the owner sees why its provider's
+   * deliveries are refused. Asked only outside that hour: it should be cheap for an id that names no saved connection.
+   */
+  readonly closedBecause?: (connectionId: string) => string | undefined;
   /**
    * The replay cache and rate limits, kept across handlers: a handler made again
    * (a new public address) must not forget the signatures already seen.
@@ -50,6 +60,8 @@ const MAX_REMEMBERED = 50_000;
  */
 const DEFAULT_FAILURE_BURST = 20;
 const MINUTE_MS = 60_000;
+/** How often a refused request to a closed connection is logged with its reason, per connection. */
+const CLOSED_LOG_INTERVAL_MS = 60 * MINUTE_MS;
 /** Addresses whose failures are remembered at most; the least recently seen is forgotten first. */
 const MAX_FAILURE_ADDRESSES = 4096;
 /** Body bytes every request being read may hold at once; past it a request is answered 503 and the provider retries. */
@@ -485,6 +497,20 @@ export function createChannelIngress(options: ChannelIngressOptions): (req: Inco
           .descriptorOf(providerId)
           ?.ingress?.find((route) => route.name === name && route.scope === scope && (route.methods as readonly string[]).includes(method));
 
+  /** When each closed connection's refusal was last logged: only saved connections, so bounded by them. */
+  const closedLogged = new Map<string, number>();
+  /** Logs why a request to a connection that is not open is refused, when the owner knows, at most once an hour. */
+  const noteClosed = (connectionId: string): void => {
+    // Throttled before the owner is asked: a flood at a saved connection costs a map lookup, not a reason each.
+    const at = Date.parse(now());
+    const last = closedLogged.get(connectionId);
+    if (last !== undefined && at - last < CLOSED_LOG_INTERVAL_MS) return;
+    const reason = options.closedBecause?.(connectionId);
+    if (reason === undefined) return;
+    closedLogged.set(connectionId, at);
+    options.log?.warn?.("ingress: a request to a connection that stays closed was refused", { connectionId, reason });
+  };
+
   return async (req, res) => {
     if (options.before !== undefined && (await options.before(req, res))) return;
     const url = new URL(req.url ?? "/", "http://ingress.invalid");
@@ -494,7 +520,11 @@ export function createChannelIngress(options: ChannelIngressOptions): (req: Inco
     if (target === undefined) return respond(res, 404, "not found");
     const providerId = target.scope === "provider" ? target.providerId : options.messaging.providerOf(target.connectionId);
     const route = routeOf(providerId, target.route, target.scope, method);
-    if (route === undefined || providerId === undefined) return respond(res, 404, "not found");
+    if (route === undefined || providerId === undefined) {
+      // A saved connection kept closed (its channel's pack left out): refused as any unknown one is, the owner told why.
+      if (providerId === undefined && target.scope === "connection") noteClosed(target.connectionId);
+      return respond(res, 404, "not found");
+    }
     // Each request takes one of its address's failures before any body is read, given back only once it verifies: an
     // address's unverified requests in flight never outnumber its burst, and once it is spent the address is refused
     // before any body is read. A flood costs a counter, not a buffer, and never the shared rate limit, which only a

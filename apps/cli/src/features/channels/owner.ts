@@ -940,13 +940,21 @@ function onlyTurnedOnOrOff(
     existing.providerId === payload.providerId &&
     Object.keys(payload.secrets ?? {}).length === 0 &&
     (payload.label === undefined || payload.label === existing.label) &&
-    // A setting its channel no longer declares is dropped on a save, as on any other.
-    sameSettings(
-      payload.settings,
-      Object.fromEntries(Object.entries(existing.settings).filter(([key]) => shipped.settings.some((field) => field.key === key))),
-    );
+    // As a save stores them: a setting its channel no longer declares is dropped, and one left out takes its default
+    // (a connection saved before a default was declared, or turned off by a client that sends the defaults).
+    sameSettings(asSaved(shipped, payload.settings), asSaved(shipped, existing.settings));
   if (!unchanged) throw channelNotInstalled(payload.providerId);
   return shipped;
+}
+
+/** The settings `descriptor` declares as a save keeps them, unchecked: each given value, else the field's default. */
+function asSaved<V>(descriptor: ChannelDescriptor, given: Readonly<Record<string, V>>): Record<string, V | string | number | boolean> {
+  return Object.fromEntries(
+    descriptor.settings.flatMap((field) => {
+      const value = given[field.key] ?? field.default;
+      return value === undefined || value === "" ? [] : [[field.key, value]];
+    }),
+  );
 }
 
 /** Whether two connections' settings are the same values, whatever their keys' order. */
@@ -1111,10 +1119,12 @@ function checkedSettings(
     if (!descriptor.settings.some((field) => field.key === key))
       throw keyedError("INVALID_INPUT", "error.channels.noSetting", { channel: descriptor.label, key });
   }
+  // What a save keeps, the same rule a turn on or off of a channel whose pack is missing is compared by.
+  const saved = asSaved(descriptor, given);
   const settings: Record<string, string | number | boolean> = {};
   for (const field of descriptor.settings) {
-    const value = given[field.key] ?? field.default;
-    if (value === undefined || value === "") {
+    const value = saved[field.key];
+    if (value === undefined) {
       if (field.required === true)
         throw keyedError("INVALID_INPUT", "error.channels.enterField", { field: field.label, channel: descriptor.label });
       continue;

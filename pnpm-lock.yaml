@@ -376,9 +376,6 @@ importers:
       '@tavi/plugin-local':
         specifier: workspace:*
         version: link:../../packages/builtin/local
-      '@tavi/plugin-mailgun':
-        specifier: workspace:*
-        version: link:../../packages/builtin/mailgun
       '@tavi/plugin-pdf':
         specifier: workspace:*
         version: link:../../packages/builtin/pdf
@@ -446,6 +443,9 @@ importers:
       '@tavi/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      '@tavi/plugin-mailgun':
+        specifier: workspace:*
+        version: link:../../packages/builtin/mailgun
       '@tavi/plugin-router':
         specifier: workspace:*
         version: link:../../packages/builtin/router

@@ -95,6 +95,26 @@ change behaviour or stored data.
   again once the pack is back, and says so. An email trigger on it can still
   be turned on but does not fire, which turning it on, `tavi schedules show`,
   the schedule's page and `tavi doctor` say.
+- The Mailgun channel is a pack of its own as well: `@tavi/plugin-mailgun` is
+  no longer a dependency of the CLI; its descriptor is built in, and no
+  package the CLI installs reaches `@tavi/channel-kit` any more, so the
+  prebuilt installer installs it beside the CLI with the channels' packs.
+  Without the pack, `tavi.mailgun` is `not installed`, Mailgun is gone from
+  `tavi channels types`, and `tavi channels add mailgun`, changing a saved
+  connection's settings, its API key or signing key, testing or probing it,
+  print `tavi.mailgun is not installed. Install it with: tavi plugins install
+  tavi.mailgun` and exit `4`. A saved connection keeps its settings and both
+  keys, is listed as stopped with that reason, can be turned off and on, and
+  can still be removed; no channel plugin can take the `mailgun` provider id
+  meanwhile. Its webhook is not served: the ingress does not listen for it,
+  and when it listens for something else a delivery to it is answered `404`
+  without its body being read, as for an unknown connection, while the
+  owner's log says why, at most once an hour per connection. An email trigger
+  on it does not fire, which turning it on, `tavi schedules show` and
+  `tavi doctor` say.
+- Turning a saved connection of a built-in channel whose pack is missing off
+  or on is no longer refused when the client sends a setting's default (a
+  Mailgun connection's region) that the saved connection left out.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

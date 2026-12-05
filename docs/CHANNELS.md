@@ -312,7 +312,7 @@ Settings → Channels lists the current workspace's connections, each with its s
 
 **A channel that is no longer installed**
 
-- A connection whose channel is not installed (a channel plugin disabled or removed) is shown as *provider missing* and kept closed. It can still be removed. A built-in channel whose pack this install left out (Telegram's, `tavi plugins install tavi.telegram`; Gmail's, `tavi plugins install tavi.gmail`) says that instead, with how to install it; changing its settings or secrets, testing or pairing it, and for Gmail signing it in or changing its OAuth client, is refused with the same words until it is, while turning it off or on still works. A Gmail account keeps its Google sign-in meanwhile; signing it out or removing it deletes the token here only, never revoking it at Google (the answer says why), changing Google's OAuth client from another app signs it out here (connect it again once the pack is back), and an email trigger on it does not fire until the pack is back.
+- A connection whose channel is not installed (a channel plugin disabled or removed) is shown as *provider missing* and kept closed. It can still be removed. A built-in channel whose pack this install left out (Telegram's, `tavi plugins install tavi.telegram`; Gmail's, `tavi plugins install tavi.gmail`; Mailgun's, `tavi plugins install tavi.mailgun`) says that instead, with how to install it; changing its settings or secrets, testing or pairing it, and for Gmail signing it in or changing its OAuth client, is refused with the same words until it is, while turning it off or on still works. A Gmail account keeps its Google sign-in meanwhile; signing it out or removing it deletes the token here only, never revoking it at Google (the answer says why), changing Google's OAuth client from another app signs it out here (connect it again once the pack is back), and an email trigger on it (Gmail's or Mailgun's) does not fire until the pack is back. A Mailgun connection keeps its API key and signing key; its webhook is not served meanwhile (see [the webhook listener](#the-webhook-listener)).
 - Nothing about it is deleted, and it opens again once the channel is back.
 
 **Pacing and delivery status**
@@ -338,6 +338,7 @@ Every channel that receives webhooks shares one listener, the ingress. The **Web
 
 - Point Mailgun's inbound route at `<public address>/hooks/<connection id>/inbound` (the id is shown in its row) — `/hooks/<connection id>/<route>` in general.
 - The listener caps each route's body and refuses a replayed signature before a channel's own code sees the request.
+- A connection that is not open is not served: its route answers 404, as for an unknown connection, without reading the body. While Mailgun's pack is left out of this install, the listener does not listen for its connections at all; when it listens for something else (another channel, a schedule's webhook), a delivery to a saved Mailgun connection is answered 404 (Mailgun retries it for a while) and the owner's log says, at most once an hour per connection, `ingress: a request to a connection that stays closed was refused` with the reason `tavi.mailgun is not installed. Install it with: tavi plugins install tavi.mailgun`.
 
 **Replayed and failed requests**
 

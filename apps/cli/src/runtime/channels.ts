@@ -300,6 +300,15 @@ export async function composeChannels(composed: OauthContext) {
    * emails' confirmation pages. It listens while such a connection is
    * open, where the saved ingress settings say, and moves when they change.
    */
+  /**
+   * Why a built-in channel's pack is missing, once per provider: a pack's package does not appear while the owner runs
+   * (the next start checks again), so the resolver is not asked again for each refused delivery.
+   */
+  const missingPacks = new Map<string, string | undefined>();
+  const missingPackOf = (providerId: string): string | undefined => {
+    if (!missingPacks.has(providerId)) missingPacks.set(providerId, builtinChannelMissing(providerId)?.message);
+    return missingPacks.get(providerId);
+  };
   const ingress = (() => {
     let listening: { readonly server: Server; readonly host: string; readonly port: number } | undefined;
     let current: ChannelIngressSettings = DEFAULT_CHANNEL_INGRESS;
@@ -361,6 +370,13 @@ export async function composeChannels(composed: OauthContext) {
         messaging,
         guards: ingressGuards,
         descriptorOf: channelDescriptorOf,
+        // A saved connection of a built-in channel whose pack this install left out: its deliveries are refused, logged with why.
+        closedBecause: (connectionId) => {
+          const record = channels.configured().find((candidate) => candidate.connectionId === connectionId);
+          return record === undefined || !record.enabled || channelDescriptorOf(record.providerId) !== undefined
+            ? undefined
+            : missingPackOf(record.providerId);
+        },
         ...(prefix === undefined ? {} : { pathPrefix: prefix }),
         // An OAuth sign-in that comes back through the public address, a schedule's webhook, then the approval links.
         before: (req, res) =>

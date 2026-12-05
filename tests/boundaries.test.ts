@@ -186,7 +186,7 @@ describe("declared dependency direction", () => {
     // Each channel pack's: a checkout has it, an install may leave the pack out (`scripts/packs.config.json`). The
     // channel kit is reached only through the channels' packages, never by the CLI's own code.
     const cli = manifest("apps/cli/package.json");
-    for (const name of ["@tavi/plugin-telegram", "@tavi/plugin-gmail", "@tavi/channel-kit"]) {
+    for (const name of ["@tavi/plugin-telegram", "@tavi/plugin-gmail", "@tavi/plugin-mailgun", "@tavi/channel-kit"]) {
       expect(cli.dependencies ?? {}, name).not.toHaveProperty(name);
       expect(cli.devDependencies, name).toHaveProperty(name, "workspace:*");
     }
