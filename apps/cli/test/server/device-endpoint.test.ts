@@ -874,6 +874,29 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     ]);
   });
 
+  it("takes a spoken reply's mood tag off its speech and shows its mood once the workspace turns voice.moodTag on", async () => {
+    const directory = directories.create();
+    const reply = "[sad] I'm so sorry to hear that. Take all the time you need.";
+    const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: reply }, { text: reply }] }));
+    const device = await attachDevice(directory);
+    const moods: string[] = [];
+    embodimentOf(handle.runtime).attach((output) => {
+      if (output.kind === "cue") moods.push(output.cue.affect.expression);
+    });
+    const chunksOf = async (utteranceId: string): Promise<string[]> => {
+      const turn = await requestWithSubscription(device, "device", utterance("My dog died this morning.", utteranceId), utteranceId);
+      await waitFor(() => ended(turn.events));
+      turn.off();
+      return turn.events.flatMap((event) => (event.kind === "speech.chunk" ? [event.text] : []));
+    };
+    // Off, the reply is said as the model wrote it, and nothing it says moves the face.
+    expect((await chunksOf("m1")).join(" ")).toContain("[sad]");
+    expect(moods).not.toContain("sad");
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceMoodTag: true });
+    expect(await chunksOf("m2")).toEqual(["I'm so sorry to hear that.", "Take all the time you need."]);
+    expect(moods).toContain("sad");
+  });
+
   it("reads nothing ahead while Home's turn is running", async () => {
     const directory = directories.create();
     const waits = speaksThenWaits("Let me think about that. ");

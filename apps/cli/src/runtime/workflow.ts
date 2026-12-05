@@ -9,6 +9,7 @@ import {
   SHIPPED_TOOL_RULES,
   hostTimeZone,
   localeOf,
+  moodTagOn,
   maxOutputTokensOf,
   promptLayoutOf,
   toolDeferralOf,
@@ -318,6 +319,8 @@ export function composeWorkflow(composed: AskingContext) {
           memoryProfile.toolProfileOverride ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.voiceCore`: the tools a `voice` chat is offered; unset, with those of the device's camera and motors.
         voiceCore: async (workspaceId) => effectiveVoiceCore((await readMemos.workspaceSettings.get(workspaceId)).settings, tools),
+        // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.
+        moodTag: async (workspaceId) => moodTagOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.parallelReads`, read only for a step with independent reads to run together.
         parallelReads: async (workspaceId) => parallelReadsOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.

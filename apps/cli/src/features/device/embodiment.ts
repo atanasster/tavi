@@ -1,5 +1,4 @@
 import {
-  type ClientEvent,
   type EmbodimentCue,
   type EmbodimentExpression,
   type EmbodimentGaze,
@@ -8,6 +7,8 @@ import {
   RESTING_CUE,
   type SpeechTrack,
 } from "@tavi/contracts";
+
+import type { SpokenEvents } from "./speech-stream.js";
 
 /**
  * The embodiment arbiter: the one place that turns what happens in a spoken
@@ -19,7 +20,8 @@ import {
  * It is a pure function of the events (`reduceEmbodiment`), with no timer of
  * its own: what needs time (a nod's rate cap) reads the event's own
  * monotonic `atMs`. Nothing from the model's text reaches it, so content
- * from outside can at worst make the head nod.
+ * from outside can at worst make the head nod; under `voice.moodTag` the
+ * reply's tag, which such content can steer, also sets the face's mood.
  *
  * Expressive motion (idle sway, nods, turning toward a voice: motion nobody
  * asked for) is allowed only while nothing says otherwise: not while the
@@ -29,10 +31,12 @@ import {
  * next turn starts, so the head does not drift a second after it was told to
  * hold still.
  *
- * The mood (the cue's `affect`) comes from what happened, never from the
- * model's words: a turn that failed is `sad`, a reply that ends a long turn
- * `happy`, a pickup `surprised`, each for a while (`MOOD_HOLD_MS`), and
- * quiet hours `relaxed` while they last; `neutral` otherwise. A new turn
+ * The mood (the cue's `affect`) comes from what happened: a turn that failed
+ * is `sad`, a reply that ends a long turn `happy`, a pickup `surprised`, each
+ * for a while (`MOOD_HOLD_MS`), and quiet hours `relaxed` while they last;
+ * `neutral` otherwise. Only under `voice.moodTag` do the model's words set
+ * one: the mood its reply's tag names, while the reply is said and
+ * `REPLY_MOOD_AFTER_MS` after. A new turn
  * starts from the resting mood. The time is the events' own clock (`atMs`):
  * the first event at or past a mood's end ends it, and the hub sends one
  * (`tick`) then, so a body is told without waiting for something to happen.
@@ -46,6 +50,8 @@ export type EmbodimentEvent =
   | { readonly kind: "utterance"; readonly atMs: number }
   /** The reply's first words are ready, or a filler. */
   | { readonly kind: "replyStarted" }
+  /** The reply's tag named a mood (`voice.moodTag`): it holds until the reply is said, and a while after. */
+  | { readonly kind: "replyMood"; readonly expression: EmbodimentExpression }
   /** A chunk of speech began to play on the device. */
   | { readonly kind: "playbackStarted" }
   /** The chunk's loudness track, for a body to move with the voice. */
@@ -94,8 +100,8 @@ export interface EmbodimentState {
   readonly lastNodMs?: number;
   /** When the turn under way began (its utterance), on the same clock. */
   readonly turnStartedMs?: number;
-  /** A mood from something that happened, until `endsAtMs`; past it, the resting mood. */
-  readonly mood?: { readonly expression: EmbodimentExpression; readonly endsAtMs: number };
+  /** A mood from something that happened, until `endsAtMs`; past it, the resting mood. Without one: until the reply is said. */
+  readonly mood?: { readonly expression: EmbodimentExpression; readonly endsAtMs?: number };
 }
 
 export const INITIAL_EMBODIMENT: EmbodimentState = {
@@ -122,6 +128,8 @@ const NOD_INTENSITY = 0.5;
 
 /** How long a mood from something that happened lasts (settings, to be tuned with people; not measured). */
 export const MOOD_HOLD_MS: Readonly<Record<"sad" | "happy" | "surprised", number>> = { sad: 8_000, happy: 5_000, surprised: 3_000 };
+/** How long a reply's own mood (`replyMood`) stays once its words are said (a setting, not measured). */
+export const REPLY_MOOD_AFTER_MS = 3_000;
 /** A turn at least this long, from the utterance to its last words, is a long task: its end is `happy`. */
 export const LONG_TURN_MS = 20_000;
 
@@ -156,7 +164,7 @@ export function reduceEmbodiment(
 ): { readonly state: EmbodimentState; readonly out: readonly EmbodimentOutput[] } {
   const now = atMs ?? (event.kind === "utterance" ? event.atMs : undefined);
   let next: EmbodimentState = state;
-  if (next.mood !== undefined && now !== undefined && now >= next.mood.endsAtMs) next = withoutMood(next);
+  if (next.mood?.endsAtMs !== undefined && now !== undefined && now >= next.mood.endsAtMs) next = withoutMood(next);
   const feel = (expression: keyof typeof MOOD_HOLD_MS) => {
     next = { ...next, mood: { expression, endsAtMs: (now ?? 0) + MOOD_HOLD_MS[expression] } };
   };
@@ -188,6 +196,10 @@ export function reduceEmbodiment(
     case "replyStarted":
       lifecycle("speaking");
       break;
+    case "replyMood":
+      // A reply that says it is `neutral` rests: quiet hours stay `relaxed`.
+      next = event.expression === "neutral" ? withoutMood(next) : { ...next, mood: { expression: event.expression } };
+      break;
     case "playbackStarted":
       // A chunk still queued on the device may begin after the turn's stream ended and the agent went idle: that
       // is not a new reply, so only a turn still under way speaks.
@@ -199,8 +211,12 @@ export function reduceEmbodiment(
     case "spoken": {
       const started = next.turnStartedMs;
       next = withoutTurnStart(next);
+      // The reply's own mood, said: it stays a little, then rests, in place of the joy a long turn ends with.
+      const replyMood = next.mood !== undefined && next.mood.endsAtMs === undefined;
+      if (replyMood && next.mood !== undefined)
+        next = now === undefined ? withoutMood(next) : { ...next, mood: { ...next.mood, endsAtMs: now + REPLY_MOOD_AFTER_MS } };
       // A turn told to stop, or talked over, did not end well: no joy at its end.
-      if (started !== undefined && now !== undefined && now - started >= LONG_TURN_MS && !next.holdStill) feel("happy");
+      if (!replyMood && started !== undefined && now !== undefined && now - started >= LONG_TURN_MS && !next.holdStill) feel("happy");
       lifecycle("idle");
       break;
     }
@@ -283,11 +299,15 @@ export function embodimentLevels(state: EmbodimentState): readonly EmbodimentOut
 }
 
 /**
- * What a device turn's subscription sending `events` (and ending, when `done`) means for the arbiter: its first words
- * start the agent speaking, and its end leaves it idle, or in error when the turn failed.
+ * What a device turn's subscription sending `events` (and ending, when `done`) means for the arbiter: the mood its
+ * reply's tag named comes first, its first words start the agent speaking, and its end leaves it idle, or in error
+ * when the turn failed.
  */
-export function embodimentOfSpeech(events: readonly ClientEvent[], done: boolean): readonly EmbodimentEvent[] {
-  const said: EmbodimentEvent[] = events.some((event) => event.kind === "speech.chunk") ? [{ kind: "replyStarted" }] : [];
+export function embodimentOfSpeech({ events, done, mood }: SpokenEvents): readonly EmbodimentEvent[] {
+  const said: EmbodimentEvent[] = [
+    ...(mood === undefined ? [] : [{ kind: "replyMood", expression: mood } as const]),
+    ...(events.some((event) => event.kind === "speech.chunk") ? [{ kind: "replyStarted" } as const] : []),
+  ];
   if (!done) return said;
   return [...said, events.some((event) => event.kind === "task.failed") ? { kind: "turnFailed" } : { kind: "spoken" }];
 }

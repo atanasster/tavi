@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
+  MOOD_TAG_INSTRUCTION,
   ATTENDED_TASK_POLICY,
   UNATTENDED_TASK_POLICY,
   type DeclaredToolDefinition,
@@ -963,6 +964,35 @@ describe("prefix continuity across a chat's model calls", () => {
       expect(bodies[1]).toContain("the notes");
       expect(bodies).toHaveLength(2);
       expect(bodies.join("")).not.toContain("should not run");
+    });
+
+    it("asks a spoken turn for a mood tag only when the workspace has it on, and no other turn", async () => {
+      const done = () =>
+        new Response(sse([textChunk("done", null), textChunk("", "stop")]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      const sent = async (profile: "voice" | "full", moodTag: boolean) => {
+        const { bodies, adapter } = harnessWith(done, {
+          promptLayout: async () => "v2",
+          toolProfile: async () => profile,
+          voiceCore: async () => ["notes.read"],
+          moodTag: async () => moodTag,
+          tools: registryWith([definition]),
+        });
+        await adapter.admit({
+          context,
+          operationKey: `t-mood-${profile}-${String(moodTag)}`,
+          kind: "start",
+          prompt: "hello",
+          origin: "cli",
+          executionPolicy: ATTENDED_TASK_POLICY,
+        });
+        return bodies[0]!;
+      };
+      expect(await sent("voice", true)).toContain(JSON.stringify(MOOD_TAG_INSTRUCTION).slice(1, -1));
+      expect(await sent("voice", false)).not.toContain("[surprised]");
+      expect(await sent("full", true)).not.toContain("[surprised]");
     });
 
     it("defers the families all the same when the whole list would be past what one request may carry", async () => {

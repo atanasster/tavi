@@ -148,6 +148,8 @@ import {
   voiceSessionIdleMsOf,
   speculativePrefillOn,
   shortFirstChunkOn,
+  moodTagOn,
+  type WorkspaceSettings,
   FILLER_DELAY_MS,
   STILL_WORKING_AFTER_MS,
   type DeviceFillerName,
@@ -1314,7 +1316,7 @@ function openSubscription(
         notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text, out.lang);
     for (const out of spoken.events)
       if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined) lastChunk = out.chunkIndex;
-    for (const event of embodimentOfSpeech(spoken.events, spoken.done)) {
+    for (const event of embodimentOfSpeech(spoken)) {
       // The turn is over, but its last words may still be queued on the device: the bodies go idle as they end.
       if ((event.kind === "spoken" || event.kind === "turnFailed") && spokenTask !== undefined && lastChunk !== undefined)
         holdUntilSaid(runtime, spokenTask, lastChunk, event);
@@ -2545,6 +2547,14 @@ function timedTurn(state: DispatchState, transform: SpeechTransform, operationKe
   return record === undefined ? transform : timedSpeech(transform, record, operationKey);
 }
 
+/** How a workspace shapes its device turns' speech. */
+type VoiceSpeech = Required<Pick<SpeechStreamOptions, "shortFirstChunk" | "moodTag">>;
+
+/** A device turn's speech as its workspace sets it: the first words cut short (`voice.shortFirstChunk`), the mood tag taken off (`voice.moodTag`). */
+function voiceSpeechOf(settings: WorkspaceSettings): VoiceSpeech {
+  return { shortFirstChunk: shortFirstChunkOn(settings), moodTag: moodTagOn(settings) };
+}
+
 /**
  * The options of a device turn's speech stream, its approvals recorded as asked and its chunks noted as the turn
  * `operationKey` admitted (`spokenReplies`), when it is known.
@@ -2553,12 +2563,12 @@ function spokenOptions(
   runtime: TaviRuntime,
   state: DispatchState,
   fromStart: boolean,
-  shortFirstChunk: boolean,
+  voice: VoiceSpeech,
   operationKey?: string,
 ): SpeechStreamOptions {
   return {
     fromStart,
-    shortFirstChunk,
+    ...voice,
     ...(operationKey === undefined
       ? {}
       : {
@@ -3006,8 +3016,8 @@ async function dispatchCommand(
       return { ok: true, result: { unsubscribed: bus !== undefined || isScreen } };
     },
     run: async (value) => {
-      // A device turn's first words cut short, when its workspace asks (`voice.shortFirstChunk`).
-      const shortFirst = speech !== undefined && shortFirstChunkOn((await repositories.workspaceSettings.get(value.workspaceId)).settings);
+      // A device turn's speech as its workspace sets it (`voice.shortFirstChunk`, `voice.moodTag`).
+      const voice = voiceSpeechOf(speech === undefined ? {} : (await repositories.workspaceSettings.get(value.workspaceId)).settings);
       // Answered once the task is admitted; the turn arrives on the
       // subscription `run` opens on this connection.
       return await startRun(
@@ -3036,7 +3046,7 @@ async function dispatchCommand(
                 ? undefined
                 : timedTurn(
                     state,
-                    speechStream(speech, spokenOptions(runtime, state, true, shortFirst, value.operationKey)),
+                    speechStream(speech, spokenOptions(runtime, state, true, voice, value.operationKey)),
                     value.operationKey,
                   ),
             ),
@@ -3683,7 +3693,7 @@ async function dispatchCommand(
         followTurn: async ({ home, operationKey, locale }) => {
           const admission = await repositories.tasks.getAdmission(home, operationKey);
           if (admission === undefined) return undefined;
-          const shortFirst = shortFirstChunkOn((await repositories.workspaceSettings.get(workspaceId)).settings);
+          const voice = voiceSpeechOf((await repositories.workspaceSettings.get(workspaceId)).settings);
           const replay = { taskId: home, created: false, replay: true } as const;
           if (admission.state === "committed") {
             // Waiting on a person: the device is asked again, from Home's replayed events, and says the reply.
@@ -3695,7 +3705,7 @@ async function dispatchCommand(
             if (waitingOn.size > 0) {
               // Joined partway: what the person heard of it cannot be known, so the reply stands whole.
               runtime.spokenReplies.forget(home);
-              const options = spokenOptions(runtime, state, false, shortFirst);
+              const options = spokenOptions(runtime, state, false, voice);
               let askedAgain = false;
               const subscription = openSubscription(
                 runtime,
@@ -3731,7 +3741,7 @@ async function dispatchCommand(
             requestId,
             speechStream(
               locale,
-              queued ? spokenOptions(runtime, state, true, shortFirst, operationKey) : spokenOptions(runtime, state, false, shortFirst),
+              queued ? spokenOptions(runtime, state, true, voice, operationKey) : spokenOptions(runtime, state, false, voice),
             ),
           );
           subscription.attach(home);

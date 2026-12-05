@@ -1,6 +1,6 @@
-import type { ClientEvent, DeviceFillerName, DevicePhraseName } from "@tavi/contracts";
+import type { ClientEvent, DeviceFillerName, DevicePhraseName, EmbodimentExpression } from "@tavi/contracts";
 import { isLocale, type Locale } from "@tavi/contracts/i18n";
-import { SHORT_FIRST_CLAUSE_CHARS, SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
+import { MoodTagReader, SHORT_FIRST_CLAUSE_CHARS, SpeechChunker, type SpeechPiece } from "@tavi/plugin-device/speech";
 
 import { deviceFillersIn, devicePhrasesIn } from "./fillers.js";
 import type { SpokenTurn } from "./heard.js";
@@ -43,6 +43,8 @@ const TURN_ENDS: ReadonlySet<ClientEvent["kind"]> = new Set(["task.completed", "
 export interface SpokenEvents {
   readonly events: readonly ClientEvent[];
   readonly done: boolean;
+  /** The mood the reply's tag named, as it was read (`moodTag`): before the reply's first words. */
+  readonly mood?: EmbodimentExpression;
 }
 
 /**
@@ -78,6 +80,11 @@ export interface SpeechStreamOptions {
   /** The reply's first chunk closes at its first clause once it is `SHORT_FIRST_CLAUSE_CHARS` long (`voice.shortFirstChunk`). */
   readonly shortFirstChunk?: boolean;
   /**
+   * The reply begins with a mood tag (`voice.moodTag`): each block's tag is taken off before it is said, and its mood
+   * sent beside the events (`SpokenEvents.mood`). The model call's text, and what is noted of it, keep the tag.
+   */
+  readonly moodTag?: boolean;
+  /**
    * Fillers (`voice-fillers.ts`): once a tool has run `delayMs` with nothing said yet in the turn, the filler
    * `choose` picks for it is said, once a turn. Absent: none.
    */
@@ -90,6 +97,49 @@ export interface SpeechStreamOptions {
 }
 
 type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
+
+/**
+ * A block's mood tag taken off its text (`MoodTagReader`), and where what is left stands in the block: a chunk ends at
+ * an offset of what the reader let through, and is noted at the same place in the block's own text, the tag in it.
+ */
+class TagTaken {
+  readonly #reader = new MoodTagReader();
+  /** The block's text given so far, and what the reader let through of it. */
+  #given = 0;
+  #passed = 0;
+  /** After each step, how far the reader had let through and how far into the block's text that reached. */
+  readonly #marks: { readonly passed: number; readonly given: number }[] = [];
+
+  get mood(): EmbodimentExpression | undefined {
+    return this.#reader.mood;
+  }
+
+  /** A character at a time, so each mark falls between two characters and a tag never counts before words it follows. */
+  push(delta: string): string {
+    let out = "";
+    for (const character of delta) {
+      this.#given += character.length;
+      out += this.#mark(this.#reader.push(character));
+    }
+    return out;
+  }
+
+  end(): string {
+    return this.#mark(this.#reader.end());
+  }
+
+  /** Where `passed` characters of what the reader let through end in the block's text: past every tag taken before them. */
+  blockOffset(passed: number): number {
+    const mark = this.#marks.find((candidate) => candidate.passed >= passed);
+    return mark === undefined ? passed : passed + (mark.given - mark.passed);
+  }
+
+  #mark(out: string): string {
+    this.#passed += out.length;
+    this.#marks.push({ passed: this.#passed, given: this.#given - this.#reader.holding });
+    return out;
+  }
+}
 
 /**
  * An approval as a device gets it: what to say and which request the confirm
@@ -202,15 +252,24 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   /** The turn's notes, begun at its first text: a turn that says nothing leaves the one before it standing. */
   let spoken: SpokenTurn | undefined;
   /** The chunk being written: its block, its model call, and where the block starts in that call's text. */
-  let open: { readonly blockId: string; readonly attemptId: string; readonly base: number; readonly chunker: SpeechChunker } | undefined;
+  let open:
+    | {
+        readonly blockId: string;
+        readonly attemptId: string;
+        readonly base: number;
+        readonly chunker: SpeechChunker;
+        /** The block's mood tag taken off before the chunker (`moodTag`): where the chunker's text stands in the block's. */
+        readonly tag?: TagTaken;
+      }
+    | undefined;
   /** Each model call's text length so far: where its next block starts. */
   const written = new Map<string, number>();
   const chunks = (event: ClientEvent, pieces: readonly SpeechPiece[]): SpeechChunkEvent[] => {
     const block = open;
     if (block === undefined) return [];
     return pieces.map((piece) => {
-      const chunkIndex =
-        spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + piece.end }) ?? replyChunks;
+      const end = block.tag === undefined ? piece.end : block.tag.blockOffset(piece.end);
+      const chunkIndex = spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + end }) ?? replyChunks;
       replyChunks = chunkIndex + 1;
       return {
         protocolVersion: event.protocolVersion,
@@ -229,7 +288,8 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   };
   const flush = (event: ClientEvent): SpeechChunkEvent[] => {
     if (open === undefined) return [];
-    const said = chunks(event, open.chunker.endPieces());
+    const rest = open.tag?.end() ?? "";
+    const said = chunks(event, rest === "" ? open.chunker.endPieces() : [...open.chunker.pushPieces(rest), ...open.chunker.endPieces()]);
     open = undefined;
     return said;
   };
@@ -268,13 +328,19 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
           // The turn's first words said sooner: its first block cut at a short clause.
           ...(options.shortFirstChunk === true && replyChunks === 0 ? { firstClauseMinChars: SHORT_FIRST_CLAUSE_CHARS } : {}),
         }),
+        ...(options.moodTag === true ? { tag: new TagTaken() } : {}),
       };
       // Carriage returns dropped once, here, so the chunker's offsets and the noted text agree.
       const text = event.text.replace(/\r/g, "");
       written.set(event.attemptId, (written.get(event.attemptId) ?? 0) + text.length);
       spoken ??= options.spoken?.(event.runId);
       spoken?.text(event.attemptId, text);
-      return { events: [...before, ...chunks(event, open.chunker.pushPieces(text))], done: false };
+      const tag = open.tag;
+      if (tag === undefined) return { events: [...before, ...chunks(event, open.chunker.pushPieces(text))], done: false };
+      const hadMood = tag.mood !== undefined;
+      const said = chunks(event, open.chunker.pushPieces(tag.push(text)));
+      const mood = hadMood ? undefined : tag.mood;
+      return { events: [...before, ...said], done: false, ...(mood === undefined ? {} : { mood }) };
     }
     // A model call failed over mid-turn: its text is discarded, so what was not said yet is not said.
     // A resume's earlier text stands, and is said.

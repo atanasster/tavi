@@ -49,6 +49,7 @@ const CONFIG_KEYS = [
   "voice.sessionIdleMs",
   "voice.speculativePrefill",
   "voice.shortFirstChunk",
+  "voice.moodTag",
   "camera.glanceBudgetMs",
   "camera.listed",
   "sensor.onArrive",
@@ -230,6 +231,9 @@ Keys:
                              its first comma or semicolon once it is 20
                              characters long, so the device starts speaking
                              sooner. Default: off
+  voice.moodTag              on or off: a spoken turn's reply begins with a
+                             mood tag, which the device does not say and its
+                             face shows. Default: off
   camera.glanceBudgetMs      500-60000: how long a spoken device's camera
                              glance may take its model to read, in ms; the
                              picture is the largest size that fits, by what

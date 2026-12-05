@@ -252,7 +252,7 @@ a short filler such as "One moment." while a slow tool runs, says so when a
 turn fails or it did not catch what you said, and stays muted across a
 restart. Turning on `voice.shortFirstChunk`, and for English
 `voice.speculativePrefill`, with `tavi config set` makes it start speaking
-sooner. `tavi device simulate` tries the whole conversation with no hardware
+sooner; `voice.moodTag` lets the reply's own mood show on its face. `tavi device simulate` tries the whole conversation with no hardware
 (`--script` adds timing, talking over it, and sensor readings with their
 details, such as `{"sensor": "audio.direction", "data": {"azimuthDeg": 45}}`), and `tavi device ui` opens its
 web UI for setup and approvals, over SSH or on the local network. When the board

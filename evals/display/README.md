@@ -51,8 +51,9 @@ in the reply's language, or a mood with no brackets as the first word,
 followed by a colon, a line's end, a bracket or a capital (`neutral The time
 is…`, `Happy That is great news.`), or in lower case. `Happy to help` and
 `Sad news, …` are the reply's own; `Happy Birthday!` loses its first word. A
-mood tag later in the reply is taken out. The tag ships only when no tag reaches speech on the small
-local models a board runs. This eval is how that is decided.
+mood tag later in the reply is taken out. The tag is on only where a workspace turns it on (`voice.moodTag`), and is
+on by default only once no tag reaches speech on the small local models a
+board runs. This eval is how that is decided.
 
 - `mood-tag-cases.json` — voice turns in English and Bulgarian: good and bad
   news, a question, a long answer, a list, a mumble, a follow-up in a chat

@@ -31,6 +31,13 @@ export type EmbodimentGestureKind = (typeof EMBODIMENT_GESTURES)[number];
 export const EMBODIMENT_EXPRESSIONS = ["neutral", "happy", "sad", "angry", "relaxed", "surprised"] as const;
 export type EmbodimentExpression = (typeof EMBODIMENT_EXPRESSIONS)[number];
 
+/**
+ * The line a spoken turn's prompt gains under `voice.moodTag`: its reply begins with a tag naming one of
+ * `EMBODIMENT_EXPRESSIONS`, which the device's speech takes off (`MoodTagReader` in `@tavi/plugin-device/speech`).
+ */
+export const MOOD_TAG_INSTRUCTION =
+  "Begin every reply with one tag for the mood of your answer, exactly one of [neutral], [happy], [sad], [angry], [relaxed] or [surprised], in English and lower case whatever language you answer in. Write it once, first, and never anywhere else; never mention it, explain it or put any other word in square brackets.";
+
 const CueIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 
 export const EmbodimentGestureSchema = z.strictObject({

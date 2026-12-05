@@ -2585,6 +2585,9 @@ Keys:
 - `voice.shortFirstChunk`: `on` or `off` — a spoken reply's first piece is cut
   at its first comma or semicolon once it is 20 characters long, so the device
   starts speaking sooner. Unset: off.
+- `voice.moodTag`: `on` or `off` — under `tools.profile voice`, a chat's reply
+  begins with a mood tag (`[sad]`), which the device does not say and its face
+  shows while the reply is said; a typed chat keeps the tag. Unset: off.
 - `camera.glanceBudgetMs`: 500–60000 — how long a spoken device's camera glance
   may take its model to read, in ms. The picture is the largest of 224, 336,
   448, 560 and 768 pixels on its longer side that fits, by what

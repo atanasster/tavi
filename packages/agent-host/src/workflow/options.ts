@@ -385,6 +385,8 @@ export interface WorkflowAdapterOptions {
   readonly toolProfile?: (workspaceId: string) => Promise<import("@tavi/contracts").ToolProfile>;
   /** `tools.voiceCore`: the tools a `voice` chat is offered. Absent: `DEFAULT_VOICE_CORE`. */
   readonly voiceCore?: (workspaceId: string) => Promise<readonly string[]>;
+  /** `voice.moodTag`: a spoken turn's runtime facts ask its reply to begin with a mood tag. Absent: off. */
+  readonly moodTag?: (workspaceId: string) => Promise<boolean>;
   /**
    * How many independent read-only calls of one step run at the same time
    * (`tools.parallelReads`; 1 runs each in turn), read only when a step has

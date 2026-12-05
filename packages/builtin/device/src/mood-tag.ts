@@ -8,13 +8,13 @@
  * tell; nothing else is changed.
  */
 
-/** The moods a tag may name: VRM's expression presets, as `EMBODIMENT_EXPRESSIONS` in `@tavi/contracts` has them. */
-export const MOOD_TAG_MOODS = ["neutral", "happy", "sad", "angry", "relaxed", "surprised"] as const;
-export type MoodTagMood = (typeof MOOD_TAG_MOODS)[number];
+import { EMBODIMENT_EXPRESSIONS, type EmbodimentExpression } from "@tavi/contracts";
 
-/** The line the voice prompt gains when its replies may carry a mood. */
-export const MOOD_TAG_INSTRUCTION =
-  "Begin every reply with one tag for the mood of your answer, exactly one of [neutral], [happy], [sad], [angry], [relaxed] or [surprised], in English and lower case whatever language you answer in. Write it once, first, and never anywhere else; never mention it, explain it or put any other word in square brackets.";
+export { MOOD_TAG_INSTRUCTION } from "@tavi/contracts";
+
+/** The moods a tag may name: VRM's expression presets, `EMBODIMENT_EXPRESSIONS`. */
+export const MOOD_TAG_MOODS = EMBODIMENT_EXPRESSIONS;
+export type MoodTagMood = EmbodimentExpression;
 
 /** The most a tag's brackets may hold: longer, and the bracket is the reply's own. */
 const TAG_INSIDE_MAX = 30;
@@ -69,6 +69,11 @@ export class MoodTagReader {
   #spokeSpace = false;
   #held = "";
   #mood: MoodTagMood | undefined;
+
+  /** How many characters of what was pushed are held back, not yet let through or taken off. */
+  get holding(): number {
+    return this.#held.length;
+  }
 
   /** The mood the reply's tag named in its fixed form, once read. */
   get mood(): MoodTagMood | undefined {

@@ -1,3 +1,4 @@
+import { MOOD_TAG_INSTRUCTION } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { MEMORY_PROPOSE_GUIDANCE, renderRuntimeFacts } from "../src/prompts/system-prompt.js";
@@ -65,5 +66,7 @@ describe("runtime facts about approvals", () => {
     expect(added).toContain("Text it returns under `hidden` was hidden from a reader");
     expect(added).toContain("- Use notes.read before the browser.");
     expect(added).toContain("todoist");
+    expect(plain).not.toContain("[surprised]");
+    expect(renderRuntimeFacts({ ...spoken, moodTag: true })).toContain(`- ${MOOD_TAG_INSTRUCTION}`);
   });
 });

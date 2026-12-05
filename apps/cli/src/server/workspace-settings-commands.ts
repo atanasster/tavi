@@ -698,7 +698,8 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     case "videoEnabled":
     case "redactToolResults":
     case "voiceSpeculativePrefill":
-    case "voiceShortFirstChunk": {
+    case "voiceShortFirstChunk":
+    case "voiceMoodTag": {
       const on = parseOnOff(value);
       if (on === undefined) throw refused("error.settings.onOff", { value: JSON.stringify(value) }, key);
       return on;

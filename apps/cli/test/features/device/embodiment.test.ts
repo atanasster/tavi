@@ -10,6 +10,7 @@ import {
   INITIAL_EMBODIMENT,
   LONG_TURN_MS,
   MOOD_HOLD_MS,
+  REPLY_MOOD_AFTER_MS,
   NOD_MIN_GAP_MS,
   reduceEmbodiment,
   SPEAKING_GAZE_WEIGHT,
@@ -189,11 +190,52 @@ describe("the embodiment arbiter", () => {
     });
   });
 
-  it("reads a device turn's speech: its first words, then its end", () => {
+  it("reads a device turn's speech: its mood, its first words, then its end", () => {
     const chunk = { kind: "speech.chunk" } as never;
-    expect(embodimentOfSpeech([chunk], false)).toEqual([{ kind: "replyStarted" }]);
-    expect(embodimentOfSpeech([{ kind: "task.completed" } as never], true)).toEqual([{ kind: "spoken" }]);
-    expect(embodimentOfSpeech([chunk, { kind: "task.failed" } as never], true)).toEqual([{ kind: "replyStarted" }, { kind: "turnFailed" }]);
+    expect(embodimentOfSpeech({ events: [chunk], done: false })).toEqual([{ kind: "replyStarted" }]);
+    expect(embodimentOfSpeech({ events: [{ kind: "task.completed" } as never], done: true })).toEqual([{ kind: "spoken" }]);
+    expect(embodimentOfSpeech({ events: [chunk, { kind: "task.failed" } as never], done: true })).toEqual([
+      { kind: "replyStarted" },
+      { kind: "turnFailed" },
+    ]);
+    expect(embodimentOfSpeech({ events: [chunk], done: false, mood: "sad" })).toEqual([
+      { kind: "replyMood", expression: "sad" },
+      { kind: "replyStarted" },
+    ]);
+  });
+
+  it("holds a reply's own mood while it is said, and a while after", () => {
+    const told = runAt([
+      [0, { kind: "utterance", atMs: 0 }],
+      [100, { kind: "replyMood", expression: "sad" }],
+      [200, { kind: "replyStarted" }],
+      [9_000, { kind: "tick" }],
+      [9_100, { kind: "spoken" }],
+      [9_100 + REPLY_MOOD_AFTER_MS - 1, { kind: "tick" }],
+      [9_100 + REPLY_MOOD_AFTER_MS, { kind: "tick" }],
+    ]);
+    // Thinking, then the reply's mood, kept as it is spoken and as it ends, then resting.
+    expect(moods(told.out)).toEqual(["neutral", "sad", "sad", "sad", "neutral"]);
+    expect(told.state.mood).toBeUndefined();
+    // A reply that names `neutral` rests, and quiet hours stay `relaxed`.
+    const quiet = runAt([
+      [0, { kind: "quietHours", on: true }],
+      [100, { kind: "replyMood", expression: "neutral" }],
+    ]);
+    expect(quiet.state.expression).toBe("relaxed");
+    // A long turn whose reply named its mood ends on that mood, not on the long turn's joy.
+    const long = runAt([
+      [0, { kind: "utterance", atMs: 0 }],
+      [100, { kind: "replyMood", expression: "sad" }],
+      [LONG_TURN_MS + 1_000, { kind: "spoken" }],
+    ]);
+    expect(long.state.mood).toEqual({ expression: "sad", endsAtMs: LONG_TURN_MS + 1_000 + REPLY_MOOD_AFTER_MS });
+    // The next utterance starts from the resting mood.
+    const next = runAt([
+      [0, { kind: "replyMood", expression: "angry" }],
+      [100, { kind: "utterance", atMs: 100 }],
+    ]);
+    expect(next.state.expression).toBe("neutral");
   });
 });
 

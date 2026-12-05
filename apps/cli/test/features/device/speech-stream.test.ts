@@ -145,6 +145,68 @@ describe("a short first chunk", () => {
   });
 });
 
+describe("a mood tag", () => {
+  const tagged = (moodTag: boolean, replies = createSpokenReplies()) =>
+    speechStream("en", {
+      fromStart: false,
+      voiceApprovable: () => false,
+      asked: () => {},
+      moodTag,
+      spoken: (taskId) => replies.begin(taskId, "device:u1"),
+    });
+
+  it("says nothing of the reply's tag and sends its mood once, as it is read", () => {
+    const stream = tagged(true);
+    const first = stream(delta("[s"));
+    expect(first).toEqual({ events: [], done: false });
+    const second = stream(delta("ad] I'm so sorry. "));
+    expect(second.mood).toBe("sad");
+    expect(said(second)).toEqual(["b1:I'm so sorry."]);
+    const third = stream(delta("That is hard. "));
+    expect(third.mood).toBeUndefined();
+    expect(said(third)).toEqual(["b1:That is hard."]);
+    // A later block's own tag is taken off too, and its mood sent.
+    const later = stream(delta("[happy] Here it is. ", "b2"));
+    expect(later.mood).toBe("happy");
+    expect([...said(later), ...said(stream(event({ ...ids, kind: "task.completed", finalText: "" })))]).toEqual([
+      "b2:Here it is.",
+      "task.completed",
+      "done",
+    ]);
+  });
+
+  it("leaves the tag in the reply when the workspace has it off", () => {
+    const stream = tagged(false);
+    const out = stream(delta("[sad] I'm so sorry. "));
+    expect(out.mood).toBeUndefined();
+    expect(said(out)).toEqual(["b1:[sad] I'm so sorry."]);
+  });
+
+  it("cuts a talked-over reply where its words were heard, the tag in the kept text", () => {
+    const replies = createSpokenReplies();
+    const stream = tagged(true, replies);
+    const indexes = [...stream(delta("[sad] Sure. It is ")).events, ...stream(delta("sunny today. Bye")).events].flatMap((out) =>
+      out.kind === "speech.chunk" ? [out.chunkIndex] : [],
+    );
+    expect(indexes).toEqual([0, 1]);
+    replies.played("r", { chunkIndex: 0, done: true });
+    expect(replies.cut("r", { chunkIndex: 0 })?.messages.get("assistant-a")).toBe("[sad] Sure.");
+    expect(replies.cut("r", { chunkIndex: 1, chars: 3 })?.messages.get("assistant-a")).toBe("[sad] Sure. It…");
+  });
+
+  it("cuts past a tag taken out mid-block, and at a block's last words the reader held", () => {
+    const replies = createSpokenReplies();
+    const stream = tagged(true, replies);
+    stream(delta("[sad] Sure. [happy] It is sunny. "));
+    expect(said(stream(delta("Bye")))).toEqual([]);
+    expect(said(stream(event({ ...ids, kind: "task.completed", finalText: "" })))).toEqual(["b1:Bye", "task.completed", "done"]);
+    replies.played("r", { chunkIndex: 0, done: true });
+    // The first chunk ends before the tag that follows it.
+    expect(replies.cut("r", { chunkIndex: 0 })?.messages.get("assistant-a")).toBe("[sad] Sure.");
+    expect(replies.cut("r", { chunkIndex: 1, chars: 8 })?.messages.get("assistant-a")).toBe("[sad] Sure. [happy] It is…");
+  });
+});
+
 describe("a filler while a tool runs", () => {
   afterEach(() => vi.useRealTimers());
   const tool = (callId: string, toolName = "web_search"): ClientEvent =>

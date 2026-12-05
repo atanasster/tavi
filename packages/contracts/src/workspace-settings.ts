@@ -505,6 +505,12 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceShortFirstChunk: z.boolean().optional(),
   /**
+   * `voice.moodTag`: whether a spoken turn's model is asked to begin its reply
+   * with a mood tag (`MOOD_TAG_INSTRUCTION`), which a device's speech takes
+   * off and its face shows. Absent: off.
+   */
+  voiceMoodTag: z.boolean().optional(),
+  /**
    * `camera.glanceBudgetMs`: how long a spoken device's camera glance may take
    * its model to read; the frame is the largest size that fits, by what
    * `tavi models bench --vision` measured. Absent: `DEFAULT_CAMERA_GLANCE_BUDGET_MS`.
@@ -660,6 +666,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceSessionIdleMs",
   "voiceSpeculativePrefill",
   "voiceShortFirstChunk",
+  "voiceMoodTag",
   "cameraGlanceBudgetMs",
   "cameraListed",
   "sensorOnArrive",
@@ -818,6 +825,11 @@ export function speculativePrefillOn(settings: WorkspaceSettings): boolean {
 /** Whether a spoken reply's first chunk is cut short at its first clause (default off). */
 export function shortFirstChunkOn(settings: WorkspaceSettings): boolean {
   return settings.voiceShortFirstChunk === true;
+}
+
+/** Whether a spoken reply begins with a mood tag its device's face shows (default off). */
+export function moodTagOn(settings: WorkspaceSettings): boolean {
+  return settings.voiceMoodTag === true;
 }
 
 /** How long a device's camera glance may take to read, in ms (`camera.glanceBudgetMs`). */

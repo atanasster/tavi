@@ -4,6 +4,7 @@ import {
   MAX_WORKFLOW_STEPS,
   VOICE_MAX_STEPS,
   MAX_WORKFLOW_TOOL_CALLS,
+  MOOD_TAG_INSTRUCTION,
   SCHEDULE_NOTHING_TO_REPORT,
   TaviError,
   lineSafe,
@@ -551,6 +552,8 @@ export interface RuntimeFactsInput {
    * offered brings (its own guidance, the PDF and video rules, the tasks home).
    */
   readonly spoken?: boolean;
+  /** A spoken turn under `voice.moodTag`: its reply begins with a mood tag (`MOOD_TAG_INSTRUCTION`). */
+  readonly moodTag?: boolean;
 }
 
 /** Each language's English name, as the model is told it (the prompt stays English). */
@@ -894,6 +897,7 @@ function renderSpokenFacts(input: RuntimeFactsInput): string {
   ];
   const replyLanguage = replyLanguageFact(input.locale);
   if (replyLanguage !== undefined) lines.push(replyLanguage);
+  if (input.moodTag === true) lines.push(`- ${MOOD_TAG_INSTRUCTION}`);
   if (input.toolsOffered)
     lines.push("- A call refused, denied or left undecided is final: never reach its effect another way; say what you could not do.");
   lines.push(...offeredToolFacts(input));

@@ -8,6 +8,10 @@ change behaviour or stored data.
 
 ### Added
 
+- `voice.moodTag` (off by default): a spoken turn's model begins its reply
+  with a mood tag such as `[sad]`, which the device never says, and the face
+  and head show that mood while the reply is said. The chat keeps the reply as
+  the model wrote it.
 - A face can shape its mouth to the words. A sidecar whose voice engine
   times its phonemes may add the mouth's shape each frame to the loudness it
   measures (`device spoken`'s `track.shapes`: Rhubarb's seven shapes, `A`–`F`
