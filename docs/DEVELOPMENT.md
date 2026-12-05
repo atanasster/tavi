@@ -172,6 +172,7 @@ For a live check over many turns, `evals/memory/cache-gate.ts` reads `tavi docto
 | `memory-port-boundary.test.ts`, `memory-invariants.test.ts` | Every memory read and write goes through `MemoryServicePort`, and every numbered invariant in [MEMORY.md](MEMORY.md#invariants) maps to a test that runs and passes. |
 | `async-database-baseline.test.ts`, `async-checkpoint.test.ts`, `database-contention.test.ts`, `artifacts.test.ts` | The worker-thread SQLite baseline, the LangGraph checkpoint saver, concurrent reads and writes, and that the built entry points resolve from `dist` with migrations, the shared handle, WAL and an offline snapshot/restore ([ASYNC-PERSISTENCE.md](ASYNC-PERSISTENCE.md)). |
 | `confined-entries.test.ts` | The built entries that run confined (the plugin worker, the PDF and video children) import Node built-ins, their own chunks and their own package's dependencies, never a `@tavi/` package they could not read at load. |
+| `pack-manifest.test.ts` | The tar reader behind a release's `packs.json` sizes reads long names (ustar prefix, GNU and pax), empty files and block padding ([Releases](#releases)). |
 | `packs.test.ts` | The capability pack config (`scripts/packs.config.json`) agrees with the built-in catalog and the workspace ([Capability packs](#capability-packs)). |
 | `channel-names.test.ts` | Core never names a channel provider: outside the channel packages, a shrinking allowlist holds each file to the names it has today. |
 | `tool-references.test.ts` | Every tool the system prompt and tool descriptions name is a registered tool. |
@@ -220,7 +221,8 @@ rules:
 
 `scripts/packs.config.json` is the one list of what Tavi is made of, by
 capability pack: a part a person can install or leave out. Nothing reads it at
-run time yet. Each pack has:
+run time yet; a release's pack manifest, `packs.json`, is made from it
+([Releases](#releases)). Each pack has:
 
 - `id`, `title`, and `kind`: `core`, `engine`, `plugin`, `channel`,
   `interface`, `tool` or `addon`.
@@ -254,7 +256,9 @@ run time yet. Each pack has:
 - every `external` name is declared (as a dependency or peer, not a
   devDependency) by the CLI or by one of the pack's own packages, is in one
   pack only, and no other pack's package installs it;
-- a pack is an `addon` exactly when its packages are the engines' add-ons;
+- an `addon` pack needs an engine, and no workspace package depends on its
+  packages (`ADD_ONS` in `tests/support/dependency-rules.ts` is read from the
+  `addon` packs);
 - `needs` and `uses` name existing packs, `needs` has no cycle, and every pack
   reaches `core` through it;
 - `profiles` names existing packs, `device` is exactly `["core"]`, `full` is
@@ -867,12 +871,17 @@ part of the default suite; when skipped it says so. With it, the same file
 installs the packed tarballs through `scripts/install.sh`, as a person
 installing a release does; without it, it still checks that the installer
 refuses a package that does not match `SHA256SUMS` and asks for the
-`engines` Node.
+`engines` Node. The first half packs as `scripts/pack-release.mjs` does and
+checks the pack manifest: `packs.json` parses, names exactly the tarballs
+`SHA256SUMS` lists with their digests and sizes, its `core` pack is exactly the
+CLI's dependency closure and every other packed package is another pack's,
+and the CLI's tarball carries its copy, with no tarball names or digests.
 
 ## Releases
 
 A release is the packed tarballs of every package a `tavi` install needs (the
-set the release gate installs), `install.sh` and `SHA256SUMS`, attached to a
+set the release gate installs), the pack manifest `packs.json`, `install.sh`
+and `SHA256SUMS`, attached to a
 GitHub Release. `.github/workflows/release.yml` makes one from a tag:
 
 1. Set `version` in `apps/cli/package.json` (and the packages beside it), and
@@ -883,6 +892,37 @@ GitHub Release. `.github/workflows/release.yml` makes one from a tag:
    `node scripts/pack-release.mjs`; the `install` job installs that release
    with `install.sh` on fresh Linux and macOS runners and runs the installed
    `tavi`; only then does `publish` create the GitHub Release.
+
+`scripts/pack-release.mjs` packs in this order: it builds; packs every release
+package but the CLI; writes the CLI's own copy of the pack manifest to
+`apps/cli/dist/packs.json`; packs the CLI, which ships that copy (its `files`
+include `dist`); writes the release's `packs.json`; copies `install.sh`; and
+writes `SHA256SUMS`, one line per tarball, `packs.json` and `install.sh`.
+
+`packs.json` (`PackManifestSchema` in `@tavi/contracts`) is the release's list
+of capability packs, from `scripts/packs.config.json`: each pack's `id`,
+`title`, `kind`, `plugins`, `needs`, `uses` and `platforms`; its `packages`,
+each the tarball's `file`, `version`, `sha256` (as `SHA256SUMS` has it),
+`bytes` and `unpackedBytes`; its `external` third-party packages with the
+`range` the CLI (or the pack's own package) declares and their
+`installedBytes`, the dependency closure each brings beyond what the CLI's own
+dependencies install, read from the workspace's installed tree as the
+capability ledger reads it; and `installedBytes`, the packages' unpacked bytes
+and that closure together, a dependency two of its packages share counted
+once. `kind` is one of the config's kinds, but a reader takes any, so an older
+CLI still reads a newer release's manifest.
+`core`'s packages are the CLI and its dependency closure. `profiles` copies
+the config's: `device` is core alone and `full` every `inFull` pack, platform
+limited ones included; a reader leaves out a pack whose `platforms` exclude its
+own. `cost` is copied from the committed capability ledger
+(`reports/tier0/ledger*.json`, [below](#the-capability-ledger)), one entry per
+ledger, never measured while packing: the capabilities made only of the pack's
+plugins and packages, summed, each figure `null` where the ledger has none and
+the list empty where it measured nothing, which a reader shows as not
+measured. The CLI's copy (`EmbeddedPackManifestSchema`) has no `file` or
+`sha256`, and the CLI's own sizes, which it is part of, are `null`. Packing
+refuses an output folder that already holds a tarball: `SHA256SUMS` would list
+it, and `install.sh` install it, while `packs.json` left it out.
 
 Run the workflow by hand (**Run workflow**) to pack and test-install without
 publishing. Locally, `node scripts/pack-release.mjs` writes

@@ -199,6 +199,16 @@ change behaviour or stored data.
   starts, says once in its log that the canvas is not installed, and offers
   no plugin's UI. The prebuilt installer installs every packed package, so a
   full install is unchanged.
+- A release lists its packs: `packs.json`, beside the tarballs and checked in
+  `SHA256SUMS`, names each capability pack's title, kind, tarballs (file,
+  version, SHA-256, packed and unpacked size), the third-party packages it
+  alone brings with their ranges and installed size, what it needs and uses,
+  the platforms it runs on, and the `device` and `full` install profiles. Its
+  run-time cost (memory, start-up, first-turn tool-schema tokens) is copied
+  from the committed capability ledger, per platform measured, and is empty
+  where nothing was measured. The CLI carries its own copy in
+  `dist/packs.json`, without tarball names or digests, so it knows the packs
+  offline. The schema is `PackManifestSchema` in `@tavi/contracts`.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

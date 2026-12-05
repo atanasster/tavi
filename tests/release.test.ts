@@ -1,14 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { EmbeddedPackManifestSchema, PackManifestSchema, type PackManifest } from "@tavi/contracts";
 import { needsPosix, removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
 
 import {
-  ADD_ONS,
   ADD_ON_ONLY,
   packPackagesBeside,
   HEADLESS_FORBIDDEN,
@@ -24,7 +25,7 @@ import { importedBy } from "./support/imports.js";
 import { run } from "./support/process.js";
 import { directorySize, walk } from "./support/tree.js";
 import { underTerminal } from "./support/terminal.js";
-import { changelogSection, writeChecksums } from "../scripts/pack-release.mjs";
+import { changelogSection, packRelease } from "../scripts/pack-release.mjs";
 
 /** Windows skips this file's POSIX cases (`POSIX_ONLY` says why). */
 const posixOnly = needsPosix(import.meta.url);
@@ -124,6 +125,14 @@ const CHAT_HEAP_SLOPE_BUDGET = 24 * 2 ** 20;
 const DEV_ONLY = ["tsdown", "typescript", "vitest", "turbo", "@langchain/langgraph-checkpoint-sqlite"];
 
 let packDirectory = "";
+/** The release's `packs.json`, as `packRelease` wrote it. */
+let releaseManifest: PackManifest | undefined;
+
+/** `releaseManifest`, once packing has written it. */
+function packsJson(): PackManifest {
+  if (releaseManifest === undefined) throw new Error("the release was not packed");
+  return releaseManifest;
+}
 
 function tarballPath(entry: WorkspacePackage): string {
   if (entry.tarball === undefined) throw new Error(`${entry.name} was not packed`);
@@ -133,6 +142,9 @@ function tarballPath(entry: WorkspacePackage): string {
 function packedExports(entry: WorkspacePackage): Record<string, unknown> {
   return (entry.manifest["publishConfig"] as { readonly exports?: Record<string, unknown> } | undefined)?.exports ?? {};
 }
+
+/** A file's SHA-256, in hex, as `SHA256SUMS` lists it. */
+const sha256 = (path: string): string => createHash("sha256").update(readFileSync(path)).digest("hex");
 
 /** The entries of a packed artifact. */
 // Each tarball is read once: every test walks every pack, and a `tar` per package per test is slow.
@@ -245,34 +257,24 @@ function closureOf(installed: readonly InstalledPackage[], root: InstalledPackag
   return seen;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   // The artifacts are what is under test, so build them once (turbo-cached).
   run(process.execPath, [join(repositoryRoot, "scripts", "pnpmw.mjs"), "run", "build"], {
     encoding: "utf8",
     cwd: repositoryRoot,
   });
   packDirectory = temporaryDirectory("tavi-release-pack-");
-  for (const entry of packages) {
-    const before = new Set(readdirSync(packDirectory));
-    run(
-      process.execPath,
-      [join(repositoryRoot, "scripts", "pnpmw.mjs"), "--filter", `./${entry.directory}`, "pack", "--pack-destination", packDirectory],
-      {
-        encoding: "utf8",
-        cwd: repositoryRoot,
-      },
-    );
-    // Discover what packing produced and confirm it by manifest, rather than
-    // reconstructing pnpm's filename format (which does not round-trip a
-    // prerelease or build-metadata version).
-    const produced = readdirSync(packDirectory)
-      .filter((name) => !before.has(name) && name.endsWith(".tgz"))
-      .map((name) => join(packDirectory, name));
-    const mine = produced.filter((tarball) => packedManifest(tarball)["name"] === entry.name);
-    const [tarball] = mine;
-    if (mine.length !== 1 || tarball === undefined) {
-      throw new Error(`packing ${entry.name} produced ${mine.length} tarballs: ${produced.join(", ")}`);
-    }
+  // As a release is packed (`scripts/pack-release.mjs`): every package, the CLI last with its copy of the pack
+  // manifest, then `packs.json`, the installer and `SHA256SUMS`.
+  releaseManifest = await packRelease(packDirectory);
+  // Each tarball is matched to its package by the manifest it carries, not by pnpm's file name, which does not
+  // round-trip a prerelease or build-metadata version.
+  const byName = new Map(packages.map((entry) => [entry.name, entry]));
+  for (const file of readdirSync(packDirectory).filter((name) => name.endsWith(".tgz"))) {
+    const tarball = join(packDirectory, file);
+    const entry = byName.get(String(packedManifest(tarball)["name"]));
+    if (entry === undefined) throw new Error(`${file} is no release package`);
+    if (entry.tarball !== undefined) throw new Error(`${entry.name} was packed twice`);
     entry.tarball = tarball;
   }
 }, 600_000);
@@ -567,7 +569,7 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     }
   });
 
-  it("packs exactly the CLI's @tavi closure", () => {
+  it("makes the core pack exactly the CLI's @tavi closure, and puts every other packed package in a pack", () => {
     // Hermetic: followed through the packed manifests, so a package the CLI
     // needs but nothing packs fails here rather than 404ing in the install half.
     const byName = new Map(packages.map((entry) => [entry.name, packedManifest(tarballPath(entry))]));
@@ -583,15 +585,82 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
         if (dependency.startsWith("@tavi/")) queue.push(dependency);
       }
     }
-    // Nothing packed that the CLI does not reach, but the add-ons and the packs' packages the CLI keeps only as
-    // development dependencies (`packPackagesBeside`): each is installed beside it, and an unreachable package
-    // otherwise is one no install uses.
-    const beside = [...ADD_ONS, ...packPackagesBeside(repositoryRoot)];
-    expect([...byName.keys()].filter((name) => !beside.includes(name)).sort()).toEqual([...reached].sort());
-    for (const name of beside) expect(byName.has(name), `${name} is packed`).toBe(true);
-    // A pack's package is not one the CLI's install pulls in: an install may leave its pack out.
+    const packs = packsJson().packs;
+    const core = packs.find((pack) => pack.id === "core");
+    expect(core?.packages.map((entry) => entry.name).sort()).toEqual([...reached].sort());
+    // Every other packed package is a pack's, installed beside the CLI: an install may leave its pack out, so the
+    // CLI's install does not pull it in. A packed package in no pack is one no install uses.
+    const others = new Set(packs.filter((pack) => pack.id !== "core").flatMap((pack) => pack.packages.map((entry) => entry.name)));
+    expect([...byName.keys()].filter((name) => !reached.has(name) && !others.has(name))).toEqual([]);
+    for (const name of others) expect(byName.has(name), `${name} is packed`).toBe(true);
     const cliDependencies = (byName.get("@tavi/cli")?.["dependencies"] ?? {}) as Record<string, string>;
-    for (const name of packPackagesBeside(repositoryRoot)) expect(cliDependencies, `@tavi/cli depends on ${name}`).not.toHaveProperty(name);
+    for (const name of others) expect(cliDependencies, `@tavi/cli depends on ${name}`).not.toHaveProperty(name);
+  });
+
+  it("writes a packs.json that parses, names every tarball SHA256SUMS lists, and digests each as SHA256SUMS does", () => {
+    const onDisk = PackManifestSchema.parse(JSON.parse(readFileSync(join(packDirectory, "packs.json"), "utf8")));
+    const cliVersion = (JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as { version: string })
+      .version;
+    expect(onDisk.version).toBe(cliVersion);
+    const sums = new Map(
+      readFileSync(join(packDirectory, "SHA256SUMS"), "utf8")
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => {
+          const [digest = "", file = ""] = line.split(/ {2}/);
+          return [file, digest] as const;
+        }),
+    );
+    // Every line's digest is its file's, the manifest's and the installer's among them.
+    for (const [file, digest] of sums) expect(sha256(join(packDirectory, file)), file).toBe(digest);
+    expect([...sums.keys()]).toEqual(expect.arrayContaining(["packs.json", "install.sh"]));
+    const listed = new Map(onDisk.packs.flatMap((pack) => pack.packages.map((entry) => [entry.file, entry] as const)));
+    // The tarballs SHA256SUMS lists are exactly the ones the manifest's packs name, each with its digest and size.
+    expect([...sums.keys()].filter((file) => file.endsWith(".tgz")).sort()).toEqual([...listed.keys()].sort());
+    for (const [file, entry] of listed) {
+      expect(entry.sha256, file).toBe(sums.get(file));
+      expect(entry.bytes, file).toBe(statSync(join(packDirectory, file)).size);
+      expect(packedManifest(join(packDirectory, file))["name"], file).toBe(entry.name);
+      expect(entry.unpackedBytes, file).toBeGreaterThan(entry.bytes / 2);
+    }
+    // A pack's third-party packages are at the ranges the packed CLI or the pack's own packed package declares.
+    const declared = (file: string) => {
+      const manifest = packedManifest(join(packDirectory, file)) as DependencyManifest;
+      return { ...manifest.dependencies, ...manifest.peerDependencies };
+    };
+    const cli = onDisk.packs.flatMap((pack) => pack.packages).find((entry) => entry.name === "@tavi/cli");
+    if (cli === undefined) throw new Error("the core pack has no @tavi/cli");
+    for (const pack of onDisk.packs)
+      for (const external of pack.external) {
+        const ranges = [cli, ...pack.packages].map((entry) => declared(entry.file)[external.name]);
+        expect(
+          ranges.find((range) => range !== undefined),
+          `${pack.id}: ${external.name}`,
+        ).toBe(external.range);
+      }
+  });
+
+  it("ships the CLI with its own copy of packs.json: the same packs, no tarball names or digests", () => {
+    const cli = packages.find((entry) => entry.name === "@tavi/cli");
+    if (cli === undefined) throw new Error("cli package missing");
+    const raw = JSON.parse(
+      run("tar", ["-xzOf", tarballPath(cli), "package/dist/packs.json"], { encoding: "utf8", cwd: repositoryRoot }),
+    ) as {
+      readonly packs: readonly { readonly packages: readonly Record<string, unknown>[] }[];
+    };
+    const embedded = EmbeddedPackManifestSchema.parse(raw);
+    for (const entry of raw.packs.flatMap((pack) => pack.packages)) {
+      expect(entry, String(entry["name"])).not.toHaveProperty("sha256");
+      expect(entry, String(entry["name"])).not.toHaveProperty("file");
+    }
+    const release = packsJson();
+    expect(embedded.packs.map((pack) => [pack.id, pack.packages.map((entry) => entry.name)])).toEqual(
+      release.packs.map((pack) => [pack.id, pack.packages.map((entry) => entry.name)]),
+    );
+    expect(embedded.profiles).toEqual(release.profiles);
+    // Only the CLI's own sizes are unknown when its copy is written; every other package was packed by then.
+    for (const entry of embedded.packs.flatMap((pack) => pack.packages))
+      expect(entry.bytes === null, entry.name).toBe(entry.name === "@tavi/cli");
   });
 
   it("keeps the CLI entry point and its declared dependencies", () => {
@@ -770,10 +839,8 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
         }
       }
       const reachableNames = [...reachable.values()].map((entry) => entry.name);
-      // The add-ons and the packs' packages are installed beside the CLI, not reached from it (`ADD_ONS`,
-      // `packPackagesBeside`).
-      const beside = [...ADD_ONS, ...packPackagesBeside(repositoryRoot)];
-      for (const entry of packages.filter((candidate) => !beside.includes(candidate.name))) {
+      // The core pack is what the CLI reaches; every other pack's packages are installed beside it.
+      for (const entry of packsJson().packs.find((pack) => pack.id === "core")?.packages ?? []) {
         expect(reachableNames, `${entry.name} must be reachable from @tavi/cli`).toContain(entry.name);
       }
       for (const forbidden of HEADLESS_FORBIDDEN) {
@@ -1064,11 +1131,8 @@ describe("the prebuilt installer", () => {
     it.skipIf(!installGateEnabled)(
       "installs the packed artifacts and links a tavi that runs, as a person runs it",
       () => {
-        const release = temporaryDirectory("tavi-installer-release-");
-        for (const entry of packages) copyFileSync(tarballPath(entry), join(release, basename(tarballPath(entry))));
-        copyFileSync(installer, join(release, "install.sh"));
-        writeChecksums(release);
-        const { status, output, home } = install(release, { TAVI_SKIP_CHROMIUM: "1", npm_config_update_notifier: "false" });
+        // The release folder as `packRelease` wrote it: the tarballs, packs.json, the installer and SHA256SUMS.
+        const { status, output, home } = install(packDirectory, { TAVI_SKIP_CHROMIUM: "1", npm_config_update_notifier: "false" });
         expect(status, output).toBe(0);
         expect(output).toContain("next: tavi setup");
         const cliVersion = (JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as { version: string })

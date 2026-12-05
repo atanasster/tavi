@@ -281,11 +281,17 @@ export const NOT_HEADLESS: readonly string[] = ["apps/ui"];
 const PACKED_NOT_HEADLESS: readonly string[] = ["apps/ui"];
 
 /**
- * Add-ons a person installs beside `tavi`: packed
- * and held to every pack and licence rule, but no package depends on them, so
- * the CLI's closure does not reach them.
+ * Add-ons a person installs beside `tavi`: the packages of the `addon` packs (`scripts/packs.config.json`), packed
+ * and held to every pack and licence rule, but no package depends on them, so the CLI's closure does not reach them.
  */
-export const ADD_ONS: readonly string[] = ["@tavi/pdf-ocr", "@tavi/video-pose", "@tavi/video-transcribe"];
+export const ADD_ONS: readonly string[] = (
+  JSON.parse(readFileSync(new URL("../../scripts/packs.config.json", import.meta.url), "utf8")) as {
+    readonly packs: readonly { readonly kind: string; readonly packages: readonly string[] }[];
+  }
+).packs
+  .filter((pack) => pack.kind === "addon")
+  .flatMap((pack) => pack.packages)
+  .sort();
 
 /**
  * The first-party packages of packs (`scripts/packs.config.json`) the CLI's install does not reach: the CLI keeps

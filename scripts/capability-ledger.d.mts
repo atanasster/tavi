@@ -30,5 +30,28 @@ export function servePathCost(
   packages: readonly string[],
 ): { modules: number; bytes: number; codeLoadsWhenOff: boolean };
 
+/** `value` rounded to `digits` decimals (default 2). */
+export function round(value: number, digits?: number): number;
+
+/** The installed folder of the third-party package `name` as the first of `directories` (then the root) resolves it. */
+export function installedFolder(root: string, name: string, directories?: readonly string[]): string | undefined;
+
+/** The installed packages only `start` brings beside `others`, and their bytes (null when one is unknown). */
+export function closureOnly(
+  root: string,
+  start: readonly string[],
+  others: readonly string[],
+  installedClosure: (
+    root: string,
+    directories: readonly string[],
+    options?: { readonly bundled: "walk" | "skip" },
+  ) => readonly { readonly directory: string; readonly manifest: { readonly name?: string } }[],
+  folders?: ReadonlyMap<string, string>,
+  packedOf?: (folder: string) => { readonly unpackedBytes: number | null },
+): { packages: string[]; bytes: number | null };
+
+/** The bytes of the files under `directory`, not counting nested `node_modules`. */
+export function folderBytes(directory: string): number;
+
 /** The sum, or null when any value is null. */
 export function sumOrNull(values: readonly (number | null | undefined)[]): number | null;

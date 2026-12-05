@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { PACK_KINDS } from "@tavi/contracts";
+
 import { BUILTIN_PLUGINS } from "../apps/cli/src/features/plugins/catalog.js";
 import {
   ADD_ONS,
@@ -25,8 +27,6 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-const KINDS = ["core", "engine", "plugin", "channel", "interface", "tool", "addon"] as const;
-
 /** Node's `process.platform` values a pack may be limited to. */
 const PLATFORMS = ["aix", "android", "darwin", "freebsd", "linux", "openbsd", "sunos", "win32"] as const;
 
@@ -36,7 +36,7 @@ const CHANNEL_KIT = "@tavi/channel-kit";
 interface Pack {
   readonly id: string;
   readonly title: string;
-  readonly kind: (typeof KINDS)[number];
+  readonly kind: (typeof PACK_KINDS)[number];
   readonly plugins: readonly string[];
   readonly packages: readonly string[];
   readonly external: readonly string[];
@@ -91,7 +91,8 @@ describe("capability packs (scripts/packs.config.json)", () => {
     for (const pack of config.packs) {
       expect(pack.id, pack.id).toMatch(/^[a-z][a-z0-9-]*$/);
       expect(pack.title.trim(), pack.id).not.toBe("");
-      expect(KINDS, pack.id).toContain(pack.kind);
+      // `packs.json`'s reader takes any kind, so an older CLI reads a newer release; the config holds to the known ones.
+      expect(PACK_KINDS, pack.id).toContain(pack.kind);
       expect(pack.kind === "core", pack.id).toBe(pack.id === "core");
       expect(typeof pack.inFull, pack.id).toBe("boolean");
       for (const list of [pack.plugins, pack.packages, pack.external, pack.needs, pack.uses]) {
@@ -219,10 +220,20 @@ describe("capability packs (scripts/packs.config.json)", () => {
     expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
   });
 
-  it("calls a pack an add-on exactly when its packages are the engines' add-ons", () => {
-    for (const pack of config.packs)
-      expect(pack.kind === "addon", pack.id).toBe(pack.packages.length > 0 && pack.packages.every((name) => ADD_ONS.includes(name)));
-    for (const name of ADD_ONS) expect(config.packs.find((pack) => pack.packages.includes(name))?.kind, name).toBe("addon");
+  it("makes an add-on of an engine: no workspace package depends on its packages, and it needs that engine", () => {
+    const addOns = config.packs.filter((pack) => pack.kind === "addon");
+    expect(addOns.map((pack) => pack.id)).not.toEqual([]);
+    expect([...ADD_ONS].sort()).toEqual(addOns.flatMap((pack) => pack.packages).sort());
+    const wrong: string[] = [];
+    for (const pack of addOns) {
+      if (pack.packages.length === 0) wrong.push(`${pack.id}: no package`);
+      if (!pack.needs.some((id) => packs.get(id)?.kind === "engine")) wrong.push(`${pack.id}: needs no engine`);
+      for (const [name, { manifest }] of manifestByName) {
+        const installs = { ...(manifest as DependencyManifest).dependencies, ...(manifest as DependencyManifest).peerDependencies };
+        for (const addOn of pack.packages.filter((addOn) => addOn in installs)) wrong.push(`${name} depends on ${addOn}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   it("names existing packs in needs and uses, never itself", () => {

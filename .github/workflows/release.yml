@@ -1,7 +1,7 @@
 # A prebuilt Tavi for people who are not building it from source. A `v<version>` tag that matches
 # apps/cli's version packs every package a `tavi` install needs (scripts/pack-release.mjs, the set
 # the release gate installs), installs that release with scripts/install.sh on a fresh Linux and
-# macOS runner, and only then publishes it as a GitHub Release with install.sh and SHA256SUMS
+# macOS runner, and only then publishes it as a GitHub Release with packs.json, install.sh and SHA256SUMS
 # attached. Run by hand (workflow_dispatch) it packs and test-installs without publishing.
 name: release
 
@@ -105,4 +105,4 @@ jobs:
           VERSION: ${{ needs.pack.outputs.version }}
         run: |
           gh release create "$TAG" --verify-tag --title "Tavi $VERSION" --notes-file release/RELEASE_NOTES.md \
-            release/*.tgz release/install.sh release/SHA256SUMS
+            release/*.tgz release/packs.json release/install.sh release/SHA256SUMS

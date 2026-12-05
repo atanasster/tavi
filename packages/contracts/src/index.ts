@@ -77,6 +77,7 @@ export * from "./models-config.js";
 export * from "./model-lifecycle.js";
 export * from "./pdf.js";
 export * from "./pdf-classify.js";
+export * from "./packs.js";
 export * from "./confinement.js";
 export * from "./limits.js";
 export * from "./pdf-engine.js";

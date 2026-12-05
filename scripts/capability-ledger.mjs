@@ -87,10 +87,11 @@ function parseArgs(argv) {
   return options;
 }
 
-const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+/** `value` rounded to `digits` decimals. */
+export const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 /** The bytes of the files under `directory`, not counting nested `node_modules`. */
-function folderBytes(directory) {
+export function folderBytes(directory) {
   let total = 0;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (entry.name === "node_modules") continue;
@@ -131,21 +132,24 @@ export function sumOrNull(values) {
   return values.some((value) => value === null || value === undefined) ? null : values.reduce((sum, value) => sum + value, 0);
 }
 
-/** The installed folder of `name` as the CLI (or, failing that, the workspace root) resolves it. */
-function installedFolder(name, folders) {
-  if (folders.has(name)) return folders.get(name);
-  for (const base of [cliDirectory, root]) {
-    const candidate = join(base, "node_modules", name);
-    if (existsSync(candidate)) return realpathSync(candidate);
+/**
+ * The installed folder of the third-party package `name` as the first of `directories` (relative to `root`; then the
+ * workspace root) that has it resolves it, or `undefined` when none does.
+ */
+export function installedFolder(root, name, directories = ["apps/cli"]) {
+  for (const base of [...directories.map((directory) => join(root, directory)), root]) {
+    const candidate = join(base, "node_modules", ...name.split("/"));
+    if (existsSync(candidate) && statSync(candidate).isDirectory()) return realpathSync(candidate);
   }
   return undefined;
 }
 
 /**
- * The installed packages only `start` brings: its dependency closure less the closure of everything else the CLI
- * depends on. Sizes are the installed folders' for third-party packages and the packed size for workspace ones.
+ * The installed packages only `start` (installed folders) brings: its dependency closure less the closure of
+ * `others`. Sizes are the installed folders' for third-party packages and `packedOf(folder).unpackedBytes` for the
+ * workspace's (`folders`, name to folder).
  */
-function closureOnly(start, others, installedClosure, folders, packedOf) {
+export function closureOnly(root, start, others, installedClosure, folders = new Map(), packedOf) {
   const relativeTo = (folder) => relative(root, folder);
   // As a packed install has them: a package's bundled code ships inside its own build.
   const packedInstall = { bundled: "skip" };
@@ -230,6 +234,7 @@ async function main() {
   if (!existsSync(executable) || !existsSync(client)) throw new Error("Build outputs missing. Run `pnpm run build` first.");
   const { installedClosure } = await import(pathToFileURL(join(root, "tests", "support", "dependency-rules.ts")).href);
   const folders = workspaceFolders();
+  const folderOf = (name) => folders.get(name) ?? installedFolder(root, name);
   const packed = new Map();
   const packedOf = (folder) => {
     if (!packed.has(folder)) packed.set(folder, packedSize(folder));
@@ -257,16 +262,16 @@ async function main() {
     for (const capability of capabilities) {
       log(capability.id);
       const own = [...capability.packages, ...capability.external];
-      const missing = own.filter((name) => installedFolder(name, folders) === undefined);
-      const start = own.map((name) => installedFolder(name, folders)).filter((folder) => folder !== undefined);
+      const missing = own.filter((name) => folderOf(name) === undefined);
+      const start = own.map((name) => folderOf(name)).filter((folder) => folder !== undefined);
       const others = cliDependencies
         .filter((name) => !own.includes(name))
-        .map((name) => installedFolder(name, folders))
+        .map((name) => folderOf(name))
         .filter((folder) => folder !== undefined);
       const firstParty = capability.packages.map((name) => folders.get(name)).filter((folder) => folder !== undefined);
       const sizes = firstParty.map((folder) => packedOf(folder));
       const closure =
-        missing.length === 0 ? closureOnly(start, others, installedClosure, folders, packedOf) : { packages: [], bytes: null };
+        missing.length === 0 ? closureOnly(root, start, others, installedClosure, folders, packedOf) : { packages: [], bytes: null };
       const installed = {
         missing,
         tarballBytes: firstParty.length === 0 || missing.length > 0 ? null : sumOrNull(sizes.map((size) => size.tarballBytes)),
