@@ -1,7 +1,7 @@
 import { DEFAULT_WORKSPACE_ID, localeOf, WorkspaceSettingsSchema } from "@tavi/contracts";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@tavi/contracts/i18n";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
-import { coreIn } from "@tavi/contracts/locales/core-server";
+import { coreIn, loadCoreLocale } from "@tavi/contracts/locales/core-server";
 
 import { wrappedLines } from "./terminal-text.js";
 
@@ -22,11 +22,20 @@ export function localeOfSettingsAnswer(result: unknown): Locale {
   return settings.success ? localeOf(settings.data) : DEFAULT_LOCALE;
 }
 
-/** The terminal's words for a `workspace-settings get` answer (English for a refused or unreadable one). */
-export const wordsOfSettingsAnswer = (result: unknown): CoreT => wordsIn(localeOfSettingsAnswer(result));
+/** The terminal's words for a `workspace-settings get` answer (English for a refused or unreadable one), its language loaded. */
+export const wordsOfSettingsAnswer = async (result: unknown): Promise<CoreT> => await loadedWordsIn(localeOfSettingsAnswer(result));
 
-/** The words of `locale`: English is the shared default translator, so an English terminal says exactly what it always has. */
+/**
+ * The words of `locale`: English is the shared default translator, so an English terminal says exactly what it always
+ * has. Another language is said only once loaded (`loadedWordsIn`); until then it reads as English.
+ */
 export const wordsIn = (locale: Locale): CoreT => (locale === DEFAULT_LOCALE ? coreEnglish : coreIn(locale));
+
+/** `wordsIn`, once `locale`'s catalogue is loaded: for a language read from the owner or chosen at the terminal. */
+export async function loadedWordsIn(locale: Locale): Promise<CoreT> {
+  await loadCoreLocale(locale);
+  return wordsIn(locale);
+}
 
 /** A client of the owner, as far as reading its settings goes. */
 interface SettingsReader {
@@ -44,7 +53,7 @@ export async function ownerWords(client: SettingsReader, workspaceId: string = D
     const answer = await client.request("workspace-settings", { action: "get", workspaceId }, `cli-words-${process.pid}`, {
       timeoutMs: 5_000,
     });
-    return answer.ok ? wordsOfSettingsAnswer(answer.result) : coreEnglish;
+    return answer.ok ? await wordsOfSettingsAnswer(answer.result) : coreEnglish;
   } catch {
     return coreEnglish;
   }
@@ -61,7 +70,7 @@ interface SettingsStore {
 export async function storeWords(store: SettingsStore, workspaceId: string = DEFAULT_WORKSPACE_ID): Promise<CoreT> {
   try {
     const settings = WorkspaceSettingsSchema.safeParse((await store.asPort().repositories.workspaceSettings.get(workspaceId)).settings);
-    return settings.success ? wordsIn(localeOf(settings.data)) : coreEnglish;
+    return settings.success ? await loadedWordsIn(localeOf(settings.data)) : coreEnglish;
   } catch {
     return coreEnglish;
   }

@@ -117,14 +117,17 @@ export function shiftMappings(mappings, code, spans) {
     .join(";");
 }
 
-/** A rolldown plugin writing back the escapes of the chunks `utf8Chunks` names (`core-bg-<hash>.mjs` is `core-bg`). */
+/**
+ * A rolldown plugin writing back the escapes of the chunks `utf8Chunks` names, by the name's last part:
+ * `core-bg-<hash>.mjs` and the entry `locales/core-bg.mjs` are both `core-bg`.
+ */
 function utf8ChunksPlugin(utf8Chunks) {
   const names = new Set(utf8Chunks);
   return {
     name: "tavi:utf8-chunks",
     generateBundle(_options, bundle) {
       for (const output of Object.values(bundle)) {
-        if (output.type !== "chunk" || !names.has(output.name) || output.fileName.endsWith(".d.mts")) continue;
+        if (output.type !== "chunk" || !names.has(output.name.split("/").at(-1) ?? "") || output.fileName.endsWith(".d.mts")) continue;
         const spans = unescapedSpans(output.code);
         if (spans.length === 0) continue;
         if (output.map) {

@@ -40,7 +40,7 @@ import { OnboardCancelled, type ChoiceOption, type Prompter } from "./prompter.j
 import { attachedTransport, type OnboardTransport } from "./transport.js";
 import { connectLiveOwner } from "../../cli/owner-connection.js";
 import { GLYPHS } from "../../tui/theme.js";
-import { wordsIn } from "../../shared/terminal-words.js";
+import { loadedWordsIn } from "../../shared/terminal-words.js";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
 /**
@@ -193,8 +193,9 @@ export async function languageStep(context: Pick<StepContext, "transport" | "pro
     if (!isLocale(chosen)) return;
     // The questions after this one are asked in the language chosen — only once it is the workspace's, so a save
     // that fails leaves the run speaking the language every later `tavi` command will.
+    const words = await loadedWordsIn(chosen);
     if (chosen === stored || (stored === undefined && chosen === DEFAULT_LOCALE)) {
-      context.prompter.useWords?.(wordsIn(chosen));
+      context.prompter.useWords?.(words);
       return;
     }
     await context.transport.request("workspace-settings", {
@@ -203,8 +204,8 @@ export async function languageStep(context: Pick<StepContext, "transport" | "pro
       key: "locale",
       value: chosen,
     });
-    context.prompter.useWords?.(wordsIn(chosen));
-    context.prompter.say(`${GLYPHS.done} ${wordsIn(chosen)("cli.onboard.language", { name: LOCALE_NAMES[chosen] })}`);
+    context.prompter.useWords?.(words);
+    context.prompter.say(`${GLYPHS.done} ${words("cli.onboard.language", { name: LOCALE_NAMES[chosen] })}`);
   } catch (error) {
     // Ctrl-C or the input ending stops the run, as at every other question.
     if (error instanceof OnboardCancelled) throw error;

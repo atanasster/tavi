@@ -43,15 +43,15 @@
   "ceilings": {
     "darwin-arm64": {
       "modules": 1178,
-      "bytes": 18192590
+      "bytes": 17790915
     },
     "linux-arm64": {
       "modules": 1175,
-      "bytes": 18192849
+      "bytes": 17791174
     },
     "linux-x64": {
       "modules": 1175,
-      "bytes": 18192849
+      "bytes": 17791174
     }
   }
 }

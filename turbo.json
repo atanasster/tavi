@@ -6,7 +6,9 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "vitest.config.ts",
-    "scripts/third-party-notices.mjs"
+    "scripts/third-party-notices.mjs",
+    "scripts/tsdown-preset.mjs",
+    "packages/test-support/src/setup-locales.ts"
   ],
   "globalPassThroughEnv": [
     "TAVI_REAL_TESTS",

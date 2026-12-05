@@ -2,6 +2,7 @@ import { routineCoverageWindow, routineReportedNote, routineTemplateValues, rout
 import { nowTimestamp } from "@tavi/contracts/util";
 import { DEFAULT_LOCALE, isLocale } from "@tavi/contracts/i18n";
 import { languageName } from "@tavi/contracts/locales/core";
+import { loadCoreLocale } from "@tavi/contracts/locales/core-server";
 import {
   TaviError,
   isWideningNetworkMode,
@@ -134,6 +135,8 @@ export async function executeRoutinePipeline(options: RoutinePipelineOptions, ru
       if (!renderer.capabilities().available) throw new TaviError("UNAVAILABLE", "PDF renderer unavailable");
       let timer: ReturnType<typeof setTimeout> | undefined;
       const remainingMs = await runs.remainingMs(fence, "render");
+      const language = run.snapshot.report.language;
+      if (isLocale(language)) await loadCoreLocale(language);
       const rendered = await Promise.race([
         renderer.renderPdf({
           html: renderRoutineNewsHtml(report, {

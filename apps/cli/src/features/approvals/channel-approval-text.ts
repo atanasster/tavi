@@ -23,9 +23,7 @@ import {
   disarmUrls,
   flaggedReasons,
 } from "@tavi/contracts";
-import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
-import { coreIn } from "@tavi/contracts/locales/core-server";
 import { clip } from "@tavi/contracts/util";
 import { hostAndPathOf, trimTrailing } from "@tavi/contracts/url-text";
 import type { ApprovalRoundAnnouncement, ApprovalRoundSettlement } from "@tavi/agent-host/workflow";
@@ -55,45 +53,20 @@ export const TASK_ID_SHAPE = /^task-/;
  * Tavi speaks, whatever the workspace's: each language's own word as help names
  * it (`channel.approval.word.*`), and the forms a person naturally types: the
  * imperative and the first person, never a participle ("одобрено") or a noun
- * ("отказ"), as English takes "approve" but not "approved".
+ * ("отказ"), as English takes "approve" but not "approved". Written out rather
+ * than read from each catalogue, so parsing a message loads no language;
+ * `typed-words-bg.test.ts` holds that every catalogue's word is among them.
  */
 export const TYPED_VERBS: { readonly approve: readonly string[]; readonly reject: readonly string[] } = {
-  approve: [
-    "approve",
-    "allow",
-    ...wordsIn("channel.approval.word.approve"),
-    "одобри",
-    "одобрете",
-    "одобрявам",
-    "разреши",
-    "разрешете",
-    "разрешавам",
-  ],
-  reject: [
-    "reject",
-    "deny",
-    ...wordsIn("channel.approval.word.reject"),
-    "откажи",
-    "откажете",
-    "отказвам",
-    "отхвърли",
-    "отхвърлете",
-    "отхвърлям",
-  ],
+  approve: ["approve", "allow", "одобри", "одобрете", "одобрявам", "разреши", "разрешете", "разрешавам"],
+  reject: ["reject", "deny", "откажи", "откажете", "отказвам", "отхвърли", "отхвърлете", "отхвърлям"],
 };
 export const TYPED_SCOPES: { readonly [S in ApprovalScope]: readonly string[] } = {
-  once: ["once", ...wordsIn("channel.approval.word.once"), "веднъж", "еднократно"],
+  once: ["once", "веднъж", "еднократно"],
   // The glossary's "чат" for a chat-long grant, and the "сесия" a person may still type.
-  session: ["session", ...wordsIn("channel.approval.word.session"), "чат", "чата", "сесия", "сесията"],
-  always: ["always", ...wordsIn("channel.approval.word.always"), "винаги"],
+  session: ["session", "чат", "чата", "сесия", "сесията"],
+  always: ["always", "винаги"],
 };
-
-/** `key`'s word in every language, lower case. */
-function wordsIn(
-  key: "channel.approval.word.approve" | "channel.approval.word.reject" | `channel.approval.word.${ApprovalScope}`,
-): string[] {
-  return SUPPORTED_LOCALES.map((locale) => coreIn(locale)(key).toLowerCase());
-}
 
 /** The scope a typed word names, case aside, in any language; undefined for any other word. */
 function typedScope(word: string | undefined): ApprovalScope | undefined {

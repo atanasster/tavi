@@ -108,6 +108,8 @@ function sharedConfig(projects: TestProjectInlineConfiguration[], project?: stri
       // stays out of it (tests that exercise the keychain inject an in-memory one).
       env: { TAVI_DATA_DIR: "", XDG_DATA_HOME: join(tmpdir(), "tavi-test-data-home"), TAVI_CREDENTIAL_KEYCHAIN: "off" },
       fsModuleCachePath: moduleCachePath(cacheDir),
+      // Every language's words loaded before each test file (the owner loads them only as they are spoken).
+      setupFiles: [join(repoRoot, "packages/test-support/src/setup-locales.ts")],
       // Tests that take well under a second alone take several times that while turbo runs every
       // workspace's suite at once (CLI integration tests, FFmpeg, real Chromium, React views, the
       // database worker), and Vitest's 5 s default cut them off mid-run. One cut-off view test also

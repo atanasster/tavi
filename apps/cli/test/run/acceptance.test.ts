@@ -443,7 +443,10 @@ interface ServeLoads {
     client: string;
     serveArgs: readonly string[];
   }): Promise<{ records: unknown[]; startedAt: number; readyAt: number }>;
-  summarizeLoads(records: unknown[], options: { startedAt: number; readyAt: number }): { totals: { modules: number; bytes: number } };
+  summarizeLoads(
+    records: unknown[],
+    options: { startedAt: number; readyAt: number },
+  ): { totals: { modules: number; bytes: number }; files: readonly { path: string }[] };
   thirdPartyPackages(summary: unknown): string[];
 }
 
@@ -473,5 +476,7 @@ describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
     expect(ceiling, `serve-path.json has no ceiling for ${platform}`).toBeDefined();
     expect(summary.totals.modules, "modules the device owner loads").toBeLessThanOrEqual(ceiling?.modules ?? 0);
     expect(summary.totals.bytes, "bytes of modules the device owner loads").toBeLessThanOrEqual(ceiling?.bytes ?? 0);
+    // An English workspace with no device connected loads no other language's catalogue.
+    expect(summary.files.map((file) => file.path).filter((path) => /core-(canvas-)?bg\b/.test(path))).toEqual([]);
   }, 120_000);
 });

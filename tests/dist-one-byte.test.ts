@@ -48,9 +48,10 @@ const PACKAGES: readonly { readonly dir: string; readonly utf8Chunks: readonly s
   { dir: "packages/builtin/worker", utf8Chunks: [] },
 ];
 
-/** Whether `file` (relative to dist) is a chunk named in `utf8Chunks`: `core-bg-<hash>.mjs`, or an entry `ideas.mjs`. */
+/** Whether `file` (relative to dist) is a chunk named in `utf8Chunks`: `core-bg-<hash>.mjs`, or an entry `locales/core-bg.mjs`. */
 function isUtf8Chunk(file: string, utf8Chunks: readonly string[]): boolean {
-  return utf8Chunks.some((name) => new RegExp(`^${name}(-[A-Za-z0-9_-]{8})?\\.mjs$`).test(file));
+  const base = file.split("/").at(-1) ?? "";
+  return utf8Chunks.some((name) => new RegExp(`^${name}(-[A-Za-z0-9_-]{8})?\\.mjs$`).test(base));
 }
 
 /** The generated columns of a v3 source map, per line, decoded from base64 VLQ. */
@@ -99,13 +100,16 @@ describe("one-byte build output", () => {
     if (utf8Chunks.length === 0) continue;
     it.skipIf(!built)(`${dir}: each of its UTF-8 chunks is written in UTF-8`, () => {
       for (const name of utf8Chunks) {
+        // The chunk itself, and an entry of the same name that only re-exports it, if there is one.
         const chunks = builtModules(dist).filter((file) => isUtf8Chunk(file, [name]));
-        expect(chunks, name).toHaveLength(1);
-        for (const file of chunks) expect(readFileSync(join(dist, file), "utf8"), file).toMatch(/[^\x00-\xff]/u);
+        const written = chunks.filter((file) => /[^\x00-\xff]/u.test(readFileSync(join(dist, file), "utf8")));
+        expect(written.length, `${name}: ${chunks.join(", ")}`).toBeGreaterThan(0);
       }
     });
     it.skipIf(!built)(`${dir}: its UTF-8 chunks' source maps stay within each line`, () => {
-      for (const file of builtModules(dist).filter((name) => isUtf8Chunk(name, utf8Chunks))) {
+      const mapped = builtModules(dist).filter((name) => isUtf8Chunk(name, utf8Chunks) && existsSync(join(dist, `${name}.map`)));
+      expect(mapped.length).toBeGreaterThan(0);
+      for (const file of mapped) {
         const lines = readFileSync(join(dist, file), "utf8").split("\n");
         const map = JSON.parse(readFileSync(join(dist, `${file}.map`), "utf8")) as { mappings: string };
         const past = generatedColumns(map.mappings).flatMap((columns, line) =>

@@ -36,9 +36,9 @@ import {
   type TranscriptPage,
   type TranscriptRepositoryPort,
 } from "@tavi/contracts";
-import type { Locale } from "@tavi/contracts/i18n";
+import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
-import { coreIn } from "@tavi/contracts/locales/core-server";
+import { coreIn, loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import type { EmbodimentEvent } from "./embodiment.js";
 import type { PlaybackClock } from "./playback.js";
 import { definedOnly } from "@tavi/contracts/util";
@@ -279,6 +279,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: false, error: { code: "NOT_CONFIGURED", message: "the workspace has no owner for the device to speak for" } };
   }
   const locale = await deps.localeOf(workspaceId);
+  // The languages this payload may be answered in, loaded first: every one for the settings, whose fillers the
+  // device synthesises in each language it may speak; else the workspace's and the one the device heard.
+  await loadCoreLocales(
+    input.action === "settings" ? SUPPORTED_LOCALES : [locale, ...("lang" in input && input.lang !== undefined ? [input.lang] : [])],
+  );
   if (input.action === "settings") {
     if (input.capabilities !== undefined) deps.sensors.capabilities = input.capabilities.kinds;
     const scheduler = deps.schedulerStatus?.();

@@ -25,7 +25,7 @@ import {
 } from "@tavi/contracts";
 import { DEFAULT_LOCALE, isLocale } from "@tavi/contracts/i18n";
 import type { CoreKey, CoreT } from "@tavi/contracts/locales/core";
-import { coreIn } from "@tavi/contracts/locales/core-server";
+import { coreIn, loadCoreLocale } from "@tavi/contracts/locales/core-server";
 import { printThemeCss } from "@tavi/contracts/print-theme";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
@@ -420,6 +420,9 @@ export class RoutineNewsService {
   }
   prepareWindow(fence: RoutineFence): RoutineNewsWindow {
     const run = this.runs.assertFence(fence);
+    // The report's language, loaded in this thread while the run reads its sources, before `select` says its caveats.
+    const language = run.snapshot.report.language;
+    if (isLocale(language)) void loadCoreLocale(language).catch(() => undefined);
     const window = this.window({ workspaceId: run.workspaceId, principalId: run.principalId }, run.runId, run.startedAt ?? run.claimedAt);
     this.db
       .prepare("UPDATE tavi_routine_runs SET data_json=? WHERE run_id=?")

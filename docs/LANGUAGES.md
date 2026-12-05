@@ -371,8 +371,19 @@ it says (marked "canvas" below), from `core-canvas-en.ts` and
 `createTranslator`, which falls back to English for a key a language lacks and
 to the key itself for one English lacks. The canvas loads English with the
 page and every other language in its own chunk, only when the workspace speaks
-it. The owner, the terminal and the agent host read every language at once
-with `coreIn(locale)` from `@tavi/contracts/locales/core-server`.
+it. The owner, the terminal and the agent host read the `core` words with
+`coreIn(locale)` from `@tavi/contracts/locales/core-server`, which holds English
+from the start and another language once `loadCoreLocale` has loaded it. The
+owner loads a language before any workspace settings naming it reach a reader
+(the database client does this on every settings read and write), so a
+workspace switched to Bulgarian is answered in Bulgarian at once, with no
+restart. A device's payload loads the language it was heard in, and its
+settings load every language, since the device synthesises its fillers in each.
+The terminal loads the language it reads from the owner before it speaks it.
+A news report's run loads its language in the database worker as it starts,
+and the owner loads it before printing the report.
+Until a language is loaded, `coreIn` answers in English and starts the load. An
+owner whose workspaces all speak English loads no other catalogue.
 
 The shared helpers in `@tavi/contracts` take the canvas's `core` words
 (`CanvasCoreT`, from `@tavi/contracts/locales/core-canvas`), and so does
@@ -493,7 +504,7 @@ none.
 2. Write the `core` parts in `packages/contracts/src/locales/<code>/`, one per
    part in `en/`, and `core-canvas-<code>.ts` and `core-<code>.ts` beside
    `core-canvas-en.ts` and `core-en.ts` to assemble them.
-   Add it to `coreIn` in `core-server.ts`, and export both from
+   Add its loader to `loaders` in `core-server.ts`, and export both from
    `packages/contracts` (`package.json` `exports` and `publishConfig.exports`,
    and the `tsdown` entry).
 3. Write the `ui` parts in `apps/ui/src/locales/<code>/` and

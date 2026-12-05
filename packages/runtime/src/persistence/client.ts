@@ -8,6 +8,8 @@ import type { DatabaseOperations } from "./protocol.js";
 import type { AsyncPersistencePort } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
+import { isLocale, type Locale } from "@tavi/contracts/i18n";
+import { loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import { createAsyncRepositories } from "./repositories.js";
 import { createAsyncServices } from "./services.js";
 import { WorkerChannel, type ChannelLimits, type PersistenceChannel, type RequestOptions } from "./worker-channel.js";
@@ -39,6 +41,17 @@ export { persistenceWorkerUrl };
 export interface WorkerOperationCounts {
   readonly total: number;
   readonly byOperation: Readonly<Record<string, number>>;
+}
+
+const WORKSPACE_SETTINGS_OPERATIONS = "repository.workspaceSettings.";
+
+/** The languages named in a workspace-settings answer: one record's, or a list's. */
+function localesOfSettings(output: unknown): Locale[] {
+  const records = Array.isArray(output) ? output : [output];
+  return records.flatMap((record: unknown) => {
+    const locale = (record as { readonly settings?: { readonly locale?: unknown } } | undefined)?.settings?.locale;
+    return isLocale(locale) ? [locale] : [];
+  });
 }
 
 export class DatabaseClient {
@@ -376,7 +389,11 @@ export class DatabaseClient {
   ): Promise<DatabaseOperations[K]["output"]> {
     if (this.#closing) throw new TaviError("UNAVAILABLE", "Database is closing", { details: { mutationOutcome: "not-dispatched" } });
     try {
-      return await this.#dispatch(operation, input, options, serviceOptions);
+      const output = await this.#dispatch(operation, input, options, serviceOptions);
+      // A workspace's language is loaded before its settings reach anyone, so whatever reads them can speak it.
+      // A load that fails fails no read or write: the words read as English, and the next ask loads again.
+      if (operation.startsWith(WORKSPACE_SETTINGS_OPERATIONS)) await loadCoreLocales(localesOfSettings(output)).catch(() => undefined);
+      return output;
     } finally {
       this.#settled(operation, input);
     }

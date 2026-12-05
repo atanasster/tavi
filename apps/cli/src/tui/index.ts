@@ -81,7 +81,7 @@ import {
   type Pane,
 } from "./panes.js";
 import { ChatStore, FRAME_MS, MAX_FPS, pendingRoundsOf, plainEmphasis } from "./store.js";
-import { localeOfSettingsAnswer, wordsIn } from "../shared/terminal-words.js";
+import { loadedWordsIn, localeOfSettingsAnswer } from "../shared/terminal-words.js";
 import { GLYPHS, divider } from "./theme.js";
 
 /**
@@ -417,7 +417,7 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       .catch(failedOf);
     /** The language the chat speaks: read as it starts, then again on a cadence (`languagePollMs`). */
     let speaking = localeOfSettingsAnswer(settings.ok ? settings.result : undefined);
-    store.words(wordsIn(speaking));
+    store.words(await loadedWordsIn(speaking));
     /** Whether the owner has gone, said as what could not be done: an action checks it before it starts. */
     const ownerGone = (what: string): boolean => {
       if (owner.state !== "closed") return false;
@@ -2418,13 +2418,14 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       readingLanguage = true;
       void owner
         .request("workspace-settings", { action: "get", workspaceId: options.workspaceId }, { timeoutMs: READ_TIMEOUT_MS })
-        .then((answer) => {
+        .then(async (answer) => {
           // A refused or failed read keeps the language the chat speaks.
           if (!answer.ok) return;
           const heard = localeOfSettingsAnswer(answer.result);
           if (heard === speaking) return;
+          const words = await loadedWordsIn(heard);
           speaking = heard;
-          store.words(wordsIn(heard));
+          store.words(words);
         })
         .catch(() => undefined)
         .finally(() => {
