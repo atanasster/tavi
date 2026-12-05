@@ -8,6 +8,18 @@ change behaviour or stored data.
 
 ### Added
 
+- The owner's memory and start-up, measured the same way every time:
+  `scripts/profile-serve.mjs` records the machine's load, whether the compile
+  cache was warm or cold, the service unit's flags (`--unit-flags`) and the
+  memory left after two collections (`--gc`), and on Linux the proportional
+  and anonymous share; `--heap-snapshot` attributes the heap's strings to the
+  packages whose source they are. `scripts/serve-loads.mjs` lists every module
+  `tavi serve` loads, `scripts/capability-ledger.mjs` what each capability
+  costs on disk, in memory and in the first turn's prompt, and
+  `scripts/profile-linux.sh` takes the profile on Linux arm64 in a container
+  or on a board. The baseline is in `reports/tier0/` and
+  [docs/LOW-MEMORY.md](docs/LOW-MEMORY.md#the-baseline); a CI job records the
+  profile on a hosted arm64 runner.
 - `voice.moodTag` (off by default): a spoken turn's model begins its reply
   with a mood tag such as `[sad]`, which the device never says, and the face
   and head show that mood while the reply is said. The chat keeps the reply as

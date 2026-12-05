@@ -46,6 +46,9 @@ evals/display/results/
 # The sandbox matrix's raw job logs (scripts/sandbox-matrix.sh).
 reports/sandbox-matrix/
 
+# Heap snapshots the owner's profiler writes beside its reports (100 MB each); the reports keep their summary.
+reports/tier0/*.heapsnapshot
+
 # Research, planning and progress notes stay local: only documentation is tracked.
 plans/
 research/

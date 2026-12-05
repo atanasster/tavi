@@ -1,0 +1,1402 @@
+{
+  "label": "00-baseline-mac",
+  "method": "tier0-v1",
+  "recordedAt": "2026-12-05T06:59:07.903Z",
+  "platform": "darwin-arm64",
+  "machine": "mac",
+  "node": "22.23.4",
+  "load": {
+    "loadAvg1m": 4.71,
+    "cores": 12,
+    "noisy": false
+  },
+  "noisy": false,
+  "unitFlags": true,
+  "gc": true,
+  "compileCache": "on",
+  "runtime": "node",
+  "serveArgs": [
+    "--profile",
+    "device"
+  ],
+  "pluginsOn": [],
+  "pluginsOff": [],
+  "turns": null,
+  "env": {},
+  "toolProfile": "voice",
+  "promptPreset": "default",
+  "workload": "default",
+  "prefillMsPerToken": 0,
+  "decodeMsPerToken": 0,
+  "warmupMinutes": 0,
+  "iterations": 5,
+  "median": {
+    "coldStartMs": 1206.85,
+    "spawnToIpcJsonMs": 935.5,
+    "ipcJsonToDoctorMs": 271.35,
+    "idleRssMb": 275.38,
+    "collectedRssMb": 276.66,
+    "collectedHeapUsedMb": 95.77,
+    "collectedHeapTotalMb": 134.75,
+    "collectedExternalMb": 4.01,
+    "collectedPssMb": null,
+    "collectedAnonymousMb": null,
+    "peakRssMb": 300.31,
+    "settledRssMb": 300.31,
+    "idleThreads": 11,
+    "peakThreads": 11,
+    "turnFirstDeltaP50Ms": 22.38,
+    "turnFirstDeltaP95Ms": 70.89,
+    "turnTotalP50Ms": 22.48,
+    "turnTotalP95Ms": 71.66,
+    "turnFirstSentenceP50Ms": 22.38,
+    "turnFirstSentenceP95Ms": 70.92,
+    "modelCallsPerTurnP50": 1,
+    "backgroundModelCalls": 1,
+    "prefixCacheReusePct": 80.4,
+    "idleHeapUsedMb": 104.8,
+    "idleHeapTotalMb": 149,
+    "idleExternalMb": 5.2,
+    "firstTurnTools": 4,
+    "firstTurnToolSchemaBytes": 2863,
+    "firstTurnPromptBytes": 4836,
+    "firstTurnEstimatedTokens": 1209,
+    "sqliteKb": 2256,
+    "walKb": 4027.49,
+    "databaseWritesPerTurn": 21.7,
+    "writtenKbPerTurn": null,
+    "coldStartWarmMs": 1206.85,
+    "coldStartColdMs": 1814.3
+  },
+  "runs": [
+    {
+      "compileCache": "cold",
+      "loadAvg1m": 4.71,
+      "coldStartMs": 1814.3,
+      "spawnToIpcJsonMs": 1396.27,
+      "ipcJsonToDoctorMs": 418.03,
+      "idleRssMb": 273.67,
+      "idleSmaps": null,
+      "collected": {
+        "rssMb": 274.64,
+        "heapUsedMb": 95.77,
+        "heapTotalMb": 134.5,
+        "externalMb": 4.01,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 133.53,
+        "v8MallocedMb": 1.03,
+        "smaps": null,
+        "threads": 12,
+        "rssByMapping": null
+      },
+      "collectedRssMb": 274.64,
+      "collectedHeapUsedMb": 95.77,
+      "collectedHeapTotalMb": 134.5,
+      "collectedExternalMb": 4.01,
+      "collectedPssMb": null,
+      "collectedAnonymousMb": null,
+      "peakRssMb": 293.95,
+      "settledRssMb": 293.95,
+      "idleThreads": 12,
+      "peakThreads": 12,
+      "turnFirstDeltaP50Ms": 26.53,
+      "turnFirstDeltaP95Ms": 70.89,
+      "turnFirstSentenceP50Ms": 26.53,
+      "turnFirstSentenceP95Ms": 70.92,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.4,
+      "idleHeapUsedMb": 104.8,
+      "idleHeapTotalMb": 147.5,
+      "idleExternalMb": 5.2,
+      "turnTotalP50Ms": 26.66,
+      "turnTotalP95Ms": 71.66,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4836,
+      "firstTurnEstimatedTokens": 1209,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4027.49,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": null,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 293.3,
+        "heapUsedMb": 117.2,
+        "heapTotalMb": 146.8,
+        "externalMb": 5.2,
+        "arrayBuffersMb": 1.3,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 4.81,
+      "coldStartMs": 1219.26,
+      "spawnToIpcJsonMs": 938.55,
+      "ipcJsonToDoctorMs": 280.72,
+      "idleRssMb": 275.56,
+      "idleSmaps": null,
+      "collected": {
+        "rssMb": 276.66,
+        "heapUsedMb": 95.77,
+        "heapTotalMb": 134.75,
+        "externalMb": 4.01,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 133.78,
+        "v8MallocedMb": 1.03,
+        "smaps": null,
+        "threads": 11,
+        "rssByMapping": null
+      },
+      "collectedRssMb": 276.66,
+      "collectedHeapUsedMb": 95.77,
+      "collectedHeapTotalMb": 134.75,
+      "collectedExternalMb": 4.01,
+      "collectedPssMb": null,
+      "collectedAnonymousMb": null,
+      "peakRssMb": 300.8,
+      "settledRssMb": 300.8,
+      "idleThreads": 11,
+      "peakThreads": 11,
+      "turnFirstDeltaP50Ms": 22.38,
+      "turnFirstDeltaP95Ms": 73.96,
+      "turnFirstSentenceP50Ms": 22.38,
+      "turnFirstSentenceP95Ms": 73.96,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.4,
+      "idleHeapUsedMb": 104.8,
+      "idleHeapTotalMb": 149,
+      "idleExternalMb": 5.2,
+      "turnTotalP50Ms": 22.48,
+      "turnTotalP95Ms": 74.51,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4836,
+      "firstTurnEstimatedTokens": 1209,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4027.49,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": null,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 300.4,
+        "heapUsedMb": 119.7,
+        "heapTotalMb": 146.8,
+        "externalMb": 5.3,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 4.82,
+      "coldStartMs": 1206.85,
+      "spawnToIpcJsonMs": 935.5,
+      "ipcJsonToDoctorMs": 271.35,
+      "idleRssMb": 276.06,
+      "idleSmaps": null,
+      "collected": {
+        "rssMb": 277.2,
+        "heapUsedMb": 95.78,
+        "heapTotalMb": 135.5,
+        "externalMb": 4.01,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 134.53,
+        "v8MallocedMb": 1.03,
+        "smaps": null,
+        "threads": 11,
+        "rssByMapping": null
+      },
+      "collectedRssMb": 277.2,
+      "collectedHeapUsedMb": 95.78,
+      "collectedHeapTotalMb": 135.5,
+      "collectedExternalMb": 4.01,
+      "collectedPssMb": null,
+      "collectedAnonymousMb": null,
+      "peakRssMb": 300.31,
+      "settledRssMb": 300.31,
+      "idleThreads": 11,
+      "peakThreads": 11,
+      "turnFirstDeltaP50Ms": 20.98,
+      "turnFirstDeltaP95Ms": 68.26,
+      "turnFirstSentenceP50Ms": 20.98,
+      "turnFirstSentenceP95Ms": 68.26,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.4,
+      "idleHeapUsedMb": 104.8,
+      "idleHeapTotalMb": 149.5,
+      "idleExternalMb": 5.2,
+      "turnTotalP50Ms": 22.38,
+      "turnTotalP95Ms": 68.81,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4836,
+      "firstTurnEstimatedTokens": 1209,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4027.49,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": null,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 300,
+        "heapUsedMb": 119.7,
+        "heapTotalMb": 147.3,
+        "externalMb": 5.3,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 4.82,
+      "coldStartMs": 1171.8,
+      "spawnToIpcJsonMs": 905.36,
+      "ipcJsonToDoctorMs": 266.44,
+      "idleRssMb": 275.19,
+      "idleSmaps": null,
+      "collected": {
+        "rssMb": 276.52,
+        "heapUsedMb": 95.78,
+        "heapTotalMb": 135.25,
+        "externalMb": 4.01,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 134.52,
+        "v8MallocedMb": 1.03,
+        "smaps": null,
+        "threads": 11,
+        "rssByMapping": null
+      },
+      "collectedRssMb": 276.52,
+      "collectedHeapUsedMb": 95.78,
+      "collectedHeapTotalMb": 135.25,
+      "collectedExternalMb": 4.01,
+      "collectedPssMb": null,
+      "collectedAnonymousMb": null,
+      "peakRssMb": 300.2,
+      "settledRssMb": 300.2,
+      "idleThreads": 11,
+      "peakThreads": 12,
+      "turnFirstDeltaP50Ms": 22.49,
+      "turnFirstDeltaP95Ms": 70.55,
+      "turnFirstSentenceP50Ms": 22.5,
+      "turnFirstSentenceP95Ms": 70.55,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.4,
+      "idleHeapUsedMb": 104.8,
+      "idleHeapTotalMb": 150,
+      "idleExternalMb": 5.2,
+      "turnTotalP50Ms": 22.59,
+      "turnTotalP95Ms": 71.11,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4836,
+      "firstTurnEstimatedTokens": 1209,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4027.49,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": null,
+      "heap": null,
+      "watched": [],
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 299.8,
+        "heapUsedMb": 119.8,
+        "heapTotalMb": 147.8,
+        "externalMb": 5.3,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    },
+    {
+      "compileCache": "warm",
+      "loadAvg1m": 4.68,
+      "coldStartMs": 1182.81,
+      "spawnToIpcJsonMs": 929.84,
+      "ipcJsonToDoctorMs": 252.97,
+      "idleRssMb": 275.38,
+      "idleSmaps": null,
+      "collected": {
+        "rssMb": 276.86,
+        "heapUsedMb": 95.77,
+        "heapTotalMb": 134.75,
+        "externalMb": 4.01,
+        "arrayBuffersMb": 0.15,
+        "heapLimitMb": 240,
+        "v8PhysicalMb": 133.78,
+        "v8MallocedMb": 1.03,
+        "smaps": null,
+        "threads": 11,
+        "rssByMapping": null
+      },
+      "collectedRssMb": 276.86,
+      "collectedHeapUsedMb": 95.77,
+      "collectedHeapTotalMb": 134.75,
+      "collectedExternalMb": 4.01,
+      "collectedPssMb": null,
+      "collectedAnonymousMb": null,
+      "peakRssMb": 300.88,
+      "settledRssMb": 300.88,
+      "idleThreads": 11,
+      "peakThreads": 11,
+      "turnFirstDeltaP50Ms": 20.68,
+      "turnFirstDeltaP95Ms": 71.69,
+      "turnFirstSentenceP50Ms": 20.68,
+      "turnFirstSentenceP95Ms": 71.7,
+      "modelCallsPerTurnP50": 1,
+      "backgroundModelCalls": 1,
+      "prefixCacheReusePct": 80.4,
+      "idleHeapUsedMb": 99.9,
+      "idleHeapTotalMb": 147.1,
+      "idleExternalMb": 4.4,
+      "turnTotalP50Ms": 20.76,
+      "turnTotalP95Ms": 72.22,
+      "firstTurnTools": 4,
+      "firstTurnToolSchemaBytes": 2863,
+      "firstTurnPromptBytes": 4836,
+      "firstTurnEstimatedTokens": 1209,
+      "llmRequests": 13,
+      "sqliteKb": 2256,
+      "walKb": 4027.49,
+      "databaseWritesPerTurn": 21.7,
+      "writtenKbPerTurn": null,
+      "heap": {
+        "file": "owner-11332.heapsnapshot",
+        "top": [
+          {
+            "name": "(string)",
+            "mb": 39.05
+          },
+          {
+            "name": "(code)",
+            "mb": 28.24
+          },
+          {
+            "name": "(array)",
+            "mb": 11.76
+          },
+          {
+            "name": "(closure)",
+            "mb": 7.93
+          },
+          {
+            "name": "(object shape)",
+            "mb": 4.67
+          },
+          {
+            "name": "system / Context",
+            "mb": 4
+          },
+          {
+            "name": "Object",
+            "mb": 3.09
+          },
+          {
+            "name": "(hidden)",
+            "mb": 2.71
+          },
+          {
+            "name": "Internals",
+            "mb": 2.25
+          },
+          {
+            "name": "_",
+            "mb": 1.39
+          },
+          {
+            "name": "Array",
+            "mb": 0.9
+          },
+          {
+            "name": "Set",
+            "mb": 0.87
+          },
+          {
+            "name": "(concatenated string)",
+            "mb": 0.44
+          },
+          {
+            "name": "system / JSArrayBufferData",
+            "mb": 0.41
+          },
+          {
+            "name": "Generator",
+            "mb": 0.15
+          }
+        ],
+        "codeByPackage": [
+          {
+            "package": "@tavi/cli",
+            "mb": 10.27
+          },
+          {
+            "package": "zod",
+            "mb": 7.19
+          },
+          {
+            "package": "@tavi/contracts",
+            "mb": 5.28
+          },
+          {
+            "package": "@tavi/runtime",
+            "mb": 4.93
+          },
+          {
+            "package": "@tavi/agent-host",
+            "mb": 2.58
+          },
+          {
+            "package": "undici",
+            "mb": 2.44
+          },
+          {
+            "package": "node (built-in)",
+            "mb": 2.3
+          },
+          {
+            "package": "@modelcontextprotocol/client",
+            "mb": 2.08
+          },
+          {
+            "package": "ai",
+            "mb": 1.95
+          },
+          {
+            "package": "@langchain/core",
+            "mb": 1.67
+          },
+          {
+            "package": "langsmith",
+            "mb": 1.26
+          },
+          {
+            "package": "@langchain/langgraph",
+            "mb": 1
+          },
+          {
+            "package": "@tavi/plugin-browser",
+            "mb": 0.74
+          },
+          {
+            "package": "@ai-sdk/anthropic",
+            "mb": 0.64
+          },
+          {
+            "package": "@ai-sdk/provider-utils",
+            "mb": 0.58
+          }
+        ],
+        "strings": {
+          "allMb": 39.57,
+          "source": {
+            "scripts": 1259,
+            "mb": 32.92,
+            "twoByteScripts": 285,
+            "twoByteExcessMb": 14.53,
+            "byPackage": [
+              {
+                "package": "@tavi/cli",
+                "scripts": 119,
+                "heapMb": 8.28,
+                "diskCharactersMb": 4.3,
+                "unreadScripts": 0,
+                "twoByteScripts": 78,
+                "twoByteExcessMb": 3.98
+              },
+              {
+                "package": "@tavi/contracts",
+                "scripts": 19,
+                "heapMb": 4.3,
+                "diskCharactersMb": 2.16,
+                "unreadScripts": 0,
+                "twoByteScripts": 13,
+                "twoByteExcessMb": 2.15
+              },
+              {
+                "package": "@tavi/runtime",
+                "scripts": 14,
+                "heapMb": 3.9,
+                "diskCharactersMb": 1.96,
+                "unreadScripts": 0,
+                "twoByteScripts": 7,
+                "twoByteExcessMb": 1.94
+              },
+              {
+                "package": "@tavi/agent-host",
+                "scripts": 22,
+                "heapMb": 2.08,
+                "diskCharactersMb": 1.05,
+                "unreadScripts": 0,
+                "twoByteScripts": 15,
+                "twoByteExcessMb": 1.03
+              },
+              {
+                "package": "undici",
+                "scripts": 101,
+                "heapMb": 1.85,
+                "diskCharactersMb": 1.24,
+                "unreadScripts": 0,
+                "twoByteScripts": 25,
+                "twoByteExcessMb": 0.6
+              },
+              {
+                "package": "zod",
+                "scripts": 116,
+                "heapMb": 1.78,
+                "diskCharactersMb": 0.97,
+                "unreadScripts": 0,
+                "twoByteScripts": 67,
+                "twoByteExcessMb": 0.81
+              },
+              {
+                "package": "@modelcontextprotocol/client",
+                "scripts": 7,
+                "heapMb": 1.66,
+                "diskCharactersMb": 0.83,
+                "unreadScripts": 0,
+                "twoByteScripts": 6,
+                "twoByteExcessMb": 0.83
+              },
+              {
+                "package": "ai",
+                "scripts": 2,
+                "heapMb": 1.59,
+                "diskCharactersMb": 0.8,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.8
+              },
+              {
+                "package": "@langchain/core",
+                "scripts": 248,
+                "heapMb": 1.02,
+                "diskCharactersMb": 0.91,
+                "unreadScripts": 0,
+                "twoByteScripts": 9,
+                "twoByteExcessMb": 0.11
+              },
+              {
+                "package": "langsmith",
+                "scripts": 115,
+                "heapMb": 0.95,
+                "diskCharactersMb": 0.63,
+                "unreadScripts": 0,
+                "twoByteScripts": 8,
+                "twoByteExcessMb": 0.31
+              },
+              {
+                "package": "@langchain/langgraph",
+                "scripts": 77,
+                "heapMb": 0.7,
+                "diskCharactersMb": 0.49,
+                "unreadScripts": 0,
+                "twoByteScripts": 13,
+                "twoByteExcessMb": 0.21
+              },
+              {
+                "package": "@tavi/plugin-browser",
+                "scripts": 5,
+                "heapMb": 0.63,
+                "diskCharactersMb": 0.34,
+                "unreadScripts": 0,
+                "twoByteScripts": 3,
+                "twoByteExcessMb": 0.29
+              },
+              {
+                "package": "@ai-sdk/anthropic",
+                "scripts": 1,
+                "heapMb": 0.54,
+                "diskCharactersMb": 0.27,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.27
+              },
+              {
+                "package": "@ai-sdk/provider-utils",
+                "scripts": 3,
+                "heapMb": 0.43,
+                "diskCharactersMb": 0.26,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.17
+              },
+              {
+                "package": "@ai-sdk/openai",
+                "scripts": 1,
+                "heapMb": 0.39,
+                "diskCharactersMb": 0.39,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@ai-sdk/gateway",
+                "scripts": 1,
+                "heapMb": 0.27,
+                "diskCharactersMb": 0.13,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.13
+              },
+              {
+                "package": "@tavi/plugin-sandbox",
+                "scripts": 6,
+                "heapMb": 0.22,
+                "diskCharactersMb": 0.14,
+                "unreadScripts": 0,
+                "twoByteScripts": 2,
+                "twoByteExcessMb": 0.08
+              },
+              {
+                "package": "@tavi/plugin-video",
+                "scripts": 2,
+                "heapMb": 0.21,
+                "diskCharactersMb": 0.11,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.11
+              },
+              {
+                "package": "ajv",
+                "scripts": 64,
+                "heapMb": 0.21,
+                "diskCharactersMb": 0.21,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-kit",
+                "scripts": 4,
+                "heapMb": 0.21,
+                "diskCharactersMb": 0.1,
+                "unreadScripts": 0,
+                "twoByteScripts": 2,
+                "twoByteExcessMb": 0.1
+              },
+              {
+                "package": "@tavi/plugin-collectors",
+                "scripts": 1,
+                "heapMb": 0.15,
+                "diskCharactersMb": 0.08,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.08
+              },
+              {
+                "package": "@modelcontextprotocol/core",
+                "scripts": 3,
+                "heapMb": 0.13,
+                "diskCharactersMb": 0.08,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.06
+              },
+              {
+                "package": "@tavi/client",
+                "scripts": 2,
+                "heapMb": 0.13,
+                "diskCharactersMb": 0.06,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.06
+              },
+              {
+                "package": "@tavi/node-kit",
+                "scripts": 1,
+                "heapMb": 0.11,
+                "diskCharactersMb": 0.06,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.06
+              },
+              {
+                "package": "@langchain/langgraph-checkpoint",
+                "scripts": 14,
+                "heapMb": 0.09,
+                "diskCharactersMb": 0.06,
+                "unreadScripts": 0,
+                "twoByteScripts": 2,
+                "twoByteExcessMb": 0.02
+              },
+              {
+                "package": "@tavi/sensors",
+                "scripts": 1,
+                "heapMb": 0.08,
+                "diskCharactersMb": 0.04,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.04
+              },
+              {
+                "package": "@anthropic-ai/sandbox-runtime",
+                "scripts": 4,
+                "heapMb": 0.07,
+                "diskCharactersMb": 0.04,
+                "unreadScripts": 0,
+                "twoByteScripts": 3,
+                "twoByteExcessMb": 0.04
+              },
+              {
+                "package": "@tavi/plugin-telegram",
+                "scripts": 3,
+                "heapMb": 0.07,
+                "diskCharactersMb": 0.04,
+                "unreadScripts": 0,
+                "twoByteScripts": 2,
+                "twoByteExcessMb": 0.04
+              },
+              {
+                "package": "@tavi/plugin-gmail",
+                "scripts": 4,
+                "heapMb": 0.07,
+                "diskCharactersMb": 0.04,
+                "unreadScripts": 0,
+                "twoByteScripts": 2,
+                "twoByteExcessMb": 0.03
+              },
+              {
+                "package": "es-module-lexer",
+                "scripts": 1,
+                "heapMb": 0.06,
+                "diskCharactersMb": 0.06,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-device",
+                "scripts": 1,
+                "heapMb": 0.06,
+                "diskCharactersMb": 0.03,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.03
+              },
+              {
+                "package": "@tavi/plugin-mailgun",
+                "scripts": 5,
+                "heapMb": 0.05,
+                "diskCharactersMb": 0.03,
+                "unreadScripts": 0,
+                "twoByteScripts": 3,
+                "twoByteExcessMb": 0.03
+              },
+              {
+                "package": "fast-uri",
+                "scripts": 3,
+                "heapMb": 0.05,
+                "diskCharactersMb": 0.05,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@cfworker/json-schema",
+                "scripts": 9,
+                "heapMb": 0.05,
+                "diskCharactersMb": 0.05,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-pdf",
+                "scripts": 1,
+                "heapMb": 0.05,
+                "diskCharactersMb": 0.03,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.03
+              },
+              {
+                "package": "@tavi/plugin-worker",
+                "scripts": 1,
+                "heapMb": 0.05,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.02
+              },
+              {
+                "package": "@tavi/plugin-flights",
+                "scripts": 1,
+                "heapMb": 0.04,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.02
+              },
+              {
+                "package": "@tavi/plugin-defaults",
+                "scripts": 4,
+                "heapMb": 0.04,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 3,
+                "twoByteExcessMb": 0.02
+              },
+              {
+                "package": "@tavi/video-pose",
+                "scripts": 2,
+                "heapMb": 0.03,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.01
+              },
+              {
+                "package": "eventsource",
+                "scripts": 1,
+                "heapMb": 0.03,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.01
+              },
+              {
+                "package": "better-sqlite3",
+                "scripts": 14,
+                "heapMb": 0.03,
+                "diskCharactersMb": 0.03,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@vercel/oidc",
+                "scripts": 9,
+                "heapMb": 0.02,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "mustache",
+                "scripts": 1,
+                "heapMb": 0.02,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@ai-sdk/provider",
+                "scripts": 1,
+                "heapMb": 0.02,
+                "diskCharactersMb": 0.02,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-limits",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/channel-kit",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.01
+              },
+              {
+                "package": "string-width",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.01
+              },
+              {
+                "package": "p-queue",
+                "scripts": 3,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/child-kit",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-site-skills",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0.01
+              },
+              {
+                "package": "@tavi/plugin-router",
+                "scripts": 2,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "eventemitter3",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/video-transcribe",
+                "scripts": 2,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "get-east-asian-width",
+                "scripts": 4,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "js-tiktoken",
+                "scripts": 2,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "eventsource-parser",
+                "scripts": 2,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0.01,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-local",
+                "scripts": 1,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "node (built-in)",
+                "scripts": 210,
+                "heapMb": 0.01,
+                "diskCharactersMb": 0,
+                "unreadScripts": 210,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-browser-view",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "base64-js",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "pkce-challenge",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "json-schema-traverse",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "tavi-monorepo",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/plugin-guard",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 1,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "p-timeout",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "fast-deep-equal",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@workflow/serde",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "ansi-regex",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "@tavi/pdf-ocr",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "strip-ansi",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              },
+              {
+                "package": "p-finally",
+                "scripts": 1,
+                "heapMb": 0,
+                "diskCharactersMb": 0,
+                "unreadScripts": 0,
+                "twoByteScripts": 0,
+                "twoByteExcessMb": 0
+              }
+            ]
+          },
+          "other": {
+            "count": 108071,
+            "mb": 6.65,
+            "bySize": [
+              {
+                "size": "under 1 KB",
+                "count": 107744,
+                "mb": 5.27
+              },
+              {
+                "size": "1 KB to 16 KB",
+                "count": 315,
+                "mb": 1.01
+              },
+              {
+                "size": "16 KB or more",
+                "count": 12,
+                "mb": 0.37
+              }
+            ],
+            "largest": [
+              {
+                "type": "string",
+                "kb": 70.59,
+                "preview": "AGFzbQEAAAABJwdgAX8Bf2ADf39/AX9gAn9/AGABfwBgBH9/f38Bf2AAAGAD"
+              },
+              {
+                "type": "string",
+                "kb": 63.36,
+                "preview": "AGFzbQEAAAABJwdgAX8Bf2ADf39/AX9gAX8AYAJ/fwBgBH9/f38Bf2AAAGAD"
+              },
+              {
+                "type": "string",
+                "kb": 42.5,
+                "preview": "# Writing a Tavi plugin (a \"mod\")\n\nA plugin is a folder with"
+              },
+              {
+                "type": "string",
+                "kb": 33.71,
+                "preview": "Filters:\n  T.. = Timeline support\n  .S. = Slice threading\n  "
+              },
+              {
+                "type": "string",
+                "kb": 33.33,
+                "preview": "tavi config <action> [options]\n\nWorkspace settings. On a liv"
+              },
+              {
+                "type": "string",
+                "kb": 28.05,
+                "preview": "Decoders:\n V..... = Video\n A..... = Audio\n S..... = Subtitle"
+              },
+              {
+                "type": "string",
+                "kb": 22.93,
+                "preview": "tavi memory <action> [options]\n\nInspect and edit personal me"
+              },
+              {
+                "type": "string",
+                "kb": 19.9,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 16.91,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 16.86,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 16.35,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 16.27,
+                "preview": "tavi mcp <action> [options]\n\nMCP servers are plugins (docs/M"
+              },
+              {
+                "type": "string",
+                "kb": 15.75,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 15.64,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 14.97,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 14.09,
+                "preview": ")\n  --log-file <path>        Write the daemon's JSON log her"
+              },
+              {
+                "type": "string",
+                "kb": 13.51,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 12.55,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 12.16,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              },
+              {
+                "type": "string",
+                "kb": 12.02,
+                "preview": "(function anonymous(shape,inst,memo,syms\n) {\nreturn function"
+              }
+            ]
+          }
+        }
+      },
+      "watched": [],
+      "thermal": {
+        "start": null,
+        "end": null
+      },
+      "doctorRuntime": {
+        "engine": "node",
+        "version": "v22.23.4",
+        "lowMemory": true,
+        "deviceProfile": true,
+        "board": {},
+        "sensors": [],
+        "sensorSources": [],
+        "persistenceMode": "in-process",
+        "sqliteCacheKb": 4000,
+        "sqliteMmapBytes": 0,
+        "toolProfile": "voice",
+        "rssMb": 300.4,
+        "heapUsedMb": 119.7,
+        "heapTotalMb": 147.1,
+        "externalMb": 5.3,
+        "arrayBuffersMb": 1.4,
+        "databaseWrites": 226,
+        "localKeepAlive": "-1",
+        "modelScheduler": {
+          "idleMs": 30000,
+          "maxDeferMs": 21600000,
+          "waiting": 0,
+          "preempted": 0,
+          "forced": 0
+        }
+      }
+    }
+  ]
+}

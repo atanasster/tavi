@@ -104,6 +104,22 @@ Compare memory with `--unit-flags --gc`: the owner then runs under the service u
 
 `scripts/profile-linux.sh` takes the same profile on Linux arm64: in a container limited to a board's memory and cores on this computer, or on a board over SSH (`TAVI_BOARD_HOST`). A container on Apple silicon is not a board, and its reports say `docker-arm64`; only a board's run is a board's figure. [DEVELOPMENT.md](DEVELOPMENT.md#linux-arm64) has the details.
 
+### The baseline
+
+The owner with `--profile device`, before the memory work: `reports/tier0/00-baseline-mac.json` and `00-baseline-docker-arm64.json`, with what it loads (`serve-loads-*.json`) and each capability's cost (`ledger.json`) beside them.
+
+| Figure | Mac (darwin-arm64) | Linux arm64 (container) |
+| :--- | ---: | ---: |
+| RSS after two collections | 276.7 MB | 279.8 MB |
+| Its proportional share (PSS) | — | 255.2 MB |
+| Anonymous memory | — | 221.5 MB |
+| JavaScript heap used | 95.8 MB | 95.2 MB |
+| Start to first `doctor` reply, warm cache | 1,207 ms | 1,234 ms |
+| Start, cold cache | 1,814 ms | 1,537 ms |
+| Threads at idle | 11 | 9 |
+
+Taken with `node scripts/profile-serve.mjs --iterations 5 --unit-flags --gc --heap-snapshot --serve-arg=--profile --serve-arg=device` (the Linux run through `scripts/profile-linux.sh docker`, in a container limited to 4 cores), Node 22, medians of 5 runs. The container's run was marked `noisy` (a load of 5.1 on its 4 cores), so its times are for comparison only. A memory target for a board is compared with the RSS after two collections on Linux arm64, under the service unit's flags; a start-up target with the warm-cache start. Of the heap, 39 MB is strings, 33 MB of them module source, 14.5 MB of that the second byte of sources stored two bytes a character.
+
 ### Node flags, measured
 
 `--max-old-space-size=192` stays the low-memory default. Measured with `--profile device` and `--workload voice` (a Mac, 3 runs): the owner idles at about 95 MB of JavaScript heap, so `--max-old-space-size=128` leaves it no room, and it did not become ready within 40 s. `--max-semi-space-size=1` saved 4 MB of heap but added 12 MB of RSS, so it is not set. `--optimize-for-size` is refused in `NODE_OPTIONS`: to try it on a board, add it by hand to the `node` command line in the rendered unit (`ExecStart` or `ProgramArguments`; `tavi service unit` does not write it, and rendering the unit again drops it). Keep any of these flags only when the profile above shows it saving memory and the time to the first sentence at p95 grows by no more than 5%.

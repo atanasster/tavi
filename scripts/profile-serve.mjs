@@ -836,7 +836,8 @@ async function heapSnapshotSummary(pid, control, directory) {
     .slice(0, 15)
     .map(([name, bytes]) => ({ name, mb: round(bytes / (1024 * 1024)) }));
   const graph = snapshotGraph(snapshot);
-  return { file: relative(root, path), top, codeByPackage: codeByPackage(graph), strings: stringAttribution(snapshot, { graph }) };
+  // Its name alone: the snapshot is written beside the report, wherever that is.
+  return { file: basename(path), top, codeByPackage: codeByPackage(graph), strings: stringAttribution(snapshot, { graph }) };
 }
 
 /**
