@@ -57,7 +57,9 @@ walkGuide("get-started/web-canvas-tour", {
       await walk.shot();
       await page.getByRole("button", { name: "Use Tavi’s list" }).click();
       await page.waitForURL(/\/welcome\/channels$/);
-      // As the guide says, the phone is left for its own guide.
+      // As the guide says, the phone is left for its own guide, and voice messages for later.
+      await page.getByRole("button", { name: "Skip", exact: true }).click();
+      await page.waitForURL(/\/welcome\/voice$/);
       await page.getByRole("button", { name: "Skip", exact: true }).click();
       await page.waitForURL(/\/welcome\/search$/);
       const checklist = JSON.parse(walk.tavi("onboard", "status", "--json")) as Checklist;
