@@ -352,12 +352,6 @@ importers:
       '@tavi/node-kit':
         specifier: workspace:*
         version: link:../../packages/node-kit
-      '@tavi/plugin-browser':
-        specifier: workspace:*
-        version: link:../../packages/builtin/browser
-      '@tavi/plugin-browser-view':
-        specifier: workspace:*
-        version: link:../../packages/builtin/browser-view
       '@tavi/plugin-defaults':
         specifier: workspace:*
         version: link:../../packages/builtin/defaults
@@ -373,9 +367,6 @@ importers:
       '@tavi/plugin-sandbox':
         specifier: workspace:*
         version: link:../../packages/builtin/sandbox
-      '@tavi/plugin-site-skills':
-        specifier: workspace:*
-        version: link:../../packages/builtin/site-skills
       '@tavi/plugin-types':
         specifier: workspace:*
         version: link:../../packages/plugin-types
@@ -419,6 +410,12 @@ importers:
       '@tavi/pdf-ocr':
         specifier: workspace:*
         version: link:../../packages/pdf-ocr
+      '@tavi/plugin-browser':
+        specifier: workspace:*
+        version: link:../../packages/builtin/browser
+      '@tavi/plugin-browser-view':
+        specifier: workspace:*
+        version: link:../../packages/builtin/browser-view
       '@tavi/plugin-collectors':
         specifier: workspace:*
         version: link:../../packages/builtin/collectors
@@ -449,6 +446,9 @@ importers:
       '@tavi/plugin-sensors':
         specifier: workspace:*
         version: link:../../packages/builtin/sensors
+      '@tavi/plugin-site-skills':
+        specifier: workspace:*
+        version: link:../../packages/builtin/site-skills
       '@tavi/plugin-telegram':
         specifier: workspace:*
         version: link:../../packages/builtin/telegram

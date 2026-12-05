@@ -19,7 +19,7 @@ import { SqliteStore } from "../support/database-fixture.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { printThemeCss } from "@tavi/contracts/print-theme";
-import { MAX_TOOL_RESULT_BYTES, registerReportTools, renderBriefHtml, type DailyBrief } from "@tavi/plugin-collectors";
+import { MAX_TOOL_RESULT_BYTES, registerReportTools, renderBriefHtml, renderBriefMarkdown, type DailyBrief } from "@tavi/plugin-collectors";
 
 /**
  * `reports.generate`. Two properties matter most: the PDF
@@ -59,6 +59,8 @@ async function fixture(
     /** A feed the project's news reads, and where the folder taint it brings is recorded. */
     readonly feed?: string;
     readonly markFolderTainted?: (context: InvocationContext) => Promise<void>;
+    /** No renderer, as without the owner's `browser` pack: the brief is stored as Markdown. */
+    readonly rendererMissing?: string;
   } = {},
 ): Promise<{
   readonly registry: ToolRegistry;
@@ -115,7 +117,11 @@ async function fixture(
     ...(overrides.materializeArtifact === undefined ? {} : { materializeArtifact: overrides.materializeArtifact }),
     ...(overrides.markFolderTainted === undefined ? {} : { markFolderTainted: overrides.markFolderTainted }),
     ...(overrides.feed === undefined ? {} : { fetchImpl: (async () => new Response(overrides.feed, { status: 200 })) as typeof fetch }),
-    renderer: createFixtureRenderer({ pages: 2, ...(overrides.failing === true ? { failWith: "the renderer is unavailable" } : {}) }),
+    ...(overrides.rendererMissing === undefined
+      ? {
+          renderer: createFixtureRenderer({ pages: 2, ...(overrides.failing === true ? { failWith: "the renderer is unavailable" } : {}) }),
+        }
+      : { rendererMissing: overrides.rendererMissing }),
     now: () => new Date("2026-09-16T07:00:00Z"),
     logWarning: (message, details) => warnings.push(details === undefined ? { message } : { message, details }),
   });
@@ -277,6 +283,16 @@ describe("reports.generate", () => {
     expect(await store.asPort().repositories.artifacts.listPendingReview("w1", 10)).toHaveLength(0);
   });
 
+  it("without a renderer, stores the brief as Markdown and says how to get the PDF", async () => {
+    const { registry, store } = await fixture({ rendererMissing: "tavi.browser is not installed" });
+    expect(registry.get("reports.generate")?.description).toContain("Markdown");
+    const result = (await call(registry, {})) as { artifactId: string; format?: string; note?: string; pages?: number };
+    expect(result).toMatchObject({ format: "markdown", note: expect.stringContaining("(tavi.browser is not installed)") });
+    expect(result.pages).toBeUndefined();
+    const record = await store.asPort().repositories.artifacts.getArtifact(result.artifactId);
+    expect(record).toMatchObject({ contentType: "text/markdown", reviewState: "approved" });
+  });
+
   it("rejects an unknown project", async () => {
     const { registry } = await fixture();
     await expect(call(registry, { projectIds: ["nope"] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
@@ -331,6 +347,37 @@ describe("renderBriefHtml", () => {
     const own = html.replace(printThemeCss("px"), "");
     expect(own).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(own).not.toMatch(/Arial|sans-serif/);
+  });
+});
+
+describe("renderBriefMarkdown", () => {
+  const brief: DailyBrief = {
+    generatedAt: "2026-09-16T07:00:00.000Z",
+    period: { start: "2026-09-09", end: "2026-09-15" },
+    projects: [
+      {
+        id: "acme",
+        name: "Acme *bold* [x](javascript:alert(1))",
+        metrics: [{ source: "ga4", key: "sessions", label: "Sessions | rows", value: 406, unit: "count" }],
+        news: [
+          { title: "[click](javascript:bad())", url: "javascript:bad()", source: "news.example" },
+          { title: "Acme ships", url: "https://news.example/a?x=1&y=2", source: "news.example", snippet: "line one\n# not a heading" },
+        ],
+        notes: ["ga4 is unavailable"],
+      },
+    ],
+  };
+
+  it("sets every collected value as text, and links only http(s) addresses", () => {
+    const markdown = renderBriefMarkdown(brief);
+    expect(markdown.startsWith("# Daily brief")).toBe(true);
+    expect(markdown).toContain(String.raw`## Acme \*bold\* \[x\]\(javascript:alert\(1\)\) (acme)`);
+    expect(markdown).toContain("| Sessions \\| rows | ga4 | 406 |");
+    // A feed's link that is not http(s) is its title alone; one that is, a link; a snippet stays on its line.
+    expect(markdown).toContain("- \\[click\\]\\(javascript:bad\\(\\)\\) — news.example");
+    expect(markdown).not.toContain("](javascript:");
+    expect(markdown).toContain("[Acme ships](<https://news.example/a?x=1&y=2>) — news.example: line one \\# not a heading");
+    expect(markdown).toContain("**Data quality**");
   });
 });
 

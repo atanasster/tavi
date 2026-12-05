@@ -282,4 +282,32 @@ describe("CLI start-up imports", () => {
     expect(importing).toEqual([chunkOf("features/pdf/host.ts").slice(dist.length + 1)]);
     expect(staticGraphOf(chunkOf("server/serve.ts"))).not.toContain(chunkOf("features/pdf/host.ts"));
   });
+
+  // The browser pack: its engine's package is imported statically only by the engine's host chunk, which the owner
+  // loads at the browser's first use, and its site skills' only by theirs; the light modules (the Chromium check, the
+  // renderer, the request signer's identity) by import() through optionalImport. The browser view's manifest is
+  // inlined. So an install without the pack starts and lists its plugins as not installed.
+  it("imports the browser pack's packages only from their hosts' chunks, the rest by import() through optionalImport", () => {
+    const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
+    const named = (specifier: string, name: string): boolean => specifier === name || specifier.startsWith(`${name}/`);
+    const importing = (name: string): string[] =>
+      chunks.filter((file) => staticallyImportedBy(readFileSync(join(dist, file), "utf8")).some((specifier) => named(specifier, name)));
+    const relative = (source: string): string => chunkOf(source).slice(dist.length + 1);
+    expect(importing("@tavi/plugin-browser")).toEqual([relative("features/browser/host.ts")]);
+    expect(importing("@tavi/plugin-site-skills")).toEqual([relative("features/browser/site-skills-host.ts")]);
+    expect(importing("@tavi/plugin-browser-view")).toEqual([]);
+    const loaded = chunks.flatMap((file) =>
+      importedBy(readFileSync(join(dist, file), "utf8")).filter((specifier) => named(specifier, "@tavi/plugin-browser")),
+    );
+    expect([...new Set(loaded)].sort()).toEqual([
+      "@tavi/plugin-browser/chromium",
+      "@tavi/plugin-browser/identity",
+      "@tavi/plugin-browser/live",
+      "@tavi/plugin-browser/playwright",
+      "@tavi/plugin-browser/render",
+    ]);
+    const owner = staticGraphOf(chunkOf("server/serve.ts"));
+    for (const source of ["features/browser/host.ts", "features/browser/site-skills-host.ts"])
+      expect(owner, `the owner's start reaches src/${source}`).not.toContain(chunkOf(source));
+  });
 });

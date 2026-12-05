@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { RoutineCreateSchema, TaviError, routineDefaults, type ModelPort, type RoutinesPayload } from "@tavi/contracts";
 import { executeRoutinePipeline } from "../../src/features/routines/pipeline.js";
+import { browserMissingRenderer } from "../../src/features/browser/lazy.js";
 import {
   ToolRegistry,
   RoutineControlService,
@@ -570,4 +571,65 @@ it("throws a render a shutdown rejected rather than publishing the run as degrad
     fence,
   );
   expect((await f.publication.get(scope, run.runId))?.pdfError).toMatch(/PDF generation failed/);
+});
+
+it("keeps the in-app report and says why there is no PDF when the renderer is missing or cannot say what it does", async () => {
+  const f = await fixture();
+  /** A run that asks for a PDF, its research selected, published through `renderer`. */
+  const publishWith = async (key: string, renderer: Parameters<typeof executeRoutinePipeline>[0]["renderer"]) => {
+    const run = await f.runs.request(scope, f.routineId, key);
+    const fence = (await f.runs.start(scope, run.runId))!;
+    const admitted = await f.runs.get(scope, run.runId);
+    const snapshot = { ...admitted.snapshot, report: { ...admitted.snapshot.report, formats: ["in-app", "pdf"] } };
+    f.store.handle.prepare("UPDATE tavi_routine_runs SET snapshot_json=? WHERE run_id=?").run(JSON.stringify(snapshot), run.runId);
+    const source = (await f.news.capture(
+      fence,
+      "http.request",
+      { url: `https://example.com/${key}` },
+      {
+        ok: true,
+        body:
+          '<meta property="article:published_time" content="' +
+          new Date(Date.now() - 3_600_000).toISOString() +
+          '"><p>Model One version 2 is now available.</p>',
+      },
+    )) as { sourceId: string };
+    const selection = {
+      stories: [
+        {
+          title: "Release",
+          releaseIdentity: "Model One version 2",
+          eventKind: "release",
+          claims: [{ text: "Model One version 2 is now available.", sourceId: source.sourceId }],
+        },
+      ],
+    };
+    const workflow = async () => ({
+      taskId: "fixture",
+      admissionId: "fixture",
+      threadId: "fixture",
+      created: true,
+      replay: false,
+      outcome: { status: "completed" as const, finalText: JSON.stringify(selection) },
+    });
+    await executeRoutinePipeline(
+      { runs: f.runs, news: f.news, publication: f.publication, delivery: f.delivery, renderer, workflow, stopping: () => false },
+      await f.runs.get(scope, run.runId),
+      fence,
+    );
+    return await f.publication.get(scope, run.runId);
+  };
+  // Without the `browser` pack: the in-app report, and a note saying how to install it.
+  const missing = await publishWith("no-browser", browserMissingRenderer());
+  expect(missing).toMatchObject({ pdfArtifactId: null, reportArtifactId: expect.any(String) });
+  expect(missing?.pdfError).toContain("a rendered PDF needs the browser: tavi.browser is not installed");
+  expect(missing?.pdfError).toMatch(/the in-app report is available$/u);
+  // An embedder's renderer whose capabilities throw falls back the same way.
+  const throwing = await publishWith("capabilities-throw", {
+    capabilities: () => {
+      throw new Error("no capabilities");
+    },
+    renderPdf: async () => ({ bytes: new Uint8Array() }),
+  });
+  expect(throwing).toMatchObject({ pdfArtifactId: null, pdfError: "PDF generation failed; the in-app report is available" });
 });

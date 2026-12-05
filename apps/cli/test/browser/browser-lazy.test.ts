@@ -1,9 +1,10 @@
 import type { BrowserLiveMessage, BrowserPort, LiveTarget } from "@tavi/contracts";
+import * as chromium from "@tavi/plugin-browser/chromium";
 import { createBrowserLiveSource } from "@tavi/plugin-browser/live";
 import { describe, expect, it, vi } from "vitest";
 
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
-import { createOwnerRenderer, lazyBrowser, lazyLiveSource } from "../../src/features/browser/lazy.js";
+import { browserMissingRenderer, createOwnerRenderer, lazyBrowser, lazyLiveSource } from "../../src/features/browser/lazy.js";
 
 /** Playwright's renderer, counted: a stand-in whose first import may fail. */
 const renderModule = vi.hoisted(() => ({ imports: 0, failNext: false }));
@@ -156,11 +157,20 @@ describe("the lazy live view", () => {
 
 describe("the lazy renderer", () => {
   it("says what it can do without loading Playwright's renderer", () => {
-    expect(createOwnerRenderer().capabilities().provider).toBe("playwright");
+    expect(createOwnerRenderer(chromium).capabilities().provider).toBe("playwright");
+  });
+
+  it("without the browser pack, is unavailable and says how to install it", async () => {
+    const renderer = browserMissingRenderer();
+    expect(renderer.capabilities()).toMatchObject({
+      available: false,
+      detail: expect.stringContaining("tavi plugins install tavi.browser"),
+    });
+    await expect(renderer.renderPdf({ html: "<p>hi</p>" })).rejects.toThrow("tavi.browser is not installed");
   });
 
   it("loads Playwright's renderer once, at the first render, and tries a failed one again", async () => {
-    const renderer = createOwnerRenderer();
+    const renderer = createOwnerRenderer(chromium);
     renderModule.failNext = true;
     const input = { html: "<p>hi</p>" } as Parameters<typeof renderer.renderPdf>[0];
     await expect(renderer.renderPdf(input)).rejects.toThrow("no renderer yet");

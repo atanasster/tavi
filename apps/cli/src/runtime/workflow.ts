@@ -47,6 +47,7 @@ const LOCAL_UNKNOWN_WINDOW_TRIGGER_TOKENS = 6_000;
 export function composeWorkflow(composed: AskingContext) {
   const {
     localChatModels,
+    browserMissing,
     browserOffered,
     disabledBuiltins,
     FRESH_CONTEXT_MARK,
@@ -247,7 +248,7 @@ export function composeWorkflow(composed: AskingContext) {
         agentDefinitions: withBuiltinAgents(
           persistencePort.repositories.agents,
           // The browser worker while the browser is on and its Chromium installed, as the browser's tools are offered.
-          disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID) ? false : (browserOffered ?? true),
+          disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID) || browserMissing ? false : (browserOffered ?? true),
         ),
         // The built-in browser worker's profile: its tools and its steps a turn —
         // only while the workspace has no `browser` definition of its own.

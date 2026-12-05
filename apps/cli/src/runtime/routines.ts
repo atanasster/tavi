@@ -19,7 +19,7 @@ import {
   localeOf,
   navPath,
 } from "@tavi/contracts";
-import { createOwnerRenderer } from "../features/browser/lazy.js";
+import { browserMissingRenderer } from "../features/browser/lazy.js";
 import { rememberedWorkspaceZone } from "../features/memory/owner.js";
 import { ANY_DESTINATION, destinationAllowed, parseDestinationEntry } from "../features/channels/destination.js";
 import { registerRoutineTools } from "../features/routines/tools.js";
@@ -56,6 +56,7 @@ export function composeRoutines(composed: WorkflowContext) {
     modelAdapter,
     options,
     overrides,
+    ownerRenderer,
     ownerSession,
     ownershipSessionId,
     persistencePort,
@@ -169,7 +170,8 @@ export function composeRoutines(composed: WorkflowContext) {
     },
     onPaused: (run, targetId, cause) => routineNotices.deliveryPaused(run, targetId, cause),
   });
-  const renderer = overrides.renderOverride ?? createOwnerRenderer();
+  // Without the `browser` pack a run keeps its in-app report, and says why it has no PDF.
+  const renderer = ownerRenderer ?? browserMissingRenderer();
   const routineRenderer: RenderPort = {
     capabilities: () => renderer.capabilities(),
     renderPdf: (input) => routineWork.run(() => renderer.renderPdf(input)),
@@ -291,7 +293,7 @@ export function composeRoutines(composed: WorkflowContext) {
       ...(options.inMemory === true ? {} : { dataDirectory: options.dataDirectory }),
       ...((models) => (models === undefined ? {} : { defaultModels: models }))(routineDefaultModels()),
       allowedHosts: options.httpAllowedHosts ?? [],
-      renderer: (overrides.renderOverride ?? createOwnerRenderer()).capabilities(),
+      renderer: renderer.capabilities(),
     });
     // What the worker now holds: a change in Allowed people is measured against it.
     for (const [workspaceId, sent] of Object.entries(people)) workerPeople.set(workspaceId, [...sent].sort().join("\u0000"));
@@ -376,7 +378,7 @@ export function composeRoutines(composed: WorkflowContext) {
     wake: wakeRoutines,
     // The same capability the pipeline branches on, so the readiness view and a
     // real render agree about whether a PDF can be produced.
-    renderer: () => (overrides.renderOverride ?? createOwnerRenderer()).capabilities(),
+    renderer: () => renderer.capabilities(),
     // A routine's pinned folder is checked as a chat's primary is, when it is created.
     checkFolder: (path) => chatFolders.checkPrimary(path),
     templateOf: (id) => routineTemplates.get(id),

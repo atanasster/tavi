@@ -32,6 +32,7 @@ const SITE_USAGE_KEEP_DAYS = 30;
 export async function composePlugins(composed: AccessContext) {
   const {
     access,
+    browserMissing,
     browserOffered,
     browserToolStage,
     clock,
@@ -60,8 +61,16 @@ export async function composePlugins(composed: AccessContext) {
   });
   const disabledBuiltins = await pluginRegistry.disabledBuiltins();
   // The browser's tools, offered while `tavi.browser` is enabled: disabled, the agent has no browser from the next start.
-  // Enabled, they are offered while Chromium is installed.
-  if (!disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID)) tools.adopt(browserToolStage, browserOffered);
+  // Enabled, they are offered while Chromium is installed. Without the `browser` pack none is: on by default, and an
+  // install may leave the pack out by choice, so it is said, not warned.
+  if (!disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID)) {
+    if (browserMissing)
+      logger.info("the browser is not composed: its package is not installed", {
+        pluginId: BROWSER_ENGINE_PLUGIN_ID,
+        package: "@tavi/plugin-browser",
+      });
+    else tools.adopt(browserToolStage, browserOffered);
+  }
   // MCP servers: supervised out of process. What an earlier owner left running is reaped
   // first, and only by the owner (a foreground run must not kill a running owner's servers).
   // The household rule, for MCP servers and plugins alike: read at every offer, so a choice made on the page applies at once.

@@ -214,6 +214,15 @@ describe("declared dependency direction", () => {
     expect(cli.devDependencies).toHaveProperty("@tavi/plugin-pdf", "workspace:*");
   });
 
+  it("keeps the browser pack's packages, the engine's, the browser view's and the site skills', dev dependencies of the CLI", () => {
+    // A checkout has them; an install may leave the pack out (`scripts/packs.config.json`).
+    const cli = manifest("apps/cli/package.json");
+    for (const name of ["@tavi/plugin-browser", "@tavi/plugin-browser-view", "@tavi/plugin-site-skills"]) {
+      expect(cli.dependencies ?? {}, name).not.toHaveProperty(name);
+      expect(cli.devDependencies, name).toHaveProperty(name, "workspace:*");
+    }
+  });
+
   it("keeps the built-in channels' packages that left the CLI's install, and the channel kit, dev dependencies of the CLI", () => {
     // Each channel pack's: a checkout has it, an install may leave the pack out (`scripts/packs.config.json`). The
     // channel kit is reached only through the channels' packages, never by the CLI's own code.
@@ -448,11 +457,16 @@ describe("declared dependency direction", () => {
       "@tavi/plugin-browser/live",
       "@tavi/plugin-browser/playwright",
     ]);
-    // What loads at start names only the light modules: the Chromium check and the request signer's identity.
-    expect(browserModules(staticallyImportedBy(text("apps/cli/src/features/browser/lazy.ts")))).toEqual(["@tavi/plugin-browser/chromium"]);
-    expect(browserModules(staticallyImportedBy(text("apps/cli/src/features/browser/signing.ts")))).toEqual([
-      "@tavi/plugin-browser/identity",
-    ]);
+    // What loads at start takes only the light modules, the Chromium check and the request signer's identity, and
+    // those by optionalImport: the package is the `browser` pack's, and an install may leave it out.
+    for (const [file, modules] of [
+      ["apps/cli/src/features/browser/lazy.ts", ["@tavi/plugin-browser/chromium", "@tavi/plugin-browser/render"]],
+      ["apps/cli/src/features/browser/signing.ts", ["@tavi/plugin-browser/identity"]],
+    ] as const) {
+      expect(browserModules(staticallyImportedBy(text(file))), file).toEqual([]);
+      expect([...new Set(browserModules(importedBy(text(file))))].sort(), file).toEqual(modules);
+      expect(text(file), file).toMatch(/optionalImport/u);
+    }
     const host = join(repositoryRoot, "apps/cli/src/features/browser/host.js");
     const namesHost = (file: string, specifiers: readonly string[]): boolean =>
       specifiers.some((specifier) => specifier.startsWith(".") && join(repositoryRoot, dirname(file), specifier) === host);
@@ -491,6 +505,7 @@ describe("declared dependency direction", () => {
     const hosts = {
       collectors: "apps/cli/src/features/collectors/host.ts",
       siteSkills: "apps/cli/src/features/browser/site-skills-host.ts",
+      browser: "apps/cli/src/features/browser/host.ts",
       video: "apps/cli/src/features/video/host.ts",
       pdf: "apps/cli/src/features/pdf/host.ts",
     };
@@ -500,6 +515,7 @@ describe("declared dependency direction", () => {
     const packages = {
       collectors: "@tavi/plugin-collectors",
       siteSkills: "@tavi/plugin-site-skills",
+      browser: "@tavi/plugin-browser",
       video: "@tavi/plugin-video",
       pdf: "@tavi/plugin-pdf",
     };
@@ -510,8 +526,9 @@ describe("declared dependency direction", () => {
     const catalog = staticClosure("apps/cli/src/features/plugins/catalog.ts");
     for (const host of Object.values(hosts)) expect(catalog.has(host), host).toBe(false);
     for (const name of Object.values(packages)) expect(holdsPackage(catalog, name), name).toBe(false);
-    // Composition reaches the collectors', site skills', video's and PDF's hosts and packages only by import(), while
-    // their plugins are enabled (the PDF host also while video is, or once a picture's text is read).
+    // Composition reaches the collectors', site skills', browser's, video's and PDF's hosts and packages only by
+    // import(), while their plugins are enabled (the PDF host also while video is, or once a picture's text is read;
+    // the browser's light modules at start, by optionalImport, and its host at its first use).
     const composition = staticClosure("apps/cli/src/runtime/composition.ts");
     for (const host of Object.values(hosts)) expect(composition.has(host), host).toBe(false);
     for (const name of Object.values(packages)) expect(holdsPackage(composition, name), name).toBe(false);

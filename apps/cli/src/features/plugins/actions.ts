@@ -285,13 +285,13 @@ function inLocale(views: readonly PluginView[], locale: Locale | undefined, canv
 
 /**
  * The UI contributions the canvas may load:
- * enabled built-ins that ship UI, and enabled external plugins' active,
- * approved version — never a proposed, rejected or disabled one.
+ * enabled built-ins that ship UI and are installed (the browser view is the `browser` pack's), and enabled external
+ * plugins' active, approved version — never a proposed, rejected or disabled one.
  */
 export function pluginUiEntries(plugins: readonly PluginView[]): PluginUiEntry[] {
   const entries: PluginUiEntry[] = [];
   for (const plugin of plugins) {
-    if (!plugin.enabled) continue;
+    if (!plugin.enabled || plugin.installed === false) continue;
     if (plugin.kind === "builtin") {
       if (plugin.ui !== undefined && plugin.uiContentHash !== undefined) {
         entries.push({ pluginId: plugin.id, kind: "builtin", contentHash: plugin.uiContentHash, ui: plugin.ui });

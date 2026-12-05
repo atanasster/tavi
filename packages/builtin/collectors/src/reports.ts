@@ -195,7 +195,66 @@ export async function renderBriefHtml(brief: DailyBrief, locale: Locale = "en"):
 </body></html>`;
 }
 
-export interface ReportToolOptions {
+/** Text set in Markdown as itself: its markup characters escaped, kept on one line. */
+const escapeMarkdown = (value: unknown): string =>
+  String(value ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/[\\`*_{}[\]()<>#+!|~]/g, (char) => `\\${char}`);
+
+/**
+ * The brief as Markdown, for an install without the renderer (the `browser` pack left out): the same sections and
+ * words as `renderBriefHtml`, in `locale`, every collected value escaped. A feed's link is kept only when it is http(s).
+ */
+export function renderBriefMarkdown(brief: DailyBrief, locale: Locale = "en"): string {
+  const t = locale === "en" ? coreEnglish : coreIn(locale);
+  const lines: string[] = [
+    `# ${t("plugins.collectors.brief.heading")}`,
+    "",
+    escapeMarkdown(
+      t("plugins.collectors.brief.meta", {
+        start: brief.period.start,
+        end: brief.period.end,
+        generatedAt: brief.generatedAt,
+        count: brief.projects.length,
+      }),
+    ),
+  ];
+  for (const project of brief.projects) {
+    lines.push("", `## ${escapeMarkdown(project.name)} (${escapeMarkdown(project.id)})`, "");
+    if (project.metrics.length === 0) lines.push(`_${t("plugins.collectors.brief.noMetrics")}_`);
+    else
+      lines.push(
+        `| ${t("plugins.collectors.brief.metric")} | ${t("plugins.collectors.brief.source")} | ${t("plugins.collectors.brief.value")} |`,
+        "| --- | --- | ---: |",
+        ...project.metrics.map(
+          (metric) => `| ${escapeMarkdown(metric.label)} | ${escapeMarkdown(metric.source)} | ${escapeMarkdown(formatValue(metric))} |`,
+        ),
+      );
+    lines.push("", `### ${t("plugins.collectors.brief.news")}`, "");
+    if (project.news.length === 0) lines.push(`_${t("plugins.collectors.brief.noNews")}_`);
+    for (const item of project.news) {
+      const title = escapeMarkdown(item.title);
+      const link = /^https?:\/\/[^\s()<>]+$/i.test(item.url) ? `[${title}](<${item.url}>)` : title;
+      const meta = `${escapeMarkdown(item.source)}${item.publishedAt === undefined ? "" : ` · ${escapeMarkdown(item.publishedAt)}`}`;
+      lines.push(`- ${link} — ${meta}${item.snippet === undefined ? "" : `: ${escapeMarkdown(item.snippet)}`}`);
+    }
+    if (project.notes.length > 0)
+      lines.push("", `**${t("plugins.collectors.brief.dataQuality")}**`, "", ...project.notes.map((note) => `- ${escapeMarkdown(note)}`));
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * What prints the brief as a PDF. Absent (the owner's `browser` pack left out), the brief is stored as Markdown and
+ * the result says so, with `rendererMissing`: how to install what renders it.
+ */
+type ReportRenderer =
+  | { readonly renderer: RenderPort; readonly rendererMissing?: never }
+  | { readonly renderer?: undefined; readonly rendererMissing: string };
+
+export type ReportToolOptions = ReportToolOptionsBase & ReportRenderer;
+
+interface ReportToolOptionsBase {
   readonly dataDirectory: string;
   readonly secretReader: SecretReaderPort;
   /** The project registry — see `CollectorToolOptions`. */
@@ -216,7 +275,6 @@ export interface ReportToolOptions {
    * untrusted report's copy in `reports/` taints whoever reads it later.
    */
   readonly markFolderTainted?: (context: InvocationContext) => Promise<void>;
-  readonly renderer: RenderPort;
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => Date;
   /**
@@ -235,6 +293,9 @@ export interface ReportToolOptions {
 
 /** What a render returns to the model: a reference and a size, never the bytes. */
 interface RenderedReport {
+  /** Without a renderer: the brief is Markdown, and this says how to get the PDF. */
+  readonly format?: "markdown";
+  readonly note?: string;
   readonly artifactId: string;
   readonly bytes: number;
   readonly pages?: number;
@@ -467,8 +528,11 @@ export function registerReportTools(registry: ToolRegistrar, options: ReportTool
     sink: "none",
     version: "1.0.0",
     description:
-      "Collect every configured project's data and render the daily brief as a PDF, stored as a report artifact. " +
-      "Returns the artifact reference and size — never the document itself.",
+      options.renderer === undefined
+        ? "Collect every configured project's data and write the daily brief as Markdown (no PDF renderer is installed), " +
+          "stored as a report artifact. Returns the artifact reference and size — never the document itself."
+        : "Collect every configured project's data and render the daily brief as a PDF, stored as a report artifact. " +
+          "Returns the artifact reference and size — never the document itself.",
     // It reads the provider APIs *and* writes an artifact, so it is an effect
     // rather than a read. A scheduled run auto-approves `reports.*` through its
     // own policy — and that allowlist entry has to cover
@@ -517,7 +581,12 @@ export function registerReportTools(registry: ToolRegistrar, options: ReportTool
       );
 
       const locale = (await options.locale?.(context.workspaceId)) ?? "en";
-      const rendered = await options.renderer.renderPdf({ html: await renderBriefHtml(brief, locale) });
+      // Without a renderer the brief is its Markdown, said so in the result.
+      const rendered: { readonly bytes: Uint8Array; readonly pages?: number } =
+        options.renderer === undefined
+          ? { bytes: new TextEncoder().encode(renderBriefMarkdown(brief, locale)) }
+          : await options.renderer.renderPdf({ html: await renderBriefHtml(brief, locale) });
+      const markdown = options.renderer === undefined;
       if (signal.aborted) throw new TaviError("CANCELLED", "reports.generate was cancelled");
       // Rendered by Tavi from the business collectors' numbers, which are personal, with the feeds'
       // headlines and snippets when any project has news (third parties' words, `routine-output`),
@@ -533,15 +602,17 @@ export function registerReportTools(registry: ToolRegistrar, options: ReportTool
       const record = await options.artifacts.putArtifact({
         workspaceId: context.workspaceId,
         runId: context.runId,
-        contentType: "application/pdf",
-        extension: "pdf",
+        contentType: markdown ? "text/markdown" : "application/pdf",
+        extension: markdown ? "md" : "pdf",
         body: rendered.bytes,
         // A trusted producer: the operator's own schedule asked for this report,
         // so it must not enter the `pending` review queue — an unattended run has
         // no one to decide, and the whole point of a scheduled report is that nobody is there.
         reviewState: "approved",
         // Copied into `reports/` in the chat's own folder under this name.
-        fileName: folderFileName(`brief-${brief.period.start}-to-${brief.period.end}.pdf`, "brief.pdf"),
+        fileName: markdown
+          ? folderFileName(`brief-${brief.period.start}-to-${brief.period.end}.md`, "brief.md")
+          : folderFileName(`brief-${brief.period.start}-to-${brief.period.end}.pdf`, "brief.pdf"),
         folderCopy: "reports",
         label,
       });
@@ -615,6 +686,12 @@ export function registerReportTools(registry: ToolRegistrar, options: ReportTool
         }
       }
       return {
+        ...(options.renderer === undefined
+          ? {
+              format: "markdown" as const,
+              note: `the brief is in Markdown: a rendered (PDF) copy needs the browser (${options.rendererMissing})`,
+            }
+          : {}),
         ...(historyFailure === undefined
           ? {}
           : {

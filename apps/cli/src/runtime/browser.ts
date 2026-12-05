@@ -13,7 +13,16 @@ import { errorMessage } from "@tavi/contracts/util";
 import { join } from "node:path";
 import { createFolderPromotion } from "../features/folders/promotion.js";
 import { createEgressCheck, listedAddresses } from "../features/browser/address-guard.js";
-import { lazyBrowser, lazyLiveSource, ownerBrowserInstalled } from "../features/browser/lazy.js";
+import {
+  browserNotInstalled,
+  createOwnerRenderer,
+  lazyBrowser,
+  lazyLiveSource,
+  loadBrowserChromium,
+  ownerBrowserInstalled,
+  BROWSER_PACKAGE,
+} from "../features/browser/lazy.js";
+import { optionalImport } from "../shared/optional-import.js";
 import { folderFileReader, folderFileTaint } from "../features/folders/fs-tools.js";
 import { WORKLOAD_DEFAULTS, ownerDenyRead } from "../features/sandbox/host.js";
 import { APPS_SITES_SETTING, parseSites, type SitesOn } from "../features/apps/sharing.js";
@@ -38,8 +47,15 @@ import type { BrowserBoundary } from "./types.js";
 import type { SandboxContext } from "./sandbox.js";
 
 /** The browser and its live view, site recipes and policy, the file tools' options, and the browser tools. */
-export function composeBrowser(composed: SandboxContext) {
+export async function composeBrowser(composed: SandboxContext) {
   const { clock, confinement, folderSpace, late, limits, logger, options, overrides, persistencePort, store } = composed;
+  // The engine's package is the `browser` pack's: its light module (the Chromium check, the renderer's capabilities)
+  // is loaded now, and is undefined without the pack. Then, unless an embedder hands in a browser, `tavi.browser` is
+  // not composed (`browserMissing`): no `browser.*` tool, no browser worker, and reports and routines have no renderer.
+  const chromium = await loadBrowserChromium();
+  const browserMissing = overrides.browserOverride === undefined && chromium === undefined;
+  // What reports and routines print with: an embedder's, else Playwright's over the browser; none without the pack.
+  const ownerRenderer = overrides.renderOverride ?? (chromium === undefined ? undefined : createOwnerRenderer(chromium));
   // The live browser view: nothing
   // streams until someone watches, and nothing streamed is kept. Its producer loads with the engine, below.
   const lazyLive = lazyLiveSource();
@@ -49,7 +65,12 @@ export function composeBrowser(composed: SandboxContext) {
   const confineBrowser = process.platform === "linux" && browserDisplay() === "headless" && options.sandboxPinnedOff !== true;
   let browserMode: ChromiumSandboxMode | undefined;
   // The real browser's tools are offered only while its Chromium is installed; a browser handed in (tests) always is.
-  const browserOffered = overrides.browserOverride === undefined ? ownerBrowserInstalled() : undefined;
+  const browserOffered =
+    overrides.browserOverride !== undefined
+      ? undefined
+      : chromium === undefined
+        ? async () => false
+        : ownerBrowserInstalled(30_000, () => chromium.chromiumInstalled());
   // Whether there is a Chromium to launch, and the command that installs one when there is not: without it the
   // plugin is ready but a chat is never offered the browser's tools (Mac mini tests, a Playwright update).
   const chromiumState = async (): Promise<Pick<BrowserBoundary, "chromium" | "install">> =>
@@ -57,8 +78,10 @@ export function composeBrowser(composed: SandboxContext) {
       ? { chromium: "installed" }
       : {
           chromium: "missing",
-          install:
-            "pnpm --filter @tavi/plugin-browser exec playwright install chromium (npx playwright install chromium beside an installed Tavi)",
+          // Without the pack, Chromium is not the step: the browser itself is.
+          install: browserMissing
+            ? browserNotInstalled().message
+            : "pnpm --filter @tavi/plugin-browser exec playwright install chromium (npx playwright install chromium beside an installed Tavi)",
         };
   const browserBoundary = async (): Promise<BrowserBoundary> => ({ ...boundaryOf(), ...(await chromiumState()) });
   const boundaryOf = (): BrowserBoundary => {
@@ -109,7 +132,13 @@ export function composeBrowser(composed: SandboxContext) {
   const browser =
     overrides.browserOverride ??
     lazyBrowser(async () => {
-      const host = await import("../features/browser/host.js");
+      // Without the pack, what reaches the engine (a profile cleared) is refused with how to install it.
+      const host = await optionalImport<typeof import("../features/browser/host.js")>(
+        "../features/browser/host.js",
+        BROWSER_PACKAGE,
+        () => import("../features/browser/host.js"),
+      );
+      if (host === undefined) throw browserNotInstalled();
       // Attached once: a load retried after a later step failed keeps the producer its listeners were handed to.
       const live =
         overrides.liveOverride ??
@@ -285,6 +314,7 @@ export function composeBrowser(composed: SandboxContext) {
   return {
     browser,
     browserBoundary,
+    browserMissing,
     browserOffered,
     browserTools,
     browserToolStage,
@@ -292,10 +322,11 @@ export function composeBrowser(composed: SandboxContext) {
     fsToolOptions,
     ...ports,
     liveSource,
+    ownerRenderer,
     recipes,
     siteSkills,
     sitePolicy,
   };
 }
 
-export type BrowserContext = SandboxContext & ReturnType<typeof composeBrowser>;
+export type BrowserContext = SandboxContext & Awaited<ReturnType<typeof composeBrowser>>;

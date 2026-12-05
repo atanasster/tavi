@@ -109,7 +109,7 @@ async function buildRuntime(
     const core = { ...base, ...composeCore(base) };
     const memory = { ...core, ...composeMemory(core) };
     const sandbox = { ...memory, ...(await composeSandbox(memory)) };
-    const browser = { ...sandbox, ...composeBrowser(sandbox) };
+    const browser = { ...sandbox, ...(await composeBrowser(sandbox)) };
     const access = { ...browser, ...(await composeAccess(browser)) };
     const plugins = { ...access, ...(await composePlugins(access)) };
     const models = { ...plugins, ...(await composeModels(plugins)) };

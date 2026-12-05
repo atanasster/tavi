@@ -16,4 +16,4 @@ export {
   type DailyBrief,
   type ProjectsFile,
 } from "./collectors.js";
-export { registerReportTools, renderBriefHtml, type ReportToolOptions } from "./reports.js";
+export { registerReportTools, renderBriefHtml, renderBriefMarkdown, type ReportToolOptions } from "./reports.js";

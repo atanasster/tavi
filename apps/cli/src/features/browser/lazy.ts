@@ -1,19 +1,42 @@
-import { TaviError, type BrowserLiveSource, type BrowserPort, type RenderPort } from "@tavi/contracts";
-import { chromiumInstalled, playwrightRenderCapabilities } from "@tavi/plugin-browser/chromium";
+import { TaviError, keyedError, type BrowserLiveSource, type BrowserPort, type RenderPort } from "@tavi/contracts";
+
+import { BROWSER_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
+import { optionalImport } from "../../shared/optional-import.js";
 
 /**
  * The owner's built-in browser, loaded on first use. The engine (`features/browser/host.ts`, Playwright's wrapper
  * and the live view's producer) and the page renderer are hundreds of kilobytes an owner whose browser is off, or
- * never used, should not load at start: composition holds the stand-ins here, which name only the plugin's light
- * `chromium` module, and each loads the real one by `import()` at its first call.
+ * never used, should not load at start: composition holds the stand-ins here, which take only the plugin's light
+ * `chromium` module, and each loads the real one by `import()` at its first call. `@tavi/plugin-browser` is the
+ * `browser` pack's, and an install may leave it out: every module of it is loaded through `optionalImport`.
  */
+
+/** The browser engine's package, the `browser` pack's. */
+export const BROWSER_PACKAGE = "@tavi/plugin-browser";
+
+/** The browser's light module: whether Chromium is there to launch, and what the renderer over it can do. */
+export type BrowserChromium = Pick<typeof import("@tavi/plugin-browser/chromium"), "chromiumInstalled" | "playwrightRenderCapabilities">;
+
+/** The browser's light `chromium` module; undefined when the `browser` pack is not installed. */
+export async function loadBrowserChromium(): Promise<BrowserChromium | undefined> {
+  return await optionalImport<BrowserChromium>(
+    "@tavi/plugin-browser/chromium",
+    BROWSER_PACKAGE,
+    () => import("@tavi/plugin-browser/chromium"),
+  );
+}
+
+/** The error that says `tavi.browser` is not installed and how to install it. */
+export function browserNotInstalled(): TaviError {
+  return keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: BROWSER_ENGINE_PLUGIN_ID });
+}
 
 /**
  * Whether the built-in browser has a Chromium to launch, read again at most every `ttlMs`: while Playwright's
  * Chromium is not installed, the browser's tools are not offered, so the agent goes to `web_search` and `web_fetch`
  * instead of asking approval for a browser that cannot open. Installed later, they are offered within `ttlMs`.
  */
-export function ownerBrowserInstalled(ttlMs = 30_000, check: () => Promise<boolean> = () => chromiumInstalled()): () => Promise<boolean> {
+export function ownerBrowserInstalled(ttlMs: number, check: () => Promise<boolean>): () => Promise<boolean> {
   let known: { readonly at: number; readonly installed: Promise<boolean> } | undefined;
   return async () => {
     const now = Date.now();
@@ -33,14 +56,37 @@ function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
 }
 
 /**
- * The renderer reports and routines print their pages with: what it can do is answered without loading it, and
- * Playwright's renderer loads at the first render.
+ * The renderer reports and routines print their pages with, over the browser's `chromium` module: what it can do is
+ * answered without loading it, and Playwright's renderer loads at the first render.
  */
-export function createOwnerRenderer(): RenderPort {
-  const renderer = loadOnce(async () => (await import("@tavi/plugin-browser/render")).createPlaywrightRenderer());
+export function createOwnerRenderer(chromium: BrowserChromium): RenderPort {
+  const renderer = loadOnce(async () => {
+    const loaded = await optionalImport<typeof import("@tavi/plugin-browser/render")>(
+      "@tavi/plugin-browser/render",
+      BROWSER_PACKAGE,
+      () => import("@tavi/plugin-browser/render"),
+    );
+    if (loaded === undefined) throw browserNotInstalled();
+    return loaded.createPlaywrightRenderer();
+  });
   return {
-    capabilities: () => playwrightRenderCapabilities(),
+    capabilities: () => chromium.playwrightRenderCapabilities(),
     renderPdf: async (input) => await (await renderer()).renderPdf(input),
+  };
+}
+
+/**
+ * The renderer without the `browser` pack: unavailable, saying how to install it, so a routine's run keeps its
+ * in-app report and says why it has no PDF.
+ */
+export function browserMissingRenderer(): RenderPort {
+  return {
+    capabilities: () => ({
+      available: false,
+      provider: "none",
+      detail: `a rendered PDF needs the browser: ${browserNotInstalled().message}`,
+    }),
+    renderPdf: () => Promise.reject(browserNotInstalled()),
   };
 }
 

@@ -158,6 +158,23 @@ change behaviour or stored data.
   text, a camera's) and video's `pdf-ocr` analyser say how to install it; and
   `tavi doctor` lists the pack as missing, without a warning, since an install
   may leave it out by choice. A full install is unchanged.
+- Web browsing is a pack of its own: `@tavi/plugin-browser`,
+  `@tavi/plugin-browser-view` and `@tavi/plugin-site-skills`, behind
+  `tavi.browser`, `tavi.browserview` and `tavi.siteskills`, are no longer
+  dependencies of the CLI, and the owner loads them through the same check
+  as the other packs. Without them, `tavi plugins list` shows the three as
+  `not installed` and `tavi plugins enable` says how to install them. On, as
+  they are by default, none is composed: no `browser.*` tool or browser
+  worker is offered, while `web_fetch` still is (unsigned, with a warning in
+  the log when an agent signature is configured); the canvas has no live
+  view; `reports.generate` stores the daily brief as Markdown, saying a
+  rendered (PDF) copy needs the browser and how to install it, and a
+  routine's run keeps its in-app report and says why it has no PDF; clearing
+  the browser profile on a running owner says how to install it; and
+  `tavi doctor` lists the pack as missing, without a warning, since an
+  install may leave it out by choice. A full install is unchanged, but for a
+  routine whose PDF could not be rendered because Playwright or its Chromium
+  is missing: its run's note now says which, and how to install it.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

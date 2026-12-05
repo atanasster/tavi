@@ -131,8 +131,14 @@ export async function executeRoutinePipeline(options: RoutinePipelineOptions, ru
   let pdfError: string | null = null;
   if (run.snapshot.report.formats.includes("pdf")) {
     await runs.beginStep(fence, "render");
+    // An unavailable renderer's own words (Playwright or the `browser` pack missing) say how to get the PDF.
+    let unavailable: string | undefined;
     try {
-      if (!renderer.capabilities().available) throw new TaviError("UNAVAILABLE", "PDF renderer unavailable");
+      const capabilities = renderer.capabilities();
+      if (!capabilities.available) {
+        unavailable = capabilities.detail;
+        throw new TaviError("UNAVAILABLE", "PDF renderer unavailable");
+      }
       let timer: ReturnType<typeof setTimeout> | undefined;
       const remainingMs = await runs.remainingMs(fence, "render");
       const language = run.snapshot.report.language;
@@ -164,7 +170,7 @@ export async function executeRoutinePipeline(options: RoutinePipelineOptions, ru
       if (options.stopping?.() === true) throw error;
       await runs.assertFence(fence);
       await publication.discardOptionalPdf(fence);
-      pdfError = "PDF generation failed; the in-app report is available";
+      pdfError = `PDF generation failed${unavailable === undefined ? "" : ` (${unavailable})`}; the in-app report is available`;
     }
   }
   const published = await publication.publish(fence, report, state.version, delivery, pdfError);

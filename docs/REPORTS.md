@@ -13,6 +13,9 @@ tavi.collectors` and none of its tools is offered. Its code is the
 `collectors` pack's: in an install that left the pack out, `tavi plugins
 list` shows it as `not installed`, none of its tools is offered, `tavi doctor`
 lists the pack as missing, and `tavi plugins install tavi.collectors` adds it.
+The PDF is printed by the browser's Chromium: in an install without the
+`browser` pack, `reports.generate` stores the brief as Markdown instead, and
+its result says a rendered (PDF) copy needs the browser and how to install it.
 
 - [How it works](#how-it-works)
 - [Set it up](#set-it-up)

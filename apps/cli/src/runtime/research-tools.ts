@@ -13,7 +13,7 @@ import {
   localeOf,
   navPath,
 } from "@tavi/contracts";
-import { createOwnerRenderer } from "../features/browser/lazy.js";
+import { browserNotInstalled } from "../features/browser/lazy.js";
 import { registerAssistantTools } from "../features/tools/assistant.js";
 import { registerMathTool } from "../features/tools/math.js";
 import { registerSkillProposeTool } from "../features/skills/propose.js";
@@ -50,7 +50,7 @@ export async function composeResearchTools(composed: HostsContext) {
     logger,
     materializeArtifact,
     options,
-    overrides,
+    ownerRenderer,
     persistencePort,
     providerLifetime,
     providerRegistries,
@@ -269,7 +269,8 @@ export async function composeResearchTools(composed: HostsContext) {
         artifacts: persistencePort.repositories.artifacts,
         materializeArtifact,
         markFolderTainted: (context) => chatFolders.markTainted(context.workspaceId, context.runId, context.chatTaskId),
-        renderer: overrides.renderOverride ?? createOwnerRenderer(),
+        // Without the `browser` pack there is no renderer: a brief is stored as Markdown, saying how to get the PDF.
+        ...(ownerRenderer === undefined ? { rendererMissing: browserNotInstalled().message } : { renderer: ownerRenderer }),
         // The report handler degrades a failed history write instead of failing the
         // generation, so the cause only ever reaches the operator through the log.
         logWarning: (message, details) => logger.warn(message, details),

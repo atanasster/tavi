@@ -673,11 +673,11 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       : []),
     // The engines: their tools are composed while each is enabled (`runtime/plugins.ts`, `runtime/tools.ts`); the
     // confinement ones are core, since every plugin runs under them. Entries here are what the host reports as running.
-    // Desktop control's package is the `desktop` pack's, the PDF engine's the `pdf` pack's and the video engine's the
-    // `video` pack's: without one, its plugin is not composed (`not_composed`, listed as not installed) and none of its
-    // `desktop.*`, `pdf.*` or `video.*` tools is offered.
+    // The browser engine's package is the `browser` pack's, desktop control's the `desktop` pack's, the PDF engine's the
+    // `pdf` pack's and the video engine's the `video` pack's: without one, its plugin is not composed (`not_composed`,
+    // listed as not installed) and none of its `browser.*`, `desktop.*`, `pdf.*` or `video.*` tools is offered.
     ...[
-      BROWSER_ENGINE_PLUGIN_ID,
+      ...(builtinInstalled(BROWSER_ENGINE_PLUGIN_ID) ? [BROWSER_ENGINE_PLUGIN_ID] : []),
       ...(builtinInstalled(PDF_ENGINE_PLUGIN_ID) ? [PDF_ENGINE_PLUGIN_ID] : []),
       ...(builtinInstalled(VIDEO_ENGINE_PLUGIN_ID) ? [VIDEO_ENGINE_PLUGIN_ID] : []),
       ...(builtinInstalled(DESKTOP_PLUGIN_ID) ? [DESKTOP_PLUGIN_ID] : []),
@@ -685,24 +685,28 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
       "tavi.limits",
       "tavi.worker",
     ].map((id): PluginDefinition => ({ id, version: "0.0.0", provides: [], requires: [], start: () => ({}) })),
-    {
-      // The built-in site skills, in the registry the browser tools read while this runs. The host module is loaded
-      // here, at the start, so the owner never loads `@tavi/plugin-site-skills` while this is disabled; without the
-      // package there are no built-in skills to add.
-      id: SITE_SKILLS_PLUGIN_ID,
-      version: "0.0.0",
-      provides: [],
-      requires: [],
-      start: async ({ scope }) => {
-        const host = await optionalImport<typeof import("../features/browser/site-skills-host.js")>(
-          "../features/browser/site-skills-host.js",
-          "@tavi/plugin-site-skills",
-          () => import("../features/browser/site-skills-host.js"),
-        );
-        if (host !== undefined) scope.defer(host.addBuiltinSiteSkills(siteSkills));
-        return {};
-      },
-    },
+    // The built-in site skills, in the registry the browser tools read while this runs. The host module is loaded
+    // here, at the start, so the owner never loads `@tavi/plugin-site-skills` while this is disabled. Its package is the
+    // `browser` pack's: without it, it is not composed (`not_composed`, listed as not installed).
+    ...(builtinInstalled(SITE_SKILLS_PLUGIN_ID)
+      ? [
+          {
+            id: SITE_SKILLS_PLUGIN_ID,
+            version: "0.0.0",
+            provides: [],
+            requires: [],
+            start: async ({ scope }) => {
+              const host = await optionalImport<typeof import("../features/browser/site-skills-host.js")>(
+                "../features/browser/site-skills-host.js",
+                "@tavi/plugin-site-skills",
+                () => import("../features/browser/site-skills-host.js"),
+              );
+              if (host !== undefined) scope.defer(host.addBuiltinSiteSkills(siteSkills));
+              return {};
+            },
+          } satisfies PluginDefinition,
+        ]
+      : []),
     // The daily brief's tools, composed with the owner's research tools while this is enabled (`runtime/research-tools.ts`).
     // Its package is the `collectors` pack's: without it, it is not composed (`not_composed`, listed as not installed)
     // and no collector or report tool is offered.

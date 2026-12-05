@@ -3,6 +3,7 @@ import { cameraFrameOf } from "../features/device/camera.js";
 import { providerCredentialRevision } from "../features/models/credential-revision.js";
 import { z } from "zod";
 import { ownerRequestSigner } from "../features/browser/signing.js";
+import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import {
   type ProviderInstance,
   type ProviderExecutionOptions,
@@ -675,7 +676,12 @@ export async function composeModels(composed: PluginsContext) {
     ];
   };
   // Opt-in signed agent identity (RFC 9421, `TAVI_AGENT_SIGNATURE_*`): the same key the browser's documents carry.
-  const signRequest = ownerRequestSigner();
+  // Its code is the `browser` pack's: without it `web_fetch` goes unsigned, which a configured key is warned of.
+  const signRequest = await ownerRequestSigner(() =>
+    logger.warn("web_fetch requests are not signed: the agent signature needs the browser, which is not installed", {
+      pluginId: BROWSER_ENGINE_PLUGIN_ID,
+    }),
+  );
   registerFetchTool(tools, {
     ...(signRequest === undefined ? {} : { signRequest }),
     execution: fetchExecution,

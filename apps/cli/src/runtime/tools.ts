@@ -63,6 +63,7 @@ import type { ChannelsContext } from "./channels.js";
 export async function composeTools(composed: ChannelsContext) {
   const {
     browser,
+    browserMissing,
     browserOffered,
     browserTools,
     chatIsLocal,
@@ -121,7 +122,7 @@ export async function composeTools(composed: ChannelsContext) {
     ...(browserOffered === undefined ? {} : { offered: browserOffered }),
   };
   // Reading a page with a model rides the browser: offered while `tavi.browser` is enabled.
-  const browserOn = !disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID);
+  const browserOn = !disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID) && !browserMissing;
   if (browserOn) registerBrowserExtractTool(tools, extraction);
   if (browserOn) registerBrowserFindTool(tools, extraction);
   // Acting by sight wants the best model that reads the page's pictures, not the cheapest.

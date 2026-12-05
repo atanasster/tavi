@@ -37,6 +37,22 @@ the install: offline, it says so and names the command above. It is skipped
 in CI and when `TAVI_SKIP_CHROMIUM=1` or `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`
 is set. `tavi doctor` says whether there is one (`browser.chromium`).
 
+The browser is the `browser` pack's: its engine (`@tavi/plugin-browser`), the
+live view (`@tavi/plugin-browser-view`) and the site skills
+(`@tavi/plugin-site-skills`) are not dependencies of the CLI, and an install
+may leave them out. Without them, `tavi plugins list` shows `tavi.browser`,
+`tavi.browserview` and `tavi.siteskills` as `not installed`, and
+`tavi plugins enable` says how to install them. On, as they are by default,
+none is composed: no `browser.*` tool and no browser worker is offered, so a
+chat uses web search and `web_fetch` (which goes unsigned, and is warned of in
+the log, if an [agent signature](#signed-agent-identity) is configured); the
+canvas has no live view; a daily brief is written as Markdown, saying a
+rendered (PDF) copy needs the browser, and a routine's run keeps its in-app
+report and says why it has no PDF; clearing the browser profile on a running
+owner says how to install it; and `tavi doctor` lists the pack as missing,
+without a warning, since an install may leave it out by choice. Browser
+history, recipes and site notes stay saved.
+
 A process launches Chromium on its first browser session and shares it across
 the rest. Closing the runtime — the end of an in-process `tavi run`,
 `tavi approvals approve|reject` or `tavi artifacts --resume`, or `tavi serve`
