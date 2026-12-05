@@ -208,7 +208,7 @@ export async function addTheApp(walk: Installing, folder: string, id: string, li
 }
 
 /** The version a built plugin folder installs as: its manifest's, so a version bump needs no change here. */
-export const builtVersion = (dist: string): string =>
+const builtVersion = (dist: string): string =>
   (JSON.parse(readFileSync(join(dist, "tavi-plugin.json"), "utf8")) as { version: string }).version;
 
 /** Step "Add the Places app" (pnpm --filter @tavi/plugin-places-open build). */
