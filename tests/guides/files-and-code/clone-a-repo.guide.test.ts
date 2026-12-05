@@ -81,7 +81,7 @@ walkGuide("files-and-code/clone-a-repo", {
       makeRepository();
       await restartOwner(walk.dataDir, ["--fs-root", code]);
       // The one-time link signs the canvas in from the page itself: let it finish before moving on.
-      await (await walk.page()).getByText("connected", { exact: true }).first().waitFor({ timeout: 30_000 });
+      await (await walk.page()).locator(".bar .brand-ready").waitFor({ timeout: 30_000 });
       const page = await walk.open("/");
       await dismissChecklist(page);
       await showChats(page);

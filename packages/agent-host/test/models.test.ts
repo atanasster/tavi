@@ -3046,7 +3046,7 @@ describe("a provider stream that stalls", () => {
 });
 
 describe("a server that cuts the prompt to fit its context", () => {
-  const adapterReporting = (promptTokens: number) =>
+  const adapterReporting = (promptTokens: number, cachedTokens?: number) =>
     createAiSdkModelAdapter({
       connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://localhost:11434/v1", credentialRef: "k" }],
       readSecret: async () => "test-key",
@@ -3055,7 +3055,12 @@ describe("a server that cuts the prompt to fit its context", () => {
           new Response(
             sse([
               textChunk("How can I help you today?", null),
-              textChunk("", "stop", { prompt_tokens: promptTokens, completion_tokens: 7, total_tokens: promptTokens + 7 }),
+              textChunk("", "stop", {
+                prompt_tokens: promptTokens,
+                completion_tokens: 7,
+                total_tokens: promptTokens + 7,
+                ...(cachedTokens === undefined ? {} : { prompt_tokens_details: { cached_tokens: cachedTokens } }),
+              }),
             ]),
             { status: 200, headers: { "content-type": "text/event-stream" } },
           ),
@@ -3084,5 +3089,11 @@ describe("a server that cuts the prompt to fit its context", () => {
     expect(whole).toMatchObject({ status: "completed", text: "How can I help you today?" });
     const short = await adapterReporting(3).stream(request(), { signal: new AbortController().signal, onEvent: () => {} });
     expect(short.status).toBe("completed");
+  });
+
+  it("keeps a reply whose provider counts its cache reads apart from the prompt (Gemini through OpenRouter)", async () => {
+    // A cache hit: 2,875 tokens read fresh and 29,000 from the cache, the whole prompt.
+    const cached = await adapterReporting(2875, 29_000).stream(long, { signal: new AbortController().signal, onEvent: () => {} });
+    expect(cached).toMatchObject({ status: "completed", text: "How can I help you today?" });
   });
 });

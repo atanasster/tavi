@@ -1,5 +1,6 @@
 import { expect } from "vitest";
 
+import { composerHint } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const STEERED = "Search the web for the opening hours of Belem Tower, then answer in one line.";
@@ -59,7 +60,7 @@ walkGuide("chat/steer-and-queue", {
       const box = page.locator(".composer-box textarea");
       await box.fill(CANVAS_TURN);
       await box.press("Enter");
-      await expect.poll(() => box.getAttribute("placeholder"), { timeout: 30_000 }).toBe("Queue a message for after this turn…");
+      await expect.poll(() => composerHint(page), { timeout: 30_000 }).toBe("Queue a message for after this turn…");
       await box.fill(CANVAS_QUEUED);
       await box.press("Enter");
       const queued = page.getByText("Queued: sends after this turn.");

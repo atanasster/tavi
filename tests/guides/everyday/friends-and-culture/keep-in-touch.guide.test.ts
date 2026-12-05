@@ -20,7 +20,7 @@ const reminders = (walk: { taviJson<T>(...args: string[]): T }) => walk.taviJson
 
 const PROMPT = recipePrompt("people.keep-in-touch", {
   people: "my old colleague Dana and my cousin Priya",
-  interval: "week, on Sunday at 18:00,",
+  "weekday or day of the month": "Sunday at 18:00,",
 });
 
 walkGuide("everyday/friends-and-culture/keep-in-touch", {

@@ -264,6 +264,10 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A turn on Gemini through OpenRouter could fail with "The model server read
+  only … tokens of a prompt of about …K" when the provider's prompt cache hit:
+  it reports the cached part apart from the prompt's count. A provider that
+  reports more cache reads than input now has both counted as read.
 - On macOS with Node 24, every `sandbox.run` granted a domain failed with
   `listen EINVAL`: its proxy's socket path, under the user's temporary folder
   (`/var/folders/…/T/`), was longer than the 104 bytes a socket path holds,

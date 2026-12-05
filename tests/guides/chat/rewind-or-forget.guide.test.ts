@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { homeId, send } from "../support/steps.js";
+import { homeId, send, showChatId } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const FIRST = "Suggest a name for a small bakery, in three words or fewer.";
@@ -40,8 +40,7 @@ walkGuide("chat/rewind-or-forget", {
     "export-the-chat": async (walk) => {
       const page = await walk.page();
       const id = homeId(walk.tavi);
-      await page.getByRole("button", { name: "Details", exact: true }).click();
-      await page.getByText(id, { exact: true }).first().waitFor();
+      await showChatId(page, id);
       const screen = await walk.terminal({ title: "tavi tasks history", args: ["tasks", "history", id] });
       const text = screen.join("\n");
       // A rewound turn's number is not used again: the message sent again is turn 3.
@@ -61,7 +60,7 @@ walkGuide("chat/rewind-or-forget", {
     "forget-the-history": async (walk) => {
       const page = await walk.page();
       await page.getByRole("tab", { name: "Memory" }).click();
-      const section = page.getByRole("region", { name: "forget this chat's history" });
+      const section = page.getByRole("region", { name: "this chat's history", exact: true });
       await section.getByRole("button", { name: "Forget history…" }).click();
       await section.getByRole("button", { name: "Keep it" }).waitFor();
       await walk.shot(section);

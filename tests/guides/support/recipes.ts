@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { delay } from "@tavi/test-support";
@@ -191,8 +192,9 @@ export const footOf = (answer: Locator, blocks: string, limit: number): Promise<
  * approved and enabled, pictured with `tavi plugins show`, and loaded by restarting the owner.
  */
 export async function addTheApp(walk: Installing, folder: string, id: string, lines = 11, cols?: number): Promise<void> {
-  walk.tavi("plugins", "install", join(root, `packages/external/${folder}/dist-plugin`));
-  walk.tavi("plugins", "approve", id, "0.1.0");
+  const dist = join(root, `packages/external/${folder}/dist-plugin`);
+  walk.tavi("plugins", "install", dist);
+  walk.tavi("plugins", "approve", id, builtVersion(dist));
   walk.tavi("plugins", "enable", id);
   const screen = await walk.terminal({
     title: `tavi plugins show ${id}`,
@@ -204,6 +206,10 @@ export async function addTheApp(walk: Installing, folder: string, id: string, li
   // A plugin composes when the owner starts.
   await restartOwner(walk.dataDir, []);
 }
+
+/** The version a built plugin folder installs as: its manifest's, so a version bump needs no change here. */
+export const builtVersion = (dist: string): string =>
+  (JSON.parse(readFileSync(join(dist, "tavi-plugin.json"), "utf8")) as { version: string }).version;
 
 /** Step "Add the Places app" (pnpm --filter @tavi/plugin-places-open build). */
 export const addThePlacesApp = (walk: Installing): Promise<void> => addTheApp(walk, "places-open", "places.open");

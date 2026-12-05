@@ -44,7 +44,7 @@ walkGuide("web-and-browser/set-up-web-search", {
         title: 'tavi search test brave --query "Royal Observatory Greenwich"',
         args: ["search", "test", "brave", "--query", "Royal Observatory Greenwich"],
       });
-      expect(screen.join("\n")).toMatch(/brave answered \d+ result/);
+      expect(screen.join("\n")).toMatch(/brave answered (with )?\d+ result/);
       expect(screen.join("\n")).toMatch(/https:\/\//);
     },
     "keep-one-provider-on": async (walk) => {

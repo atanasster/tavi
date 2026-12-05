@@ -21,7 +21,13 @@ walkGuide("get-started/first-model", {
   model: true,
   steps: {
     "start-setup": async (walk) => {
-      const screen = await walk.terminal({ title: "tavi onboard", args: ["onboard"], tty: true, input: [{ wait: 6 }] });
+      // The language comes first: Enter keeps English.
+      const screen = await walk.terminal({
+        title: "tavi onboard",
+        args: ["onboard"],
+        tty: true,
+        input: [{ until: "Език", wait: 30 }, { text: "\r" }, { wait: 6 }],
+      });
       const text = screen.join("\n");
       for (const provider of ["OpenRouter (recommended)", "Ollama", "Anthropic", "OpenAI", "Another provider"])
         expect(text).toContain(provider);
@@ -31,7 +37,7 @@ walkGuide("get-started/first-model", {
         title: "tavi onboard",
         args: ["onboard"],
         tty: true,
-        input: [{ wait: 6 }, { text: "\r" }, { wait: 4 }],
+        input: [{ until: "Език", wait: 30 }, { text: "\r" }, { wait: 6 }, { text: "\r" }, { wait: 4 }],
       });
       expect(screen.join("\n")).toContain("Sign in with OpenRouter");
       // The key the walk uses is real: it is never typed into a prompt, and no browser sign-in is made for it.
@@ -42,7 +48,7 @@ walkGuide("get-started/first-model", {
         title: "tavi onboard",
         args: ["onboard"],
         tty: true,
-        input: [{ wait: 6 }, { text: "3" }, { text: "\r", wait: 1 }, { wait: 4 }],
+        input: [{ until: "Език", wait: 30 }, { text: "\r" }, { wait: 6 }, { text: "3" }, { text: "\r", wait: 1 }, { wait: 4 }],
         cols: 110,
       });
       expect(screen.join("\n")).toMatch(/Anthropic key \(hidden\)/);

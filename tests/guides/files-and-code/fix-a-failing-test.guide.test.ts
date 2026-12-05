@@ -133,7 +133,7 @@ walkGuide("files-and-code/fix-a-failing-test", {
         }
         await page.waitForTimeout(2_000);
       }
-      expect(runTests()).toMatch(/# pass 2/);
+      expect(runTests()).toMatch(/[#ℹ] pass 2/);
       await walk.shot(undefined, { mask: [page.locator("main .markdown")], frame: "answer" });
     },
   },

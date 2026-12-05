@@ -21,8 +21,13 @@ walkGuide("run-and-maintain/saved-permissions", {
     "open-the-rules": async (walk) => {
       const page = await walk.open("/settings/permissions");
       const heading = page.getByRole("heading", { name: "Rules" });
-      const rows = page.locator("section.settings ul.rows").first().locator("li");
-      await rows.first().waitFor();
+      // Your rules lead; the shipped ones are folded under their count until opened.
+      const own = page.locator("section.settings ul.rows").first().locator("li");
+      await own.first().waitFor();
+      const shipped = page.locator("details.rules-shipped");
+      await shipped.locator("summary").click();
+      const rows = page.locator("section.settings ul.rows").first().locator("li").or(shipped.locator("ul.rows li"));
+      await shipped.locator("ul.rows li").first().waitFor();
       expect(await rows.count()).toBe(rules(walk).length);
       // Every rule on one screen: the list is taller than the window.
       await page.setViewportSize({ width: 1280, height: 2400 });

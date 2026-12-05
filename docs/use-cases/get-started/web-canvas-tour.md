@@ -9,7 +9,7 @@ Open Tavi in your browser and set it up in a few steps: a model, your name, wher
 
 Run `tavi ui`. Your browser opens on **Welcome** the first time, with its steps down the left and the model first.
 
-![Welcome, step 1 of 6: choose the model Tavi thinks with, with OpenRouter recommended, and Ollama, Anthropic and OpenAI below](../../assets/use-cases/get-started/web-canvas-tour/01-open-the-canvas.webp)
+![Welcome, step 1 of 8: choose the model Tavi thinks with, with OpenRouter recommended, and Ollama, Anthropic and OpenAI below](../../assets/use-cases/get-started/web-canvas-tour/01-open-the-canvas.webp)
 
 ## 2. Connect a model
 
@@ -25,7 +25,7 @@ Type your name, check your time zone, and choose **Save**. Tavi uses them to add
 
 ## 4. Choose where you keep tasks
 
-Choose **Use Tavi's list** to keep to-dos in Tavi, with nothing to set up, or **Connect** your task app. Skip **Message Tavi from your phone** for now: pairing a phone has a guide of its own.
+Choose **Use Tavi's list** to keep to-dos in Tavi, with nothing to set up, or **Connect** your task app. Skip **Message Tavi from your phone** for now: pairing a phone has a guide of its own. Skip **Understand voice messages** too; it downloads a speech model, which you can add later.
 
 ![Where do you keep tasks: Tavi's own list, or Todoist with a Connect button](../../assets/use-cases/get-started/web-canvas-tour/04-choose-where-you-keep-tasks.webp)
 

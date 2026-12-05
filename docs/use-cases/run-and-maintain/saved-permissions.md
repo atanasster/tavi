@@ -7,9 +7,9 @@ See every rule that lets a tool run without asking you, take back what you allow
 
 ## 1. Open the rules
 
-Open **Settings → Permissions** and scroll to **Rules**. Each rule says whether a tool is allowed, asked about or denied: those **shipped with Tavi** come first, then **yours**, which include a few Tavi sets up for you (reminders, your to-do list, web searches). `tavi permissions list` prints the same list.
+Open **Settings → Permissions** and scroll to **Rules**. Each rule says whether a tool is allowed, asked about or denied. **Yours** come first, including a few Tavi sets up for you (reminders, your to-do list, web searches); those **shipped with Tavi** are folded under **Shipped with Tavi** and their count, so open it to see them. `tavi permissions list` prints the same list.
 
-![Rules: shipped allow, ask and deny rules for sandbox.run, messaging.send, browser.act and others, then yours for memory.propose, reminders, skills.propose, to-dos and web_search, each with Remove](../../assets/use-cases/run-and-maintain/saved-permissions/01-open-the-rules.webp)
+![Rules: yours for memory.propose, reminders, skills.propose, to-dos and web_search, each with Remove, then Shipped with Tavi opened on allow, ask and deny rules for sandbox.run, messaging.send, browser.act and others](../../assets/use-cases/run-and-maintain/saved-permissions/01-open-the-rules.webp)
 
 ## 2. Check the untrusted-content guard
 

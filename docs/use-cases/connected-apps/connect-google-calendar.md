@@ -7,7 +7,7 @@ Let Tavi read your calendars and free time, and add or change events once you ap
 
 ## 1. Encrypt your credentials
 
-Run `tavi credentials encrypt`. A Google sign-in keeps a refresh token, and your client keeps a secret: Tavi stores both only in an encrypted credential store, with its key kept in the data directory.
+Run `tavi credentials encrypt`. A Google sign-in keeps a refresh token, and your client keeps a secret: Tavi stores both only in an encrypted credential store. A data directory made by this version of Tavi is encrypted from the start, so the command only confirms it; on an older one it creates the key and encrypts what is stored.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/connected-apps/connect-google-calendar/01-encrypt-your-credentials-dark.svg">

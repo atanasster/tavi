@@ -7,14 +7,14 @@ When an answer seems to know something about you, find out exactly which memorie
 
 ## 1. Ask something your memory covers
 
-With a fact such as **I'm vegetarian** kept, start a new chat and ask `Suggest a quick dinner I could cook tonight, in one line.` Tavi finds the kept fact by itself, and the answer has a quiet **Used 1 memory** chip under it.
+With a fact such as **I'm vegetarian** kept, start a new chat and ask `Suggest a quick dinner I could cook tonight, in one line.` Tavi finds the kept fact by itself, and the answer's footer has a quiet memory chip with **1** beside it; its tooltip says **Used 1 memory**.
 
 <!-- cover -->
-![Tavi's dinner suggestion with the Used 1 memory chip under it](../../assets/use-cases/memory-and-skills/why-that-answer/01-ask-something-your-memory-covers.webp)
+![Tavi's dinner suggestion with the memory chip, 1, on its footer](../../assets/use-cases/memory-and-skills/why-that-answer/01-ask-something-your-memory-covers.webp)
 
 ## 2. Open the chip
 
-Choose **Used 1 memory**. Each memory the answer was given is listed by its title and what it says, with its kind, where it applies, its date and, when a chat taught it, that chat. **Correct** changes its words and **Forget** erases it, right there.
+Choose the chip. Each memory the answer was given is listed by its title and what it says, with its kind, where it applies, its date and, when a chat taught it, that chat. **Correct** changes its words and **Forget** erases it, right there.
 
 ![The chip opened: Diet, I'm vegetarian, fact · everywhere with its date, and the Forget and Correct buttons](../../assets/use-cases/memory-and-skills/why-that-answer/02-open-the-chip.webp)
 

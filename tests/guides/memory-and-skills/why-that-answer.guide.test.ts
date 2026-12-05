@@ -29,7 +29,7 @@ walkGuide("memory-and-skills/why-that-answer", {
       // The chip follows the answer, once its saved turn is read back.
       const chip = page.locator(".memory-used-chip").last();
       await chip.waitFor();
-      await expect(chip.textContent()).resolves.toMatch(/Used 1 memory/);
+      await expect(chip.getAttribute("aria-label")).resolves.toMatch(/Used 1 memory/);
       await chip.scrollIntoViewIfNeeded();
       await walk.shot(undefined, { mask: [page.locator(".run .markdown")] });
     },

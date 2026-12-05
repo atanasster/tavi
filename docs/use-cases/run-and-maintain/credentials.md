@@ -27,7 +27,7 @@ A connection names its key by reference: `tavi models add lumen --base-url <url>
 
 Open **Settings → Credentials**, or run `tavi credentials list`. Both list the names only: a value is never shown again, here or anywhere. Under the notice, the page says whether the store is encrypted and where its key is. **Replace** stores a new value through a masked form, and **Delete** removes one. `tavi credentials delete <name>` also names any connection that still uses the key it removed.
 
-![Settings, Credentials: the reference lumen.apiKey with Replace and Delete, and Set a credential; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
+![Settings, Credentials: encrypted with its key in credentials.key, the reference lumen.apiKey with Replace and Delete, and Set a credential; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
 
 ## 4. Rotate the key
 
@@ -40,7 +40,7 @@ When the provider gives you a new key, save it to a file and store it under the 
 
 ## 5. Check where the encryption key is
 
-Run `tavi credentials key`. A data directory made by this version of Tavi is encrypted from the start, and the command names the OS keychain item that holds its key (the macOS Keychain, or a Secret Service keyring on Linux). An older directory, or one on a computer with no keychain, says the store is not encrypted. **Settings → Credentials** says the same in one line: "Encrypted; key in the macOS Keychain", or "Not encrypted: run `tavi credentials encrypt`".
+Run `tavi credentials key`. A data directory made by this version of Tavi is encrypted from the start, and the command names the OS keychain item that holds its key (the macOS Keychain, or a Secret Service keyring on Linux); on a computer with no keychain the key is the file `credentials.key` in the data directory. An older directory says the store is not encrypted. **Settings → Credentials** says the same in one line: "Encrypted; key in the macOS Keychain", or "Not encrypted: run `tavi credentials encrypt`".
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/credentials/05-check-where-the-encryption-key-is-dark.svg">

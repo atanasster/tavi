@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect } from "vitest";
@@ -74,8 +74,13 @@ walkGuide("run-and-maintain/credentials", {
     },
     "check-where-the-encryption-key-is": async (walk) => {
       walk.unwalked(
-        "the OS keychain: walks keep keys out of it (TAVI_CREDENTIAL_KEYCHAIN=off), so the walk's new data directory starts unencrypted, as an older one does",
+        "the OS keychain: walks keep keys out of it (TAVI_CREDENTIAL_KEYCHAIN=off); the walk's new directory, encrypted from the start with its key in credentials.key, is made an older plain one here",
       );
+      // An older directory: no key, each value a plain 0600 file, as a directory from before encryption is.
+      expect(readdirSync(join(walk.dataDir, "credentials"))).toEqual(["lumen.apiKey"]);
+      rmSync(join(walk.dataDir, "credentials.key"));
+      writeFileSync(join(walk.dataDir, "credentials", "lumen.apiKey"), NEW_KEY, { mode: 0o600 });
+      expect(tested(walk).ok).toBe(true);
       const screen = await walk.terminal({ title: "tavi credentials key", args: ["credentials", "key"] });
       expect(screen.join("\n")).toMatch(/not encrypted/);
     },

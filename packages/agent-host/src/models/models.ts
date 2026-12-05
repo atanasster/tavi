@@ -883,7 +883,12 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     if (streamError !== undefined) {
       return failure(request, streamError, joinText(text), toolCalls, usage);
     }
-    const truncated = truncatedPromptReason(usage.inputTokens, wire.promptChars);
+    // A provider that reports more cache reads than input (Gemini through OpenRouter) counts them apart: the prompt
+    // it read is both. One that counts them inside its input is read as it says.
+    const cacheReads = usage.inputCacheReadTokens ?? 0;
+    const promptRead =
+      usage.inputTokens !== undefined && cacheReads > usage.inputTokens ? usage.inputTokens + cacheReads : usage.inputTokens;
+    const truncated = truncatedPromptReason(promptRead, wire.promptChars);
     if (truncated !== undefined) {
       return failure(request, { code: "invalid_request", message: truncated, retryable: false }, joinText(text), toolCalls, usage);
     }

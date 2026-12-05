@@ -25,7 +25,7 @@ The message is back in the box. Change it and send it: the chat goes on as if th
 
 ## 4. Export the chat
 
-Open the chat panel's **Details** tab and copy the chat's id under **Task**. Run `tavi tasks history <task-id>` to print the chat as Markdown, oldest turn first, each under its `## Turn n` heading; add `> chat.md` to keep it in a file. A rewound turn's number is not used again, so the message you sent again is **Turn 3**.
+Open the chat panel's **Details** tab, open **Technical details**, and copy the chat's id under **Task**. Run `tavi tasks history <task-id>` to print the chat as Markdown, oldest turn first, each under its `## Turn n` heading; add `> chat.md` to keep it in a file. A rewound turn's number is not used again, so the message you sent again is **Turn 3**.
 
 <!-- cover -->
 <picture>
