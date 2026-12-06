@@ -1,9 +1,19 @@
+import { waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AdmissionOutcome, AdmissionResult, AdmitInput, ClientEvent, UnsequencedClientEvent, WorkflowPort } from "@tavi/contracts";
 import { createRunEventBus, type RunEventBus } from "@tavi/runtime";
 
-import { ARG_PROVENANCE_LIMITS, ApprovalProvenanceSchema, CONTENT_LABEL_LIMITS, TaviError, argumentOrigins } from "@tavi/contracts";
+import {
+  ARG_PROVENANCE_LIMITS,
+  ApprovalProvenanceSchema,
+  CONTENT_LABEL_LIMITS,
+  InspectEventSchema,
+  TaviError,
+  argumentOrigins,
+  type InspectEvent,
+  type LabelSummary,
+} from "@tavi/contracts";
 
 import { IPC_MAX_MESSAGE_CHARS } from "@tavi/contracts";
 
@@ -1319,5 +1329,90 @@ describe("text delta coalescing", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("label.changed on the inspector feed", () => {
+  const trusted: LabelSummary = { integrity: "trusted", sources: [], principals: [], confidentiality: "public", refs: [] };
+  const untrusted: LabelSummary = { ...trusted, integrity: "untrusted", sources: ["web"] };
+
+  it("sends a task's label after a tool's result and as the turn ends, only when it changed, and only while watched", async () => {
+    const bus = createRunEventBus({ epoch: "session-1" });
+    const sent: InspectEvent[] = [];
+    let watching = true;
+    const labels = [trusted, trusted, untrusted, untrusted];
+    let reads = 0;
+    const wrapped = withRunEvents(
+      port(async (input, options) => {
+        claim(input, { taskId: "task-1", admissionId: "adm-1", created: true });
+        for (const callId of ["c1", "c2", "c3"])
+          await options?.onToolEvent?.({ phase: "completed", callId, toolName: "web.fetch", output: null, durationMs: 1 } as never);
+        return completed("task-1");
+      }),
+      {
+        bus,
+        inspect: {
+          port: {
+            active: (kind) => watching && kind === "label.changed",
+            emit: (event) => void sent.push(InspectEventSchema.parse(event)),
+          },
+          shown: async () => new Set(),
+          label: async () => ({ workspaceId: "w1", label: labels[Math.min(reads++, labels.length - 1)]! }),
+        },
+      },
+    );
+    await wrapped.admit(admitInput());
+    await waitFor(() => reads === 4);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sent).toEqual([
+      { kind: "label.changed", workspaceId: "w1", taskId: "task-1", label: trusted },
+      { kind: "label.changed", workspaceId: "w1", taskId: "task-1", label: untrusted },
+    ]);
+    watching = false;
+    await wrapped.admit(admitInput({ operationKey: "op-2" }));
+    expect(reads).toBe(4);
+    // A watch opened again is told the label it was told before.
+    watching = true;
+    await wrapped.admit(admitInput({ operationKey: "op-3" }));
+    await waitFor(() => sent.length === 3);
+    expect(sent[2]).toMatchObject({ kind: "label.changed", label: untrusted });
+  });
+
+  it("sends a task's labels in the order they were read, and reports a read that failed", async () => {
+    const bus = createRunEventBus({ epoch: "session-1" });
+    const sent: InspectEvent[] = [];
+    const errors: unknown[] = [];
+    const releases: (() => void)[] = [];
+    const answers: (LabelSummary | undefined | Error)[] = [trusted, untrusted, undefined, new Error("checkpoint gone")];
+    let reads = 0;
+    const wrapped = withRunEvents(
+      port(async (input, options) => {
+        claim(input, { taskId: "task-1", admissionId: "adm-1", created: true });
+        for (const callId of ["c1", "c2", "c3"])
+          await options?.onToolEvent?.({ phase: "completed", callId, toolName: "web.fetch", output: null, durationMs: 1 } as never);
+        return completed("task-1");
+      }),
+      {
+        bus,
+        inspect: {
+          port: { active: (kind) => kind === "label.changed", emit: (event) => void sent.push(InspectEventSchema.parse(event)) },
+          shown: async () => new Set(),
+          // The first read is held back until the second is ready: the chain still sends the first first.
+          label: async () => {
+            const answer = answers[reads++];
+            if (reads === 1) await new Promise<void>((resolve) => releases.push(resolve));
+            if (answer instanceof Error) throw answer;
+            return answer === undefined ? undefined : { workspaceId: "w1", label: answer };
+          },
+          onError: (error) => errors.push(error),
+        },
+      },
+    );
+    await wrapped.admit(admitInput());
+    await waitFor(() => releases.length === 1);
+    releases[0]?.();
+    await waitFor(() => errors.length === 1);
+    expect(sent.map((event) => (event.kind === "label.changed" ? event.label.integrity : event.kind))).toEqual(["trusted", "untrusted"]);
+    expect((errors[0] as Error).message).toBe("checkpoint gone");
   });
 });

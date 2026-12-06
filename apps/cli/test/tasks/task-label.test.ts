@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime, TaviRuntimeOptions } from "../../src/runtime/types.js";
-import { buildTaskShowDocument, taskContextLabel } from "../../src/features/doctor/reports.js";
+import { buildTaskShowDocument } from "../../src/features/doctor/reports.js";
+import { taskContextLabel } from "../../src/features/tasks/history.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /**

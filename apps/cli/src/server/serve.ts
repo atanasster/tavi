@@ -263,12 +263,12 @@ import {
 } from "./config-commands.js";
 import { workspaceSettingsCommand } from "./workspace-settings-commands.js";
 import { recordCancellation, terminateExecution } from "../features/tasks/mutations.js";
+import { taskContextLabel } from "../features/tasks/history.js";
 import {
   buildDoctorDocument,
   videoStatusDocument,
   buildTaskDocument,
   buildTaskShowDocument,
-  taskContextLabel,
   weakTaintWorkspaces,
   strandedAdmissions,
   strandedTurnWarnings,

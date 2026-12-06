@@ -33,8 +33,6 @@ import {
   MCP_SCHEMA_TOKENS_WARN,
   mcpEnabledOf,
   mcpServerAllowed,
-  labelSummary,
-  TRUSTED_PUBLIC,
   type LabelSummary,
   type TaskRecord,
   GATE_OBSERVATION_DOCTOR_DAYS,
@@ -231,30 +229,6 @@ export async function buildTaskShowDocument(
       (await repositories.effects.listForTask(taskId)).filter((row) => row.state === "pending" || row.state === "uncertain"),
     ),
   };
-}
-
-/**
- * A chat's context label for its header's taint chip
- * (`tasks { action: "label" }`): as the gate reads it now
- * (`checkpoints.contextLabel`: the sticky channel and what
- * the conversation holds), else as its checkpoint records it. `null` when
- * neither can be read.
- */
-export async function taskContextLabel(runtime: Pick<TaviRuntime, "workflow" | "store">, task: TaskRecord): Promise<LabelSummary | null> {
-  const read = runtime.workflow?.checkpoints.contextLabel;
-  if (read !== undefined) {
-    try {
-      const label = await read(task.threadId);
-      return labelSummary(label ?? TRUSTED_PUBLIC);
-    } catch {
-      // Read from the checkpoint instead.
-    }
-  }
-  try {
-    return checkpointContextLabel(await readCheckpointValues(runtime.store, task));
-  } catch {
-    return null;
-  }
 }
 
 /**

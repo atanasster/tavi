@@ -12,6 +12,8 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { RecordedTask, ToolCard } from "@tavi/client";
 import { ModelAccounting, type DatabaseClient } from "@tavi/runtime";
 
+import type { TaviRuntime } from "../../runtime/types.js";
+
 /** A task's latest checkpoint's channel values, parsed once for the readers below; `undefined` when it cannot be read. */
 type CheckpointValues = {
   readonly runId?: string;
@@ -56,6 +58,30 @@ export function checkpointContextLabel(read: CheckpointRead): LabelSummary | nul
   const channel = values.contextLabel === undefined ? TRUSTED_PUBLIC : ContentLabelSchema.safeParse(values.contextLabel).data;
   if (channel === undefined) return null;
   return labelSummary(channel);
+}
+
+/**
+ * A chat's context label for its header's taint chip
+ * (`tasks { action: "label" }`): as the gate reads it now
+ * (`checkpoints.contextLabel`: the sticky channel and what
+ * the conversation holds), else as its checkpoint records it. `null` when
+ * neither can be read.
+ */
+export async function taskContextLabel(runtime: Pick<TaviRuntime, "workflow" | "store">, task: TaskRecord): Promise<LabelSummary | null> {
+  const read = runtime.workflow?.checkpoints.contextLabel;
+  if (read !== undefined) {
+    try {
+      const label = await read(task.threadId);
+      return labelSummary(label ?? TRUSTED_PUBLIC);
+    } catch {
+      // Read from the checkpoint instead.
+    }
+  }
+  try {
+    return checkpointContextLabel(await readCheckpointValues(runtime.store, task));
+  } catch {
+    return null;
+  }
 }
 
 /** A bounded read of existing durable records; never depends on the event ring. `values`: the checkpoint, when the caller read it already. */

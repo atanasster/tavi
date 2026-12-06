@@ -33,6 +33,7 @@ import { HEARTBEAT_TURN_MAX_OUTPUT_TOKENS, HEARTBEAT_TURN_MAX_STEPS } from "../f
 import { noticesLabelOf, withChatNotices } from "../features/tasks/notices.js";
 import { createWorkflowAdapter, type MemoryRecallSwitches } from "@tavi/agent-host/workflow";
 import { createLocalCredentialStore, serializeCredentialAction } from "../features/credentials/store.js";
+import { taskContextLabel } from "../features/tasks/history.js";
 import { BROWSER_WORKER_MAX_STEPS, browserWorkerUses, withBuiltinAgents } from "../features/agents/builtin.js";
 import { keptFindingsDigest } from "../features/tools/findings.js";
 import { createRoleTarget } from "../features/models/role-target.js";
@@ -454,10 +455,15 @@ export function composeWorkflow(composed: AskingContext) {
             maskInputs: redactionOn,
             aborts: abortRegistry,
             admissions,
-            // Each run as it opens, and the memory each call answered with, on the inspector feed.
+            // Each run as it opens, the memory each call answered with, and each change of its label, on the inspector feed.
             inspect: {
               port: inspectHub,
               shown: inspectShown,
+              label: async (taskId) => {
+                const task = await persistencePort.repositories.tasks.get(taskId);
+                const label = task === undefined ? null : await taskContextLabel({ workflow: late.workflow, store }, task);
+                return task === undefined || label === null ? undefined : { workspaceId: task.workspaceId, label };
+              },
               onError: (error) => logger.warn("a run was not shown on the inspector feed", { error: errorMessage(error) }),
             },
             onDiagnostic: (message, fields) => logger.warn(message, fields),

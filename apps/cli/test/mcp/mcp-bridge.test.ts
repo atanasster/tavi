@@ -24,7 +24,7 @@ import { EXIT, main } from "../../src/main.js";
 import { McpBridge, argumentFloor, mcpAssessment, mcpToolOutput, mcpToolSink, signInForChat } from "../../src/features/mcp/bridge.js";
 import { loginRequired } from "../../src/features/mcp/oauth-provider.js";
 import { McpSupervisor } from "../../src/features/mcp/supervisor.js";
-import { taskContextLabel } from "../../src/features/doctor/reports.js";
+import { taskContextLabel } from "../../src/features/tasks/history.js";
 import { capture } from "../support/attached-owner.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 

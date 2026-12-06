@@ -18,6 +18,7 @@ import {
   type AdmitInput,
   type ClientEvent,
   type InspectPort,
+  type LabelSummary,
   type ModelEvent,
   type ToolDispatchEvent,
   type TranscriptRepositoryPort,
@@ -61,8 +62,20 @@ function sameUrls(a: readonly string[], b: readonly string[]): boolean {
 
 /** How long a text delta waits for the next of its block before it is published alone. */
 export const DELTA_COALESCE_MS = 16;
+
 /** Deltas merge only while the merged text stays under this many characters. */
 export const DELTA_COALESCE_CHARS = 1024;
+
+/** The events after which a turn's label may have moved: a tool's result, and the turn's end. */
+const LABEL_MOVES = new Set<UnsequencedClientEvent["kind"]>([
+  "tool.completed",
+  "task.completed",
+  "task.failed",
+  "task.stopped",
+  "task.waiting",
+]);
+/** How many tasks' last sent labels the feed remembers. */
+const LABELS_REMEMBERED = 256;
 
 type TextDelta = Extract<UnsequencedClientEvent, { kind: "text.delta" }>;
 
@@ -546,6 +559,11 @@ export interface RunEventsOptions {
   readonly inspect?: {
     readonly port: InspectPort;
     readonly shown: (workspaceId: string, revisionIds: readonly string[]) => Promise<ReadonlySet<string>>;
+    /**
+     * A task's turn label as `tasks label` answers it, read after each tool result and as a turn ends: sent as
+     * `label.changed` when it differs from the last one sent for that task. Undefined when it cannot be read.
+     */
+    readonly label?: (taskId: string) => Promise<{ readonly workspaceId: string; readonly label: LabelSummary } | undefined>;
     readonly onError?: (error: unknown) => void;
   };
   /** Told as an admission is claimed, before it runs: its memory proposals are its own. */
@@ -691,6 +709,38 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
         reason: errorMessage(error),
       });
     }
+    if (LABEL_MOVES.has(event.kind)) inspectLabel(taskId);
+  };
+
+  /** The label last sent on the feed per task (JSON), the oldest forgotten first: one that differs is sent. */
+  const labelsSent = new Map<string, string>();
+  /** Each task's label reads, one after another, so a later read is never sent before an earlier one. */
+  const labelReads = new Map<string, Promise<void>>();
+  const inspectLabel = (taskId: string): void => {
+    const inspect = options.inspect;
+    const read = inspect?.label;
+    if (inspect === undefined || read === undefined) return;
+    // With nobody watching, what was sent is forgotten: the next watch is told each task's label afresh.
+    if (!inspect.port.active("label.changed")) {
+      labelsSent.clear();
+      return;
+    }
+    const next = (labelReads.get(taskId) ?? Promise.resolve())
+      .then(async () => {
+        const current = await read(taskId);
+        if (current === undefined) return;
+        const key = JSON.stringify(current.label);
+        if (labelsSent.get(taskId) === key) return;
+        labelsSent.delete(taskId);
+        labelsSent.set(taskId, key);
+        if (labelsSent.size > LABELS_REMEMBERED) labelsSent.delete(labelsSent.keys().next().value as string);
+        inspect.port.emit({ kind: "label.changed", workspaceId: current.workspaceId, taskId, label: current.label });
+      })
+      .catch((error: unknown) => inspect.onError?.(error))
+      .finally(() => {
+        if (labelReads.get(taskId) === next) labelReads.delete(taskId);
+      });
+    labelReads.set(taskId, next);
   };
 
   /** A claimed admission ended: its hook runs on, after the caller has the outcome. */

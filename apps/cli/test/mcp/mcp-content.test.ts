@@ -13,7 +13,7 @@ import type { TaviRuntime } from "../../src/runtime/types.js";
 import { EXIT, main } from "../../src/main.js";
 import { MCP_RESOURCE_READ_MAX_CHARS, resourceText } from "../../src/features/mcp/bridge.js";
 import { parsePromptCommand, promptArguments, promptCommands, withPromptBlock } from "../../src/features/mcp/prompts.js";
-import { taskContextLabel } from "../../src/features/doctor/reports.js";
+import { taskContextLabel } from "../../src/features/tasks/history.js";
 import { capture } from "../support/attached-owner.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
