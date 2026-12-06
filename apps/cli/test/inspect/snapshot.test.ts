@@ -1,27 +1,11 @@
-import { type InspectEvent, InspectSnapshotSchema, type ProviderAttempt, type TaskRecord } from "@tavi/contracts";
+import { InspectSnapshotSchema, type ProviderAttempt, type TaskRecord } from "@tavi/contracts";
+import { inspectTurnContext } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
 import { inspectSnapshot, type InspectSnapshotDependencies } from "../../src/features/inspect/snapshot.js";
 
 const task = (taskId: string, status: TaskRecord["status"]): TaskRecord => ({ taskId, workspaceId: "default", status }) as TaskRecord;
 const row = (callId: string, runId: string, startedAt: string): ProviderAttempt => ({ callId, runId, startedAt }) as ProviderAttempt;
-
-const turnContext = (taskId: string, step: number): Extract<InspectEvent, { kind: "turn.context" }> => ({
-  kind: "turn.context",
-  workspaceId: "default",
-  taskId,
-  runId: taskId,
-  step,
-  tokenEstimate: 10,
-  budgetTokens: 100,
-  sections: [],
-  evidence: [],
-  preferences: [],
-  tools: [],
-  history: { messages: 1, tokens: 1, compacted: false },
-  hidden: 0,
-  memoryUnavailable: false,
-});
 
 function deps(overrides: Partial<InspectSnapshotDependencies> = {}): InspectSnapshotDependencies {
   const rows: Record<string, ProviderAttempt[]> = {
@@ -55,7 +39,7 @@ function deps(overrides: Partial<InspectSnapshotDependencies> = {}): InspectSnap
       local: true,
     }),
     contexts: (taskId) =>
-      [turnContext("live", 2), turnContext("done", 1)].filter((context) => taskId === undefined || context.taskId === taskId),
+      [inspectTurnContext("live", 2), inspectTurnContext("done", 1)].filter((context) => taskId === undefined || context.taskId === taskId),
     liveRevisions: async (revisionIds) => revisionIds,
     lastTick: async () => undefined,
     tickEvent: () => {
@@ -119,7 +103,7 @@ describe("inspect snapshot", () => {
 
   it("names no record forgotten since a watched turn used it: counted as hidden instead", async () => {
     const used = {
-      ...turnContext("live", 3),
+      ...inspectTurnContext("live", 3),
       evidence: [
         { recordId: "mem-kept", revisionId: "rev-kept", kind: "fact" as const, conflict: false, superseded: false },
         { recordId: "mem-gone", revisionId: "rev-gone", kind: "fact" as const, conflict: false, superseded: false },

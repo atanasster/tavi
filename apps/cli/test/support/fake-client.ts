@@ -9,6 +9,8 @@ import type {
   Subscription,
   TaviClient,
 } from "@tavi/client";
+import type { Connection } from "@tavi/client/node";
+import { partialFake } from "@tavi/test-support";
 import type { ClientEvent, IpcCommand, IpcCursor, RunPayload, SubscribeResult } from "@tavi/contracts";
 
 /**
@@ -128,4 +130,22 @@ export function subscription(taskId: string, onClose: () => void = () => undefin
       return Promise.resolve();
     },
   };
+}
+
+/**
+ * The owner's connection as the web bridge dials it with no session: `request` answers, and nothing is ever pushed
+ * on it (no event, live or inspect frame, orphan response or close).
+ */
+export function sessionlessConnection(request: Connection["request"]): Connection {
+  return partialFake<Connection>({
+    request,
+    onOrphanResponse: () => () => undefined,
+    onEvent: () => () => undefined,
+    onLive: () => () => undefined,
+    onInspect: () => () => undefined,
+    onClose: () => () => undefined,
+    closed: false,
+    sessionId: "owner-session",
+    close: () => undefined,
+  });
 }

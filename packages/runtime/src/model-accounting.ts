@@ -22,6 +22,7 @@ import {
   type ProviderFailureClass,
   type ProviderObservation,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { executeProvider, type ResolvedProvider } from "./plugin-host/provider-bindings.js";
 /**
  * What the inspector feed is told of model calls (`model.call`): the ledger's row as it stands after each `begin`,
@@ -41,12 +42,12 @@ export interface ModelCallInspection {
  */
 export function modelCallEvent(row: ProviderAttempt, local: boolean): Extract<InspectEvent, { kind: "model.call" }> {
   const { usage } = row;
-  const tokens = {
-    ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
-    ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
-    ...(usage.inputCacheReadTokens === undefined ? {} : { cachedInputTokens: usage.inputCacheReadTokens }),
-    ...(usage.outputReasoningTokens === undefined ? {} : { reasoningTokens: usage.outputReasoningTokens }),
-  };
+  const tokens = definedOnly({
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cachedInputTokens: usage.inputCacheReadTokens,
+    reasoningTokens: usage.outputReasoningTokens,
+  });
   const duration = row.finishedAt === undefined ? Number.NaN : Date.parse(row.finishedAt) - Date.parse(row.startedAt);
   return {
     kind: "model.call",
@@ -66,10 +67,12 @@ export function modelCallEvent(row: ProviderAttempt, local: boolean): Extract<In
     ...(row.finishedAt === undefined ? {} : { finishedAt: row.finishedAt }),
     ...(Number.isFinite(duration) && duration >= 0 ? { durationMs: Math.round(duration) } : {}),
     ...(Object.keys(tokens).length === 0 ? {} : { usage: tokens }),
-    ...(row.estimatedUsd === undefined ? {} : { estimatedUsd: row.estimatedUsd }),
-    ...(row.priceRevision === undefined ? {} : { priceRevision: row.priceRevision }),
-    ...(row.systemHash === undefined ? {} : { systemHash: row.systemHash }),
-    ...(row.toolsHash === undefined ? {} : { toolsHash: row.toolsHash }),
+    ...definedOnly({
+      estimatedUsd: row.estimatedUsd,
+      priceRevision: row.priceRevision,
+      systemHash: row.systemHash,
+      toolsHash: row.toolsHash,
+    }),
     local,
   };
 }

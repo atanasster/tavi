@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, IPC_MAX_FRAME_BYTES } from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
-import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { wavOf } from "../../../src/features/device/audio.js";
@@ -69,7 +69,7 @@ const hastyScreen = (touch: { readonly heldMs?: number; readonly waitMs?: number
     },
   });
   await waitFor(() => card !== undefined, 5_000);
-  if (touch.waitMs !== undefined) await new Promise((resolve) => setTimeout(resolve, touch.waitMs));
+  if (touch.waitMs !== undefined) await delay(touch.waitMs);
   const shown = card as { readonly cardId: string; readonly rev: number };
   await screen.request(
     "device",
@@ -178,7 +178,7 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
         await client.request("device", { action: "settings", capabilities: { kinds: ["audio.event"] } }, "s");
         await client.request("device", { action: "watch", camera: false }, "w");
         // The load is sent as the watch opens, and normal a while later: a sound reported between is one the level drops.
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await delay(500);
         await client.request("device", { action: "sensor", kind: "audio.event", data: { label: "door" }, eventId: "e1" }, "e");
         client.close();
       },
@@ -255,7 +255,7 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       await client.request("device", { action: "settings", capabilities: { kinds: ["audio.event"] } }, "s");
       await client.request("device", { action: "watch", camera: false }, "w");
       // Past the check's settling time: the board was told normal again, and sounds are reported once more.
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await delay(2_000);
       await client.request("device", { action: "sensor", kind: "audio.event", data: { label: "door" }, eventId: "e1" }, "e");
       client.close();
     }, 3_000);

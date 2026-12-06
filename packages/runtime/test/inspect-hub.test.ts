@@ -6,6 +6,7 @@ import {
   type InspectEvent,
   type IpcInspect,
 } from "@tavi/contracts";
+import { inspectTurnContext } from "@tavi/test-support/fakes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createInspectHub, type InspectHubConnection } from "../src/ipc/inspect-hub.js";
@@ -244,27 +245,12 @@ describe("the inspect hub", () => {
 
   it("keeps the newest turn contexts it sent, for a snapshot, and none it built for nobody", () => {
     const feed = hub();
-    const context = (taskId: string, step: number): Extract<InspectEvent, { kind: "turn.context" }> => ({
-      kind: "turn.context",
-      workspaceId: "default",
-      taskId,
-      runId: taskId,
-      step,
-      tokenEstimate: 10,
-      budgetTokens: 100,
-      sections: [],
-      evidence: [],
-      preferences: [],
-      tools: [],
-      history: { messages: 1, tokens: 1, compacted: false },
-      hidden: 0,
-      memoryUnavailable: false,
-    });
     // Nobody watches: it is not even taken.
-    feed.emit(context("t0", 1));
+    feed.emit(inspectTurnContext("t0", 1));
     expect(feed.contexts()).toEqual([]);
     feed.watch({ connection: fakeConnection().connection, requestId: "r1", kinds: ["turn.context"] });
-    for (let step = 1; step <= INSPECT_SNAPSHOT_LIMITS.contexts + 3; step += 1) feed.emit(context(step % 2 === 0 ? "t2" : "t1", step));
+    for (let step = 1; step <= INSPECT_SNAPSHOT_LIMITS.contexts + 3; step += 1)
+      feed.emit(inspectTurnContext(step % 2 === 0 ? "t2" : "t1", step));
     const kept = feed.contexts();
     expect(kept).toHaveLength(INSPECT_SNAPSHOT_LIMITS.contexts);
     expect(kept[0]?.step).toBe(INSPECT_SNAPSHOT_LIMITS.contexts + 3);

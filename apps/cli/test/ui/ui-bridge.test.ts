@@ -23,7 +23,7 @@ import { WebSocket } from "ws";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { createBrowserLiveSource } from "@tavi/plugin-browser/live";
 import type { BrowserLivePort } from "@tavi/contracts";
-import { delay, temporaryDirectories, waitFor, partialFake } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 
 import { UI_USAGE } from "../../src/features/ui/parse.js";
 import { fittedText } from "../../src/shared/terminal-text.js";
@@ -43,6 +43,7 @@ import {
 } from "../../src/server/ui-bridge.js";
 import { LAN_NOTE, SHARED_HOST_NOTE, builtCanvasDirectory, runUi } from "../../src/features/ui/client.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
+import { sessionlessConnection } from "../support/fake-client.js";
 
 /**
  * `tavi ui`'s bridge: the listener's hardening — three
@@ -1516,19 +1517,9 @@ describe("tavi ui: the OAuth callback", () => {
   it("hands a provider's redirect to the owner with no session, and shows only whether it worked", async () => {
     const directory = directories.create();
     const forwarded: unknown[] = [];
-    const owner = partialFake<Connection>({
-      request: async (command: string, payload: unknown) => {
-        forwarded.push({ command, payload });
-        return { ok: true, result: { ok: true, message: "Connected as <ana@example.com>." } };
-      },
-      onOrphanResponse: () => () => undefined,
-      onEvent: () => () => undefined,
-      onLive: () => () => undefined,
-      onInspect: () => () => undefined,
-      onClose: () => () => undefined,
-      closed: false,
-      sessionId: "owner-session",
-      close: () => undefined,
+    const owner = sessionlessConnection(async (command: string, payload: unknown) => {
+      forwarded.push({ command, payload });
+      return { ok: true, result: { ok: true, message: "Connected as <ana@example.com>." } };
     });
     const bridge = await bridgeFor(directory, { dial: async () => owner });
     const page = await http(bridge, "GET", "/oauth/callback?state=s-123456789012345678&code=c-1", {

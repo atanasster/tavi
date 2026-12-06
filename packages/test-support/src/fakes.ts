@@ -23,6 +23,7 @@ import {
   type AgentWaitIntentRecord,
   type AgentWaitRepositoryPort,
   type ApprovalRecord,
+  type InspectEvent,
   type ArtifactRecord,
   type ArtifactRepositoryPort,
   type CheckpointReceipt,
@@ -1507,4 +1508,24 @@ export function instructionsAndContextOf(request: ModelRequest | undefined): str
       message.role === "system" ? message.text : isContextBlock(message) ? contextBlockIn(message.text) : (message.contextText ?? ""),
     )
     .join("\n");
+}
+
+/** A `turn.context` inspector event for `taskId` at `step`: a run of its task, nothing in its sections. */
+export function inspectTurnContext(taskId: string, step: number): Extract<InspectEvent, { kind: "turn.context" }> {
+  return {
+    kind: "turn.context",
+    workspaceId: "default",
+    taskId,
+    runId: taskId,
+    step,
+    tokenEstimate: 10,
+    budgetTokens: 100,
+    sections: [],
+    evidence: [],
+    preferences: [],
+    tools: [],
+    history: { messages: 1, tokens: 1, compacted: false },
+    hidden: 0,
+    memoryUnavailable: false,
+  };
 }

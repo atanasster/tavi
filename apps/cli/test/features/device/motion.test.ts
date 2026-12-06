@@ -1,5 +1,5 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { createConnection, createServer, type Socket } from "node:net";
+import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 
 import {
@@ -57,6 +57,12 @@ function link(path: string): MotionLink {
 
 type Say = (frame: Parameters<typeof encodeMotionFrame>[1], version: number) => void;
 
+/** Listen on `path`, closing the server after the test. */
+async function listenOn(server: Server, path: string): Promise<void> {
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+}
+
 /** A board scripted line by line at `path`: `answer` is told each line the owner writes, and how to say a frame back. */
 async function scriptedBoard(path: string, answer: (line: string, say: Say) => void): Promise<void> {
   const server = createServer((socket) => {
@@ -71,8 +77,7 @@ async function scriptedBoard(path: string, answer: (line: string, say: Say) => v
       motionLineReader((line) => answer(line, say)),
     );
   });
-  await new Promise<void>((resolve) => server.listen(path, resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  await listenOn(server, path);
 }
 
 /** A raw line to the controller: what it answers to each line written. */
@@ -242,8 +247,7 @@ describe("the motion link", () => {
         }, 1024),
       );
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const screens: (MotionScreen | undefined)[] = [];
     const inputs: DisplayInput[] = [];
     const motion = createMotionLink(path, { onScreen: (screen) => screens.push(screen), onInput: (input) => inputs.push(input) });
@@ -340,8 +344,7 @@ describe("the motion link", () => {
         }),
       );
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const screens: (MotionScreen | undefined)[] = [];
     const motion = createMotionLink(path, { onScreen: (screen) => screens.push(screen) });
     cleanups.push(() => motion.close());
@@ -426,8 +429,7 @@ describe("the motion link", () => {
       );
       held = socket;
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const motion = createMotionLink(path, { reflexesOf: async () => ({ faceVoice: false, stopOnPickup: true, expressive: true }) });
     cleanups.push(() => motion.close());
     await motion.open();
@@ -605,8 +607,7 @@ describe("the motion link", () => {
         }),
       );
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const attached: boolean[] = [];
     const motion = createMotionLink(path, { onAttached: (now) => attached.push(now) });
     cleanups.push(() => motion.close());
@@ -663,8 +664,7 @@ describe("the motion link", () => {
           setTimeout(() => socket.write(`${encodeMotionFrame(1, { type: "hello", version: 1, limits: SIMULATED_LIMITS })}\n`), 200);
       });
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const motion = link(path);
     const moving = motion.goal({ goal: "move", distanceCm: 50 }, { timeoutMs: 5000 });
     await waitFor(() => heard.length > 0);
@@ -693,8 +693,7 @@ describe("the motion link", () => {
         }),
       );
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const attached: boolean[] = [];
     const motion = createMotionLink(path, { onAttached: (now) => attached.push(now) });
     cleanups.push(() => motion.close());
@@ -739,8 +738,7 @@ describe("the motion link", () => {
         }),
       );
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     const diagnostics: unknown[] = [];
     const motion = createMotionLink(path, { onDiagnostic: (message, fields) => diagnostics.push({ message, fields }) });
     cleanups.push(() => motion.close());
@@ -767,8 +765,7 @@ describe("the motion link", () => {
         }
       });
     });
-    await new Promise<void>((resolve) => server.listen(path, resolve));
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    await listenOn(server, path);
     await expect(link(path).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow("refused a frame (checksum)");
     await waitFor(() => heard.some((line) => line.includes(" stop ")));
   });

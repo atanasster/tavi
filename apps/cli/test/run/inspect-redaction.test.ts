@@ -9,7 +9,7 @@ import {
   type ModelPort,
   type ModelRequest,
 } from "@tavi/contracts";
-import { createIpcClient, type IpcClient, type IpcClientInspectFrame } from "@tavi/runtime";
+import { createIpcClient, type IpcClientInspectFrame } from "@tavi/runtime";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -86,14 +86,6 @@ async function startOwner(directory: string): Promise<ServeHandle> {
   return handle;
 }
 
-async function attach(directory: string): Promise<IpcClient> {
-  const owner = await findLiveOwner(directory);
-  if (owner === undefined) throw new Error("no owner");
-  const client = await createIpcClient({ ...owner, maxAttempts: 1 });
-  running.push(async () => client.close());
-  return client;
-}
-
 const ok = <T>(answer: { ok: boolean; result?: unknown; error?: unknown }): T => {
   if (!answer.ok) throw new Error(JSON.stringify(answer.error));
   return answer.result as T;
@@ -128,7 +120,10 @@ describe("the inspector feed carries no text", () => {
 
     const directory = directories.create();
     const handle = await startOwner(directory);
-    const client = await attach(directory);
+    const owner = await findLiveOwner(directory);
+    if (owner === undefined) throw new Error("no owner");
+    const client = await createIpcClient({ ...owner, maxAttempts: 1 });
+    running.push(async () => client.close());
     const frames: IpcClientInspectFrame[] = [];
     client.onInspect((frame) => {
       frames.push(frame);

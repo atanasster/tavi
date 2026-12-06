@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 
 import type { AppsConnectAnswer, AppsConnectStatus, ConnectableApp } from "@tavi/contracts";
 import type { Connection } from "@tavi/client/node";
-import { freePort, temporaryDirectories, partialFake } from "@tavi/test-support";
+import { freePort, temporaryDirectories } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -27,6 +27,7 @@ import { startUiBridge, type UiBridge } from "../../src/server/ui-bridge.js";
 import { capture } from "../support/attached-owner.js";
 import { startOAuthFake, type OAuthFake } from "../support/oauth-mcp-fake.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+import { sessionlessConnection } from "../support/fake-client.js";
 
 /** Signing in from Connected apps, and the headless paths. */
 
@@ -80,8 +81,8 @@ async function app(runtime: TaviRuntime): Promise<ConnectableApp | undefined> {
 
 /** The owner as the bridge dials it: its `channels oauth-callback` reaches the owner's router, as `serve` routes it. */
 function ownerConnection(runtime: TaviRuntime): Connection {
-  return partialFake<Connection>({
-    request: async (
+  return sessionlessConnection(
+    async (
       command: string,
       payload: { readonly action: string; readonly state: string; readonly code?: string; readonly error?: string; readonly iss?: string },
     ) => {
@@ -89,15 +90,7 @@ function ownerConnection(runtime: TaviRuntime): Connection {
         return { ok: false, error: { code: "UNSUPPORTED", message: command } };
       return { ok: true, result: await runtime.oauthCallbacks.callback(payload) };
     },
-    onOrphanResponse: () => () => undefined,
-    onEvent: () => () => undefined,
-    onLive: () => () => undefined,
-    onInspect: () => () => undefined,
-    onClose: () => () => undefined,
-    closed: false,
-    sessionId: "owner-session",
-    close: () => undefined,
-  });
+  );
 }
 
 function get(port: number, path: string, host: string): Promise<{ readonly status: number; readonly body: string }> {
