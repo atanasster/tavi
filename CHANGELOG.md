@@ -22,6 +22,39 @@ change behaviour or stored data.
 
 ### Added
 
+- `tavi inspect` shows what the running owner is doing, as ids and numbers:
+  each run as it opens, what each model call was given and what it cost, the
+  memory a turn used and proposed, a turn's label changing, heartbeat ticks,
+  routine runs, and on a device its sensor decisions, spoken turns' timings
+  and load. `--task`, `--kinds`, `--count` and `--format json` (one event per
+  line) narrow it; `tavi inspect snapshot` answers what can be read without
+  having watched. The feed carries no words a person or a model wrote, names
+  by id only the memory your own memory page shows, opens on the owner's own
+  socket only (the device socket and the `tavi ui` bridge refuse it), and
+  costs nothing while nobody watches. Exit `4` with no owner running. See
+  [INSPECT.md](docs/INSPECT.md).
+- A device kit for implementations outside this repository:
+  - the device, motion and display contracts as JSON Schema in
+    `docs/schemas/`, with accept and reject vectors that Zod and a second
+    validator (ajv) agree on, wire vectors for the motion line and
+    `device.sock`, and the framing, limits and handshake written down;
+  - the motion realiser as a reference in `@tavi/contracts`, with its vectors
+    written by a script;
+  - `tavi device check-sidecar`, which checks a sidecar against the device
+    endpoint from the owner's side and exits `4` when it does not conform
+    ([DEVICE.md](docs/DEVICE.md#conformance)), and `--partials` on `tavi
+    device simulate`;
+  - a release archive, `tavi-schemas-<version>.tgz`, listed in `SHA256SUMS`,
+    with the schemas and the motion and display vectors.
+- `tavi serve --simulate` (or `TAVI_SIMULATE=1`) under `--profile device` lets
+  a test force the board's load with `tavi device simulate-qos <level>`;
+  `tavi doctor` and `tavi device status` say when it is on.
+- `device.sock` has a protocol version of its own, taken in a range (today 9
+  to 9), and the discovery file names both ends of it.
+- Two owners can run on one computer, each with a data directory and a device
+  folder of its own: an owner started on a folder another owner is serving is
+  refused before it touches anything there, and a socket path too long for a
+  unix socket is refused at start with its length.
 - A built-in plugin whose package is not installed is shown as `not
   installed`: in `tavi plugins list` and `show`, in `tavi doctor` (which lists
   the missing packages and says how to install each), and in the web UI's
