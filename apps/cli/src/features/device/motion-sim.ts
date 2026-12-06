@@ -348,7 +348,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   };
 
   // Only a socket a stopped controller left behind is removed: anything else at the path is refused.
-  discardStaleSocket(options.socketPath);
+  await discardStaleSocket(options.socketPath, "another controller is listening there");
   const server: Server = createServer(serve);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -372,7 +372,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       if (scripted !== undefined) clearTimeout(scripted);
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      discardStaleSocket(options.socketPath);
+      await discardStaleSocket(options.socketPath);
     },
   };
 }

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 
@@ -906,6 +906,17 @@ describe("the motion link", () => {
     writeFileSync(file, "keep me");
     await expect(startSimulatedController({ socketPath: file })).rejects.toThrow("is not a socket");
     expect(readFileSync(file, "utf8")).toBe("keep me");
+  });
+
+  it("refuses to listen where another controller is listening, and leaves it its socket", async () => {
+    const socketPath = join(directories.create(), "m.sock");
+    const first = await startSimulatedController({ socketPath });
+    try {
+      await expect(startSimulatedController({ socketPath })).rejects.toThrow(/another controller is listening there/);
+      expect(statSync(socketPath).isSocket()).toBe(true);
+    } finally {
+      await first.close();
+    }
   });
 });
 

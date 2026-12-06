@@ -28,6 +28,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "a spoken device's endpoint is a Unix socket: a Windows owner opens none",
   },
   {
+    file: "apps/cli/test/server/two-owners.test.ts",
+    reason: "each owner's device endpoint is a Unix socket: a Windows owner opens none",
+  },
+  {
     file: "apps/cli/test/features/device/sidecar-check.test.ts",
     reason: "the check opens a device endpoint, a Unix socket with group modes: a Windows owner opens none",
   },

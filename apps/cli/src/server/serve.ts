@@ -85,7 +85,7 @@ import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
 import { derivedSpeechTrack, speechTrackOf } from "../features/device/speech-track.js";
-import { discardStaleSocket, openDeviceEndpoint, type DeviceEndpoint } from "./device-endpoint.js";
+import { discardStaleSocket, openDeviceEndpoint, socketPathTooLong, type DeviceEndpoint } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { remindersCommand } from "../features/reminders/owner.js";
@@ -651,17 +651,11 @@ export async function serve(
 
   const endpoint = ownerEndpoint(options.dataDirectory);
   const pipe = isPipeEndpoint(endpoint);
-  // A unix socket path is bounded by `sun_path` (104 bytes on macOS, 108 on
-  // Linux). Binding a longer path fails with a misleading error, so the limit is
-  // checked here and reported as the operator error it is.
-  if (!pipe && Buffer.byteLength(endpoint) > 100) {
+  // A unix socket path is bounded by `sun_path`, and binding a longer one fails with a misleading error.
+  const tooLong = pipe ? undefined : socketPathTooLong(endpoint, "Data directory", "--data-dir");
+  if (tooLong !== undefined) {
     await runtime.close();
-    throw new TaviError(
-      "INVALID_INPUT",
-      `Data directory path is too long for a unix socket (${Buffer.byteLength(endpoint)} bytes, ` +
-        "limit 100): choose a shorter --data-dir",
-      { details: { endpoint } },
-    );
+    throw tooLong;
   }
 
   const state: DispatchState = {
@@ -741,7 +735,7 @@ export async function serve(
     // with EADDRINUSE even though nothing is listening. Ownership is held
     // exclusively at this point, so any socket already at this path is a crash
     // artifact and restart must not require manual cleanup.
-    if (!pipe) discardStaleSocket(endpoint);
+    if (!pipe) await discardStaleSocket(endpoint);
     // No connection is taken until the endpoint's access is confirmed below.
     let admitting = false;
     const server = createIpcServer({

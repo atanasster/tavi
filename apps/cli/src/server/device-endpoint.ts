@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, chownSync, lstatSync, mkdirSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
 
 import {
@@ -56,6 +57,13 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
   const endpoint = join(directory, DEVICE_SOCKET_FILE);
   const tokenPath = join(directory, DEVICE_TOKEN_FILE);
   const discoveryPath = join(directory, DEVICE_DISCOVERY_FILE);
+  const tooLong = socketPathTooLong(endpoint, "Device folder", "TAVI_DEVICE_DIR");
+  if (tooLong !== undefined) throw tooLong;
+  // Before anything in the folder is touched: another owner serving a device here keeps its cookie and its sidecar.
+  await discardStaleSocket(
+    endpoint,
+    "another owner is serving a device there; give this owner a device folder of its own (TAVI_DEVICE_DIR)",
+  );
   const clear = (): void => {
     for (const path of [discoveryPath, tokenPath]) removeOwnFile(path);
     // Only a socket: anything else at its path was there before, and is not the owner's to remove.
@@ -73,12 +81,10 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
   const token = randomBytes(32).toString("base64");
   let server: IpcServer | undefined;
   let admitting = false;
+  /** Whether this owner holds the socket: until it does, nothing in the folder is its own to write or remove. */
+  let bound = false;
   const allowed = new Set<string>(DEVICE_COMMANDS);
   try {
-    removeOwnFile(tokenPath);
-    writeFileSync(tokenPath, token, { mode: 0o600, flag: "wx" });
-    share(tokenPath, 0o640);
-    discardStaleSocket(endpoint);
     server = createIpcServer({
       endpoint,
       sessionId: options.sessionId,
@@ -94,8 +100,13 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
           : { ok: false, error: { code: "NOT_AUTHORIZED", message: `the device endpoint takes ${DEVICE_COMMANDS.join(" and ")} only` } },
       ...(options.onDiagnostic === undefined ? {} : { onDiagnostic: options.onDiagnostic }),
     });
+    // Another owner starting here at the same moment binds first or fails here, before either touches the other's files.
     await server.listening;
+    bound = true;
     share(endpoint, 0o660);
+    removeOwnFile(tokenPath);
+    writeFileSync(tokenPath, token, { mode: 0o600, flag: "wx" });
+    share(tokenPath, 0o640);
     // As the owner's endpoint: a connection taken while the mode was set is destroyed unread.
     await new Promise<void>((resolve) => setImmediate(resolve));
     admitting = true;
@@ -111,7 +122,7 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
     share(discoveryPath, 0o640);
   } catch (error) {
     await server?.close().catch(() => {});
-    clear();
+    if (bound) clear();
     throw error;
   }
   return { endpoint, server, clear };
@@ -144,17 +155,53 @@ function deviceFolder(directory: string): number {
   return stats.gid;
 }
 
+/** The longest socket path bound: `sun_path` is 104 bytes on macOS and 108 on Linux, with room kept for its end. */
+const MAX_SOCKET_PATH_BYTES = 100;
+
 /**
- * Remove a socket a crashed owner left at `endpoint`: binding over it fails
- * though nothing listens. Anything else there is refused, not removed.
+ * The error for a unix socket path too long to bind (`what` names the folder it is in, `remedy` how to choose a
+ * shorter one), or undefined when it fits: binding a longer one fails with a misleading error.
  */
-export function discardStaleSocket(endpoint: string): void {
+export function socketPathTooLong(endpoint: string, what: string, remedy: string): TaviError | undefined {
+  const bytes = Buffer.byteLength(endpoint);
+  if (bytes <= MAX_SOCKET_PATH_BYTES) return undefined;
+  return new TaviError(
+    "INVALID_INPUT",
+    `${what} path is too long for a unix socket (${String(bytes)} bytes, limit ${String(MAX_SOCKET_PATH_BYTES)}): choose a shorter ${remedy}`,
+    { details: { endpoint } },
+  );
+}
+
+/**
+ * Remove a socket a crashed process left at `endpoint`: binding over it fails though nothing listens. One something
+ * still listens on is refused (`live` says why), and so is anything there that is not a socket; neither is removed.
+ */
+export async function discardStaleSocket(endpoint: string, live = "something is listening on it"): Promise<void> {
   const stats = lstatOrUndefined(endpoint);
   if (stats === undefined) return;
   if (stats.isSymbolicLink() || !stats.isSocket()) {
     throw new TaviError("UNAVAILABLE", `${endpoint} exists and is not a socket; move it aside before starting the owner`);
   }
-  unlinkSync(endpoint);
+  if (await listening(endpoint)) throw new TaviError("UNAVAILABLE", `${endpoint} is in use: ${live}`);
+  // Gone since: another process cleared it first.
+  if (lstatOrUndefined(endpoint) !== undefined) unlinkSync(endpoint);
+}
+
+/** Whether a process accepts connections on the socket at `endpoint`: a connect that is refused means none does. */
+function listening(endpoint: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(endpoint);
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    // ECONNREFUSED (nobody listens) or ENOENT (removed meanwhile): stale either way. Anything else (a full backlog,
+    // no permission) may be a live owner's, and is left alone.
+    socket.once("error", (error: NodeJS.ErrnoException) => {
+      socket.destroy();
+      resolve(error.code !== "ECONNREFUSED" && error.code !== "ENOENT");
+    });
+  });
 }
 
 /** Removes a file this owner wrote; a link in its place is removed, never followed. */

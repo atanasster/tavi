@@ -1,0 +1,130 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_SOCKET_FILE,
+  DEVICE_TOKEN_FILE,
+  DeviceDiscoverySchema,
+  type DeviceUtteranceResult,
+} from "@tavi/contracts";
+import { createIpcClient, type IpcClient } from "@tavi/runtime";
+import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { createFixtureModel } from "@tavi/test-support/fakes";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { serve, type ServeHandle } from "../../src/server/serve.js";
+import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+import { ended, requestWithSubscription } from "../support/ipc-run.js";
+
+/**
+ * More than one owner on a computer: each with a data directory and a device folder of its own serves its own device;
+ * one started on a device folder another owner is using is refused, and the first keeps its sidecar.
+ */
+
+const directories = temporaryDirectories({ prefix: "tavi-2o-" });
+/** What each test leaves running, undone last first. */
+const running: (() => unknown)[] = [];
+
+afterEach(async () => {
+  for (const undo of running.splice(0).reverse()) await undo();
+  directories.cleanup();
+});
+
+/** An owner with the device profile on `dataDirectory`, its device endpoint in `deviceDirectory`, saying `reply`. */
+async function startOwner(dataDirectory: string, deviceDirectory: string, reply = "Hello."): Promise<ServeHandle> {
+  const handle = await serve(
+    fixtureRuntimeOptions(dataDirectory, { deviceProfile: true }),
+    { dataDirectory, deviceDirectory, drainDeadlineMs: 2_000 },
+    { stdout: () => {}, stderr: () => {}, isTty: false },
+    { modelOverride: createFixtureModel({ turns: [{ text: reply }] }) },
+  );
+  running.push(async () => {
+    await handle.shutdown("test cleanup");
+    await handle.stopped;
+  });
+  return handle;
+}
+
+/** The sidecar's connection to the endpoint in `folder`, from the files there now. */
+async function attach(folder: string): Promise<IpcClient> {
+  const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
+  const client = await createIpcClient({
+    endpoint: discovery.endpoint,
+    sessionId: discovery.sessionId,
+    token: readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
+    maxAttempts: 1,
+  });
+  running.push(() => client.close());
+  return client;
+}
+
+/** What the owner said back to `text`, chunk by chunk. */
+async function spoken(client: IpcClient, text: string, id: string): Promise<string[]> {
+  const { response, events, off } = await requestWithSubscription(client, "device", { action: "utterance", text, utteranceId: id }, id);
+  expect(response.ok, JSON.stringify(response.error)).toBe(true);
+  expect((response.result as DeviceUtteranceResult).kind).toBe("turn");
+  await waitFor(() => ended(events));
+  off();
+  return events.flatMap((event) => (event.kind === "speech.chunk" ? [event.text] : []));
+}
+
+/** A folder for a device endpoint, as the owner would make it. */
+function deviceFolder(): string {
+  const folder = join(directories.create(), "device");
+  mkdirSync(folder, { mode: 0o750 });
+  return folder;
+}
+
+describe.skipIf(needsPosix(import.meta.url))("two owners on one computer", () => {
+  it("each serve a spoken turn to their own device, from their own data and device folders", async () => {
+    const [first, second] = [deviceFolder(), deviceFolder()];
+    await startOwner(directories.create(), first, "First here.");
+    await startOwner(directories.create(), second, "Second here.");
+    const [one, two] = [await attach(first), await attach(second)];
+    expect(await spoken(one, "Who is this?", "u1")).toEqual(["First here."]);
+    expect(await spoken(two, "Who is this?", "u1")).toEqual(["Second here."]);
+  }, 30_000);
+
+  it("refuses a second owner on a device folder another is using, and the first keeps its sidecar", async () => {
+    const folder = deviceFolder();
+    await startOwner(directories.create(), folder);
+    const sidecar = await attach(folder);
+    const cookie = readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8");
+    const discovery = readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8");
+    await expect(startOwner(directories.create(), folder)).rejects.toThrow(/another owner is serving a device there/);
+    // Nothing of the first's was touched: its cookie, its discovery record, its socket and its connection.
+    expect(readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8")).toBe(cookie);
+    expect(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")).toBe(discovery);
+    expect(statSync(join(folder, DEVICE_SOCKET_FILE)).isSocket()).toBe(true);
+    expect(await spoken(sidecar, "Still there?", "u2")).toEqual(["Hello."]);
+  }, 30_000);
+
+  it("still clears a socket a killed owner left behind", async () => {
+    const folder = deviceFolder();
+    const socket = join(folder, DEVICE_SOCKET_FILE);
+    // A process listening on it, killed so it never unlinks it: what a crashed owner leaves.
+    const child = spawn(
+      process.execPath,
+      ["-e", `require("node:net").createServer().listen(${JSON.stringify(socket)}, () => process.stdout.write("up"))`],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    );
+    await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    child.kill("SIGKILL");
+    await exited;
+    expect(existsSync(socket)).toBe(true);
+    await startOwner(directories.create(), folder);
+    expect(await spoken(await attach(folder), "Are you there?", "u3")).toEqual(["Hello."]);
+  }, 30_000);
+
+  it("refuses a device folder whose socket path is too long to bind, naming the folder", async () => {
+    const folder = join(directories.create(), "d".repeat(120));
+    mkdirSync(folder, { mode: 0o750 });
+    await expect(startOwner(directories.create(), folder)).rejects.toThrow(
+      /Device folder path is too long for a unix socket \(\d+ bytes, limit 100\): choose a shorter TAVI_DEVICE_DIR/,
+    );
+    expect(existsSync(join(folder, DEVICE_TOKEN_FILE))).toBe(false);
+  }, 30_000);
+});
