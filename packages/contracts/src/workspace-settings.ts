@@ -539,7 +539,7 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorTurnsPerHour: SensorTurnsPerHourSchema.optional(),
   /** `sensor.decide`: `off`, `shadow` or `on` (`SENSOR_DECIDE_MODES`). Absent: `DEFAULT_SENSOR_DECIDE`. */
   sensorDecide: SensorDecideSchema.optional(),
-  /** `sensor.learn`: `off` or `on` (`SENSOR_LEARN_MODES`). Absent: `DEFAULT_SENSOR_LEARN`. */
+  /** `sensor.learn`: `off`, `on` or `frozen` (`SENSOR_LEARN_MODES`). Absent: `DEFAULT_SENSOR_LEARN`. */
   sensorLearn: SensorLearnSchema.optional(),
   /** `sensor.os`: the OS probes that are read (`SENSOR_OS_PROBES`). Absent: none. */
   sensorOs: SensorOsSchema.optional(),

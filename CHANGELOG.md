@@ -59,6 +59,9 @@ change behaviour or stored data.
   prints the replay gate's scores for the lessons in use and the candidate;
   `--dry-run` adopts nothing, and `--adopt <file>` judges shifts from elsewhere
   through the same gate, refusing one for an alarm.
+- `tavi config set sensor.learn frozen` keeps using what the decision model
+  learned and stops learning in the background; `tavi sensor review
+  --relearn` still learns on request.
 - The replay that judges a lesson leaves out the answers before a reset, as
   learning does; guardrails are still checked on every decision.
 - `device.sock` has a protocol version of its own, taken in a range (today 9

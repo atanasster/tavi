@@ -206,7 +206,7 @@ export interface DeviceCommandDependencies {
   /** The owner's log of sensor decisions (`decisions.jsonl`), when it keeps one. */
   readonly logDecision?: (line: SensorDecisionLine) => void;
   /** The decision model's weights with what it learned, at `localHour` (`sensor.learn`); undefined: the prior. */
-  readonly learnedWeights?: (localHour: number) => Promise<SensorWeights | undefined>;
+  readonly learnedWeights?: (localHour: number, options?: { readonly relearn?: boolean }) => Promise<SensorWeights | undefined>;
   /**
    * Forces the board's load the watching sidecar is told (`device simulate`), or with null goes back to the board's
    * own reading. The owner acts on the forced level as on a reading (smaller glances, `closer` refused, the world
@@ -260,8 +260,8 @@ interface SensorRules {
   readonly decide?: SensorDecideMode;
   readonly debounceMs?: Readonly<Record<string, number>>;
   readonly turnsPerHour?: Readonly<Record<string, number>>;
-  /** `sensor.learn`: the decision model's prior moved by what it learned of the person's answers. */
-  readonly learn?: boolean;
+  /** `sensor.learn`: the decision model's prior moved by what it learned of the person's answers; `frozen` stops learning. */
+  readonly learn?: "on" | "frozen";
 }
 
 type DeviceRefusal = { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
@@ -1032,7 +1032,7 @@ async function learnedWeightsOf(
   rules: SensorRules,
   localHour: number,
 ): Promise<SensorWeights | undefined> {
-  return rules.learn === true ? await deps.learnedWeights?.(localHour) : undefined;
+  return rules.learn === undefined ? undefined : await deps.learnedWeights?.(localHour, { relearn: rules.learn === "on" });
 }
 
 /** How many effects' and commands' answers are kept for a retry. */

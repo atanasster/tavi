@@ -442,6 +442,10 @@ describe("tavi config offline", () => {
     const badMode = await run("config", "set", "sensor.decide", "always");
     expect(badMode.code).toBe(EXIT.usage);
     expect(badMode.err).toContain("is not off, shadow or on");
+    expect((await run("config", "set", "sensor.learn", "frozen")).out).toBe("sensor.learn = frozen (set)\n");
+    const badLearn = await run("config", "set", "sensor.learn", "maybe");
+    expect(badLearn.code).toBe(EXIT.usage);
+    expect(badLearn.err).toContain("is not off, on or frozen");
     expect((await run("config", "set", "motion.reflexes", "faceVoice, stopOnPickup")).out).toBe(
       "motion.reflexes = faceVoice,stopOnPickup (set)\n",
     );

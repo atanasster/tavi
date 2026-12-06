@@ -264,10 +264,12 @@ Keys:
                              chooses if a sensor's event is worth acting on
                              now, later or not at all; shadow logs what it
                              would do and acts as off. Default: shadow
-  sensor.learn               off or on: whether the decision model learns,
-                             per kind and part of the day, from what you let
-                             stand or stopped; tavi sensor review shows what it
-                             learned. Default: off
+  sensor.learn               off, on or frozen: whether the decision model
+                             learns, per kind and part of the day, from what
+                             you let stand or stopped; frozen keeps what it
+                             learned and stops learning in the background;
+                             tavi sensor review shows what it learned.
+                             Default: off
   sensor.os                  idle,mic,power,focus or none: which of this
                              computer's probes Tavi reads, about once a
                              minute: time since the last input, the

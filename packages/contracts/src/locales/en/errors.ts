@@ -400,6 +400,7 @@ export const errors = {
   "error.settings.operatorName": 'operator.name takes one line of up to {max} characters, such as "Robin"',
   "error.settings.locale": "{value} is not a language Tavi speaks; use one of {locales}",
   "error.settings.onOff": "{value} is not on or off",
+  "error.settings.sensorLearn": "{value} is not off, on or frozen",
   "error.settings.homeDm":
     "{value} is not a DM identity; use <connection>:<sender id> such as my-chat:123456789 (a comma-separated list), or off",
   "error.settings.voiceCore":

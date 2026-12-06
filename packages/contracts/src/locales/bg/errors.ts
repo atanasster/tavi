@@ -411,6 +411,7 @@ export const errors = {
   "error.settings.operatorName": "operator.name приема един ред с до {max} знака, например „Робин“",
   "error.settings.locale": "{value} не е език, който Tavi говори; използвай някой от: {locales}",
   "error.settings.onOff": "{value} не е on или off",
+  "error.settings.sensorLearn": "{value} не е off, on или frozen",
   "error.settings.homeDm":
     "{value} не е идентичност за личен разговор; използвай <connection>:<sender id>, например my-chat:123456789 (списък, разделен със запетаи), или off",
   "error.settings.voiceCore":

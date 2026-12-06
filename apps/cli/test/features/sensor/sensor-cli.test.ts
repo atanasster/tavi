@@ -178,6 +178,22 @@ describe("tavi sensor review", () => {
     expect((await weights(7)).bias["presence.entered"]).toBe(prior);
     expect(readFileSync(join(folder, DEVICE_LEARNED_FILE), "utf8")).not.toContain("cam0");
   });
+
+  it("learns nothing more when frozen, and still applies what it learned", async () => {
+    const { folder } = loggedMornings();
+    await relearn(folder, new Date("2026-12-03T12:00:00.000Z"));
+    const learned = readFileSync(join(folder, DEVICE_LEARNED_FILE), "utf8");
+    writeFileSync(join(folder, DEVICE_LEARNED_FILE), JSON.stringify({ ...JSON.parse(learned), shifts: [] }));
+    const weights = learnedWeights(folder, { now: () => new Date("2026-12-03T12:00:00.000Z"), monotonicMs: () => 0 });
+    const { PRIOR_WEIGHTS } = await import("@tavi/sensors");
+    const prior = PRIOR_WEIGHTS.bias["presence.entered"] ?? 0;
+    // The log still teaches the morning lesson; frozen, nothing learns it again.
+    expect((await weights(7, { relearn: false })).bias["presence.entered"]).toBe(prior);
+    await delay(50);
+    expect((await readLearned(folder)).shifts).toEqual([]);
+    writeFileSync(join(folder, DEVICE_LEARNED_FILE), learned);
+    expect((await weights(7, { relearn: false })).bias["presence.entered"]).toBeLessThan(prior);
+  });
 });
 
 describe("tavi sensor source", () => {

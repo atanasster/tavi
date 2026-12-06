@@ -635,7 +635,7 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     }
     case "sensorLearn": {
       const mode = SensorLearnSchema.safeParse(value);
-      if (!mode.success) throw refused("error.settings.onOff", { value: JSON.stringify(value) }, key);
+      if (!mode.success) throw refused("error.settings.sensorLearn", { value: JSON.stringify(value) }, key);
       return mode.data;
     }
     case "sensorOs": {

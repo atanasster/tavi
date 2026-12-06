@@ -137,8 +137,9 @@ const READ_FAILED = "the device's learned sensor weights could not be read";
 
 /**
  * The owner's learned weights: the prior moved by the folder's shifts for an hour, read again whenever the file
- * changed, and learned again in the background at most every `RELEARN_EVERY_MS`. A failure is said once through
- * `onDiagnostic` and leaves the prior, or the shifts read before, in place.
+ * changed, and learned again in the background at most every `RELEARN_EVERY_MS` unless `relearn` is false
+ * (`sensor.learn frozen`). A failure is said once through `onDiagnostic` and leaves the prior, or the shifts read
+ * before, in place.
  */
 export function learnedWeights(
   directory: string,
@@ -147,7 +148,7 @@ export function learnedWeights(
     readonly monotonicMs: () => number;
     readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
   },
-): (localHour: number) => Promise<SensorWeights> {
+): (localHour: number, use?: { readonly relearn?: boolean }) => Promise<SensorWeights> {
   let shifts: readonly LearnedShift[] = [];
   let readAtMtimeMs: number | undefined;
   let learnedAtMs: number | undefined;
@@ -168,9 +169,9 @@ export function learnedWeights(
     shifts = (await readLearned(directory)).shifts;
     readAtMtimeMs = mtimeMs;
   };
-  return async (localHour) => {
+  return async (localHour, use = {}) => {
     const nowMs = options.monotonicMs();
-    if (learning === undefined && (learnedAtMs === undefined || nowMs - learnedAtMs >= RELEARN_EVERY_MS)) {
+    if (use.relearn !== false && learning === undefined && (learnedAtMs === undefined || nowMs - learnedAtMs >= RELEARN_EVERY_MS)) {
       learnedAtMs = nowMs;
       learning = relearn(directory, options.now())
         .then(() => {

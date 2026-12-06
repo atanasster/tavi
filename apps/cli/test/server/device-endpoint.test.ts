@@ -1882,6 +1882,25 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(dismissed.map((line) => line.kind)).toEqual(["presence.entered"]);
   });
 
+  it("decides with what it learned under sensor.learn frozen, and learns nothing in the background", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
+    const repositories = handle.runtime.store.asPort().repositories;
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const lesson = ["early", "day", "evening"].map((period) => ({ kind: "gesture.wave", period, shift: -3, samples: 10, acceptRate: 0 }));
+    const learned = JSON.stringify({ version: 1, shifts: lesson, accepted: [], resets: {} });
+    writeFileSync(join(folder, "learned.json"), learned);
+    await setSettings(repositories, { sensorOnWave: "Wave back.", sensorDecide: "on", sensorLearn: "frozen" });
+    const device = await attachDevice(directory);
+    await device.request("device", { action: "sensor", event: "gesture.wave", eventId: "w1" }, "w1");
+    await waitFor(async () => (await readDeviceDecisions(folder, 20)).some((line) => line.kind === "gesture.wave"));
+    const waves = (await readDeviceDecisions(folder, 20)).filter((line) => line.kind === "gesture.wave");
+    expect(waves.map((line) => line.outcome)).toEqual(["ignored"]);
+    // On, the first decision would learn again from the log, which holds no answers, and drop the lesson.
+    await delay(50);
+    expect(readFileSync(join(folder, "learned.json"), "utf8")).toBe(learned);
+  });
+
   it("takes a person's own report on an ordinary owner, as this computer's, busy until it is reported off", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory, undefined, false);

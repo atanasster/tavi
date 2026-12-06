@@ -150,9 +150,10 @@ export const DEFAULT_SENSOR_DECIDE: SensorDecideMode = "shadow";
 
 /**
  * `sensor.learn`: whether the decision model's prior is moved by what the person's answers taught it (a turn or an
- * effect they let stand or dismissed), per kind and part of the day, within bounds. `tavi sensor review` shows it.
+ * effect they let stand or dismissed), per kind and part of the day, within bounds. `frozen` applies what was learned
+ * and stops learning in the background, so the device behaves as it was taught. `tavi sensor review` shows it.
  */
-export const SENSOR_LEARN_MODES = ["off", "on"] as const;
+export const SENSOR_LEARN_MODES = ["off", "on", "frozen"] as const;
 export type SensorLearnMode = (typeof SENSOR_LEARN_MODES)[number];
 export const SensorLearnSchema = z.enum(SENSOR_LEARN_MODES);
 export const DEFAULT_SENSOR_LEARN: SensorLearnMode = "off";

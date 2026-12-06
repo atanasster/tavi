@@ -3798,7 +3798,7 @@ async function dispatchCommand(
               turnsPerHour: settings.sensorTurnsPerHour,
               decide: settings.sensorDecide,
             }),
-            ...(settings.sensorLearn === "on" ? { learn: true } : {}),
+            ...(settings.sensorLearn === "on" || settings.sensorLearn === "frozen" ? { learn: settings.sensorLearn } : {}),
           };
         },
         homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
