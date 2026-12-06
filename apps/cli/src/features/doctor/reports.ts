@@ -33,8 +33,6 @@ import {
   MCP_SCHEMA_TOKENS_WARN,
   mcpEnabledOf,
   mcpServerAllowed,
-  type LabelSummary,
-  type TaskRecord,
   GATE_OBSERVATION_DOCTOR_DAYS,
   GATE_OBSERVATION_TOP_TOOLS,
   taintDoctorLine,

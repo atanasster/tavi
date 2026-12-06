@@ -383,6 +383,14 @@ The agent's side is the `browser.request_handoff { sessionId, reason, instructio
 `inspect` shows what the owner is doing, as ids and numbers: a run that opened, what a model call was given, a model call's ledger row, the memory a turn used or proposed, a turn's label, a heartbeat tick, a routine's run, and a device's decisions, timings and state. It never carries text a person or a model wrote. It is on `ipc.sock` alone: `device.sock` and the `tavi ui` bridge refuse it, and the owner refuses it on a connection that says it is the bridge (`NOT_AUTHORIZED`).
 
 - `watch { taskId?, kinds? }` answers `{ subscriptionId, v: 1 }` and opens a subscription of `{ type: "inspect", subscriptionId, seq, at, dropped, event }` frames until `unsubscribe` or the connection ends. `kinds` keeps it to those kinds; `taskId` to that task's events and those tied to no task.
+- `snapshot { taskId? }` answers what can be read without having watched (`InspectSnapshot`), as `{ v: 1, tasks, plugins, modelCalls, heartbeat?, device? }`:
+  - `tasks`: the live tasks among the newest 200, or the one `taskId` names in any state, each with its `status` and its label as `tasks label` answers it (`null` when it cannot be read);
+  - `plugins`: each plugin's state;
+  - `modelCalls`: those tasks' newest 50 ledger rows, as `model.call` events;
+  - `heartbeat`: the operator's last tick in the default workspace;
+  - `device`: the board's load, on an owner that reads one.
+
+  A turn's context is not stored, so a snapshot has none.
 - Each watch holds at most 256 frames its connection has not read. Past that the oldest are dropped, and the next frame's `dropped` says how many.
 - An event is at most 8 KiB, and its free-text fields (a model's name, an operation, a reason, an outcome) at most 256 bytes. The owner checks each event against its strict schema and sends none that fails.
 - Frames never enter a task's event ring, and a client that never watches never sees one. The protocol version stays 9: a client learns the owner has the feed from `inspect` in `ready.features`.

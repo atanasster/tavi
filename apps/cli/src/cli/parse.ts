@@ -13,6 +13,7 @@ import { parseTaskFolder, parseTaskFoldersPrune, type TaskFolderOptions, type Ta
 import { type HeartbeatCommandOptions, parseHeartbeat } from "../features/heartbeat/parse.js";
 import { type IdeasCommandOptions, parseIdeas } from "../features/ideas/parse.js";
 import { type InboxCommandOptions, parseInbox } from "../features/inbox/parse.js";
+import { type InspectCommandOptions, parseInspect } from "../features/inspect/parse.js";
 import {
   type LogsCommandOptions,
   type MaintenanceCommandOptions,
@@ -145,6 +146,7 @@ export interface ParsedCommand {
     | "restore"
     | "reset"
     | "logs"
+    | "inspect"
     | "prune"
     | "inbox";
   readonly serve?: ServeCommandOptions;
@@ -197,6 +199,8 @@ export interface ParsedCommand {
   readonly reset?: ResetCommandOptions;
   /** `tavi logs` — see `LogsCommandOptions`. */
   readonly logs?: LogsCommandOptions;
+  /** `tavi inspect` — see `InspectCommandOptions`. */
+  readonly inspect?: InspectCommandOptions;
   /** `tavi prune` — see `PruneCommandOptions`. */
   readonly prune?: PruneCommandOptions;
   /** `tavi inbox` — see `InboxCommandOptions`. */
@@ -329,6 +333,7 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "backup" || command === "export" || command === "restore") return parseMaintenance(command, rest);
   if (command === "reset") return parseReset(rest);
   if (command === "logs") return parseLogs(rest);
+  if (command === "inspect") return parseInspect(rest);
   if (command === "prune") return parsePrune(rest);
   if (command === "inbox") return parseInbox(rest);
   if (command !== "run") {

@@ -475,6 +475,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return logsCommand(parsed.logs, io);
     }
+    case "inspect": {
+      const { inspectCommand } = await import("./features/inspect/client.js");
+      if (parsed.inspect === undefined) {
+        io.stderr("inspect needs its options\n");
+        return EXIT.usage;
+      }
+      return inspectCommand(parsed.inspect, io);
+    }
     case "inbox": {
       const { inboxListCommand, inboxReplayCommand } = await import("./features/inbox/client.js");
       if (parsed.inbox === undefined) {

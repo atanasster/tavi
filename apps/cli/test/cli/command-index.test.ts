@@ -67,6 +67,7 @@ const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
   restore: true,
   reset: true,
   logs: true,
+  inspect: true,
   prune: true,
   inbox: true,
 };

@@ -74,6 +74,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi browser recipes`](#tavi-browser-recipes)
   - [`tavi browser site-notes`](#tavi-browser-site-notes)
   - [`tavi logs`](#tavi-logs)
+  - [`tavi inspect`](#tavi-inspect)
   - [`tavi backup`](#tavi-backup)
   - [`tavi export`](#tavi-export)
   - [`tavi restore`](#tavi-restore)
@@ -3588,6 +3589,35 @@ figure as `disk.freeBytes` with a `disk.belowFloor` verdict.
 `serve` accepts `--log-file <path>` (default `<data-dir>/logs/tavi.log`),
 `--log-rotate-bytes <n>` (default 5242880) and `--log-keep <n>` (default 3) to
 change where and how that file is written.
+
+---
+
+### `tavi inspect`
+
+Watch what the running owner does, as ids and numbers. It shows:
+- each run as it opens;
+- what each model call was given and what it cost;
+- the memory a turn used and proposed;
+- a turn's label changing;
+- heartbeat ticks and routine runs;
+- on a device, its sensor decisions, its spoken turns' timings and its load.
+
+It never shows a prompt, a reply, a memory's words, or a tool's input or output. [INSPECT.md](INSPECT.md) lists the events and what stays out of them.
+
+```bash
+tavi inspect [snapshot] [options]
+```
+
+It attaches to the owner, and with none running it exits `4`. `tavi inspect` follows the feed until Ctrl-C, or until the owner stops (exit `4`). `tavi inspect snapshot` prints what can be read without having watched: the live tasks and their labels, the plugins' states, those tasks' newest model calls, the last heartbeat tick, and on a device its load.
+
+#### Options
+- `--task <id>`: Only that task's events, and those tied to no task.
+- `--kinds <a,b,…>`: Only these kinds of event, for example `model.call,memory.used`.
+- `--count <n>`: Stop after `n` events.
+- `--format <text|json>`: `text` prints one line per event: its time, its kind and its fields. `json` prints one JSON object per line, `{ seq, at, dropped, event }`, or the snapshot as one object.
+- `--data-dir <path>`, `-h, --help`.
+
+A terminal that reads too slowly loses the oldest events past 256, and `text` says how many were dropped. `--kinds` and `--count` apply to the feed, not to `snapshot`.
 
 ---
 

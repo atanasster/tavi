@@ -5,7 +5,7 @@ import { redactToolText, scrubCredentialText } from "./redaction.js";
 import { DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { MEMORY_KINDS } from "./memory.js";
-import { ADMISSION_KINDS } from "./ports/tasks.js";
+import { ADMISSION_KINDS, TASK_STATUSES } from "./ports/tasks.js";
 
 /**
  * The inspector feed (`inspect`): what the owner is doing, as ids and numbers, for a person or a test watching it on
@@ -293,6 +293,28 @@ export type InspectPayload = z.infer<typeof InspectPayloadSchema>;
 /** A watch's answer: its subscription, and the feed's version. */
 export const InspectWatchResultSchema = z.strictObject({ subscriptionId: IdSchema, v: z.literal(INSPECT_FEED_VERSION) });
 export type InspectWatchResult = z.infer<typeof InspectWatchResultSchema>;
+
+/** How many tasks, plugins and model-call rows a snapshot carries at most. */
+export const INSPECT_SNAPSHOT_LIMITS = { tasks: 100, plugins: 256, modelCalls: 50 } as const;
+
+/**
+ * A snapshot's answer: what can be read without having watched. The live tasks (or the one asked for) with their
+ * labels, `null` where a label cannot be read; each plugin's state; those tasks' newest ledger rows as `model.call`
+ * events; the last heartbeat tick; and on a device its load. A turn's context is not stored, so none is here.
+ */
+export const InspectSnapshotSchema = z.strictObject({
+  v: z.literal(INSPECT_FEED_VERSION),
+  tasks: z
+    .array(z.strictObject({ taskId: IdSchema, workspaceId: IdSchema, status: z.enum(TASK_STATUSES), label: LabelSummarySchema.nullable() }))
+    .max(INSPECT_SNAPSHOT_LIMITS.tasks),
+  plugins: z
+    .array(z.strictObject({ pluginId: z.string().min(1).max(128), state: z.string().min(1).max(64) }))
+    .max(INSPECT_SNAPSHOT_LIMITS.plugins),
+  modelCalls: z.array(ModelCallSchema).max(INSPECT_SNAPSHOT_LIMITS.modelCalls),
+  heartbeat: HeartbeatTickSchema.optional(),
+  device: DeviceStateSchema.optional(),
+});
+export type InspectSnapshot = z.infer<typeof InspectSnapshotSchema>;
 
 /**
  * One inspector event on a watch: `seq` counts the subscription's frames, `at` is when the owner made it, and `dropped`

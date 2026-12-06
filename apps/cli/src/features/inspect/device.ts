@@ -39,19 +39,21 @@ export function inspectDeviceLine(port: InspectPort, kind: "sensor.decision" | "
   if (port.active(kind)) port.emit({ kind, line: deviceLine(line) });
 }
 
+/** The sensors as `tavi device status` counts them: each source's counts and the switches. */
+export interface DeviceSensorCounts {
+  readonly sources: readonly SensorSourceCounts[];
+  readonly muted: boolean;
+  readonly paused: boolean;
+}
+
 /**
- * Tells the feed the board's load changed, with the sensors as `tavi device status` counts them: totals over every
- * source and the switches, never a source's name or anything it sent.
+ * The board's load as the feed tells it (`device.state`), with the sensors' totals over every source and the switches:
+ * never a source's name or anything it sent.
  */
-export function inspectDeviceState(
-  port: InspectPort,
-  qos: QosState,
-  sensors: { readonly sources: readonly SensorSourceCounts[]; readonly muted: boolean; readonly paused: boolean } | undefined,
-): void {
-  if (!port.active("device.state")) return;
+export function deviceStateEvent(qos: QosState, sensors: DeviceSensorCounts | undefined): Extract<InspectEvent, { kind: "device.state" }> {
   const total = (key: "received" | "started" | "debounced" | "rateLimited" | "quiet" | "notWanted" | "flooded" | "unknown") =>
     sensors?.sources.reduce((sum, counts) => sum + counts[key], 0) ?? 0;
-  port.emit({
+  return {
     kind: "device.state",
     qos: { level: qos.level, reasons: [...qos.reasons] },
     ...(sensors === undefined
@@ -67,5 +69,10 @@ export function inspectDeviceState(
             paused: sensors.paused,
           },
         }),
-  });
+  };
+}
+
+/** Tells the feed the board's load changed (`deviceStateEvent`), while someone watches. */
+export function inspectDeviceState(port: InspectPort, qos: QosState, sensors: DeviceSensorCounts | undefined): void {
+  if (port.active("device.state")) port.emit(deviceStateEvent(qos, sensors));
 }

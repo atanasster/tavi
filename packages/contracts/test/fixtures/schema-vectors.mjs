@@ -382,6 +382,24 @@ export const SCHEMA_VECTORS = {
       rule: "utf8-bytes",
     },
     {
+      name: "a snapshot of one live task",
+      schema: "InspectSnapshot",
+      value: {
+        v: 1,
+        tasks: [{ taskId: "task-1", workspaceId: "default", status: "running", label: null }],
+        plugins: [{ pluginId: "tavi.memory", state: "ready" }],
+        modelCalls: [],
+        heartbeat: { kind: "heartbeat.tick", at: "2026-12-06T10:00:00.000Z", outcome: "nothing due" },
+      },
+      valid: true,
+    },
+    {
+      name: "a snapshot carrying a turn's text",
+      schema: "InspectSnapshot",
+      value: { v: 1, tasks: [], plugins: [], modelCalls: [], transcript: "hello" },
+      valid: false,
+    },
+    {
       name: "a device line of 65 fields",
       schema: "InspectEvent",
       value: { kind: "stage.timing", line: Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`f${index}`, index])) },

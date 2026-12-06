@@ -24,7 +24,7 @@ import {
 import { DISPLAY_APPROVAL_ARM_MS, DisplayCapabilitiesSchema, DisplayFrameSchema, DisplayInputSchema } from "./display.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, SpeechTrackSchema } from "./embodiment.js";
 import { DeviceClientEventSchema } from "./events.js";
-import { InspectEventSchema, InspectPayloadSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
+import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
@@ -255,12 +255,13 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
     file: "inspect.schema.json",
     title: "Tavi inspector feed",
     description:
-      "The inspect command on the owner's own socket (InspectPayload), a watch's answer (InspectWatchResult), and the inspect frames it carries (InspectFrame), each with one InspectEvent: ids and numbers, never text a person or a model wrote.",
+      "The inspect command on the owner's own socket (InspectPayload), a watch's answer (InspectWatchResult), the inspect frames it carries (InspectFrame), each with one InspectEvent, and a snapshot's answer (InspectSnapshot): ids and numbers, never text a person or a model wrote.",
     defs: {
       InspectPayload: InspectPayloadSchema,
       InspectWatchResult: InspectWatchResultSchema,
       InspectFrame: IpcInspectSchema,
       InspectEvent: InspectEventSchema,
+      InspectSnapshot: InspectSnapshotSchema,
     },
   },
   {

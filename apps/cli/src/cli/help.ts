@@ -5,6 +5,7 @@ import { BROWSER_USAGE } from "../features/browser/parse.js";
 import { CONFIG_USAGE } from "../features/config/parse.js";
 import { CREDENTIALS_USAGE } from "../features/credentials/parse.js";
 import { INBOX_USAGE } from "../features/inbox/parse.js";
+import { INSPECT_USAGE } from "../features/inspect/parse.js";
 import { BACKUP_USAGE, EXPORT_USAGE, LOGS_USAGE, PRUNE_USAGE, RESET_USAGE, RESTORE_USAGE } from "../features/maintenance/parse.js";
 import { MEMORY_USAGE } from "../features/memory/parse.js";
 import { MODELS_USAGE } from "../features/models/parse.js";
@@ -81,6 +82,7 @@ Usage:
   tavi credentials <action>     Store, list and delete secrets the agent never sees
   tavi reports <action>         Inspect a brief; list the history and its trends
   tavi logs [--tail <n>]        Read the owner's log file
+  tavi inspect [snapshot]       Watch what the owner does, as ids and numbers
   tavi prune [--older-than n]   Delete old, finished message-delivery records
   tavi inbox <action>           See and replay inbound messages that were held
   tavi backup --out <dir>       Snapshot a data directory (database, artifacts)
@@ -124,6 +126,7 @@ ${REMOTE_USAGE}
 ${CREDENTIALS_USAGE}
 ${REPORTS_USAGE}
 ${LOGS_USAGE}
+${INSPECT_USAGE}
 ${PRUNE_USAGE}
 ${INBOX_USAGE}
 ${BACKUP_USAGE}

@@ -56,7 +56,9 @@ import {
   sensorSignalsSource,
   othersPresent,
 } from "../features/device/world.js";
-import { inspectDeviceLine, inspectDeviceState } from "../features/inspect/device.js";
+import { deviceStateEvent, inspectDeviceLine, inspectDeviceState } from "../features/inspect/device.js";
+import { heartbeatTickEvent } from "@tavi/agent-host/heartbeat-host";
+import { inspectSnapshot, type InspectSnapshotDependencies } from "../features/inspect/snapshot.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import {
   createDeviceQos,
@@ -122,6 +124,7 @@ import { join } from "node:path";
 
 import {
   ARTIFACT_STAGING_DIRECTORY,
+  InspectSnapshotSchema,
   IPC_NOT_RUNNING,
   homeChatOn,
   pdfToolsOn,
@@ -2545,6 +2548,43 @@ function noteSidecar(runtime: object, connection: { onClose(listener: () => void
   });
 }
 
+/** What `inspect snapshot` reads, on this owner: the newest 200 tasks, the operator's last heartbeat tick, the device's load. */
+function inspectSnapshotDependencies(
+  runtime: TaviRuntime,
+  repositories: ReturnType<TaviRuntime["store"]["asPort"]>["repositories"],
+): InspectSnapshotDependencies {
+  return {
+    tasks: async () => await repositories.tasks.list(200),
+    task: async (taskId) => await repositories.tasks.get(taskId),
+    label: async (task) => await taskContextLabel(runtime, task),
+    plugins: async () =>
+      (await runtime.plugins.registry.list()).map((plugin) => ({
+        pluginId: plugin.id,
+        state: plugin.phase ?? (plugin.enabled ? "enabled" : "disabled"),
+      })),
+    modelCalls: async (runId) => await runtime.modelAccounting.list(runId),
+    modelCallEvent: async (row) => await runtime.modelAccounting.feedEvent(row),
+    lastTick: async () => {
+      const principalId = runtime.access.resolveWorkspace(DEFAULT_WORKSPACE_ID)?.principalId;
+      if (principalId === undefined) return undefined;
+      const [tick] = await repositories.heartbeats.listTicks({ workspaceId: DEFAULT_WORKSPACE_ID, principalId, limit: 1 });
+      return tick;
+    },
+    tickEvent: heartbeatTickEvent,
+    device: () => {
+      // Only an owner that reads its board has a load to tell: a device's.
+      const qos = deviceQoses.get(runtime);
+      if (qos === undefined) return undefined;
+      const hub = loadedSensorHub(runtime);
+      const switches = sensorStateOf(runtime);
+      return deviceStateEvent(
+        qos.current,
+        hub === undefined ? undefined : { sources: hub.ingress.sources(), muted: switches.muted, paused: switches.paused },
+      );
+    },
+  };
+}
+
 /** Each owner's reading of its board's load, told to whichever sidecar connection watches (`device watch`). */
 const deviceQoses = new WeakMap<object, DeviceQos>();
 export function deviceQosOf(runtime: TaviRuntime): DeviceQos {
@@ -3622,7 +3662,12 @@ async function dispatchCommand(
       if (connection.viaBridge()) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");
       if (value.action === "watch")
         return { ok: true, result: runtime.inspectHub.watch({ connection, requestId, taskId: value.taskId, kinds: value.kinds }) };
-      return { ok: false, error: { code: "UNSUPPORTED", message: "inspect snapshot is not available yet" } };
+      // Checked as strictly as each live event is: an answer that does not fit its schema is never sent.
+      const taken = InspectSnapshotSchema.safeParse(
+        await inspectSnapshot(inspectSnapshotDependencies(runtime, repositories), value.taskId),
+      );
+      if (!taken.success) return refuseKeyed("UNAVAILABLE", "error.inspect.snapshotInvalid");
+      return { ok: true, result: taken.data };
     },
     "browser-live": async (value) => {
       // The live browser view: watch, credit, unwatch.

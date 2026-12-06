@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/atanasster/tavi/blob/main/docs/schemas/inspect.schema.json",
   "title": "Tavi inspector feed",
-  "description": "The inspect command on the owner's own socket (InspectPayload), a watch's answer (InspectWatchResult), and the inspect frames it carries (InspectFrame), each with one InspectEvent: ids and numbers, never text a person or a model wrote.",
+  "description": "The inspect command on the owner's own socket (InspectPayload), a watch's answer (InspectWatchResult), the inspect frames it carries (InspectFrame), each with one InspectEvent, and a snapshot's answer (InspectSnapshot): ids and numbers, never text a person or a model wrote.",
   "$defs": {
     "InspectPayload": {
       "oneOf": [
@@ -1140,6 +1140,489 @@
           "additionalProperties": false
         }
       ]
+    },
+    "InspectSnapshot": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "tasks": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "admitted",
+                  "running",
+                  "waiting",
+                  "completed",
+                  "failed",
+                  "stopped",
+                  "cancelled"
+                ]
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "integrity": {
+                        "type": "string",
+                        "enum": [
+                          "trusted",
+                          "untrusted"
+                        ]
+                      },
+                      "sources": {
+                        "maxItems": 16,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "web",
+                            "search",
+                            "email",
+                            "chat-other",
+                            "chat-forward",
+                            "attachment",
+                            "download",
+                            "mcp",
+                            "plugin",
+                            "agent",
+                            "past-chat",
+                            "routine-output",
+                            "heartbeat",
+                            "sandbox",
+                            "webhook",
+                            "unknown-source"
+                          ]
+                        }
+                      },
+                      "principals": {
+                        "maxItems": 16,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 160
+                        }
+                      },
+                      "confidentiality": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "personal",
+                          "secret"
+                        ]
+                      },
+                      "refs": {
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "web",
+                                "search",
+                                "email",
+                                "chat-other",
+                                "chat-forward",
+                                "attachment",
+                                "download",
+                                "mcp",
+                                "plugin",
+                                "agent",
+                                "past-chat",
+                                "routine-output",
+                                "heartbeat",
+                                "sandbox",
+                                "webhook",
+                                "unknown-source"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "host": {
+                              "type": "string",
+                              "maxLength": 253
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "ref",
+                            "at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "truncated": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "integrity",
+                      "sources",
+                      "principals",
+                      "confidentiality",
+                      "refs"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "taskId",
+              "workspaceId",
+              "status",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "plugins": {
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pluginId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "pluginId",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "modelCalls": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "model.call"
+              },
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "taskId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "callId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "attemptId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "runId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "connectionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 256,
+                "x-tavi-rules": [
+                  {
+                    "rule": "utf8-bytes",
+                    "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                  }
+                ]
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "operation": {
+                "type": "string",
+                "maxLength": 256,
+                "x-tavi-rules": [
+                  {
+                    "rule": "utf8-bytes",
+                    "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                  }
+                ]
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "started",
+                  "completed",
+                  "failed",
+                  "aborted",
+                  "uncertain"
+                ]
+              },
+              "startedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "finishedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "usage": {
+                "type": "object",
+                "properties": {
+                  "inputTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "outputTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cachedInputTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "reasoningTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              },
+              "estimatedUsd": {
+                "type": "number",
+                "minimum": 0
+              },
+              "priceRevision": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "systemHash": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "toolsHash": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "callId",
+              "connectionId",
+              "model",
+              "purpose",
+              "state",
+              "startedAt",
+              "local"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "heartbeat": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "heartbeat.tick"
+            },
+            "workspaceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "wakeReason": {
+              "type": "string",
+              "maxLength": 256,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                }
+              ]
+            },
+            "outcome": {
+              "type": "string",
+              "maxLength": 256,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "at",
+            "outcome"
+          ],
+          "additionalProperties": false
+        },
+        "device": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "device.state"
+            },
+            "qos": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "conserve",
+                    "minimal"
+                  ]
+                },
+                "reasons": {
+                  "maxItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "throttled",
+                      "memory"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "level",
+                "reasons"
+              ],
+              "additionalProperties": false
+            },
+            "world": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 256,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "utf8-bytes",
+                        "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxProperties": 64,
+              "x-tavi-rules": [
+                {
+                  "rule": "max-keys",
+                  "text": "At most the stated number of keys."
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "qos"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "v",
+        "tasks",
+        "plugins",
+        "modelCalls"
+      ],
+      "additionalProperties": false
     }
   }
 }

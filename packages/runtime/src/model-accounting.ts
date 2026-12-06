@@ -97,13 +97,18 @@ export class ModelAccounting implements ModelAccountingPort {
         if (row === undefined) return;
         const { finishedAt: _finishedAt, estimatedUsd: _estimatedUsd, ...unsettled } = row;
         const shown: ProviderAttempt = state === "started" ? { ...unsettled, state, usage: {} } : { ...row, state };
-        inspect.port.emit(modelCallEvent(shown, await inspect.local(row.connectionId).catch(() => false)));
+        inspect.port.emit(await this.feedEvent(shown));
       })
       .catch((error: unknown) => inspect.onError?.(error))
       .finally(() => {
         if (this.#inspecting.get(callId) === read) this.#inspecting.delete(callId);
       });
     this.#inspecting.set(callId, read);
+  }
+  /** A stored row as the feed shows it (`modelCallEvent`), for a snapshot: not local when its locality cannot be told. */
+  async feedEvent(row: ProviderAttempt): Promise<Extract<InspectEvent, { kind: "model.call" }>> {
+    const local = this.#inspect === undefined ? false : await this.#inspect.local(row.connectionId).catch(() => false);
+    return modelCallEvent(row, local);
   }
   reserveOperation(...args: Parameters<ModelAccountingPort["reserveOperation"]>): ReturnType<ModelAccountingPort["reserveOperation"]> {
     return this.#port.reserveOperation(...args);
