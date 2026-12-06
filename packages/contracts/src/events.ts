@@ -592,6 +592,45 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
 export type ClientEvent = z.infer<typeof ClientEventSchema>;
 
 /**
+ * The events an owner sends a device on `device.sock`: on a turn's subscription its speech in place of the text, the
+ * events that frame the turn (an approval it is asked, a wait, a replaced attempt) and its end; on a watch the
+ * camera's captures, the board's QoS and effects; on a screen's subscription its `display.*` frames and cues. The same
+ * variants as `ClientEventSchema`, chosen, so a sidecar written in another language can be checked against just these
+ * (`docs/schemas/`).
+ */
+export const DEVICE_CLIENT_EVENT_KINDS = [
+  "run.started",
+  "speech.chunk",
+  "camera.capture",
+  "device.qos",
+  "device.effect",
+  "device.cue",
+  ...DISPLAY_EVENT_KINDS,
+  "approval.required",
+  "approval.settled",
+  "attempt.replaced",
+  "task.waiting",
+  "wait.settled",
+  "task.review_required",
+  "task.completed",
+  "task.failed",
+  "task.stopped",
+  "resync.required",
+] as const satisfies readonly ClientEventKind[];
+type DeviceClientEventKind = (typeof DEVICE_CLIENT_EVENT_KINDS)[number];
+type DeviceClientEventOption = Extract<
+  (typeof ClientEventSchema.options)[number],
+  { readonly shape: { readonly kind: z.ZodLiteral<DeviceClientEventKind> } }
+>;
+const isDeviceClientEventOption = (option: (typeof ClientEventSchema.options)[number]): option is DeviceClientEventOption =>
+  (DEVICE_CLIENT_EVENT_KINDS as readonly string[]).includes(option.shape.kind.value);
+export const DeviceClientEventSchema = z.discriminatedUnion(
+  "kind",
+  ClientEventSchema.options.filter(isDeviceClientEventOption) as [DeviceClientEventOption, ...DeviceClientEventOption[]],
+);
+export type DeviceClientEvent = z.infer<typeof DeviceClientEventSchema>;
+
+/**
  * A client event before the sink assigns its envelope.
  *
  * Distributing over the union keeps each variant's own fields checked — a plain

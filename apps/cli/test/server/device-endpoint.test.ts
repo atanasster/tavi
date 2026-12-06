@@ -3,9 +3,11 @@ import { createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 
 import {
+  DEVICE_ANSWER_SCHEMAS,
   DEVICE_DISCOVERY_FILE,
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
+  DeviceClientEventSchema,
   DeviceDiscoverySchema,
   DISPLAY_LIVENESS_MS,
   DISPLAY_MAX_SINKS,
@@ -88,9 +90,13 @@ const directories = temporaryDirectories({ prefix: "tavi-device-" });
 /** What each test leaves running, undone last first: clients closed before their owner stops. */
 const running: (() => unknown)[] = [];
 
+/** Events a device was sent that its published schema refuses (`DeviceClientEventSchema`): each test ends with none. */
+const unpublished: string[] = [];
+
 afterEach(async () => {
   for (const undo of running.splice(0).reverse()) await undo();
   directories.cleanup();
+  expect(unpublished.splice(0)).toEqual([]);
 });
 
 const SUNNY = "Sure. It is sunny today, about 21 °C.";
@@ -133,7 +139,22 @@ async function attachDevice(directory: string, token?: string): Promise<IpcClien
     maxAttempts: 1,
   });
   running.push(() => client.close());
-  return client;
+  // Every answer the owner gives a device, and every event it sends one, parses under its published schema: what a
+  // sidecar in another language is checked against.
+  client.onEvent(({ event }) => {
+    if (!DeviceClientEventSchema.safeParse(event).success) unpublished.push(event.kind);
+  });
+  const request = client.request.bind(client);
+  return Object.assign(client, {
+    request: async (...args: Parameters<IpcClient["request"]>) => {
+      const response = await request(...args);
+      const [command, payload] = args;
+      const action = (payload as { readonly action?: unknown } | undefined)?.action;
+      if (command === "device" && response.ok && typeof action === "string" && action in DEVICE_ANSWER_SCHEMAS)
+        DEVICE_ANSWER_SCHEMAS[action as keyof typeof DEVICE_ANSWER_SCHEMAS].parse(response.result);
+      return response;
+    },
+  });
 }
 
 type Repositories = ReturnType<ServeHandle["runtime"]["store"]["asPort"]>["repositories"];

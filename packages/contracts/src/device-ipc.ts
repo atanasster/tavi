@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { SUPPORTED_LOCALES, type Locale } from "./i18n.js";
+import { SUPPORTED_LOCALES } from "./i18n.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
 import {
   CAMERA_ZONES,
@@ -8,13 +8,11 @@ import {
   REPORTABLE_SENSOR_KINDS,
   SENSOR_KIND_PATTERN,
   SensorDetailsShape,
-  type DeviceChimeName,
   type SensorKind,
 } from "./sensor-kinds.js";
 import { DisplayCapabilitiesSchema, DisplayInputSchema } from "./display.js";
 import { MeasuredSpeechSchema } from "./embodiment.js";
-import type { DeviceFillersByLanguage } from "./voice-fillers.js";
-import type { VoiceTurnTaking } from "./workspace-settings.js";
+import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 
 /**
  * The `device` command: what a spoken device's sidecar (`tavi-device`) sends the
@@ -29,95 +27,65 @@ import type { VoiceTurnTaking } from "./workspace-settings.js";
  * and no approval but one the device itself was asked (`decide`).
  */
 
-/** What `device decide` answers once the decision is taken: the turn goes on, or ends, on the device's subscription. */
-export interface DeviceDecideResult {
-  readonly decided: true;
-  readonly approved: boolean;
-}
-
-/**
- * What `device settings` answers: the language the device speaks and hears,
- * and its turn-taking (`voice.followUpMs`, `voice.endpointMs`): after it has
- * spoken it listens `followUpMs` without the wake word, and an utterance ends
- * after `endpointMs` of silence, `questionEndpointMs` when what it said last
- * asked a question.
+/*
+ * The answers (`…ResultSchema`) are what the owner sends back, so they are plain objects: a sidecar keeps working when
+ * a later owner adds a field. What a sidecar sends (`DevicePayloadSchema`) is strict.
  */
-export interface DeviceSettingsResult extends VoiceTurnTaking {
-  readonly language: Locale;
-  /** What the device says on its own, with no turn behind it, in `language` (`DevicePhrases`). */
-  readonly phrases: DevicePhrases;
-  /** The fillers it may be sent by name (`speech.chunk`'s `filler`), in every language it may speak, to synthesise once. */
-  readonly fillers: DeviceFillersByLanguage;
-  /**
-   * The longest the device holds its speech paused while it asks whether speech over it is an interruption
-   * (`BARGE_IN_RESUME_MAX_MS`): with no verdict by then, it goes on from where it paused.
-   */
-  readonly resumeWithinMs: number;
-  /**
-   * The model-call scheduler's state, when `--background-model-idle` runs it: background calls waiting, those a
-   * chat took the model back from, and those run past their longest wait. For `tavi device status`; a sidecar ignores it.
-   */
-  readonly scheduler?: {
-    readonly idleMs: number;
-    readonly maxDeferMs: number;
-    readonly waiting: number;
-    readonly preempted: number;
-    readonly forced: number;
-  };
-  /** What the device's sensors have sent, per source, and the quiet hours in force. For `tavi device status`; a sidecar ignores it. */
-  readonly sensors?: DeviceSensorStatus;
-  /**
-   * The reflexes in force (`motion.reflexes`, `faceVoice` off while muted): what a motion controller is told too
-   * (`reflex`). A sidecar that points a head of its own follows `faceVoice`, and `expressive` (motion nobody asked
-   * for, inside a small envelope), held further as `device.cue`'s `expressive` says.
-   */
-  readonly reflexes?: { readonly faceVoice: boolean; readonly stopOnPickup: boolean; readonly expressive: boolean };
-  /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
-  readonly motion?: DeviceMotionStatus;
-}
+
+/** What `device decide` answers once the decision is taken: the turn goes on, or ends, on the device's subscription. */
+export const DeviceDecideResultSchema = z.object({
+  decided: z.literal(true),
+  approved: z.boolean(),
+});
+export type DeviceDecideResult = z.infer<typeof DeviceDecideResultSchema>;
 
 /** How the owner's line to its motion controller is: attached or not, and on a version 3 line its liveness. */
-export type DeviceMotionStatus =
-  | {
-      readonly attached: true;
-      /** The protocol version agreed. */
-      readonly version: number;
-      /** The last answered beat's round trip, in ms (version 3). */
-      readonly roundTripMs?: number;
-      /** The deadman the controller named (version 3); older ones stop after `MOTION_HEARTBEAT_TIMEOUT_MS`. */
-      readonly deadmanMs?: number;
-      /** The controller's frames that never arrived, since the owner started. */
-      readonly lostFrames: number;
-    }
-  | { readonly attached: false; readonly lostFrames: number };
+export const DeviceMotionStatusSchema = z.discriminatedUnion("attached", [
+  z.object({
+    attached: z.literal(true),
+    /** The protocol version agreed. */
+    version: z.number().int().positive(),
+    /** The last answered beat's round trip, in ms (version 3). */
+    roundTripMs: z.number().nonnegative().optional(),
+    /** The deadman the controller named (version 3); older ones stop after `MOTION_HEARTBEAT_TIMEOUT_MS`. */
+    deadmanMs: z.number().nonnegative().optional(),
+    /** The controller's frames that never arrived, since the owner started. */
+    lostFrames: z.number().int().nonnegative(),
+  }),
+  z.object({ attached: z.literal(false), lostFrames: z.number().int().nonnegative() }),
+]);
+export type DeviceMotionStatus = z.infer<typeof DeviceMotionStatusSchema>;
 
 /**
  * How one sensor source's observations went since the owner started: received, and of those, how many started
  * something, and how many were held back by each rule. `lastSeen` is when the last one arrived (ISO).
  */
-export interface SensorSourceCounts {
-  readonly source: string;
-  readonly received: number;
-  readonly started: number;
-  readonly debounced: number;
-  readonly rateLimited: number;
-  readonly quiet: number;
-  readonly notWanted: number;
-  readonly flooded: number;
-  readonly unknown: number;
-  readonly lastSeen?: string;
-}
+const count = z.number().int().nonnegative();
+export const SensorSourceCountsSchema = z.object({
+  source: z.string(),
+  received: count,
+  started: count,
+  debounced: count,
+  rateLimited: count,
+  quiet: count,
+  notWanted: count,
+  flooded: count,
+  unknown: count,
+  lastSeen: z.string().optional(),
+});
+export type SensorSourceCounts = z.infer<typeof SensorSourceCountsSchema>;
 
 /** What `tavi device status` and `tavi doctor` show of a device's sensors. */
-export interface DeviceSensorStatus {
-  readonly sources: readonly SensorSourceCounts[];
+export const DeviceSensorStatusSchema = z.object({
+  sources: z.array(SensorSourceCountsSchema).readonly(),
   /** The quiet hours in force (`sensorQuietHoursOf`); absent when there are none. */
-  readonly quietHours?: { readonly start: string; readonly end: string };
+  quietHours: z.object({ start: z.string(), end: z.string() }).optional(),
   /** The kinds the sidecar said it can report, when it said. */
-  readonly capabilities?: readonly string[];
+  capabilities: z.array(z.string()).readonly().optional(),
   /** The person paused the sensors ("pause the sensors"): only an alarm starts anything until they resume them. */
-  readonly paused?: true;
-}
+  paused: z.literal(true).optional(),
+});
+export type DeviceSensorStatus = z.infer<typeof DeviceSensorStatusSchema>;
 
 /**
  * The phrases a device says without the model, so a headless device is never
@@ -145,6 +113,47 @@ export const DEVICE_PHRASE_NAMES = [
 export type DevicePhraseName = (typeof DEVICE_PHRASE_NAMES)[number];
 export type DevicePhrases = { readonly [Name in DevicePhraseName]: string };
 
+/**
+ * What `device settings` answers: the language the device speaks and hears,
+ * and its turn-taking (`voice.followUpMs`, `voice.endpointMs`): after it has
+ * spoken it listens `followUpMs` without the wake word, and an utterance ends
+ * after `endpointMs` of silence, `questionEndpointMs` when what it said last
+ * asked a question.
+ */
+export const DeviceSettingsResultSchema = z.object({
+  language: z.enum(SUPPORTED_LOCALES),
+  /** `VoiceTurnTaking`: how long it listens after speaking, and the silence that ends an utterance. */
+  followUpMs: z.number().int().nonnegative(),
+  endpointMs: z.number().int().nonnegative(),
+  questionEndpointMs: z.number().int().nonnegative(),
+  /** What the device says on its own, with no turn behind it, in `language` (`DevicePhrases`). */
+  // Loose: every phrase is there, and a sidecar takes one a later owner adds.
+  phrases: z.looseRecord(z.enum(DEVICE_PHRASE_NAMES), z.string()),
+  /** The fillers it may be sent by name (`speech.chunk`'s `filler`), in every language it may speak, to synthesise once. */
+  fillers: z.looseRecord(z.enum(SUPPORTED_LOCALES), z.looseRecord(z.enum(DEVICE_FILLER_NAMES), z.string())),
+  /**
+   * The longest the device holds its speech paused while it asks whether speech over it is an interruption
+   * (`BARGE_IN_RESUME_MAX_MS`): with no verdict by then, it goes on from where it paused.
+   */
+  resumeWithinMs: z.number().int().nonnegative(),
+  /**
+   * The model-call scheduler's state, when `--background-model-idle` runs it: background calls waiting, those a
+   * chat took the model back from, and those run past their longest wait. For `tavi device status`; a sidecar ignores it.
+   */
+  scheduler: z.object({ idleMs: count, maxDeferMs: count, waiting: count, preempted: count, forced: count }).optional(),
+  /** What the device's sensors have sent, per source, and the quiet hours in force. For `tavi device status`; a sidecar ignores it. */
+  sensors: DeviceSensorStatusSchema.optional(),
+  /**
+   * The reflexes in force (`motion.reflexes`, `faceVoice` off while muted): what a motion controller is told too
+   * (`reflex`). A sidecar that points a head of its own follows `faceVoice`, and `expressive` (motion nobody asked
+   * for, inside a small envelope), held further as `device.cue`'s `expressive` says.
+   */
+  reflexes: z.object({ faceVoice: z.boolean(), stopOnPickup: z.boolean(), expressive: z.boolean() }).optional(),
+  /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
+  motion: DeviceMotionStatusSchema.optional(),
+});
+export type DeviceSettingsResult = z.infer<typeof DeviceSettingsResultSchema>;
+
 /** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
 export const DEVICE_DIRECTORY = "device";
 /**
@@ -154,10 +163,11 @@ export const DEVICE_DIRECTORY = "device";
  * was running: the person spoke over a reply already written, which the
  * sidecar flushes.
  */
-export interface DeviceInterruptResult {
-  readonly interrupted: boolean;
-  readonly reason?: "backchannel" | "short" | "idle";
-}
+export const DeviceInterruptResultSchema = z.object({
+  interrupted: z.boolean(),
+  reason: z.enum(["backchannel", "short", "idle"]).optional(),
+});
+export type DeviceInterruptResult = z.infer<typeof DeviceInterruptResultSchema>;
 
 /** The device endpoint's discovery record (`DeviceDiscoverySchema`), mode `0640`. */
 export const DEVICE_DISCOVERY_FILE = "device.json";
@@ -239,25 +249,6 @@ export const SENSOR_IGNORED_REASONS = [
 ] as const;
 export type SensorIgnoredReason = (typeof SENSOR_IGNORED_REASONS)[number];
 
-/**
- * What `device sensor` answers: a turn the workspace's rule for the observation started (followed as an
- * utterance's is); an `effect` done with no turn, as a fast intent's answer (a cached `phrase` said by name, else
- * `text`, and `effects`); the observation only noted (the mute switch, or a kind that only informs); or why
- * nothing happened (`SensorIgnoredReason`).
- */
-export type DeviceSensorResult =
-  | { readonly kind: "noted"; readonly muted: boolean }
-  | { readonly kind: "ignored"; readonly reason: SensorIgnoredReason }
-  | {
-      readonly kind: "effect";
-      /** A device phrase to say by name from its cache; `text` is then that phrase's words. */
-      readonly phrase?: DevicePhraseName;
-      readonly text: string;
-      readonly lang: Locale;
-      readonly effects: readonly DeviceEffect[];
-    }
-  | Extract<DeviceUtteranceResult, { kind: "turn" }>;
-
 /** The largest frame a device sends (`device frame`), in bytes: a small vision model's 768-pixel JPEG is far less, and it fits one IPC frame. */
 export const DEVICE_MAX_FRAME_BYTES = 512 * 1024;
 
@@ -313,14 +304,12 @@ export const DeviceCameraSpecSchema = z.strictObject({
 export type DeviceCameraSpec = z.infer<typeof DeviceCameraSpecSchema>;
 
 /** What `device watch` answers: the subscription `camera.capture` and `device.qos` events arrive on. */
-export interface DeviceWatchResult {
-  readonly subscriptionId: string;
-}
+export const DeviceWatchResultSchema = z.object({ subscriptionId: z.string().min(1) });
+export type DeviceWatchResult = z.infer<typeof DeviceWatchResultSchema>;
 
 /** What `device display` answers: the subscription the screen's `display.*` events, and `device.cue`, arrive on. */
-export interface DeviceDisplayResult {
-  readonly subscriptionId: string;
-}
+export const DeviceDisplayResultSchema = z.object({ subscriptionId: z.string().min(1) });
+export type DeviceDisplayResult = z.infer<typeof DeviceDisplayResultSchema>;
 
 /**
  * Why the owner refused a screen's input: the screen may only show (`readonly`), or may not do that (`not-allowed`:
@@ -332,12 +321,15 @@ export const DISPLAY_INPUT_REFUSALS = ["readonly", "not-allowed", "stale", "not-
 export type DisplayInputRefusal = (typeof DISPLAY_INPUT_REFUSALS)[number];
 
 /** What `device input` answers: done, or refused and why. An input sent again (the same `inputId`) answers alike. */
-export type DeviceInputResult = { readonly accepted: true } | { readonly accepted: false; readonly reason: DisplayInputRefusal };
+export const DeviceInputResultSchema = z.discriminatedUnion("accepted", [
+  z.object({ accepted: z.literal(true) }),
+  z.object({ accepted: z.literal(false), reason: z.enum(DISPLAY_INPUT_REFUSALS) }),
+]);
+export type DeviceInputResult = z.infer<typeof DeviceInputResultSchema>;
 
 /** What `device frame` answers: whether a `camera.look` was waiting for it. */
-export interface DeviceFrameResult {
-  readonly accepted: boolean;
-}
+export const DeviceFrameResultSchema = z.object({ accepted: z.boolean() });
+export type DeviceFrameResult = z.infer<typeof DeviceFrameResultSchema>;
 
 /** A place in a turn's speech: its task, a chunk (`speech.chunk`'s `chunkIndex`) and how many of its characters were said. */
 const SpokenPositionShape = {
@@ -356,25 +348,20 @@ const SpokenPositionShape = {
  * interruption they belong to will not stop the turn, and whether the model began reading the prompt they
  * would make (`voice.speculativePrefill`).
  */
-export interface DevicePartialResult {
-  readonly backchannel: boolean;
-  readonly prefilling: boolean;
-}
+export const DevicePartialResultSchema = z.object({ backchannel: z.boolean(), prefilling: z.boolean() });
+export type DevicePartialResult = z.infer<typeof DevicePartialResultSchema>;
 
 /** What `device wake` answers: whether the agent is listening now (false: the mute switch is on). */
-export interface DeviceWakeResult {
-  readonly listening: boolean;
-}
+export const DeviceWakeResultSchema = z.object({ listening: z.boolean() });
+export type DeviceWakeResult = z.infer<typeof DeviceWakeResultSchema>;
 
 /** What `device timing` answers: whether the owner keeps a log to write it in. */
-export interface DeviceTimingResult {
-  readonly recorded: boolean;
-}
+export const DeviceTimingResultSchema = z.object({ recorded: z.boolean() });
+export type DeviceTimingResult = z.infer<typeof DeviceTimingResultSchema>;
 
 /** What `device spoken` answers: whether the owner knows that turn and chunk (false: it is not the device's current turn). */
-export interface DeviceSpokenResult {
-  readonly recorded: boolean;
-}
+export const DeviceSpokenResultSchema = z.object({ recorded: z.boolean() });
+export type DeviceSpokenResult = z.infer<typeof DeviceSpokenResultSchema>;
 
 /** How the person at the device answered an approval: the confirm button, a spoken yes or no, or a touch on its screen. */
 export const DEVICE_DECIDERS = ["button", "voice", "touch"] as const;
@@ -602,33 +589,23 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 
-/** What the device does about an answer, besides saying it. */
-export type DeviceEffect =
-  /** The owner has stopped Home's running turn and told the motion controller to stop: flush queued speech, with no model, scheduler or prompt. */
-  | { readonly kind: "interrupt" }
-  | { readonly kind: "volume"; readonly step: 1 | -1 }
-  /** Set the volume to `level`, 0 (silent) to 10 (loudest). */
-  | { readonly kind: "volume.set"; readonly level: number }
-  /** Play a cached chime (`DEVICE_CHIME_NAMES`). */
-  | { readonly kind: "chime"; readonly name: DeviceChimeName }
-  /** Switch the microphone off (`on: true`) or on, as the mute switch does, and report it (`mute.on`, `mute.off`). */
-  | { readonly kind: "mute"; readonly on: boolean }
-  | { readonly kind: "timer.set"; readonly seconds: number }
-  | { readonly kind: "timer.cancel" }
-  /** Listen now, as if the wake word was heard: a touch woke the device. Nothing changes while the mute switch is on. */
-  | { readonly kind: "listen" };
-
-/** `DeviceEffect` checked, for an effect that reaches the sidecar as an event (`device.effect`). */
+/** What the device does about an answer, besides saying it: in an answer, or as an event (`device.effect`). */
 export const DeviceEffectSchema = z.discriminatedUnion("kind", [
+  /** The owner has stopped Home's running turn and told the motion controller to stop: flush queued speech, with no model, scheduler or prompt. */
   z.strictObject({ kind: z.literal("interrupt") }),
   z.strictObject({ kind: z.literal("volume"), step: z.union([z.literal(1), z.literal(-1)]) }),
+  /** Set the volume to `level`, 0 (silent) to 10 (loudest). */
   z.strictObject({ kind: z.literal("volume.set"), level: z.number().int().min(0).max(10) }),
+  /** Play a cached chime (`DEVICE_CHIME_NAMES`). */
   z.strictObject({ kind: z.literal("chime"), name: z.enum(DEVICE_CHIME_NAMES) }),
+  /** Switch the microphone off (`on: true`) or on, as the mute switch does, and report it (`mute.on`, `mute.off`). */
   z.strictObject({ kind: z.literal("mute"), on: z.boolean() }),
   z.strictObject({ kind: z.literal("timer.set"), seconds: z.number().int().positive() }),
   z.strictObject({ kind: z.literal("timer.cancel") }),
+  /** Listen now, as if the wake word was heard: a touch woke the device. Nothing changes while the mute switch is on. */
   z.strictObject({ kind: z.literal("listen") }),
 ]);
+export type DeviceEffect = z.infer<typeof DeviceEffectSchema>;
 
 /**
  * What `device utterance` answers.
@@ -644,23 +621,69 @@ export const DeviceEffectSchema = z.discriminatedUnion("kind", [
  * - `muted`: refused, the device's microphone being off (`mute.on`): nothing
  *   is matched, started or saved. Say the `muted` phrase.
  */
-export type DeviceUtteranceResult =
-  | {
-      readonly kind: "intent";
-      readonly intent: string;
-      readonly text: string;
-      /** The language `text` is in: the one the intent matched in, the voice to say it with. */
-      readonly lang: Locale;
-      readonly effects: readonly DeviceEffect[];
-    }
-  | {
-      readonly kind: "turn";
-      readonly taskId: string;
-      readonly subscriptionId?: string;
-      readonly created: boolean;
-      readonly replay: boolean;
-    }
-  | { readonly kind: "muted" };
+const DeviceTurnResultSchema = z.object({
+  kind: z.literal("turn"),
+  taskId: z.string().min(1),
+  subscriptionId: z.string().min(1).optional(),
+  created: z.boolean(),
+  replay: z.boolean(),
+});
+export const DeviceUtteranceResultSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("intent"),
+    intent: z.string(),
+    text: z.string(),
+    /** The language `text` is in: the one the intent matched in, the voice to say it with. */
+    lang: z.enum(SUPPORTED_LOCALES),
+    effects: z.array(DeviceEffectSchema).readonly(),
+  }),
+  DeviceTurnResultSchema,
+  z.object({ kind: z.literal("muted") }),
+]);
+export type DeviceUtteranceResult = z.infer<typeof DeviceUtteranceResultSchema>;
+
+/**
+ * What `device sensor` answers: a turn the workspace's rule for the observation started (followed as an
+ * utterance's is); an `effect` done with no turn, as a fast intent's answer (a cached `phrase` said by name, else
+ * `text`, and `effects`); the observation only noted (the mute switch, or a kind that only informs); or why
+ * nothing happened (`SensorIgnoredReason`).
+ */
+export const DeviceSensorResultSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("noted"), muted: z.boolean() }),
+  z.object({ kind: z.literal("ignored"), reason: z.enum(SENSOR_IGNORED_REASONS) }),
+  z.object({
+    kind: z.literal("effect"),
+    /** A device phrase to say by name from its cache; `text` is then that phrase's words. */
+    phrase: z.enum(DEVICE_PHRASE_NAMES).optional(),
+    text: z.string(),
+    lang: z.enum(SUPPORTED_LOCALES),
+    effects: z.array(DeviceEffectSchema).readonly(),
+  }),
+  DeviceTurnResultSchema,
+]);
+export type DeviceSensorResult = z.infer<typeof DeviceSensorResultSchema>;
+
+/**
+ * What the owner answers each `device` action with, by action: the answer a sidecar can check against. `input`'s
+ * answer comes from the screen's own route (`device display`).
+ */
+export const DEVICE_ANSWER_SCHEMAS = {
+  wake: DeviceWakeResultSchema,
+  utterance: DeviceUtteranceResultSchema,
+  partial: DevicePartialResultSchema,
+  interrupt: DeviceInterruptResultSchema,
+  spoken: DeviceSpokenResultSchema,
+  timing: DeviceTimingResultSchema,
+  decide: DeviceDecideResultSchema,
+  settings: DeviceSettingsResultSchema,
+  watch: DeviceWatchResultSchema,
+  display: DeviceDisplayResultSchema,
+  input: DeviceInputResultSchema,
+  frame: DeviceFrameResultSchema,
+  codes: DeviceFrameResultSchema,
+  sensor: DeviceSensorResultSchema,
+  report: DeviceSensorResultSchema,
+} as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */
 export const DeviceDiscoverySchema = z.object({

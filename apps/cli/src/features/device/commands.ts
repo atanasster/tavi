@@ -157,7 +157,8 @@ function commandOf(cls: string, words: readonly string[], locale: Locale, contex
       return intent({ kind: "volume", step: -1 });
     case "timer.set": {
       const seconds = measured(words, named.times, locale);
-      return seconds !== undefined && seconds > 0 && seconds <= FAST_INTENT_TIMER_MAX_SECONDS
+      // Whole seconds, as the effect is (`DeviceEffectSchema`): "half a second" sets no timer.
+      return seconds !== undefined && Number.isInteger(seconds) && seconds > 0 && seconds <= FAST_INTENT_TIMER_MAX_SECONDS
         ? intent({ kind: "timer.set", seconds })
         : undefined;
     }

@@ -33,7 +33,15 @@ import {
   approvalRoundKey,
   reviewRoundKey,
   type ClientEvent,
+  BARGE_IN_RESUME_MAX_MS,
+  DEVICE_ANSWER_SCHEMAS,
+  DEVICE_CLIENT_EVENT_KINDS,
+  DEVICE_FILLER_NAMES,
+  DEVICE_PHRASE_NAMES,
+  DeviceClientEventSchema,
+  DevicePayloadSchema,
 } from "../src/index.js";
+import { SUPPORTED_LOCALES } from "../src/i18n.js";
 import { FrameReader, encodeFrame, encodedFrameBytes } from "../src/ipc-codec.js";
 
 /**
@@ -655,4 +663,53 @@ it("carries the agent's cue on a device's watch, and whether it may move on its 
   expect(ClientEventSchema.safeParse(event).success).toBe(true);
   expect(ClientEventSchema.safeParse({ ...event, cue: { ...event.cue, lifecycle: "dancing" } }).success).toBe(false);
   expect(ClientEventSchema.safeParse({ ...event, expressive: undefined }).success).toBe(false);
+});
+
+describe("what the owner answers a device", () => {
+  it("has a schema for every action a device sends", () => {
+    const actions = DevicePayloadSchema.options.map((option) => option.shape.action.value).sort();
+    expect(Object.keys(DEVICE_ANSWER_SCHEMAS).sort()).toEqual(actions);
+  });
+
+  it("parses the answers the owner gives, and refuses one that is not", () => {
+    const phrases = Object.fromEntries(DEVICE_PHRASE_NAMES.map((name) => [name, name]));
+    const fillers = Object.fromEntries(
+      SUPPORTED_LOCALES.map((locale) => [locale, Object.fromEntries(DEVICE_FILLER_NAMES.map((name) => [name, name]))]),
+    );
+    const settings = {
+      language: "en",
+      phrases,
+      fillers,
+      followUpMs: 6_000,
+      endpointMs: 700,
+      questionEndpointMs: 500,
+      resumeWithinMs: BARGE_IN_RESUME_MAX_MS,
+      reflexes: { faceVoice: true, stopOnPickup: true, expressive: false },
+      motion: { attached: false, lostFrames: 0 },
+      sensors: { sources: [], capabilities: ["presence.entered"] },
+    };
+    expect(DEVICE_ANSWER_SCHEMAS.settings.safeParse(settings).success).toBe(true);
+    // Every phrase is there: a sidecar caches them all.
+    const { muted: _muted, ...fewer } = phrases;
+    expect(DEVICE_ANSWER_SCHEMAS.settings.safeParse({ ...settings, phrases: fewer }).success).toBe(false);
+    const intent = { kind: "intent", intent: "volume.up", text: "", lang: "en", effects: [{ kind: "volume", step: 1 }] };
+    expect(DEVICE_ANSWER_SCHEMAS.utterance.safeParse(intent).success).toBe(true);
+    expect(DEVICE_ANSWER_SCHEMAS.utterance.safeParse({ ...intent, effects: [{ kind: "volume", step: 2 }] }).success).toBe(false);
+    const turn = { kind: "turn", taskId: "t1", subscriptionId: "s1", created: true, replay: false };
+    expect(DEVICE_ANSWER_SCHEMAS.utterance.safeParse(turn).success).toBe(true);
+    expect(DEVICE_ANSWER_SCHEMAS.sensor.safeParse(turn).success).toBe(true);
+    expect(DEVICE_ANSWER_SCHEMAS.sensor.safeParse({ kind: "ignored", reason: "quiet-hours" }).success).toBe(true);
+    expect(DEVICE_ANSWER_SCHEMAS.sensor.safeParse({ kind: "ignored", reason: "bored" }).success).toBe(false);
+    expect(DEVICE_ANSWER_SCHEMAS.interrupt.safeParse({ interrupted: false, reason: "backchannel" }).success).toBe(true);
+    expect(DEVICE_ANSWER_SCHEMAS.input.safeParse({ accepted: false, reason: "stale" }).success).toBe(true);
+    expect(DEVICE_ANSWER_SCHEMAS.input.safeParse({ accepted: false }).success).toBe(false);
+    expect(DEVICE_ANSWER_SCHEMAS.decide.safeParse({ decided: false, approved: true }).success).toBe(false);
+    // An owner that adds a field later does not break a sidecar's check.
+    expect(DEVICE_ANSWER_SCHEMAS.wake.safeParse({ listening: true, later: 1 }).success).toBe(true);
+  });
+
+  it("sends a device the events of its own kinds, and no other", () => {
+    expect(DeviceClientEventSchema.options.map((option) => option.shape.kind.value)).toEqual([...DEVICE_CLIENT_EVENT_KINDS]);
+    expect(DEVICE_CLIENT_EVENT_KINDS).not.toContain("text.delta");
+  });
 });
