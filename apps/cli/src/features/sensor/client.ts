@@ -32,7 +32,7 @@ import { parseAdoptedShifts, readLearned, relearn, writeLearned, type LearnedFil
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
 
 /** One statement of what was learned, as `review` lists it. */
-export interface SensorStatement {
+interface SensorStatement {
   readonly number: number;
   readonly key: string;
   readonly statement: string;

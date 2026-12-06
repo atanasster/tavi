@@ -71,10 +71,6 @@
       // The Xcode compiler `build:helper` runs to build the native helper, never an npm package.
       "ignoreBinaries": ["swiftc"]
     },
-    "packages/builtin/device": {
-      // Declared though no source imports it yet: tests/boundaries.test.ts holds every published plug-in on it.
-      "ignoreDependencies": ["@tavi/contracts"]
-    },
     "packages/builtin/pdf": {
       // Crashing, hanging and misbehaving parser children the tests start by path.
       "entry": ["test/fixtures/*.mjs"],
@@ -91,7 +87,7 @@
     },
     "packages/pdf-ocr": {
       // scripts/assets.mjs copies their wasm and model files into dist/ by resolved path.
-      "ignoreDependencies": ["tesseract.js-core", "@tesseract.js-data/eng"]
+      "ignoreDependencies": ["tesseract.js-core", "@tesseract.js-data/eng", "@tesseract.js-data/bul"]
     }
   }
 }

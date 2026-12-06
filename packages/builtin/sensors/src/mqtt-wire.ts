@@ -5,7 +5,7 @@
  * (The `mqtt` package was measured at about 10.6 MB of heap and 43 MB of RSS once connecting, against a 5 MB budget.)
  */
 
-export const PACKET = {
+const PACKET = {
   connect: 1,
   connack: 2,
   publish: 3,

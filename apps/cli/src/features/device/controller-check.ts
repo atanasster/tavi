@@ -41,10 +41,10 @@ import { openMotionLine } from "./motion.js";
  * the controller declares; a board with no head is turned, or driven a
  * little, instead.
  */
-export type ControllerCheck = LineCheck<ControllerCheckName>;
+type ControllerCheck = LineCheck<ControllerCheckName>;
 
-export const CONTROLLER_CHECKS = ["handshake", "beat", "stop", "garbage", "retarget", "deadman", "reboot"] as const;
-export type ControllerCheckName = (typeof CONTROLLER_CHECKS)[number];
+const CONTROLLER_CHECKS = ["handshake", "beat", "stop", "garbage", "retarget", "deadman", "reboot"] as const;
+type ControllerCheckName = (typeof CONTROLLER_CHECKS)[number];
 
 export interface ControllerReport {
   readonly path: string;
@@ -81,9 +81,9 @@ const DEFAULT_ANSWER_MS = 2_000;
 /** How many stops and beats are timed: the slowest is reported, and the middle one. */
 const SAMPLES = 5;
 /** A stop answered later than this fails: on native USB it is expected within a few milliseconds. */
-export const STOP_ANSWER_TARGET_MS = 50;
+const STOP_ANSWER_TARGET_MS = 50;
 /** How far from the deadman it names a board may stop and still pass: the line and the timers have some slack. */
-export const DEADMAN_SLACK_MS = 50;
+const DEADMAN_SLACK_MS = 50;
 /** How slowly a timed goal is asked to move (version 3), so it is still under way when the check needs it to be. */
 const SLOW_GOAL_MS = 3_000;
 /** How often a line that closed (a native-USB board resetting) is opened again while a reboot is waited for. */

@@ -7,7 +7,7 @@ import type { DeviceQosLevel } from "@tavi/contracts";
  */
 
 /** The longer sides a glance may have, smallest first. */
-export const GLANCE_EDGES = [224, 336, 448, 560, 768] as const;
+const GLANCE_EDGES = [224, 336, 448, 560, 768] as const;
 /** A glance's longer side when nothing was measured. */
 export const DEFAULT_GLANCE_EDGE = 448;
 /** The longest side a detail frame may have. */

@@ -161,7 +161,7 @@ export interface MotionScreen {
 const LINE_OVERHEAD_BYTES = 32;
 
 /** The bytes a frame's fields may take on a line of `maxLine` bytes. */
-export function screenLineBytes(maxLine: number): number {
+function screenLineBytes(maxLine: number): number {
   return maxLine - LINE_OVERHEAD_BYTES;
 }
 

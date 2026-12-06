@@ -13,7 +13,7 @@ import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-ti
  */
 
 /** How often the board is read. */
-export const DEVICE_QOS_INTERVAL_MS = 30_000;
+const DEVICE_QOS_INTERVAL_MS = 30_000;
 /** Below this share of memory available, the sidecar is asked to conserve. */
 const QOS_CONSERVE_AVAILABLE = 0.15;
 /** Below this share, or throttled with less than `QOS_CONSERVE_AVAILABLE`, only the wake word and safety are kept. */

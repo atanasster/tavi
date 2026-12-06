@@ -43,7 +43,7 @@ const BenchSchema = z.strictObject({
 const BenchFileSchema = z.strictObject({ benches: z.array(BenchSchema).max(256) });
 
 /** Every bench kept in `dataDirectory`; none when the file is missing or unreadable. */
-export function readVisionBenches(dataDirectory: string): readonly VisionBench[] {
+function readVisionBenches(dataDirectory: string): readonly VisionBench[] {
   try {
     const parsed = BenchFileSchema.safeParse(JSON.parse(readFileSync(join(dataDirectory, VISION_BENCH_FILE), "utf8")));
     return parsed.success ? parsed.data.benches : [];

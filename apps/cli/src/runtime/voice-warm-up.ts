@@ -40,7 +40,7 @@ const VoicePrefixSchema = z.object({
 });
 
 /** The call a spoken turn's reply was written by (one that asked for no tool), and the reply: what the next turn's first call repeats. */
-export interface SpokenReplyCall {
+interface SpokenReplyCall {
   readonly request: ModelRequest;
   readonly context: InvocationContext;
   readonly text: string;

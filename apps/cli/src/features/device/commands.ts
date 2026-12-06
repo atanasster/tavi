@@ -38,9 +38,9 @@ export interface CommandContext {
 
 /** How far a look goes with no number said: a glance, not a full turn of the head. */
 const LOOK_PAN_DEG = 30;
-export const LOOK_TILT_DEG = 20;
+const LOOK_TILT_DEG = 20;
 /** How far a turn goes with no number said. */
-export const TURN_DEG = 90;
+const TURN_DEG = 90;
 
 interface CommandWords {
   readonly left: readonly string[];

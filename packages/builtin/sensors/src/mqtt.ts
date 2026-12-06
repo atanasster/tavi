@@ -22,7 +22,7 @@ export const MQTT_SOURCE_ID = "mqtt";
 /** Home Assistant's discovery prefix, which Zigbee2MQTT uses unless told otherwise. */
 export const DEFAULT_DISCOVERY_PREFIX = "homeassistant";
 /** How often the broker hears from the source; it is let go after 1.5 times this with nothing back. */
-export const KEEP_ALIVE_SECONDS = 60;
+const KEEP_ALIVE_SECONDS = 60;
 
 /** What the source needs of a connection: a TCP or TLS socket's. */
 export type MqttSocket = Pick<Socket, "write" | "end" | "destroy" | "on" | "once">;

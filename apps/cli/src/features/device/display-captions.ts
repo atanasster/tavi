@@ -23,7 +23,7 @@ const REMEMBERED_CHUNKS = 32;
 
 const ELLIPSIS = "…";
 
-export interface HeardChunk {
+interface HeardChunk {
   readonly taskId: string;
   readonly chunkIndex: number;
   /** How many characters of the chunk the person heard; none, all of it. */

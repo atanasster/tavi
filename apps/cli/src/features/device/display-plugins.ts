@@ -39,10 +39,10 @@ export interface PluginScreens {
   bind(host: PluginScreenHost): () => void;
 }
 
-export const pluginScreenId = (pluginId: string): string => `plugin:${pluginId}`;
+const pluginScreenId = (pluginId: string): string => `plugin:${pluginId}`;
 
 /** A plugin's screen never shows an approval, whatever it declared. */
-export function pluginScreenCapabilities(capabilities: DisplayCapabilities): DisplayCapabilities {
+function pluginScreenCapabilities(capabilities: DisplayCapabilities): DisplayCapabilities {
   return { ...capabilities, catalog: capabilities.catalog.filter((entry) => entry !== "card.approval") };
 }
 

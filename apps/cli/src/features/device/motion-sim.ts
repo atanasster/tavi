@@ -99,15 +99,15 @@ export interface SimulatedControllerOptions {
 /** The simulated head's limits: the reference head the motion test vectors are made for. */
 export const SIMULATED_LIMITS: MotionLimits = REFERENCE_MOTION_LIMITS;
 /** The version it speaks unless told otherwise: 3, so it shows the agent's cues (`--protocol 2` stands in for an older board). */
-export const SIMULATED_VERSION = 3;
+const SIMULATED_VERSION = 3;
 /** How often the simulated head steps its blending. */
 const REALISE_FRAME_MS = 20;
 /** The room a version 3 simulated controller gives motion nobody asked for: wider than the owner's cap, so the cap shows. */
-export const SIMULATED_ENVELOPE: MotionEnvelope = { panDeg: 30, tiltDeg: 15, speedDegS: 60 };
+const SIMULATED_ENVELOPE: MotionEnvelope = { panDeg: 30, tiltDeg: 15, speedDegS: 60 };
 /** The deadman a version 3 simulated controller names: inside `MOTION_V3_MAX_DEADMAN_MS`, as one with wheels must. */
-export const SIMULATED_DEADMAN_MS = 300;
+const SIMULATED_DEADMAN_MS = 300;
 /** The cues a version 3 simulated head shows, as its hello says: not the mood, which a head with no face cannot. */
-export const SIMULATED_CUES: readonly MotionCueKind[] = ["lifecycle", "gesture", "attend", "speech"];
+const SIMULATED_CUES: readonly MotionCueKind[] = ["lifecycle", "gesture", "attend", "speech"];
 
 /** What a goal is, said for the log: "turn 90°", "move 30 cm", "look at 20°, -10°". */
 function goalText(goal: GoalRequest): string {

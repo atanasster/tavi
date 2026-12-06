@@ -91,8 +91,8 @@ export type SensorReportKind = (typeof SENSOR_REPORT_KINDS)[number];
 export type SensorPick = number | "all";
 
 /** What `source` does. */
-export const SENSOR_SOURCE_VERBS = ["add", "list", "remove"] as const;
-export type SensorSourceVerb = (typeof SENSOR_SOURCE_VERBS)[number];
+const SENSOR_SOURCE_VERBS = ["add", "list", "remove"] as const;
+type SensorSourceVerb = (typeof SENSOR_SOURCE_VERBS)[number];
 
 export interface SensorCliOptions {
   readonly action: SensorAction;

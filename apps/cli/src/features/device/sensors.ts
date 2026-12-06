@@ -36,7 +36,7 @@ export interface SensorState {
   lastActed: SensorDecisionLine | undefined;
 }
 
-export function createSensorState(): SensorState {
+function createSensorState(): SensorState {
   return {
     muted: false,
     paused: false,
@@ -89,7 +89,7 @@ export function sensorStateOf(runtime: object): SensorState {
 }
 
 /** Where the mute switch and the sensor pause are kept in the device folder, mode `0600`: `{ "muted": true, "paused": false }`. */
-export const DEVICE_MUTE_FILE = "mute.json";
+const DEVICE_MUTE_FILE = "mute.json";
 
 /** The switches kept across a restart. */
 export interface DeviceSwitches {

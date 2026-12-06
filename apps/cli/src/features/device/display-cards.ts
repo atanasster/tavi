@@ -16,7 +16,7 @@ import type { EmbodimentHub } from "./embodiment.js";
 type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
 
 /** How long an approval card stays unanswered: it goes sooner as the approval settles or its turn ends. */
-export const APPROVAL_CARD_TTL_MS = 10 * 60_000;
+const APPROVAL_CARD_TTL_MS = 10 * 60_000;
 
 /** A card id from an approval row's id, in the characters and length a card id allows. */
 export function approvalCardId(approvalId: string): string {

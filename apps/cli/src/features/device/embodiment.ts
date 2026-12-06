@@ -291,7 +291,7 @@ function withoutTurnStart(state: EmbodimentState): EmbodimentState {
 }
 
 /** What a body is given as it attaches: the levels in force now, never a gesture or speech already past. */
-export function embodimentLevels(state: EmbodimentState): readonly EmbodimentOutput[] {
+function embodimentLevels(state: EmbodimentState): readonly EmbodimentOutput[] {
   return [
     { kind: "cue", cue: cueOf(state) },
     { kind: "expressive", on: expressiveAllowed(state) },
@@ -329,7 +329,7 @@ export function embodimentOf(runtime: object, onDiagnostic?: Diagnostic): Embodi
 }
 
 /** A body: it is told each output as it happens. */
-export type EmbodimentBody = (output: EmbodimentOutput) => void;
+type EmbodimentBody = (output: EmbodimentOutput) => void;
 
 export interface EmbodimentHub {
   dispatch(event: EmbodimentEvent): void;

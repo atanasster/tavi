@@ -12,7 +12,7 @@
  */
 
 /** One chunk sent to the device, and where it ends in its model call's text and in the turn's text. */
-export interface SpokenChunk {
+interface SpokenChunk {
   readonly attemptId: string;
   /** The words said. */
   readonly spoken: string;
@@ -27,7 +27,7 @@ export interface SpokenPosition {
 }
 
 /** What a cut reply leaves: each cut message's heard text, and the transcript's heard characters. */
-export interface HeardCut {
+interface HeardCut {
   /** By model message id (`assistant-<attemptId>`): the text the person heard of it, `…` where a sentence was cut. */
   readonly messages: ReadonlyMap<string, string>;
   /** How many characters of the turn's text the person heard, its model calls' texts read in order. */

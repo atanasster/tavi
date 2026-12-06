@@ -17,7 +17,7 @@ export const DEVICE_STAGES_FILE = "stages.jsonl";
 export const DEVICE_STAGES_KEPT = 50;
 
 /** What the device measured of a turn, on its own clock (`device timing`), in milliseconds. */
-export interface DeviceEngineStages {
+interface DeviceEngineStages {
   /** From the last voiced sound to the utterance's end (the endpointing wait). */
   readonly endpointMs?: number | undefined;
   /** From the utterance's end to its final transcript. */

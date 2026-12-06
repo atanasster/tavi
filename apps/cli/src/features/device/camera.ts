@@ -49,7 +49,7 @@ export interface CaptureAsk {
 }
 
 /** What a code read answered: the codes the sidecar decoded, and the camera and age it said. */
-export interface CameraCodes {
+interface CameraCodes {
   readonly codes: readonly CameraCode[];
   readonly cameraId?: string;
   readonly ageMs?: number;
@@ -59,7 +59,7 @@ export interface CameraCodes {
 export type CaptureRequest = (captureId: string, ask: CaptureAsk) => boolean;
 
 /** What `capture` took: the frame under its reference, which camera took it, and the zone, when one was cropped. */
-export interface CameraCapture {
+interface CameraCapture {
   readonly reference: string;
   readonly frame: CameraFrame;
   readonly cameraId: string;

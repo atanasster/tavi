@@ -247,7 +247,7 @@ export interface DeviceCommandDependencies {
 }
 
 /** A motion command as the permission rules and the controller see it: the tool a turn would call, and the goal. */
-export interface MotionCommand {
+interface MotionCommand {
   readonly toolId: "motion.look_at" | "motion.turn" | "motion.move";
   readonly input: Readonly<Record<string, number>>;
   readonly goal: GoalRequest;

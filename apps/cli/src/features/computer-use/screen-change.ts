@@ -19,7 +19,7 @@ export interface ComparableCapture {
   readonly scale: { readonly imageWidth: number; readonly imageHeight: number };
 }
 
-export interface ScreenBox {
+interface ScreenBox {
   readonly x: number;
   readonly y: number;
   readonly width: number;

@@ -68,7 +68,7 @@ export function qosLine(level: DeviceQosLevel, reasons: readonly DeviceQosReason
 }
 
 /** A cue the owner sent the device's own body, as the transcript shows it. */
-export function cueLine(cue: EmbodimentCue, expressive: boolean): string {
+function cueLine(cue: EmbodimentCue, expressive: boolean): string {
   const gesture = cue.gesture === undefined ? "" : `, ${cue.gesture.kind}`;
   return `* cue: ${cue.lifecycle}, ${cue.affect.expression}${gesture}${expressive ? "" : " (held still)"}`;
 }

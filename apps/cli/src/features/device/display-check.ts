@@ -26,9 +26,9 @@ import { checkLines, isHello, type LineCheck, next, openCheckLine, openCheckSess
  * check no one answered is skipped, never passed.
  */
 
-export const DISPLAY_CHECKS = ["handshake", "scene", "stale", "arming", "hold", "rev", "expiry", "silence", "reconnect"] as const;
-export type DisplayCheckName = (typeof DISPLAY_CHECKS)[number];
-export type DisplayCheck = LineCheck<DisplayCheckName>;
+const DISPLAY_CHECKS = ["handshake", "scene", "stale", "arming", "hold", "rev", "expiry", "silence", "reconnect"] as const;
+type DisplayCheckName = (typeof DISPLAY_CHECKS)[number];
+type DisplayCheck = LineCheck<DisplayCheckName>;
 
 /** What the check asks the person at the screen to do. */
 export type DisplayCheckAsk =

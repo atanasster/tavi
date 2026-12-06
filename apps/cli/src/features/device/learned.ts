@@ -17,7 +17,7 @@ import { readAllDeviceDecisions } from "./decisions.js";
  */
 export const DEVICE_LEARNED_FILE = "learned.json";
 /** How often the owner learns again from its decision log, at most. */
-export const RELEARN_EVERY_MS = 3_600_000;
+const RELEARN_EVERY_MS = 3_600_000;
 
 const LearnedShiftSchema = z.strictObject({
   kind: z.string().min(1).max(64),
@@ -38,7 +38,7 @@ const LearnedFileSchema = z.strictObject({
 });
 export type LearnedFile = z.infer<typeof LearnedFileSchema>;
 
-export const EMPTY_LEARNED: LearnedFile = { version: 1, shifts: [], accepted: [], resets: {} };
+const EMPTY_LEARNED: LearnedFile = { version: 1, shifts: [], accepted: [], resets: {} };
 
 /** The device folder's `learned.json`; empty when there is none. A file that is not one is an error. */
 export async function readLearned(directory: string): Promise<LearnedFile> {
