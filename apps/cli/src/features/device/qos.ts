@@ -103,6 +103,8 @@ export function createDeviceQos(
   onReading?: (reading: QosReading) => void,
   /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
   time: DeviceTime = REAL_DEVICE_TIME,
+  /** Each change of the level or its reasons, as it is set. */
+  onChange?: (state: QosState) => void,
 ): DeviceQos {
   let read = initialRead;
   let current: QosState = { level: "normal", reasons: [] };
@@ -146,8 +148,10 @@ export function createDeviceQos(
       }
       easing = 0;
       if (same(next, current) && !unsent) return;
+      const changed = !same(next, current);
       current = next;
       unsent = send?.(current) === false;
+      if (changed) onChange?.(current);
     },
     start() {
       if (timer !== undefined) return;

@@ -56,6 +56,7 @@ import {
   sensorSignalsSource,
   othersPresent,
 } from "../features/device/world.js";
+import { inspectDeviceLine, inspectDeviceState } from "../features/inspect/device.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import {
   createDeviceQos,
@@ -876,12 +877,21 @@ export async function serve(
         await savingSwitches;
       };
       // Each spoken turn's time to its first word and to its end, for `tavi device status`.
-      state.deviceStages = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      const stagesLog = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      // Each line also on the inspector feed, while someone watches.
+      state.deviceStages = (stages) => {
+        stagesLog(stages);
+        inspectDeviceLine(runtime.inspectHub, "stage.timing", stages);
+      };
       // How long the device takes to sound a chunk once sent, learnt from those turns, for a sidecar that does not say.
       playbackDirectories.set(runtime, deviceDirectoryOf(options));
       refreshPlaybackLag(runtime);
       // What the owner decided of each sensor observation, for `tavi device status --decisions`.
-      state.deviceDecisions = deviceDecisionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      const decisionsLog = deviceDecisionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      state.deviceDecisions = (line) => {
+        decisionsLog(line);
+        inspectDeviceLine(runtime.inspectHub, "sensor.decision", line);
+      };
       // What it learned of those decisions' answers, read with `sensor.learn` on.
       state.deviceLearned = learnedWeights(deviceDirectoryOf(options), {
         now: () => new Date(runtime.clock.now()),
@@ -2537,13 +2547,29 @@ function noteSidecar(runtime: object, connection: { onClose(listener: () => void
 
 /** Each owner's reading of its board's load, told to whichever sidecar connection watches (`device watch`). */
 const deviceQoses = new WeakMap<object, DeviceQos>();
-export function deviceQosOf(runtime: object): DeviceQos {
+export function deviceQosOf(runtime: TaviRuntime): DeviceQos {
   const known = deviceQoses.get(runtime);
   if (known !== undefined) return known;
-  const made = createDeviceQos(undefined, undefined, (reading) => {
-    loadedSensorHub(runtime)?.world.note({ kind: "throttled", throttled: reading.throttled });
-    embodimentOf(runtime).dispatch({ kind: "boardPressure", minimal: qosLevelOf(reading).level === "minimal" });
-  });
+  const made = createDeviceQos(
+    undefined,
+    undefined,
+    (reading) => {
+      loadedSensorHub(runtime)?.world.note({ kind: "throttled", throttled: reading.throttled });
+      embodimentOf(runtime).dispatch({ kind: "boardPressure", minimal: qosLevelOf(reading).level === "minimal" });
+    },
+    undefined,
+    // The inspector feed is told each change of the load, with the sensors' counts as `tavi device status` shows them.
+    (state) => {
+      if (!runtime.inspectHub.active("device.state")) return;
+      const hub = loadedSensorHub(runtime);
+      const switches = sensorStateOf(runtime);
+      inspectDeviceState(
+        runtime.inspectHub,
+        state,
+        hub === undefined ? undefined : { sources: hub.ingress.sources(), muted: switches.muted, paused: switches.paused },
+      );
+    },
+  );
   deviceQoses.set(runtime, made);
   return made;
 }

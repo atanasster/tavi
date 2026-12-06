@@ -34,6 +34,9 @@ import {
   localDateTime,
   storedWords,
   type StoredWords,
+  type InspectEvent,
+  type InspectPort,
+  inspectText,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core-canvas";
 import type { Locale } from "@tavi/contracts/i18n";
@@ -116,6 +119,8 @@ export interface HeartbeatHostDependencies {
   readonly providerStates?: HeartbeatProviderStates;
   /** Mods' heartbeat hooks: `heartbeat.item` before an item is told, `heartbeat.tick` once a check is recorded. */
   readonly hooks?: TurnHooksPort;
+  /** The inspector feed: each tick as it is recorded (`heartbeat.tick`), while someone watches. */
+  readonly inspect?: InspectPort;
   readonly now: () => Date;
   readonly newId: (prefix: string) => string;
   /** The workspace's timezone, falling back to the owner host's. */
@@ -265,6 +270,17 @@ function pauseExpired(paused: HeartbeatPause, now: Date): boolean {
   );
 }
 
+/** A recorded tick as the inspector feed tells it (`heartbeat.tick`): when, why it woke, and how it ended, in scrubbed words. */
+export function heartbeatTickEvent(recorded: HeartbeatTickRecord): Extract<InspectEvent, { kind: "heartbeat.tick" }> {
+  return {
+    kind: "heartbeat.tick",
+    workspaceId: recorded.workspaceId,
+    at: recorded.createdAt,
+    ...(recorded.wakeReason === null ? {} : { wakeReason: inspectText(recorded.wakeReason) }),
+    outcome: inspectText(recorded.outcome),
+  };
+}
+
 /**
  * Start the host's sweep. Nothing runs outside active hours, while paused,
  * on a full disk, with no model or no provider, or while the person is using
@@ -382,6 +398,7 @@ export function startHeartbeatHost(
       now: row.now ?? deps.now().toISOString(),
     });
     observeTick(state, recorded);
+    if (deps.inspect?.active("heartbeat.tick") === true) deps.inspect.emit(heartbeatTickEvent(recorded));
     return recorded;
   };
 

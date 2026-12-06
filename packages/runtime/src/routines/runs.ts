@@ -30,6 +30,7 @@ import {
   type ScheduleRecord,
 } from "@tavi/contracts";
 import { lateRunNote, ON_TIME_TOLERANCE_MS, routineRunDuration, routineTriggerEnds } from "@tavi/contracts";
+import type { InspectPort } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import { parseJsonColumn, StoredRoutineRunDataSchema } from "../persistence/json-column.js";
@@ -183,6 +184,8 @@ export interface RoutineHistoryFilter {
 }
 export interface RoutineExecutionOptions {
   readonly ownerEpoch: string;
+  /** Told of each change of a run's state (`routine.run`), while someone watches. */
+  readonly inspect?: InspectPort;
   readonly now?: () => string;
   /** Rechecked before each provider/tool call and publication, including after resume. */
   readonly authorized: (run: RoutineRun, step: RoutineStep) => boolean;
@@ -252,6 +255,24 @@ export class RoutineExecutionService implements RoutineExecutionPort {
   }
   private now() {
     return this.options.now?.() ?? nowTimestamp();
+  }
+  /**
+   * Tells the feed the run is now `status`, once the transaction that wrote it has ended: one that rolled back, or a
+   * later change in the same transaction, leaves the stored row saying something else, and nothing is sent for it.
+   */
+  private stateChanged(runId: string, status: RoutineRunStatus): void {
+    const inspect = this.options.inspect;
+    if (inspect === undefined || !inspect.active("routine.run")) return;
+    queueMicrotask(() => {
+      let run: RoutineRun;
+      try {
+        run = this.row(runId);
+      } catch {
+        return; // The admission rolled back: there is no run to tell of.
+      }
+      if (run.status !== status) return;
+      inspect.emit({ kind: "routine.run", workspaceId: run.workspaceId, routineId: run.routineId, runId, state: status, at: this.now() });
+    });
   }
   private row(runId: string): RoutineRun {
     const row = this.db.prepare(`SELECT ${runColumns("r")} FROM tavi_routine_runs r WHERE r.run_id=?`).get(runId) as Row | undefined;
@@ -442,6 +463,7 @@ export class RoutineExecutionService implements RoutineExecutionPort {
     const run = this.row(runId);
     this.append(run, { version: 1, code: "claimed" });
     this.append(run, { version: 1, code: "grant", decision: "allow", grantId: grant.grantId, policyRevision: grant.policyRevision });
+    this.stateChanged(runId, "queued");
     return run;
   }
   /** Evaluate one effect against the run's pinned grant (`evaluateRoutineGrant`). Read-only; callers decide how to refuse. */
@@ -699,6 +721,7 @@ export class RoutineExecutionService implements RoutineExecutionPort {
         run.runId,
       );
     this.append(run, { version: 1, code: reason, generation: run.generation });
+    this.stateChanged(run.runId, status);
   }
   /**
    * Settle every active wait the run's tasks still hold, and settle the tasks.
@@ -865,6 +888,7 @@ export class RoutineExecutionService implements RoutineExecutionPort {
         .prepare("INSERT INTO tavi_routine_attempts VALUES (?, ?, ?, ?, 'running', ?, NULL, ?, '{}')")
         .run(attemptId, runId, generation, this.options.ownerEpoch, now, now);
       this.append(run, { version: 1, code: run.generation > 0 ? "recovered" : "started", generation }, attemptId);
+      this.stateChanged(runId, "running");
       return { runId, generation, attemptId, ownerEpoch: this.options.ownerEpoch };
     })();
   }
@@ -1409,6 +1433,7 @@ export class RoutineExecutionService implements RoutineExecutionPort {
           .run(this.now(), run.runId);
         this.db.prepare("UPDATE tavi_routine_runs SET status='interrupted',generation=generation+1 WHERE run_id=?").run(run.runId);
         this.append(run, { version: 1, code: "recovered", generation: run.generation + 1 });
+        this.stateChanged(run.runId, "interrupted");
       }
       return rows.length;
     })();
@@ -1473,6 +1498,7 @@ export class RoutineExecutionService implements RoutineExecutionPort {
         .prepare("UPDATE tavi_routine_attempts SET status='interrupted',ended_at=? WHERE attempt_id=?")
         .run(this.now(), fence.attemptId);
       this.db.prepare("UPDATE tavi_routine_runs SET status='interrupted',generation=generation+1 WHERE run_id=?").run(run.runId);
+      this.stateChanged(run.runId, "interrupted");
       // An admission that already settled `failed` or `stopped` replays as it ended under the
       // same operation key, so the resumed attempt would fail without trying: it
       // starts again under a key of its own. Research that completed keeps its

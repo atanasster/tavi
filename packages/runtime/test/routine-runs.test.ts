@@ -1,7 +1,15 @@
 import { asyncRoutineEffects } from "./async-routine-effects.js";
 import { z } from "zod";
 import { afterEach, expect, it, vi } from "vitest";
-import { RoutineCreateSchema, routineDefaults, routineTriggerNext, type RoutineFence, type RoutineTrigger } from "@tavi/contracts";
+import {
+  InspectEventSchema,
+  RoutineCreateSchema,
+  routineDefaults,
+  routineTriggerNext,
+  type InspectEvent,
+  type RoutineFence,
+  type RoutineTrigger,
+} from "@tavi/contracts";
 import { ToolRegistry, routineResearchTools } from "@tavi/runtime";
 import { RoutineExecutionService, routineRunLateNote } from "../src/routines/runs.js";
 import { RoutineRunDrain } from "../src/routines/drain.js";
@@ -1159,4 +1167,45 @@ it("upgrades a data directory made before the daily count's index: its runs are 
   const indexed = count.replace("FROM tavi_routine_runs", "FROM tavi_routine_runs INDEXED BY tavi_routine_runs_local_day_idx");
   const plan = store.handle.prepare(`EXPLAIN QUERY PLAN ${indexed}`).all("r-old", "2026-09-20", "none") as { detail: string }[];
   expect(plan.map((row) => row.detail).join("\n")).toContain("USING INDEX tavi_routine_runs_local_day_idx");
+});
+it("tells the inspector feed each state a run is stored in, and nothing of an admission that rolled back", async () => {
+  const f = fixture();
+  const sent: InspectEvent[] = [];
+  let watching = true;
+  const inspect = { active: () => watching, emit: (event: InspectEvent) => void sent.push(InspectEventSchema.parse(event)) };
+  const runs = new RoutineExecutionService(f.routines, { ...f.options, ownerEpoch: "one", inspect });
+  const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+  f.store.handle.exec("CREATE TRIGGER fail_claim BEFORE INSERT ON tavi_routine_runs BEGIN SELECT RAISE(ABORT, 'injected failure'); END");
+  expect(() => runs.claim(f.schedule, f.schedule.nextRunAt!)).toThrow(/injected/);
+  f.store.handle.exec("DROP TRIGGER fail_claim");
+  await settled();
+  expect(sent).toEqual([]);
+  const run = runs.claim(f.schedule, f.schedule.nextRunAt!)!;
+  await settled();
+  const fence = runs.start(scope, run.runId)!;
+  await settled();
+  const restarted = new RoutineExecutionService(f.routines, { ...f.options, ownerEpoch: "two", inspect });
+  restarted.recoverPreviousOwner();
+  await settled();
+  // A start and its end in one go are one change for the feed: it says what the row says once both are written.
+  restarted.finish(restarted.start(scope, run.runId)!, "succeeded");
+  await settled();
+  expect(fence.runId).toBe(run.runId);
+  expect(sent.map((event) => (event.kind === "routine.run" ? event.state : event.kind))).toEqual([
+    "queued",
+    "running",
+    "interrupted",
+    "succeeded",
+  ]);
+  expect(sent[0]).toMatchObject({
+    kind: "routine.run",
+    workspaceId: "default",
+    routineId: f.id,
+    runId: run.runId,
+    at: "2026-09-20T06:00:00.000Z",
+  });
+  watching = false;
+  runs.request(scope, f.id, "manual");
+  await settled();
+  expect(sent).toHaveLength(4);
 });

@@ -59,7 +59,15 @@ export function composeCore(composed: CompositionBase) {
     now: () => clock.now(),
     log: (message, fields) => logger.warn(message, fields),
   });
+  // The inspector feed (`inspect watch`): ids and numbers for a watcher on the owner's own socket, built only while
+  // one watches. Here, before the routines, the models and the hosts, so each of them can tell it what it does.
+  const inspectHub = createInspectHub({
+    newSubscriptionId: () => clock.newId("inspect"),
+    now: () => new Date(clock.now()).toISOString(),
+    onError: (error) => logger.warn("an inspector event was not sent", { error: errorMessage(error) }),
+  });
   const routineRuns = new RoutineExecutionService(routines, {
+    inspect: inspectHub,
     get publicFetch() {
       return late.fetchExecution === undefined
         ? {}
@@ -159,13 +167,6 @@ export function composeCore(composed: CompositionBase) {
     registerFixtureEchoTool(tools, clock);
     registerFixtureCaptureTool(tools, () => late.persistencePort.repositories.artifacts);
   }
-  // The inspector feed (`inspect watch`): ids and numbers for a watcher on the owner's own socket, built only while
-  // one watches. Here, before the models and the hosts, so each of them can tell it what it does.
-  const inspectHub = createInspectHub({
-    newSubscriptionId: () => clock.newId("inspect"),
-    now: () => new Date(clock.now()).toISOString(),
-    onError: (error) => logger.warn("an inspector event was not sent", { error: errorMessage(error) }),
-  });
   return {
     clock,
     duePlanner,

@@ -1316,6 +1316,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 providerStates: heartbeatProviderStates,
                 // Mods' heartbeat.item and heartbeat.tick hooks.
                 hooks: turnHooks,
+                // Each recorded tick on the inspector feed, while someone watches.
+                inspect: inspectHub,
                 now: () => new Date(clock.now()),
                 newId: (prefix) => clock.newId(prefix),
                 sweepMs: overrides.heartbeatTiming?.sweepMs ?? 30_000,

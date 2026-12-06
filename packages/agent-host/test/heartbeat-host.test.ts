@@ -1,3 +1,4 @@
+import { InspectEventSchema, type InspectEvent } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 import { partialFake } from "@tavi/test-support";
 
@@ -356,6 +357,32 @@ describe("the heartbeat host", () => {
       expect(memory.state()?.memo).toBe("seen 1");
       // Not due again until then.
       expect((await host.sweep()).ran).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+
+  it("tells the inspector feed each tick it records, while someone watches", async () => {
+    const sent: InspectEvent[] = [];
+    let watching = false;
+    const inspect = { active: () => watching, emit: (event: InspectEvent) => void sent.push(InspectEventSchema.parse(event)) };
+    const { host, advance, stop } = setup(heartbeat(), { inspect });
+    try {
+      await host.sweep();
+      expect(sent).toEqual([]);
+      watching = true;
+      advance(60 * MINUTE);
+      const { ran } = await host.sweep();
+      const [tick] = ran;
+      expect(sent).toEqual([
+        {
+          kind: "heartbeat.tick",
+          workspaceId: tick?.workspaceId,
+          at: tick?.createdAt,
+          wakeReason: tick?.wakeReason,
+          outcome: tick?.outcome,
+        },
+      ]);
     } finally {
       stop();
     }
