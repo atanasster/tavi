@@ -499,8 +499,10 @@
               "type": "string",
               "enum": [
                 "started",
-                "finished",
-                "failed"
+                "completed",
+                "failed",
+                "aborted",
+                "uncertain"
               ]
             },
             "startedAt": {

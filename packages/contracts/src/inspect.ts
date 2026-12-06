@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { IntegritySchema, LabelSummarySchema, utf8Bytes } from "./content-label.js";
+import { redactToolText, scrubCredentialText } from "./redaction.js";
 import { DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { MEMORY_KINDS } from "./memory.js";
@@ -22,6 +23,23 @@ export const INSPECT_QUEUE_FRAMES = 256;
 export const INSPECT_EVENT_MAX_BYTES = 8 * 1024;
 /** The most a free-text field may take, in UTF-8 bytes, once scrubbed. */
 export const INSPECT_TEXT_MAX_BYTES = 256;
+
+/**
+ * A free-text field as the feed carries it: secrets scrubbed (`scrubCredentialText`, then the credential shapes a
+ * tool's output is masked for, `redactToolText`), then cut to
+ * `INSPECT_TEXT_MAX_BYTES` UTF-8 bytes at a character boundary.
+ */
+export function inspectText(text: string): string {
+  let scrubbed = redactToolText(scrubCredentialText(text)).text;
+  if (utf8Bytes(scrubbed) <= INSPECT_TEXT_MAX_BYTES) return scrubbed;
+  // Cut by code points, so no surrogate pair is split.
+  const points = [...scrubbed];
+  while (utf8Bytes(scrubbed) > INSPECT_TEXT_MAX_BYTES) {
+    points.length = Math.max(0, points.length - Math.ceil((utf8Bytes(scrubbed) - INSPECT_TEXT_MAX_BYTES) / 4));
+    scrubbed = points.join("");
+  }
+  return scrubbed;
+}
 
 const count = z.number().int().nonnegative();
 const tokens = count;
@@ -128,7 +146,8 @@ const ModelCallSchema = z.strictObject({
   purpose: z.string().min(1).max(64),
   operation: InspectTextSchema.optional(),
   step: count.optional(),
-  state: z.enum(["started", "finished", "failed"]),
+  /** As the ledger has it: `started`, then how it settled. */
+  state: z.enum(["started", "completed", "failed", "aborted", "uncertain"]),
   startedAt: TimestampSchema,
   finishedAt: TimestampSchema.optional(),
   durationMs: count.optional(),

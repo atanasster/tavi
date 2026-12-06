@@ -7,6 +7,7 @@ import {
   ToolRegistry,
   TurnHookRegistry,
   createClock,
+  createInspectHub,
   createLogger,
 } from "@tavi/runtime";
 import { CHAT_COMMAND_NAMES } from "../tui/commands.js";
@@ -22,7 +23,7 @@ import { createDuePlanner, type DueSweepKind } from "./wakeups.js";
 /** The slash words a channel keeps for itself (`/start` is Telegram's own): a plugin's command of the same name is `<plugin>:<name>`. */
 const CHANNEL_COMMAND_NAMES: readonly string[] = ["new", "reset", "start"];
 
-/** The clock, the logger, the due-work planner, the tool registry, the turn hooks and the routine services every other part builds on. */
+/** The clock, the logger, the inspector feed, the due-work planner, the tool registry, the turn hooks and the routine services every other part builds on. */
 export function composeCore(composed: CompositionBase) {
   const { late, options, ownershipSessionId, store } = composed;
   const clock = createClock();
@@ -158,11 +159,19 @@ export function composeCore(composed: CompositionBase) {
     registerFixtureEchoTool(tools, clock);
     registerFixtureCaptureTool(tools, () => late.persistencePort.repositories.artifacts);
   }
+  // The inspector feed (`inspect watch`): ids and numbers for a watcher on the owner's own socket, built only while
+  // one watches. Here, before the models and the hosts, so each of them can tell it what it does.
+  const inspectHub = createInspectHub({
+    newSubscriptionId: () => clock.newId("inspect"),
+    now: () => new Date(clock.now()).toISOString(),
+    onError: (error) => logger.warn("an inspector event was not sent", { error: errorMessage(error) }),
+  });
   return {
     clock,
     duePlanner,
     fetchGeneration,
     fetchSelection,
+    inspectHub,
     logger,
     memoryCommandPlaces,
     ownerSession,

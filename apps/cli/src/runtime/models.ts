@@ -41,7 +41,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { builtinImplementationHash, builtinModelResolver, liveProviderConnection } from "../features/models/provider-bindings.js";
 import { onboardingTurnRecorder } from "../features/onboard/verification.js";
-import { definedOnly } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { createEmbeddingRole } from "../features/memory/embedding-role.js";
 import { createAiSdkModelAdapter, createModelScheduler, type ProviderConnection } from "@tavi/agent-host/models";
@@ -65,6 +65,7 @@ export async function composeModels(composed: PluginsContext) {
     clock,
     fetchSelection,
     hybridRef,
+    inspectHub,
     late,
     logger,
     memoryProfile,
@@ -179,7 +180,12 @@ export async function composeModels(composed: PluginsContext) {
   // A ChatGPT sign-in's revision is its client and account, not its hourly tokens.
   const currentCredentialRevision = async (reference: string) =>
     credentialRevision(reference, revisionValue(await secrets.getSecret(reference).catch(() => null)));
-  const modelAccounting = new ModelAccounting(store.asPort());
+  // Each call's ledger row, as the inspector feed shows it (`model.call`), while someone watches.
+  const modelAccounting = new ModelAccounting(store.asPort(), {
+    port: inspectHub,
+    local: async (connectionId) => (await modelConnectionLocality(connectionId)) === "local",
+    onError: (error) => logger.warn("a model call was not shown on the inspector feed", { error: errorMessage(error) }),
+  });
   if (ownership !== undefined) await modelAccounting.recoverPreviousOwner(ownerSession, clock.now());
   const routerRepository = new RouterRepository(store, (scope) => access.actsIn(scope.workspaceId, scope.principalId));
   if (ownership !== undefined) await routerRepository.recoverPreviousOwner(ownerSession, clock.now());

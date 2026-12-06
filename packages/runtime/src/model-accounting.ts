@@ -14,16 +14,96 @@ import {
   type ModelPort,
   type AsyncPersistencePort,
   type ModelAccountingPort,
+  inspectText,
+  type InspectEvent,
+  type InspectPort,
   modelOutcomeObservation,
   thrownProviderObservation,
   type ProviderFailureClass,
   type ProviderObservation,
 } from "@tavi/contracts";
 import { executeProvider, type ResolvedProvider } from "./plugin-host/provider-bindings.js";
+/**
+ * What the inspector feed is told of model calls (`model.call`): the ledger's row as it stands after each `begin`,
+ * `beginPriced` and `finish`, never its request. Read only while some watch takes the kind.
+ */
+export interface ModelCallInspection {
+  readonly port: InspectPort;
+  /** Whether a connection runs on this machine; one that cannot be told is not. */
+  readonly local: (connectionId: string) => Promise<boolean>;
+  readonly onError?: (error: unknown) => void;
+}
+
+/**
+ * A ledger row as the inspector feed shows it: ids, numbers, the model's name and the operation's caller (both
+ * scrubbed and cut, `inspectText`), and the workspace the operation's binding names. Never the request, nor the rest
+ * of the operation.
+ */
+export function modelCallEvent(row: ProviderAttempt, local: boolean): Extract<InspectEvent, { kind: "model.call" }> {
+  const { usage } = row;
+  const tokens = {
+    ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+    ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+    ...(usage.inputCacheReadTokens === undefined ? {} : { cachedInputTokens: usage.inputCacheReadTokens }),
+    ...(usage.outputReasoningTokens === undefined ? {} : { reasoningTokens: usage.outputReasoningTokens }),
+  };
+  const duration = row.finishedAt === undefined ? Number.NaN : Date.parse(row.finishedAt) - Date.parse(row.startedAt);
+  return {
+    kind: "model.call",
+    ...(row.operation === undefined ? {} : { workspaceId: row.operation.binding.workspaceId }),
+    // A run is its task's: a watch of one task gets its calls.
+    taskId: row.runId,
+    callId: row.callId,
+    attemptId: row.attemptId,
+    runId: row.runId,
+    connectionId: row.connectionId,
+    model: inspectText(row.model),
+    purpose: row.purpose,
+    ...(row.operation === undefined ? {} : { operation: inspectText(row.operation.caller) }),
+    ...(row.step === undefined ? {} : { step: row.step }),
+    state: row.state,
+    startedAt: row.startedAt,
+    ...(row.finishedAt === undefined ? {} : { finishedAt: row.finishedAt }),
+    ...(Number.isFinite(duration) && duration >= 0 ? { durationMs: Math.round(duration) } : {}),
+    ...(Object.keys(tokens).length === 0 ? {} : { usage: tokens }),
+    ...(row.estimatedUsd === undefined ? {} : { estimatedUsd: row.estimatedUsd }),
+    ...(row.priceRevision === undefined ? {} : { priceRevision: row.priceRevision }),
+    ...(row.systemHash === undefined ? {} : { systemHash: row.systemHash }),
+    ...(row.toolsHash === undefined ? {} : { toolsHash: row.toolsHash }),
+    local,
+  };
+}
+
 export class ModelAccounting implements ModelAccountingPort {
   readonly #port: ModelAccountingPort;
-  constructor(persistence: AsyncPersistencePort) {
+  readonly #inspect: ModelCallInspection | undefined;
+  /** Each call's last read for the feed, so a call's events go out in the order its writes settled. */
+  readonly #inspecting = new Map<string, Promise<void>>();
+  constructor(persistence: AsyncPersistencePort, inspect?: ModelCallInspection) {
     this.#port = persistence.services.accounting;
+    this.#inspect = inspect;
+  }
+  /**
+   * Tells the feed what the write that just settled did to `callId`'s row; never delays the caller. The row is read
+   * later, when a later write may already have changed it, so the event says `state`, the state this write left, and a
+   * `started` one carries nothing of how the call ended.
+   */
+  #inspected(callId: string, state: ProviderAttempt["state"]): void {
+    const inspect = this.#inspect;
+    if (inspect === undefined || !inspect.port.active("model.call")) return;
+    const read = (this.#inspecting.get(callId) ?? Promise.resolve())
+      .then(async () => {
+        const row = await this.#port.get(callId);
+        if (row === undefined) return;
+        const { finishedAt: _finishedAt, estimatedUsd: _estimatedUsd, ...unsettled } = row;
+        const shown: ProviderAttempt = state === "started" ? { ...unsettled, state, usage: {} } : { ...row, state };
+        inspect.port.emit(modelCallEvent(shown, await inspect.local(row.connectionId).catch(() => false)));
+      })
+      .catch((error: unknown) => inspect.onError?.(error))
+      .finally(() => {
+        if (this.#inspecting.get(callId) === read) this.#inspecting.delete(callId);
+      });
+    this.#inspecting.set(callId, read);
   }
   reserveOperation(...args: Parameters<ModelAccountingPort["reserveOperation"]>): ReturnType<ModelAccountingPort["reserveOperation"]> {
     return this.#port.reserveOperation(...args);
@@ -40,14 +120,17 @@ export class ModelAccounting implements ModelAccountingPort {
   price(...args: Parameters<ModelAccountingPort["price"]>): ReturnType<ModelAccountingPort["price"]> {
     return this.#port.price(...args);
   }
-  begin(...args: Parameters<ModelAccountingPort["begin"]>): ReturnType<ModelAccountingPort["begin"]> {
-    return this.#port.begin(...args);
+  async begin(...args: Parameters<ModelAccountingPort["begin"]>): ReturnType<ModelAccountingPort["begin"]> {
+    await this.#port.begin(...args);
+    this.#inspected(args[0].callId, "started");
   }
-  beginPriced(...args: Parameters<ModelAccountingPort["beginPriced"]>): ReturnType<ModelAccountingPort["beginPriced"]> {
-    return this.#port.beginPriced(...args);
+  async beginPriced(...args: Parameters<ModelAccountingPort["beginPriced"]>): ReturnType<ModelAccountingPort["beginPriced"]> {
+    await this.#port.beginPriced(...args);
+    this.#inspected(args[0].callId, "started");
   }
-  finish(...args: Parameters<ModelAccountingPort["finish"]>): ReturnType<ModelAccountingPort["finish"]> {
-    return this.#port.finish(...args);
+  async finish(...args: Parameters<ModelAccountingPort["finish"]>): ReturnType<ModelAccountingPort["finish"]> {
+    await this.#port.finish(...args);
+    this.#inspected(args[0], args[1]);
   }
   get(...args: Parameters<ModelAccountingPort["get"]>): ReturnType<ModelAccountingPort["get"]> {
     return this.#port.get(...args);

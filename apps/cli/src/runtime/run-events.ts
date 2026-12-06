@@ -1,5 +1,5 @@
 import { createSpokenReplies } from "../features/device/heard.js";
-import { createRunEventBus, createInspectHub, createLiveHub } from "@tavi/runtime";
+import { createRunEventBus, createLiveHub } from "@tavi/runtime";
 import { readAgentTree } from "../features/agents/tree.js";
 import type { ToolRule, GrantScopeKind, MessagingGrantRecord, ChannelDescriptor, InvocationContext } from "@tavi/contracts";
 import { createAbortRegistry, createAdmissionTracker } from "../features/run/run-events.js";
@@ -12,7 +12,7 @@ import { inOperatorDirectChat } from "./chat-scope.js";
 import { messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
 import type { ResearchToolsContext } from "./research-tools.js";
 
-/** The run event bus, the live and inspect hubs, aborts and admissions, and the messaging tool profile. */
+/** The run event bus and live hub, aborts and admissions, and the messaging tool profile. */
 export function composeRunEvents(composed: ResearchToolsContext) {
   const { access, browser, clock, late, liveSource, logger, messaging, options, ownerSession, persistencePort, sitePolicy } = composed;
 
@@ -47,12 +47,6 @@ export function composeRunEvents(composed: ResearchToolsContext) {
       return definition?.name ?? delegation.workerAgentId;
     },
     onError: (error) => logger.warn("live browser view failed", { error: errorMessage(error) }),
-  });
-  // The inspector feed (`inspect watch`): ids and numbers for a watcher on the owner's own socket, built only while one watches.
-  const inspectHub = createInspectHub({
-    newSubscriptionId: () => clock.newId("inspect"),
-    now: () => new Date(clock.now()).toISOString(),
-    onError: (error) => logger.warn("an inspector event was not sent", { error: errorMessage(error) }),
   });
   // A chat an idea started whose turn finished without failure: the idea is done.
   runEventBus.onCompleted((taskId) => {
@@ -115,7 +109,7 @@ export function composeRunEvents(composed: ResearchToolsContext) {
           delegated: true,
         });
   };
-  return { abortRegistry, admissions, inspectHub, liveHub, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
+  return { abortRegistry, admissions, liveHub, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
 }
 
 export type RunEventsContext = ResearchToolsContext & ReturnType<typeof composeRunEvents>;
