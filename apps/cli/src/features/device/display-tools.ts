@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { cutToBytes } from "./display-fit.js";
 import type { DisplayHub, HeldSink } from "./display-hub.js";
+import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * What the agent can ask of a screen: `display.show`, a short plain message with a lifetime, and `display.ask`, a
@@ -47,6 +48,8 @@ export interface DisplayQuestions {
 }
 
 export interface DisplayToolDependencies {
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
   readonly hub: Pick<DisplayHub, "dispatch" | "sinks" | "now" | "state">;
   /** The owner's privacy rule: whether `sink` may be sent a frame that is private. */
   readonly mayShow: (sink: HeldSink, isPrivate: boolean) => boolean;
@@ -104,6 +107,7 @@ const labelOf = (label: ContentLabel | undefined) => ({
 
 /** Registers both tools on `tools`; answers how a screen's tap and the device's ear reach the question waiting. */
 export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDependencies): DisplayQuestions {
+  const time = deps.time ?? REAL_DEVICE_TIME;
   const { hub } = deps;
   const able = (entry: DisplayCatalogEntry, isPrivate: boolean) =>
     hub.sinks.filter((sink) => sink.capabilities.catalog.includes(entry) && deps.mayShow(sink, isPrivate));
@@ -183,14 +187,14 @@ export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDepen
       const id = cardId("q");
       const seconds = asked.seconds ?? ASK_SECONDS.default;
       const answer = await new Promise<DisplayAnswer>((resolve) => {
-        const timeout = setTimeout(() => settle({ answer: "cancel", reason: "expired" }), seconds * 1_000);
-        timeout.unref();
+        const timeout = time.setTimeout(() => settle({ answer: "cancel", reason: "expired" }), seconds * 1_000);
+        timeout.unref?.();
         const onAbort = () => settle({ answer: "cancel", reason: "stopped" });
         // Once: the first answer, by voice or by tap, ends the question, and the card goes.
         function settle(settled: DisplayAnswer): void {
           if (asking?.cardId !== id) return;
           asking = undefined;
-          clearTimeout(timeout);
+          time.clearTimeout(timeout);
           signal.removeEventListener("abort", onAbort);
           clear(id);
           resolve(settled);

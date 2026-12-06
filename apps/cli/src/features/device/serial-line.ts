@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import { TaviError } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A USB serial device opened as a raw byte line, the same way on Node and on
@@ -39,6 +40,8 @@ export const SERIAL_BAUD_RATES = [9_600, 19_200, 38_400, 57_600, 115_200, 230_40
 export interface SerialLineOptions {
   /** The line's rate, for a board behind a UART bridge; a microcontroller's native USB ignores it. */
   readonly baud?: number;
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
 }
 
 /** How long `stty` may take before the open is given up. */
@@ -78,18 +81,19 @@ export async function openSerialLine(path: string, options: SerialLineOptions = 
     throw new TaviError("UNAVAILABLE", `${path} could not be set up as a serial line: ${errorMessage(error)}`);
   }
 
+  const time = options.time ?? REAL_DEVICE_TIME;
   const dataListeners: ((chunk: string) => void)[] = [];
   const closeListeners: (() => void)[] = [];
   let closed = false;
   /** What is left of a frame the device took only part of. */
   let pending: Buffer | undefined;
-  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  let flushTimer: DeviceTimer | undefined;
   let reader: ChildProcess | undefined;
 
   const close = () => {
     if (closed) return;
     closed = true;
-    if (flushTimer !== undefined) clearTimeout(flushTimer);
+    if (flushTimer !== undefined) time.clearTimeout(flushTimer);
     reader?.kill();
     // Off the event loop: closing a port whose far end is gone, or whose output never drained, can block for
     // as long as the driver waits (indefinitely for a pseudo-terminal on macOS, 30 s for a Linux serial port).
@@ -127,11 +131,11 @@ export async function openSerialLine(path: string, options: SerialLineOptions = 
 
   function scheduleFlush() {
     if (flushTimer !== undefined || closed) return;
-    flushTimer = setTimeout(() => {
+    flushTimer = time.setTimeout(() => {
       flushTimer = undefined;
       if (!closed) flush();
     }, FLUSH_RETRY_MS);
-    flushTimer.unref();
+    flushTimer.unref?.();
   }
 
   // One reader for both runtimes: `cat` blocks in its own process, and its pipe is event-driven here.

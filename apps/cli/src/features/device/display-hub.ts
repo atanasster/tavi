@@ -5,6 +5,7 @@ import { DISPLAY_ATTEND_PER_SECOND, DISPLAY_MAX_SINKS, type DisplayFrame, type D
 import { fitToSink } from "./display-fit.js";
 import { type DisplaySceneEvent, type DisplaySceneState, initialDisplayScene, reduceDisplayScene, sceneOf } from "./display-scene.js";
 import { type EmbodimentHub, embodimentOf } from "./embodiment.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * The owner's screens: at most `DISPLAY_MAX_SINKS` sinks, each given the scene as it attaches and every change after,
@@ -45,12 +46,15 @@ export interface DisplayHubOptions {
   readonly now?: () => number;
   readonly privacy?: PrivacyRule;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
 }
 
 const ATTEND_GAP_MS = 1_000 / DISPLAY_ATTEND_PER_SECOND;
 
 export function createDisplayHub(options: DisplayHubOptions = {}): DisplayHub {
-  const now = options.now ?? (() => performance.now());
+  const time = options.time ?? REAL_DEVICE_TIME;
+  const now = options.now ?? (() => time.monotonicMs());
   const privacy = options.privacy ?? (() => true);
   let state = initialDisplayScene(options.epoch ?? randomBytes(6).toString("base64url"));
   const held = new Map<string, { readonly sink: HeldSink; lastAttendMs?: number }>();
@@ -144,9 +148,10 @@ export function attachLineSink(
   id: string,
   screen: LineScreen,
   onRefused: (reason: "full" | "taken" | "failed") => void,
+  time: DeviceTime = REAL_DEVICE_TIME,
 ): () => void {
   let detach: (() => void) | undefined;
-  let again: ReturnType<typeof setTimeout> | undefined;
+  let again: DeviceTimer | undefined;
   let closed = false;
   const attach = () => {
     const sink: HeldSink = {
@@ -156,13 +161,13 @@ export function attachLineSink(
       lineBytes: screen.lineBytes,
       send: (frame) => {
         if (again !== undefined || screen.send(frame) || closed) return;
-        again = setTimeout(() => {
+        again = time.setTimeout(() => {
           again = undefined;
           if (closed) return;
           detach?.();
           attach();
         }, LINE_SCREEN_RESYNC_MS);
-        again.unref();
+        again.unref?.();
       },
       close: () => {},
     };
@@ -173,7 +178,7 @@ export function attachLineSink(
   attach();
   return () => {
     closed = true;
-    if (again !== undefined) clearTimeout(again);
+    if (again !== undefined) time.clearTimeout(again);
     detach?.();
   };
 }

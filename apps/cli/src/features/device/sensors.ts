@@ -9,6 +9,7 @@ import type { SensorEffect, SensorHub } from "@tavi/sensors";
 
 import type { SensorDecisionLine } from "./decisions.js";
 import type { DeviceAnswer } from "./owner.js";
+import { REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * What the owner remembers of a device's sensors between observations, beside
@@ -51,7 +52,7 @@ export function createSensorState(): SensorState {
  * The owner's monotonic clock: what every sensor time is counted on, so a wall clock stepped by a time sync never
  * lets a kind start early or holds it back.
  */
-export const monotonicMs = (): number => performance.now();
+export const monotonicMs = (): number => REAL_DEVICE_TIME.monotonicMs();
 
 /**
  * Each owner's sensor hub (`@tavi/sensors`: the ingress and the world state), loaded the first time a sensor or a

@@ -31,6 +31,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { discardStaleSocket } from "../../server/device-endpoint.js";
 import type { GoalRequest } from "./motion.js";
 import { type BoardScreen, createBoardScreen } from "./screen-sim.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A simulated actuator controller on a unix socket: what `tavi device
@@ -61,6 +62,8 @@ export interface SimulatedController {
 
 export interface SimulatedControllerOptions {
   readonly socketPath: string;
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
   readonly limits?: MotionLimits;
   /** How long a goal takes per degree or centimetre. */
   readonly msPer?: number;
@@ -129,6 +132,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const screenOnly = options.display !== undefined && options.screenOnly === true;
   const limits = screenOnly ? MOTION_NO_LIMITS : (options.limits ?? SIMULATED_LIMITS);
   const msPer = options.msPer ?? 5;
+  const time = options.time ?? REAL_DEVICE_TIME;
   const log = options.log ?? (() => {});
   const sockets = new Set<Socket>();
   const restarts = new Set<() => void>();
@@ -139,7 +143,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const pickups = new Set<() => void>();
   const faults = new Set<(fault: MotionFault) => void>();
   /** The scripted pickup (`pickupAfterMs`), counted from the owner's first hello. */
-  let scripted: ReturnType<typeof setTimeout> | undefined;
+  let scripted: DeviceTimer | undefined;
   const pickupAll = () => {
     for (const pickup of pickups) pickup();
   };
@@ -167,8 +171,8 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     sockets.add(socket);
     socket.setEncoding("utf8");
     let seq = 0;
-    let running: { readonly goal: MotionGoal; readonly timer: ReturnType<typeof setTimeout> } | undefined;
-    let silence: ReturnType<typeof setTimeout> | undefined;
+    let running: { readonly goal: MotionGoal; readonly timer: DeviceTimer } | undefined;
+    let silence: DeviceTimer | undefined;
     /** The version it answers in: the one the owner last wrote in, up to its own. */
     let version = MOTION_PROTOCOL_MIN_VERSION;
     let stopOnPickup = true;
@@ -179,7 +183,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     let head = initialRealiser();
     let reportedMs = 0;
     let unreported = false;
-    const realise = setInterval(() => {
+    const realise = time.setInterval(() => {
       if (version < 3 || running !== undefined || frozen) return;
       head = realiseStep(head, limits, REALISE_FRAME_MS);
       const now = poseOf(head);
@@ -188,18 +192,18 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         unreported = true;
       }
       // A change held back by the rate is reported when it allows, so the last pose always reaches the owner.
-      if (unreported && performance.now() - reportedMs >= 1000 / MOTION_TELEMETRY_PER_SECOND) {
-        reportedMs = performance.now();
+      if (unreported && time.monotonicMs() - reportedMs >= 1000 / MOTION_TELEMETRY_PER_SECOND) {
+        reportedMs = time.monotonicMs();
         unreported = false;
         report();
       }
     }, REALISE_FRAME_MS);
-    realise.unref();
+    realise.unref?.();
     /** The head takes the pose a goal left it in, at rest. */
     const settleHead = () => {
       head = realiseRestAt(head, pose);
     };
-    const bootedAt = performance.now() + (options.bootMs ?? 0);
+    const bootedAt = time.monotonicMs() + (options.bootMs ?? 0);
     const send = (frame: ControllerMotionFrame) => {
       seq += 1;
       if (!socket.destroyed && !frozen) socket.write(`${framed(encodeMotionFrame(seq, frame, version))}\n`);
@@ -211,6 +215,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         : createBoardScreen({
             capabilities: display,
             log,
+            time,
             input: (input) => {
               if (version >= 4) send({ type: "input", input });
             },
@@ -232,7 +237,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       if (running === undefined) return;
       const { goal, timer } = running;
       running = undefined;
-      clearTimeout(timer);
+      time.clearTimeout(timer);
       log(`${goalText(goal)}: ${outcome}${why === undefined ? "" : ` (${why})`}`);
       send({ type: "status", goalId: goal.goalId, outcome });
       // Where the head ended: reached when done, else held where it was (the simulation does not go partway).
@@ -241,8 +246,8 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       report();
     };
     const heard = () => {
-      if (silence !== undefined) clearTimeout(silence);
-      silence = setTimeout(() => end("stopped", `no heartbeat for ${String(heartbeatTimeoutMs)} ms`), heartbeatTimeoutMs);
+      if (silence !== undefined) time.clearTimeout(silence);
+      silence = time.setTimeout(() => end("stopped", `no heartbeat for ${String(heartbeatTimeoutMs)} ms`), heartbeatTimeoutMs);
     };
     const start = (goal: MotionGoal) => {
       end("stopped", "a new goal");
@@ -251,7 +256,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       // As long as its extent takes, or (version 3) as long as the owner asked it to take, whichever is longer.
       const takes = Math.max((blocked ? units / 2 : units) * msPer, version >= 3 ? (goal.durationMs ?? 0) : 0);
       log(goalText(goal));
-      running = { goal, timer: setTimeout(() => end(blocked ? "blocked" : pastLimit ? "limit" : "done"), takes) };
+      running = { goal, timer: time.setTimeout(() => end(blocked ? "blocked" : pastLimit ? "limit" : "done"), takes) };
       // Version 3: that it moves now, so the time it stops can be told from its telemetry.
       if (version >= 3) report();
     };
@@ -259,7 +264,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       "data",
       motionLineReader((line) => {
         // Still booting: what came is lost, as bytes sent to a board in its bootloader are.
-        if (performance.now() < bootedAt || frozen) return;
+        if (time.monotonicMs() < bootedAt || frozen) return;
         heard();
         const decoded = decodeMotionLine(line, OwnerMotionFrameSchema, Math.min(speaks, MOTION_PROTOCOL_VERSION), display?.maxLine);
         if (!decoded.ok) {
@@ -272,7 +277,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         screen?.take(frame);
         if (frame.type === "hello") {
           log("the owner said hello");
-          if (options.pickupAfterMs !== undefined && scripted === undefined) scripted = setTimeout(pickupAll, options.pickupAfterMs);
+          if (options.pickupAfterMs !== undefined && scripted === undefined) scripted = time.setTimeout(pickupAll, options.pickupAfterMs);
           send(helloFrame);
         } else if (frame.type === "goal") start(frame.goal);
         else if (frame.type === "stop") end("stopped", "told to stop");
@@ -310,7 +315,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     );
     const restart = () => {
       // What it was doing is forgotten, not reported: a controller that restarted knows of no goal.
-      if (running !== undefined) clearTimeout(running.timer);
+      if (running !== undefined) time.clearTimeout(running.timer);
       running = undefined;
       seq = 0;
       version = MOTION_PROTOCOL_MIN_VERSION;
@@ -339,9 +344,9 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       pickups.delete(pickup);
       faults.delete(fault);
       sockets.delete(socket);
-      clearInterval(realise);
+      time.clearInterval(realise);
       screen?.close();
-      if (silence !== undefined) clearTimeout(silence);
+      if (silence !== undefined) time.clearTimeout(silence);
       end("stopped", "the owner went away");
     });
     socket.on("error", () => socket.destroy());
@@ -369,7 +374,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       log("frozen");
     },
     close: async () => {
-      if (scripted !== undefined) clearTimeout(scripted);
+      if (scripted !== undefined) time.clearTimeout(scripted);
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await discardStaleSocket(options.socketPath);

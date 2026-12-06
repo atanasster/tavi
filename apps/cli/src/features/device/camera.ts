@@ -9,6 +9,7 @@ import {
   type CameraZone,
   type DeviceCameraSpec,
 } from "@tavi/contracts";
+import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A spoken device's camera, as the owner reaches it: through the sidecar,
@@ -125,7 +126,7 @@ export function keepCameraFrame(frame: CameraFrame, at: number): string {
   return reference;
 }
 
-export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
+export function createDeviceCamera(now: () => number = Date.now, time: DeviceTime = REAL_DEVICE_TIME): DeviceCamera {
   const held = new Map<string, { readonly spec: DeviceCameraSpec; readonly request: CaptureRequest }>();
   const waiting = new Map<string, { readonly kind: CameraAnswer["kind"]; readonly resolve: (answer: CameraAnswer) => void }>();
   const unattached = () => new TaviError("UNAVAILABLE", "no camera is attached: the device's sidecar is not watching");
@@ -154,20 +155,20 @@ export function createDeviceCamera(now: () => number = Date.now): DeviceCamera {
   ): Promise<Extract<CameraAnswer, { kind: K }>> => {
     const captureId = randomUUID();
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = time.setTimeout(() => {
         waiting.delete(captureId);
         reject(new TaviError("UNAVAILABLE", `the camera did not answer within ${String(timeoutMs)} ms`));
       }, timeoutMs);
       waiting.set(captureId, {
         kind,
         resolve: (answer) => {
-          clearTimeout(timer);
+          time.clearTimeout(timer);
           resolve(answer as Extract<CameraAnswer, { kind: K }>);
         },
       });
       if (request(captureId, ask)) return;
       // Its subscription is gone (unsubscribed, or the connection is closing): no camera, now rather than in `timeoutMs`.
-      clearTimeout(timer);
+      time.clearTimeout(timer);
       waiting.delete(captureId);
       detach(request);
       reject(unattached());

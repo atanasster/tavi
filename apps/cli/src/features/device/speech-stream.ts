@@ -4,6 +4,7 @@ import { MoodTagReader, SHORT_FIRST_CLAUSE_CHARS, SpeechChunker, type SpeechPiec
 
 import { deviceFillersIn, devicePhrasesIn } from "./fillers.js";
 import type { SpokenTurn } from "./heard.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * What a device's subscription carries: what to say, and how the turn stands.
@@ -56,6 +57,8 @@ export type SpeechTransform = ((event: ClientEvent) => SpokenEvents) & {
 };
 
 export interface SpeechStreamOptions {
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
   /**
    * Wait for the turn's start (`run.started`, or in a Home that has turns
    * already the attempt that replaces the last one's) and say nothing before
@@ -180,6 +183,7 @@ function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): Appr
  * a later Home turn is never said on an earlier utterance's subscription.
  */
 export function speechStream(language: Locale, options: SpeechStreamOptions): SpeechTransform {
+  const time = options.time ?? REAL_DEVICE_TIME;
   const waitingOn = options.waitingOn;
   /** Where a filler is sent, between events. */
   let sendLater: ((spoken: SpokenEvents) => void) | undefined;
@@ -189,14 +193,14 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   let replyChunks = 0;
   /** The tool calls running, by call id, each its tool's id; and the filler, then `stillWorking`, waiting on them. */
   const runningCalls = new Map<string, string>();
-  let fillerTimer: ReturnType<typeof setTimeout> | undefined;
+  let fillerTimer: DeviceTimer | undefined;
   /** `stillWorking`'s wait, once the filler was said, and whether it was said. */
-  let stillTimer: ReturnType<typeof setTimeout> | undefined;
+  let stillTimer: DeviceTimer | undefined;
   let fillerSaid = false;
   let stillSaid = false;
   const cancelFiller = (): void => {
-    if (fillerTimer !== undefined) clearTimeout(fillerTimer);
-    if (stillTimer !== undefined) clearTimeout(stillTimer);
+    if (fillerTimer !== undefined) time.clearTimeout(fillerTimer);
+    if (stillTimer !== undefined) time.clearTimeout(stillTimer);
     fillerTimer = undefined;
     stillTimer = undefined;
   };
@@ -222,7 +226,7 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   const scheduleFiller = (event: Extract<ClientEvent, { kind: "tool.started" }>): void => {
     const filler = options.filler;
     if (filler === undefined || saidAny || fillerTimer !== undefined) return;
-    fillerTimer = setTimeout(() => {
+    fillerTimer = time.setTimeout(() => {
       fillerTimer = undefined;
       // The phrase of a call still running: one that ended in time is not what the person is waiting on.
       const toolId = runningCalls.values().next().value;
@@ -241,7 +245,7 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   const scheduleStillWorking = (event: Extract<ClientEvent, { kind: "tool.started" }>): void => {
     const filler = options.filler;
     if (filler === undefined || !fillerSaid || stillSaid || replyChunks > 0 || stillTimer !== undefined) return;
-    stillTimer = setTimeout(() => {
+    stillTimer = time.setTimeout(() => {
       stillTimer = undefined;
       if (stillSaid || replyChunks > 0 || runningCalls.size === 0 || sendLater === undefined) return;
       stillSaid = true;

@@ -14,8 +14,8 @@ import {
   FACE_CHANNELS,
   faceTarget,
 } from "@tavi/contracts";
-import { sleep } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
+import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A simulated screen beside the simulated sidecar (`tavi device simulate --display`): it attaches to the owner as a
@@ -183,6 +183,7 @@ export async function attachSimulatedScreen(
   capabilities: DisplayCapabilities,
   log: (line: string) => void,
   requestId: (name: string) => string,
+  time: DeviceTime = REAL_DEVICE_TIME,
 ): Promise<SimulatedScreen> {
   let subscriptionId: string | undefined;
   let rev = 0;
@@ -202,7 +203,7 @@ export async function attachSimulatedScreen(
   };
   const show = (card: DisplayCard) => {
     for (const [cardId, shown] of cards) if (shown.card.slot === card.slot) cards.delete(cardId);
-    cards.set(card.cardId, { card, atMs: Date.now() });
+    cards.set(card.cardId, { card, atMs: time.now() });
     cardArrived?.();
   };
   const stop = client.onEvent((frame) => {
@@ -244,11 +245,11 @@ export async function attachSimulatedScreen(
   };
   const approvalCard = async (): Promise<{ readonly card: DisplayCard; readonly atMs: number } | undefined> => {
     const shown = () => [...cards.values()].find((entry) => entry.card.slot === "approval");
-    const deadline = Date.now() + CARD_WAIT_MS;
-    while (shown() === undefined && Date.now() < deadline)
+    const deadline = time.now() + CARD_WAIT_MS;
+    while (shown() === undefined && time.now() < deadline)
       await new Promise<void>((resolve) => {
         cardArrived = resolve;
-        setTimeout(resolve, 50).unref();
+        time.setTimeout(resolve, 50).unref?.();
       });
     return shown();
   };
@@ -277,8 +278,8 @@ export async function attachSimulatedScreen(
       }
       const { card } = shown;
       // A person cannot touch it before it is armed.
-      const armedIn = shown.atMs + card.armMs - Date.now();
-      if (armedIn > 0) await sleep(armedIn + 20);
+      const armedIn = shown.atMs + card.armMs - time.now();
+      if (armedIn > 0) await new Promise<void>((resolve) => time.setTimeout(resolve, armedIn + 20));
       const touches: string[] = [];
       const accept = (heldMs?: number, at = rev) =>
         send({ rev: at, action: "accept", cardId: card.cardId, ...(heldMs === undefined ? {} : { heldMs }) });

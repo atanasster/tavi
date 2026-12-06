@@ -1,4 +1,5 @@
 import { errorMessage } from "@tavi/contracts/util";
+import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A spoken device's Home, folded in the background once it has been idle `voice.sessionIdleMs`
@@ -7,6 +8,8 @@ import { errorMessage } from "@tavi/contracts/util";
  * prepared cancels it in the workflow, and keeps the history as it was.
  */
 export interface HomeIdleFoldDependencies {
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
   /** The idle time in force, in milliseconds; 0 is off. */
   readonly idleMs: () => Promise<number>;
   /** Home's task and thread, or undefined while the person has none. */
@@ -52,8 +55,9 @@ export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal
 
 /** Looks at Home every `HOME_IDLE_CHECK_MS` until `signal` ends; the timer never keeps the process up. */
 export function startHomeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal): void {
+  const time = deps.time ?? REAL_DEVICE_TIME;
   const look = homeIdleFold(deps, signal);
-  const timer = setInterval(() => void look(), HOME_IDLE_CHECK_MS);
-  timer.unref();
-  signal.addEventListener("abort", () => clearInterval(timer), { once: true });
+  const timer = time.setInterval(() => void look(), HOME_IDLE_CHECK_MS);
+  timer.unref?.();
+  signal.addEventListener("abort", () => time.clearInterval(timer), { once: true });
 }

@@ -91,7 +91,7 @@ export interface DeviceCommandDependencies {
   readonly motionStatus?: () => NonNullable<DeviceSettingsResult["motion"]>;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   readonly now: () => Date;
-  /** The owner's monotonic clock, in milliseconds (`performance.now()`): what sensor debounce and caps are counted on. */
+  /** The owner's monotonic clock, in milliseconds (`DeviceTime.monotonicMs`): what sensor debounce and caps are counted on. */
   readonly monotonicMs: () => number;
   /** The workspace's sensor rules: the quiet hours in force (`sensorQuietHoursOf`), and per-kind debounce and caps. */
   readonly sensorRulesOf: (workspaceId: string) => Promise<SensorRules>;

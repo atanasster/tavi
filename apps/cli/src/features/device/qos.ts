@@ -3,6 +3,7 @@ import { freemem, totalmem } from "node:os";
 import type { DeviceQosLevel, DeviceQosReason } from "@tavi/contracts";
 
 import { parseThrottled, readThrottledFile } from "../doctor/board.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * How hard a device's board is pressed, as its owner tells the sidecar (`device.qos` on its watch subscription): from
@@ -100,6 +101,8 @@ export function createDeviceQos(
   intervalMs = DEVICE_QOS_INTERVAL_MS,
   /** Each reading, as it is taken: the owner's world state keeps whether the board is throttled. */
   onReading?: (reading: QosReading) => void,
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  time: DeviceTime = REAL_DEVICE_TIME,
 ): DeviceQos {
   let read = initialRead;
   let current: QosState = { level: "normal", reasons: [] };
@@ -107,7 +110,7 @@ export function createDeviceQos(
   let easing = 0;
   /** The level last set could not be sent: the next reading tries again. */
   let unsent = false;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timer: DeviceTimer | undefined;
   const same = (a: QosState, b: QosState): boolean => a.level === b.level && a.reasons.join() === b.reasons.join();
   return {
     get current() {
@@ -148,12 +151,12 @@ export function createDeviceQos(
     },
     start() {
       if (timer !== undefined) return;
-      timer = setInterval(() => void this.check(), intervalMs);
+      timer = time.setInterval(() => void this.check(), intervalMs);
       timer.unref?.();
       void this.check();
     },
     stop() {
-      if (timer !== undefined) clearInterval(timer);
+      if (timer !== undefined) time.clearInterval(timer);
       timer = undefined;
     },
   };

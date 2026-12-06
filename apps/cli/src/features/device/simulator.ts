@@ -35,6 +35,7 @@ import { attachSimulatedScreen, type ScreenApproval, touchOf } from "./display-s
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SAMPLE_RATE, samplesOf, toneWav, wavOf } from "./audio.js";
 import { measuredLevels } from "./speech-track.js";
+import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A stand-in for the `tavi-device` sidecar, so the whole voice loop runs with
@@ -219,6 +220,8 @@ export function readSimulatorScript(path: string, isUtterance: (name: string) =>
 }
 
 export interface SimulatorOptions {
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
   /**
    * WAV files, said one after another, each once the device has finished with
    * the one before; a `sensor:<event>` entry (`sensor:person.appeared`) is that
@@ -344,6 +347,7 @@ export async function simulateDevice(
   options: SimulatorOptions,
   engines: SpeechEngines = fakeSpeechEngines,
 ): Promise<SimulatedRun> {
+  const time = options.time ?? REAL_DEVICE_TIME;
   // Every file is heard before the owner is: one that cannot be leaves nothing half done on it.
   const steps: readonly SimulatedStep[] = options.utterances.map((step) => (typeof step === "string" ? { say: step } : step));
   const heardFiles = new Map<string, { readonly text: string; readonly ms: number }>();
@@ -381,15 +385,15 @@ export async function simulateDevice(
   /** Connects again, as often as it takes within `RECONNECT_MS`, then asks for settings and watches again. */
   const reconnect = async (connect: () => Promise<IpcClient>): Promise<void> => {
     reconnecting ??= (async () => {
-      const until = Date.now() + RECONNECT_MS;
+      const until = time.now() + RECONNECT_MS;
       for (;;) {
         try {
           current = await connect();
           break;
         } catch (error) {
-          if (Date.now() >= until)
+          if (time.now() >= until)
             throw new TaviError("UNAVAILABLE", `the owner closed the connection and did not come back: ${errorMessage(error)}`);
-          await new Promise((resolve) => setTimeout(resolve, RECONNECT_EVERY_MS));
+          await new Promise<void>((resolve) => time.setTimeout(resolve, RECONNECT_EVERY_MS));
         }
       }
       dropped = false;
@@ -518,7 +522,7 @@ export async function simulateDevice(
         ageMs,
       }).catch(() => {});
     if (options.cameraDelayMs === undefined) answer();
-    else setTimeout(answer, options.cameraDelayMs).unref();
+    else time.setTimeout(answer, options.cameraDelayMs).unref?.();
   });
   async function watch(reconnectsOwn = false): Promise<void> {
     await ask<DeviceWatchResult>(
@@ -540,6 +544,7 @@ export async function simulateDevice(
           options.screen.capabilities,
           (line) => log.push(line),
           (name) => `sim-${run}-screen-${name}-${String((requests += 1))}`,
+          time,
         );
   const start: Int16Array[] = [];
   await say(start, settings.phrases.startingUp);
@@ -563,7 +568,7 @@ export async function simulateDevice(
     log.push(sensor === undefined ? `> ${heard.text}` : `* ${sensor}`);
     const audio: Int16Array[] = [];
     const utteranceId = `sim-${run}-u${String(index)}`;
-    const events = new EventQueue(options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS);
+    const events = new EventQueue(options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS, time);
     queues.add(events);
     const off = onEvent((frame) => {
       if (frame.subscriptionId !== undefined && frame.subscriptionId === events.subscriptionId) events.push(frame.event);
@@ -856,9 +861,11 @@ class EventQueue {
   private wake: (() => void) | undefined;
   private closed = false;
   private readonly timeoutMs: number;
+  private readonly time: DeviceTime;
 
-  constructor(timeoutMs: number) {
+  constructor(timeoutMs: number, time: DeviceTime) {
     this.timeoutMs = timeoutMs;
+    this.time = time;
   }
 
   push(event: ClientEvent): void {
@@ -879,9 +886,9 @@ class EventQueue {
       if (event !== undefined) return event;
       if (this.closed) return undefined;
       const arrived = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), this.timeoutMs);
+        const timer = this.time.setTimeout(() => resolve(false), this.timeoutMs);
         this.wake = () => {
-          clearTimeout(timer);
+          this.time.clearTimeout(timer);
           resolve(true);
         };
       });

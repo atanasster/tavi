@@ -472,6 +472,10 @@ On the Mac both are well under their limits, so voice and sensor turns stay on t
 
 `apps/cli` is the single composition root of the application.
 
+#### A device's time
+
+A spoken device's features (`apps/cli/src/features/device/`: the motion line, the screen hub, the speech stream, the camera, the board's load, the serial line, the idle fold and the simulators) read the clock and set timers through one port, `DeviceTime` (`device-time.ts`): `now()`, `monotonicMs()`, `setTimeout`, `clearTimeout`, `setInterval` and `clearInterval`. Each takes one in its options or as its last parameter, with the real one (`REAL_DEVICE_TIME`) by default, so nothing changes in the owner; a test can pass a clock it steps by hand. It is the seam a later scaled or stepped clock would use. A test fails when a device feature calls the timers or `performance.now()` itself. The check commands (`check-controller`, `check-display`, `check-sidecar`) keep the real clock: they measure the real thing. Reminders, schedules, the heartbeat and model timeouts are not on it.
+
 #### The 23-stage runtime composition pipeline (`apps/cli/src/runtime/composition.ts`)
 
 When `tavi serve` or an offline command opens the runtime, `composeTaviRuntime` acquires data-directory ownership, opens `DatabaseClient`, and executes 23 ordered composition stages in `apps/cli/src/runtime/`:

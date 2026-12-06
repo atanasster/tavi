@@ -9,6 +9,7 @@ import {
 } from "@tavi/contracts";
 
 import type { SpokenEvents } from "./speech-stream.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * The embodiment arbiter: the one place that turns what happens in a spoken
@@ -343,11 +344,14 @@ export interface EmbodimentHub {
  */
 export function createEmbodimentHub(
   onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,
-  now: () => number = () => performance.now(),
+  now?: () => number,
+  /** The clock and timers (`DeviceTime`); `now` defaults to its monotonic clock. */
+  time: DeviceTime = REAL_DEVICE_TIME,
 ): EmbodimentHub {
+  const clock = now ?? (() => time.monotonicMs());
   let state = INITIAL_EMBODIMENT;
   const bodies = new Set<EmbodimentBody>();
-  let moodEnds: { readonly atMs: number; readonly timer: ReturnType<typeof setTimeout> } | undefined;
+  let moodEnds: { readonly atMs: number; readonly timer: DeviceTimer } | undefined;
   const tell = (body: EmbodimentBody, output: EmbodimentOutput) => {
     try {
       body(output);
@@ -357,21 +361,21 @@ export function createEmbodimentHub(
     }
   };
   const dispatch = (event: EmbodimentEvent) => {
-    const reduced = reduceEmbodiment(state, event, now());
+    const reduced = reduceEmbodiment(state, event, clock());
     state = reduced.state;
     for (const output of reduced.out) for (const body of [...bodies]) if (bodies.has(body)) tell(body, output);
     const endsAtMs = state.mood?.endsAtMs;
     if (moodEnds !== undefined && moodEnds.atMs !== endsAtMs) {
-      clearTimeout(moodEnds.timer);
+      time.clearTimeout(moodEnds.timer);
       moodEnds = undefined;
     }
     if (endsAtMs !== undefined && moodEnds === undefined) {
-      const timer = setTimeout(
+      const timer = time.setTimeout(
         () => {
           moodEnds = undefined;
           dispatch({ kind: "tick" });
         },
-        Math.max(0, endsAtMs - now()),
+        Math.max(0, endsAtMs - clock()),
       );
       timer.unref?.();
       moodEnds = { atMs: endsAtMs, timer };

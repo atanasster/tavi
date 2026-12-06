@@ -38,6 +38,7 @@ import {
 import { errorMessage } from "@tavi/contracts/util";
 
 import { openSerialLine } from "./serial-line.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * The owner's end of the line to a device's actuator controller
@@ -125,6 +126,8 @@ export interface MotionReflexState {
 export type MotionTelemetry = Omit<Extract<ControllerMotionFrame, { type: "telemetry" }>, "type">;
 
 export interface MotionLinkOptions {
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
   /** The reflexes to set, read as each line opens and on `refreshReflexes`. */
   readonly reflexesOf?: () => Promise<MotionReflexState>;
   readonly onTelemetry?: (telemetry: MotionTelemetry) => void;
@@ -190,7 +193,7 @@ const ATTEND_GAP_MS = 1_000 / MOTION_ATTEND_PER_SECOND;
 const STOP_RETRY_MS = 5;
 
 /** `path` opened as a line: a unix socket (the simulated controller), else a serial device (`serial-line.ts`). */
-export async function openMotionLine(path: string, baud: number | undefined): Promise<MotionLine> {
+export async function openMotionLine(path: string, baud: number | undefined, time: DeviceTime = REAL_DEVICE_TIME): Promise<MotionLine> {
   const lineListeners: ((line: string) => void)[] = [];
   const closeListeners: (() => void)[] = [];
   let closed = false;
@@ -224,7 +227,7 @@ export async function openMotionLine(path: string, baud: number | undefined): Pr
     };
     release = () => socket.destroy();
   } else {
-    const serial = await openSerialLine(path, baud === undefined ? {} : { baud });
+    const serial = await openSerialLine(path, baud === undefined ? { time } : { baud, time });
     serial.onData(onData);
     serial.onClose(close);
     write = (text) => serial.write(text);
@@ -308,10 +311,11 @@ function levelsFor(
 }
 
 export function createMotionLink(path: string, options: MotionLinkOptions = {}): MotionLink {
+  const time = options.time ?? REAL_DEVICE_TIME;
   let connected: Connected | undefined;
   let connecting: Promise<Connected> | undefined;
-  let beat: ReturnType<typeof setInterval> | undefined;
-  let reconnect: ReturnType<typeof setTimeout> | undefined;
+  let beat: DeviceTimer | undefined;
+  let reconnect: DeviceTimer | undefined;
   /** When the last goal's outcome came back, on the monotonic clock. */
   let lastEndedMs: number | undefined;
   /** Counts each stop: a goal still waiting for the line when one comes is never sent. */
@@ -325,17 +329,17 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
   /** Where the agent attends now, said again on each new version 3 line; and when it was last sent, and a send waiting. */
   let gazeNow: EmbodimentGaze | undefined;
   let gazeSentMs: number | undefined;
-  let gazeLater: ReturnType<typeof setTimeout> | undefined;
+  let gazeLater: DeviceTimer | undefined;
 
   /** The reflexes as last read, and the arbiter's gate on motion nobody asked for. */
   let reflexesNow: MotionReflexState | undefined;
   let expressiveGate = true;
   /** The reflexes a busy line refused, written again shortly. */
-  let reflexLater: ReturnType<typeof setTimeout> | undefined;
+  let reflexLater: DeviceTimer | undefined;
   /** The cue's levels in force (lifecycle and mood), the ones last written and on which line, and a retry waiting. */
   let levelsNow: { readonly lifecycle: EmbodimentLifecycle; readonly expression: EmbodimentExpression } | undefined;
   let levelsSent: { readonly link: Connected; readonly levels: NonNullable<typeof levelsNow> } | undefined;
-  let levelsLater: ReturnType<typeof setTimeout> | undefined;
+  let levelsLater: DeviceTimer | undefined;
   /** The gaze last written, and the line it went on: said once per line. */
   let gazeSent: { readonly link: Connected; readonly gaze: EmbodimentGaze } | undefined;
 
@@ -348,28 +352,28 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     const link = connected;
     if (gazeNow === undefined || link === undefined || link.version < 3 || !shows(link, "attend") || gazeLater !== undefined) return;
     if (gazeSent?.link === link && gazeSent.gaze === gazeNow) return;
-    const sinceMs = gazeSentMs === undefined ? ATTEND_GAP_MS : performance.now() - gazeSentMs;
+    const sinceMs = gazeSentMs === undefined ? ATTEND_GAP_MS : time.monotonicMs() - gazeSentMs;
     if (sinceMs >= ATTEND_GAP_MS) {
-      gazeSentMs = performance.now();
+      gazeSentMs = time.monotonicMs();
       if (link.send({ type: "attend", ...gazeNow }) !== undefined) {
         gazeSent = { link, gaze: gazeNow };
         return;
       }
     }
-    gazeLater = setTimeout(
+    gazeLater = time.setTimeout(
       () => {
         gazeLater = undefined;
         offerGaze();
       },
-      Math.max(0, ATTEND_GAP_MS - (performance.now() - (gazeSentMs ?? 0))),
+      Math.max(0, ATTEND_GAP_MS - (time.monotonicMs() - (gazeSentMs ?? 0))),
     );
-    gazeLater.unref();
+    gazeLater.unref?.();
   };
 
   const drop = (reason: Error) => {
     const was = connected;
     connected = undefined;
-    if (beat !== undefined) clearInterval(beat);
+    if (beat !== undefined) time.clearInterval(beat);
     beat = undefined;
     if (was === undefined) return;
     for (const settle of was.waiting.values()) settle(reason);
@@ -388,7 +392,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     link.stop();
     const told = [...link.waiting.keys()];
     if (told.length === 0) return;
-    const check = setTimeout(() => {
+    const check = time.setTimeout(() => {
       const unanswered = told.filter((goalId) => link.waiting.has(goalId));
       if (unanswered.length === 0 || connected !== link) return;
       for (const goalId of unanswered) {
@@ -398,17 +402,17 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       link.stop();
       drop(new TaviError("UNAVAILABLE", "the motion controller did not answer a stop"));
     }, STOP_ANSWER_MS);
-    check.unref();
+    check.unref?.();
   };
 
   /** With `reconnectMs`, the line is opened again on its own, so telemetry comes back with the controller. */
   const keepOpen = () => {
     if (options.reconnectMs === undefined || closed || reconnect !== undefined) return;
-    reconnect = setTimeout(() => {
+    reconnect = time.setTimeout(() => {
       reconnect = undefined;
       if (!closed && connected === undefined) void ready().catch(() => keepOpen());
     }, options.reconnectMs);
-    reconnect.unref();
+    reconnect.unref?.();
   };
 
   /** Whether expressive motion may run now, on a version 3 line to a controller that declared an envelope. */
@@ -421,7 +425,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
    */
   const writeReflexes = (link: Connected) => {
     if (reflexesNow === undefined || connected !== link) return;
-    if (reflexLater !== undefined) clearTimeout(reflexLater);
+    if (reflexLater !== undefined) time.clearTimeout(reflexLater);
     reflexLater = undefined;
     const { faceVoice, stopOnPickup } = reflexesNow;
     const sent = link.send({
@@ -432,11 +436,11 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       ...(link.version >= 3 && link.envelope !== undefined ? { envelope: expressiveEnvelope(link.envelope) } : {}),
     });
     if (sent !== undefined) return;
-    reflexLater = setTimeout(() => {
+    reflexLater = time.setTimeout(() => {
       reflexLater = undefined;
       if (connected !== undefined) writeReflexes(connected);
     }, BUSY_RETRY_MS);
-    reflexLater.unref();
+    reflexLater.unref?.();
   };
 
   /** The reflexes, read and sent on a version 2 line; a failure to read them is reported and nothing is sent. */
@@ -465,17 +469,17 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       levelsSent = { link, levels: levelsNow };
       return;
     }
-    levelsLater = setTimeout(() => {
+    levelsLater = time.setTimeout(() => {
       levelsLater = undefined;
       offerLevels();
     }, BUSY_RETRY_MS);
-    levelsLater.unref();
+    levelsLater.unref?.();
   };
 
   const connect = async (): Promise<Connected> => {
     let line: MotionLine;
     try {
-      line = await openMotionLine(path, options.baud);
+      line = await openMotionLine(path, options.baud, time);
     } catch (error) {
       throw new TaviError("UNAVAILABLE", `the motion controller at ${path} cannot be reached: ${errorMessage(error)}`);
     }
@@ -492,10 +496,10 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     // The one frame never dropped: a busy line takes it a moment later.
     const stop = () => {
       if (send({ type: "stop" }) !== undefined) return;
-      const retry = setInterval(() => {
-        if (lineClosed || send({ type: "stop" }) !== undefined) clearInterval(retry);
+      const retry = time.setInterval(() => {
+        if (lineClosed || send({ type: "stop" }) !== undefined) time.clearInterval(retry);
       }, STOP_RETRY_MS);
-      retry.unref();
+      retry.unref?.();
     };
     const waiting = new Map<string, (outcome: MotionOutcome | Error) => void>();
     const sentGoals = new Map<number, string>();
@@ -511,7 +515,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     /** Version 3: beats numbered, when each unanswered one went, when the controller last answered, and the last round trip. */
     let beats = 0;
     const beatsSent = new Map<number, number>();
-    let answeredMs = performance.now();
+    let answeredMs = time.monotonicMs();
     let roundTripMs: number | undefined;
     line.onLine((text) => {
       const decoded = decodeMotionLine(text, ControllerMotionFrameSchema, readable);
@@ -545,7 +549,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
         // answered by it too, as a controller may skip one.
         const sentMs = beatsSent.get(frame.n);
         if (sentMs !== undefined) {
-          answeredMs = performance.now();
+          answeredMs = time.monotonicMs();
           roundTripMs = Math.round(answeredMs - sentMs);
           for (const n of beatsSent.keys()) if (n <= frame.n) beatsSent.delete(n);
         }
@@ -583,14 +587,14 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       };
       // A board that resets as its port opens is still booting when the first hello comes; one said once would
       // never be answered, and reopening the port would reset it again.
-      const again = setInterval(sayHello, MOTION_HELLO_RESEND_MS);
-      const timer = setTimeout(() => {
-        clearInterval(again);
+      const again = time.setInterval(sayHello, MOTION_HELLO_RESEND_MS);
+      const timer = time.setTimeout(() => {
+        time.clearInterval(again);
         resolve(new TaviError("UNAVAILABLE", silent));
       }, HELLO_TIMEOUT_MS);
       hello = (frame, seq) => {
-        clearTimeout(timer);
-        clearInterval(again);
+        time.clearTimeout(timer);
+        time.clearInterval(again);
         hello = undefined;
         lateHellos = Math.max(0, said - 1);
         answeredSeq = seq ?? 0;
@@ -619,7 +623,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
         deadmanMs: deadmanMs ?? "not named",
         atMostMs: MOTION_V3_MAX_DEADMAN_MS,
       });
-    answeredMs = performance.now();
+    answeredMs = time.monotonicMs();
     const made: Connected = {
       line,
       limits,
@@ -640,13 +644,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
           return;
         }
         beats += 1;
-        if (send({ type: "beat", n: beats }) !== undefined) beatsSent.set(beats, performance.now());
+        if (send({ type: "beat", n: beats }) !== undefined) beatsSent.set(beats, time.monotonicMs());
       },
-      silentMs: () => performance.now() - answeredMs,
+      silentMs: () => time.monotonicMs() - answeredMs,
       roundTripMs: () => roundTripMs,
     };
     connected = made;
-    beat = setInterval(() => {
+    beat = time.setInterval(() => {
       // A version 3 controller answers every beat: one silent this long has hung with its line open, and its
       // goals would otherwise wait for their timeouts. Its own deadman has stopped its motors already.
       if (version >= 3 && made.silentMs() > MOTION_V3_LIVENESS_MS) {
@@ -655,7 +659,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       }
       made.beat();
     }, motionBeatMs(deadmanMs));
-    beat.unref();
+    beat.unref?.();
     options.onAttached?.(true);
     if (made.display !== undefined) {
       const stateFrame = (frame: DisplayFrame): frame is Extract<DisplayFrame, OwnerMotionFrame> =>
@@ -708,7 +712,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     },
     movedWithin(withinMs) {
       if ((connected?.waiting.size ?? 0) > 0) return true;
-      return lastEndedMs !== undefined && performance.now() - lastEndedMs <= withinMs;
+      return lastEndedMs !== undefined && time.monotonicMs() - lastEndedMs <= withinMs;
     },
     async open() {
       if (closed) throw new TaviError("UNAVAILABLE", "the owner is closing");
@@ -764,13 +768,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       const goalId = randomUUID().replaceAll("-", "").slice(0, 16);
       return await new Promise<MotionOutcome>((resolve, reject) => {
         const finish = (outcome: MotionOutcome | Error) => {
-          lastEndedMs = performance.now();
-          clearTimeout(timer);
+          lastEndedMs = time.monotonicMs();
+          time.clearTimeout(timer);
           signal?.removeEventListener("abort", stopOnAbort);
           if (outcome instanceof Error) reject(outcome);
           else resolve(outcome);
         };
-        const timer = setTimeout(() => {
+        const timer = time.setTimeout(() => {
           // Still waited on, with nothing left to tell, until the controller says the goal ended.
           link.waiting.set(goalId, () => {});
           stopAndConfirm(link);
@@ -801,13 +805,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     close() {
       stops += 1;
       closed = true;
-      if (reconnect !== undefined) clearTimeout(reconnect);
+      if (reconnect !== undefined) time.clearTimeout(reconnect);
       reconnect = undefined;
-      if (gazeLater !== undefined) clearTimeout(gazeLater);
+      if (gazeLater !== undefined) time.clearTimeout(gazeLater);
       gazeLater = undefined;
-      if (levelsLater !== undefined) clearTimeout(levelsLater);
+      if (levelsLater !== undefined) time.clearTimeout(levelsLater);
       levelsLater = undefined;
-      if (reflexLater !== undefined) clearTimeout(reflexLater);
+      if (reflexLater !== undefined) time.clearTimeout(reflexLater);
       reflexLater = undefined;
       connected?.stop();
       drop(new TaviError("UNAVAILABLE", "the owner is closing"));

@@ -8,6 +8,7 @@ import {
 } from "@tavi/contracts";
 
 import { captionLine, cardLine, clearLine, statusLine } from "./display-sim.js";
+import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * The screen of a simulated version 4 board (`tavi device simulate-controller --display`): it keeps the rules every
@@ -30,6 +31,8 @@ export interface BoardScreenOptions {
   readonly input: (input: DisplayInput) => void;
   /** A simulated person at the screen, who does what `check-display` asks. */
   readonly touch?: boolean;
+  /** The clock and timers (`DeviceTime`); the real ones unless a test passes its own. */
+  readonly time?: DeviceTime;
 }
 
 /** How long past a card's arming the simulated person taps it. */
@@ -39,14 +42,15 @@ const LOST_TAP_MS = 500;
 
 export function createBoardScreen(options: BoardScreenOptions): BoardScreen {
   const { capabilities, log } = options;
+  const time = options.time ?? REAL_DEVICE_TIME;
   const touchable = options.touch === true && (capabilities.pointer !== "none" || capabilities.buttons > 0);
   let epoch: string | undefined;
   let lastRev = -1;
   let inputs = 0;
   /** The cards shown, by slot, each with the timers that take it away and that touch it. */
-  const shown = new Map<string, { readonly card: DisplayCard; readonly timers: ReturnType<typeof setTimeout>[] }>();
-  let silent: ReturnType<typeof setTimeout> | undefined;
-  let lostTaps: ReturnType<typeof setInterval> | undefined;
+  const shown = new Map<string, { readonly card: DisplayCard; readonly timers: DeviceTimer[] }>();
+  let silent: DeviceTimer | undefined;
+  let lostTaps: DeviceTimer | undefined;
   let lost = false;
 
   const send = (fields: Omit<DisplayInput, "inputId" | "rev">) => {
@@ -69,14 +73,14 @@ export function createBoardScreen(options: BoardScreenOptions): BoardScreen {
   const remove = (slot: string) => {
     const entry = shown.get(slot);
     if (entry === undefined) return;
-    for (const timer of entry.timers) clearTimeout(timer);
+    for (const timer of entry.timers) time.clearTimeout(timer);
     shown.delete(slot);
   };
   const show = (card: DisplayCard) => {
     remove(card.slot);
     log(cardLine(card));
     const timers = [
-      setTimeout(() => {
+      time.setTimeout(() => {
         if (shown.get(card.slot)?.card !== card) return;
         remove(card.slot);
         log(`[screen] card "${card.title}" ran out`);
@@ -85,7 +89,7 @@ export function createBoardScreen(options: BoardScreenOptions): BoardScreen {
     // The person waits until the card is no longer dimmed, then accepts it: held, when it asks to be held.
     if (touchable && card.kind !== "message")
       timers.push(
-        setTimeout(() => {
+        time.setTimeout(() => {
           if (shown.get(card.slot)?.card !== card) return;
           const heldMs = card.confirm === "hold" ? DISPLAY_HOLD_MS + TAP_AFTER_ARMED_MS : undefined;
           log(`[touch] ${heldMs === undefined ? "tapped" : `held ${String(heldMs)} ms on`} "${card.title}"`);
@@ -97,7 +101,7 @@ export function createBoardScreen(options: BoardScreenOptions): BoardScreen {
           });
         }, card.armMs + TAP_AFTER_ARMED_MS),
       );
-    for (const timer of timers) timer.unref();
+    for (const timer of timers) timer.unref?.();
     shown.set(card.slot, { card, timers });
   };
   const clearAll = () => {
@@ -108,21 +112,21 @@ export function createBoardScreen(options: BoardScreenOptions): BoardScreen {
     if (lost) {
       lost = false;
       log("[screen] the owner is back");
-      if (lostTaps !== undefined) clearInterval(lostTaps);
+      if (lostTaps !== undefined) time.clearInterval(lostTaps);
       lostTaps = undefined;
     }
-    if (silent !== undefined) clearTimeout(silent);
-    silent = setTimeout(() => {
+    if (silent !== undefined) time.clearTimeout(silent);
+    silent = time.setTimeout(() => {
       lost = true;
       log("[screen] lost the owner: shown as disconnected");
       if (!touchable) return;
-      lostTaps = setInterval(() => {
+      lostTaps = time.setInterval(() => {
         log("[touch] tapped the disconnected screen");
         send({ action: "wake" });
       }, LOST_TAP_MS);
-      lostTaps.unref();
+      lostTaps.unref?.();
     }, DISPLAY_LIVENESS_MS);
-    silent.unref();
+    silent.unref?.();
   };
 
   return {
@@ -164,8 +168,8 @@ export function createBoardScreen(options: BoardScreenOptions): BoardScreen {
     },
     close() {
       clearAll();
-      if (silent !== undefined) clearTimeout(silent);
-      if (lostTaps !== undefined) clearInterval(lostTaps);
+      if (silent !== undefined) time.clearTimeout(silent);
+      if (lostTaps !== undefined) time.clearInterval(lostTaps);
     },
   };
 }
