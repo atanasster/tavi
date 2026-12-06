@@ -14,6 +14,7 @@ import {
   type DeviceFrameResult,
   type DeviceQosLevel,
   type DeviceSimulateResult,
+  type DeviceClockResult,
   type DeviceCameraSpec,
   type DisplayCapabilities,
   type DisplayTrust,
@@ -212,6 +213,11 @@ export interface DeviceCommandDependencies {
    * throttled). Present only on an owner started with `--simulate`, and only on its own endpoint.
    */
   readonly simulateQos?: (level: DeviceQosLevel | null) => Promise<DeviceSimulateResult>;
+  /**
+   * Steps the owner's clock (`device clock`): sets it to a time, or moves it forward. Present only on an owner started
+   * with `--simulate`, and only on its own endpoint.
+   */
+  readonly stepClock?: (step: { readonly setMs?: number; readonly advanceMs?: number }) => Promise<DeviceClockResult>;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
   readonly sensorHub: () => Promise<SensorHub>;
   /**
@@ -275,7 +281,8 @@ export type DeviceAnswer =
         | DeviceTimingResult
         | DeviceWatchResult
         | DeviceFrameResult
-        | DeviceSimulateResult;
+        | DeviceSimulateResult
+        | DeviceClockResult;
     }
   | DeviceRefusal;
 
@@ -379,6 +386,14 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
+  if (input.action === "clock") {
+    if (deps.stepClock === undefined)
+      return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the owner was not started with --simulate (or TAVI_SIMULATE=1)" } };
+    const { set, advanceMs } = input;
+    if (set !== undefined && advanceMs === undefined) return { ok: true, result: await deps.stepClock({ setMs: Date.parse(set) }) };
+    if (set === undefined && advanceMs !== undefined) return { ok: true, result: await deps.stepClock({ advanceMs }) };
+    return { ok: false, error: { code: "INVALID_INPUT", message: "device clock takes one of set and advanceMs" } };
+  }
   if (input.action === "simulate")
     return deps.simulateQos === undefined
       ? { ok: false, error: { code: "NOT_AUTHORIZED", message: "the owner was not started with --simulate (or TAVI_SIMULATE=1)" } }

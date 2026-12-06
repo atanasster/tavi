@@ -11,6 +11,7 @@ import {
   createLogger,
 } from "@tavi/runtime";
 import { CHAT_COMMAND_NAMES } from "../tui/commands.js";
+import { OWNER_TIME } from "../features/device/device-time.js";
 import { TaviError, type InvocationContext, type PluginHookEventRecord, maskPluginText, type ModEnvelope } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { MemoryCommandPlace } from "../features/memory/slash.js";
@@ -26,7 +27,7 @@ const CHANNEL_COMMAND_NAMES: readonly string[] = ["new", "reset", "start"];
 /** The clock, the logger, the inspector feed, the due-work planner, the tool registry, the turn hooks and the routine services every other part builds on. */
 export function composeCore(composed: CompositionBase) {
   const { late, options, ownershipSessionId, store } = composed;
-  const clock = createClock();
+  const clock = createClock(() => OWNER_TIME.now());
   const webProviders = readWebProviderConfiguration(options.dataDirectory);
   for (const workspaceId of Object.keys(webProviders.workspaces))
     if (!options.workspaces.some((workspace) => workspace.workspaceId === workspaceId))
@@ -59,6 +60,8 @@ export function composeCore(composed: CompositionBase) {
     now: () => clock.now(),
     log: (message, fields) => logger.warn(message, fields),
   });
+  // A stepped owner clock (`device simulate-clock`) moves every deadline the planner sleeps towards.
+  const stopFollowingClock = OWNER_TIME.onStep(() => duePlanner.clockMoved());
   // The inspector feed (`inspect watch`): ids and numbers for a watcher on the owner's own socket, built only while
   // one watches. Here, before the routines, the models and the hosts, so each of them can tell it what it does.
   const inspectHub = createInspectHub({
@@ -170,6 +173,7 @@ export function composeCore(composed: CompositionBase) {
   return {
     clock,
     duePlanner,
+    stopFollowingClock,
     fetchGeneration,
     fetchSelection,
     inspectHub,

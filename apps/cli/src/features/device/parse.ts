@@ -1,6 +1,12 @@
 import { isIP } from "node:net";
 
-import { CAMERA_CODE_TEXT_MAX, DEVICE_QOS_LEVELS, SENSOR_EVENTS } from "@tavi/contracts";
+import {
+  CAMERA_CODE_TEXT_MAX,
+  DEVICE_CLOCK_ADVANCE_MAX_MS,
+  DEVICE_QOS_LEVELS,
+  DeviceClockTimeSchema,
+  SENSOR_EVENTS,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -11,7 +17,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -20,6 +26,7 @@ const DEVICE_ACTIONS = [
   "simulate",
   "simulate-controller",
   "simulate-qos",
+  "simulate-clock",
   "check-controller",
   "check-display",
   "check-sidecar",
@@ -104,6 +111,12 @@ Actions:
                              normal, conserve or minimal, or board to go back
                              to the board's own reading. Only an owner started
                              with --simulate (or TAVI_SIMULATE=1) takes it
+  simulate-clock --set <time> | --advance <ms>
+                             Step the owner's clock: set it to an ISO time
+                             with its offset, or move it forward. Quiet hours,
+                             the prompt's local time, debounce and caps
+                             follow; timers keep real time. Only an owner
+                             started with --simulate takes it
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -257,6 +270,10 @@ export interface DeviceCliOptions {
   readonly partials?: true;
   /** (simulate-qos) The level to force, or `board` for the board's own reading. */
   readonly qosLevel?: (typeof SIMULATED_QOS_CHOICES)[number];
+  /** (simulate-clock) The time to set the owner's clock to, ISO with its offset. */
+  readonly clockSet?: string;
+  /** (simulate-clock) How far to move the owner's clock forward, in milliseconds. */
+  readonly clockAdvanceMs?: number;
   /** (check-sidecar) How long each step is waited for, and whether nobody is at the device. */
   readonly withinMs?: number;
   readonly unattended?: true;
@@ -331,6 +348,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     ],
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol", "--display"],
     "simulate-qos": ["--format", "--data-dir"],
+    "simulate-clock": ["--set", "--advance", "--format", "--data-dir"],
     "check-controller": ["--baud", "--format"],
     "check-display": ["--baud", "--format"],
     "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
@@ -447,6 +465,24 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
   if (action === "check-display" && positionals.length === 0)
     throw new UsageError("device check-display needs the screen's path, such as /dev/ttyACM1", DEVICE_USAGE);
+  const clockSet = flags.get("--set");
+  const advanceFlag = flags.get("--advance");
+  if (action === "simulate-clock") {
+    if ((clockSet === undefined) === (advanceFlag === undefined))
+      throw new UsageError("device simulate-clock takes one of --set <time> and --advance <ms>", DEVICE_USAGE);
+    // The owner's own rule, so a time the CLI takes is one the owner takes.
+    if (clockSet !== undefined && !DeviceClockTimeSchema.safeParse(clockSet).success)
+      throw new UsageError("--set takes an ISO time with its offset, such as 2026-03-02T02:10:00+02:00", DEVICE_USAGE);
+  }
+  const clockAdvanceMs =
+    advanceFlag === undefined
+      ? undefined
+      : integerFlag(
+          advanceFlag,
+          { min: 0, max: DEVICE_CLOCK_ADVANCE_MAX_MS },
+          `--advance must be 0 to ${String(DEVICE_CLOCK_ADVANCE_MAX_MS)} milliseconds`,
+          DEVICE_USAGE,
+        );
   if (action === "simulate-qos" && positionals.length === 0)
     throw new UsageError(`device simulate-qos needs a level: ${SIMULATED_QOS_CHOICES.join(", ")}`, DEVICE_USAGE);
   const withinFlag = flags.get("--within");
@@ -475,6 +511,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         utterances: action === "simulate" ? positionals : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
+        clockSet: action === "simulate-clock" ? clockSet : undefined,
+        clockAdvanceMs: action === "simulate-clock" ? clockAdvanceMs : undefined,
         baud: baudFlag === undefined ? undefined : Number(baudFlag),
         reboot: switches.has("--reboot") ? (true as const) : undefined,
         outDirectory,

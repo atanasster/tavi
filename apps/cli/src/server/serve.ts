@@ -39,6 +39,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
+import { OWNER_TIME, readSimulatedClock, removeSimulatedClock, writeSimulatedClock } from "../features/device/device-time.js";
 import {
   loadedSensorHub,
   monotonicMs,
@@ -857,11 +858,18 @@ export async function serve(
       offerSnapshotTool(runtime);
       // The board's load is read from now on, and told to the sidecar when it watches.
       deviceQosOf(runtime).start();
-      // A test may force it (`device simulate`), only when asked for.
+      // The clock is the real one unless a test steps it: an owner started again under --simulate goes on from where
+      // its folder's clock was stepped to, and one started without the flag reads real time and forgets the step.
+      OWNER_TIME.reset();
+      // A test may force the board's load (`device simulate`) and step the clock (`device clock`), only when asked for.
       if (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1") {
         simulatingOwners.add(runtime);
-        runtime.logger.warn("simulating: a test may force the board's load the sidecar is told (--simulate)");
-      }
+        const folder = deviceDirectoryOf(options);
+        simulatedClockFolders.set(runtime, folder);
+        const stepped = readSimulatedClock(folder);
+        if (stepped !== undefined) OWNER_TIME.set(Date.now() + stepped);
+        runtime.logger.warn("simulating: a test may force the board's load the sidecar is told and step the clock (--simulate)");
+      } else removeSimulatedClock(deviceDirectoryOf(options));
       const rescoring = setInterval(() => {
         rescoreHeldNotices(runtime).catch((error: unknown) =>
           runtime.logger.warn("held sensor notices could not be scored again", { error: errorMessage(error) }),
@@ -1056,6 +1064,8 @@ export async function serve(
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
         clearInterval(heldRescoring.get(runtime));
+        // The stepped time is the process's: the next owner in it starts from real time. The folder keeps the step.
+        if (simulatedClockFolders.has(runtime)) OWNER_TIME.reset();
         stopSensorSources(runtime);
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
@@ -2491,6 +2501,9 @@ function pairedScreenOf(screen: PairedScreenRecord, held: Map<DisplayScreenName,
 /** Each device owner's timer that scores its held notices again. */
 const heldRescoring = new WeakMap<object, ReturnType<typeof setInterval>>();
 
+/** The device folder a simulating owner keeps its stepped clock in (`device clock`). */
+const simulatedClockFolders = new WeakMap<object, string>();
+
 /** What the device's latest request was given: the held notices are scored again with it between requests. */
 const deviceDepsOf = new WeakMap<object, DeviceCommandDependencies>();
 
@@ -3758,6 +3771,17 @@ async function dispatchCommand(
                 qos.readWith(level === null ? async () => await readBoard() : async () => SIMULATED_QOS_READINGS[level]);
                 await qos.check({ immediately: true });
                 return { qos: qos.current.level, forced: level !== null };
+              },
+            }
+          : {}),
+        ...(simulatingOwners.has(runtime)
+          ? {
+              stepClock: async (step: { readonly setMs?: number; readonly advanceMs?: number }) => {
+                if (step.setMs !== undefined) OWNER_TIME.set(step.setMs);
+                else OWNER_TIME.advance(step.advanceMs ?? 0);
+                const folder = simulatedClockFolders.get(runtime);
+                if (folder !== undefined) writeSimulatedClock(folder, OWNER_TIME.offsetMs());
+                return { now: runtime.clock.now(), offsetMs: Math.round(OWNER_TIME.offsetMs()) };
               },
             }
           : {}),

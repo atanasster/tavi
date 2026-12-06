@@ -525,6 +525,23 @@ describe("tavi device simulate-qos", () => {
   });
 });
 
+describe("tavi device simulate-clock", () => {
+  it("takes one of --set with its offset and --advance", () => {
+    expect(parseArgs(["device", "simulate-clock", "--set", "2026-03-02T02:10:00+02:00"]).device).toMatchObject({
+      action: "simulate-clock",
+      clockSet: "2026-03-02T02:10:00+02:00",
+    });
+    expect(parseArgs(["device", "simulate-clock", "--advance", "600000", "--format", "json"]).device).toMatchObject({
+      clockAdvanceMs: 600_000,
+      format: "json",
+    });
+    expect(() => parseArgs(["device", "simulate-clock"])).toThrow("one of --set <time> and --advance <ms>");
+    expect(() => parseArgs(["device", "simulate-clock", "--set", "2026-03-02T02:10:00Z", "--advance", "1"])).toThrow("one of");
+    expect(() => parseArgs(["device", "simulate-clock", "--set", "2026-03-02T02:10:00"])).toThrow("with its offset");
+    expect(() => parseArgs(["device", "simulate-clock", "--advance", "-5"])).toThrow("--advance must be");
+  });
+});
+
 describe("connecting to the device endpoint", () => {
   it("refuses an owner whose versions leave this tavi's out, before it dials", async () => {
     const folder = directories.create();

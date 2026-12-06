@@ -26,6 +26,7 @@ export class StartupCleanupIncomplete extends Error {
 export async function composeLifecycle(composed: ExternalPluginsContext): Promise<TaviRuntime> {
   const {
     releaseBuiltinChannels,
+    stopFollowingClock,
     FRESH_CONTEXT_MARK,
     abortRegistry,
     spokenReplies,
@@ -195,6 +196,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
   let persistenceFailure: Error | undefined;
   const close = (): Promise<ShutdownReport> => {
     if (closing !== undefined) return closing;
+    stopFollowingClock();
     admissions.close();
     providerLifetime.abort(new Error("Runtime is shutting down"));
     for (const stop of stopDevWatches) stop();

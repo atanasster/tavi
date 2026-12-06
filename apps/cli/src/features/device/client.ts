@@ -11,6 +11,7 @@ import {
   type DeviceMotionStatus,
   type DeviceSettingsResult,
   type DeviceSimulateResult,
+  type DeviceClockResult,
   type DeviceSensorStatus,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -88,6 +89,8 @@ export async function deviceCliCommand(
         return await simulateController(options, io);
       case "simulate-qos":
         return await simulateQos(options, io);
+      case "simulate-clock":
+        return await simulateClock(options, io);
       case "check-controller":
         return await checkControllerCommand(options, io);
       case "check-display":
@@ -643,6 +646,29 @@ async function simulateQos(options: ResolvedDataDirectory<DeviceCliOptions>, io:
   );
   if (answered !== undefined) return answered;
   io.stderr("device simulate-qos: no owner is running; start it with tavi serve --profile device --simulate\n");
+  return EXIT.unavailable;
+}
+
+/** `tavi device simulate-clock --set <time> | --advance <ms>`: steps the clock of an owner started with `--simulate`. */
+async function simulateClock(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): Promise<number> {
+  const { clockSet, clockAdvanceMs } = options;
+  const step = clockSet !== undefined ? { set: clockSet } : clockAdvanceMs !== undefined ? { advanceMs: clockAdvanceMs } : undefined;
+  if (step === undefined) return EXIT.usage;
+  const answered = await attachToOwner(
+    options.dataDirectory,
+    "device",
+    { action: "clock", ...step },
+    io,
+    undefined,
+    undefined,
+    (result) => {
+      const { now } = result as DeviceClockResult;
+      if (options.format === "json") io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+      else io.stdout(`The owner's clock reads ${now}.\n`);
+    },
+  );
+  if (answered !== undefined) return answered;
+  io.stderr("device simulate-clock: no owner is running; start it with tavi serve --profile device --simulate\n");
   return EXIT.unavailable;
 }
 

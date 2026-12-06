@@ -365,6 +365,12 @@ export type DeviceTimingResult = z.infer<typeof DeviceTimingResultSchema>;
 export const DeviceSpokenResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceSpokenResult = z.infer<typeof DeviceSpokenResultSchema>;
 
+/** The furthest one `device clock` step moves the owner's clock: a year and a day, in milliseconds. */
+export const DEVICE_CLOCK_ADVANCE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
+
+/** The time `device clock` sets: ISO, with its offset, as the owner takes it. */
+export const DeviceClockTimeSchema = z.iso.datetime({ offset: true });
+
 /** How the person at the device answered an approval: the confirm button, a spoken yes or no, or a touch on its screen. */
 export const DEVICE_DECIDERS = ["button", "voice", "touch"] as const;
 export type DeviceDecider = (typeof DEVICE_DECIDERS)[number];
@@ -595,15 +601,29 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * endpoint refuses it.
    */
   z.strictObject({ action: z.literal("simulate"), qos: z.enum(DEVICE_QOS_LEVELS).nullable() }),
+  /**
+   * A test steps the owner's clock (`DeviceClockResult`): `set` it to a time, or `advanceMs` it forward; neither reads
+   * it. What the owner and its sensors read follows (the prompt's local time, quiet hours, debounce, caps); timers keep
+   * real time. The owner's alone, as `simulate`, and only when it was started with `--simulate`.
+   */
+  z.strictObject({
+    action: z.literal("clock"),
+    set: DeviceClockTimeSchema.optional(),
+    advanceMs: z.number().int().min(0).max(DEVICE_CLOCK_ADVANCE_MAX_MS).optional(),
+  }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 
 /** The actions only the owner's own endpoint takes: the device endpoint answers them `NOT_AUTHORIZED`. */
-export const DEVICE_OWNER_ONLY_ACTIONS = ["simulate"] as const satisfies readonly DevicePayload["action"][];
+export const DEVICE_OWNER_ONLY_ACTIONS = ["simulate", "clock"] as const satisfies readonly DevicePayload["action"][];
 
 /** The board's load after `device simulate`: the level in force now, and whether it is forced. */
 export const DeviceSimulateResultSchema = z.strictObject({ qos: z.enum(DEVICE_QOS_LEVELS), forced: z.boolean() });
 export type DeviceSimulateResult = z.infer<typeof DeviceSimulateResultSchema>;
+
+/** The owner's clock after `device clock`: the time it reads now, and how far that is from the real one. */
+export const DeviceClockResultSchema = z.strictObject({ now: z.string(), offsetMs: z.number().int() });
+export type DeviceClockResult = z.infer<typeof DeviceClockResultSchema>;
 
 /** What the device does about an answer, besides saying it: in an answer, or as an event (`device.effect`). */
 export const DeviceEffectSchema = z.discriminatedUnion("kind", [
@@ -700,6 +720,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   sensor: DeviceSensorResultSchema,
   report: DeviceSensorResultSchema,
   simulate: DeviceSimulateResultSchema,
+  clock: DeviceClockResultSchema,
 } as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
 
 /**

@@ -112,6 +112,8 @@ export interface WakePlanner<K extends string> {
   readonly every: RepeatTimer;
   /** `callback` once, `ms` from now, on the planner's timer as `every` runs its ticks. Answers the cancel. */
   readonly after: (callback: () => void, ms: number) => () => void;
+  /** The clock it reads was moved (a test's stepped clock): it plans again from the time it reads now. */
+  clockMoved(): void;
 }
 
 /**
@@ -183,10 +185,16 @@ export function createWakePlanner<K extends string>(options: {
     let next = Number.POSITIVE_INFINITY;
     for (const [kind, sweep] of sweeps) next = Math.min(next, nextOf(kind, sweep));
     if (Number.isFinite(next)) next = Math.min(next, onGrid(at + 1));
+    // A tick or a callback is never more than its period away; further means the wall clock went back (a correction,
+    // or a test's clock set back), and it is planned again on the clock as it reads now.
+    for (const entry of beats)
+      if (entry.at > at + entry.ms + BEAT_SLACK_MS) entry.at = entry.repeats ? (Math.floor(at / entry.ms) + 1) * entry.ms : at + entry.ms;
     // A tick due just past a grid instant (one re-armed as its last run ended, say) runs at that instant.
     for (const entry of beats) next = Math.min(next, onGrid(entry.at - BEAT_SLACK_MS));
     if (!Number.isFinite(next)) return;
-    timer = setTimeout(fire, Math.max(next - at, 0));
+    // Node fires a longer timer after 1 ms: a far plan (a clock set back, a beat weeks away) waits the longest it can
+    // and compares again.
+    timer = setTimeout(fire, Math.min(Math.max(next - at, 0), LONGEST_TIMER_MS));
     unref(timer);
   };
   const fire = (): void => {
@@ -283,6 +291,7 @@ export function createWakePlanner<K extends string>(options: {
     },
     every: (tick, ms) => beat(tick, ms, true),
     after: (callback, ms) => beat(callback, ms, false),
+    clockMoved: () => arm(),
   };
 }
 
@@ -291,3 +300,6 @@ export function createWakePlanner<K extends string>(options: {
  * re-armed at the end of its own run is due a little past the grid instant it would share with the others.
  */
 const BEAT_SLACK_MS = 1_000;
+
+/** The longest delay a Node timer keeps: 2^31 - 1 milliseconds, about 24.8 days. */
+const LONGEST_TIMER_MS = 2_147_483_647;

@@ -193,6 +193,42 @@ describe("the wake planner's ticks", () => {
     }
   });
 
+  it("plans its ticks again when the clock is set back months, rather than wait for the old instants", async () => {
+    const { planner, restore } = ticking();
+    try {
+      const ran: number[] = [];
+      planner.every(() => void ran.push(Date.now()), 60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ran).toHaveLength(1);
+      // A test's clock set back to March: the next tick was planned for October.
+      const march = Date.parse("2026-03-02T02:10:00.000Z");
+      vi.setSystemTime(march);
+      planner.clockMoved();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(ran.length).toBeGreaterThanOrEqual(2);
+      expect((ran[1] ?? 0) - march).toBeLessThanOrEqual(60_000 + 30_000);
+    } finally {
+      restore();
+    }
+  });
+
+  it("waits at most the longest timer Node keeps for a plan further than that", async () => {
+    const { planner, restore } = ticking();
+    const delays: number[] = [];
+    const faked = globalThis.setTimeout;
+    globalThis.setTimeout = ((callback: () => void, ms?: number) => {
+      delays.push(ms ?? 0);
+      return faked(callback, ms);
+    }) as typeof setTimeout;
+    try {
+      planner.after(() => {}, 60 * 24 * 60 * 60_000);
+      expect(Math.max(...delays)).toBeLessThanOrEqual(2_147_483_647);
+    } finally {
+      globalThis.setTimeout = faked;
+      restore();
+    }
+  });
+
   it("with nothing planned and nothing ticking, runs no timer; a one-off callback runs once", async () => {
     const { planner, fires, restore } = ticking();
     try {

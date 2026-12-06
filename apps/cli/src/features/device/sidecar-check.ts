@@ -391,8 +391,9 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
         return { kind: "noted", muted: payload.event === "mute.on" };
       case "report":
         return { kind: "noted", muted: false };
-      // The device endpoint refuses it before it reaches here: a sidecar may not force the board's load.
+      // The device endpoint refuses these before they reach here: a sidecar may not force the board's load or step the clock.
       case "simulate":
+      case "clock":
         return undefined;
     }
   };

@@ -32,6 +32,7 @@ import type {
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
 import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
+import { deviceNow, OWNER_TIME, readSimulatedClock } from "../../src/features/device/device-time.js";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -2484,6 +2485,76 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(doctor.runtime.simulate).toBe(true);
   });
 
+  it("lets a test step the clock of an owner started with --simulate: quiet hours, the prompt and the folder follow", async () => {
+    const directory = directories.create();
+    const requests: string[] = [];
+    const fixture = createFixtureModel({ turns: [{ text: SUNNY }] });
+    const model: ModelPort = {
+      ...fixture,
+      stream: async (request, options) => {
+        requests.push(JSON.stringify(request));
+        return await fixture.stream(request, options);
+      },
+    };
+    vi.stubEnv("TAVI_SIMULATE", "1");
+    let handle: ServeHandle;
+    try {
+      handle = await startDevice(directory, model);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await setSettings(handle.runtime.store.asPort().repositories, {
+      timezone: "UTC",
+      sensorOnArrive: "Greet them.",
+      sensorQuietHours: { start: "22:00", end: "08:00" },
+    });
+    const sidecar = await attachDevice(directory);
+    // The device's own endpoint refuses it: a sidecar may not step the owner's clock.
+    expect(await sidecar.request("device", { action: "clock", set: "2026-03-02T02:10:00Z" }, "c0")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED" },
+    });
+    const live = await findLiveOwner(directory);
+    if (live === undefined) throw new Error("no owner");
+    const owner = await createIpcClient({ ...live, maxAttempts: 1 });
+    running.push(() => owner.close());
+    expect(await owner.request("device", { action: "clock", set: "2026-03-02T02:10:00Z", advanceMs: 1 }, "c1")).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT" },
+    });
+    const set = (await owner.request("device", { action: "clock", set: "2026-03-02T02:10:00Z" }, "c2")).result as { now: string };
+    expect(set.now).toMatch(/^2026-03-02T02:10:/u);
+    // 02:10 is in the quiet hours: an arrival starts no greeting.
+    const arrived = await sidecar.request("device", { action: "sensor", event: "person.appeared", eventId: "q1", source: "cam0" }, "q1");
+    expect(arrived.result).toEqual({ kind: "ignored", reason: "quiet-hours" });
+    // The prompt's local time is the stepped one.
+    await sidecar.request("device", utterance("What is the weather like?", "u1"), "u1");
+    await waitFor(() => requests.length > 0);
+    expect(requests[0]).toMatch(/02:1[01]/u);
+    // Moved on past the quiet hours, it greets.
+    const later = (await owner.request("device", { action: "clock", advanceMs: 6 * 60 * 60 * 1000 }, "c3")).result as { now: string };
+    expect(later.now).toMatch(/^2026-03-02T08:1/u);
+    // The folder keeps the step, for `sensor review` and for the owner started again.
+    expect(readSimulatedClock(deviceDirectoryOf({ dataDirectory: directory }))).toBeTypeOf("number");
+    expect(deviceNow(deviceDirectoryOf({ dataDirectory: directory })).toISOString()).toMatch(/^2026-03-02T08:1/u);
+    // Stopped, the process reads real time again; started again under --simulate, it goes on from the step.
+    await handle.shutdown("test restart");
+    expect(OWNER_TIME.offsetMs()).toBe(0);
+    vi.stubEnv("TAVI_SIMULATE", "1");
+    let again: ServeHandle;
+    try {
+      again = await startDevice(directory, model);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(again.runtime.clock.now()).toMatch(/^2026-03-02T08:1/u);
+    // Started without the flag, it reads real time and forgets the step.
+    await again.shutdown("test restart");
+    const plain = await startDevice(directory, model);
+    expect(Math.abs(Date.parse(plain.runtime.clock.now()) - Date.now())).toBeLessThan(60_000);
+    expect(readSimulatedClock(deviceDirectoryOf({ dataDirectory: directory }))).toBeUndefined();
+  });
+
   it("refuses a forced load on an owner not started with --simulate", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
@@ -2492,6 +2563,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const owner = await createIpcClient({ ...live, maxAttempts: 1 });
     running.push(() => owner.close());
     expect(await owner.request("device", { action: "simulate", qos: "conserve" }, "s1")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED", message: expect.stringContaining("--simulate") },
+    });
+    expect(await owner.request("device", { action: "clock", advanceMs: 1_000 }, "c1")).toMatchObject({
       ok: false,
       error: { code: "NOT_AUTHORIZED", message: expect.stringContaining("--simulate") },
     });

@@ -24,6 +24,7 @@ import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { configCommand } from "../config/client.js";
 import { listCredentialRefs } from "../credentials/store.js";
+import { deviceNow } from "../device/device-time.js";
 import { deviceDirectoryOf } from "../device/folder.js";
 import { readLearned, writeLearned, type LearnedFile } from "../device/learned.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
@@ -38,11 +39,14 @@ export interface SensorStatement {
   readonly acceptRate: number;
 }
 
-/** `tavi sensor review|report|source`. */
+/**
+ * `tavi sensor review|report|source`. The time is the device's: real, unless an owner started with `--simulate` stepped
+ * its clock, when a reset is stamped in that stepped time, as the decisions it hides were.
+ */
 export async function sensorCliCommand(
   options: ResolvedDataDirectory<SensorCliOptions>,
   io: CliIo,
-  now: () => Date = () => new Date(),
+  now: () => Date = () => deviceNow(deviceDirectoryOf(options)),
 ): Promise<number> {
   if (options.action === "source") return await sourceCommand(options, io);
   return options.action === "report" ? await reportCommand(options, io, now) : await reviewCommand(options, io, now);

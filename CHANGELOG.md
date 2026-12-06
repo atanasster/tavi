@@ -49,6 +49,12 @@ change behaviour or stored data.
 - `tavi serve --simulate` (or `TAVI_SIMULATE=1`) under `--profile device` lets
   a test force the board's load with `tavi device simulate-qos <level>`;
   `tavi doctor` and `tavi device status` say when it is on.
+- Under `--simulate`, `tavi device simulate-clock --set <time> | --advance
+  <ms>` steps the owner's clock: the prompt's local time, quiet hours,
+  debounce, caps and relearning follow it, and `tavi sensor review` stamps a
+  reset in the same time. The device endpoint refuses it.
+- The due-work planner waits at most the longest timer Node keeps, and plans
+  its ticks again when the wall clock goes back.
 - `device.sock` has a protocol version of its own, taken in a range (today 9
   to 9), and the discovery file names both ends of it.
 - Two owners can run on one computer, each with a data directory and a device

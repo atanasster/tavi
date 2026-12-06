@@ -7,10 +7,12 @@ import { nowTimestamp } from "@tavi/contracts/util";
  * Ids are prefixed and monotonically suffixed so a fixture can assert on
  * ordering without pretending to control wall-clock time.
  */
-export function createClock(): ClockPort {
+export function createClock(nowMs?: () => number): ClockPort {
   let counter = 0;
   return {
-    now: nowTimestamp,
+    // A host may read a clock of its own (an owner's stepped one, under `--simulate`): the prompt's local time and
+    // every deadline the runtime keeps follow it.
+    now: nowMs === undefined ? nowTimestamp : () => new Date(nowMs()).toISOString(),
     newEpochId: () => {
       counter += 1;
       return `epoch-${Date.now().toString(36)}-${counter.toString(36)}`;
