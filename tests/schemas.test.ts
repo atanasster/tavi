@@ -1,11 +1,12 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { contractJsonSchemas, SCHEMA_RULES } from "@tavi/contracts/schema-rules";
+import { contractJsonSchemas, SCHEMA_FILES, SCHEMA_RULES } from "@tavi/contracts/schema-rules";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
-import { SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/export-schemas.mjs";
+import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
+import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/export-schemas.mjs";
 
 /**
  * A validator that is not Zod: ajv's draft 2020-12 build, strict, knowing the files' own annotations. `strictRequired`
@@ -34,11 +35,7 @@ function rulesIn(value: unknown, found: Set<string>): Set<string> {
 describe("the contracts as JSON Schema", () => {
   it("are what the contracts give now (regenerate: pnpm --filter @tavi/contracts run build && node scripts/export-schemas.mjs)", () => {
     const files = schemaFiles();
-    expect(
-      readdirSync(SCHEMAS_DIRECTORY)
-        .filter((name) => name.endsWith(".schema.json"))
-        .sort(),
-    ).toEqual(Object.keys(files).sort());
+    expect(exportedFilesIn(SCHEMAS_DIRECTORY)).toEqual(Object.keys(files).sort());
     for (const [name, text] of Object.entries(files)) expect(readFileSync(join(SCHEMAS_DIRECTORY, name), "utf8"), name).toBe(text);
   });
 
@@ -57,5 +54,71 @@ describe("the contracts as JSON Schema", () => {
       for (const id of Object.keys(schema["$defs"] as object))
         expect(validator.getSchema(`${String(schema["$id"])}#/$defs/${id}`), `${name} ${id}`).toBeTypeOf("function");
     }
+  });
+});
+
+/**
+ * Whether `issues`, Zod's refusal of a case, come from `rule`: one whose message matches the rule's, or, for a rule
+ * named by its schema, custom issues only. A case with no rule must match no rule's message.
+ */
+function refusedFor(rule: string | undefined, issues: readonly { readonly code: string; readonly message: string }[]): boolean {
+  const matches = (entry: (typeof SCHEMA_RULES)[number], message: string): boolean =>
+    typeof entry.message === "string" ? entry.message === message : entry.message?.test(message) === true;
+  if (rule === undefined) return !issues.some(({ message }) => SCHEMA_RULES.some((entry) => matches(entry, message)));
+  const entry = SCHEMA_RULES.find((one) => one.rule === rule);
+  if (entry === undefined) return false;
+  return entry.message === undefined
+    ? issues.length > 0 && issues.every(({ code }) => code === "custom")
+    : issues.some(({ message }) => matches(entry, message));
+}
+
+describe("the accept and reject vectors", () => {
+  const files = contractJsonSchemas().files;
+  const cases = Object.entries(SCHEMA_VECTORS).flatMap(([contract, vectors]) => vectors.map((vector) => ({ contract, ...vector })));
+
+  it("give the stated result under Zod, for the stated rule, and the schema-only result under ajv", () => {
+    const validators = new Map<string, Ajv2020>();
+    for (const { contract, name, schema, value, valid, rule, bounded } of cases) {
+      const file = `${contract}.schema.json`;
+      const zod = SCHEMA_FILES.find((one) => one.file === file)?.defs[schema];
+      expect(zod, `${file} has ${schema}`).toBeDefined();
+      const parsed = zod?.safeParse(value);
+      expect(parsed?.success, `${contract}: ${name} (Zod)`).toBe(valid);
+      if (parsed?.success === false)
+        expect(
+          refusedFor(rule, parsed.error.issues),
+          `${contract}: ${name} refused for ${rule ?? "its shape"}: ${JSON.stringify(parsed.error.issues)}`,
+        ).toBe(true);
+      let validator = validators.get(file);
+      if (validator === undefined) {
+        validator = ajv();
+        validator.addSchema(files[file] as object);
+        validators.set(file, validator);
+      }
+      const check = validator.getSchema(`${String(files[file]?.["$id"])}#/$defs/${schema}`);
+      // A case a rule decides passes the schema alone, unless it breaks a bound the rule gives.
+      const expected = rule === undefined ? valid : bounded !== true;
+      expect(check?.(value), `${contract}: ${name} (ajv) ${JSON.stringify(check?.errors)}`).toBe(expected);
+    }
+  });
+
+  it("refuse something under every rule, but those a value breaking them is dropped under", () => {
+    const refused = new Set(cases.flatMap(({ valid, rule }) => (valid || rule === undefined ? [] : [rule])));
+    const shown = new Set(cases.flatMap(({ rule }) => (rule === undefined ? [] : [rule])));
+    for (const rule of shown)
+      expect(
+        SCHEMA_RULES.some((one) => one.rule === rule),
+        `${rule} is a rule`,
+      ).toBe(true);
+    for (const { rule } of SCHEMA_RULES)
+      expect(rule in LENIENT_RULES ? shown.has(rule) : refused.has(rule), `a case for ${rule}`).toBe(true);
+  });
+
+  it("accept something in every contract", () => {
+    for (const [contract, vectors] of Object.entries(SCHEMA_VECTORS))
+      expect(
+        vectors.some(({ valid }) => valid),
+        contract,
+      ).toBe(true);
   });
 });

@@ -20,6 +20,15 @@ Some checks are code, not shape: a card takes the approval slot only when it is 
 
 Two families also give a bound JSON Schema can check: a UTF-8 byte limit (`utf8-bytes`) gives `maxLength` equal to the byte limit, a correct upper bound in characters, and a key limit (`max-keys`, `text-ref.params`) gives `maxProperties`.
 
+## Accept and reject vectors
+
+`vectors/<contract>.json` holds cases for each schema file: a value, the definition it is checked against, whether Tavi takes it (`valid`), and for a case a rule decides, that rule. Run an implementation's own validator over them:
+
+- A case with no `rule` gets the stated result from the schema alone.
+- A case with a `rule` passes the schema alone, unless it is marked `bounded`: it breaks a `maxLength` or `maxProperties` the rule gives, and the schema refuses it too, even where Tavi drops the value rather than refuse it. An implementation that checks the rule itself gets the stated result.
+
+Every rule has a case Tavi refuses, except the two whose value Tavi drops rather than refuses (an error's `i18n`), which have a case that shows it.
+
 ## Answers are open, payloads are closed
 
 What a device sends is strict (`additionalProperties: false`): the owner refuses a field it does not know. What the owner answers is open: a later owner may add a field, and a sidecar should ignore one it does not know.
@@ -32,4 +41,4 @@ The files come from `@tavi/contracts` (`schema-rules.ts`, which also holds the r
 pnpm --filter @tavi/contracts run build && node scripts/export-schemas.mjs
 ```
 
-`tests/schemas.test.ts` fails when a file is not what the contracts give now, when a refinement has no rule, and when a file is not valid draft 2020-12 under ajv.
+The vectors come from the table in `packages/contracts/test/fixtures/schema-vectors.mjs`. `tests/schemas.test.ts` fails when a file is not what the contracts give now, when a refinement has no rule, when a file is not valid draft 2020-12 under ajv, when Zod does not give a case's stated result, when ajv disagrees with a case no rule decides, and when a rule has no case.
