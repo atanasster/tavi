@@ -6,6 +6,20 @@ change behaviour or stored data.
 
 ## Unreleased
 
+### Upgrading
+
+- An install from before packs keeps everything: the installer counts an
+  install without `$TAVI_HOME/app/.tavi-install.json` as full, so its first
+  upgrade installs every pack, and the data directory (settings, channels,
+  which plugins are on) is not touched. To slim it, `tavi plugins available`
+  lists the packs with their size and measured cost, and `tavi plugins remove
+  <pack>` takes one out (with `tavi serve` stopped, or `--restart` under its
+  service unit); a removed pack's plugin shows as `not installed` and keeps
+  its saved settings. Rerunning the installer with
+  `TAVI_INSTALL_PROFILE=device TAVI_PACKS=…` starts again from core and the
+  packs named, and `tavi plugins install --rollback` undoes the last change.
+  See [Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
+
 ### Added
 
 - A built-in plugin whose package is not installed is shown as `not

@@ -562,6 +562,32 @@ install stopped between its two renames, leaving no `app`, is finished or
 undone by the next run before it does anything else. On a device, `TAVI_HOME`
 and `TAVI_BIN_DIR` are all it needs, with the Node it runs on first on `PATH`.
 
+### Upgrading to packs, and slimming an install
+
+An install made before packs (no `.tavi-install.json`) keeps everything on
+its first upgrade: it is counted as full, so every pack is installed and every
+plugin works as before. The data directory is not touched by the installer:
+settings, saved channels and connections, and which plugins are on or off all
+stay as they were.
+
+To slim it afterwards, see what it holds and what each pack costs, then take
+out what the device does not use:
+
+```bash
+tavi plugins available
+tavi plugins remove browser
+```
+
+`remove` refuses core and any pack another installed pack needs, and does not
+run while `tavi serve` runs from the install: stop it first, or pass
+`--restart` for an owner run by its service unit. A plugin whose pack is
+removed shows as `not installed`; its saved settings stay in the data
+directory and are used again once the pack is back (`tavi plugins install
+<pack>`). To start again from core alone instead, run the installer with a
+profile and the packs to keep, such as
+`TAVI_INSTALL_PROFILE=device TAVI_PACKS=pdf,telegram`. `tavi plugins install
+--rollback` brings back the install before the last change.
+
 A build with new migrations makes the directory unreadable to older builds:
 rolling back is `tavi restore` from the backup. A CLI and an owner of different
 builds (different IPC protocol) refuse to talk, with "restart the service".
