@@ -17,6 +17,7 @@ export default defineConfig({
     "src/locales/core-canvas-bg.ts",
     "src/plugin-sdk.ts",
     "src/print-theme.ts",
+    "src/schema-rules.ts",
     "src/url-text.ts",
     "src/util.ts",
     "src/zod-util.ts",

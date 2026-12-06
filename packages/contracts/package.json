@@ -77,6 +77,11 @@
       "types": "./dist/locales/core-canvas-bg.d.mts",
       "import": "./dist/locales/core-canvas-bg.mjs"
     },
+    "./schema-rules": {
+      "development": "./src/schema-rules.ts",
+      "types": "./dist/schema-rules.d.mts",
+      "import": "./dist/schema-rules.mjs"
+    },
     "./print-theme": {
       "development": "./src/print-theme.ts",
       "types": "./dist/print-theme.d.mts",
@@ -164,6 +169,10 @@
       "./locales/core-canvas-bg": {
         "types": "./dist/locales/core-canvas-bg.d.mts",
         "import": "./dist/locales/core-canvas-bg.mjs"
+      },
+      "./schema-rules": {
+        "types": "./dist/schema-rules.d.mts",
+        "import": "./dist/schema-rules.mjs"
       },
       "./print-theme": {
         "types": "./dist/print-theme.d.mts",

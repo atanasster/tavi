@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/atanasster/tavi/blob/main/docs/schemas/embodiment.schema.json",
+  "title": "Tavi embodiment cues",
+  "description": "What the agent's body is told: the cue, where to attend, and the speech track a mouth and a head move with.",
+  "$defs": {
+    "EmbodimentCue": {
+      "type": "object",
+      "properties": {
+        "lifecycle": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "listening",
+            "thinking",
+            "speaking",
+            "muted",
+            "asleep",
+            "error"
+          ]
+        },
+        "affect": {
+          "type": "object",
+          "properties": {
+            "expression": {
+              "type": "string",
+              "enum": [
+                "neutral",
+                "happy",
+                "sad",
+                "angry",
+                "relaxed",
+                "surprised"
+              ]
+            }
+          },
+          "required": [
+            "expression"
+          ],
+          "additionalProperties": false
+        },
+        "gesture": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "nod",
+                "shake",
+                "tilt",
+                "glance",
+                "acknowledge"
+              ]
+            },
+            "intensity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            }
+          },
+          "required": [
+            "kind",
+            "intensity",
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "lifecycle",
+        "affect"
+      ],
+      "additionalProperties": false
+    },
+    "EmbodimentGaze": {
+      "type": "object",
+      "properties": {
+        "azimuthDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "elevationDeg": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "azimuthDeg",
+        "weight"
+      ],
+      "additionalProperties": false
+    },
+    "SpeechTrack": {
+      "type": "object",
+      "properties": {
+        "chunkId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "frameMs": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200
+        },
+        "levels": {
+          "type": "string",
+          "pattern": "^[0-9]{0,400}$"
+        },
+        "shapes": {
+          "type": "string",
+          "pattern": "^[ABCDEFX]{0,400}$"
+        },
+        "ageMs": {
+          "type": "integer",
+          "minimum": -60000,
+          "maximum": 60000
+        }
+      },
+      "required": [
+        "chunkId",
+        "frameMs",
+        "levels",
+        "ageMs"
+      ],
+      "additionalProperties": false
+    },
+    "MeasuredSpeech": {
+      "type": "object",
+      "properties": {
+        "frameMs": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200
+        },
+        "levels": {
+          "type": "string",
+          "pattern": "^[0-9]{1,400}$"
+        },
+        "shapes": {
+          "type": "string",
+          "pattern": "^[ABCDEFX]{1,400}$"
+        }
+      },
+      "required": [
+        "frameMs",
+        "levels"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

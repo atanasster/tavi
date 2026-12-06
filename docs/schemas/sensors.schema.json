@@ -1,0 +1,620 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/atanasster/tavi/blob/main/docs/schemas/sensors.schema.json",
+  "title": "Tavi sensor kinds",
+  "description": "An observation's data on the wire (SensorData), and each sensor kind's own data (x-tavi-kinds).",
+  "x-tavi-kinds": {
+    "presence.entered": "#/$defs/SensorKind.presence.entered",
+    "presence.left": "#/$defs/SensorKind.presence.left",
+    "gesture.wave": "#/$defs/SensorKind.gesture.wave",
+    "gesture.point": "#/$defs/SensorKind.gesture.point",
+    "visual.scene_changed": "#/$defs/SensorKind.visual.scene_changed",
+    "visual.objects": "#/$defs/SensorKind.visual.objects",
+    "attention.facing": "#/$defs/SensorKind.attention.facing",
+    "audio.event": "#/$defs/SensorKind.audio.event",
+    "audio.direction": "#/$defs/SensorKind.audio.direction",
+    "contact.opened": "#/$defs/SensorKind.contact.opened",
+    "contact.closed": "#/$defs/SensorKind.contact.closed",
+    "button.pressed": "#/$defs/SensorKind.button.pressed",
+    "safety.smoke": "#/$defs/SensorKind.safety.smoke",
+    "safety.co": "#/$defs/SensorKind.safety.co",
+    "safety.water": "#/$defs/SensorKind.safety.water",
+    "env.reading": "#/$defs/SensorKind.env.reading",
+    "os.idle": "#/$defs/SensorKind.os.idle",
+    "os.mic": "#/$defs/SensorKind.os.mic",
+    "os.focus": "#/$defs/SensorKind.os.focus",
+    "os.power": "#/$defs/SensorKind.os.power",
+    "os.meeting": "#/$defs/SensorKind.os.meeting",
+    "motion.pickup": "#/$defs/SensorKind.motion.pickup",
+    "mute.on": "#/$defs/SensorKind.mute.on",
+    "mute.off": "#/$defs/SensorKind.mute.off"
+  },
+  "$defs": {
+    "SensorData": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 128
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "maxProperties": 16,
+      "x-tavi-rules": [
+        {
+          "rule": "max-keys",
+          "text": "At most the stated number of keys."
+        },
+        {
+          "rule": "utf8-bytes",
+          "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+        }
+      ]
+    },
+    "SensorKind.presence.entered": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "SensorKind.presence.left": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "SensorKind.gesture.wave": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "SensorKind.gesture.point": {
+      "type": "object",
+      "properties": {
+        "zone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        }
+      },
+      "required": [
+        "zone"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.visual.scene_changed": {
+      "type": "object",
+      "properties": {
+        "zone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SensorKind.visual.objects": {
+      "type": "object",
+      "properties": {
+        "bag": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "bagZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "book": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "bookZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "bottle": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "bottleZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "bowl": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "bowlZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "box": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "boxZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "chair": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "chairZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "cat": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "catZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "clock": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "clockZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "cup": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "cupZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "dog": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "dogZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "glasses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "glassesZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "keys": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "keysZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "laptop": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "laptopZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "phone": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "phoneZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "plant": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "plantZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "plate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "plateZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "remote": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "remoteZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "shoe": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "shoeZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "table": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "tableZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "toy": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "toyZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "tv": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "tvZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "umbrella": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "umbrellaZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "wallet": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "walletZone": {
+          "type": "string",
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "x-tavi-rules": [
+        {
+          "rule": "sensor.visual-objects",
+          "text": "At most 8 objects are named, and a zone key (<label>Zone) only beside its label."
+        }
+      ]
+    },
+    "SensorKind.attention.facing": {
+      "type": "object",
+      "properties": {
+        "facing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "facing"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.audio.event": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.audio.direction": {
+      "type": "object",
+      "properties": {
+        "azimuthDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "elevationDeg": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        }
+      },
+      "required": [
+        "azimuthDeg"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.button.pressed": {
+      "type": "object",
+      "properties": {
+        "button": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "SensorKind.env.reading": {
+      "type": "object",
+      "properties": {
+        "quantity": {
+          "type": "string",
+          "enum": [
+            "temperatureC",
+            "humidityPct",
+            "illuminanceLux",
+            "co2Ppm",
+            "airQualityIndex",
+            "noiseDb"
+          ]
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "quantity",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.os.idle": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000
+        }
+      },
+      "required": [
+        "seconds"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.os.mic": {
+      "type": "object",
+      "properties": {
+        "inUse": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "inUse"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.os.focus": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.os.power": {
+      "type": "object",
+      "properties": {
+        "onBattery": {
+          "type": "boolean"
+        },
+        "batteryPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "throttled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

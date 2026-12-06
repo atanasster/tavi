@@ -161,6 +161,8 @@ The folder is made `0750` when it is missing, and the owner refuses to start on 
 
 A connection on the device endpoint may send two commands, `device` and `unsubscribe`. Anything else is refused `NOT_AUTHORIZED`: no settings, no approvals, no other chats, no `run`. The commands are in [IPC.md](IPC.md#a-spoken-device). A Windows owner has no device endpoint.
 
+A sidecar written in another language checks itself against the same contracts as JSON Schema: what it sends, what the owner answers each action with, the events it is sent and the frames on the socket, in [schemas/](schemas/README.md).
+
 ## A spoken turn
 
 The sidecar sends each final transcript as an `utterance`, with the language it heard it in when its recogniser knows (the wake phrase heard, or the recogniser that answered). The owner matches it against the [fast intents](#fast-intents) first, then the [command model](#commands-without-the-model), in that language and then the workspace's:

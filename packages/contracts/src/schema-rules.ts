@@ -1,0 +1,361 @@
+import { z } from "zod";
+
+import {
+  DEVICE_ANSWER_SCHEMAS,
+  DEVICE_COMMANDS,
+  DeviceDecideResultSchema,
+  DeviceDiscoverySchema,
+  DeviceDisplayResultSchema,
+  DeviceEffectSchema,
+  DeviceFrameResultSchema,
+  DeviceInputResultSchema,
+  DeviceInterruptResultSchema,
+  DevicePartialResultSchema,
+  DevicePayloadSchema,
+  DeviceSensorResultSchema,
+  DeviceSettingsResultSchema,
+  DeviceSpokenResultSchema,
+  DeviceTimingResultSchema,
+  DeviceUtteranceResultSchema,
+  DeviceWakeResultSchema,
+  DeviceWatchResultSchema,
+} from "./device-ipc.js";
+import { DISPLAY_APPROVAL_ARM_MS, DisplayCapabilitiesSchema, DisplayFrameSchema, DisplayInputSchema } from "./display.js";
+import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, SpeechTrackSchema } from "./embodiment.js";
+import { DeviceClientEventSchema } from "./events.js";
+import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
+import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
+import { PackManifestSchema } from "./packs.js";
+import { SENSOR_KINDS, SensorDataSchema, VISUAL_OBJECTS_MAX } from "./sensor-kinds.js";
+import { TEXT_REF_DEPTH_MAX, TEXT_REF_PARAMS_MAX, TextRefSchema } from "./text-ref.js";
+import { STALE_WEB_PATTERN_MESSAGE } from "./tool-policy.js";
+
+/**
+ * The device-facing contracts as JSON Schema (draft 2020-12), for a sidecar, firmware or screen written in another
+ * language: `scripts/export-schemas.mjs` writes `docs/schemas/*.json` from `contractJsonSchemas()`, and a test fails
+ * when the files are not what it gives now.
+ *
+ * JSON Schema cannot say everything Zod checks: a refinement (`.refine`, `.superRefine`) is code. So every
+ * refinement in an exported schema has an entry in `SCHEMA_RULES`, written beside the node it constrains as
+ * `x-tavi-rules`. A refinement with no
+ * entry fails the export. A UTF-8 byte limit also gives `maxLength` (a code point is at least a byte, so the bound
+ * holds), and a key limit `maxProperties`.
+ *
+ * Not on the owner's path: a subpath of its own (`@tavi/contracts/schema-rules`), loaded only by the export and its
+ * tests.
+ */
+
+/** One refinement, named once: `rule` is its stable id, `text` what it requires. */
+export interface SchemaRule {
+  readonly rule: string;
+  readonly text: string;
+  /** The refinement's own message, or a pattern for a family of them (a byte limit per field). */
+  readonly message?: string | RegExp;
+  /** A refinement with no message (`.superRefine`): the schema that carries it. */
+  readonly schema?: z.ZodType;
+  /** A key limit the rule gives an object, as `maxProperties`, when its message does not say it ("at most N keys"). */
+  readonly maxProperties?: number;
+}
+
+export const SCHEMA_RULES: readonly SchemaRule[] = [
+  { rule: "utf8-bytes", text: "The string's UTF-8 encoding is at most the stated number of bytes.", message: /^at most \d+ bytes$/ },
+  { rule: "max-keys", text: "At most the stated number of keys.", message: /^at most \d+ keys$/ },
+  { rule: "device.utterance.words", text: "An utterance's text is not blank.", message: "an utterance needs words" },
+  { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },
+  {
+    rule: "device.sensor.event-or-kind",
+    text: "A sensor observation names exactly one of event and kind.",
+    message: "a sensor observation names its event or its kind, one of the two",
+  },
+  {
+    rule: "motion.hello.limits",
+    text: "A controller hello before version 4 names its limits.",
+    message: "a controller before version 4 names its limits",
+  },
+  {
+    rule: "motion.hello.display",
+    text: "Only a version 4 controller hello has a display.",
+    message: "only a version 4 controller has a screen",
+  },
+  { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
+  {
+    rule: "display.card.approval-slot",
+    text: "A card takes the approval slot exactly when its kind is approval.",
+    message: "an approval and only an approval takes the approval slot",
+  },
+  {
+    rule: "display.card.tainted",
+    text: "A tainted card never takes the approval slot.",
+    message: "a tainted card never takes the approval slot",
+  },
+  {
+    rule: "display.card.approval-arm",
+    text: `An approval card's armMs is at least ${String(DISPLAY_APPROVAL_ARM_MS)}.`,
+    message: "an approval is armed for at least DISPLAY_APPROVAL_ARM_MS",
+  },
+  {
+    rule: "display.card.choices",
+    text: "A card has choices exactly when its kind is choice.",
+    message: "a choice card, and only one, has choices",
+  },
+  { rule: "display.card.choice-ids", text: "A card's choice ids are unique.", message: "choice ids are unique" },
+  { rule: "display.clear.card-id", text: "Only a clear of a card names a cardId.", message: "only a card is cleared by its id" },
+  { rule: "display.scene.slots", text: "A scene has at most one card per slot.", message: "one card a slot" },
+  { rule: "display.scene.card-ids", text: "A scene's card ids are unique.", message: "card ids are unique" },
+  {
+    rule: "display.input.card",
+    text: "An accept, decline, cancel or select names its card.",
+    message: "an answer names its card",
+  },
+  {
+    rule: "display.input.choice",
+    text: "An input names a choiceId exactly when its action is select.",
+    message: "a select, and only a select, names a choice",
+  },
+  {
+    rule: "sensor.visual-objects",
+    text: `At most ${String(VISUAL_OBJECTS_MAX)} objects are named, and a zone key (<label>Zone) only beside its label.`,
+    schema: SENSOR_KINDS["visual.objects"].data,
+  },
+  {
+    rule: "text-ref.params",
+    text: `A text reference has at most ${String(TEXT_REF_PARAMS_MAX)} parameters.`,
+    message: "too many parameters",
+    maxProperties: TEXT_REF_PARAMS_MAX,
+  },
+  { rule: "text-ref.depth", text: `A text reference nests at most ${String(TEXT_REF_DEPTH_MAX)} deep.`, message: "nested too deeply" },
+  {
+    rule: "tool-pattern.web",
+    text: 'A tool pattern is not a dotted "web." one: web_search, web_fetch or web_* name those tools.',
+    message: STALE_WEB_PATTERN_MESSAGE,
+  },
+  {
+    rule: "packs.ids",
+    text: "Pack ids are unique, and every id a profile, needs or uses names is a listed pack's.",
+    schema: PackManifestSchema,
+  },
+];
+
+/** One JSON Schema file: its name, what it holds, and the schemas in its `$defs` by id. */
+interface SchemaFile {
+  readonly file: string;
+  readonly title: string;
+  readonly description: string;
+  readonly defs: Readonly<Record<string, z.ZodType>>;
+  /** More, written at the top of the file as it is. */
+  readonly extra?: Readonly<Record<string, unknown>>;
+}
+
+/** The answer schemas by id, so a shared one is one `$def`. */
+const DEVICE_ANSWERS: Readonly<Record<string, z.ZodType>> = {
+  DeviceWakeResult: DeviceWakeResultSchema,
+  DeviceUtteranceResult: DeviceUtteranceResultSchema,
+  DevicePartialResult: DevicePartialResultSchema,
+  DeviceInterruptResult: DeviceInterruptResultSchema,
+  DeviceSpokenResult: DeviceSpokenResultSchema,
+  DeviceTimingResult: DeviceTimingResultSchema,
+  DeviceDecideResult: DeviceDecideResultSchema,
+  DeviceSettingsResult: DeviceSettingsResultSchema,
+  DeviceWatchResult: DeviceWatchResultSchema,
+  DeviceDisplayResult: DeviceDisplayResultSchema,
+  DeviceInputResult: DeviceInputResultSchema,
+  DeviceFrameResult: DeviceFrameResultSchema,
+  DeviceSensorResult: DeviceSensorResultSchema,
+};
+
+const idOfAnswer = (schema: z.ZodType): string => {
+  const found = Object.entries(DEVICE_ANSWERS).find(([, answer]) => answer === schema);
+  if (found === undefined) throw new Error("a device answer schema has no id");
+  return found[0];
+};
+
+/** A request on `device.sock`: only its commands. Its `device` payload is `DevicePayload` in `device.schema.json`. */
+const DeviceRequestSchema = IpcRequestSchema.extend({ command: z.enum(DEVICE_COMMANDS) });
+/** An event frame on `device.sock`: only the events an owner sends a device. */
+const DeviceEventFrameSchema = IpcEventSchema.extend({ event: DeviceClientEventSchema });
+
+const sensorKindId = (kind: string): string => `SensorKind.${kind}`;
+
+export const SCHEMA_FILES: readonly SchemaFile[] = [
+  {
+    file: "device.schema.json",
+    title: "Tavi device socket: payloads, answers and events",
+    description:
+      "What a device's sidecar sends the owner on device.sock (DevicePayload, the device command's payload), what the owner answers each action with (x-tavi-answers), and the events it sends a device (DeviceEvent).",
+    defs: {
+      DevicePayload: DevicePayloadSchema,
+      ...DEVICE_ANSWERS,
+      DeviceEffect: DeviceEffectSchema,
+      DeviceEvent: DeviceClientEventSchema,
+      DeviceDiscovery: DeviceDiscoverySchema,
+    },
+    extra: {
+      "x-tavi-answers": Object.fromEntries(
+        Object.entries(DEVICE_ANSWER_SCHEMAS).map(([action, schema]) => [action, `#/$defs/${idOfAnswer(schema)}`]),
+      ),
+    },
+  },
+  {
+    file: "device-wire.schema.json",
+    title: "Tavi device socket: frames",
+    description:
+      "The newline-delimited JSON frames on device.sock: the client's hello and request, the owner's ready, response and event. ",
+    defs: {
+      Hello: IpcHelloSchema,
+      Ready: IpcReadySchema,
+      Request: DeviceRequestSchema,
+      Response: IpcResponseSchema,
+      EventFrame: DeviceEventFrameSchema,
+      TextRef: TextRefSchema,
+    },
+  },
+  {
+    file: "motion.schema.json",
+    title: "Tavi motion line",
+    description:
+      "The frames on the line between the owner and a motion controller, each way, and the limits and envelope a controller names.",
+    defs: {
+      OwnerMotionFrame: OwnerMotionFrameSchema,
+      ControllerMotionFrame: ControllerMotionFrameSchema,
+      MotionLimits: MotionLimitsSchema,
+      MotionEnvelope: MotionEnvelopeSchema,
+    },
+  },
+  {
+    file: "display.schema.json",
+    title: "Tavi screens",
+    description: "The frames a screen is sent, what a screen says it can show, and what a person did on it.",
+    defs: { DisplayFrame: DisplayFrameSchema, DisplayCapabilities: DisplayCapabilitiesSchema, DisplayInput: DisplayInputSchema },
+  },
+  {
+    file: "embodiment.schema.json",
+    title: "Tavi embodiment cues",
+    description: "What the agent's body is told: the cue, where to attend, and the speech track a mouth and a head move with.",
+    defs: {
+      EmbodimentCue: EmbodimentCueSchema,
+      EmbodimentGaze: EmbodimentGazeSchema,
+      SpeechTrack: SpeechTrackSchema,
+      MeasuredSpeech: MeasuredSpeechSchema,
+    },
+  },
+  {
+    file: "sensors.schema.json",
+    title: "Tavi sensor kinds",
+    description: "An observation's data on the wire (SensorData), and each sensor kind's own data (x-tavi-kinds).",
+    defs: {
+      SensorData: SensorDataSchema,
+      ...Object.fromEntries(Object.entries(SENSOR_KINDS).map(([kind, { data }]) => [sensorKindId(kind), data])),
+    },
+    extra: { "x-tavi-kinds": Object.fromEntries(Object.keys(SENSOR_KINDS).map((kind) => [kind, `#/$defs/${sensorKindId(kind)}`])) },
+  },
+  {
+    file: "packs.schema.json",
+    title: "Tavi capability packs",
+    description: "packs.json in a release folder: the packs, their packages and costs, and each install shape's packs.",
+    defs: { PackManifest: PackManifestSchema },
+  },
+];
+
+/** The custom checks a node carries, each with its message when it has one. */
+function customChecksOf(schema: unknown): readonly { readonly message: string | undefined }[] {
+  const checks = (schema as { _zod?: { def?: { checks?: unknown } } })._zod?.def?.checks;
+  if (!Array.isArray(checks)) return [];
+  return checks.flatMap((check: { _zod?: { def?: { check?: unknown; error?: unknown } } }) => {
+    const def = check._zod?.def;
+    if (def?.check !== "custom") return [];
+    const error = def.error;
+    const message = typeof error === "function" ? (error as () => unknown)() : error;
+    return [{ message: typeof message === "string" ? message : undefined }];
+  });
+}
+
+/** The rule a check on `schema` is, if it has one. */
+function ruleOf(schema: unknown, message: string | undefined): SchemaRule | undefined {
+  return SCHEMA_RULES.find((entry) =>
+    entry.schema !== undefined
+      ? entry.schema === schema && message === undefined
+      : message !== undefined && (typeof entry.message === "string" ? entry.message === message : entry.message?.test(message) === true),
+  );
+}
+
+const limitOf = (message: string | undefined, unit: "bytes" | "keys"): number | undefined => {
+  const match = message === undefined ? null : new RegExp(`^at most (\\d+) ${unit}$`).exec(message);
+  return match === null ? undefined : Number(match[1]);
+};
+
+/** A refinement no rule names: its file and message (or none). */
+export interface UnruledRefinement {
+  readonly file: string;
+  readonly message: string | undefined;
+}
+
+/** One file as JSON Schema; the refinements with no rule are collected in `unruled`. */
+function fileSchema(file: SchemaFile, unruled: UnruledRefinement[]): Record<string, unknown> {
+  const registry = z.registry<{ id: string }>();
+  for (const [id, schema] of Object.entries(file.defs)) if (!registry.has(schema)) registry.add(schema, { id });
+  const out = z.toJSONSchema(registry, {
+    target: "draft-2020-12",
+    io: "input",
+    unrepresentable: "throw",
+    // Inline: a reader sees each frame whole. Only the schemas a file names (`defs`) are referred to by id.
+    reused: "inline",
+    uri: (id) => `#/$defs/${id}`,
+    override: (context) => {
+      const node: unknown = context.zodSchema;
+      const json = context.jsonSchema as Record<string, unknown>;
+      const rules: { rule: string; text: string }[] = [];
+      for (const { message } of customChecksOf(node)) {
+        const rule = ruleOf(node, message);
+        if (rule === undefined) {
+          unruled.push({ file: file.file, message });
+          continue;
+        }
+        if (!rules.some((one) => one.rule === rule.rule)) rules.push({ rule: rule.rule, text: rule.text });
+        const bytes = limitOf(message, "bytes");
+        if (bytes !== undefined && json["type"] === "string") json["maxLength"] = Math.min(Number(json["maxLength"] ?? bytes), bytes);
+        const keys = limitOf(message, "keys") ?? rule.maxProperties;
+        if (keys !== undefined && json["type"] === "object") json["maxProperties"] = keys;
+      }
+      if (rules.length > 0) json["x-tavi-rules"] = rules;
+      // `.readonly()` is a TypeScript matter; on the wire it would read as "the client must not change this".
+      delete json["readOnly"];
+    },
+  });
+  // Shared pieces come out under `__shared`, referred to from each root: hoist them beside the roots. One a named
+  // root is a reference to (a recursive schema's body) takes the root's name; any other is `shared.<n>`.
+  const sharedRef = (id: string): string => `#/$defs/__shared#/$defs/${id}`;
+  const roots = Object.entries(out.schemas).filter(([id]) => id !== "__shared");
+  const shared = (out.schemas["__shared"] as { $defs?: Record<string, unknown> } | undefined)?.$defs ?? {};
+  const names = new Map<string, string>();
+  for (const id of Object.keys(shared)) {
+    const owner = roots.find(([, schema]) => (schema as { $ref?: unknown }).$ref === sharedRef(id));
+    names.set(id, owner === undefined ? `shared.${id}` : `${owner[0]}.body`);
+  }
+  const defs: Record<string, unknown> = {};
+  for (const [id, schema] of roots) {
+    const { $schema: _schema, $id: _id, ...rest } = schema as Record<string, unknown>;
+    defs[id] = rest;
+  }
+  for (const [id, schema] of Object.entries(shared)) defs[names.get(id) ?? id] = schema;
+  const text = JSON.stringify({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: `https://github.com/atanasster/tavi/blob/main/docs/schemas/${file.file}`,
+    title: file.title,
+    description: file.description,
+    ...file.extra,
+    $defs: defs,
+  });
+  return JSON.parse(
+    text.replaceAll(/"#\/\$defs\/__shared#\/\$defs\/([^"]+)"/g, (_, id: string) => JSON.stringify(`#/$defs/${names.get(id) ?? id}`)),
+  ) as Record<string, unknown>;
+}
+
+/** Every file, by name, and the refinements no rule names (the export refuses to write while there are any). */
+export function contractJsonSchemas(): {
+  readonly files: Readonly<Record<string, Record<string, unknown>>>;
+  readonly unruled: readonly UnruledRefinement[];
+} {
+  const unruled: UnruledRefinement[] = [];
+  const files = Object.fromEntries(SCHEMA_FILES.map((file) => [file.file, fileSchema(file, unruled)]));
+  return { files, unruled };
+}
