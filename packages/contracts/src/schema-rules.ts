@@ -13,6 +13,7 @@ import {
   DevicePartialResultSchema,
   DevicePayloadSchema,
   DeviceSensorResultSchema,
+  DeviceClockResultSchema,
   DeviceSimulateResultSchema,
   DeviceSettingsResultSchema,
   DeviceSpokenResultSchema,
@@ -164,6 +165,7 @@ const DEVICE_ANSWERS: Readonly<Record<string, z.ZodType>> = {
   DeviceFrameResult: DeviceFrameResultSchema,
   DeviceSensorResult: DeviceSensorResultSchema,
   DeviceSimulateResult: DeviceSimulateResultSchema,
+  DeviceClockResult: DeviceClockResultSchema,
 };
 
 const idOfAnswer = (schema: z.ZodType): string => {
