@@ -137,5 +137,129 @@
       "valid": true,
       "rule": "text-ref.depth"
     }
-  ]
+  ],
+  "sessionAbout": "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
+  "files": {
+    "device.json": {
+      "protocolVersion": 9,
+      "sessionId": "dev-session-1",
+      "endpoint": "/run/tavi-device/device.sock",
+      "pid": 4242,
+      "startedAt": "2026-12-06T08:00:00.000Z"
+    },
+    "device.token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "maxFrameBytes": 1048576,
+  "session": [
+    {
+      "from": "device",
+      "definition": "Hello",
+      "valid": true,
+      "frame": {
+        "type": "hello",
+        "protocolVersion": 9,
+        "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "sessionId": "dev-session-1"
+      },
+      "line": "{\"type\":\"hello\",\"protocolVersion\":9,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+    },
+    {
+      "from": "owner",
+      "definition": "Ready",
+      "valid": true,
+      "frame": {
+        "type": "ready",
+        "protocolVersion": 9,
+        "sessionId": "dev-session-1",
+        "features": [
+          "device",
+          "unsubscribe"
+        ]
+      },
+      "line": "{\"type\":\"ready\",\"protocolVersion\":9,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "w1",
+        "command": "device",
+        "payload": {
+          "action": "watch"
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"w1\",\"command\":\"device\",\"payload\":{\"action\":\"watch\"}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "w1",
+        "ok": true,
+        "result": {
+          "subscriptionId": "sub-1"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"w1\",\"ok\":true,\"result\":{\"subscriptionId\":\"sub-1\"}}"
+    },
+    {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 1,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.qos",
+          "level": "conserve",
+          "reasons": [
+            "throttled"
+          ]
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":1,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.qos\",\"level\":\"conserve\",\"reasons\":[\"throttled\"]}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": false,
+      "frame": {
+        "type": "request",
+        "requestId": "r1",
+        "command": "doctor",
+        "payload": {}
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"r1\",\"command\":\"doctor\",\"payload\":{}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "r1",
+        "ok": false,
+        "error": {
+          "code": "NOT_AUTHORIZED",
+          "message": "the device endpoint takes device and unsubscribe only"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"r1\",\"ok\":false,\"error\":{\"code\":\"NOT_AUTHORIZED\",\"message\":\"the device endpoint takes device and unsubscribe only\"}}"
+    }
+  ],
+  "tooLong": {
+    "about": "A frame of 1048577 bytes before its newline: the reader refuses it before it is held, and the connection closes.",
+    "bytes": 1048577,
+    "error": "frame exceeded 1048576 bytes"
+  }
 }

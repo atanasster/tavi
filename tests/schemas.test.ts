@@ -1,11 +1,24 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import * as contracts from "@tavi/contracts";
+import {
+  ControllerMotionFrameSchema,
+  decodeMotionLine,
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_TOKEN_FILE,
+  DeviceDiscoverySchema,
+  FrameReader,
+  motionChecksum,
+  motionLineReader,
+  OwnerMotionFrameSchema,
+} from "@tavi/contracts";
 import { contractJsonSchemas, SCHEMA_FILES, SCHEMA_RULES } from "@tavi/contracts/schema-rules";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
+import { deviceWireVectors, motionLineVectors } from "../packages/contracts/test/fixtures/wire-vectors.mjs";
 import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/export-schemas.mjs";
 
 /**
@@ -120,5 +133,52 @@ describe("the accept and reject vectors", () => {
         vectors.some(({ valid }) => valid),
         contract,
       ).toBe(true);
+  });
+});
+
+describe("the wire vectors", () => {
+  const encoder = new TextEncoder();
+  /** The schema the side a line is not from reads it with. */
+  const readerOf = (from: "owner" | "controller") => (from === "owner" ? OwnerMotionFrameSchema : ControllerMotionFrameSchema);
+
+  it("check their checksum as CRC-16/CCITT-FALSE does", () => {
+    expect(motionChecksum("123456789")).toBe("29B1");
+  });
+
+  /** The lines a reader passes on of `text`, as both ends cut the stream (`motionLineReader`). */
+  const linesOf = (text: string): string[] => {
+    const lines: string[] = [];
+    motionLineReader((line) => lines.push(line))(text);
+    return lines;
+  };
+
+  it("read every motion line as its frame, drop one too long, and refuse every other broken one with its error", () => {
+    const { frames, refused } = motionLineVectors(contracts);
+    for (const { name, from, seq, version, frame, line, checksum } of frames) {
+      expect(line.endsWith(`*${checksum}`), name).toBe(true);
+      expect(linesOf(`${line}\r\n`), name).toEqual([line]);
+      expect(decodeMotionLine<unknown>(line, readerOf(from)), name).toEqual({ ok: true, seq, version, frame });
+    }
+    for (const { name, from, line, error, dropped } of refused) {
+      if (dropped === true) {
+        expect(linesOf(`${line}\n`), name).toEqual([]);
+        continue;
+      }
+      expect(linesOf(`${line}\n`), name).toEqual([line]);
+      expect(decodeMotionLine<unknown>(line, readerOf(from)), name).toMatchObject({ ok: false, error });
+    }
+  });
+
+  it("read every frame of a device session, as its definition says, and refuse a frame too long", () => {
+    const { files, session, tooLong } = deviceWireVectors(contracts);
+    expect(DeviceDiscoverySchema.safeParse(files[DEVICE_DISCOVERY_FILE]).success).toBe(true);
+    const wire = SCHEMA_FILES.find((one) => one.file === "device-wire.schema.json");
+    for (const { from, definition, valid, frame, line } of session) {
+      expect(new FrameReader().push(encoder.encode(`${line}\n`)), line).toEqual({ frames: [frame] });
+      expect(wire?.defs[definition]?.safeParse(frame).success, `${from}: ${line}`).toBe(valid);
+    }
+    const hello = session[0]?.frame;
+    expect(hello?.["token"]).toBe(files[DEVICE_TOKEN_FILE]);
+    expect(new FrameReader().push(new Uint8Array(tooLong.bytes).fill(0x20)).error).toBe(tooLong.error);
   });
 });

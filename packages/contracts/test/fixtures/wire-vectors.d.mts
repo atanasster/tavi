@@ -1,0 +1,70 @@
+import type {
+  DEVICE_COMMANDS,
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_SOCKET_FILE,
+  DEVICE_TOKEN_FILE,
+  encodeMotionFrame,
+  IPC_MAX_FRAME_BYTES,
+  IPC_PROTOCOL_VERSION,
+  MOTION_MAX_LINE,
+  MOTION_PROTOCOL_VERSION,
+  motionChecksum,
+} from "@tavi/contracts";
+
+export interface MotionLineFrame {
+  readonly name: string;
+  readonly from: "owner" | "controller";
+  readonly seq: number;
+  readonly version: number;
+  readonly frame: { readonly type: string } & Record<string, unknown>;
+  readonly line: string;
+  readonly checksum: string;
+}
+
+export interface MotionLineRefused {
+  readonly name: string;
+  readonly from: "owner" | "controller";
+  readonly line: string;
+  /** The error a controller answers; absent when the line is `dropped`. */
+  readonly error?: string;
+  /** Too long: the reader drops it whole, to its newline, and answers nothing. */
+  readonly dropped?: true;
+}
+
+export interface MotionLineVectors {
+  readonly maxLine: number;
+  readonly newestVersion: number;
+  readonly frames: readonly MotionLineFrame[];
+  readonly refused: readonly MotionLineRefused[];
+}
+
+export function motionLineVectors(codec: {
+  readonly encodeMotionFrame: typeof encodeMotionFrame;
+  readonly motionChecksum: typeof motionChecksum;
+  readonly MOTION_MAX_LINE: typeof MOTION_MAX_LINE;
+  readonly MOTION_PROTOCOL_VERSION: typeof MOTION_PROTOCOL_VERSION;
+}): MotionLineVectors;
+
+export interface DeviceWireStep {
+  readonly from: "device" | "owner";
+  readonly definition: string;
+  readonly valid: boolean;
+  readonly frame: Record<string, unknown>;
+  readonly line: string;
+}
+
+export interface DeviceWireVectors {
+  readonly files: Readonly<Record<string, unknown>>;
+  readonly maxFrameBytes: number;
+  readonly session: readonly DeviceWireStep[];
+  readonly tooLong: { readonly about: string; readonly bytes: number; readonly error: string };
+}
+
+export function deviceWireVectors(contracts: {
+  readonly IPC_MAX_FRAME_BYTES: typeof IPC_MAX_FRAME_BYTES;
+  readonly IPC_PROTOCOL_VERSION: typeof IPC_PROTOCOL_VERSION;
+  readonly DEVICE_COMMANDS: typeof DEVICE_COMMANDS;
+  readonly DEVICE_DISCOVERY_FILE: typeof DEVICE_DISCOVERY_FILE;
+  readonly DEVICE_SOCKET_FILE: typeof DEVICE_SOCKET_FILE;
+  readonly DEVICE_TOKEN_FILE: typeof DEVICE_TOKEN_FILE;
+}): DeviceWireVectors;

@@ -1,0 +1,134 @@
+/**
+ * The wire's own vectors, written by `scripts/export-schemas.mjs` beside the schemas' cases: the motion line
+ * (`docs/schemas/vectors/motion-lines.json`) and a whole session on `device.sock`
+ * (`docs/schemas/vectors/device-wire.json`). Only the frames and how each refused input is broken are written here;
+ * the lines themselves come from the codecs the builders are handed (`encodeMotionFrame`), so they are what Tavi sends.
+ * `tests/schemas.test.ts` checks that the codecs give every stated result.
+ *
+ * Plain data and functions over the contracts' exports, so the export script reads it without a build of its own.
+ */
+
+const limits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
+
+/**
+ * Frames with the line each is encoded as (its checksum CRC-16/CCITT-FALSE of the body's UTF-8, `motionChecksum`), and lines refused with the error a controller answers (`MOTION_ERRORS`).
+ * A line too long is `dropped`: the reader drops it whole, to its newline, and answers nothing. `from` says which side sends it, and so which schema reads it: the owner's frames (`OwnerMotionFrameSchema`) or a
+ * controller's (`ControllerMotionFrameSchema`).
+ */
+export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MAX_LINE, MOTION_PROTOCOL_VERSION }) {
+  const frames = [
+    { name: "the owner's hello, in version 1", from: "owner", seq: 1, version: 1, frame: { type: "hello" } },
+    { name: "a controller's hello, answered in version 1 as the owner's was", from: "controller", seq: 1, version: 1, frame: { type: "hello", version: 3, limits, deadmanMs: 300 } },
+    { name: "a numbered beat", from: "owner", seq: 2, version: 3, frame: { type: "beat", n: 7 } },
+    {
+      name: "a look",
+      from: "owner",
+      seq: 3,
+      version: 3,
+      frame: { type: "goal", goal: { goal: "look_at", goalId: "g1", panDeg: 30, tiltDeg: -5, durationMs: 400 } },
+    },
+    { name: "a stop", from: "owner", seq: 4, version: 3, frame: { type: "stop" } },
+    { name: "a goal done", from: "controller", seq: 5, version: 3, frame: { type: "status", goalId: "g1", outcome: "done" } },
+    {
+      name: "a caption with two-byte letters",
+      from: "owner",
+      seq: 6,
+      version: 4,
+      frame: { type: "caption", caption: { rev: 1, speaker: "agent", text: "Добро утро", lang: "bg", final: true, ttlMs: 8_000 } },
+    },
+  ].map((vector) => {
+    const line = encodeMotionFrame(vector.seq, vector.frame, vector.version);
+    return { ...vector, line, checksum: line.slice(line.lastIndexOf("*") + 1) };
+  });
+  const beat = frames[2].line;
+  const body = beat.slice(0, beat.lastIndexOf("*"));
+  const refused = [
+    { name: "a checksum that does not match", from: "owner", line: `${body}*0000`, error: "checksum" },
+    { name: "no checksum", from: "owner", line: body, error: "malformed" },
+    {
+      name: "a version past the newest",
+      from: "owner",
+      line: encodeMotionFrame(2, { type: "stop" }, MOTION_PROTOCOL_VERSION + 1),
+      error: "version",
+    },
+    { name: "a version 3 frame on a version 2 line", from: "owner", line: encodeMotionFrame(2, { type: "cue" }, 2), error: "malformed" },
+    {
+      name: "fields that are not an object",
+      from: "owner",
+      line: `3 2 stop []*${motionChecksum("3 2 stop []")}`,
+      error: "malformed",
+    },
+    {
+      name: `a line over ${String(MOTION_MAX_LINE)} bytes`,
+      from: "owner",
+      line: encodeMotionFrame(
+        2,
+        { type: "caption", caption: { rev: 1, speaker: "agent", text: "x".repeat(MOTION_MAX_LINE), lang: "en", final: true, ttlMs: 8_000 } },
+        4,
+      ),
+      dropped: true,
+    },
+  ];
+  return { maxLine: MOTION_MAX_LINE, newestVersion: MOTION_PROTOCOL_VERSION, frames, refused };
+}
+
+/**
+ * A whole session on `device.sock`: the discovery file and the cookie the sidecar reads, then each frame in the order
+ * it is sent, as the line it is (newline-delimited JSON, one frame a line), and a frame too long to be read. Each
+ * frame names its definition in `device-wire.schema.json`; the last request is one a device may not send, which the
+ * schema refuses and the owner answers with `NOT_AUTHORIZED`.
+ */
+export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, IPC_PROTOCOL_VERSION, DEVICE_COMMANDS, DEVICE_DISCOVERY_FILE, DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE }) {
+  const sessionId = "dev-session-1";
+  /** A sample cookie: base64 of 32 bytes, as the owner mints them, all zero here. */
+  const token = `${"A".repeat(43)}=`;
+  const envelope = { protocolVersion: IPC_PROTOCOL_VERSION, epoch: "e1", sequence: 1, runId: "r1", attemptId: "a1", at: "2026-12-06T08:00:00.000Z" };
+  const session = [
+    { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token, sessionId } },
+    {
+      from: "owner",
+      definition: "Ready",
+      valid: true,
+      frame: { type: "ready", protocolVersion: IPC_PROTOCOL_VERSION, sessionId, features: [...DEVICE_COMMANDS] },
+    },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "w1", command: "device", payload: { action: "watch" } } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "w1", ok: true, result: { subscriptionId: "sub-1" } } },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: { type: "event", subscriptionId: "sub-1", event: { ...envelope, kind: "device.qos", level: "conserve", reasons: ["throttled"] } },
+    },
+    { from: "device", definition: "Request", valid: false, frame: { type: "request", requestId: "r1", command: "doctor", payload: {} } },
+    {
+      from: "owner",
+      definition: "Response",
+      valid: true,
+      frame: {
+        type: "response",
+        requestId: "r1",
+        ok: false,
+        error: { code: "NOT_AUTHORIZED", message: `the device endpoint takes ${DEVICE_COMMANDS.join(" and ")} only` },
+      },
+    },
+  ].map((step) => ({ ...step, line: JSON.stringify(step.frame) }));
+  return {
+    files: {
+      [DEVICE_DISCOVERY_FILE]: {
+        protocolVersion: IPC_PROTOCOL_VERSION,
+        sessionId,
+        endpoint: `/run/tavi-device/${DEVICE_SOCKET_FILE}`,
+        pid: 4242,
+        startedAt: "2026-12-06T08:00:00.000Z",
+      },
+      [DEVICE_TOKEN_FILE]: token,
+    },
+    maxFrameBytes: IPC_MAX_FRAME_BYTES,
+    session,
+    tooLong: {
+      about: `A frame of ${String(IPC_MAX_FRAME_BYTES + 1)} bytes before its newline: the reader refuses it before it is held, and the connection closes.`,
+      bytes: IPC_MAX_FRAME_BYTES + 1,
+      error: `frame exceeded ${String(IPC_MAX_FRAME_BYTES)} bytes`,
+    },
+  };
+}

@@ -29,6 +29,23 @@ Two families also give a bound JSON Schema can check: a UTF-8 byte limit (`utf8-
 
 Every rule has a case Tavi refuses, except the two whose value Tavi drops rather than refuses (an error's `i18n`), which have a case that shows it.
 
+## The wire
+
+The schemas say what a frame holds; this is how frames travel. `vectors/device-wire.json` and `vectors/motion-lines.json` hold examples of each, made by Tavi's own codecs.
+
+**`device.sock`** (a Unix socket in the device folder) carries newline-delimited JSON: one frame a line, UTF-8, ended by `\n`. A frame is at most 1 MiB (1,048,576 bytes) before its newline. A reader refuses a longer one as soon as it has read more than that, before holding the rest, and closes the connection; it also closes on a line that is not JSON or not a frame. Blank lines are skipped.
+
+The handshake:
+
+1. The sidecar reads the discovery file `device.json` (the owner's `sessionId` and the socket's path) and the cookie in `device.token` from the device folder.
+2. It connects and sends `hello` with `protocolVersion`, the cookie as `token` and the `sessionId`. Nothing else may come first, and it has 2 seconds.
+3. The owner answers `ready`, echoing the `sessionId` and listing the commands it takes in `features` (`device` and `unsubscribe`). A wrong cookie, a wrong session or another protocol version gets no answer: the owner closes the connection.
+4. From then on the sidecar sends `request` frames, each with its own `requestId`, and the owner answers each with a `response` carrying the same id: `ok: true` and a `result`, or `ok: false` and an `error`. A request for a command outside `features` is answered `NOT_AUTHORIZED`. A request that opens a subscription is answered with its `subscriptionId`, and `event` frames on it follow, in order: `device watch` and `device display` until it is closed with `unsubscribe` or the connection ends, and a `device utterance` (or `sensor`) answered as a turn until the turn's end (`task.completed`, `task.failed` or `task.stopped`).
+
+The cookie is new each time the owner starts, so a sidecar that loses the connection reads both files again before it reconnects.
+
+**The motion line** (a serial link to a controller) carries one frame a line: `<version> <seq> <type> <fields>*<checksum>`, ended by `\n` (a reader also takes `\r\n`). `fields` is the frame without its `type`, as a JSON object. `checksum` is CRC-16/CCITT-FALSE (polynomial 0x1021, initial 0xFFFF, no reflection) of the UTF-8 bytes before the `*`, as four upper-case hex digits; for the text `123456789` it is `29B1`. A line is at most 512 UTF-8 bytes, unless a version 4 screen names a longer `maxLine` in its hello. A reader drops a longer one whole, up to its newline, and answers nothing: the line is lost, as one the link garbled past its newline would be. A wrong checksum is answered `checksum`, a version it does not speak `version`, and a frame its version does not have `malformed`. The owner opens with `hello` in version 1 and resends it every 250 ms, for up to three seconds, until the controller answers with its own `hello`, framed in version 1 too, naming the highest version it speaks; from then on both speak the lower of the two. [DEVICE.md](../DEVICE.md) has the rest of the protocol: beats, the deadman and goals.
+
 ## Answers are open, payloads are closed
 
 What a device sends is strict (`additionalProperties: false`): the owner refuses a field it does not know. What the owner answers is open: a later owner may add a field, and a sidecar should ignore one it does not know.
@@ -41,4 +58,4 @@ The files come from `@tavi/contracts` (`schema-rules.ts`, which also holds the r
 pnpm --filter @tavi/contracts run build && node scripts/export-schemas.mjs
 ```
 
-The vectors come from the table in `packages/contracts/test/fixtures/schema-vectors.mjs`. `tests/schemas.test.ts` fails when a file is not what the contracts give now, when a refinement has no rule, when a file is not valid draft 2020-12 under ajv, when Zod does not give a case's stated result, when ajv disagrees with a case no rule decides, and when a rule has no case.
+The vectors come from the table in `packages/contracts/test/fixtures/schema-vectors.mjs`, and the wire's from `wire-vectors.mjs` beside it, which encodes its lines with Tavi's codec. `tests/schemas.test.ts` fails when a file is not what the contracts give now, when a refinement has no rule, when a file is not valid draft 2020-12 under ajv, when Zod does not give a case's stated result, when ajv disagrees with a case no rule decides, when a rule has no case, and when the codecs do not read a wire vector as it says.
