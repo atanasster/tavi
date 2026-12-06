@@ -91,7 +91,7 @@ export function packageOfScript(url: string): string;
 interface OwnerProcess {
   readonly exitCode: number | null;
   readonly signalCode: string | null;
-  kill(signal: string): boolean;
+  kill(signal: NodeJS.Signals): boolean;
   once(event: "exit", listener: () => void): unknown;
 }
 

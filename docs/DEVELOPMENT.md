@@ -370,6 +370,7 @@ tasks (`turbo.json` `globalPassThroughEnv`):
 | `TAVI_LIVE_TRENDS=1` | The trends plugin's live sweep and open-page lists (`packages/external/trends/test/*.live.test.ts`). |
 | `TAVI_LIVE=1` | The Overture pack read live from S3 (`packages/places-kit/test/overture.test.ts`). |
 | `TAVI_RELEASE_INSTALL=1` | The release gate's clean install (`pnpm run test:release`). |
+| `TAVI_TEST_INSTALL_ROOT` | An installed Tavi's app folder: every `@tavi/*` package a test imports resolves from it, not the workspace (the release gate runs the device tests on a core-only install this way). |
 | `TAVI_SOAK=1`, `TAVI_SOAK_*`, `TAVI_TAKEOVER_MINUTES` | The longer soak runs of the live view and epoch rollover (`apps/cli/test/**/*.soak.test.ts`); the takeover minutes are how long the live-view soak holds a takeover (default 15). |
 | `TAVI_MCP_LOAD=1` | The MCP load test (`apps/cli/test/mcp/mcp-load.test.ts`). |
 | `TAVI_LIMITS_REAL=1` | The real resource-limit test (`packages/builtin/limits/test/limits.real.test.ts`). |
@@ -805,7 +806,7 @@ flowchart LR
 | `test-packages` | Every other package's tests, a build of the canvas (for its bundle budget), then the repository-wide tests (`pnpm exec vitest run`), on Node 24.15.0 (the floor), the newest Node 24 and Node 26. |
 | `browser-miniweb` | Installs Chromium, then runs the browser's guards against real Chromium on local fixture pages (`tests/integration/browser-miniweb.real.test.ts` with `TAVI_REAL_TESTS=1`; zero cases run is a failure), then records the per-action timing bench (`evals/browser/timing.ts`), which never fails the run. |
 | `profile-arm` | On `ubuntu-24.04-arm`: `pnpm run build`, then `scripts/profile-serve.mjs` at 3 iterations with `--unit-flags --gc` and the device profile, and `scripts/serve-loads.mjs`, both uploaded as the `profile-arm` artifact (see [Linux arm64](#linux-arm64)). Recorded, not asserted: the job never fails the run, and a hosted runner is not a board, so its figures are for comparing runs. |
-| `release` | `pnpm run test:release`. |
+| `release` | `pnpm run test:release`: the packed release installed full and core-only, the device tests, `doctor` and `serve --profile device` run on the core-only install (see [Release gate](#release-gate)). |
 | `windows` | Native Windows, in four shards: `pnpm run build`, then on the first shard `pnpm run lint`, `pnpm run typecheck` and `pnpm run knip`, then a quarter of the repository-wide tests (`vitest run --project tavi-monorepo --shard=N/4`) and of every workspace's (`--project "@tavi/*"`, which does not fail the job until its first run has named every test file that needs POSIX). A test that needs POSIX skips there only through `needsPosix(import.meta.url)`, its file named with the reason in `POSIX_ONLY` (`@tavi/test-support`); `tests/posix-only.test.ts` holds the list's length, so after that first run it only shrinks. |
 | `windows-arm` | Windows 11 on Arm: `pnpm run build`, then loads the native modules (koffi, better-sqlite3, the keyring) from their arm64 builds, `pnpm run typecheck`, and the repository-wide tests (`vitest run --project tavi-monorepo`). |
 | `secrets` | gitleaks over the full history. |
@@ -876,6 +877,35 @@ checks the pack manifest: `packs.json` parses, names exactly the tarballs
 `SHA256SUMS` lists with their digests and sizes, its `core` pack is exactly the
 CLI's dependency closure and every other packed package is another pack's,
 and the CLI's tarball carries its copy, with no tarball names or digests.
+
+The install half installs the release in both of its shapes, offline from the
+npm cache the first install fills:
+
+- **Full** (the installer's default profile): every pack that runs here is
+  installed, the installed CLI's `doctor` has every composed plugin ready, and
+  `tavi chat` runs from it.
+- **Core-only** (`TAVI_INSTALL_PROFILE=device`): only the core pack is
+  installed. The device tests (`apps/cli/test/features/device/`) run with
+  `TAVI_TEST_INSTALL_ROOT` set to the install's app folder; the repository's
+  Vitest config then resolves every `@tavi/*` package (but test support,
+  which ships in no pack) from that install's built `dist`. One the install
+  lacks fails when imported, as Node fails it, so code that loads a pack
+  only when it is there behaves as in the install and a device feature that
+  needs a left-out pack fails. Every case must pass but the one Home
+  Assistant camera snapshot, which needs the home-sensors pack and is
+  skipped: that skip shows the imports came from the install. The installed `tavi doctor` lists each
+  left-out pack's built-in plugins under `pluginPackages.missing`, not
+  composed, with no `phase`, `status` or `state` `failed`; and `tavi serve
+  --profile device` starts from the tree with every composed plugin `ready`.
+
+To run the device tests against another install by hand (Vitest's module
+cache is off while `TAVI_TEST_INSTALL_ROOT` is set, so a pack added or removed
+since the last run is seen):
+
+```bash
+cd apps/cli
+TAVI_TEST_INSTALL_ROOT=$HOME/.tavi/app pnpm exec vitest run test/features/device
+```
 
 ## Releases
 

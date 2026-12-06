@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
@@ -26,6 +26,7 @@ import { run } from "./support/process.js";
 import { directorySize, walk } from "./support/tree.js";
 import { underTerminal } from "./support/terminal.js";
 import { changelogSection, packRelease } from "../scripts/pack-release.mjs";
+import { stopOwner, waitForOwner } from "../scripts/profile-serve.mjs";
 
 /** Windows skips this file's POSIX cases (`POSIX_ONLY` says why). */
 const posixOnly = needsPosix(import.meta.url);
@@ -1505,6 +1506,175 @@ describe("the prebuilt installer", () => {
         },
         600_000,
       );
+
+      describe("a core-only install (TAVI_INSTALL_PROFILE=device)", () => {
+        /** The core-only install the tests below share, made once by the first that needs it. */
+        let coreOnly: ReturnType<typeof install> | undefined;
+        const coreOnlyInstall = (): ReturnType<typeof install> => {
+          coreOnly ??= install(packDirectory, { ...offline(), TAVI_INSTALL_PROFILE: "device" });
+          expect(coreOnly.status, coreOnly.output).toBe(0);
+          return coreOnly;
+        };
+        /** Where the installed tavi's packages are, and its environment: no registry, nobody's keychain. */
+        const installedApp = (home: string): string => join(home, "tavi", "app");
+        const installedEnvironment = (data: string): NodeJS.ProcessEnv => {
+          const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, ...inherited } = process.env;
+          return {
+            ...inherited,
+            TAVI_DATA_DIR: data,
+            TAVI_CREDENTIAL_KEYCHAIN: "off",
+            npm_config_offline: "true",
+            npm_config_registry: "http://127.0.0.1:9/",
+            npm_config_update_notifier: "false",
+          };
+        };
+        type Phased = { readonly id: string; readonly phase?: string; readonly installed?: boolean };
+        /** Every `phase`, `status` or `state` in a report that is `failed`, by where it is. */
+        const failedIn = (value: unknown, path = ""): string[] =>
+          Array.isArray(value)
+            ? value.flatMap((item, index) => failedIn(item, `${path}[${index}]`))
+            : typeof value === "object" && value !== null
+              ? Object.entries(value).flatMap(([key, item]) =>
+                  ["phase", "status", "state"].includes(key) && item === "failed" ? [`${path}.${key}`] : failedIn(item, `${path}.${key}`),
+                )
+              : [];
+        /** The `@tavi/plugin-*` packages of the packs a core-only install leaves out: each a built-in it lists as missing. */
+        const leftOutPluginPackages = (): string[] =>
+          packsJson()
+            .packs.filter((pack) => pack.id !== "core")
+            .flatMap((pack) => pack.packages.map((entry) => entry.name))
+            .filter((name, index, names) => name.startsWith("@tavi/plugin-") && names.indexOf(name) === index)
+            .sort();
+
+        it.skipIf(!installGateEnabled)(
+          "passes the device tests with every @tavi package resolved from the install",
+          () => {
+            const { home } = coreOnlyInstall();
+            const report = join(temporaryDirectory("tavi-release-device-tests-"), "device.json");
+            // The workspace's device tests, their @tavi imports resolved from the install (TAVI_TEST_INSTALL_ROOT, read by
+            // the repository's vitest config): a device feature that reaches a pack outside core fails to resolve.
+            // Vitest's own variables are dropped so the run is a run of its own, not a worker of this one.
+            const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST")));
+            const result = spawnSync(
+              process.execPath,
+              [
+                join(repositoryRoot, "scripts", "pnpmw.mjs"),
+                "exec",
+                "vitest",
+                "run",
+                "test/features/device",
+                "--reporter=dot",
+                "--reporter=json",
+                `--outputFile.json=${report}`,
+              ],
+              {
+                encoding: "utf8",
+                cwd: join(repositoryRoot, "apps", "cli"),
+                env: { ...inherited, TAVI_TEST_INSTALL_ROOT: installedApp(home) },
+                maxBuffer: 64 * 2 ** 20,
+              },
+            );
+            const output = `${result.stdout}${result.stderr}`;
+            expect(result.status, output.slice(-20_000)).toBe(0);
+            const counts = JSON.parse(readFileSync(report, "utf8")) as {
+              numTotalTests: number;
+              numPassedTests: number;
+              testResults: { assertionResults: { fullName: string; status: string }[] }[];
+            };
+            // Everything passed but the one case that needs the home-sensors pack, which the core-only install leaves
+            // out: that it was skipped shows the imports resolved from the install, since the workspace has the pack.
+            const notPassed = counts.testResults
+              .flatMap((file) => file.assertionResults)
+              .filter((test) => test.status !== "passed")
+              .map((test) => `${test.status}: ${test.fullName}`);
+            expect(notPassed).toEqual([
+              "skipped: a listed camera's snapshot is taken through the Home Assistant connection with its token, and labelled untrusted from its host",
+            ]);
+            expect(counts.numPassedTests).toBeGreaterThan(0);
+            console.log(`device tests on the core-only install: ${counts.numPassedTests} of ${counts.numTotalTests} passed`);
+          },
+          900_000,
+        );
+
+        it.skipIf(!installGateEnabled)(
+          "doctor lists the left-out packs' plugins as missing, and nothing has failed",
+          () => {
+            const { home } = coreOnlyInstall();
+            const data = temporaryDirectory("tavi-release-core-doctor-", 0o700);
+            const doctor = spawnSync(process.execPath, [join(home, "bin", "tavi"), "doctor", "--data-dir", data], {
+              encoding: "utf8",
+              env: installedEnvironment(data),
+            });
+            expect(doctor.status, `${doctor.stdout}${doctor.stderr}`).toBe(0);
+            const report = JSON.parse(doctor.stdout) as {
+              readonly pluginPackages: {
+                readonly installed: readonly string[];
+                readonly missing: readonly { readonly pluginId: string; readonly package: string }[];
+              };
+              readonly pluginRegistry: readonly Phased[];
+            };
+            expect(report.pluginPackages.installed).toEqual([]);
+            expect([...new Set(report.pluginPackages.missing.map((entry) => entry.package))].sort()).toEqual(leftOutPluginPackages());
+            // What doctor lists as missing is what the registry has as not installed, and none of it is composed.
+            const notInstalled = report.pluginRegistry.filter((plugin) => plugin.installed === false);
+            expect(notInstalled.map((plugin) => plugin.id).sort()).toEqual(
+              report.pluginPackages.missing.map((entry) => entry.pluginId).sort(),
+            );
+            for (const plugin of notInstalled) expect(plugin.phase, plugin.id).toBe("not_composed");
+            expect(failedIn(report)).toEqual([]);
+          },
+          300_000,
+        );
+
+        it.skipIf(!installGateEnabled)(
+          "serves --profile device with every composed plugin ready and the left-out ones not composed",
+          async () => {
+            const { home } = coreOnlyInstall();
+            const data = temporaryDirectory("tavi-release-core-serve-", 0o700);
+            const client = join(installedApp(home), "node_modules", "@tavi", "client", "dist", "node.mjs");
+            const { connectToOwner } = (await import(pathToFileURL(client).href)) as {
+              connectToOwner: (
+                dataDirectory: string,
+              ) => Promise<{ request(method: string, params: unknown): Promise<unknown>; close(): void }>;
+            };
+            const owner = spawn(process.execPath, [join(home, "bin", "tavi"), "serve", "--data-dir", data, "--profile", "device"], {
+              env: installedEnvironment(data),
+              stdio: ["ignore", "ignore", "pipe"],
+            });
+            let stderr = "";
+            owner.stderr.on("data", (chunk: Buffer) => {
+              stderr += chunk.toString("utf8");
+            });
+            let report: { readonly plugins: readonly Phased[]; readonly pluginRegistry: readonly Phased[] };
+            // Whether the owner had to be killed: recorded in `finally`, asserted after, so a failure before it stays the one reported.
+            let killed = false;
+            try {
+              const { client: connection } = await waitForOwner(owner, data, connectToOwner, { timeoutMs: 120_000, stderr: () => stderr });
+              try {
+                const answer = (await connection.request("doctor", {})) as { ok: boolean; result?: typeof report };
+                expect(answer.ok, JSON.stringify(answer).slice(0, 2_000)).toBe(true);
+                report = answer.result as typeof report;
+              } finally {
+                connection.close();
+              }
+            } finally {
+              // An owner's stop may take a 5 s drain and a 5 s disposal deadline.
+              killed = await stopOwner(owner, 15_000);
+            }
+            expect(killed, `tavi serve did not stop on SIGTERM: ${stderr}`).toBe(false);
+            expect(report.plugins.length, stderr).toBeGreaterThan(0);
+            expect(
+              report.plugins.filter((plugin) => plugin.phase !== "ready"),
+              stderr,
+            ).toEqual([]);
+            expect(report.pluginRegistry.filter((plugin) => plugin.phase === "failed")).toEqual([]);
+            const leftOut = report.pluginRegistry.filter((plugin) => plugin.installed === false);
+            expect(leftOut.length).toBeGreaterThan(0);
+            for (const plugin of leftOut) expect(plugin.phase, plugin.id).toBe("not_composed");
+          },
+          300_000,
+        );
+      });
 
       it.skipIf(!installGateEnabled)(
         "installs TAVI_PACKS=pdf with core, beside another install that stays its own",

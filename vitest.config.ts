@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { configDefaults, defineConfig, type TestProjectInlineConfiguration, type ViteUserConfig } from "vitest/config";
+import { configDefaults, defineConfig, type Plugin, type TestProjectInlineConfiguration, type ViteUserConfig } from "vitest/config";
 
 /**
  * Vitest configuration for the whole repository: the shared settings, and one project per
@@ -33,6 +33,41 @@ const REAL_SUITES = ["**/*.real.test.ts", "**/*.live.test.ts", "**/*.soak.test.t
  * (`pnpm test:guides`).
  */
 const GUIDE_WALKS = ["**/*.guide.test.ts"];
+
+/** The installed Tavi the tests' `@tavi/*` imports resolve from (`installedTavi`), when set. */
+const installRoot = process.env["TAVI_TEST_INSTALL_ROOT"] || undefined;
+
+/** The id a package the install lacks resolves to: a module that fails as Node's import of it would. */
+const NOT_INSTALLED = "\0tavi-not-installed:";
+
+/**
+ * With `TAVI_TEST_INSTALL_ROOT` set to an installed Tavi's app folder (the one holding its `node_modules`), every
+ * `@tavi/*` package a test reaches resolves from that install, its built `dist` as shipped, never the workspace's
+ * copy. One the install lacks fails when it is imported as Node fails it (`ERR_MODULE_NOT_FOUND`, "Cannot find
+ * package"), so code that imports a pack's package only when it is there works as in the install, and code that
+ * needs it fails. The release test runs the device tests this way on a core-only install. Test support is the
+ * exception: it ships in no pack. The module cache is off while it is set: a cached transform holds the paths its
+ * imports resolved to, which another install, or this one after a pack is added or removed, does not have.
+ */
+function installedTavi(installRoot: string): Plugin {
+  const importer = join(installRoot, "package.json");
+  return {
+    name: "tavi-installed-tree",
+    enforce: "pre",
+    async resolveId(id, _from, options) {
+      if (!id.startsWith("@tavi/") || id.startsWith("@tavi/test-support")) return null;
+      const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
+      return resolved ?? `${NOT_INSTALLED}${id}`;
+    },
+    load(id) {
+      if (!id.startsWith(NOT_INSTALLED)) return null;
+      const specifier = id.slice(NOT_INSTALLED.length);
+      const name = specifier.split("/").slice(0, 2).join("/");
+      const message = `Cannot find package '${name}' imported from ${installRoot}`;
+      return `const error = new Error(${JSON.stringify(message)}); error.code = "ERR_MODULE_NOT_FOUND"; throw error;`;
+    },
+  };
+}
 
 type ProjectTestOptions = NonNullable<TestProjectInlineConfiguration["test"]>;
 
@@ -83,6 +118,7 @@ function workspaceProject({ name, dir }: Workspace): TestProjectInlineConfigurat
     test: {
       name,
       root: dir,
+      fsModuleCache: installRoot === undefined,
       fsModuleCachePath: moduleCachePath(dir),
       ...PROJECT_OVERRIDES[name],
     },
@@ -107,6 +143,7 @@ function sharedConfig(projects: TestProjectInlineConfiguration[], project?: stri
       // No test puts a key in the developer's OS keychain: a new data directory's credential key
       // stays out of it (tests that exercise the keychain inject an in-memory one).
       env: { TAVI_DATA_DIR: "", XDG_DATA_HOME: join(tmpdir(), "tavi-test-data-home"), TAVI_CREDENTIAL_KEYCHAIN: "off" },
+      fsModuleCache: installRoot === undefined,
       fsModuleCachePath: moduleCachePath(cacheDir),
       // Every language's words loaded before each test file (the owner loads them only as they are spoken).
       setupFiles: [join(repoRoot, "packages/test-support/src/setup-locales.ts")],
@@ -129,6 +166,7 @@ function sharedConfig(projects: TestProjectInlineConfiguration[], project?: stri
       projects,
       ...(project === undefined ? {} : { project }),
     },
+    plugins: installRoot === undefined ? [] : [installedTavi(installRoot)],
     // Workspace packages resolve to their sources rather than to `dist/`.
     resolve: {
       conditions: ["development", "import", "node", "default"],

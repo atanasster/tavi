@@ -168,8 +168,13 @@ jobs:
           if-no-files-found: ignore
 
   release:
+    # The packed release installed in both its shapes (`pnpm run test:release` sets TAVI_RELEASE_INSTALL=1): full, every
+    # plugin ready; and core-only (TAVI_INSTALL_PROFILE=device), where the device tests run against the installed
+    # packages, `doctor` lists the left-out packs and `serve --profile device` starts. Only this Linux job runs it:
+    # the Windows jobs skip the installs (POSIX only), so they never start `serve`. The core-only shape's device
+    # tests add several minutes, hence 45.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -182,7 +187,7 @@ jobs:
           node-version: 24.15.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Release gate (the packed, installed CLI)
+      - name: Release gate (the packed release, installed full and core-only)
         run: pnpm run test:release
 
   windows:

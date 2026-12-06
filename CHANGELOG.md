@@ -260,6 +260,14 @@ change behaviour or stored data.
   `sync`, which flushes every mounted filesystem and can hang on one stuck
   mount: they fsync only the new install, and go on with a warning if that
   has not finished after 120 s.
+- The release gate (`pnpm run test:release`) installs both shapes of a
+  release: the full install, every plugin ready as before, and a core-only
+  install (`TAVI_INSTALL_PROFILE=device`). On the core-only one the device
+  tests run with every `@tavi` package resolved from the install
+  (`TAVI_TEST_INSTALL_ROOT`), `tavi doctor` lists each left-out pack's
+  plugins as missing with nothing failed, and `tavi serve --profile device`
+  starts with every composed plugin ready and the left-out ones not composed.
+  CI's `release` job runs both.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the
