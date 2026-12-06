@@ -24,6 +24,7 @@ import {
 import { DISPLAY_APPROVAL_ARM_MS, DisplayCapabilitiesSchema, DisplayFrameSchema, DisplayInputSchema } from "./display.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, SpeechTrackSchema } from "./embodiment.js";
 import { DeviceClientEventSchema } from "./events.js";
+import { InspectEventSchema, InspectPayloadSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
@@ -249,6 +250,18 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
       ...Object.fromEntries(Object.entries(SENSOR_KINDS).map(([kind, { data }]) => [sensorKindId(kind), data])),
     },
     extra: { "x-tavi-kinds": Object.fromEntries(Object.keys(SENSOR_KINDS).map((kind) => [kind, `#/$defs/${sensorKindId(kind)}`])) },
+  },
+  {
+    file: "inspect.schema.json",
+    title: "Tavi inspector feed",
+    description:
+      "The inspect command on the owner's own socket (InspectPayload), a watch's answer (InspectWatchResult), and the inspect frames it carries (InspectFrame), each with one InspectEvent: ids and numbers, never text a person or a model wrote.",
+    defs: {
+      InspectPayload: InspectPayloadSchema,
+      InspectWatchResult: InspectWatchResultSchema,
+      InspectFrame: IpcInspectSchema,
+      InspectEvent: InspectEventSchema,
+    },
   },
   {
     file: "packs.schema.json",

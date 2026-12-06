@@ -1144,6 +1144,15 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   (`isVoiceApprovableCall`); anything else needs the device's
   confirm button, which answers exactly the request it lit up for, or the web
   UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
+- **The inspector feed is the owner's own.** `inspect` (what the owner is
+  doing, as ids and numbers) opens only on `ipc.sock`, which is the
+  operator's: `0600` in a `0700` folder. `device.sock` and the `tavi ui`
+  bridge refuse it by their allowlists, and the owner refuses it on a
+  connection that says it is the bridge, so the canvas never reads it.
+  `tavi remote connect` forwards `ipc.sock` over SSH with the owner's token,
+  so the operator's other computer can watch too: the same person, with the
+  same rights. Its events carry ids, counts and a few scrubbed, short words,
+  never what a person or a model wrote ([IPC.md](IPC.md#the-inspector-feed-from-an-attached-client)).
 - **A device's motors move only on an approval, and stop without one.**
   The motion tools (`motion.*`) ask for high-level goals, and the device's
   actuator controller keeps them within its own limits. Each move is a

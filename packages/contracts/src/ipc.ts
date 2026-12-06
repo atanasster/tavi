@@ -13,6 +13,7 @@ import { ArtifactsCommandPayloadSchema } from "./artifact-list.js";
 import { ReportsPayloadSchema } from "./reports.js";
 import { BrowserPayloadSchema } from "./browser-ipc.js";
 import { BrowserLiveMessageSchema, BrowserLivePayloadSchema } from "./browser-live.js";
+import { InspectPayloadSchema, IpcInspectSchema } from "./inspect.js";
 import { ChatContextPayloadSchema, ChatInstructionsTextSchema } from "./chat-instructions.js";
 import {
   BrowsePayloadSchema,
@@ -347,6 +348,7 @@ export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcResponseSchema,
   IpcEventSchema,
   IpcLiveSchema,
+  IpcInspectSchema,
 ]);
 export type IpcFrame = z.infer<typeof IpcFrameSchema>;
 
@@ -407,6 +409,7 @@ export const IPC_COMMANDS = [
   "browse",
   "device",
   "display",
+  "inspect",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1313,6 +1316,7 @@ export const IpcCommandPayloadSchemas = {
   browser: BrowserPayloadSchema,
   "chat-context": ChatContextPayloadSchema,
   "browser-live": BrowserLivePayloadSchema,
+  inspect: InspectPayloadSchema,
   "reset-instance": ResetInstancePayloadSchema,
   "plugin-commands": PluginCommandsPayloadSchema,
   folder: FolderPayloadSchema,

@@ -15,6 +15,7 @@ export const errors = {
   "error.task.homeNeverCancelled":
     "„Начало“ не се отменя: спри текущия ход или изтрий историята му с `tavi tasks history <id> forget --before <time>`",
   "error.access.notAllowedInWorkspace": "{principalId} няма достъп до работното пространство {workspaceId}",
+  "error.inspect.notThroughBridge": "Потокът на инспектора е само за собствения сокет на собственика, не за уеб платното",
   "error.routine.ownerRevoked": `{owner} вече няма достъп до това работно пространство: рутината на този човек може да се разгледа или архивира, но не и „{action}“. За да я използваш, разреши отново на този човек от ${navPathIn(nav, "nav.route.settings", "nav.settings.people")}.`,
   "error.plugin.noCommand": "Никой плъгин не добавя /{name}",
   "error.plugin.notInstalled": "{pluginId} не е инсталиран. Инсталирай го с: tavi plugins install {pluginId}",

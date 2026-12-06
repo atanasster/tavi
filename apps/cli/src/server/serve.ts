@@ -1157,6 +1157,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "browse",
   "device",
   "display",
+  "inspect",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -1974,6 +1975,7 @@ function standInScreenConnection(what: string): IpcConnection {
     dropSubscription: () => {},
     sendEvent: () => false,
     sendLive: () => false,
+    sendInspect: () => false,
     backlogBytes: () => 0,
     subscriptions: () => [],
     onClose: () => () => {},
@@ -3028,6 +3030,11 @@ async function dispatchCommand(
         runtime.liveHub.unwatch(connection, input.subscriptionId);
         return { ok: true, result: { unsubscribed: true } };
       }
+      // So is an inspector watch: the inspect hub's.
+      if (runtime.inspectHub.owns(connection, input.subscriptionId)) {
+        runtime.inspectHub.unwatch(connection, input.subscriptionId);
+        return { ok: true, result: { unsubscribed: true } };
+      }
       // A screen's subscription frees its place in the owner's display hub.
       const screen = displayHeldOf.get(connection);
       const isScreen = screen?.subscriptionId === input.subscriptionId;
@@ -3583,6 +3590,13 @@ async function dispatchCommand(
     browser: async (value) => {
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
       return await browserCommand(browserDependencies(runtime, repositories), value);
+    },
+    inspect: async (value) => {
+      // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
+      if (connection.viaBridge()) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");
+      if (value.action === "watch")
+        return { ok: true, result: runtime.inspectHub.watch({ connection, requestId, taskId: value.taskId, kinds: value.kinds }) };
+      return { ok: false, error: { code: "UNSUPPORTED", message: "inspect snapshot is not available yet" } };
     },
     "browser-live": async (value) => {
       // The live browser view: watch, credit, unwatch.

@@ -1,6 +1,7 @@
 import type {
   ClientResponse,
   ClientState,
+  InspectWatchOpened,
   LiveWatchOpened,
   Opened,
   RunOptions,
@@ -92,6 +93,10 @@ export class ScriptedClient implements TaviClient {
 
   async liveWatch(): Promise<LiveWatchOpened> {
     return { response: { ok: false, error: { code: "UNSUPPORTED", message: "no live view in this fake" } } };
+  }
+
+  async inspect(): Promise<InspectWatchOpened> {
+    return { response: { ok: false, error: { code: "UNSUPPORTED", message: "no inspector feed in this fake" } } };
   }
 
   onState(listener: (state: ClientState) => void): () => void {

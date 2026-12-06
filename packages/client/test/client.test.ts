@@ -1123,3 +1123,100 @@ describe("liveWatch", () => {
     expect(lateMessages).toEqual([{ kind: "ended", sessionId: "s1", reason: "owner restarted" }]);
   });
 });
+
+describe("inspect", () => {
+  const tick = { kind: "heartbeat.tick", at: "2026-12-06T10:00:00.000Z", outcome: "nothing due" } as const;
+  const frameOf = (subscriptionId: string, seq: number, dropped = 0) =>
+    ({ type: "inspect", subscriptionId, seq, at: "2026-12-06T10:00:00.000Z", dropped, event: tick }) as const;
+
+  /** An owner that answers every watch with a new inspect subscription, and every other request ok. */
+  function watching(owner: FakeOwner): void {
+    let next = 0;
+    owner.onRequest = (request) => {
+      if (request.command === "inspect") {
+        next += 1;
+        request.connection.answer(request.requestId, { ok: true, result: { subscriptionId: `${owner.sessionId}-inspect-${next}`, v: 1 } });
+      } else request.connection.answer(request.requestId, { ok: true, result: { unsubscribed: true } });
+    };
+  }
+
+  it("routes a watch's frames to it alone, and unsubscribes on close", async () => {
+    const owner = new FakeOwner("session-a");
+    watching(owner);
+    const { client } = await connected(owner);
+    const seen: unknown[] = [];
+    const ends: unknown[] = [];
+    const { watch, response } = await client.inspect({
+      taskId: "task-1",
+      kinds: ["heartbeat.tick"],
+      onFrame: (frame) => seen.push([frame.subscriptionId, frame.seq, frame.dropped]),
+      onEnd: (error) => ends.push(error),
+    });
+    expect(response.ok).toBe(true);
+    expect(watch?.subscriptionId).toBe("session-a-inspect-1");
+    expect(sent(owner, "inspect")[0]?.payload).toEqual({ action: "watch", taskId: "task-1", kinds: ["heartbeat.tick"] });
+    owner.latest.burst([frameOf("session-a-inspect-1", 0), frameOf("someone-else", 0), frameOf("session-a-inspect-1", 1, 3)]);
+    await settle();
+    expect(seen).toEqual([
+      ["session-a-inspect-1", 0, 0],
+      ["session-a-inspect-1", 1, 3],
+    ]);
+    await watch?.close();
+    expect(watch?.ended).toBe(true);
+    expect(ends).toEqual([undefined]);
+    expect(sent(owner, "unsubscribe").map((request) => request.payload)).toEqual([{ subscriptionId: "session-a-inspect-1" }]);
+    owner.latest.burst([frameOf("session-a-inspect-1", 2)]);
+    await settle();
+    expect(seen).toHaveLength(2);
+  });
+
+  it("refuses a watch through request(), and answers a watch the owner refuses without one", async () => {
+    const owner = new FakeOwner("session-a");
+    watching(owner);
+    const { client } = await connected(owner);
+    await expect(client.request("inspect", { action: "watch" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    owner.onRequest = (request) =>
+      request.connection.answer(request.requestId, { ok: false, error: { code: "NOT_AUTHORIZED", message: "not here" } });
+    const refused = await client.inspect({ onFrame: () => undefined });
+    expect(refused.watch).toBeUndefined();
+    expect(refused.response.error?.code).toBe("NOT_AUTHORIZED");
+  });
+
+  it("ends a watch with an error when its consumer throws, the owner drops it, or the connection drops; it is not reopened", async () => {
+    const first = new FakeOwner("session-a");
+    watching(first);
+    const { client, dialer, scheduler } = await connected(first);
+    const ends: unknown[] = [];
+    const watchWith = (onFrame: () => void) => client.inspect({ onFrame, onEnd: (error) => ends.push(error) });
+
+    const throwing = await watchWith(() => {
+      throw new Error("bad consumer");
+    });
+    first.latest.burst([frameOf("session-a-inspect-1", 0)]);
+    await settle();
+    expect(throwing.watch?.ended).toBe(true);
+    expect((ends[0] as Error).message).toBe("bad consumer");
+    expect(sent(first, "unsubscribe").map((request) => request.payload)).toEqual([{ subscriptionId: "session-a-inspect-1" }]);
+
+    const dropped = await watchWith(() => undefined);
+    const opening = sent(first, "inspect").at(-1);
+    first.latest.burst([{ type: "response", requestId: opening?.requestId ?? "", ok: false, error: { code: "BACKLOG", message: "dropped" } }]);
+    await settle();
+    expect(dropped.watch?.ended).toBe(true);
+    expect((ends[1] as { code: string }).code).toBe("UNAVAILABLE");
+
+    const lost = await watchWith(() => undefined);
+    dialer.listening.delete(first.endpoint);
+    dialer.current = undefined;
+    first.latest.drop();
+    await settle();
+    expect(lost.watch?.ended).toBe(true);
+    expect((ends[2] as { code: string }).code).toBe("UNAVAILABLE");
+    const second = new FakeOwner("session-b");
+    watching(second);
+    dialer.serve(second);
+    await scheduler.advance(RECONNECT_DELAY_MS);
+    await settle();
+    expect(sent(second, "inspect")).toEqual([]);
+  });
+});

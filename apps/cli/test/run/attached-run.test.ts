@@ -956,6 +956,7 @@ function fakeOwner(plan: (command: string, payload: Record<string, unknown>) => 
       return () => listeners.delete(listener);
     },
     onLive: () => () => undefined,
+    onInspect: () => () => undefined,
     onOrphanResponse: (listener) => {
       orphans.add(listener);
       return () => orphans.delete(listener);

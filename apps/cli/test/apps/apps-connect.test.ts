@@ -92,6 +92,7 @@ function ownerConnection(runtime: TaviRuntime): Connection {
     onOrphanResponse: () => () => undefined,
     onEvent: () => () => undefined,
     onLive: () => () => undefined,
+    onInspect: () => () => undefined,
     onClose: () => () => undefined,
     closed: false,
     sessionId: "owner-session",

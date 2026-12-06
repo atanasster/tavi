@@ -174,6 +174,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     isEmailConnection,
     keyAllowed,
     late,
+    inspectHub,
     liveHub,
     liveModelReady,
     installBuiltinChannel,
@@ -777,6 +778,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
           if (admissions.active() !== 0 || routineWork.active || routineRuns.active || routineEvaluation.active || routineDelivery.active)
             throw new Error("Invocations are still running; database and ownership retained");
           liveHub.close();
+          inspectHub.close();
           log.info("closing sqlite store");
           await checkpointSaver.close();
           await store.close();

@@ -378,6 +378,17 @@ The agent's side is the `browser.request_handoff { sessionId, reason, instructio
 - A browser call made alone while a person holds its session waits the same way (reason `operator`), and is told it did not run.
 - A handoff is its own need (`handoff` in `tasks list`, `handoffs` in the Command Center's summary), and no chat reply or `approvals answer` settles it.
 
+## The inspector feed from an attached client
+
+`inspect` shows what the owner is doing, as ids and numbers: a run that opened, what a model call was given, a model call's ledger row, the memory a turn used or proposed, a turn's label, a heartbeat tick, a routine's run, and a device's decisions, timings and state. It never carries text a person or a model wrote. It is on `ipc.sock` alone: `device.sock` and the `tavi ui` bridge refuse it, and the owner refuses it on a connection that says it is the bridge (`NOT_AUTHORIZED`).
+
+- `watch { taskId?, kinds? }` answers `{ subscriptionId, v: 1 }` and opens a subscription of `{ type: "inspect", subscriptionId, seq, at, dropped, event }` frames until `unsubscribe` or the connection ends. `kinds` keeps it to those kinds; `taskId` to that task's events and those tied to no task.
+- Each watch holds at most 256 frames its connection has not read. Past that the oldest are dropped, and the next frame's `dropped` says how many.
+- An event is at most 8 KiB, and its free-text fields (a model's name, an operation, a reason, an outcome) at most 256 bytes. The owner checks each event against its strict schema and sends none that fails.
+- Frames never enter a task's event ring, and a client that never watches never sees one. The protocol version stays 9: a client learns the owner has the feed from `inspect` in `ready.features`.
+
+The events' fields are in [schemas/inspect.schema.json](schemas/inspect.schema.json).
+
 ## A chat's instructions from an attached client
 `chat-context` reads and saves one chat's own instructions: the top layer of its system prompt, joined after the base and any agent persona under a heading that says they apply to that conversation only. The canvas may send it. Every save is a new revision: the current text is the highest revision, and an empty one is a reset. A prompt is admitted under the chat's current revision and every model call of that turn reads it, so a save applies from the chat's next turn and never to one already running; an approval, a deadline or a cancel resumes its turn under that turn's revision.
 

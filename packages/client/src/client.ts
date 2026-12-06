@@ -13,6 +13,8 @@ import {
   type BrowserLiveSessionInfo,
   type BrowserLiveWatchAnswer,
   type ClientEvent,
+  type InspectEventKind,
+  type InspectWatchResult,
   type IpcCommand,
   type IpcCursor,
   type RunPayload,
@@ -30,6 +32,7 @@ import {
   type ClientResponse,
   type Connection,
   type ConnectionFault,
+  type InspectFrame,
   type LiveFrame,
   type OrphanResponse,
   type OwnerCredentials,
@@ -260,6 +263,35 @@ export interface LiveWatchOpened {
   readonly watch?: LiveWatch;
 }
 
+/** A watch of the owner's inspector feed (`inspect watch`). */
+export interface InspectWatchOptions {
+  /** One task's events, and those tied to no task; every task's when absent. */
+  readonly taskId?: string;
+  /** These kinds only; every kind when absent. */
+  readonly kinds?: readonly InspectEventKind[];
+  /** Each frame, synchronously and in the owner's order. A throw ends the watch with that error. */
+  readonly onFrame: (frame: InspectFrame) => void;
+  /**
+   * Called once when the watch ends: without an error when it was closed (or the client was), with one when the
+   * connection dropped, the owner dropped the watch, or `onFrame` threw. A watch is not reopened after a reconnect: the
+   * feed is what happens while it is watched, and a gap is the watcher's to see.
+   */
+  readonly onEnd?: (error?: unknown) => void;
+}
+
+/** An inspector watch. */
+export interface InspectWatch {
+  readonly subscriptionId: string;
+  readonly ended: boolean;
+  /** End it, and release the owner's side if connected. */
+  close(): Promise<void>;
+}
+
+export interface InspectWatchOpened {
+  readonly response: ClientResponse;
+  readonly watch?: InspectWatch;
+}
+
 /** A subscription the client keeps across reconnects. */
 export interface Subscription {
   readonly taskId: string;
@@ -316,6 +348,8 @@ export interface TaviClient {
    * sessions as they stand then.
    */
   liveWatch(taskId: string, options: LiveWatchOptions): Promise<LiveWatchOpened>;
+  /** Watch the owner's inspector feed (`inspect watch`), until it is closed or the connection drops. */
+  inspect(options: InspectWatchOptions): Promise<InspectWatchOpened>;
   /** The stored cursor for a task, for a caller that subscribes after a restart. */
   cursor(taskId: string): IpcCursor | undefined;
   /** Observe state changes. Returns the unsubscribe. */
@@ -443,6 +477,8 @@ class ReconnectingClient implements TaviClient {
   readonly #liveHandles = new Set<LiveHandle>();
   #byLive = new Map<string, LiveHandle>();
   #byLiveRequest = new Map<string, LiveHandle>();
+  /** Inspector watches, by subscription: each lasts as long as its connection. */
+  readonly #inspectWatches = new Map<string, InspectHandle>();
   #state: ClientState = "idle";
   #connection: Connection | undefined;
   /** Settles when the client is next ready (with the connection) or closed (with nothing). */
@@ -498,6 +534,9 @@ class ReconnectingClient implements TaviClient {
     }
     if (command === "browser-live" && (payload as { action?: unknown } | undefined)?.action === "watch") {
       throw new TaviError("INVALID_INPUT", "use the client's liveWatch() for a browser-live watch, so its messages are routed");
+    }
+    if (command === "inspect" && (payload as { action?: unknown } | undefined)?.action === "watch") {
+      throw new TaviError("INVALID_INPUT", "use the client's inspect() for an inspect watch, so its frames are routed");
     }
     return this.#send(command, payload, options?.timeoutMs, isResendable(command, payload));
   }
@@ -560,6 +599,70 @@ class ReconnectingClient implements TaviClient {
     this.#unrouteLive(handle);
     handle.ended = true;
     return { response };
+  }
+
+  async inspect(options: InspectWatchOptions): Promise<InspectWatchOpened> {
+    this.#assertStarted();
+    let watch: InspectHandle | undefined;
+    const response = await this.#send(
+      "inspect",
+      {
+        action: "watch",
+        ...(options.taskId === undefined ? {} : { taskId: options.taskId }),
+        ...(options.kinds === undefined ? {} : { kinds: [...options.kinds] }),
+      },
+      undefined,
+      false,
+      // Routed before the next frame in the chunk, so the watch's first frame finds it.
+      (requestId, answer) => {
+        if (!answer.ok) return;
+        const { subscriptionId } = answer.result as InspectWatchResult;
+        const connection = this.#connection;
+        watch = {
+          subscriptionId,
+          requestId,
+          options,
+          ended: false,
+          connection,
+          view: {
+            subscriptionId,
+            get ended() {
+              return watch?.ended ?? true;
+            },
+            close: async () => {
+              if (watch !== undefined) await this.#endInspect(watch, undefined, true);
+            },
+          },
+        };
+        this.#inspectWatches.set(subscriptionId, watch);
+      },
+    );
+    return watch === undefined ? { response } : { response, watch: watch.view };
+  }
+
+  async #endInspect(watch: InspectHandle, error: unknown, unsubscribe: boolean): Promise<void> {
+    if (watch.ended) return;
+    watch.ended = true;
+    this.#inspectWatches.delete(watch.subscriptionId);
+    try {
+      watch.options.onEnd?.(error);
+    } catch {
+      // As for state listeners.
+    }
+    const connection = this.#connection;
+    if (unsubscribe && this.#state === "ready" && connection !== undefined && connection === watch.connection) {
+      await connection.request("unsubscribe", { subscriptionId: watch.subscriptionId }, this.#nextRequestId());
+    }
+  }
+
+  #onInspect(frame: InspectFrame): void {
+    const watch = this.#inspectWatches.get(frame.subscriptionId);
+    if (watch === undefined || watch.ended) return;
+    try {
+      watch.options.onFrame(frame);
+    } catch (error) {
+      void this.#endInspect(watch, error, true);
+    }
   }
 
   cursor(taskId: string): IpcCursor | undefined {
@@ -942,6 +1045,11 @@ class ReconnectingClient implements TaviClient {
   }
 
   #onOrphan(orphan: OrphanResponse): void {
+    const inspected = [...this.#inspectWatches.values()].find((watch) => watch.requestId === orphan.requestId);
+    if (inspected !== undefined) {
+      void this.#endInspect(inspected, new TaviError("UNAVAILABLE", orphan.message, { details: { code: orphan.code } }), false);
+      return;
+    }
     const live = this.#byLiveRequest.get(orphan.requestId);
     if (live !== undefined) {
       this.#unrouteLive(live);
@@ -1073,6 +1181,7 @@ class ReconnectingClient implements TaviClient {
     });
     connection.onEvent((frame) => this.#onEvent(frame));
     connection.onLive((frame) => this.#onLive(frame));
+    connection.onInspect((frame) => this.#onInspect(frame));
     connection.onOrphanResponse((orphan) => this.#onOrphan(orphan));
     connection.onClose((fault) => this.#lost(connection, fault));
     this.#setState("ready");
@@ -1121,6 +1230,9 @@ class ReconnectingClient implements TaviClient {
     }
     this.#byLive = new Map();
     this.#byLiveRequest = new Map();
+    // An inspector watch lasts as long as its connection: the owner's side went with it.
+    for (const watch of [...this.#inspectWatches.values()])
+      void this.#endInspect(watch, new TaviError("UNAVAILABLE", "the connection to the owner dropped"), false);
     for (const handle of this.#liveHandles) {
       handle.subscriptionId = undefined;
       handle.requestId = undefined;
@@ -1145,7 +1257,18 @@ class ReconnectingClient implements TaviClient {
     this.#settleWaiters(undefined);
     for (const handle of [...this.#handles]) void this.#end(handle, error, false);
     for (const handle of [...this.#liveHandles]) void this.#endLive(handle, error, false);
+    for (const watch of [...this.#inspectWatches.values()]) void this.#endInspect(watch, error, false);
   }
+}
+
+/** An inspector watch, on the connection it was opened on. */
+interface InspectHandle {
+  readonly subscriptionId: string;
+  readonly requestId: string;
+  readonly options: InspectWatchOptions;
+  ended: boolean;
+  readonly connection: Connection | undefined;
+  readonly view: InspectWatch;
 }
 
 function disconnected(message: string): ClientResponse {

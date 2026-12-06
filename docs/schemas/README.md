@@ -1,6 +1,6 @@
 # The device contracts as JSON Schema
 
-These files describe what crosses the lines between the owner and the things a device is made of: its sidecar, its motion controller and its screen. They are for a sidecar, firmware or renderer written in another language, which cannot use Tavi's Zod schemas. They are generated; do not edit them by hand.
+These files describe what crosses the lines between the owner and the things a device is made of: its sidecar, its motion controller and its screen; and the owner's inspector feed, which a studio or a test watches. They are for a sidecar, firmware or renderer written in another language, which cannot use Tavi's Zod schemas. They are generated; do not edit them by hand.
 
 | File | What it describes |
 | --- | --- |
@@ -10,6 +10,7 @@ These files describe what crosses the lines between the owner and the things a d
 | `display.schema.json` | The frames a screen is sent, what it says it can show, and what a person did on it. |
 | `embodiment.schema.json` | A cue, where to attend, and the speech track a mouth and a head move with. |
 | `sensors.schema.json` | An observation's `data` on the wire, and each sensor kind's own data (`x-tavi-kinds`). |
+| `inspect.schema.json` | The `inspect` command on the owner's own socket, a watch's answer, and the `inspect` frames it carries, each with one event: ids and numbers, never text a person or a model wrote. |
 | `packs.schema.json` | `packs.json` in a release folder. |
 
 Each file is JSON Schema draft 2020-12; each contract is under `$defs`. A schema describes what may be sent (the input side), so a field with a default may be left out.

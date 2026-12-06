@@ -149,6 +149,13 @@ export {
   type RunEventSubscription,
   type SubscribeResult,
 } from "./ipc/bus.js";
+export {
+  createInspectHub,
+  type InspectHub,
+  type InspectHubConnection,
+  type InspectHubOptions,
+  type InspectHubWatchInput,
+} from "./ipc/inspect-hub.js";
 export { createLiveHub, type LiveHub, type LiveHubConnection, type LiveHubOptions, type LiveHubWatchInput } from "./ipc/live-hub.js";
 export {
   FrameReader,
@@ -157,6 +164,7 @@ export {
   createIpcServer,
   encodeFrame,
   type IpcClient,
+  type IpcClientInspectFrame,
   type IpcClientLiveFrame,
   type IpcClientOptions,
   type IpcClientRequestOptions,

@@ -410,6 +410,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       ["reply", { workspaceId: "default", conversationId: "c", text: "hi", clientMessageId: "m" }],
       ["credentials", { action: "list" }],
       ["shutdown", { reason: "device" }],
+      // The inspector feed is the owner's own socket's.
+      ["inspect", { action: "watch" }],
     ];
     for (const [command, payload] of refused) {
       const answer = await device.request(command, payload, `refused-${command}`);

@@ -21,6 +21,7 @@ import {
   type BrowserLiveMessage,
   type ClientEvent,
   type IpcFrame,
+  type IpcInspect,
   type TextRef,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -73,6 +74,11 @@ export interface IpcConnection {
      * applies.
      */
     readonly live?: boolean;
+    /**
+     * An inspector feed's subscription (`inspect watch`): it carries `inspect` frames (`sendInspect`), not events, and
+     * as a live one its bytes are left out of the per-subscription budget: the inspect hub bounds them by its queue.
+     */
+    readonly inspect?: boolean;
   }) => void;
   /** Stop delivering to a subscription; its caller has unsubscribed it. */
   readonly dropSubscription: (subscriptionId: string) => void;
@@ -85,6 +91,8 @@ export interface IpcConnection {
   readonly sendEvent: (subscriptionId: string, event: ClientEvent) => boolean;
   /** Push one live browser-view message on a live subscription; false as for `sendEvent`. */
   readonly sendLive: (subscriptionId: string, seq: number, message: BrowserLiveMessage) => boolean;
+  /** Push one inspector frame on an inspect subscription; false as for `sendEvent`. */
+  readonly sendInspect: (subscriptionId: string, frame: Omit<IpcInspect, "type" | "subscriptionId">) => boolean;
   /** The bytes this connection holds for its peer now: unflushed and held. */
   readonly backlogBytes: () => number;
   readonly subscriptions: () => readonly string[];
@@ -330,6 +338,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
     interface Subscription {
       readonly requestId: string;
       readonly live: boolean;
+      readonly inspect: boolean;
       readonly onDropped: (reason: string) => void;
       readonly inFlight: { end: number; bytes: number }[];
       held: Uint8Array[] | null;
@@ -473,7 +482,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         subscription.inFlight.push({ end: written, bytes: bytes.byteLength });
         settle();
       }
-      if (!subscription.live && subscription.outstanding > backlogLimit) {
+      if (!subscription.live && !subscription.inspect && subscription.outstanding > backlogLimit) {
         dropForBacklog(subscriptionId, subscription);
         return false;
       }
@@ -550,7 +559,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
 
     const connection: IpcConnection = {
       viaBridge: () => viaBridge,
-      createSubscription: ({ subscriptionId, requestId, onDropped, live = false }) => {
+      createSubscription: ({ subscriptionId, requestId, onDropped, live = false, inspect = false }) => {
         // A handler that awaited across a disconnect would otherwise register
         // into a map the close already cleared, and it would never be released.
         if (closed()) {
@@ -567,7 +576,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         if (subscriptions.size >= subscriptionLimit) {
           throw new TaviError("BUDGET_EXCEEDED", `this connection already holds ${subscriptionLimit} subscriptions; unsubscribe one first`);
         }
-        subscriptions.set(subscriptionId, { requestId, live, onDropped, inFlight: [], held: [], outstanding: 0 });
+        subscriptions.set(subscriptionId, { requestId, live, inspect, onDropped, inFlight: [], held: [], outstanding: 0 });
       },
       dropSubscription: (subscriptionId) => {
         const subscription = subscriptions.get(subscriptionId);
@@ -579,7 +588,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
       },
       sendEvent: (subscriptionId, event) => {
         const subscription = subscriptions.get(subscriptionId);
-        if (subscription === undefined || subscription.live || closed()) return false;
+        if (subscription === undefined || subscription.live || subscription.inspect || closed()) return false;
         const bytes = encode({ type: "event", subscriptionId, event });
         if (bytes === undefined) return false;
         return writeSubscriptionFrame(subscriptionId, subscription, bytes);
@@ -588,6 +597,13 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         const subscription = subscriptions.get(subscriptionId);
         if (subscription === undefined || !subscription.live || closed()) return false;
         const bytes = encode({ type: "live", subscriptionId, seq, message });
+        if (bytes === undefined) return false;
+        return writeSubscriptionFrame(subscriptionId, subscription, bytes);
+      },
+      sendInspect: (subscriptionId, frame) => {
+        const subscription = subscriptions.get(subscriptionId);
+        if (subscription === undefined || !subscription.inspect || closed()) return false;
+        const bytes = encode({ type: "inspect", subscriptionId, ...frame });
         if (bytes === undefined) return false;
         return writeSubscriptionFrame(subscriptionId, subscription, bytes);
       },
@@ -820,6 +836,9 @@ interface IpcClientFrame {
   readonly event: ClientEvent;
 }
 
+/** An inspector frame, as `IpcClient.onInspect` delivers it. */
+export type IpcClientInspectFrame = Omit<IpcInspect, "type">;
+
 /** A live browser-view message, as `IpcClient.onLive` delivers it. */
 export interface IpcClientLiveFrame {
   readonly subscriptionId: string;
@@ -890,6 +909,8 @@ export interface IpcClient {
   onEvent(listener: (frame: IpcClientFrame) => void): () => void;
   /** Live browser-view messages, on the subscriptions `browser-live watch` opened. */
   onLive(listener: (frame: IpcClientLiveFrame) => void): () => void;
+  /** Inspector frames, on the subscriptions `inspect watch` opened. */
+  onInspect(listener: (frame: IpcClientInspectFrame) => void): () => void;
   /**
    * Observe `response` frames that matched no pending request.
    *
@@ -972,6 +993,7 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
     // handler as the handshake, outside the `ready` branch's block.
     const eventListeners = new Set<(frame: IpcClientFrame) => void>();
     const liveListeners = new Set<(frame: IpcClientLiveFrame) => void>();
+    const inspectListeners = new Set<(frame: IpcClientInspectFrame) => void>();
     const orphanListeners = new Set<(response: { requestId: string; code: string; message: string }) => void>();
     const pending = new Map<
       string,
@@ -1043,6 +1065,12 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
                 liveListeners.delete(listener);
               };
             },
+            onInspect: (listener) => {
+              inspectListeners.add(listener);
+              return () => {
+                inspectListeners.delete(listener);
+              };
+            },
             onOrphanResponse: (listener) => {
               orphanListeners.add(listener);
               return () => {
@@ -1082,6 +1110,7 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
               // Close listeners still run: they are how a holder learns of it.
               eventListeners.clear();
               liveListeners.clear();
+              inspectListeners.clear();
               orphanListeners.clear();
               socket.destroy();
             },
@@ -1096,6 +1125,17 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
               listener({ subscriptionId: frame.subscriptionId, event: frame.event });
             } catch {
               // A broken consumer is its own problem; the stream continues.
+            }
+          }
+          continue;
+        }
+        if (frame.type === "inspect") {
+          const { type: _type, ...inspected } = frame;
+          for (const listener of [...inspectListeners]) {
+            try {
+              listener(inspected);
+            } catch {
+              // As for events: one broken consumer does not stop the stream.
             }
           }
           continue;

@@ -39,6 +39,7 @@ import type {
   PairingRegistry,
   FloodLimits,
   RunEventBus,
+  InspectHub,
   LiveHub,
   AccessPolicy,
   ChatFolders,
@@ -688,6 +689,8 @@ export interface TaviRuntime {
   readonly runEventBus: RunEventBus;
   /** The live browser view's fan-out: what `browser-live` watch, ack and unwatch reach. */
   readonly liveHub: LiveHub;
+  /** The inspector feed's fan-out: what `inspect watch` opens, and where the owner's emit points send their events. */
+  readonly inspectHub: InspectHub;
   /** The browser adapter the browser tools use: what an operator's **Close browser** reaches. */
   readonly browser: BrowserPort;
   /** Whether the browser runs confined, and in what. */

@@ -40,6 +40,8 @@ import {
   DEVICE_PHRASE_NAMES,
   DeviceClientEventSchema,
   DevicePayloadSchema,
+  INSPECT_EVENT_KINDS,
+  InspectEventSchema,
 } from "../src/index.js";
 import { SUPPORTED_LOCALES } from "../src/i18n.js";
 import { FrameReader, encodeFrame, encodedFrameBytes } from "../src/ipc-codec.js";
@@ -131,7 +133,9 @@ describe("IPC v2 constants", () => {
     expect(IPC_COMMANDS).toContain("device");
     // Screens on the network: pairing, and what the bridge's relay sends for each.
     expect(IPC_COMMANDS).toContain("display");
-    expect(IPC_COMMANDS).toHaveLength(47);
+    // The inspector feed, on the owner's own socket only.
+    expect(IPC_COMMANDS).toContain("inspect");
+    expect(IPC_COMMANDS).toHaveLength(48);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {
@@ -711,5 +715,11 @@ describe("what the owner answers a device", () => {
   it("sends a device the events of its own kinds, and no other", () => {
     expect(DeviceClientEventSchema.options.map((option) => option.shape.kind.value)).toEqual([...DEVICE_CLIENT_EVENT_KINDS]);
     expect(DEVICE_CLIENT_EVENT_KINDS).not.toContain("text.delta");
+  });
+});
+
+describe("the inspector feed's kinds", () => {
+  it("lists every event kind the schema has, so a watch of every kind misses none", () => {
+    expect([...INSPECT_EVENT_KINDS].sort()).toEqual(InspectEventSchema.options.map((option) => option.shape.kind.value).sort());
   });
 });

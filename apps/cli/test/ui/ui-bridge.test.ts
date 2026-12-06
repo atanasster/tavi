@@ -1524,6 +1524,7 @@ describe("tavi ui: the OAuth callback", () => {
       onOrphanResponse: () => () => undefined,
       onEvent: () => () => undefined,
       onLive: () => () => undefined,
+      onInspect: () => () => undefined,
       onClose: () => () => undefined,
       closed: false,
       sessionId: "owner-session",

@@ -5,6 +5,7 @@ import {
   type BrowserLiveMessage,
   type ClientEvent,
   type IpcFrame,
+  type IpcInspect,
   type TextRef,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -45,6 +46,9 @@ export interface LiveFrame {
   readonly seq: number;
   readonly message: BrowserLiveMessage;
 }
+
+/** An inspector frame on one of this connection's `inspect` watches. */
+export type InspectFrame = Omit<IpcInspect, "type">;
 
 /** An error `response` that matched no pending request: a subscription's BACKLOG drop. */
 export interface OrphanResponse {
@@ -106,6 +110,8 @@ export interface Connection {
   onEvent(listener: (event: SubscriptionEvent) => void): () => void;
   /** Observe live browser-view messages, synchronously in frame order. Returns the unsubscribe. */
   onLive(listener: (frame: LiveFrame) => void): () => void;
+  /** Observe inspector frames, synchronously in frame order. Returns the unsubscribe. */
+  onInspect(listener: (frame: InspectFrame) => void): () => void;
   /** Observe error responses that matched no pending request. Returns the unsubscribe. */
   onOrphanResponse(listener: (response: OrphanResponse) => void): () => void;
   /**
@@ -228,6 +234,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
   const late = new Map<string, (response: ClientResponse) => void>();
   const eventListeners = new Set<(event: SubscriptionEvent) => void>();
   const liveListeners = new Set<(frame: LiveFrame) => void>();
+  const inspectListeners = new Set<(frame: InspectFrame) => void>();
   const orphanListeners = new Set<(response: OrphanResponse) => void>();
   const disconnected: ClientResponse = {
     ok: false,
@@ -243,6 +250,11 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     if (frame.type === "live") {
       const live: LiveFrame = { subscriptionId: frame.subscriptionId, seq: frame.seq, message: frame.message };
       for (const listener of [...liveListeners]) contain(() => listener(live));
+      return;
+    }
+    if (frame.type === "inspect") {
+      const { type: _type, ...inspected } = frame;
+      for (const listener of [...inspectListeners]) contain(() => listener(inspected));
       return;
     }
     if (frame.type !== "response") {
@@ -286,6 +298,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     }
     eventListeners.clear();
     liveListeners.clear();
+    inspectListeners.clear();
     orphanListeners.clear();
   });
 
@@ -342,6 +355,13 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
       liveListeners.add(listener);
       return () => {
         liveListeners.delete(listener);
+      };
+    },
+    onInspect(listener) {
+      if (transport.closed) return () => undefined;
+      inspectListeners.add(listener);
+      return () => {
+        inspectListeners.delete(listener);
       };
     },
     onOrphanResponse(listener) {
