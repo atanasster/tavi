@@ -1,18 +1,13 @@
-import {
-  type EmbodimentGesture,
-  type EmbodimentLifecycle,
-  type MotionEnvelope,
-  type MotionLimits,
-  minimumJerk,
-  type SpringState,
-  springStep,
-} from "@tavi/contracts";
+import type { EmbodimentGesture, EmbodimentLifecycle } from "./embodiment.js";
+import type { MotionEnvelope, MotionLimits } from "./motion-protocol.js";
+import { minimumJerk, type SpringState, springStep } from "./spring.js";
 
 /**
  * How a version 3 head shows the agent's cues: the blending model of
  * DEVICE.md, as the simulated controller runs it and as a firmware author
- * can copy it. One critically damped spring per joint (`spring.ts`), toward
- * a target built in layers:
+ * can copy it: like `face.ts`, it has no runtime import but the spring, so
+ * it can be copied whole. One critically damped spring per joint
+ * (`spring.ts`), toward a target built in layers:
  *
  * 1. Safety: asleep, the head parks (tilted down within its envelope) and
  *    nothing else moves it; held (expressive off), it keeps the pose it has.
@@ -30,13 +25,18 @@ import {
  *
  * Everything is a pure function of the frames and the time: `realiseStep`
  * steps a state by `dtMs`, so the same inputs give the same poses anywhere,
- * which is what the checked-in test vectors rely on. Goals (`look_at`) are
- * not this module's: a head moving to a goal yields nothing to it.
+ * which is what the checked-in test vectors rely on
+ * (`docs/motion-vectors/cues.json`, written by `scripts/motion-vectors.mjs`).
+ * Goals (`look_at`) are not this module's: a head moving to a goal yields
+ * nothing to it.
  */
 export interface HeadPose {
   readonly panDeg: number;
   readonly tiltDeg: number;
 }
+
+/** The limits of the reference head the test vectors are made for: the simulated controller's. */
+export const REFERENCE_MOTION_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
 
 export interface RealiserState {
   readonly pan: SpringState;

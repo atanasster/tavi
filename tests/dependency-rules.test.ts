@@ -111,8 +111,8 @@ describe("the headless closure's dependency rules", () => {
 });
 
 /**
- * The reference code a renderer in another language copies: the spring and the face carry no dependency, so their
- * runtime is these files alone (types erase).
+ * The reference code a renderer or firmware in another language copies: the spring, the face and the motion realiser
+ * carry no dependency, so their runtime is these files alone (types erase).
  */
 describe("the copyable references", () => {
   const read = (file: string) => readFileSync(join(contracts, file), "utf8");
@@ -125,9 +125,10 @@ describe("the copyable references", () => {
     ...[...source.matchAll(/\bimport\(\s*["'`]([^"'`]+)/g)].map(([, from]) => from),
   ];
 
-  it("keep spring.ts free of imports, and face.ts to the spring and types", () => {
+  it("keep spring.ts free of imports, and face.ts and motion-realise.ts to the spring and types", () => {
     expect(runtimeImports(read("spring.ts"))).toEqual([]);
     expect(runtimeImports(read("face.ts"))).toEqual(["./spring.js"]);
+    expect(runtimeImports(read("motion-realise.ts"))).toEqual(["./spring.js"]);
     expect(runtimeImports('import "./x.js";\nexport { y } from "./y.js";\nconst z = await import("./z.js");')).toEqual([
       "./y.js",
       "./x.js",

@@ -1,5 +1,5 @@
 {
-  "about": "Test vectors for a version 3 motion controller's head (docs/DEVICE.md, Blending): each scenario's frames as the owner sends them, and the head's pose every frameMs, within toleranceDeg. Generated from the simulated controller (apps/cli/src/features/device/motion-realise.ts); regenerate with UPDATE_MOTION_VECTORS=1.",
+  "about": "Test vectors for a version 3 motion controller's head (docs/DEVICE.md, Blending): each scenario's frames as the owner sends them, and the head's pose every frameMs, within toleranceDeg. Made by realiseTimeline (motion-realise.ts in @tavi/contracts); regenerate with pnpm --filter @tavi/contracts run build, then node scripts/motion-vectors.mjs.",
   "limits": {
     "panDeg": 90,
     "tiltDeg": 30,

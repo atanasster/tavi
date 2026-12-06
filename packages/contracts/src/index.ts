@@ -47,6 +47,7 @@ export * from "./display-lan.js";
 export * from "./embodiment.js";
 export * from "./face.js";
 export * from "./motion-protocol.js";
+export * from "./motion-realise.js";
 export * from "./spring.js";
 export * from "./presence.js";
 export * from "./ipc-config.js";

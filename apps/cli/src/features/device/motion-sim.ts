@@ -11,6 +11,7 @@ import {
   MOTION_PROTOCOL_VERSION,
   type ControllerMotionFrame,
   type DisplayCapabilities,
+  initialRealiser,
   MOTION_NO_LIMITS,
   type MotionGoal,
   type MotionCueKind,
@@ -19,12 +20,16 @@ import {
   type MotionLimits,
   type MotionOutcome,
   OwnerMotionFrameSchema,
+  poseOf,
+  realiseInput,
+  realiseRestAt,
+  realiseStep,
+  REFERENCE_MOTION_LIMITS,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { discardStaleSocket } from "../../server/device-endpoint.js";
 import type { GoalRequest } from "./motion.js";
-import { initialRealiser, poseOf, realiseInput, realiseRestAt, realiseStep } from "./motion-realise.js";
 import { type BoardScreen, createBoardScreen } from "./screen-sim.js";
 
 /**
@@ -88,7 +93,8 @@ export interface SimulatedControllerOptions {
   readonly log?: (line: string) => void;
 }
 
-export const SIMULATED_LIMITS: MotionLimits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
+/** The simulated head's limits: the reference head the motion test vectors are made for. */
+export const SIMULATED_LIMITS: MotionLimits = REFERENCE_MOTION_LIMITS;
 /** The version it speaks unless told otherwise: 3, so it shows the agent's cues (`--protocol 2` stands in for an older board). */
 export const SIMULATED_VERSION = 3;
 /** How often the simulated head steps its blending. */
@@ -168,7 +174,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     let stopOnPickup = true;
     let faceVoice = false;
     let pose = { panDeg: 0, tiltDeg: 0 };
-    // Version 3: the head shows the agent's cues as a firmware would (`motion-realise.ts`), stepped every
+    // Version 3: the head shows the agent's cues as a firmware would (`motion-realise.ts` in `@tavi/contracts`), stepped every
     // `REALISE_FRAME_MS` while no goal moves it, and reports where it is at most `MOTION_TELEMETRY_PER_SECOND` a second.
     let head = initialRealiser();
     let reportedMs = 0;
