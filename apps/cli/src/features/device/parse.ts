@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 
-import { CAMERA_CODE_TEXT_MAX, SENSOR_EVENTS } from "@tavi/contracts";
+import { CAMERA_CODE_TEXT_MAX, DEVICE_QOS_LEVELS, SENSOR_EVENTS } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -11,7 +11,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -19,12 +19,15 @@ const DEVICE_ACTIONS = [
   "status",
   "simulate",
   "simulate-controller",
+  "simulate-qos",
   "check-controller",
   "check-display",
   "check-sidecar",
   "ui",
 ] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
+/** What `tavi device simulate-qos` takes: a level, or `board` for the board's own reading. */
+const SIMULATED_QOS_CHOICES = [...DEVICE_QOS_LEVELS, "board"] as const;
 /** The actions `tavi device` runs itself: `ui` is `tavi ui`'s. */
 type DeviceAction = Exclude<DeviceActionName, "ui">;
 
@@ -97,6 +100,10 @@ Actions:
                              and its spoken reports, the board's load, a cue, a
                              capture, a reconnect and an approval. It asks you
                              to speak to the device as it goes
+  simulate-qos <level>       Force the board's load the sidecar is told:
+                             normal, conserve or minimal, or board to go back
+                             to the board's own reading. Only an owner started
+                             with --simulate (or TAVI_SIMULATE=1) takes it
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -248,6 +255,8 @@ export interface DeviceCliOptions {
   readonly decisions?: true;
   /** (simulate) Send partial transcripts before each utterance. */
   readonly partials?: true;
+  /** (simulate-qos) The level to force, or `board` for the board's own reading. */
+  readonly qosLevel?: (typeof SIMULATED_QOS_CHOICES)[number];
   /** (check-sidecar) How long each step is waited for, and whether nobody is at the device. */
   readonly withinMs?: number;
   readonly unattended?: true;
@@ -321,6 +330,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--data-dir",
     ],
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol", "--display"],
+    "simulate-qos": ["--format", "--data-dir"],
     "check-controller": ["--baud", "--format"],
     "check-display": ["--baud", "--format"],
     "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
@@ -347,13 +357,17 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? taken.length === 0
           ? undefined
           : `device ${action} takes one path`
-        : action !== "simulate"
-          ? `device ${action} takes no positional arguments`
-          : taken.length >= MAX_SIMULATED_UTTERANCES
-            ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-            : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
-              ? undefined
-              : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
+        : action === "simulate-qos"
+          ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+            ? undefined
+            : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
+          : action !== "simulate"
+            ? `device ${action} takes no positional arguments`
+            : taken.length >= MAX_SIMULATED_UTTERANCES
+              ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
+              : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
+                ? undefined
+                : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
@@ -433,6 +447,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
   if (action === "check-display" && positionals.length === 0)
     throw new UsageError("device check-display needs the screen's path, such as /dev/ttyACM1", DEVICE_USAGE);
+  if (action === "simulate-qos" && positionals.length === 0)
+    throw new UsageError(`device simulate-qos needs a level: ${SIMULATED_QOS_CHOICES.join(", ")}`, DEVICE_USAGE);
   const withinFlag = flags.get("--within");
   const withinMs =
     withinFlag === undefined
@@ -458,6 +474,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         alsaDevice,
         utterances: action === "simulate" ? positionals : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
+        qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         baud: baudFlag === undefined ? undefined : Number(baudFlag),
         reboot: switches.has("--reboot") ? (true as const) : undefined,
         outDirectory,

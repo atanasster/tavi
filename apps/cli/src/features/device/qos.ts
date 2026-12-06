@@ -42,6 +42,19 @@ export function qosLevelOf(reading: QosReading): QosState {
   return { level: reasons.length > 0 ? "conserve" : "normal", reasons };
 }
 
+/**
+ * A reading that calls for each level, as a test forces it (`device simulate`): the reasons are the ones a board
+ * pressed that hard gives.
+ */
+export const SIMULATED_QOS_READINGS: Readonly<Record<DeviceQosLevel, QosReading>> = {
+  normal: { availableRatio: 1, throttled: false },
+  conserve: { availableRatio: 1, throttled: true },
+  minimal: { availableRatio: 0.01, throttled: true },
+};
+
+/** The owners started with `--simulate` (or `TAVI_SIMULATE=1`) under the device profile: `tavi doctor` says so. */
+export const simulatingOwners = new WeakSet<object>();
+
 /** Sends the sidecar the level; false when it could not be sent. */
 export type QosSend = (state: QosState) => boolean;
 
@@ -59,8 +72,11 @@ export interface DeviceQos {
   readonly attached: boolean;
   /** Whether `send` is the one attached now: a closing connection lets go only of its own. */
   sendIs(send: QosSend): boolean;
-  /** Reads the board once, and tells the sidecar when the level changed. */
-  check(): Promise<void>;
+  /**
+   * Reads the board once, and tells the sidecar when the level changed; `immediately`, an easing is not waited for
+   * (a forced level is in force at once).
+   */
+  check(options?: { readonly immediately?: boolean }): Promise<void>;
   /** Reads the board every `DEVICE_QOS_INTERVAL_MS` until `stop`. */
   start(): void;
   stop(): void;
@@ -111,7 +127,7 @@ export function createDeviceQos(
     sendIs(candidate) {
       return send === candidate;
     },
-    async check() {
+    async check(options) {
       // A board that could not be read is at ease, but whether it is throttled stays unknown.
       const reading = await read().then(
         (taken) => {
@@ -121,7 +137,7 @@ export function createDeviceQos(
         () => ({ availableRatio: 1, throttled: false }),
       );
       const next = qosLevelOf(reading);
-      if (RANK[next.level] < RANK[current.level]) {
+      if (RANK[next.level] < RANK[current.level] && options?.immediately !== true) {
         easing += 1;
         if (easing < EASE_AFTER_READINGS) return;
       }

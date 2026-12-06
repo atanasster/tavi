@@ -1,4 +1,5 @@
 import type { ToolProfile } from "@tavi/contracts";
+import { simulatingOwners } from "../device/qos.js";
 import { loadedSensorHub } from "../device/sensors.js";
 import { osProbesOf } from "../sensor/os.js";
 import { type SensorSourceReport, sensorSourceReports } from "../sensor/sources.js";
@@ -281,6 +282,8 @@ export interface DoctorDocument {
     readonly lowMemory: boolean;
     /** `serve --profile device`: present, and true, only on a device. */
     readonly deviceProfile?: true;
+    /** `serve --simulate` under the device profile: a test may force the board's load. */
+    readonly simulate?: true;
     /** The motion controller's port (`--motion-controller`), when the owner has one: whether it is set up to last. */
     readonly motionController?: MotionPortReport;
     /** `--display-controller`: a screen's board on a port of its own. */
@@ -1037,7 +1040,12 @@ export async function buildDoctorDocument(
       version: bunVersion ?? process.version,
       lowMemory: runtime.memoryProfile.lowMemory,
       ...(runtime.memoryProfile.deviceProfile
-        ? { deviceProfile: true, board: await boardHealth(), sensors: loadedSensorHub(runtime)?.ingress.sources() ?? [] }
+        ? {
+            deviceProfile: true,
+            ...(simulatingOwners.has(runtime) ? { simulate: true } : {}),
+            board: await boardHealth(),
+            sensors: loadedSensorHub(runtime)?.ingress.sources() ?? [],
+          }
         : { osProbes: osProbesOf(runtime)?.status() ?? [] }),
       sensorSources: sensorSourceReports(runtime),
       ...(motionPort === undefined ? {} : { motionController: await motionPortReport(motionPort) }),

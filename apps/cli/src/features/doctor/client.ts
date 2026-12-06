@@ -305,6 +305,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
               : ""
           }`,
           ...(runtime["deviceProfile"] === true ? [`✓ ${t("cli.doctor.deviceProfile")}`] : []),
+          ...(runtime["simulate"] === true ? [`– ${t("cli.doctor.simulating")}`] : []),
           ...boardLines(recordOf(runtime["board"]), t),
           ...boardPortLines(recordOf(runtime["motionController"]), t),
           ...boardPortLines(recordOf(runtime["displayController"]), t, "display"),

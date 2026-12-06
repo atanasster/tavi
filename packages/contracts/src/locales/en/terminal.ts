@@ -928,6 +928,8 @@ export const terminal = {
     "Runtime: {engine} {version}, persistence {persistence}, SQLite cache {cacheKb} KiB / mmap {mmapBytes} B, tools {toolProfile}, {rssMb} MB RSS",
   "cli.doctor.deviceProfile":
     "Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync",
+  "cli.doctor.simulating":
+    "Simulating: started with --simulate, so a test may force the board's load the sidecar is told (tavi device simulate-qos)",
   "cli.doctor.sensorSource":
     "Sensor {source}: {received} received, {started} started, {held} held back by a rule, {flooded} flooded, {unknown} of an unknown kind",
   "cli.doctor.homeSource.connected": "{name}: connected, {sensors} entities, last heard {last}",

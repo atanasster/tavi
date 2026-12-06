@@ -945,6 +945,8 @@ export const terminal = {
     "Среда: {engine} {version}, база {persistence}, SQLite кеш {cacheKb} KiB / mmap {mmapBytes} B, инструменти {toolProfile}, {rssMb} MB RSS",
   "cli.doctor.deviceProfile":
     "Профил за устройство: без идеи, фонови задачи на паметта и обобщения на задачите; здравето се отчита на час; без синхронизация на жизнения цикъл на моделите",
+  "cli.doctor.simulating":
+    "Симулация: стартиран с --simulate, така че тест може да наложи натоварването на платката, което се съобщава на sidecar-а (tavi device simulate-qos)",
   "cli.doctor.sensorSource":
     "Сензор {source}: {received} получени, {started} започнати, {held} задържани от правило, {flooded} в излишък, {unknown} от непознат вид",
   "cli.doctor.homeSource.connected": "{name}: свързан, {sensors} обекта, последно чут {last}",

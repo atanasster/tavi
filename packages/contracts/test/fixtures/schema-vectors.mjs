@@ -76,6 +76,13 @@ export const SCHEMA_VECTORS = {
       rule: "device.utterance.words",
     },
     { name: "an action no device sends", schema: "DevicePayload", value: { action: "dance" }, valid: false },
+    {
+      name: "a forced load, which only the owner's own endpoint takes (the device endpoint answers it NOT_AUTHORIZED)",
+      schema: "DevicePayload",
+      value: { action: "simulate", qos: null },
+      valid: true,
+    },
+    { name: "a forced load of no level", schema: "DevicePayload", value: { action: "simulate", qos: "high" }, valid: false },
     { name: "a field the owner does not know", schema: "DevicePayload", value: { action: "wake", volume: 3 }, valid: false },
     { name: "a watch of two cameras", schema: "DevicePayload", value: { action: "watch", cameras: [{ id: "cam0" }, { id: "cam1", facing: "back" }] }, valid: true },
     {

@@ -57,7 +57,15 @@ import {
   othersPresent,
 } from "../features/device/world.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
-import { createDeviceQos, type DeviceQos, qosLevelOf, type QosSend } from "../features/device/qos.js";
+import {
+  createDeviceQos,
+  type DeviceQos,
+  qosLevelOf,
+  type QosSend,
+  readBoard,
+  SIMULATED_QOS_READINGS,
+  simulatingOwners,
+} from "../features/device/qos.js";
 import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration } from "../features/device/camera-tool.js";
 import { homeCameraSnapshot } from "../features/device/home-cameras.js";
 import { glanceEdgeOf } from "../features/device/glance.js";
@@ -135,6 +143,7 @@ import {
   type ScheduleRecord,
   type ClientEvent,
   type DeviceDisplayResult,
+  type DeviceQosLevel,
   DISPLAY_LIVENESS_MS,
   DISPLAY_MAX_SINKS,
   DISPLAY_PAIRED_MAX,
@@ -322,6 +331,8 @@ export interface ServeOptions {
   readonly displayController?: string;
   /** Its serial line's rate (`--display-baud`), for a board behind a UART bridge. */
   readonly displayBaud?: number;
+  /** `--simulate` (else `TAVI_SIMULATE=1`), under the device profile: a test may force the board's load (`device simulate`). */
+  readonly simulate?: boolean;
 }
 
 /** The device folder `options` names, from `TAVI_DEVICE_DIR`, or `<data>/device`. */
@@ -812,6 +823,8 @@ export async function serve(
       await refreshOsProbes(runtime, state);
     }
     await refreshSensorSources(runtime, state);
+    if (!(runtime.memoryProfile.deviceProfile && !pipe) && (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1"))
+      runtime.logger.warn("--simulate is ignored: it needs --profile device on a Unix owner");
     // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
     if (runtime.memoryProfile.deviceProfile && !pipe) {
       device = await openDeviceEndpoint({
@@ -840,6 +853,11 @@ export async function serve(
       offerSnapshotTool(runtime);
       // The board's load is read from now on, and told to the sidecar when it watches.
       deviceQosOf(runtime).start();
+      // A test may force it (`device simulate`), only when asked for.
+      if (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1") {
+        simulatingOwners.add(runtime);
+        runtime.logger.warn("simulating: a test may force the board's load the sidecar is told (--simulate)");
+      }
       const rescoring = setInterval(() => {
         rescoreHeldNotices(runtime).catch((error: unknown) =>
           runtime.logger.warn("held sensor notices could not be scored again", { error: errorMessage(error) }),
@@ -3645,6 +3663,17 @@ async function dispatchCommand(
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
         schedulerStatus: () => runtime.modelScheduler?.status(),
+        // A test's forced load (`--simulate`): the device endpoint refuses the action, so only the owner's own reaches it.
+        ...(simulatingOwners.has(runtime)
+          ? {
+              simulateQos: async (level: DeviceQosLevel | null) => {
+                const qos = deviceQosOf(runtime);
+                qos.readWith(level === null ? async () => await readBoard() : async () => SIMULATED_QOS_READINGS[level]);
+                await qos.check({ immediately: true });
+                return { qos: qos.current.level, forced: level !== null };
+              },
+            }
+          : {}),
         ...(motionLink === undefined ? {} : { motionStatus: () => motionLink.status() }),
         zoneOf: workspaceZoneOf(repositories.workspaceSettings),
         now: () => new Date(runtime.clock.now()),

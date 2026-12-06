@@ -676,6 +676,7 @@ Nothing is reachable by default. The most used:
 | `NODE_COMPILE_CACHE` | Node's own: the folder for the compile cache every `tavi` command keeps ([LOW-MEMORY.md](LOW-MEMORY.md#3-install-a-low-memory-service-unit)); `NODE_DISABLE_COMPILE_CACHE=1` turns it off | `$XDG_CACHE_HOME/tavi/compile`, else `~/Library/Caches/tavi/compile` (macOS), `%LOCALAPPDATA%\tavi-cache\compile` (Windows), `~/.cache/tavi/compile` |
 | `TAVI_PROFILE` | `device`: as `serve --profile device` (a standalone small device: low memory, voice tools, Ollama keep-alive `-1`, a 30 s idle wait for background calls, and no ideas, timed memory jobs, task summaries or model lifecycle sync); another value is ignored | unset |
 | `TAVI_DEVICE_DIR` | The folder of a device's endpoint for its sidecar, under `--profile device` ([DEVICE.md](DEVICE.md#the-device-endpoint)) | `<data-dir>/device` |
+| `TAVI_SIMULATE` | `1`: as `serve --simulate`, under `--profile device`: a test may force the board's load (`tavi device simulate-qos`, [DEVICE.md](DEVICE.md#what-the-device-sees)) | off |
 | `TAVI_SQLITE_CACHE_KB` | SQLite page cache budget in KiB (`PRAGMA cache_size = -<kb>`, min 64) | `64000` (`4000` under `--low-memory`) |
 | `TAVI_SQLITE_MMAP_BYTES` | SQLite memory-mapped I/O window in bytes (`PRAGMA mmap_size = <bytes>`, `0` disables) | `268435456` (`0` under `--low-memory`) |
 | `TAVI_SQLITE_DRIVER` | Under Bun, set `better-sqlite3` to opt out of the built-in `bun:sqlite` adapter | `bun:sqlite` on Bun, `better-sqlite3` on Node.js |

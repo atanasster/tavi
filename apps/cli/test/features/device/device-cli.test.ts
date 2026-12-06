@@ -355,6 +355,12 @@ describe("tavi device", () => {
       EXIT.unavailable,
     );
     expect(JSON.parse(down.out()).endpoint).toMatchObject({ answers: false });
+    expect(io.out()).not.toContain("simulating");
+    // An owner started with --simulate says so.
+    const simulated = capture();
+    const simulating = hostWith({ askSettings: async () => ({ ...SETTINGS, simulated: true }) });
+    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), simulated.io, simulating)).toBe(EXIT.ok);
+    expect(simulated.out()).toContain("simulating: started with --simulate, so a test may force the board's load");
   });
 
   it("says how its spoken turns have gone, from the owner's log, and the board's clock and power", async () => {
@@ -507,6 +513,16 @@ describe("tavi device status's sensor lines", () => {
     );
     expect(missing.err()).toContain("cannot be opened");
   }, 30_000);
+});
+
+describe("tavi device simulate-qos", () => {
+  it("takes a level or board, and nothing else", () => {
+    expect(parseArgs(["device", "simulate-qos", "minimal"]).device).toMatchObject({ action: "simulate-qos", qosLevel: "minimal" });
+    expect(parseArgs(["device", "simulate-qos", "board", "--format", "json"]).device).toMatchObject({ qosLevel: "board", format: "json" });
+    expect(() => parseArgs(["device", "simulate-qos"])).toThrow("needs a level");
+    expect(() => parseArgs(["device", "simulate-qos", "high"])).toThrow("takes one of normal, conserve, minimal, board");
+    expect(() => parseArgs(["device", "simulate-qos", "normal", "minimal"])).toThrow("takes one of");
+  });
 });
 
 describe("connecting to the device endpoint", () => {

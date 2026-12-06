@@ -39,6 +39,24 @@
       "valid": false
     },
     {
+      "name": "a forced load, which only the owner's own endpoint takes (the device endpoint answers it NOT_AUTHORIZED)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "simulate",
+        "qos": null
+      },
+      "valid": true
+    },
+    {
+      "name": "a forced load of no level",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "simulate",
+        "qos": "high"
+      },
+      "valid": false
+    },
+    {
       "name": "a field the owner does not know",
       "definition": "DevicePayload",
       "value": {

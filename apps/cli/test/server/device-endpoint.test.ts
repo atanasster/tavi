@@ -54,6 +54,7 @@ import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../..
 import { sensorCliCommand } from "../../src/features/sensor/client.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
+import { buildDoctorDocument } from "../../src/features/doctor/reports.js";
 import {
   deviceCameraOf,
   deviceDirectoryOf,
@@ -2442,6 +2443,58 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // A closed connection is told nothing more.
     await sidecar.close();
     await waitFor(() => !qos.attached);
+  });
+
+  it("lets a test force the board's load on an owner started with --simulate, from its own endpoint only", async () => {
+    const directory = directories.create();
+    vi.stubEnv("TAVI_SIMULATE", "1");
+    let handle: ServeHandle;
+    try {
+      handle = await startDevice(directory);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const sidecar = await attachDevice(directory);
+    const told: { level: string; reasons: readonly string[] }[] = [];
+    sidecar.onEvent(({ event }) => {
+      if (event.kind === "device.qos") told.push({ level: event.level, reasons: event.reasons });
+    });
+    await sidecar.request("device", { action: "watch", camera: false }, "w1");
+    // The device's own endpoint refuses it: a sidecar may not force what it is told.
+    const fromDevice = await sidecar.request("device", { action: "simulate", qos: "minimal" }, "s0");
+    expect(fromDevice).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    const live = await findLiveOwner(directory);
+    if (live === undefined) throw new Error("no owner");
+    const owner = await createIpcClient({ ...live, maxAttempts: 1 });
+    running.push(() => owner.close());
+    // Forced: told at once, with the reasons a board that pressed gives.
+    expect((await owner.request("device", { action: "simulate", qos: "minimal" }, "s1")).result).toEqual({ qos: "minimal", forced: true });
+    await waitFor(() => told.length === 1);
+    expect(told).toEqual([{ level: "minimal", reasons: ["throttled", "memory"] }]);
+    // Back to the board's own reading, at once rather than after it eases.
+    const back = (await owner.request("device", { action: "simulate", qos: null }, "s2")).result as { qos: string; forced: boolean };
+    expect(back.forced).toBe(false);
+    await waitFor(() => told.length === 2);
+    expect(told[1]?.level).toBe(back.qos);
+    // Said where a person looks: tavi device status (the settings) and tavi doctor.
+    expect(((await sidecar.request("device", { action: "settings" }, "g1")).result as { simulated?: boolean }).simulated).toBe(true);
+    const doctor = await buildDoctorDocument(handle.runtime, { integrity: "skip" });
+    expect(doctor.runtime.simulate).toBe(true);
+  });
+
+  it("refuses a forced load on an owner not started with --simulate", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const live = await findLiveOwner(directory);
+    if (live === undefined) throw new Error("no owner");
+    const owner = await createIpcClient({ ...live, maxAttempts: 1 });
+    running.push(() => owner.close());
+    expect(await owner.request("device", { action: "simulate", qos: "conserve" }, "s1")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED", message: expect.stringContaining("--simulate") },
+    });
+    expect(deviceQosOf(handle.runtime).current.level).toBe("normal");
+    expect((await buildDoctorDocument(handle.runtime, { integrity: "skip" })).runtime.simulate).toBeUndefined();
   });
 
   it("attaches a screen beside a watching sidecar, leaving the sidecar its camera and its load, and lets the screen speak only as a screen", async () => {

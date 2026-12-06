@@ -12,6 +12,8 @@ import {
   type DeviceSpokenResult,
   type DeviceTimingResult,
   type DeviceFrameResult,
+  type DeviceQosLevel,
+  type DeviceSimulateResult,
   type DeviceCameraSpec,
   type DisplayCapabilities,
   type DisplayTrust,
@@ -204,6 +206,12 @@ export interface DeviceCommandDependencies {
   readonly logDecision?: (line: SensorDecisionLine) => void;
   /** The decision model's weights with what it learned, at `localHour` (`sensor.learn`); undefined: the prior. */
   readonly learnedWeights?: (localHour: number) => Promise<SensorWeights | undefined>;
+  /**
+   * Forces the board's load the watching sidecar is told (`device simulate`), or with null goes back to the board's
+   * own reading. The owner acts on the forced level as on a reading (smaller glances, `closer` refused, the world
+   * throttled). Present only on an owner started with `--simulate`, and only on its own endpoint.
+   */
+  readonly simulateQos?: (level: DeviceQosLevel | null) => Promise<DeviceSimulateResult>;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
   readonly sensorHub: () => Promise<SensorHub>;
   /**
@@ -266,7 +274,8 @@ export type DeviceAnswer =
         | DeviceWakeResult
         | DeviceTimingResult
         | DeviceWatchResult
-        | DeviceFrameResult;
+        | DeviceFrameResult
+        | DeviceSimulateResult;
     }
   | DeviceRefusal;
 
@@ -298,6 +307,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         ...(scheduler === undefined ? {} : { scheduler }),
         sensors: await sensorStatus(deps),
         ...(deps.reflexesOf === undefined ? {} : { reflexes: await deps.reflexesOf() }),
+        ...(deps.simulateQos === undefined ? {} : { simulated: true }),
         ...(deps.motionStatus === undefined ? {} : { motion: deps.motionStatus() }),
       },
     };
@@ -369,6 +379,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "report") return await reportedByPerson(deps, input);
   if (input.action === "watch") return { ok: true, result: deps.watchCamera(input.camera !== false, input.cameras) };
   if (input.action === "frame") return frameFromDevice(deps.camera, input);
+  if (input.action === "simulate")
+    return deps.simulateQos === undefined
+      ? { ok: false, error: { code: "NOT_AUTHORIZED", message: "the owner was not started with --simulate (or TAVI_SIMULATE=1)" } }
+      : { ok: true, result: await deps.simulateQos(input.qos) };
   if (input.action === "codes")
     return {
       ok: true,

@@ -10,12 +10,14 @@ import {
   TaviError,
   type DeviceMotionStatus,
   type DeviceSettingsResult,
+  type DeviceSimulateResult,
   type DeviceSensorStatus,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { IpcClient } from "@tavi/runtime";
 
 import { EXIT, reportRefusal } from "../../cli/exit.js";
+import { attachToOwner } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import {
@@ -84,6 +86,8 @@ export async function deviceCliCommand(
         return await simulate(options, io, host);
       case "simulate-controller":
         return await simulateController(options, io);
+      case "simulate-qos":
+        return await simulateQos(options, io);
       case "check-controller":
         return await checkControllerCommand(options, io);
       case "check-display":
@@ -240,6 +244,7 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
       : [
           `language: ${settings.language}`,
           `turn-taking: listens ${String(settings.followUpMs)} ms after speaking; an utterance ends after ${String(settings.endpointMs)} ms of silence (${String(settings.questionEndpointMs)} ms after a question)`,
+          ...(settings.simulated === true ? ["simulating: started with --simulate, so a test may force the board's load"] : []),
         ]),
     ...models.map((model) => `model ${model.name}: ${MODEL_STATE_LINES[model.state]}`),
     ...(logged.ok ? stageLines(logged.summary) : [`spoken turns: the owner's log could not be read (${logged.error})`]),
@@ -617,6 +622,28 @@ async function checkDisplayCommand(options: DeviceCliOptions, io: CliIo): Promis
   });
   print(io, options, report, `${displayReportText(report)}\n`);
   return report.ok ? EXIT.ok : EXIT.unavailable;
+}
+
+/** `tavi device simulate-qos <level|board>`: forces the board's load on an owner started with `--simulate`. */
+async function simulateQos(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): Promise<number> {
+  const level = options.qosLevel;
+  if (level === undefined) return EXIT.usage;
+  const answered = await attachToOwner(
+    options.dataDirectory,
+    "device",
+    { action: "simulate", qos: level === "board" ? null : level },
+    io,
+    undefined,
+    undefined,
+    (result) => {
+      const { qos, forced } = result as DeviceSimulateResult;
+      if (options.format === "json") io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+      else io.stdout(forced ? `The board's load is forced to ${qos}.\n` : `The board's own load is read again: ${qos} now.\n`);
+    },
+  );
+  if (answered !== undefined) return answered;
+  io.stderr("device simulate-qos: no owner is running; start it with tavi serve --profile device --simulate\n");
+  return EXIT.unavailable;
 }
 
 /** `tavi device check-sidecar`: a sidecar's conformance, from the owner's side of the device endpoint; exit 4 when it does not conform. */

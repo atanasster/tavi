@@ -18,7 +18,8 @@
     "frame": "#/$defs/DeviceFrameResult",
     "codes": "#/$defs/DeviceFrameResult",
     "sensor": "#/$defs/DeviceSensorResult",
-    "report": "#/$defs/DeviceSensorResult"
+    "report": "#/$defs/DeviceSensorResult",
+    "simulate": "#/$defs/DeviceSimulateResult"
   },
   "$defs": {
     "DevicePayload": {
@@ -908,6 +909,35 @@
             "eventId"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "simulate"
+            },
+            "qos": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "conserve",
+                    "minimal"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "qos"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1332,6 +1362,10 @@
             "expressive"
           ]
         },
+        "simulated": {
+          "type": "boolean",
+          "const": true
+        },
         "motion": {
           "oneOf": [
             {
@@ -1595,6 +1629,27 @@
           ]
         }
       ]
+    },
+    "DeviceSimulateResult": {
+      "type": "object",
+      "properties": {
+        "qos": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "conserve",
+            "minimal"
+          ]
+        },
+        "forced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "qos",
+        "forced"
+      ],
+      "additionalProperties": false
     },
     "DeviceEffect": {
       "oneOf": [

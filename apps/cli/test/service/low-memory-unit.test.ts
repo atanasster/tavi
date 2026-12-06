@@ -163,6 +163,15 @@ describe("Tier 1 low-memory presets", () => {
     expect(() => parseServe(["--motion-controller", ""])).toThrow(/needs a path/);
   });
 
+  it("takes --simulate, which lets a test force the board's load", () => {
+    const parsed = parseServe(["--profile", "device", "--simulate"]);
+    if (parsed.command !== "serve") throw new Error("expected serve");
+    expect(parsed.serve?.simulate).toBe(true);
+    const plain = parseServe(["--profile", "device"]);
+    if (plain.command !== "serve") throw new Error("expected serve");
+    expect(plain.serve?.simulate).toBeUndefined();
+  });
+
   it("takes --motion-baud at a standard rate, and only beside --motion-controller", () => {
     const parsed = parseServe(["--motion-controller", "/dev/ttyUSB0", "--motion-baud", "115200"]);
     if (parsed.command !== "serve") throw new Error("expected serve");

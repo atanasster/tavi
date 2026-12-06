@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   DEVICE_COMMANDS,
   DEVICE_DISCOVERY_FILE,
+  DEVICE_OWNER_ONLY_ACTIONS,
   DEVICE_PROTOCOL_MIN_VERSION,
   DEVICE_PROTOCOL_VERSION,
   DEVICE_SOCKET_FILE,
@@ -94,10 +95,18 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
       maxConnections: DEVICE_MAX_CONNECTIONS,
       maxUnauthenticated: DEVICE_MAX_CONNECTIONS,
       admitting: () => admitting,
-      onRequest: async (request) =>
-        allowed.has(request.command)
-          ? await options.onRequest(request)
-          : { ok: false, error: { code: "NOT_AUTHORIZED", message: `the device endpoint takes ${DEVICE_COMMANDS.join(" and ")} only` } },
+      onRequest: async (request) => {
+        if (!allowed.has(request.command))
+          return {
+            ok: false,
+            error: { code: "NOT_AUTHORIZED", message: `the device endpoint takes ${DEVICE_COMMANDS.join(" and ")} only` },
+          };
+        // A device may not force what the owner tells it: those actions are the owner's own endpoint's.
+        const action = (request.payload as { readonly action?: unknown } | undefined)?.action;
+        if (request.command === "device" && (DEVICE_OWNER_ONLY_ACTIONS as readonly unknown[]).includes(action))
+          return { ok: false, error: { code: "NOT_AUTHORIZED", message: `the device endpoint does not take device ${String(action)}` } };
+        return await options.onRequest(request);
+      },
       ...(options.onDiagnostic === undefined ? {} : { onDiagnostic: options.onDiagnostic }),
     });
     // Another owner starting here at the same moment binds first or fails here, before either touches the other's files.

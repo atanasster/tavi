@@ -149,6 +149,8 @@ export const DeviceSettingsResultSchema = z.object({
    * for, inside a small envelope), held further as `device.cue`'s `expressive` says.
    */
   reflexes: z.object({ faceVoice: z.boolean(), stopOnPickup: z.boolean(), expressive: z.boolean() }).optional(),
+  /** Present, and true, when the owner was started with `--simulate`: a test may force the board's load (`device simulate`). */
+  simulated: z.literal(true).optional(),
   /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
   motion: DeviceMotionStatusSchema.optional(),
 });
@@ -586,8 +588,22 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     data: z.record(z.string(), z.union([z.string().max(128), z.number().finite(), z.boolean()])).optional(),
     eventId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
   }),
+  /**
+   * A test forces the board's load (`DeviceSimulateResult`): `qos` the level the watching sidecar is told from now on,
+   * at once and with its reasons as the board would give them, or null to go back to the board's own reading. The
+   * owner's alone, on its own endpoint, and only when it was started with `--simulate` (`TAVI_SIMULATE=1`); the device
+   * endpoint refuses it.
+   */
+  z.strictObject({ action: z.literal("simulate"), qos: z.enum(DEVICE_QOS_LEVELS).nullable() }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
+
+/** The actions only the owner's own endpoint takes: the device endpoint answers them `NOT_AUTHORIZED`. */
+export const DEVICE_OWNER_ONLY_ACTIONS = ["simulate"] as const satisfies readonly DevicePayload["action"][];
+
+/** The board's load after `device simulate`: the level in force now, and whether it is forced. */
+export const DeviceSimulateResultSchema = z.strictObject({ qos: z.enum(DEVICE_QOS_LEVELS), forced: z.boolean() });
+export type DeviceSimulateResult = z.infer<typeof DeviceSimulateResultSchema>;
 
 /** What the device does about an answer, besides saying it: in an answer, or as an event (`device.effect`). */
 export const DeviceEffectSchema = z.discriminatedUnion("kind", [
@@ -683,6 +699,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   codes: DeviceFrameResultSchema,
   sensor: DeviceSensorResultSchema,
   report: DeviceSensorResultSchema,
+  simulate: DeviceSimulateResultSchema,
 } as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
 
 /**

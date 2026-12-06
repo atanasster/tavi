@@ -252,6 +252,26 @@ describe("doctor's text summary", () => {
     expect(line(text, "Device profile")).toBe(
       "✓ Device profile: no ideas, memory background jobs or task summaries; health sampled hourly; no model lifecycle sync",
     );
+    expect(text).not.toContain("Simulating");
+    const simulated = doctorSummary(
+      report({
+        runtime: {
+          engine: "node",
+          version: "v22.23.4",
+          lowMemory: true,
+          deviceProfile: true,
+          simulate: true,
+          persistenceMode: "in-process",
+          sqliteCacheKb: 4000,
+          sqliteMmapBytes: 0,
+          toolProfile: "compact",
+          rssMb: 240,
+        },
+      }),
+    );
+    expect(line(simulated, "Simulating")).toBe(
+      "– Simulating: started with --simulate, so a test may force the board's load the sidecar is told (tavi device simulate-qos)",
+    );
   });
 });
 

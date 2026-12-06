@@ -70,6 +70,8 @@ export interface ServeCommandOptions {
   readonly displayController?: string;
   /** `--display-baud <rate>`: its serial line's rate, for a board behind a UART bridge (a standard rate). */
   readonly displayBaud?: number;
+  /** `--simulate` (or `TAVI_SIMULATE=1`), under `--profile device`: a test may force the board's load (`device simulate`). */
+  readonly simulate?: boolean;
   /** `--background-model-idle <seconds>`: background model calls wait for this much idle time on their model. */
   readonly backgroundModelIdleSeconds?: number;
   /** `--retention-sweep-artifacts`: also prune non-report artifacts. */
@@ -280,6 +282,9 @@ Options:
                            named once, with --motion-controller
   --display-baud <rate>    Its serial line's rate, for a board behind a UART
                            bridge (the rates of --motion-baud)
+  --simulate               Under --profile device: lets a test force the
+                           board's load the sidecar is told (tavi device
+                           simulate-qos). Also TAVI_SIMULATE=1
   --background-model-idle <seconds>
                            Background model calls (memory review, summaries,
                            heartbeat, ideas, routines) wait until their model
@@ -465,6 +470,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       "--low-memory",
       "--retention-sweep-artifacts",
       "--windowless",
+      "--simulate",
     ],
     lists: serveLists,
     unknown: (name) => `serve does not accept ${name}`,
@@ -712,6 +718,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
       } as const),
       ...(evalOwner ? { evalOwner: true } : {}),
       ...(args.switches.has("--windowless") ? { windowless: true } : {}),
+      ...(args.switches.has("--simulate") ? { simulate: true } : {}),
       drainDeadlineMs,
       ...(serveConnectionId === undefined ? {} : { connectionId: serveConnectionId }),
       ...(serveModel === undefined ? {} : { model: serveModel }),
