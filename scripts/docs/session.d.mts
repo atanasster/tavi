@@ -18,6 +18,8 @@ export function settled(page: Page, name: string, miss?: (what: string) => void)
 
 export interface TerminalSpec {
   readonly args: readonly string[];
+  /** The entry point of the tavi to run (an installed one's `executable.mjs`); the checkout's by default. */
+  readonly cli?: string;
   readonly tty?: boolean;
   readonly record?: readonly string[];
   readonly input?: readonly { readonly text?: string; readonly wait?: number; readonly until?: string }[];

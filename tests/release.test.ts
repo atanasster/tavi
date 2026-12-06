@@ -1441,6 +1441,72 @@ describe("the prebuilt installer", () => {
       );
 
       it.skipIf(!installGateEnabled)(
+        "adds and removes a pack with the installed tavi, offline from the release folder, and rolls back",
+        () => {
+          const device = install(packDirectory, { ...offline(), TAVI_INSTALL_PROFILE: "device" });
+          expect(device.status, device.output).toBe(0);
+          const app = join(device.home, "tavi", "app");
+          const data = join(device.home, "data");
+          mkdirSync(data, { recursive: true, mode: 0o700 });
+          // The installed tavi, run by node (never exec'd: it was written by this test), with no registry to reach.
+          const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, ...inherited } = process.env;
+          const tavi = (...args: string[]) => {
+            const result = spawnSync(process.execPath, [join(device.home, "bin", "tavi"), ...args], {
+              encoding: "utf8",
+              env: {
+                ...inherited,
+                PATH: `${dirname(process.execPath)}${delimiter}${process.env["PATH"] ?? ""}`,
+                TAVI_DATA_DIR: data,
+                npm_config_cache: npmCache,
+                npm_config_offline: "true",
+                npm_config_registry: "http://127.0.0.1:9/",
+                npm_config_update_notifier: "false",
+                TAVI_SKIP_CHROMIUM: "1",
+              },
+            });
+            return { status: result.status, stdout: result.stdout, output: `${result.stdout}${result.stderr}` };
+          };
+          type Listed = { readonly packs: readonly { readonly id: string; readonly installed: boolean }[] };
+          const installedPacks = () => {
+            const listed = tavi("plugins", "available", "--format", "json");
+            expect(listed.status, listed.output).toBe(0);
+            const { packs } = JSON.parse(listed.stdout) as Listed;
+            expect(packs.map((pack) => pack.id)).toEqual(packsJson().packs.map((pack) => pack.id));
+            return packs.filter((pack) => pack.installed).map((pack) => pack.id);
+          };
+          expect(installedPacks()).toEqual(["core"]);
+
+          // A built-in plugin's id names its pack; the pack comes from the release folder, npm stays offline.
+          const added = tavi("plugins", "install", "tavi.pdf", "--from", packDirectory, "--offline");
+          expect(added.status, added.output).toBe(0);
+          expect(added.output).toContain("tavi.pdf comes with the pdf pack.");
+          expect(markerOf(device.home)["packs"]).toEqual(["core", "pdf"]);
+          expect(taviPackages(device.home)).toEqual(packageNames(["core", "pdf"]));
+          expect(JSON.parse(readFileSync(join(device.home, "tavi", "app.old", ".tavi-install.json"), "utf8")).packs).toEqual(["core"]);
+          expect(existsSync(join(device.home, "tavi", "app.new"))).toBe(false);
+          expect(installedPacks()).toEqual(["core", "pdf"]);
+
+          const removed = tavi("plugins", "remove", "tavi.pdf");
+          expect(removed.status, removed.output).toBe(0);
+          expect(markerOf(device.home)["packs"]).toEqual(["core"]);
+          expect(existsSync(join(app, "node_modules", "@tavi", "plugin-pdf"))).toBe(false);
+          expect(existsSync(join(device.home, "tavi", "app.old"))).toBe(true);
+          // Core is Tavi itself.
+          const core = tavi("plugins", "remove", "core");
+          expect(core.status).toBe(2);
+          expect(core.output).toContain("The core pack is Tavi itself and cannot be removed.");
+
+          // Back to the tree before the removal, the pdf pack in it.
+          const rolledBack = tavi("plugins", "install", "--rollback");
+          expect(rolledBack.status, rolledBack.output).toBe(0);
+          expect(markerOf(device.home)["packs"]).toEqual(["core", "pdf"]);
+          expect(taviPackages(device.home)).toEqual(packageNames(["core", "pdf"]));
+          expect(tavi("--version").status).toBe(0);
+        },
+        600_000,
+      );
+
+      it.skipIf(!installGateEnabled)(
         "installs TAVI_PACKS=pdf with core, beside another install that stays its own",
         () => {
           const pdf = install(packDirectory, { ...offline(), TAVI_PACKS: "pdf" });

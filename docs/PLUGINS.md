@@ -91,6 +91,26 @@ validate` runs a plugin's `register` with, `mcp` the MCP client, `terminal-ui`
 and `web-ui` the terminal and web interfaces, and `pdf-ocr`,
 `video-transcribe` and `video-pose` the add-ons.
 
+`tavi plugins available` lists every pack of this release: installed or not,
+enabled or not (any of its plugins), its size on disk, what the capability
+ledger measured it to cost at run time (with the platform and the date, or
+`not measured`), and the packs it needs. In an install the prebuilt installer
+made, `tavi plugins install <pack>` (or a built-in plugin's id, such as
+`tavi.pdf`) adds a pack and every pack it needs, and `tavi plugins remove
+<pack>` takes one out, by the installer's own steps: the release's packs.json
+is checked against its `SHA256SUMS` and each package against both, the packages
+are installed into a copy of the app with no install script run, the copy is
+checked to run (`tavi --version`), and it is swapped in, the one before kept for `tavi plugins
+install --rollback`. Core cannot be removed, nor a pack another installed pack
+needs. A removed pack's plugins keep their settings, which apply again once it
+is back; while it is out, `enabled` is ignored. Neither runs while a `tavi
+serve` runs from the install, unless `--restart`, which stops one run by a
+unit from `tavi service unit` (`TAVI_SERVICE=1`) after the swap for its service
+manager to start it again. In a source
+checkout every pack is present; on Windows packs are managed by reinstalling for
+now. [Install only what a device needs](use-cases/run-and-maintain/install-only-what-a-device-needs.md)
+walks through it.
+
 A **core** plugin provides a service other plugins need and cannot be disabled.
 A disabled non-core plugin is left out when the owner next starts; its own
 settings stay with its command (`tavi schedules`, `tavi channels`).
@@ -112,8 +132,9 @@ probe --video` loads the video engine for the probe alone.
 A non-core built-in whose code ships in a package of its own (the browser, PDF,
 video and desktop engines, the browser view, site skills, collectors, flights,
 home sensors, the router, the guard and the three channels) is **not
-installed** when that package is not beside Tavi. Today every install has all of
-them, so none is. When one is missing, `tavi plugins list` and `show` say
+installed** when that package is not beside Tavi. A full install has all of
+them; a device install has none until `tavi plugins install` adds its pack. When
+one is missing, `tavi plugins list` and `show` say
 `not installed` in the state column, Settings → Plugins shows it so with the
 command that adds it and no switch or settings, `tavi doctor` lists it under
 `pluginPackages.missing`, and setup does not offer what needs it (its channel,

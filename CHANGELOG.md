@@ -227,6 +227,35 @@ change behaviour or stored data.
   is finished or undone by the next run. Playwright and Chromium come only
   with the `browser` pack. A release without `packs.json` is refused: install
   it with its own installer.
+- Packs are added and removed from the command line, in an install the
+  prebuilt installer made. `tavi plugins available` lists every pack of this
+  release: installed or not, enabled or not, its size on disk, its measured
+  cost with the platform and date (`not measured` when there is none, never
+  zero) and the packs it needs (`--format json`, `--from` for another
+  release's). `tavi plugins install <pack>` (or a built-in plugin's id, such
+  as `tavi.pdf`) installs the pack with every pack it needs and `tavi plugins
+  remove <pack>` takes one out (never core, nor a pack another installed pack
+  needs), by the installer's steps: the release's `packs.json` checked against
+  `SHA256SUMS` and each package against both, the packages installed into a
+  copy of the app with no install script, the copy checked to run (`tavi
+  --version`), then synced to disk and swapped in; a failure leaves the app
+  as it was. `tavi plugins install
+  --rollback` brings the install before back. `--from <dir|url>` and
+  `--offline` install from a release folder or the cache (offline, a pack
+  that pulls packages from npm's registry needs them in npm's cache); a
+  release of another version is refused. Neither runs while a `tavi serve`
+  runs from the install, checked again just before the swap, nor when the
+  processes cannot be listed, unless `--restart`, which stops one run by a unit
+  from `tavi service unit` (`TAVI_SERVICE=1`) after the change for its service
+  manager to start again. A source checkout answers that every pack
+  is present (and refuses an id it does not name), a package manager's
+  install which command to use, an install from before the installer's
+  marker to run the installer again, and Windows that packs change by
+  reinstalling for now. The installer now keeps the
+  packages it installed in `$TAVI_HOME/cache`, by digest, with the release's
+  `packs.json` and `SHA256SUMS`, always the copy it just verified. A plugin
+  folder named like a pack, here in the current directory, is installed as
+  that folder.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

@@ -135,8 +135,13 @@ export function withDataDir(rest, dataDir) {
 
 /** `tavi <rest> --data-dir <dataDir>`, returning what it printed; throws when it exits non-zero. */
 function tavi(dataDir, ...rest) {
+  return taviAt(cli, dataDir, ...rest);
+}
+
+/** The same, with the tavi whose entry point is `entry` (an installed one, run by Node as the checkout's is). */
+function taviAt(entry, dataDir, ...rest) {
   if (process.env["TAVI_DOCS_DEBUG"] === "1") console.error(`tavi ${rest.join(" ")}`);
-  return execFileSync(process.execPath, [cli, ...withDataDir(rest, dataDir)], {
+  return execFileSync(process.execPath, [entry, ...withDataDir(rest, dataDir)], {
     encoding: "utf8",
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -225,7 +230,7 @@ export async function terminalLines(dataDir, spec, name = "terminal", redact = (
     }
     const file = join(scratch("tavi-docs-tty-"), "transcript");
     const quoted = withDataDir(args, dataDir).map(shellQuote).join(" ");
-    const inner = `stty cols ${cols} rows 32; exec ${shellQuote(process.execPath)} ${shellQuote(cli)} ${quoted}`;
+    const inner = `stty cols ${cols} rows 32; exec ${shellQuote(process.execPath)} ${shellQuote(spec.cli ?? cli)} ${quoted}`;
     const linux = platform() === "linux";
     // Each write flushed to the transcript as it comes (-f / -F), so a wait for a short line sees it at once.
     const scriptArgs = linux ? ["-q", "-f", "-e", "-c", inner, file] : ["-q", "-F", file, "sh", "-c", inner];
@@ -237,7 +242,7 @@ export async function terminalLines(dataDir, spec, name = "terminal", redact = (
     }
     transcript = readFileSync(file, "utf8");
   } else {
-    transcript = tavi(dataDir, ...args).replace(/\n/g, "\r\n");
+    transcript = taviAt(spec.cli ?? cli, dataDir, ...args).replace(/\n/g, "\r\n");
   }
   const lines = screenOf(redact(transcript), cols, 200).slice(0, spec.lines ?? 200);
   if (lines.length === 0) miss(`${name}: the command printed nothing`);

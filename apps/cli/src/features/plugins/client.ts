@@ -44,6 +44,7 @@ import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { minuteUtc } from "../../shared/minute-utc.js";
 import { packInstalled } from "../../shared/optional-import.js";
 import { prefixedId } from "@tavi/node-kit";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { operatorActor } from "../../server/config-commands.js";
 import { applyWorkspaceSetting, workspaceSettingsAnswerFor } from "../../server/workspace-settings-commands.js";
@@ -52,6 +53,25 @@ import type { CliIo } from "../../cli/io.js";
 import { runFamily } from "../../cli/owner.js";
 import { type ResolvedDataDirectory, withStorePreservingOwnership } from "../../cli/store.js";
 import { offlineKeptBy } from "../mcp/offline-context.js";
+import { BUILD_ID } from "../../build-id.js";
+import {
+  PACK_ID,
+  PackError,
+  changePacks,
+  defaultPackDeps,
+  embeddedManifest,
+  locateInstallation,
+  packListings,
+  packOf,
+  checkoutPacks,
+  releaseManifest,
+  unmanagedAnswer,
+  type Installation,
+  type PackDeps,
+  type PackListing,
+  type PackRequest,
+} from "./packs-install.js";
+import type { EmbeddedPackManifest } from "@tavi/contracts";
 
 /**
  * `tavi plugins ui list|set-role|place`: on a
@@ -420,6 +440,15 @@ export function pluginDetail(plugin: PluginView, columns: number | undefined = u
  */
 export async function pluginsCommand(options: ResolvedDataDirectory<PluginsCommandOptions>, io: CliIo): Promise<number> {
   const print = (value: unknown, text: string): void => io.stdout(options.format === "json" ? jsonText(value) : text);
+  if (options.action === "available") return await packsAvailableCommand(options, io);
+  // A pack, or a built-in plugin's: changed in the install, not in the data directory.
+  const packRequest = packRequestOf(options);
+  if (packRequest !== undefined) return await packsCommand(packRequest, options.format, io);
+  for (const flag of ["from", "offline", "restart"] as const)
+    if (options[flag] !== undefined) {
+      io.stderr(`--${flag} applies to a pack (tavi plugins available lists them), not to ${options.path ?? options.pluginId ?? "this"}\n`);
+      return EXIT.usage;
+    }
   // Needs no owner and no data directory: it only reads the folder.
   if (options.action === "validate") {
     const directory = resolve(options.path ?? ".");
@@ -564,6 +593,237 @@ export async function pluginsCommand(options: ResolvedDataDirectory<PluginsComma
       return reportCommandFailure(error, io, `tavi plugins ${options.action}`);
     },
   });
+}
+
+/**
+ * The pack change `options` asks for, or `undefined` for a plugin directory's install or an external plugin's
+ * removal. A pack id (never dotted, never a path) or a built-in plugin id whose code a pack brings is a pack, unless a
+ * folder of that name is here and no built-in plugin has it (then it is that folder's install); a core built-in's
+ * removal stays the registry's ("built in and cannot be removed").
+ */
+function packRequestOf(options: PluginsCommandOptions): PackRequest | undefined {
+  const restart = options.restart === true;
+  const offline = options.offline === true;
+  const packBuiltin = (id: string) => BUILTIN_PLUGINS.some((plugin) => plugin.id === id && plugin.package !== undefined);
+  if (options.action === "install") {
+    if (options.rollback === true) return { action: "rollback", restart };
+    const target = options.path;
+    const builtin = BUILTIN_PLUGINS.some((plugin) => plugin.id === target);
+    if (target === undefined || !(PACK_ID.test(target) || builtin)) return undefined;
+    if (!builtin && existsSync(resolve(target))) return undefined;
+    return { action: "install", target, offline, restart, ...(options.from === undefined ? {} : { from: options.from }) };
+  }
+  if (options.action === "remove" && options.version === undefined && options.pluginId !== undefined) {
+    const target = options.pluginId;
+    if (PACK_ID.test(target) || packBuiltin(target)) return { action: "remove", target, offline, restart };
+  }
+  return undefined;
+}
+
+/** The exit a pack refusal maps to. */
+const PACK_EXITS: Readonly<Record<PackError["exit"] | "ok", number>> = {
+  ok: EXIT.ok,
+  usage: EXIT.usage,
+  failed: EXIT.taskFailed,
+  unavailable: EXIT.unavailable,
+  owned: EXIT.alreadyOwned,
+};
+
+/** What `packsCommand` reads from outside: a test passes its own. */
+interface PackSurroundings {
+  readonly installation?: Installation;
+  readonly embedded?: EmbeddedPackManifest | undefined;
+  readonly deps?: PackDeps;
+  readonly cliVersion?: string;
+}
+
+/**
+ * `tavi plugins install|remove <pack>` and `install --rollback`: in an install the installer made, the pack and what
+ * it needs are installed or removed beside Tavi (`changePacks`); elsewhere the answer says how instead.
+ */
+export async function packsCommand(
+  request: PackRequest,
+  format: "text" | "json",
+  io: CliIo,
+  surroundings: PackSurroundings = {},
+): Promise<number> {
+  const line = (text: string) => (format === "json" ? io.stderr : io.stdout)(`${terminalText(text)}\n`);
+  const deps = surroundings.deps ?? defaultPackDeps(line);
+  try {
+    const installation = surroundings.installation ?? locateInstallation();
+    const embedded = "embedded" in surroundings ? surroundings.embedded : embeddedManifest(installation.cliPackage);
+    const pack = request.action === "rollback" || embedded === undefined ? undefined : packOf(embedded, request.target);
+    if (request.action !== "rollback" && embedded !== undefined && pack === undefined)
+      throw new PackError("usage", coreEnglish("cli.packs.unknown", { id: request.target }));
+    // A checkout has no packs.json until a release is packed: its ids are the ones scripts/packs.config.json names.
+    if (request.action !== "rollback" && embedded === undefined && installation.kind === "source") {
+      const named = checkoutPacks(installation.cliPackage) ?? [];
+      if (packOf({ packs: named }, request.target) === undefined && !BUILTIN_PLUGINS.some((plugin) => plugin.id === request.target))
+        throw new PackError("usage", coreEnglish("cli.packs.unknown", { id: request.target }));
+    }
+    const answer = unmanagedAnswer(installation, deps.platform, request.action, pack);
+    if (answer !== undefined) {
+      if (format === "json") io.stdout(jsonText({ ok: answer.exit === "ok", message: answer.message }));
+      else (answer.exit === "ok" ? io.stdout : io.stderr)(`${terminalText(answer.message)}\n`);
+      return PACK_EXITS[answer.exit];
+    }
+    if (installation.kind !== "managed") return EXIT.internal;
+    const outcome = await changePacks(installation, request, { cliVersion: surroundings.cliVersion ?? BUILD_ID, embedded }, deps);
+    if (format === "json") io.stdout(jsonText({ ok: true, ...outcome }));
+    return EXIT.ok;
+  } catch (error) {
+    if (!(error instanceof PackError))
+      return reportCommandFailure(error, io, `tavi plugins ${request.action === "rollback" ? "install --rollback" : request.action}`);
+    if (format === "json") io.stdout(jsonText({ ok: false, message: error.message }));
+    io.stderr(`${terminalText(error.message)}\n`);
+    return PACK_EXITS[error.exit];
+  }
+}
+
+/**
+ * Which plugins are enabled in the data directory, as `plugins list` reads it (`undefined` when it cannot be read), and
+ * the default workspace's words (English for JSON).
+ */
+async function enabledPlugins(
+  options: ResolvedDataDirectory<PluginsCommandOptions>,
+  io: CliIo,
+): Promise<{ readonly enabled: ReadonlySet<string> | undefined; readonly t: CoreT }> {
+  let enabled: ReadonlySet<string> | undefined;
+  let t: CoreT = coreEnglish;
+  const worded = options.format !== "json";
+  const take = (plugins: readonly PluginView[]): number => {
+    enabled = new Set(plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id));
+    return EXIT.ok;
+  };
+  await runFamily(options.dataDirectory, "plugins", io, {
+    label: "tavi plugins available",
+    mutates: false,
+    build: () => ({ action: "list" }) as PluginsPayload,
+    render: async (result, client) => {
+      if (worded) t = await ownerWords(client);
+      return take((result as { readonly plugins: readonly PluginView[] }).plugins);
+    },
+    offline: async (store) => {
+      if (worded) t = await storeWords(store);
+      return take(
+        await new PluginRegistry({
+          client: store,
+          directory: join(options.dataDirectory, "plugins"),
+          builtins: BUILTIN_PLUGINS,
+          packageInstalled: packInstalled,
+        }).list(),
+      );
+    },
+    failed: () => EXIT.unavailable,
+  });
+  return { enabled, t };
+}
+
+/** `tavi plugins available`: every pack of this release (or `--from`'s), in the default workspace's language. */
+async function packsAvailableCommand(options: ResolvedDataDirectory<PluginsCommandOptions>, io: CliIo): Promise<number> {
+  let installation: Installation;
+  let manifest;
+  try {
+    installation = locateInstallation();
+    manifest =
+      options.from === undefined
+        ? embeddedManifest(installation.cliPackage)
+        : await releaseManifest(
+            options.from,
+            defaultPackDeps(() => undefined),
+          );
+  } catch (error) {
+    if (!(error instanceof PackError)) return reportCommandFailure(error, io, "tavi plugins available");
+    io.stderr(`${terminalText(error.message)}\n`);
+    return PACK_EXITS[error.exit];
+  }
+  if (manifest === undefined && installation.kind === "source") {
+    const message = coreEnglish("cli.packs.sourceCheckoutAvailable");
+    io.stdout(options.format === "json" ? jsonText({ ok: true, install: "source", message }) : `${terminalText(message)}\n`);
+    return EXIT.ok;
+  }
+  if (manifest === undefined) {
+    io.stderr(`${coreEnglish("cli.packs.noEmbedded")}\n`);
+    return EXIT.unavailable;
+  }
+  const { enabled, t } = await enabledPlugins(options, io);
+  const packs = packListings(
+    manifest,
+    installation,
+    (name) => packInstalled(name),
+    enabled === undefined ? undefined : (pluginId) => enabled.has(pluginId),
+    process.platform,
+  );
+  if (options.format === "json") {
+    io.stdout(jsonText({ version: manifest.version, install: installation.kind, packs }));
+    return EXIT.ok;
+  }
+  io.stdout(packsText(packs, t));
+  return EXIT.ok;
+}
+
+/** How many plugins `available` names in a pack's text; more are counted (`--format json` lists them all). */
+const PLUGINS_NAMED = 6;
+
+/** Bytes as megabytes, one decimal. */
+const megabytes = (bytes: number): string => `${(bytes / 1_000_000).toFixed(1)} MB`;
+
+/** `tavi plugins available`'s text: each pack, what it is and costs, in `t`'s words. */
+export function packsText(packs: readonly PackListing[], t: CoreT = coreEnglish): string {
+  const signed = (value: number | null, unit: string): string =>
+    value === null ? t("cli.packs.notMeasured") : `${value > 0 ? "+" : ""}${String(value)} ${unit}`;
+  const blocks = packs.map((pack) => {
+    const lines = [
+      t("cli.packs.list.title", { id: pack.id, title: pack.title }),
+      `  ${t("cli.packs.list.state", {
+        kind: pack.kind,
+        installed: t(pack.installed ? "cli.packs.installedYes" : "cli.packs.installedNo"),
+        // A pack not installed runs nothing: its plugins' setting is what applies once it is.
+        enabled: t(
+          pack.enabled === null
+            ? "cli.packs.enabledNone"
+            : pack.installed
+              ? pack.enabled
+                ? "cli.packs.enabledYes"
+                : "cli.packs.enabledNo"
+              : pack.enabled
+                ? "cli.packs.enabledOnceInstalled"
+                : "cli.packs.disabledOnceInstalled",
+        ),
+        size: pack.installedBytes === null ? t("cli.packs.sizeUnknown") : t("cli.packs.size", { size: megabytes(pack.installedBytes) }),
+      })}`,
+    ];
+    // Core's many are counted; a pack's few are named.
+    if (pack.plugins.length > PLUGINS_NAMED)
+      lines.push(`  ${t("cli.packs.list.pluginCount", { count: pack.plugins.length, n: String(pack.plugins.length) })}`);
+    else if (pack.plugins.length > 0) lines.push(`  ${t("cli.packs.list.plugins", { plugins: pack.plugins.join(", ") })}`);
+    if (pack.needs.length > 0) lines.push(`  ${t("cli.packs.list.needs", { packs: pack.needs.join(", ") })}`);
+    if (pack.uses.length > 0) lines.push(`  ${t("cli.packs.list.uses", { packs: pack.uses.join(", ") })}`);
+    if (pack.platforms !== null)
+      lines.push(
+        `  ${t("cli.packs.list.platforms", { platforms: pack.platforms.join(", ") })}${pack.runsHere ? "" : t("cli.packs.list.notHere")}`,
+      );
+    if (pack.cost.length === 0) lines.push(`  ${t("cli.packs.list.costNone")}`);
+    for (const cost of pack.cost) {
+      const tokens = cost.toolSchemaTokens?.full ?? null;
+      lines.push(
+        `  ${t("cli.packs.list.cost", {
+          platform: cost.platform,
+          date: cost.measuredAt,
+          figures: [
+            t("cli.packs.cost.heap", { value: signed(cost.heapMb, "MB") }),
+            t("cli.packs.cost.rss", { value: signed(cost.rssMb, "MB") }),
+            t("cli.packs.cost.start", { value: signed(cost.coldStartMs, "ms") }),
+            t("cli.packs.cost.tokens", {
+              value: tokens === null ? t("cli.packs.notMeasured") : t("cli.packs.tokens", { count: tokens, n: String(tokens) }),
+            }),
+          ].join(", "),
+        })}`,
+      );
+    }
+    return lines.map(terminalText).join("\n");
+  });
+  return `${blocks.join("\n\n")}\n\n${t("cli.packs.list.footer")}\n`;
 }
 
 /** What an MCP server's removal cleaned up, as text; empty for any other plugin. */

@@ -7,6 +7,7 @@ import type { ParsedCommand } from "../../cli/parse.js";
 const PLUGINS_ACTIONS = [
   "list",
   "show",
+  "available",
   "install",
   "add",
   "approve",
@@ -39,7 +40,15 @@ these actions run there; otherwise on the data directory.
 Actions:
   list                         List built-in and installed plugins
   show <id>                    One plugin: versions, tools, settings, state
-  install <path>               Install a plugin directory (alias: add)
+  available                    Every capability pack of this release: installed
+                               or not, enabled or not, its size on disk, its
+                               measured cost, and the packs it needs
+  install <pack|plugin>        Install a pack (pdf) or a built-in plugin's pack
+                               (tavi.pdf), with the packs it needs, into an
+                               install the installer made (alias: add)
+  install --rollback           Go back to the install before the last pack change
+  install <path>               Install a plugin directory (alias: add); a folder
+                               named like a pack is given as ./<name>
   validate <path>              Check a plugin directory as install would, without
                                installing it; on macOS also run its register in
                                the sandbox and compare what it adds with the manifest.
@@ -64,10 +73,19 @@ Actions:
          [--yes]               a channel plugin whose channel purges says
                                first what its connections would erase in
                                24 hours, and goes only with --yes
+  remove <pack|plugin>         Uninstall a pack (not core, nor one another
+                               installed pack needs); its plugins' settings stay
   ui <action>                  Canvas roles and placements (tavi plugins ui --help)
 
 Options:
   --version <ver>              The version enable, config or remove acts on
+  --from <dir|url>             available, install: the release to read packs from
+                               (default: the one this install came from)
+  --offline                    install, remove: only the release folder, the
+                               cache and npm's cache; nothing is downloaded
+  --restart                    install, remove, --rollback: stop a \`tavi serve\`
+                               running from this install after the change, for
+                               its service manager to start it again
   --in-process                 approve: run it in the owner's process, unsandboxed
                                (UNSANDBOXED in list and doctor), not as a worker
   --set <key>=<value>          A setting (repeatable); typed by the manifest. A
@@ -90,6 +108,14 @@ export interface PluginsCommandOptions {
   readonly inProcess?: boolean | undefined;
   /** `remove`: confirmed, so a channel plugin whose connections are owed a purge is removed. */
   readonly yes?: boolean | undefined;
+  /** `available`, `install`: the release folder or URL packs are read from. */
+  readonly from?: string | undefined;
+  /** `install`, `remove` of a pack: nothing is downloaded. */
+  readonly offline?: boolean | undefined;
+  /** A pack change: a service-managed owner running from this install is stopped after it, to start again. */
+  readonly restart?: boolean | undefined;
+  /** `install --rollback`: the install before the last pack change back. */
+  readonly rollback?: boolean | undefined;
   readonly set: Readonly<Record<string, string>>;
   readonly unset: readonly string[];
   readonly format: "text" | "json";
@@ -202,18 +228,19 @@ export function parsePlugins(argv: readonly string[]): ParsedCommand {
   const allowed: Readonly<Record<PluginsCommandOptions["action"], readonly string[]>> = {
     list: common,
     show: common,
-    install: common,
+    available: ["--from", ...common],
+    install: ["--from", "--offline", "--restart", "--rollback", ...common],
     approve: ["--in-process", ...common],
     reject: common,
     disable: common,
     enable: ["--version", ...common],
-    remove: ["--version", "--yes", ...common],
+    remove: ["--version", "--yes", "--offline", "--restart", ...common],
     config: ["--set", "--unset", "--instances", "--version", ...common],
     // Reads only the folder: a data directory (given, or as every plugins command takes one) is accepted and unused.
     validate: common,
     audit: common,
   };
-  const switches = ["--in-process", "--yes"].filter((name) => allowed[action].includes(name));
+  const switches = ["--in-process", "--yes", "--offline", "--restart", "--rollback"].filter((name) => allowed[action].includes(name));
   const args = parseFlags(rest, {
     usage: PLUGINS_USAGE,
     valued: allowed[action],
@@ -238,16 +265,20 @@ export function parsePlugins(argv: readonly string[]): ParsedCommand {
   }
   const unset = [...(args.lists.get("--unset") ?? [])];
 
-  const expected = action === "list" || action === "audit" ? 0 : action === "approve" || action === "reject" ? 2 : 1;
+  const rollback = flags.get("--rollback") === "true";
+  const expected =
+    action === "list" || action === "audit" || action === "available" || rollback ? 0 : action === "approve" || action === "reject" ? 2 : 1;
   if (positionals.length !== expected) {
     const what =
-      action === "install" || action === "validate"
-        ? "a plugin directory path"
-        : action === "approve" || action === "reject"
-          ? "a plugin id and a version"
-          : "a plugin id";
+      action === "install"
+        ? "a pack, a built-in plugin id or a plugin directory path"
+        : action === "validate"
+          ? "a plugin directory path"
+          : action === "approve" || action === "reject"
+            ? "a plugin id and a version"
+            : "a plugin id";
     throw new UsageError(
-      expected === 0 ? `plugins ${given} takes no positional arguments` : `plugins ${given} needs ${what}`,
+      expected === 0 ? `plugins ${given}${rollback ? " --rollback" : ""} takes no positional arguments` : `plugins ${given} needs ${what}`,
       PLUGINS_USAGE,
     );
   }
@@ -264,13 +295,16 @@ export function parsePlugins(argv: readonly string[]): ParsedCommand {
     throw new UsageError(`--format must be "text" or "json", received ${JSON.stringify(format)}`, PLUGINS_USAGE);
   const version = action === "approve" || action === "reject" ? positionals[1] : flags.get("--version");
   const instances = flags.get("--instances");
+  const from = flags.get("--from");
+  if (rollback && (from !== undefined || flags.get("--offline") === "true"))
+    throw new UsageError("plugins install --rollback takes neither --from nor --offline", PLUGINS_USAGE);
   return {
     command: "plugins",
     plugins: {
       action,
-      ...(action === "install" || action === "validate"
+      ...((action === "install" && !rollback) || action === "validate"
         ? { path: subject() }
-        : action === "list" || action === "audit"
+        : action === "list" || action === "audit" || action === "available" || rollback
           ? {}
           : { pluginId: subject() }),
       ...(version === undefined ? {} : { version }),
@@ -280,6 +314,10 @@ export function parsePlugins(argv: readonly string[]): ParsedCommand {
       ...(instances === undefined ? {} : { instances }),
       ...(flags.get("--in-process") === "true" ? { inProcess: true } : {}),
       ...(flags.get("--yes") === "true" ? { yes: true } : {}),
+      ...(from === undefined ? {} : { from }),
+      ...(flags.get("--offline") === "true" ? { offline: true } : {}),
+      ...(flags.get("--restart") === "true" ? { restart: true } : {}),
+      ...(rollback ? { rollback: true } : {}),
       ...dataDirectoryFlag(flags),
     },
   };

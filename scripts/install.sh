@@ -13,7 +13,8 @@
 # package is ever looked up on the npm registry, no package's install script
 # runs, and `tavi` is linked into $TAVI_BIN_DIR. Running it again installs the
 # newer release in place, with the packs installed before; your data directory
-# is not touched.
+# is not touched. `tavi plugins install <pack>` and `tavi plugins remove <pack>`
+# change the packs of an install this made, by the same steps.
 #
 # Settings, from the environment:
 #   TAVI_INSTALL_PROFILE  device (Tavi's core alone) or full (every pack; the default)
@@ -258,6 +259,21 @@ tarballs="$(awk '{ print $2 }' "$work/packages.sha256")"
 for name in $tarballs; do fetch "$name" "$work/$name"; done
 check_sums packages.sha256 || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
 
+# Kept in $home/cache by digest, where the app installs them from: its package.json names them there, so a later
+# `tavi plugins install` or `remove` (which npm-installs in a copy of the app) finds every one, and installs a pack
+# offline from the cache. The release's packs.json and SHA256SUMS go beside them for that.
+cache="$home/cache"
+mkdir -p "$cache"
+# Always the file just verified: one already there may be partial or altered, and npm would install it unchecked.
+while read -r digest name; do
+  cp "$work/$name" "$cache/$digest.tgz.tmp"
+  mv "$cache/$digest.tgz.tmp" "$cache/$digest.tgz"
+done <"$work/packages.sha256"
+for name in SHA256SUMS packs.json; do
+  cp "$work/$name" "$cache/$name.tmp"
+  mv "$cache/$name.tmp" "$cache/$name"
+done
+
 npm_install() {
   (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --ignore-scripts --loglevel=error "$@")
 }
@@ -273,7 +289,7 @@ say "installing (npm install; this takes a minute or two)"
 # (such as plugin authoring's bundler, an optional peer npm leaves out), at the range packs.json names; one per line,
 # read into the arguments so a range with a space stays one word.
 set --
-for name in $tarballs; do set -- "$@" "$work/$name"; done
+while read -r digest _; do set -- "$@" "$cache/$digest.tgz"; done <"$work/packages.sha256"
 while IFS= read -r package; do
   [ -n "$package" ] && set -- "$@" "$package"
 done <"$work/external.txt"
@@ -313,6 +329,11 @@ rm -rf "$home/app.old"
 if [ -d "$home/app" ]; then mv "$home/app" "$home/app.old"; fi
 mv "$staging" "$home/app"
 rm -rf "$home/app.old"
+# The cached packages the app no longer installs from (an earlier release's) go.
+find "$cache" -type f -name '*.tgz' | while IFS= read -r cached; do
+  digest="$(basename "$cached" .tgz)"
+  grep -q "$digest" "$home/app/package.json" 2>/dev/null || rm -f "$cached"
+done
 
 mkdir -p "$bin"
 ln -sf "$home/app/node_modules/.bin/tavi" "$bin/tavi"
