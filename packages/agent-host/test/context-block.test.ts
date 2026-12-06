@@ -508,6 +508,7 @@ describe("contextDelta (models.promptLayout v2)", () => {
     mailbox: [{ messageId: "m1", senderAgentId: "agent-1", kind: "answer", createdAt: at }],
     mailboxTruncated: false,
     tokenEstimate: 0,
+    sectionTokens: { instructions: 0, skills: 0, recommendedSkills: 0, preferences: 0, profile: 0, evidence: 0, mailbox: 0, frame: 0 },
     ...fields,
   });
   const epoch: WorkflowMessage = { id: "epoch-1", role: "system", text: "[compaction:epoch] epoch 1: 9 earlier message(s) were archived." };
@@ -850,6 +851,7 @@ describe("the v2 layout's helpers", () => {
       mailbox: [],
       mailboxTruncated: false,
       tokenEstimate: 100,
+      sectionTokens: { instructions: 100, skills: 0, recommendedSkills: 0, preferences: 0, profile: 0, evidence: 0, mailbox: 0, frame: 0 },
     };
     const item = (index: number) => ({
       recordId: `rec-${index}`,

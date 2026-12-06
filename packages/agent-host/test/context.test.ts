@@ -275,6 +275,97 @@ describe("assembleContext", () => {
     expect(manifest.tokenEstimate).toBeLessThanOrEqual(40);
   });
 
+  it("says each section's share of the estimate, the sections and the frame adding up to it", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    const memory = fixtureMemory({
+      resolvePreferences: async () => ({
+        preferences: [
+          {
+            key: "ui.theme",
+            value: "dark",
+            winner: fixtureRecord({ scope: { kind: "personal_workspace", principalId: "alice", workspaceId: "w1" } }),
+            overridden: [],
+            conflict: false,
+            conflictRecordIds: [],
+          },
+        ],
+        truncated: false,
+      }),
+      search: async () => ({
+        hits: [
+          {
+            recordId: "r1",
+            revisionId: "v1",
+            scope: { kind: "personal", principalId: "alice" },
+            kind: "fact",
+            snippet: "Lives in Lisbon",
+            recordedAt: at,
+            superseded: false,
+            conflict: false,
+          },
+        ],
+        coverage: "complete",
+      }),
+    });
+    const manifest = await assembleContext({ memory }, { actor, instructions: "You are Tavi.", query: "where" });
+    const { sectionTokens } = manifest;
+    const total = Object.values(sectionTokens).reduce((sum, tokens) => sum + tokens, 0);
+    expect(total).toBe(manifest.tokenEstimate);
+    expect(sectionTokens.instructions).toBe(defaultEstimateTokens("You are Tavi."));
+    expect(sectionTokens.preferences).toBe(defaultEstimateTokens(JSON.stringify(manifest.preferences[0])));
+    expect(sectionTokens.evidence).toBe(defaultEstimateTokens(JSON.stringify(manifest.evidence[0])));
+    expect(sectionTokens).toMatchObject({ skills: 0, recommendedSkills: 0, profile: 0, mailbox: 0, frame: 0 });
+
+    // Skills, a recommendation, the profile and the mailbox, each counted as what was kept of it.
+    const skill = { skillId: "skill-a", version: "1.0.0", manifest: skillManifest({ name: "Helper", description: "Helps" }) };
+    const profileEntry = {
+      recordId: "p1",
+      revisionId: "p1-rev",
+      kind: "lesson" as const,
+      scope: { kind: "personal" as const, principalId: "alice" },
+      snippet: "Prefers short answers.",
+      recordedAt: at,
+      usedChats: 0,
+      conflict: false,
+    };
+    const full = await assembleContext(
+      {
+        memory: fixtureMemory({ resolvePreferences: async () => ({ preferences: [], truncated: false, profile: [profileEntry] }) }),
+        skills: fixtureSkills({ listActive: async () => [skill] }),
+        mailbox: fixtureMailbox({ listPending: async () => [fixtureEnvelope()] }),
+      },
+      { actor: actorWithRun, instructions: "sys" },
+      { recommendedSkills: [{ skillId: "skill-a", version: "1.0.0" }] },
+    );
+    expect(full.sectionTokens).toMatchObject({
+      skills: defaultEstimateTokens(JSON.stringify(full.skills[0])),
+      profile: defaultEstimateTokens(JSON.stringify(full.profile?.[0])),
+      mailbox: defaultEstimateTokens(JSON.stringify(full.mailbox[0])),
+      frame: 0,
+    });
+    expect(full.sectionTokens.recommendedSkills).toBeGreaterThan(0);
+    expect(Object.values(full.sectionTokens).reduce((sum, tokens) => sum + tokens, 0)).toBe(full.tokenEstimate);
+    // A recommendation that does not fit is dropped, and counted as nothing.
+    const tight = await assembleContext(
+      { memory: fixtureMemory(), skills: fixtureSkills({ listActive: async () => [skill] }), maxTokens: full.sectionTokens.skills + 1 },
+      { actor, instructions: "s" },
+      { recommendedSkills: [{ skillId: "skill-a", version: "1.0.0" }] },
+    );
+    expect(tight.recommendedSkills).toEqual([]);
+    expect(tight.sectionTokens.recommendedSkills).toBe(0);
+    expect(Object.values(tight.sectionTokens).reduce((sum, tokens) => sum + tokens, 0)).toBe(tight.tokenEstimate);
+
+    // Cut to fit: only what was kept is counted, and the truncation note is the frame's.
+    const cut = await assembleContext(
+      { memory: fixtureMemory(), maxTokens: 40 },
+      { actor, instructions: "sys", runOverrides: { key: "x".repeat(200) } },
+    );
+    expect(cut.preferencesTruncated).toBe(true);
+    expect(cut.sectionTokens.preferences).toBe(0);
+    expect(cut.sectionTokens.frame).toBe(defaultEstimateTokens(cut.truncationNote ?? ""));
+    expect(Object.values(cut.sectionTokens).reduce((sum, tokens) => sum + tokens, 0)).toBe(cut.tokenEstimate);
+  });
+
   it("3,000 preferences fit with a truncation line, conflicts and run overrides kept first", async () => {
     const preferences = Array.from({ length: 3_000 }, (_, index) => ({
       key: `pref.${index}`,
@@ -351,6 +442,8 @@ describe("assembleContext", () => {
       { actor, instructions: "sys", query: "garden" },
     );
     expect(failed.tokenEstimate).toBe(instructionsTokens + defaultEstimateTokens(MEMORY_UNAVAILABLE_LINE));
+    // The line saying memory could not be read is the frame's.
+    expect(failed.sectionTokens).toMatchObject({ instructions: instructionsTokens, frame: defaultEstimateTokens(MEMORY_UNAVAILABLE_LINE) });
   });
 
   it("flags memory unavailable when search or the preference read throws, and still assembles the rest", async () => {

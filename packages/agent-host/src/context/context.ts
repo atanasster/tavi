@@ -153,6 +153,23 @@ export interface ContextManifest {
   readonly mailboxTruncated: boolean;
   /** A coarse character/4 estimate; real provider-reported usage is tracked separately. */
   readonly tokenEstimate: number;
+  /** `tokenEstimate` by section, by the same estimator: the sections and the frame add up to it. */
+  readonly sectionTokens: ContextSectionTokens;
+}
+
+/**
+ * Each section's estimated tokens in a manifest: what was kept of it, as `tokenEstimate` counts it. `frame` is the rest:
+ * the line saying memory could not be read and the note saying what was left out.
+ */
+export interface ContextSectionTokens {
+  readonly instructions: number;
+  readonly skills: number;
+  readonly recommendedSkills: number;
+  readonly preferences: number;
+  readonly profile: number;
+  readonly evidence: number;
+  readonly mailbox: number;
+  readonly frame: number;
 }
 
 export interface ContextAssemblerOptions {
@@ -391,10 +408,10 @@ export async function assembleContext(
   const preferencesOmitted = allPreferences.length - preferences.length;
   const profileOmitted = allProfile.length - profile.length;
   const profileOmittedKinds = profileOmittedOf(allProfile.slice(profile.length));
-  budget -=
-    sum(skillCosts.slice(0, skills.length)) +
-    sum(preferenceCosts.slice(0, preferences.length)) +
-    sum(subBudgetedProfileCosts.slice(0, profile.length));
+  const skillsTokens = sum(skillCosts.slice(0, skills.length));
+  const preferencesTokens = sum(preferenceCosts.slice(0, preferences.length));
+  const profileTokens = sum(subBudgetedProfileCosts.slice(0, profile.length));
+  budget -= skillsTokens + preferencesTokens + profileTokens;
   const truncationNote = truncationLine(preferencesOmitted, sweepTruncated, skillsOmitted, profileOmittedKinds);
   if (truncationNote !== "") budget = Math.max(0, budget - estimateTokens(truncationNote));
 
@@ -412,6 +429,7 @@ export async function assembleContext(
             recommendedSkills.map((skill) => `${skill.skillId}@${skill.version}`).join(", "),
         );
   const evidence: ContextEvidence[] = [];
+  let evidenceTokens = 0;
   let evidenceTruncated = false;
   let evidenceReducedReason: string | undefined;
   // The search runs after them: its limit depends on the profile fitted above.
@@ -488,12 +506,14 @@ export async function assembleContext(
         break;
       }
       budget -= entryTokens;
+      evidenceTokens += entryTokens;
       counted += 1;
       evidence.push(entry);
     }
   }
 
   const mailbox: ContextMailboxMessage[] = [];
+  let mailboxTokens = 0;
   let mailboxTruncated = false;
   // A mailbox read that failed fails the call here, after the search, where it always did.
   const pending = settledValue(mailboxRead);
@@ -516,6 +536,7 @@ export async function assembleContext(
         break;
       }
       budget -= entryTokens;
+      mailboxTokens += entryTokens;
       mailbox.push(entry);
     }
   }
@@ -523,6 +544,17 @@ export async function assembleContext(
   const recommendationsFit = recommendationTokens <= budget;
   if (recommendationsFit) budget -= recommendationTokens;
   const tokenEstimate = maxTokens - budget;
+  const sections = {
+    instructions: instructionsTokens,
+    skills: skillsTokens,
+    recommendedSkills: recommendationsFit ? recommendationTokens : 0,
+    preferences: preferencesTokens,
+    profile: profileTokens,
+    evidence: evidenceTokens,
+    mailbox: mailboxTokens,
+  };
+  // What the sections do not account for is the frame's: the unavailable line and the truncation note.
+  const sectionTokens: ContextSectionTokens = { ...sections, frame: tokenEstimate - sum(Object.values(sections)) };
   return {
     principalId: input.actor.principalId,
     workspaceId: input.actor.workspaceId,
@@ -553,6 +585,7 @@ export async function assembleContext(
     mailbox,
     mailboxTruncated,
     tokenEstimate,
+    sectionTokens,
   };
 }
 
