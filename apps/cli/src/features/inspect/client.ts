@@ -72,6 +72,9 @@ async function snapshot(client: Client, options: InspectCommandOptions, io: CliI
     `plugins: ${taken.plugins.map((plugin) => `${plugin.pluginId} ${plugin.state}`).join(", ") || "none"}`,
     `model calls: the newest ${String(taken.modelCalls.length)}`,
     ...taken.modelCalls.map((call) => `  ${inspectLine(call, call.startedAt)}`),
+    `turn contexts: ${taken.contexts.length === 0 ? "none seen (watch while a turn runs)" : `the newest ${String(taken.contexts.length)}`}`,
+    // A context carries no time of its own: newest first.
+    ...taken.contexts.map((context) => `  ${context.kind} ${fields(context).join(" ")}`.trimEnd()),
     taken.heartbeat === undefined ? "heartbeat: no tick yet" : `heartbeat: ${inspectLine(taken.heartbeat, taken.heartbeat.at)}`,
     ...(taken.device === undefined ? [] : [`device: ${fields(taken.device).join(" ")}`]),
   ];

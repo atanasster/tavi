@@ -167,7 +167,7 @@ A sidecar written in another language checks itself against the same contracts a
 
 ### Conformance
 
-A sidecar not from this repository, in any language, is held to the same test as Tavi's own: `tavi device check-sidecar`. Stop the owner, then run it on the device. It opens the device endpoint in the device folder as the owner does (the socket, a fresh cookie and the discovery file, with their modes) and answers from a script in place of an owner, with no data directory and no model. Start the sidecar, and it checks:
+A device not from this repository, in any language, is held to the same three tests as Tavi's own, and passing them is what conforming means: `tavi device check-sidecar` for its sidecar (below), `tavi device check-controller` for its motion controller ([Writing a controller's firmware](#writing-a-controllers-firmware)) and `tavi device check-display` for its screen on a serial line ([its rules](#a-screen)). A device with no motors or no screen of its own skips that check. The sidecar's check: Stop the owner, then run it on the device. It opens the device endpoint in the device folder as the owner does (the socket, a fresh cookie and the discovery file, with their modes) and answers from a script in place of an owner, with no data directory and no model. Start the sidecar, and it checks:
 
 | Check | Passes when |
 | :--- | :--- |
@@ -181,18 +181,18 @@ A sidecar not from this repository, in any language, is held to the same test as
 | `interrupt` | Speaking over the reply sends `interrupt`, its `heard` no further than what was sent |
 | `muted` | With the mute switch reported on, no `utterance` comes until it is off |
 | `timing` | A `timing` report for a turn's utterance |
-| `qos` | After `device.qos` at `conserve`, then `minimal`, it keeps the connection |
+| `qos` | After `device.qos` at `conserve`, then `minimal`, it keeps the connection and eases off as the levels ask: no `audio.event` and no detector (visual) report until the check tells it `normal` again, 1.5 s later |
 | `sensor` | Every `sensor` report parses, of kinds it declared in `settings` |
 | `camera` | A watch that holds a camera answers a `camera.capture` with `frame` or `codes` |
 | `cue` | After a `device.cue` and a released `device.effect`, it keeps the connection |
 | `reconnect` | The check closes the connection and opens the endpoint again with a new cookie, as an owner restarting does; the sidecar reads the folder again, comes back, and asks for `settings` first |
-| `decide` | An approval in its second turn is answered with `decide`, naming that approval |
-| `screen` | A screen that attaches with `display` is sent its scene |
+| `decide` | An approval in its second turn is answered with `decide`, naming that approval, from the device's own controls: a spoken yes may not approve it, since the call is not voice-approvable (a spoken no may decline it) |
+| `screen` | A screen that attaches with `display` is sent its scene: one that can show an approval card and has something to touch it with is sent a card to hold, and what it sends back passes the owner's own input gate: nothing before the card is armed, and a hold card accepted only when held. Unattended, or with nothing to touch a card with, a screen passes on attaching and taking its scene |
 | `report` | Every `report` parses |
 
-What needs a person, the wake word, talking over the reply, an approval's button and the mute switch, the check asks for on stderr (each ask marked `>`), waiting `--within` (30 s by default) for each step. With `--unattended`, nobody is there: such a check is judged only if the sidecar does it of itself, as when its own test input feeds it a recording, and is `skip` otherwise. A check the sidecar has nothing for (no partials, no sensors, no camera, no screen, no reports) is `skip`, never `ok`. Each prints `ok`, `FAIL` or `skip` with what it saw, and the command exits 4 when the sidecar does not conform; `--format json` gives the same as one document.
+What needs a person, the wake word, talking over the reply, an approval's button, holding the screen's card and the mute switch, the check asks for on stderr (each ask marked `>`), waiting `--within` (30 s by default) for each step. With `--unattended`, nobody is there: such a check is judged only if the sidecar does it of itself, as when its own test input feeds it a recording, and is `skip` otherwise. A check the sidecar has nothing for (no partials, no sensors, no camera, no screen, no reports) is `skip`, never `ok`. Each prints `ok`, `FAIL` or `skip` with what it saw, and the command exits 4 when the sidecar does not conform; `--format json` gives the same as one document.
 
-`tavi device simulate` is the reference: run against the check with a script whose steps carry the engine's `timing`, `--partials` and `--display panel`, it passes every unattended check, skipping `interrupt`, `muted`, `sensor`, `camera` and `report`. Its tests (`sidecar-check.test.ts`) also hold the check to failing a sidecar that does not ask for settings first, reports its chunks out of order, sends a frame over the limit, or does not come back after the connection closes.
+`tavi device simulate` is the reference: run against the check with a script whose steps carry the engine's `timing`, `--partials` and `--display panel`, it passes every unattended check, skipping `interrupt`, `muted`, `sensor`, `camera` and `report`. Its tests (`sidecar-check.test.ts`) also hold the check to failing a sidecar that does not ask for settings first, reports its chunks out of order, sends a frame over the limit, does not come back after the connection closes, still reports sounds once the board is pressed, or has a screen that answers its card before it is armed or accepts a hold card on a tap.
 
 ## A spoken turn
 

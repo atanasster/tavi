@@ -3,6 +3,7 @@ import { Socket } from "node:net";
 import {
   INSPECT_EVENT_KINDS,
   INSPECT_EVENT_MAX_BYTES,
+  InspectSnapshotSchema,
   IpcInspectSchema,
   PRIVATE_STATE_KEYS,
   type ModelPort,
@@ -274,6 +275,13 @@ describe("the inspector feed carries no text", () => {
     expect(Math.max(...firstHidden)).toBe(0);
     expect(Math.max(...contexts.map((context) => context.hidden))).toBeGreaterThan(0);
     for (const context of contexts) expect(context.preferences.map((preference) => preference.key)).not.toContain("reply.length");
+
+    // The snapshot keeps what the watched turns were given, and holds to the same: no canary, no token, strict.
+    const taken = await client.request("inspect", { action: "snapshot", taskId }, "snapshot");
+    const snapshot = InspectSnapshotSchema.parse(ok(taken));
+    expect(snapshot.contexts.length).toBeGreaterThan(0);
+    const shown = JSON.stringify(snapshot);
+    for (const secret of [CANARY, TOKEN, "Gerald", scratch.recordId]) expect(shown).not.toContain(secret);
 
     // Forgotten, what the feed named resolves to nothing.
     ok(await client.request("memory", { action: "forget", recordId: fern.recordId }, "forget"));

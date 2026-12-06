@@ -315,6 +315,18 @@ sequenceDiagram
   Br-->>B: routed to the tab that opened it
 ```
 
+**The inspector feed.** `inspect` (`packages/contracts/src/inspect.ts`) shows
+what the owner is doing as ids and numbers, beside the task streams rather
+than on them: a frame type of its own (`{ type: "inspect" }`), on a
+subscription only that command opens, so a client that never asks sees no
+new frame and the protocol stays 9. The owner's hub
+(`packages/runtime/src/ipc/inspect-hub.ts`, `inspectHub` from `composeCore`)
+keeps each watch's queue of 256 frames, drops the oldest and counts them, and
+answers `active(kind)`, which every place that would emit an event asks
+first, so nothing is built while nobody watches. Its events never enter a
+task's ring. `device.sock` and the `tavi ui` bridge refuse the command, and
+the owner refuses it on a bridged connection ([INSPECT.md](INSPECT.md)).
+
 **Channels.** Messaging runs inside the owner. The channel host
 (`packages/runtime/src/messaging/`) opens the connections saved in Settings →
 Channels for every workspace it serves and applies changes live: Telegram by

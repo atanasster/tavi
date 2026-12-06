@@ -1489,6 +1489,265 @@
             "additionalProperties": false
           }
         },
+        "contexts": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "turn.context"
+              },
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "taskId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "runId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "attemptId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "tokenEstimate": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "budgetTokens": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sections": {
+                "maxItems": 9,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "enum": [
+                        "instructions",
+                        "skills",
+                        "recommendedSkills",
+                        "preferences",
+                        "profile",
+                        "evidence",
+                        "mailbox",
+                        "tools",
+                        "history"
+                      ]
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "omitted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "tokens",
+                    "count",
+                    "truncated",
+                    "omitted"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "evidence": {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "recordId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "revisionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "preference",
+                        "fact",
+                        "lesson",
+                        "summary"
+                      ]
+                    },
+                    "conflict": {
+                      "type": "boolean"
+                    },
+                    "superseded": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "recordId",
+                    "revisionId",
+                    "kind",
+                    "conflict",
+                    "superseded"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "preferences": {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "conflict": {
+                      "type": "boolean"
+                    },
+                    "revisionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "source",
+                    "conflict"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "tools": {
+                "maxItems": 128,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "deferred": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "tokens",
+                    "deferred"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "history": {
+                "type": "object",
+                "properties": {
+                  "messages": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "tokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "compacted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "messages",
+                  "tokens",
+                  "compacted"
+                ],
+                "additionalProperties": false
+              },
+              "hidden": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "memoryUnavailable": {
+                "type": "boolean"
+              },
+              "reducedReason": {
+                "type": "string",
+                "maxLength": 256,
+                "x-tavi-rules": [
+                  {
+                    "rule": "utf8-bytes",
+                    "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "workspaceId",
+              "taskId",
+              "runId",
+              "step",
+              "tokenEstimate",
+              "budgetTokens",
+              "sections",
+              "evidence",
+              "preferences",
+              "tools",
+              "history",
+              "hidden",
+              "memoryUnavailable"
+            ],
+            "additionalProperties": false
+          }
+        },
         "heartbeat": {
           "type": "object",
           "properties": {
@@ -1620,7 +1879,8 @@
         "v",
         "tasks",
         "plugins",
-        "modelCalls"
+        "modelCalls",
+        "contexts"
       ],
       "additionalProperties": false
     }

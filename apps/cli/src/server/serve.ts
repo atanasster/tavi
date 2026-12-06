@@ -2564,6 +2564,8 @@ function inspectSnapshotDependencies(
       })),
     modelCalls: async (runId) => await runtime.modelAccounting.list(runId),
     modelCallEvent: async (row) => await runtime.modelAccounting.feedEvent(row),
+    contexts: (taskId) => runtime.inspectHub.contexts(taskId),
+    liveRevisions: async (revisionIds) => await repositories.memory.liveRevisionIds(revisionIds),
     lastTick: async () => {
       const principalId = runtime.access.resolveWorkspace(DEFAULT_WORKSPACE_ID)?.principalId;
       if (principalId === undefined) return undefined;

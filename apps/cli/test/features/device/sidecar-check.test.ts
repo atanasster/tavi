@@ -50,6 +50,45 @@ function script(folder: string): { readonly say: string; readonly timing: { read
   });
 }
 
+/** A screen that attaches and, given its card, answers it with `touch` at once: no waiting for it to arm. */
+const hastyScreen = (touch: { readonly heldMs?: number; readonly waitMs?: number }) => async (folder: string) => {
+  const sidecar = await connectTo(folder);
+  await sidecar.request("device", { action: "settings" }, "s");
+  const screen = await connectTo(folder);
+  let subscriptionId: string | undefined;
+  let card: { readonly cardId: string; readonly rev: number } | undefined;
+  screen.onEvent((frame) => {
+    if (frame.subscriptionId === subscriptionId && frame.event.kind === "display.scene") {
+      const [first] = frame.event.scene.cards;
+      if (first !== undefined) card = { cardId: first.cardId, rev: frame.event.scene.rev };
+    }
+  });
+  await screen.request("device", { action: "display", capabilities: SIMULATED_SCREEN_CAPABILITIES.panel }, "d", {
+    onResponse: (response) => {
+      subscriptionId = (response.result as { subscriptionId?: string } | undefined)?.subscriptionId;
+    },
+  });
+  await waitFor(() => card !== undefined, 5_000);
+  if (touch.waitMs !== undefined) await new Promise((resolve) => setTimeout(resolve, touch.waitMs));
+  const shown = card as { readonly cardId: string; readonly rev: number };
+  await screen.request(
+    "device",
+    {
+      action: "input",
+      input: {
+        inputId: "t1",
+        action: "accept",
+        cardId: shown.cardId,
+        rev: shown.rev,
+        ...(touch.heldMs === undefined ? {} : { heldMs: touch.heldMs }),
+      },
+    },
+    "i",
+  );
+  screen.close();
+  sidecar.close();
+};
+
 /** A sidecar that asks `payloads` in order on one connection, and stops. */
 const asking = (payloads: readonly unknown[]) => async (folder: string) => {
   const client = await connectTo(folder);
@@ -85,6 +124,8 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       "camera",
       "report",
     ]);
+    // The simulated screen touches only a card its own turn asks for: attached and shown its scene, its touch unjudged.
+    expect(report.checks.find((one) => one.name === "screen")?.result).toBe("pass");
     expect(report.ok).toBe(true);
   }, 60_000);
 
@@ -129,6 +170,21 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
         { action: "sensor", kind: "audio.direction", eventId: "e1" },
       ]),
     ],
+    [
+      "a sidecar that still reports sounds once the board is pressed",
+      "qos",
+      async (folder) => {
+        const client = await connectTo(folder);
+        await client.request("device", { action: "settings", capabilities: { kinds: ["audio.event"] } }, "s");
+        await client.request("device", { action: "watch", camera: false }, "w");
+        // The load is sent as the watch opens, and normal a while later: a sound reported between is one the level drops.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await client.request("device", { action: "sensor", kind: "audio.event", data: { label: "door" }, eventId: "e1" }, "e");
+        client.close();
+      },
+    ],
+    ["a screen that answers its card before it is armed", "screen", hastyScreen({ heldMs: 5_000 })],
+    ["a screen that accepts a hold card on a tap", "screen", hastyScreen({ waitMs: 1_200 })],
     [
       "a sidecar that says it heard more of a chunk than was sent",
       "interrupt",
@@ -192,6 +248,19 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
     },
     30_000,
   );
+
+  it("does not hold a sound against a sidecar once the board is back to normal", async () => {
+    const report = await check(async (folder) => {
+      const client = await connectTo(folder);
+      await client.request("device", { action: "settings", capabilities: { kinds: ["audio.event"] } }, "s");
+      await client.request("device", { action: "watch", camera: false }, "w");
+      // Past the check's settling time: the board was told normal again, and sounds are reported once more.
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await client.request("device", { action: "sensor", kind: "audio.event", data: { label: "door" }, eventId: "e1" }, "e");
+      client.close();
+    }, 3_000);
+    expect(report.checks.find((one) => one.name === "qos")?.result).toBe("pass");
+  }, 30_000);
 
   it("sends again only a call the owner's close cut off, and only once", async () => {
     const requests: string[] = [];

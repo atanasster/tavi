@@ -58,6 +58,8 @@ Nothing is built while nobody watches. Each place that would emit an event asks 
 | `stage.timing` | The line the device's `stages.jsonl` got |
 | `device.state` | The board's load changed: its QoS level and reasons, and the sensors' totals (sources, received, started, held back), never a source's name |
 
+The feed does not copy a task's own events: its tool calls and results, its replies and approvals stay on the task's stream. A tool that follows a run subscribes to that stream itself, with the task id `task.seen` gives (`subscribe` on the socket, [IPC.md](IPC.md#following-a-task-from-an-attached-client)).
+
 Each watch holds at most 256 events its terminal has not read. A slow reader loses the oldest, and the next event says how many were dropped.
 
 ## The snapshot
@@ -66,7 +68,8 @@ Each watch holds at most 256 events its terminal has not read. A slow reader los
 - each live task's id and label;
 - each plugin's state;
 - the newest model-call rows of those tasks, or of the task you name;
+- the newest turn contexts the feed sent;
 - the last heartbeat tick;
 - on a device, its load.
 
-A model call's context is not stored, so the snapshot has none. Watch while the turn runs to see it.
+A model call's context is stored nowhere else: the owner keeps the newest 20 the feed sent while some watch was open, until it restarts. A record forgotten since is named in them no more: it counts in `hidden`. A turn that ran while nobody watched has none; watch while it runs to see it.

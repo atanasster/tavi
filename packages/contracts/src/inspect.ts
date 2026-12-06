@@ -294,13 +294,14 @@ export type InspectPayload = z.infer<typeof InspectPayloadSchema>;
 export const InspectWatchResultSchema = z.strictObject({ subscriptionId: IdSchema, v: z.literal(INSPECT_FEED_VERSION) });
 export type InspectWatchResult = z.infer<typeof InspectWatchResultSchema>;
 
-/** How many tasks, plugins and model-call rows a snapshot carries at most. */
-export const INSPECT_SNAPSHOT_LIMITS = { tasks: 100, plugins: 256, modelCalls: 50 } as const;
+/** How many tasks, plugins, model-call rows and turn contexts a snapshot carries at most. */
+export const INSPECT_SNAPSHOT_LIMITS = { tasks: 100, plugins: 256, modelCalls: 50, contexts: 20 } as const;
 
 /**
  * A snapshot's answer: what can be read without having watched. The live tasks (or the one asked for) with their
  * labels, `null` where a label cannot be read; each plugin's state; those tasks' newest ledger rows as `model.call`
- * events; the last heartbeat tick; and on a device its load. A turn's context is not stored, so none is here.
+ * events; the newest turn contexts the feed sent while some watch was open (a turn's context is not stored, so a turn
+ * nobody watched has none); the last heartbeat tick; and on a device its load.
  */
 export const InspectSnapshotSchema = z.strictObject({
   v: z.literal(INSPECT_FEED_VERSION),
@@ -311,6 +312,8 @@ export const InspectSnapshotSchema = z.strictObject({
     .array(z.strictObject({ pluginId: z.string().min(1).max(128), state: z.string().min(1).max(64) }))
     .max(INSPECT_SNAPSHOT_LIMITS.plugins),
   modelCalls: z.array(ModelCallSchema).max(INSPECT_SNAPSHOT_LIMITS.modelCalls),
+  /** Newest first: `turn.context` events as the feed sent them. */
+  contexts: z.array(TurnContextSchema).max(INSPECT_SNAPSHOT_LIMITS.contexts),
   heartbeat: HeartbeatTickSchema.optional(),
   device: DeviceStateSchema.optional(),
 });

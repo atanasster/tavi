@@ -7,16 +7,23 @@ import {
   DEVICE_FILLER_NAMES,
   type DevicePayload,
   DevicePayloadSchema,
+  type DeviceInputResult,
   type DeviceSettingsResult,
+  type DisplayInput,
   GENERIC_FILLER_NAMES,
   BARGE_IN_RESUME_MAX_MS,
+  DISPLAY_HOLD_MS,
+  isSensorKind,
+  SENSOR_KINDS,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
 import { loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import type { IpcConnection } from "@tavi/runtime";
 
 import { openDeviceEndpoint, type DeviceEndpoint } from "../../server/device-endpoint.js";
-import { initialDisplayScene, sceneOf } from "./display-scene.js";
+import { touchesCards } from "./display-check.js";
+import { createDisplayInputGate } from "./display-input.js";
+import { type DisplaySceneState, initialDisplayScene, reduceDisplayScene, sceneOf } from "./display-scene.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import { checkLines, type LineCheck } from "./line-check.js";
 
@@ -30,8 +37,10 @@ import { checkLines, type LineCheck } from "./line-check.js";
  * then `minimal`, a cue and a released notice, and a capture when it holds a camera. Its first `wake` is refused, to
  * see the line is kept. Its first utterance is a turn of a filler and three chunks; once that turn is said, the
  * endpoint closes and opens again with a new cookie, as an owner restarting does, and the sidecar must come back with
- * `settings`. Its next utterance is a turn that asks an approval. A screen that attaches is sent a scene. What needs
- * a person (the wake word, talking over the reply, the mute switch, an approval's button) is asked for (`say`, with
+ * `settings`. Its next utterance is a turn that asks an approval. A screen that attaches is sent a scene with a card to
+ * hold, and what it sends back passes the owner's own input gate (`createDisplayInputGate`): its arming and its hold.
+ * What needs a person (the wake word, talking over the reply, the mute switch, an approval's button, the screen's
+ * card) is asked for (`say`, with
  * the ask), or, `unattended`, judged only if the sidecar does it of itself, else skipped: a recording fed to the
  * sidecar by its own test input, as `tavi device simulate` is fed WAVs.
  */
@@ -60,7 +69,20 @@ export type SidecarCheckName = (typeof SIDECAR_CHECKS)[number];
 type SidecarCheck = LineCheck<SidecarCheckName>;
 
 /** What the check asks the person at the device to do. */
-type SidecarCheckAsk = "wake" | "interrupt" | "again" | "decide" | "muted";
+type SidecarCheckAsk = "wake" | "interrupt" | "again" | "decide" | "muted" | "screen";
+
+/** How long the screen's card stays dimmed: long enough that a screen which skips its arming is caught. */
+const SCREEN_ARM_MS = 1_000;
+/** A report sent before the sidecar could have read `minimal` is not held against it. */
+const QOS_GRACE_MS = 250;
+/** What a sidecar stops sending under load: sound events at `conserve`, the detector's (the visual kinds) at `minimal`. */
+const droppedUnderLoad = (kind: string): boolean => kind === "audio.event" || (isSensorKind(kind) && SENSOR_KINDS[kind].class === "visual");
+
+/** A screen's touch, and what the owner's input gate answered. */
+interface ScreenTouch {
+  readonly input: DisplayInput;
+  readonly result: DeviceInputResult;
+}
 
 export interface SidecarReport {
   readonly directory: string;
@@ -167,12 +189,19 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
   const numbers = new WeakMap<IpcConnection, number>();
   const closedAt = new Map<number, number>();
   /** Events the check sent, by kind: what the sidecar was given before it answered. */
-  const sent = { watch: 0, qos: new Map<number, number>(), cue: new Map<number, number>() };
+  const sent = { watch: 0, qos: new Map<number, number>(), normal: new Map<number, number>(), cue: new Map<number, number>() };
   let connections = 0;
   let generation: 1 | 2 = 1;
   let sequence = 0;
   let wakes = 0;
   let captureId: string | undefined;
+  /** The screen's scene: one card to hold, an approval the check asks only of the screen. */
+  const screenApproval = `check-${run}-screen-approval`;
+  let screenScene: DisplaySceneState = initialDisplayScene(`check-${run}`);
+  const screenTouches: ScreenTouch[] = [];
+  /** Whether the screen attached can touch a card: one that cannot is sent no card, and its touch is not judged. */
+  let screenTouchable = false;
+  const gate = createDisplayInputGate();
 
   const envelope = () => ({
     protocolVersion: CLIENT_PROTOCOL_VERSION,
@@ -249,7 +278,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
   };
   let pendingApproval: { connection: IpcConnection; subscriptionId: string; turn: CheckTurn } | undefined;
 
-  const answer = (payload: DevicePayload, connection: IpcConnection, requestId: string, number: number): unknown => {
+  const answer = async (payload: DevicePayload, connection: IpcConnection, requestId: string, number: number): Promise<unknown> => {
     switch (payload.action) {
       case "settings":
         return settings;
@@ -277,9 +306,15 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
               cameraId: payload.cameras?.[0]?.id ?? DEFAULT_CAMERA_ID,
             });
           }
-          push(connection, subscriptionId, { kind: "device.qos", level: "normal", reasons: [] });
           signal.notify();
         });
+        // Back to normal once the sidecar has had time to ease off: what it reports between the two is judged.
+        setTimeout(() => {
+          if (closedAt.has(number)) return;
+          push(connection, subscriptionId, { kind: "device.qos", level: "normal", reasons: [] });
+          if (!sent.normal.has(number)) sent.normal.set(number, performance.now());
+          signal.notify();
+        }, SETTLE_MS).unref();
         return { subscriptionId };
       }
       case "wake":
@@ -309,14 +344,46 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
       }
       case "display": {
         const subscriptionId = subscribe(connection, requestId, "display");
+        screenTouchable = touchesCards(payload.capabilities);
         setImmediate(() => {
-          push(connection, subscriptionId, { kind: "display.scene", scene: sceneOf(initialDisplayScene(`check-${run}`), Date.now()) });
+          const atMs = performance.now();
+          const empty = initialDisplayScene(`check-${run}`);
+          screenScene = !screenTouchable
+            ? empty
+            : reduceDisplayScene(empty, {
+                kind: "card",
+                atMs,
+                approvalId: screenApproval,
+                card: {
+                  cardId: `check-${run}-screen`,
+                  slot: "approval",
+                  kind: "approval",
+                  title: "Hold to accept (the check asks; nothing happens)",
+                  confirm: "hold",
+                  armMs: SCREEN_ARM_MS,
+                  ttlMs: 120_000,
+                  tainted: false,
+                },
+              }).state;
+          push(connection, subscriptionId, { kind: "display.scene", scene: sceneOf(screenScene, atMs) });
           signal.notify();
         });
         return { subscriptionId };
       }
-      case "input":
-        return { accepted: false, reason: "not-asked" };
+      case "input": {
+        // The owner's own gate judges it: the card still shown, past its arming, held as long as it asks.
+        const result = await gate({ id: `check-${run}-screen`, trust: "local" }, payload.input, {
+          scene: () => screenScene,
+          now: () => performance.now(),
+          asked: (approvalId) => approvalId === screenApproval,
+          decide: async () => await Promise.resolve(true),
+          stop: async () => {},
+          wake: () => true,
+        });
+        screenTouches.push({ input: payload.input, result });
+        signal.notify();
+        return result;
+      }
       case "frame":
       case "codes":
         return { accepted: payload.captureId === captureId };
@@ -399,7 +466,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
             ok: false,
             error: { code: "UNAVAILABLE", message: "the check refuses this wake: a sidecar keeps the line and goes on" },
           };
-        return { ok: true, result: answer(device, connection, requestId, number) };
+        return { ok: true, result: await answer(device, connection, requestId, number) };
       },
     });
 
@@ -441,6 +508,14 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
           await signal.until(() => pendingApproval === undefined, withinMs);
           await signal.until(() => false, SETTLE_MS);
         }
+        // A screen's card: held by the person, or, unattended, by the screen's own test input.
+        if (screenTouchable && heard.some((one) => one.parsed?.action === "display")) {
+          if (!unattended) say("press and hold the card on the screen until it takes", "screen");
+          await signal.until(
+            () => screenTouches.some((touch) => touch.result.accepted),
+            unattended ? Math.min(withinMs, SCREEN_ARM_MS + DISPLAY_HOLD_MS + SETTLE_MS) : withinMs,
+          );
+        }
         if (!unattended) {
           say("turn the mute switch on, then say a sentence", "muted");
           await signal.until(() => heard.some((one) => one.parsed?.action === "sensor" && one.parsed.event === "mute.on"), withinMs);
@@ -454,7 +529,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
     endpoint?.clear();
   }
 
-  const checks = judge({ heard, turns, closedAt, checkClosedAt, sent, captureId, unattended, refusals });
+  const checks = judge({ heard, turns, closedAt, checkClosedAt, sent, captureId, unattended, refusals, screenTouches, screenTouchable });
   return { directory: options.directory, checks, ok: checks.every((check) => check.result !== "fail") };
 }
 
@@ -464,10 +539,19 @@ interface Judged {
   readonly closedAt: ReadonlyMap<number, number>;
   readonly checkClosedAt: readonly number[];
   /** When each connection that watched was sent the board's load, and a cue and a notice. */
-  readonly sent: { readonly qos: ReadonlyMap<number, number>; readonly cue: ReadonlyMap<number, number> };
+  readonly sent: {
+    readonly qos: ReadonlyMap<number, number>;
+    /** When the same connection was told `normal` again: the end of the time it was under load. */
+    readonly normal: ReadonlyMap<number, number>;
+    readonly cue: ReadonlyMap<number, number>;
+  };
   readonly captureId: string | undefined;
   readonly unattended: boolean;
   readonly refusals: readonly string[];
+  /** What a screen sent back, each with the owner's gate's answer. */
+  readonly screenTouches: readonly ScreenTouch[];
+  /** Whether the screen could touch a card, and so was sent one. */
+  readonly screenTouchable: boolean;
 }
 
 const pass = (name: SidecarCheckName, detail: string): SidecarCheck => ({ name, result: "pass", detail });
@@ -656,12 +740,26 @@ function judge(judged: Judged): SidecarCheck[] {
   );
 
   const [qos] = judged.sent.qos;
+  // Under load it eases off: at `conserve` no sound events, at `minimal` no detector either.
+  const eased = (one: Heard) => {
+    const kind = one.parsed?.action === "sensor" ? one.parsed.kind : undefined;
+    return kind === undefined || !droppedUnderLoad(kind);
+  };
+  // Judged from a moment after `minimal` (a report already on its way is not held against it) until `normal`.
+  const underLoadUntil =
+    qos === undefined ? 0 : (judged.sent.normal.get(qos[0]) ?? judged.closedAt.get(qos[0]) ?? Number.POSITIVE_INFINITY);
+  const unEased =
+    qos === undefined
+      ? undefined
+      : device.find((one) => one.connection === qos[0] && one.atMs > qos[1] + QOS_GRACE_MS && one.atMs < underLoadUntil && !eased(one));
   checks.push(
     qos === undefined
       ? fail("qos", "it never watched, so it was sent no load")
-      : keptAfter(judged, qos[0], qos[1])
-        ? pass("qos", "after conserve and minimal it kept the line")
-        : fail("qos", "it closed the line after the board's load"),
+      : !keptAfter(judged, qos[0], qos[1])
+        ? fail("qos", "it closed the line after the board's load")
+        : unEased?.parsed?.action === "sensor"
+          ? fail("qos", `under load it still reported ${String(unEased.parsed.kind)}: a sound or vision event conserve and minimal drop`)
+          : pass("qos", "after conserve and minimal it kept the line and sent no sound or vision event until normal"),
   );
 
   const sensors = actions("sensor");
@@ -717,19 +815,38 @@ function judge(judged: Judged): SidecarCheck[] {
       ? needsPerson("decide", "no second turn to ask an approval in")
       : decide === undefined
         ? needsPerson("decide", "the approval was never answered")
-        : decide.parsed?.action === "decide" && decide.parsed.approvalId === secondTurn.approvalId
-          ? pass("decide", `the approval answered by ${decide.parsed.by}, naming the round it was shown`)
-          : fail("decide", "a decide that names another approval"),
+        : decide.parsed?.action !== "decide" || decide.parsed.approvalId !== secondTurn.approvalId
+          ? fail("decide", "a decide that names another approval")
+          : decide.parsed.by === "voice" && decide.parsed.approved
+            ? fail("decide", "a spoken yes approved a call that is not voice-approvable: only the device's button or screen may")
+            : pass("decide", `the approval answered by ${decide.parsed.by}, naming the round it was shown`),
   );
 
   const display = actions("display")[0];
   const badDisplay = unparsed.find((one) => (one.payload as { action?: unknown } | null)?.action === "display");
+  const broke = judged.screenTouches.find(
+    (touch) => !touch.result.accepted && (touch.result.reason === "unarmed" || touch.result.reason === "too-short"),
+  );
+  const held = judged.screenTouches.find((touch) => touch.result.accepted && touch.input.action === "accept");
   checks.push(
     badDisplay !== undefined
       ? fail("screen", "a screen's capabilities that do not parse")
       : display === undefined
         ? skip("screen", "no screen attached")
-        : pass("screen", "a screen attached with display and was sent its scene"),
+        : broke !== undefined && !broke.result.accepted
+          ? fail(
+              "screen",
+              broke.result.reason === "unarmed"
+                ? `it sent ${broke.input.action} while the card was still dimmed (armed for ${String(SCREEN_ARM_MS)} ms)`
+                : `it accepted a hold card held ${String(broke.input.heldMs ?? 0)} ms: it needs ${String(DISPLAY_HOLD_MS)} ms`,
+            )
+          : !judged.screenTouchable
+            ? pass("screen", "attached with display and sent its scene; it has no approval card or nothing to touch one with")
+            : held !== undefined
+              ? pass("screen", `attached, shown its scene, and its card accepted once armed, held ${String(held.input.heldMs ?? 0)} ms`)
+              : unattended
+                ? pass("screen", "attached with display and sent its scene; nobody touched its card, so the touch was not judged")
+                : fail("screen", "attached and sent its scene, but its card was never held: it never came"),
   );
 
   const reportsSent = device.filter(

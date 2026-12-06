@@ -3,6 +3,7 @@ import {
   INSPECT_EVENT_MAX_BYTES,
   INSPECT_FEED_VERSION,
   INSPECT_QUEUE_FRAMES,
+  INSPECT_SNAPSHOT_LIMITS,
   InspectEventSchema,
   TaviError,
   type InspectEvent,
@@ -23,6 +24,9 @@ import {
  *   past that the oldest go, and the next frame sent says how many in `dropped`. A watcher that reads slowly loses
  *   frames, never the owner its memory.
  * - **Apart from the tasks.** Frames go on the watch's own subscription (`sendInspect`), never into a task's ring.
+ * - **The newest turn contexts, kept.** A turn's context is stored nowhere else, so the hub keeps the last
+ *   `INSPECT_SNAPSHOT_LIMITS.contexts` `turn.context` events it sent, for a snapshot to show. Only what some watch took
+ *   is there: nothing is built for it while nobody watches.
  */
 
 /** What the hub needs of an IPC connection: `IpcConnection`'s inspect surface. */
@@ -67,6 +71,8 @@ export interface InspectHub extends InspectPort {
   unwatch(connection: InspectHubConnection, subscriptionId: string): void;
   /** Watches open now, on every connection. */
   count(): number;
+  /** The newest `turn.context` events sent, newest first: `taskId`'s alone when given. */
+  contexts(taskId?: string): Extract<InspectEvent, { kind: "turn.context" }>[];
   close(): void;
 }
 
@@ -95,6 +101,8 @@ export function createInspectHub(options: InspectHubOptions): InspectHub {
   /** Watches that take each kind: `active` reads it, so an emit point costs one lookup when nobody watches. */
   const takers = new Map<InspectEventKind, number>();
   const encoder = new TextEncoder();
+  /** The newest turn contexts sent, oldest first. */
+  const recentContexts: Extract<InspectEvent, { kind: "turn.context" }>[] = [];
 
   const report = (error: unknown): void => {
     try {
@@ -160,10 +168,19 @@ export function createInspectHub(options: InspectHubOptions): InspectHub {
       }
       const bytes = encoder.encode(JSON.stringify(parsed.data)).length;
       if (bytes > INSPECT_EVENT_MAX_BYTES) {
-        report(new TaviError("BUDGET_EXCEEDED", `an inspector event of kind ${event.kind} takes ${bytes} bytes, past ${INSPECT_EVENT_MAX_BYTES}; it was not sent`));
+        report(
+          new TaviError(
+            "BUDGET_EXCEEDED",
+            `an inspector event of kind ${event.kind} takes ${bytes} bytes, past ${INSPECT_EVENT_MAX_BYTES}; it was not sent`,
+          ),
+        );
         return;
       }
       const at = now();
+      if (parsed.data.kind === "turn.context") {
+        recentContexts.push(parsed.data);
+        if (recentContexts.length > INSPECT_SNAPSHOT_LIMITS.contexts) recentContexts.shift();
+      }
       for (const watch of [...watches.values()]) {
         if (watch.closed || !takes(watch, parsed.data)) continue;
         watch.queue.push({ at, event: parsed.data });
@@ -212,6 +229,8 @@ export function createInspectHub(options: InspectHubOptions): InspectHub {
     },
 
     count: () => watches.size,
+
+    contexts: (taskId) => recentContexts.filter((context) => taskId === undefined || context.taskId === taskId).reverse(),
 
     close() {
       for (const watch of [...watches.values()]) {

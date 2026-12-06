@@ -105,6 +105,10 @@ function scene(epoch: string, rev: number, cards: readonly DisplayCard[]): Displ
   return { epoch, rev, cue, expressive: true, cards: [...cards], status: { rev, muted: false, quiet: false } };
 }
 
+/** Whether a screen can be shown an approval card and has something to touch it with: else its touch is not checked. */
+export const touchesCards = (capabilities: DisplayCapabilities): boolean =>
+  capabilities.catalog.includes("card.approval") && (capabilities.pointer !== "none" || capabilities.buttons > 0);
+
 /** A touch's input, as the report says it. */
 const touched = (input: DisplayInput) =>
   `${input.action} on ${input.cardId ?? "the screen"} at rev ${String(input.rev)}${input.heldMs === undefined ? "" : `, held ${String(input.heldMs)} ms`}`;
@@ -220,7 +224,7 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
           : { name: "scene", result: "pass", detail: "it took the scene and still answers" },
     );
 
-    const touchable = capabilities.catalog.includes("card.approval") && (capabilities.pointer !== "none" || capabilities.buttons > 0);
+    const touchable = touchesCards(capabilities);
     const untouchable = (name: DisplayCheckName) =>
       checks.push({ name, result: "skipped", detail: "it shows no approval card, or has nothing to answer one with" });
 

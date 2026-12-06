@@ -1,4 +1,11 @@
-import { INSPECT_EVENT_KINDS, INSPECT_EVENT_MAX_BYTES, INSPECT_FEED_VERSION, type InspectEvent, type IpcInspect } from "@tavi/contracts";
+import {
+  INSPECT_EVENT_KINDS,
+  INSPECT_EVENT_MAX_BYTES,
+  INSPECT_FEED_VERSION,
+  INSPECT_SNAPSHOT_LIMITS,
+  type InspectEvent,
+  type IpcInspect,
+} from "@tavi/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createInspectHub, type InspectHubConnection } from "../src/ipc/inspect-hub.js";
@@ -53,7 +60,11 @@ function hub(options: { queueFrames?: number; onError?: (error: unknown) => void
   });
 }
 
-const tick = (n: number): Extract<InspectEvent, { kind: "heartbeat.tick" }> => ({ kind: "heartbeat.tick", at: "2026-12-06T10:00:00.000Z", outcome: `tick ${String(n)}` });
+const tick = (n: number): Extract<InspectEvent, { kind: "heartbeat.tick" }> => ({
+  kind: "heartbeat.tick",
+  at: "2026-12-06T10:00:00.000Z",
+  outcome: `tick ${String(n)}`,
+});
 const label = (taskId: string): InspectEvent => ({
   kind: "label.changed",
   workspaceId: "default",
@@ -137,10 +148,11 @@ describe("the inspect hub", () => {
       originTaskId,
     });
     for (const event of [call("task-a"), call("task-b"), proposed("task-a"), proposed("task-b")]) feed.emit(event);
-    expect(one.sent.map((frame) => (frame.event.kind === "model.call" ? frame.event.callId : frame.event.kind === "memory.proposed" ? frame.event.recordId : ""))).toEqual([
-      "call-task-a",
-      "record-task-a",
-    ]);
+    expect(
+      one.sent.map((frame) =>
+        frame.event.kind === "model.call" ? frame.event.callId : frame.event.kind === "memory.proposed" ? frame.event.recordId : "",
+      ),
+    ).toEqual(["call-task-a", "record-task-a"]);
   });
 
   it("keeps a slow watcher's queue bounded, dropping the oldest and counting them in the next frame", () => {
@@ -228,5 +240,36 @@ describe("the inspect hub", () => {
     feed.watch({ connection: mine.connection, requestId: "r1" });
     feed.unwatch(theirs.connection, "inspect-1");
     expect(feed.count()).toBe(1);
+  });
+
+  it("keeps the newest turn contexts it sent, for a snapshot, and none it built for nobody", () => {
+    const feed = hub();
+    const context = (taskId: string, step: number): Extract<InspectEvent, { kind: "turn.context" }> => ({
+      kind: "turn.context",
+      workspaceId: "default",
+      taskId,
+      runId: taskId,
+      step,
+      tokenEstimate: 10,
+      budgetTokens: 100,
+      sections: [],
+      evidence: [],
+      preferences: [],
+      tools: [],
+      history: { messages: 1, tokens: 1, compacted: false },
+      hidden: 0,
+      memoryUnavailable: false,
+    });
+    // Nobody watches: it is not even taken.
+    feed.emit(context("t0", 1));
+    expect(feed.contexts()).toEqual([]);
+    feed.watch({ connection: fakeConnection().connection, requestId: "r1", kinds: ["turn.context"] });
+    for (let step = 1; step <= INSPECT_SNAPSHOT_LIMITS.contexts + 3; step += 1) feed.emit(context(step % 2 === 0 ? "t2" : "t1", step));
+    const kept = feed.contexts();
+    expect(kept).toHaveLength(INSPECT_SNAPSHOT_LIMITS.contexts);
+    expect(kept[0]?.step).toBe(INSPECT_SNAPSHOT_LIMITS.contexts + 3);
+    expect(kept.at(-1)?.step).toBe(4);
+    expect(feed.contexts("t2").every((one) => one.taskId === "t2")).toBe(true);
+    expect(feed.contexts("t2")[0]?.step).toBe(INSPECT_SNAPSHOT_LIMITS.contexts + 2);
   });
 });

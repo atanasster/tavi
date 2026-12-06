@@ -22,6 +22,10 @@ export interface InspectSnapshotDependencies {
   readonly modelCalls: (runId: string) => Promise<readonly ProviderAttempt[]>;
   /** A row as the feed shows it (`modelCallEvent`). */
   readonly modelCallEvent: (row: ProviderAttempt) => Promise<Extract<InspectEvent, { kind: "model.call" }>>;
+  /** The newest turn contexts the feed sent, newest first: `taskId`'s alone when given (`InspectHub.contexts`). */
+  readonly contexts: (taskId?: string) => readonly Extract<InspectEvent, { kind: "turn.context" }>[];
+  /** Which of these memory revisions are still kept: a forgotten record's are not. */
+  readonly liveRevisions: (revisionIds: readonly string[]) => Promise<readonly string[]>;
   readonly lastTick: () => Promise<HeartbeatTickRecord | undefined>;
   readonly tickEvent: (tick: HeartbeatTickRecord) => Extract<InspectEvent, { kind: "heartbeat.tick" }>;
   /** The device's load and sensors now, on a device owner. */
@@ -30,8 +34,8 @@ export interface InspectSnapshotDependencies {
 
 /**
  * `inspect snapshot`: what can be read without having watched. The live tasks (or the one asked for) with their labels,
- * the plugins' states, those tasks' newest ledger rows as `model.call` events, the last heartbeat tick, and on a device
- * its load. A turn's context is not stored, so none is here.
+ * the plugins' states, those tasks' newest ledger rows as `model.call` events, the newest turn contexts the feed sent
+ * while some watch was open (a turn's context is stored nowhere else), the last heartbeat tick, and on a device its load.
  */
 export async function inspectSnapshot(deps: InspectSnapshotDependencies, taskId?: string): Promise<InspectSnapshot> {
   const named = taskId === undefined ? undefined : await deps.task(taskId);
@@ -59,7 +63,32 @@ export async function inspectSnapshot(deps: InspectSnapshotDependencies, taskId?
     ),
     plugins: (await deps.plugins()).slice(0, INSPECT_SNAPSHOT_LIMITS.plugins),
     modelCalls: await Promise.all(rows.map((row) => deps.modelCallEvent(row))),
+    contexts: await withoutForgotten(deps, deps.contexts(taskId).slice(0, INSPECT_SNAPSHOT_LIMITS.contexts)),
     ...(tick === undefined ? {} : { heartbeat: deps.tickEvent(tick) }),
     ...(device === undefined ? {} : { device }),
   };
+}
+
+type TurnContext = Extract<InspectEvent, { kind: "turn.context" }>;
+
+/**
+ * The kept contexts as they may be shown now: a record forgotten since a turn used it is named no more. Its evidence
+ * and preference entries go, counted in `hidden`, so its id resolves to "not found" and is not shown beside it.
+ */
+async function withoutForgotten(deps: InspectSnapshotDependencies, contexts: readonly TurnContext[]): Promise<TurnContext[]> {
+  const named = [
+    ...new Set(
+      contexts.flatMap((context) => [
+        ...context.evidence.map((entry) => entry.revisionId),
+        ...context.preferences.flatMap((entry) => (entry.revisionId === undefined ? [] : [entry.revisionId])),
+      ]),
+    ),
+  ];
+  const live = new Set(named.length === 0 ? [] : await deps.liveRevisions(named));
+  return contexts.map((context) => {
+    const evidence = context.evidence.filter((entry) => live.has(entry.revisionId));
+    const preferences = context.preferences.filter((entry) => entry.revisionId === undefined || live.has(entry.revisionId));
+    const gone = context.evidence.length - evidence.length + (context.preferences.length - preferences.length);
+    return gone === 0 ? context : { ...context, evidence, preferences, hidden: context.hidden + gone };
+  });
 }

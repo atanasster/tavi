@@ -1,10 +1,27 @@
-import { InspectSnapshotSchema, type ProviderAttempt, type TaskRecord } from "@tavi/contracts";
+import { type InspectEvent, InspectSnapshotSchema, type ProviderAttempt, type TaskRecord } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { inspectSnapshot, type InspectSnapshotDependencies } from "../../src/features/inspect/snapshot.js";
 
 const task = (taskId: string, status: TaskRecord["status"]): TaskRecord => ({ taskId, workspaceId: "default", status }) as TaskRecord;
 const row = (callId: string, runId: string, startedAt: string): ProviderAttempt => ({ callId, runId, startedAt }) as ProviderAttempt;
+
+const turnContext = (taskId: string, step: number): Extract<InspectEvent, { kind: "turn.context" }> => ({
+  kind: "turn.context",
+  workspaceId: "default",
+  taskId,
+  runId: taskId,
+  step,
+  tokenEstimate: 10,
+  budgetTokens: 100,
+  sections: [],
+  evidence: [],
+  preferences: [],
+  tools: [],
+  history: { messages: 1, tokens: 1, compacted: false },
+  hidden: 0,
+  memoryUnavailable: false,
+});
 
 function deps(overrides: Partial<InspectSnapshotDependencies> = {}): InspectSnapshotDependencies {
   const rows: Record<string, ProviderAttempt[]> = {
@@ -37,6 +54,9 @@ function deps(overrides: Partial<InspectSnapshotDependencies> = {}): InspectSnap
       usage: {},
       local: true,
     }),
+    contexts: (taskId) =>
+      [turnContext("live", 2), turnContext("done", 1)].filter((context) => taskId === undefined || context.taskId === taskId),
+    liveRevisions: async (revisionIds) => revisionIds,
     lastTick: async () => undefined,
     tickEvent: () => {
       throw new Error("no tick to tell");
@@ -56,6 +76,11 @@ describe("inspect snapshot", () => {
     expect(taken.modelCalls).toHaveLength(50);
     expect(taken.modelCalls[0]?.callId).toBe("b19");
     expect(taken.modelCalls.map((call) => call.callId)).not.toContain("c0");
+    // The turn contexts the feed sent while a watch was open, newest first.
+    expect(taken.contexts.map((context) => [context.taskId, context.step])).toEqual([
+      ["live", 2],
+      ["done", 1],
+    ]);
     expect(taken).not.toHaveProperty("heartbeat");
     expect(taken).not.toHaveProperty("device");
   });
@@ -72,6 +97,7 @@ describe("inspect snapshot", () => {
       ),
     );
     expect(taken.tasks.map((entry) => entry.taskId)).toEqual(["done"]);
+    expect(taken.contexts.map((context) => context.taskId)).toEqual(["done"]);
     expect(taken.modelCalls.map((call) => call.callId)).toEqual(["c0"]);
     expect(taken.heartbeat).toMatchObject({ outcome: "nothing due" });
     expect(taken.device).toMatchObject({ qos: { level: "conserve" } });
@@ -89,5 +115,27 @@ describe("inspect snapshot", () => {
     const missing = InspectSnapshotSchema.parse(await inspectSnapshot(deps(), "nope"));
     expect(missing.tasks).toEqual([]);
     expect(missing.modelCalls).toEqual([]);
+  });
+
+  it("names no record forgotten since a watched turn used it: counted as hidden instead", async () => {
+    const used = {
+      ...turnContext("live", 3),
+      evidence: [
+        { recordId: "mem-kept", revisionId: "rev-kept", kind: "fact" as const, conflict: false, superseded: false },
+        { recordId: "mem-gone", revisionId: "rev-gone", kind: "fact" as const, conflict: false, superseded: false },
+      ],
+      preferences: [
+        { key: "reply.tone", source: "personal", conflict: false, revisionId: "rev-pref-gone" },
+        { key: "reply.length", source: "workspace", conflict: false },
+      ],
+    };
+    const taken = InspectSnapshotSchema.parse(
+      await inspectSnapshot(deps({ contexts: () => [used], liveRevisions: async (ids) => ids.filter((id) => id === "rev-kept") })),
+    );
+    const [context] = taken.contexts;
+    expect(context?.evidence.map((entry) => entry.recordId)).toEqual(["mem-kept"]);
+    expect(context?.preferences.map((entry) => entry.key)).toEqual(["reply.length"]);
+    expect(context?.hidden).toBe(2);
+    expect(JSON.stringify(taken)).not.toContain("mem-gone");
   });
 });

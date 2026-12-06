@@ -102,6 +102,36 @@
           }
         ],
         "modelCalls": [],
+        "contexts": [
+          {
+            "kind": "turn.context",
+            "workspaceId": "default",
+            "taskId": "task-1",
+            "runId": "task-1",
+            "step": 1,
+            "tokenEstimate": 1200,
+            "budgetTokens": 8000,
+            "sections": [
+              {
+                "name": "instructions",
+                "tokens": 900,
+                "count": 1,
+                "truncated": false,
+                "omitted": 0
+              }
+            ],
+            "evidence": [],
+            "preferences": [],
+            "tools": [],
+            "history": {
+              "messages": 1,
+              "tokens": 12,
+              "compacted": false
+            },
+            "hidden": 0,
+            "memoryUnavailable": false
+          }
+        ],
         "heartbeat": {
           "kind": "heartbeat.tick",
           "at": "2026-12-06T10:00:00.000Z",
@@ -118,6 +148,7 @@
         "tasks": [],
         "plugins": [],
         "modelCalls": [],
+        "contexts": [],
         "transcript": "hello"
       },
       "valid": false
