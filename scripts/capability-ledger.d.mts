@@ -5,6 +5,7 @@ export interface LedgerCapability {
   readonly packages: readonly string[];
   readonly external: readonly string[];
   readonly offByDefault?: boolean;
+  readonly offWith?: readonly string[];
 }
 
 export const CAPABILITIES: readonly LedgerCapability[];

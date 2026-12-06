@@ -268,6 +268,32 @@ change behaviour or stored data.
   plugins as missing with nothing failed, and `tavi serve --profile device`
   starts with every composed plugin ready and the left-out ones not composed.
   CI's `release` job runs both.
+- Every pack's run-time cost is measured on two machines: the capability
+  ledger (`scripts/capability-ledger.mjs`) now takes heap, RSS and start-up
+  for every capability, the web UI included, against an owner without it
+  installed (its packages marked missing by a resolve hook,
+  `scripts/profile/missing-packages.mjs`, which both sides run under), and
+  writes
+  `reports/tier0/ledger-<machine>.json`: `ledger-mac.json` and, through
+  `scripts/profile-linux.sh docker --ledger`, `ledger-docker-arm64.json`. A
+  release's `packs.json` gives each pack a `cost` per machine, now with its
+  `machine` and whether that machine was busy (`noisy`), leaving out a
+  machine whose platform the pack does not run on. `tavi plugins available`
+  names the machine (`cost on docker-arm64 (linux-arm64), …`) and marks a
+  busy machine's figures `(noisy)`.
+  The ledger's shape is `CapabilityLedgerSchema` in `@tavi/contracts`, and
+  every committed ledger is checked against it. The Node 22 ledger of the
+  baseline is kept as `00-baseline-ledger-mac.json`.
+- The owner installed core-only, measured: `TAVI_INSTALL_PROFILE=device`
+  from a packed release holds 255.4 MB after collection with 71.0 MB of heap
+  in the Linux arm64 container (262.0 and 76.1 MB with every package at the
+  0.2 gate) and 265.0 and 71.6 MB on the Mac (277.3 and 77.0 MB), its
+  start-up unchanged (`reports/tier0/08-core-only-*.json`, compared in
+  `docs/LOW-MEMORY.md`). `scripts/profile-linux.sh docker --release <folder>`
+  profiles a packed release installed in the container, passing
+  `TAVI_INSTALL_PROFILE` and `TAVI_PACKS` through, as board mode now does
+  too; both name the install's load listing
+  `serve-loads-<label>-<machine>.json`.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

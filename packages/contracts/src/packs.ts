@@ -47,6 +47,13 @@ const PackExternalSchema = z.object({
 export const PackCostSchema = z.object({
   /** `process.platform` and `process.arch` of the machine measured, such as `linux-arm64`. */
   platform: z.string().min(1),
+  /**
+   * The machine measured, as the ledger names it: `mac`, `docker-arm64` (a container, not a board), a board's model.
+   * Absent from a manifest packed before it was recorded; a reader then names the platform.
+   */
+  machine: z.string().min(1).optional(),
+  /** The machine's load exceeded half its cores while it was measured: its RSS and start-up figures are rough. */
+  noisy: z.boolean().optional(),
   node: z.string().min(1),
   measuredAt: z.iso.date(),
   /** The profiler's method label; figures under different methods are not comparable. */
@@ -60,6 +67,64 @@ export const PackCostSchema = z.object({
     .nullable(),
 });
 export type PackCost = z.infer<typeof PackCostSchema>;
+
+/** A first turn's cost under one tool profile: tool-schema bytes, their estimated tokens, and prompt bytes beyond them. */
+const LedgerTurnSchema = z.strictObject({
+  toolSchemaBytes: z.number().nullable(),
+  toolSchemaTokens: z.number().nullable(),
+  promptBeyondToolsBytes: z.number().nullable(),
+});
+
+const LedgerByteCountSchema = ByteCountSchema.nullable();
+
+/**
+ * The capability ledger (`reports/tier0/ledger-<machine>.json`, `scripts/capability-ledger.mjs`): what each optional
+ * capability costs on one machine, measured with it on and off. `PackCostSchema`'s figures are read from it, summed per
+ * pack. Strict, unlike the manifest: it is a committed measurement, and a field it does not name is a drift to catch.
+ * A figure that could not be taken is `null`, never zero; `memoryReason` or `error` says why.
+ */
+export const CapabilityLedgerSchema = z.strictObject({
+  schema: z.literal(1),
+  method: z.string().min(1),
+  recordedAt: z.iso.datetime(),
+  platform: z.string().min(1),
+  machine: z.string().min(1),
+  node: z.string().min(1),
+  load: z.strictObject({ loadAvg1m: z.number(), cores: z.number().int().positive(), noisy: z.boolean() }),
+  noisy: z.boolean(),
+  /** Runs per side of each heap, RSS and start-up figure; the first of them has a cold compile cache. */
+  memoryIterations: z.number().int().min(2),
+  /** What each plugin worker pays for its own copy of the worker bootstrap. */
+  perWorker: z
+    .strictObject({ file: z.string().min(1), characters: ByteCountSchema, twoByte: z.boolean(), sourceHeapBytes: ByteCountSchema })
+    .nullable(),
+  capabilities: z.array(
+    z.strictObject({
+      id: PackIdSchema,
+      plugins: z.array(z.string().min(1)),
+      packages: z.array(z.string().min(1)),
+      external: z.array(z.string().min(1)),
+      installed: z.strictObject({
+        /** Its packages this machine does not have installed. */
+        missing: z.array(z.string().min(1)),
+        tarballBytes: LedgerByteCountSchema,
+        unpackedBytes: LedgerByteCountSchema,
+        closureOnly: z.strictObject({ packages: z.array(z.string().min(1)), bytes: LedgerByteCountSchema }),
+      }),
+      /** What it adds to `tavi serve`'s load; `codeLoadsWhenOff` is null when no plugin turns it off. */
+      servePath: z
+        .strictObject({ modules: z.number().int(), bytes: z.number().int(), codeLoadsWhenOff: z.boolean().nullable() })
+        .nullable(),
+      firstTurn: z.strictObject({ full: LedgerTurnSchema, compact: LedgerTurnSchema, voice: LedgerTurnSchema }).nullable(),
+      /** Heap and RSS after two collections and the warm-cache start-up it adds; a delta may be negative within the noise. */
+      memory: z
+        .strictObject({ heapAfterGcMb: z.number().nullable(), rssAfterGcMb: z.number().nullable(), coldStartWarmMs: z.number().nullable() })
+        .nullable(),
+      memoryReason: z.string().min(1).nullable(),
+      error: z.string().min(1).nullable(),
+    }),
+  ),
+});
 
 const PackSchema = z.object({
   id: PackIdSchema,

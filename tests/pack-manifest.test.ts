@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
 
-import { tarballFacts } from "../scripts/pack-manifest.mjs";
+import { packCost, readLedgers, tarballFacts } from "../scripts/pack-manifest.mjs";
 import { run } from "./support/process.js";
 
 /**
@@ -104,5 +104,63 @@ describe("tarballFacts", () => {
     const tarball = join(work, "fixture.tgz");
     writeFileSync(tarball, gzipSync(Buffer.concat([entry("package/index.mjs", Buffer.from("1")), Buffer.alloc(1024)])));
     expect(() => tarballFacts(tarball)).toThrow("has no package/package.json");
+  });
+});
+
+describe("packCost", () => {
+  /** One machine's ledger: the desktop control and the PDF engine measured, the PDF engine with its OCR add-on. */
+  function ledger(machine: string, platform: string, noisy: boolean) {
+    const capability = (id: string, plugins: string[], packages: string[], heapAfterGcMb: number) => ({
+      id,
+      plugins,
+      packages,
+      external: [],
+      firstTurn: { full: { toolSchemaTokens: 100 }, compact: { toolSchemaTokens: 1 }, voice: { toolSchemaTokens: 0 } },
+      memory: { heapAfterGcMb, rssAfterGcMb: 1.5, coldStartWarmMs: 10 },
+      error: null,
+    });
+    return {
+      schema: 1,
+      method: "tier0-v2",
+      recordedAt: "2026-12-05T12:00:00.000Z",
+      platform,
+      machine,
+      node: "24.15.0",
+      noisy,
+      capabilities: [
+        capability("desktop", ["tavi.desktop"], ["@tavi/plugin-desktop"], 0.2),
+        capability("pdf", ["tavi.pdf"], ["@tavi/plugin-pdf"], 0.1),
+        capability("pdf-ocr", [], ["@tavi/pdf-ocr"], 0.05),
+      ],
+    };
+  }
+
+  const desktop = { plugins: ["tavi.desktop"], packages: ["@tavi/plugin-desktop"], external: [], platforms: ["darwin"] };
+  const pdf = { plugins: ["tavi.pdf"], packages: ["@tavi/plugin-pdf"], external: [], platforms: null };
+
+  it("reads every ledger-<machine>.json by file name, and only those", () => {
+    const work = temporaryDirectory("tavi-pack-cost-");
+    mkdirSync(join(work, "reports", "tier0"), { recursive: true });
+    for (const [file, value] of [
+      ["ledger-mac.json", ledger("mac", "darwin-arm64", false)],
+      ["ledger-docker-arm64.json", ledger("docker-arm64", "linux-arm64", true)],
+      ["00-baseline-ledger-mac.json", ledger("darwin-arm64", "darwin-arm64", false)],
+    ] as const)
+      writeFileSync(join(work, "reports", "tier0", file), JSON.stringify(value));
+    expect(readLedgers(work).map((read) => (read as { machine: string }).machine)).toEqual(["docker-arm64", "mac"]);
+  });
+
+  it("gives a pack one cost per machine, with the machine and its noise, but none where the pack does not run", () => {
+    const ledgers = [ledger("docker-arm64", "linux-arm64", true), ledger("mac", "darwin-arm64", false)];
+    const pdfCosts = ledgers.map((read) => packCost(pdf, read)).filter((cost) => cost !== undefined);
+    expect(pdfCosts.map((cost) => [cost.machine, cost.platform, cost.noisy])).toEqual([
+      ["docker-arm64", "linux-arm64", true],
+      ["mac", "darwin-arm64", false],
+    ]);
+    // The PDF pack holds only the engine: the OCR add-on is a pack of its own, so its heap is not added.
+    expect(pdfCosts[0]).toMatchObject({ heapMb: 0.1, rssMb: 1.5, coldStartMs: 10, toolSchemaTokens: { full: 100, compact: 1, voice: 0 } });
+    // Desktop control runs only on macOS: the container's run is no cost of it.
+    expect(packCost(desktop, ledgers[0])).toBeUndefined();
+    expect(packCost(desktop, ledgers[1])).toMatchObject({ machine: "mac", heapMb: 0.2 });
   });
 });

@@ -561,12 +561,14 @@ preload. `--plugins-off <id,id>` disables plugins before the owner starts and
 ### Linux arm64
 
 ```bash
-scripts/profile-linux.sh [docker|board] [--label <name>] [-- <profiler args>...]
+scripts/profile-linux.sh [docker|board] [--label <name>] [--release <folder>] [--ledger] [-- <args>...]
 ```
 
 Runs the owner profile and the load listing on Linux arm64 and writes them
 to `reports/tier0/` (`OUT` to change it) as `<label>-<machine>.json` and
-`serve-loads-<machine>.json`. The profiler's arguments default to
+its load listing: `serve-loads-<machine>.json` for the built tree in docker,
+`serve-loads-<label>-<machine>.json` for an installed release (docker
+`--release`, board). The profiler's arguments default to
 `--unit-flags --gc --serve-arg=--profile --serve-arg=device`.
 
 - `docker` (the default) builds a `node:<version>-bookworm` image for
@@ -574,14 +576,24 @@ to `reports/tier0/` (`OUT` to change it) as `<label>-<machine>.json` and
   imitates (`BOARD_MEMORY`, default `4g`; `BOARD_CPUS`, default `4`), copies
   this tree in read-only, installs it with `--frozen-lockfile`, builds it and
   profiles it. Its reports name the machine `docker-arm64`: a container on
-  Apple silicon is not a board, and its figures are not a board's.
+  Apple silicon is not a board, and its figures are not a board's. With
+  `--release <folder>` it builds nothing: it installs that packed release
+  (`node scripts/pack-release.mjs`) with its `install.sh`, passing
+  `TAVI_INSTALL_PROFILE` and `TAVI_PACKS` through, and profiles the install
+  as board mode does, its load listing as
+  `serve-loads-<label>-docker-arm64.json`. `TAVI_INSTALL_PROFILE=device`
+  profiles a core-only install. With `--ledger` it runs the
+  [capability ledger](#the-capability-ledger) on the built tree instead, its
+  arguments after `--`, and writes `ledger-docker-arm64.json`.
 - `board`, or a run with `TAVI_BOARD_HOST=<ssh host>` set that does not name
   `docker`, copies the
   release in `release/<version>/` (`pnpm run build`, then
-  `node scripts/pack-release.mjs`) and the profiling scripts to that host,
-  installs the release with `install.sh` into a throwaway `TAVI_HOME` there,
-  profiles that install with `--executable` and `--client`, and copies the
-  reports back. They name the machine `BOARD_MODEL`, else by its device-tree
+  `node scripts/pack-release.mjs`; `--release` names another) and the
+  profiling scripts to that host, installs the release with `install.sh`
+  into a throwaway `TAVI_HOME` there (with `TAVI_INSTALL_PROFILE` and
+  `TAVI_PACKS` passed through), profiles that install with `--executable` and
+  `--client`, its load listing as `serve-loads-<label>-<machine>.json`, and
+  copies the reports back. They name the machine `BOARD_MODEL`, else by its device-tree
   model (a Raspberry Pi's), else by the host's architecture.
 
 ### What the owner loads
@@ -625,8 +637,9 @@ checks that a `lazy` plugin loads none of its code; a plugin still marked
 ### The capability ledger
 
 ```bash
-node scripts/capability-ledger.mjs [--out reports/tier0/ledger.json] [--only <id,id>] \
-  [--iterations <n>] [--skip-memory] [--machine <label>]
+node scripts/capability-ledger.mjs [--machine <label>] [--out reports/tier0/ledger-<machine>.json] \
+  [--only <id,id>] [--iterations <n>] [--skip-memory]
+scripts/profile-linux.sh docker --ledger [-- <ledger args>]
 ```
 
 What each optional capability costs, measured with its plugins on and off
@@ -638,17 +651,32 @@ brings, from the dependency closure the release gate walks); the modules and
 bytes it adds to what `tavi serve` loads, and whether its code still loads
 while it is off; the tool-schema bytes and estimated tokens it adds to a
 first turn under the `full`, `compact` and `voice` tool profiles, and the
-prompt bytes it adds beyond them; and, only for a capability whose code no
-longer loads while it is off, the heap and RSS after collection and the
-warm-cache start-up it adds (median of `--iterations` runs, default 6, the
-first of them cold). A figure that could not be taken is null, never zero:
-`memoryReason` says why a memory figure is missing, `error` why a run failed
+prompt bytes it adds beyond them; and the heap and RSS after collection and
+the warm-cache start-up it adds (median of `--iterations` runs, default 6, the
+first of them cold, under the service unit's flags). For those the "off" side
+is an owner without it installed: its packages and third-party packages are
+marked missing by a resolve hook (`scripts/profile/missing-packages.mjs`, which
+fails them as Node fails a package that is not there), so a capability no
+plugin turns off (an add-on, the MCP client, the terminal UI) is measured too,
+and nothing in the tree is touched. The "on" side runs under the same hook,
+refusing nothing, so the hook's own cost is on both sides. The MCP client is measured with flight
+search off on both sides, since flight search is what loads it. A figure that
+could not be taken is null, never zero:
+`memoryReason` says why a memory figure is missing, or, beside figures, that
+the hook refused none of its packages (nothing asked for them at idle, so it
+costs nothing there, which is not the same as the hook taking it away),
+`error` why a run failed
 (desktop control off macOS), and `installed.missing` names a package that is
 not installed. `--only` refuses an id it does not know. The ledger
 also records what each plugin worker pays for its own copy of the worker
 bootstrap. `--skip-memory` skips the slow memory runs, and `--only` measures
 some capabilities. A run takes a few minutes, longer with the memory runs;
-take it on a quiet machine, as the profile.
+take it on a quiet machine, as the profile. `--machine` names the machine
+(`mac`; default the platform) and the file, `reports/tier0/ledger-<machine>.json`;
+the pack manifest takes each pack's `cost` from every such file, with its
+`machine` and whether the ledger was `noisy`, one entry per
+machine, and `tests/capability-ledger.test.ts` parses each with
+`CapabilityLedgerSchema` from `@tavi/contracts`.
 
 ### The voice slice
 
@@ -945,8 +973,10 @@ CLI still reads a newer release's manifest.
 the config's: `device` is core alone and `full` every `inFull` pack, platform
 limited ones included; a reader leaves out a pack whose `platforms` exclude its
 own. `cost` is copied from the committed capability ledger
-(`reports/tier0/ledger*.json`, [below](#the-capability-ledger)), one entry per
-ledger, never measured while packing: the capabilities made only of the pack's
+(`reports/tier0/ledger-<machine>.json`, [below](#the-capability-ledger)), one
+entry per machine with its `platform`, `machine`, `node`, `measuredAt` and
+whether the machine was `noisy` (none from a machine whose platform the pack
+does not run on), never measured while packing: the capabilities made only of the pack's
 plugins and packages, summed, each figure `null` where the ledger has none and
 the list empty where it measured nothing, which a reader shows as not
 measured. The CLI's copy (`EmbeddedPackManifestSchema`) has no `file` or

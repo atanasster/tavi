@@ -808,8 +808,11 @@ export function packsText(packs: readonly PackListing[], t: CoreT = coreEnglish)
       const tokens = cost.toolSchemaTokens?.full ?? null;
       lines.push(
         `  ${t("cli.packs.list.cost", {
-          platform: cost.platform,
+          // The machine as the ledger names it (a container is not a board), with its platform; a manifest from
+          // before the field names only the platform.
+          machine: cost.machine === undefined || cost.machine === cost.platform ? cost.platform : `${cost.machine} (${cost.platform})`,
           date: cost.measuredAt,
+          noisy: cost.noisy === true ? t("cli.packs.list.noisy") : "",
           figures: [
             t("cli.packs.cost.heap", { value: signed(cost.heapMb, "MB") }),
             t("cli.packs.cost.rss", { value: signed(cost.rssMb, "MB") }),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EmbeddedPackManifestSchema, PackManifestSchema } from "../src/index.js";
+import { CapabilityLedgerSchema, EmbeddedPackManifestSchema, PackManifestSchema } from "../src/index.js";
 
 const SHA = "a".repeat(64);
 
@@ -49,6 +49,7 @@ function manifest() {
         cost: [
           {
             platform: "linux-arm64",
+            machine: "docker-arm64",
             node: "24.23.0",
             measuredAt: "2026-12-18",
             method: "tier0-v1",
@@ -122,5 +123,47 @@ describe("EmbeddedPackManifestSchema", () => {
     expect(parsed.packs[0]?.packages[0]).toEqual({ name: "@tavi/cli", version: "0.6.0", bytes: null, unpackedBytes: null });
     // The release's own manifest needs every figure.
     expect(PackManifestSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("CapabilityLedgerSchema", () => {
+  /** One machine's ledger: the PDF engine measured, the MCP client not measured on it. */
+  function ledger() {
+    const capability = (id: string) => ({
+      id,
+      plugins: id === "pdf" ? ["tavi.pdf"] : [],
+      packages: id === "pdf" ? ["@tavi/plugin-pdf"] : [],
+      external: id === "pdf" ? [] : ["@modelcontextprotocol/client"],
+      installed: { missing: [], tarballBytes: null, unpackedBytes: 4000, closureOnly: { packages: [], bytes: 0 } },
+      servePath: { modules: 0, bytes: 0, codeLoadsWhenOff: id === "pdf" ? false : null },
+      firstTurn: null,
+      memory: id === "pdf" ? { heapAfterGcMb: 0.4, rssAfterGcMb: -1.1, coldStartWarmMs: 12 } : null,
+      memoryReason: id === "pdf" ? null : "not measured (--skip-memory)",
+      error: null,
+    });
+    return {
+      schema: 1,
+      method: "tier0-v2",
+      recordedAt: "2026-12-05T12:00:00.000Z",
+      platform: "linux-arm64",
+      machine: "docker-arm64",
+      node: "24.15.0",
+      load: { loadAvg1m: 0.4, cores: 4, noisy: false },
+      noisy: false,
+      memoryIterations: 6,
+      perWorker: null,
+      capabilities: [capability("pdf"), capability("mcp")],
+    };
+  }
+
+  it("accepts a machine's ledger, a figure not measured as null", () => {
+    expect(CapabilityLedgerSchema.parse(ledger()).capabilities.map((entry) => entry.memory?.heapAfterGcMb ?? null)).toEqual([0.4, null]);
+  });
+
+  it("refuses a field it does not name, and a size that is no byte count", () => {
+    expect(CapabilityLedgerSchema.safeParse({ ...ledger(), extra: 1 }).success).toBe(false);
+    const broken = ledger();
+    broken.capabilities[0]!.installed.unpackedBytes = -1;
+    expect(CapabilityLedgerSchema.safeParse(broken).success).toBe(false);
   });
 });

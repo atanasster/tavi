@@ -16,3 +16,31 @@ export function packManifest(
   packed: ReadonlyMap<string, TarballFacts & { readonly file: string }>,
   options: { readonly generatedAt: string; readonly embedded?: boolean },
 ): unknown;
+
+/** Every `reports/tier0/ledger-<machine>.json` under `root`, parsed, by file name. */
+export function readLedgers(root: string): unknown[];
+
+/** What `ledger` measured of `pack` (its plugins, packages and third-party packages), or undefined. */
+export function packCost(
+  pack: {
+    readonly plugins: readonly string[];
+    readonly packages: readonly string[];
+    readonly external: readonly string[];
+    readonly platforms: readonly string[] | null;
+  },
+  ledger: unknown,
+): PackCostEntry | undefined;
+
+/** One machine's measurement of a pack, as `packs.json` carries it (`PackCostSchema` in @tavi/contracts). */
+export interface PackCostEntry {
+  readonly platform: string;
+  readonly machine: string;
+  readonly noisy: boolean;
+  readonly node: string;
+  readonly measuredAt: string;
+  readonly method: string;
+  readonly heapMb: number | null;
+  readonly rssMb: number | null;
+  readonly coldStartMs: number | null;
+  readonly toolSchemaTokens: { readonly full: number | null; readonly compact: number | null; readonly voice: number | null } | null;
+}

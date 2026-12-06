@@ -1,7 +1,7 @@
 // The pack manifest (`packs.json`, `PackManifestSchema` in @tavi/contracts): each capability pack of
 // `scripts/packs.config.json` with its packed tarballs, the third-party packages it alone brings, and the run-time
-// cost the committed capability ledger (`reports/tier0/ledger*.json`) measured. Nothing is measured here: a pack the
-// ledger has no figures for gets `cost: []`. `scripts/pack-release.mjs` writes it.
+// cost the committed capability ledgers (`reports/tier0/ledger-<machine>.json`, one per machine) measured. Nothing is
+// measured here: a pack the ledgers have no figures for gets `cost: []`. `scripts/pack-release.mjs` writes it.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -80,12 +80,12 @@ function externalRange(root, name, declaringDirectories) {
   throw new Error(`no manifest of ${declaringDirectories.join(", ")} declares ${name}`);
 }
 
-/** Every `reports/tier0/ledger*.json`: the capability ledger, one per machine measured. */
-function readLedgers(root) {
+/** Every `reports/tier0/ledger-<machine>.json`: the capability ledger, one per machine measured. */
+export function readLedgers(root) {
   const folder = join(root, "reports", "tier0");
   if (!existsSync(folder)) return [];
   return readdirSync(folder)
-    .filter((name) => /^ledger(-[\w.-]+)?\.json$/.test(name))
+    .filter((name) => /^ledger-[\w.-]+\.json$/.test(name))
     .sort()
     .map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")));
 }
@@ -93,9 +93,11 @@ function readLedgers(root) {
 /**
  * What `ledger` measured of `pack`: its capabilities are those made only of the pack's plugins and packages (the
  * browser pack's are the browser, its view and site skills), each figure summed over them, `null` when any of them
- * lacks it. `undefined` when the ledger measured nothing of it.
+ * lacks it. `undefined` when the ledger measured nothing of it, or its machine is a platform the pack does not run on.
  */
-function packCost(pack, ledger) {
+export function packCost(pack, ledger) {
+  // A pack limited to other platforms (desktop control on Linux) has no cost there, whatever a run there read.
+  if (pack.platforms !== null && !pack.platforms.includes(ledger.platform.split("-")[0])) return undefined;
   const roundOrNull = (value) => (value === null ? null : round(value));
   const own = new Set([...pack.plugins, ...pack.packages, ...pack.external]);
   const capabilities = ledger.capabilities.filter((capability) => {
@@ -112,6 +114,8 @@ function packCost(pack, ledger) {
   );
   const cost = {
     platform: ledger.platform,
+    machine: ledger.machine,
+    noisy: ledger.noisy,
     node: ledger.node,
     measuredAt: ledger.recordedAt.slice(0, 10),
     method: ledger.method,

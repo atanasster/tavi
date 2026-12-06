@@ -10,13 +10,15 @@
  * 3. the tool-schema bytes and estimated tokens it adds to a first turn under the `full`, `compact` and `voice` tool
  *    profiles, and (6) the first-turn prompt bytes it adds beyond them (a skill list, a prompt fragment), from the
  *    profiler's stub with its plugins on and off;
- * 4. heap after two collections and RSS, and (5) the start-up delta as the median of the warm-cache runs, with its
- *    plugins on and off: only for a capability whose code no longer loads while it is off, else null with the reason;
+ * 4. heap after two collections and RSS, and (5) the start-up delta as the median of the warm-cache runs, with it
+ *    installed and not: its "off" side runs the owner with its packages marked missing
+ *    (`scripts/profile/missing-packages.mjs`), as an install without its pack has them, so a capability no plugin
+ *    turns off is measured too;
  * 7. per plugin worker, the cost of the worker's own copy of the worker bootstrap, since each worker is an isolate.
  *
  * Usage:
- *   node scripts/capability-ledger.mjs [--out reports/tier0/ledger.json] [--only <id,id>] [--iterations <n>]
- *     [--skip-memory] [--machine <label>]
+ *   node scripts/capability-ledger.mjs [--machine <label>] [--out reports/tier0/ledger-<machine>.json] [--only <id,id>]
+ *     [--iterations <n>] [--skip-memory]
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -32,11 +34,13 @@ const cliDirectory = join(root, "apps", "cli");
 const executable = join(cliDirectory, "dist", "executable.mjs");
 const client = join(root, "packages", "client", "dist", "node.mjs");
 const TOOL_PROFILES = ["full", "compact", "voice"];
+const missingPackagesHook = join(root, "scripts", "profile", "missing-packages.mjs");
 
 /**
  * The capabilities measured: the plugins that turn each on, the first-party packages it ships in, and the third-party
- * packages only it needs; `offByDefault` when its plugins are off until enabled, so its "on" runs enable them. Until
- * the pack configuration exists this list is the ledger's own.
+ * packages only it needs; `offByDefault` when its plugins are off until enabled, so its "on" runs enable them;
+ * `offWith` plugins that are off on both sides of its memory runs (flight search, which loads the MCP client, beside
+ * MCP's). `scripts/pack-manifest.mjs` sums them into the packs of `scripts/packs.config.json`.
  */
 export const CAPABILITIES = [
   { id: "browser", plugins: ["tavi.browser"], packages: ["@tavi/plugin-browser"], external: [] },
@@ -56,14 +60,15 @@ export const CAPABILITIES = [
   { id: "gmail", plugins: ["tavi.gmail"], packages: ["@tavi/plugin-gmail"], external: [] },
   { id: "mailgun", plugins: ["tavi.mailgun"], packages: ["@tavi/plugin-mailgun"], external: [] },
   { id: "home-sensors", plugins: ["tavi.sensors"], packages: ["@tavi/plugin-sensors"], external: [] },
-  { id: "mcp", plugins: [], packages: [], external: ["@modelcontextprotocol/client", "ajv", "undici"] },
+  { id: "mcp", plugins: [], packages: [], external: ["@modelcontextprotocol/client", "ajv", "undici"], offWith: ["tavi.flights"] },
+  { id: "web-ui", plugins: [], packages: ["@tavi/canvas"], external: [] },
   { id: "terminal-ui", plugins: [], packages: [], external: ["ink", "react"] },
   { id: "authoring", plugins: [], packages: [], external: ["rolldown"] },
 ];
 
 function parseArgs(argv) {
   const options = {
-    out: join(root, "reports", "tier0", "ledger.json"),
+    out: undefined,
     only: undefined,
     iterations: 6,
     skipMemory: false,
@@ -84,6 +89,8 @@ function parseArgs(argv) {
     else if (arg === "--machine") options.machine = argv[++i];
     else throw new Error(`unknown option ${arg}`);
   }
+  options.machine ??= `${process.platform}-${process.arch}`;
+  options.out ??= join(root, "reports", "tier0", `ledger-${options.machine}.json`);
   return options;
 }
 
@@ -162,6 +169,25 @@ export function closureOnly(root, start, others, installedClosure, folders = new
     ),
   );
   return { packages: only.map((entry) => entry.manifest.name).sort(), bytes };
+}
+
+/**
+ * The profiler's arguments that run the owner under the missing-packages hook with `packages` not installed: none for
+ * the "on" side, so both sides pay the hook alike. `log`, when given, is where the hook writes each name it refused.
+ */
+function missingArgs(packages, log) {
+  return [
+    "--env",
+    `NODE_OPTIONS=--import=${pathToFileURL(missingPackagesHook).href}`,
+    "--env",
+    `TAVI_PROFILE_MISSING_PACKAGES=${packages.join(",")}`,
+    ...(log === undefined ? [] : ["--env", `TAVI_PROFILE_MISSING_LOG=${log}`]),
+  ];
+}
+
+/** The names the hook refused into `log`, each once; none when it wrote nothing. */
+function refusedNames(log) {
+  return existsSync(log) ? [...new Set(readFileSync(log, "utf8").split("\n").filter(Boolean))].sort() : [];
 }
 
 /** Runs the profiler once and returns its report. */
@@ -257,7 +283,9 @@ async function main() {
       ]),
     );
     let baseMemory;
+    // Every memory run is under the missing-packages hook, refusing nothing on the "on" side.
     const memoryArgs = ["--iterations", String(options.iterations), "--turns", "1", "--gc", "--unit-flags"];
+    const onMemoryArgs = [...memoryArgs, ...missingArgs([])];
     const entries = [];
     for (const capability of capabilities) {
       log(capability.id);
@@ -296,42 +324,49 @@ async function main() {
         error: null,
       };
       entries.push(entry);
-      if (capability.plugins.length === 0) {
-        entry.servePath = loadedOf(baseListing, [...own, ...closure.packages]);
-        entry.memoryReason = "no plugin turns it off";
-        continue;
-      }
       // Its "on" side: the default owner, or one with its plugins enabled when they are off by default.
-      const onArgs = capability.offByDefault === true ? ["--plugins-on", capability.plugins.join(",")] : [];
+      const onArgs = [
+        ...(capability.offByDefault === true ? ["--plugins-on", capability.plugins.join(",")] : []),
+        ...(capability.offWith === undefined ? [] : ["--plugins-off", capability.offWith.join(",")]),
+      ];
       const offArgs = ["--plugins-off", capability.plugins.join(",")];
       try {
-        const onListing =
-          capability.offByDefault === true
-            ? summarizeLoads(...listingArgs(await recordServeLoads({ executable, client, pluginsOn: capability.plugins })))
-            : baseListing;
-        const offListing = summarizeLoads(...listingArgs(await recordServeLoads({ executable, client, pluginsOff: capability.plugins })));
-        entry.servePath = servePathCost(onListing, offListing, capability.packages);
-        entry.firstTurn = Object.fromEntries(
-          TOOL_PROFILES.map((toolProfile) => {
-            const turnArgs = ["--iterations", "1", "--turns", "1", "--tool-profile", toolProfile];
-            const on = onArgs.length === 0 ? baseProfiles[toolProfile] : profile([...turnArgs, ...onArgs], work).median;
-            return [toolProfile, firstTurnCost(on, profile([...turnArgs, ...offArgs], work).median)];
-          }),
-        );
-        if (entry.servePath.codeLoadsWhenOff) entry.memoryReason = "its code loads while it is off";
-        else if (options.skipMemory) entry.memoryReason = "not measured (--skip-memory)";
+        if (capability.plugins.length === 0) entry.servePath = loadedOf(baseListing, [...own, ...closure.packages]);
+        else {
+          const onListing =
+            capability.offByDefault === true
+              ? summarizeLoads(...listingArgs(await recordServeLoads({ executable, client, pluginsOn: capability.plugins })))
+              : baseListing;
+          const offListing = summarizeLoads(...listingArgs(await recordServeLoads({ executable, client, pluginsOff: capability.plugins })));
+          entry.servePath = servePathCost(onListing, offListing, capability.packages);
+          entry.firstTurn = Object.fromEntries(
+            TOOL_PROFILES.map((toolProfile) => {
+              const turnArgs = ["--iterations", "1", "--turns", "1", "--tool-profile", toolProfile];
+              const on = onArgs.length === 0 ? baseProfiles[toolProfile] : profile([...turnArgs, ...onArgs], work).median;
+              return [toolProfile, firstTurnCost(on, profile([...turnArgs, ...offArgs], work).median)];
+            }),
+          );
+        }
+        if (options.skipMemory) entry.memoryReason = "not measured (--skip-memory)";
+        else if (missing.length > 0) entry.memoryReason = "not measured: not installed here";
         else {
           let on;
           if (onArgs.length === 0) {
-            baseMemory ??= profile(memoryArgs, work).median;
+            baseMemory ??= profile(onMemoryArgs, work).median;
             on = baseMemory;
-          } else on = profile([...memoryArgs, ...onArgs], work).median;
-          const off = profile([...memoryArgs, ...offArgs], work).median;
+          } else on = profile([...onMemoryArgs, ...onArgs], work).median;
+          // Its "off" side: an install without it, its packages and its own third-party packages not there.
+          const offWith = capability.offWith === undefined ? [] : ["--plugins-off", capability.offWith.join(",")];
+          const log = join(work, `refused-${capability.id}.log`);
+          const off = profile([...memoryArgs, ...offWith, ...missingArgs(own, log)], work).median;
           entry.memory = {
             heapAfterGcMb: delta(on.collectedHeapUsedMb, off.collectedHeapUsedMb),
             rssAfterGcMb: delta(on.collectedRssMb, off.collectedRssMb),
             coldStartWarmMs: delta(on.coldStartWarmMs, off.coldStartWarmMs, 0),
           };
+          // Nothing refused: nothing asked for its packages, so its figures say it costs nothing at idle, not that
+          // the hook took it away.
+          if (refusedNames(log).length === 0) entry.memoryReason = "its packages were not resolved at idle";
         }
       } catch (error) {
         // A plugin this platform cannot run (desktop control off macOS): its figures stay null, with why.

@@ -1,52 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+
+import { CapabilityLedgerSchema } from "@tavi/contracts";
 
 import { CAPABILITIES, delta, firstTurnCost, servePathCost, sumOrNull } from "../scripts/capability-ledger.mjs";
+import { readLedgers } from "../scripts/pack-manifest.mjs";
 
 const root = join(import.meta.dirname, "..");
-const LEDGER = join(root, "reports", "tier0", "ledger.json");
-
-const bytes = z.number().int().nonnegative();
-const signed = z.number().nullable();
-const turn = z.strictObject({ toolSchemaBytes: signed, toolSchemaTokens: signed, promptBeyondToolsBytes: signed });
-
-/** The ledger's shape, held here until the pack manifest's schema in contracts carries its figures. */
-const LedgerSchema = z.strictObject({
-  schema: z.literal(1),
-  method: z.string(),
-  recordedAt: z.iso.datetime(),
-  platform: z.string(),
-  machine: z.string(),
-  node: z.string(),
-  load: z.strictObject({ loadAvg1m: z.number(), cores: z.number().int().positive(), noisy: z.boolean() }),
-  noisy: z.boolean(),
-  memoryIterations: z.number().int().min(2),
-  perWorker: z.strictObject({ file: z.string(), characters: bytes, twoByte: z.boolean(), sourceHeapBytes: bytes }).nullable(),
-  capabilities: z.array(
-    z.strictObject({
-      id: z.string(),
-      plugins: z.array(z.string()),
-      packages: z.array(z.string()),
-      external: z.array(z.string()),
-      installed: z.strictObject({
-        missing: z.array(z.string()),
-        tarballBytes: bytes.nullable(),
-        unpackedBytes: bytes.nullable(),
-        closureOnly: z.strictObject({ packages: z.array(z.string()), bytes: bytes.nullable() }),
-      }),
-      servePath: z
-        .strictObject({ modules: z.number().int(), bytes: z.number().int(), codeLoadsWhenOff: z.boolean().nullable() })
-        .nullable(),
-      firstTurn: z.strictObject({ full: turn, compact: turn, voice: turn }).nullable(),
-      memory: z.strictObject({ heapAfterGcMb: signed, rssAfterGcMb: signed, coldStartWarmMs: signed }).nullable(),
-      memoryReason: z.string().nullable(),
-      error: z.string().nullable(),
-    }),
-  ),
-});
+const REPORTS = join(root, "reports", "tier0");
+/** Every committed ledger: one per machine (`ledger-<machine>.json`) and the baseline's (`00-baseline-ledger-mac.json`). */
+const LEDGERS = readdirSync(REPORTS).filter((name) => /(?:^|-)ledger(?:-[\w.-]+)?\.json$/.test(name));
 
 describe("the capability ledger", () => {
   it("names each capability once, with something to measure", () => {
@@ -77,8 +42,15 @@ describe("the capability ledger", () => {
     expect(servePathCost(base, base, ["@tavi/plugin-x"]).codeLoadsWhenOff).toBe(true);
   });
 
-  it.skipIf(!existsSync(LEDGER))("parses as committed, with a reason wherever a memory figure is missing", () => {
-    const ledger = LedgerSchema.parse(JSON.parse(readFileSync(LEDGER, "utf8")));
+  it("is committed for the Mac and the Linux arm64 container, and the pack manifest reads both", () => {
+    expect(LEDGERS).toEqual(expect.arrayContaining(["ledger-mac.json", "ledger-docker-arm64.json"]));
+    expect(readLedgers(root).map((ledger) => (ledger as { machine: string }).machine)).toEqual(
+      expect.arrayContaining(["docker-arm64", "mac"]),
+    );
+  });
+
+  it.each(LEDGERS)("%s parses, with a reason wherever a memory figure is missing", (name) => {
+    const ledger = CapabilityLedgerSchema.parse(JSON.parse(readFileSync(join(REPORTS, name), "utf8")));
     for (const capability of ledger.capabilities) {
       if (capability.memory === null) expect(capability.memoryReason ?? capability.error, capability.id).not.toBeNull();
     }

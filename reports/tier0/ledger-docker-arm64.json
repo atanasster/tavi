@@ -1,0 +1,1004 @@
+{
+  "schema": 1,
+  "method": "tier0-v2",
+  "recordedAt": "2026-12-06T03:02:40.677Z",
+  "platform": "linux-arm64",
+  "machine": "docker-arm64",
+  "node": "24.15.0",
+  "load": {
+    "loadAvg1m": 14.79,
+    "cores": 4,
+    "noisy": true
+  },
+  "noisy": true,
+  "memoryIterations": 6,
+  "perWorker": {
+    "file": "packages/builtin/worker/dist/worker.mjs",
+    "characters": 721136,
+    "twoByte": false,
+    "sourceHeapBytes": 721136
+  },
+  "capabilities": [
+    {
+      "id": "browser",
+      "plugins": [
+        "tavi.browser"
+      ],
+      "packages": [
+        "@tavi/plugin-browser"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 271496,
+        "unpackedBytes": 1046010,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-browser"
+          ],
+          "bytes": 1046010
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": true
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 157,
+          "toolSchemaTokens": 39,
+          "promptBeyondToolsBytes": 105
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 105
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.09,
+        "rssAfterGcMb": 26.53,
+        "coldStartWarmMs": 146
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "browser-view",
+      "plugins": [
+        "tavi.browserview"
+      ],
+      "packages": [
+        "@tavi/plugin-browser-view"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 11027,
+        "unpackedBytes": 30396,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-browser-view"
+          ],
+          "bytes": 30396
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.01,
+        "rssAfterGcMb": -1.03,
+        "coldStartWarmMs": 55
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "site-skills",
+      "plugins": [
+        "tavi.siteskills"
+      ],
+      "packages": [
+        "@tavi/plugin-site-skills"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 4176,
+        "unpackedBytes": 15347,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-site-skills"
+          ],
+          "bytes": 15347
+        }
+      },
+      "servePath": {
+        "modules": 2,
+        "bytes": 4961,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.07,
+        "rssAfterGcMb": -1.79,
+        "coldStartWarmMs": 41
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "pdf",
+      "plugins": [
+        "tavi.pdf"
+      ],
+      "packages": [
+        "@tavi/plugin-pdf"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 3231556,
+        "unpackedBytes": 8844767,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-pdf"
+          ],
+          "bytes": 8844767
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": true
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 13304,
+          "toolSchemaTokens": 3326,
+          "promptBeyondToolsBytes": 630
+        },
+        "compact": {
+          "toolSchemaBytes": 51,
+          "toolSchemaTokens": 13,
+          "promptBeyondToolsBytes": 630
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.18,
+        "rssAfterGcMb": 0.2,
+        "coldStartWarmMs": 79
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "pdf-ocr",
+      "plugins": [],
+      "packages": [
+        "@tavi/pdf-ocr"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 5471355,
+        "unpackedBytes": 7428321,
+        "closureOnly": {
+          "packages": [
+            "@tavi/pdf-ocr"
+          ],
+          "bytes": 7428321
+        }
+      },
+      "servePath": {
+        "modules": 1,
+        "bytes": 775,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0.02,
+        "rssAfterGcMb": -0.33,
+        "coldStartWarmMs": 87
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "video",
+      "plugins": [
+        "tavi.video"
+      ],
+      "packages": [
+        "@tavi/plugin-video"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 101046,
+        "unpackedBytes": 372360,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-video"
+          ],
+          "bytes": 372360
+        }
+      },
+      "servePath": {
+        "modules": 7,
+        "bytes": 137125,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.45,
+        "rssAfterGcMb": -2.77,
+        "coldStartWarmMs": 37
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "video-transcribe",
+      "plugins": [],
+      "packages": [
+        "@tavi/video-transcribe"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 10498,
+        "unpackedBytes": 38042,
+        "closureOnly": {
+          "packages": [
+            "@tavi/video-transcribe"
+          ],
+          "bytes": 38042
+        }
+      },
+      "servePath": {
+        "modules": 2,
+        "bytes": 9118,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0.04,
+        "rssAfterGcMb": -1.25,
+        "coldStartWarmMs": 8
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "video-pose",
+      "plugins": [],
+      "packages": [
+        "@tavi/video-pose"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 22251,
+        "unpackedBytes": 73673,
+        "closureOnly": {
+          "packages": [
+            "@tavi/video-pose"
+          ],
+          "bytes": 73673
+        }
+      },
+      "servePath": {
+        "modules": 2,
+        "bytes": 19197,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0.06,
+        "rssAfterGcMb": -2.22,
+        "coldStartWarmMs": 78
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "desktop",
+      "plugins": [
+        "tavi.desktop"
+      ],
+      "packages": [
+        "@tavi/plugin-desktop"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 58070,
+        "unpackedBytes": 222374,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-desktop"
+          ],
+          "bytes": 222374
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0,
+        "rssAfterGcMb": 2.5,
+        "coldStartWarmMs": -318
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "collectors",
+      "plugins": [
+        "tavi.collectors"
+      ],
+      "packages": [
+        "@tavi/plugin-collectors"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 68460,
+        "unpackedBytes": 241062,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-collectors"
+          ],
+          "bytes": 241062
+        }
+      },
+      "servePath": {
+        "modules": 2,
+        "bytes": 63152,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 2580,
+          "toolSchemaTokens": 645,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 142,
+          "toolSchemaTokens": 36,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.21,
+        "rssAfterGcMb": 0.1,
+        "coldStartWarmMs": 73
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "flights",
+      "plugins": [
+        "tavi.flights"
+      ],
+      "packages": [
+        "@tavi/plugin-flights"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 21947,
+        "unpackedBytes": 74573,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-flights"
+          ],
+          "bytes": 74573
+        }
+      },
+      "servePath": {
+        "modules": 15,
+        "bytes": 1018318,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 2512,
+          "toolSchemaTokens": 628,
+          "promptBeyondToolsBytes": 384
+        },
+        "compact": {
+          "toolSchemaBytes": 47,
+          "toolSchemaTokens": 12,
+          "promptBeyondToolsBytes": 384
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 4.24,
+        "rssAfterGcMb": 3.76,
+        "coldStartWarmMs": 82
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "router",
+      "plugins": [
+        "tavi.router"
+      ],
+      "packages": [
+        "@tavi/plugin-router"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 9050,
+        "unpackedBytes": 33661,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-router"
+          ],
+          "bytes": 33661
+        }
+      },
+      "servePath": {
+        "modules": 2,
+        "bytes": 9446,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.05,
+        "rssAfterGcMb": -0.16,
+        "coldStartWarmMs": 78
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "guard",
+      "plugins": [
+        "tavi.guard"
+      ],
+      "packages": [
+        "@tavi/plugin-guard"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 12832,
+        "unpackedBytes": 43170,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-guard"
+          ],
+          "bytes": 43170
+        }
+      },
+      "servePath": {
+        "modules": 2,
+        "bytes": 11052,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.04,
+        "rssAfterGcMb": 0.43,
+        "coldStartWarmMs": -3
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "telegram",
+      "plugins": [
+        "tavi.telegram"
+      ],
+      "packages": [
+        "@tavi/plugin-telegram"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 39934,
+        "unpackedBytes": 135369,
+        "closureOnly": {
+          "packages": [
+            "@tavi/channel-kit",
+            "@tavi/plugin-telegram"
+          ],
+          "bytes": 162470
+        }
+      },
+      "servePath": {
+        "modules": 3,
+        "bytes": 30691,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.11,
+        "rssAfterGcMb": -0.1,
+        "coldStartWarmMs": 80
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "gmail",
+      "plugins": [
+        "tavi.gmail"
+      ],
+      "packages": [
+        "@tavi/plugin-gmail"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 41754,
+        "unpackedBytes": 146224,
+        "closureOnly": {
+          "packages": [
+            "@tavi/channel-kit",
+            "@tavi/plugin-gmail"
+          ],
+          "bytes": 173325
+        }
+      },
+      "servePath": {
+        "modules": 4,
+        "bytes": 38336,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.18,
+        "rssAfterGcMb": 0.22,
+        "coldStartWarmMs": 81
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "mailgun",
+      "plugins": [
+        "tavi.mailgun"
+      ],
+      "packages": [
+        "@tavi/plugin-mailgun"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 28697,
+        "unpackedBytes": 93233,
+        "closureOnly": {
+          "packages": [
+            "@tavi/channel-kit",
+            "@tavi/plugin-mailgun"
+          ],
+          "bytes": 120334
+        }
+      },
+      "servePath": {
+        "modules": 5,
+        "bytes": 21224,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.11,
+        "rssAfterGcMb": 0.27,
+        "coldStartWarmMs": 80
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "home-sensors",
+      "plugins": [
+        "tavi.sensors"
+      ],
+      "packages": [
+        "@tavi/plugin-sensors"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 33114,
+        "unpackedBytes": 123006,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-sensors"
+          ],
+          "bytes": 123006
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": false
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.01,
+        "rssAfterGcMb": 0.48,
+        "coldStartWarmMs": 85
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "mcp",
+      "plugins": [],
+      "packages": [],
+      "external": [
+        "@modelcontextprotocol/client",
+        "ajv",
+        "undici"
+      ],
+      "installed": {
+        "missing": [],
+        "tarballBytes": null,
+        "unpackedBytes": 10531015,
+        "closureOnly": {
+          "packages": [
+            "@modelcontextprotocol/client",
+            "@modelcontextprotocol/core",
+            "ajv",
+            "cross-spawn",
+            "eventsource",
+            "fast-deep-equal",
+            "fast-uri",
+            "isexe",
+            "jose",
+            "json-schema-traverse",
+            "path-key",
+            "pkce-challenge",
+            "require-from-string",
+            "shebang-command",
+            "shebang-regex",
+            "undici",
+            "which"
+          ],
+          "bytes": 12604802
+        }
+      },
+      "servePath": {
+        "modules": 12,
+        "bytes": 970551,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0,
+        "rssAfterGcMb": 0.07,
+        "coldStartWarmMs": 28
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "web-ui",
+      "plugins": [],
+      "packages": [
+        "@tavi/canvas"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 2389670,
+        "unpackedBytes": 5694621,
+        "closureOnly": {
+          "packages": [
+            "@tavi/canvas"
+          ],
+          "bytes": 5694621
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0,
+        "rssAfterGcMb": -1.07,
+        "coldStartWarmMs": 82
+      },
+      "memoryReason": null,
+      "error": null
+    },
+    {
+      "id": "terminal-ui",
+      "plugins": [],
+      "packages": [],
+      "external": [
+        "ink",
+        "react"
+      ],
+      "installed": {
+        "missing": [],
+        "tarballBytes": null,
+        "unpackedBytes": 735393,
+        "closureOnly": {
+          "packages": [
+            "@alcalzone/ansi-tokenize",
+            "ansi-escapes",
+            "ansi-styles",
+            "auto-bind",
+            "chalk",
+            "cli-boxes",
+            "cli-cursor",
+            "cli-truncate",
+            "code-excerpt",
+            "convert-to-spaces",
+            "environment",
+            "es-toolkit",
+            "escape-string-regexp",
+            "indent-string",
+            "ink",
+            "is-fullwidth-code-point",
+            "is-in-ci",
+            "mimic-fn",
+            "onetime",
+            "patch-console",
+            "react",
+            "react-reconciler",
+            "restore-cursor",
+            "scheduler",
+            "signal-exit",
+            "slice-ansi",
+            "stack-utils",
+            "tagged-tag",
+            "terminal-size",
+            "type-fest",
+            "widest-line",
+            "wrap-ansi",
+            "yoga-layout"
+          ],
+          "bytes": 7839688
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0,
+        "rssAfterGcMb": 0.06,
+        "coldStartWarmMs": 115
+      },
+      "memoryReason": "its packages were not resolved at idle",
+      "error": null
+    },
+    {
+      "id": "authoring",
+      "plugins": [],
+      "packages": [],
+      "external": [
+        "rolldown"
+      ],
+      "installed": {
+        "missing": [],
+        "tarballBytes": null,
+        "unpackedBytes": 986734,
+        "closureOnly": {
+          "packages": [
+            "@oxc-project/types",
+            "@rolldown/binding-linux-arm64-gnu",
+            "@rolldown/pluginutils",
+            "rolldown"
+          ],
+          "bytes": 20438442
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": null
+      },
+      "firstTurn": null,
+      "memory": {
+        "heapAfterGcMb": 0,
+        "rssAfterGcMb": -0.39,
+        "coldStartWarmMs": 60
+      },
+      "memoryReason": "its packages were not resolved at idle",
+      "error": null
+    }
+  ]
+}

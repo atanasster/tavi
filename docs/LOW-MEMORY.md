@@ -106,7 +106,7 @@ Compare memory with `--unit-flags --gc`: the owner then runs under the service u
 
 ### The baseline
 
-The owner with `--profile device`, before the memory work: `reports/tier0/00-baseline-mac.json` and `00-baseline-docker-arm64.json`, with what it loads (`serve-loads-*.json`) and each capability's cost (`ledger.json`) beside them.
+The owner with `--profile device`, before the memory work: `reports/tier0/00-baseline-mac.json` and `00-baseline-docker-arm64.json`, with what it loads (`serve-loads-*.json`) and each capability's cost on the Mac (`00-baseline-ledger-mac.json`) beside them.
 
 | Figure | Mac (darwin-arm64) | Linux arm64 (container) |
 | :--- | ---: | ---: |
@@ -138,6 +138,46 @@ Each step measured at its own commit the way the baseline was (`reports/tier0/<s
 The Node 24 rows hold the young generation V8 keeps there (see below); their container run was noisy where a time is missing. Bundling the agent host with its LangChain packages was tried and not kept: the serve path fell from 1,119 to 1,023 modules, but `@langchain/core` still loaded beside it through the runtime's checkpointer, two copies, and neither the heap (82.8 to 80.5 MB) nor the cold start moved beyond the runs' spread.
 
 So on Linux arm64 the owner holds 262 MB after collection, not the 130 MB aimed at, and is ready in 912 ms with a warm cache, not 800 ms. What is left, measured: of the 15.1 MB of code it loads, `@tavi/cli` is 3.8 MB (its `composition` chunk 1.3 MB, all hosts), `@tavi/runtime` 1.8 MB, `@tavi/contracts` 1.3 MB, `zod` 1.0 MB, `@langchain/core` and `langsmith` 1.6 MB, the MCP client 0.9 MB (flights uses it on the device profile) and the AI SDK 1.9 MB. In the baseline's heap, `zod`'s compiled code was 7.2 MB, the second largest after the CLI's 10.3 MB. Lazy schemas in contracts, splitting the composition chunk and one serve bundle are the levers left, each with its own decision.
+
+### Core alone, and what each pack costs
+
+The owner installed core-only (`TAVI_INSTALL_PROFILE=device` from a packed release, `install.sh` into a throwaway `TAVI_HOME`), measured the way the 0.2 gate was (`--iterations 5 --unit-flags --gc --serve-arg=--profile --serve-arg=device`, against the installed tree with `--executable` and `--client`): `reports/tier0/08-core-only-mac.json` and `08-core-only-docker-arm64.json`, with `serve-loads-08-core-only-*.json`. The container run installs the release inside the container (`scripts/profile-linux.sh docker --release <folder>`). Linux arm64 in the container, then the Mac:
+
+| Install | RSS after two collections | Heap used | Warm start | What `serve` loads |
+| :--- | ---: | ---: | ---: | ---: |
+| 0.2 gate, every package (Node 24, the heap cap alone) | 430.3 / 436.1 MB | 74.9 / 75.5 MB | — / 1,059 ms | 900 modules, 15.4 MB |
+| 0.2 gate, every package, the unit's flags as they now are | 262.0 / 277.3 MB | 76.1 / 77.0 MB | 912 / 1,039 ms | 897 modules, 15.1 MB |
+| Core alone | 255.4 / 265.0 MB | 71.0 / 71.6 MB | 938 / 1,043 ms | 878 modules, 13.9 MB |
+
+Core alone holds about 5 MB less heap and 7 to 12 MB less RSS than every package did; its start-up is where it was, within the runs' spread. Most of that difference is flight search's (it loads the MCP client at start, about 4.2 MB of heap). The container's proportional share is 231.0 MB (237.7 MB at the gate). The 130 MB and 800 ms targets are still not met: what an install leaves out was already lazy, so the difference is what the optional plugins kept at idle. The container's time to the first sentence was 197 ms at p95 in this run (66 ms at the gate), not yet explained; it is to be re-taken.
+
+What each pack adds when installed, from the capability ledger (`reports/tier0/ledger-docker-arm64.json`, `ledger-mac.json`; [DEVELOPMENT.md](DEVELOPMENT.md#the-capability-ledger)): heap and RSS after two collections and the warm-cache start-up, the owner with every pack installed and its plugins as by default against one without that pack (its packages marked missing, both sides under the same resolve hook), medians of 6 runs; then the tool-schema tokens it adds to a first turn under the `full`, `compact` and `voice` tool profiles on the Mac. Each release's `packs.json` carries these per machine as each pack's `cost`, with the machine and whether it was busy, and `tavi plugins available` shows them.
+
+| Pack | Installed | Linux arm64: heap / RSS / start | Mac: heap / RSS / start | Tokens (Mac) |
+| :--- | ---: | ---: | ---: | ---: |
+| `browser` | 20.1 MB | +0.17 MB / +23.7 MB / +242 ms | +0.14 MB / +23.1 MB / +7 ms | 5,075 / 13 / 0 |
+| `pdf` | 8.8 MB | +0.18 / +0.2 / +79 | +0.17 / −0.8 / +37 | 3,326 / 13 / 0 |
+| `pdf-ocr` | 7.4 MB | +0.02 / −0.3 / +87 | +0.02 / −0.5 / +77 | — |
+| `video` | 0.4 MB | +0.45 / −2.8 / +37 | +0.59 / +1.3 / +99 | 1,704 / 16 / 0 |
+| `video-transcribe` | 0.0 MB | +0.04 / −1.3 / +8 | +0.03 / −0.2 / −20 | — |
+| `video-pose` | 0.1 MB | +0.06 / −2.2 / +78 | +0.05 / −0.2 / +4 | — |
+| `desktop` | 0.2 MB | not measured (macOS only) | +0.15 / +1.2 / +39 | 912 / 12 / 0 |
+| `collectors` | 0.2 MB | +0.21 / +0.1 / +73 | +0.20 / −1.9 / −18 | 645 / 36 / 0 |
+| `flights` | 0.1 MB | +4.24 / +3.8 / +82 | +4.22 / +3.6 / +29 | 628 / 12 / 0 |
+| `mcp` | 12.6 MB | 0 / +0.1 / +28 | 0 / +1.1 / −1 | — |
+| `router` | 0.0 MB | +0.05 / −0.2 / +78 | +0.04 / −0.6 / +25 | 0 |
+| `guard` | 0.0 MB | +0.04 / +0.4 / −3 | +0.03 / −0.2 / −35 | 0 |
+| `telegram` | 0.2 MB | +0.11 / −0.1 / +80 | +0.09 / 0 / −32 | 0 |
+| `gmail` | 0.2 MB | +0.18 / +0.2 / +81 | +0.17 / −0.5 / −13 | 0 |
+| `mailgun` | 0.1 MB | +0.11 / +0.3 / +80 | +0.10 / +0.4 / +3 | 0 |
+| `home-sensors` | 0.1 MB | +0.01 / +0.5 / +85 | −0.01 / −0.9 / −36 | 0 |
+| `web-ui` | 5.7 MB | 0 / −1.1 / +82 | −0.01 / −2.8 / +20 | — |
+| `terminal-ui` | 7.8 MB | 0 / +0.1 / +115 | −0.01 / +1.6 / −2 | — |
+| `authoring` | 19.7 MB | 0 / −0.4 / +60 | −0.01 / −2.4 / −23 | — |
+
+Read the heap column: under 0.1 MB is nothing. Flight search keeps 4.2 MB at idle (the MCP client it loads at start), the video host 0.5 to 0.6 MB, and the PDF engine, the daily brief, the channels and the browser 0.1 to 0.2 MB each. With its package installed and `tavi.browser` on, as by default, the owner holds 23 to 24 MB more RSS outside the JavaScript heap; what holds it is not yet known. The browser's and the PDF engine's code also still loads with their plugins disabled (`codeLoadsWhenOff` in the ledger), so disabling them is not the same as leaving their packs out. RSS moves by 1 to 3 MB between runs, so the other RSS deltas are noise. The start-up deltas are noise too, and in the container they lean positive (about +80 ms): the "every pack" side is measured once, and both runs were taken on a busy machine (`noisy: true`; the Mac at a load of 6.1 on 12 cores, the container at 14.8 on its 4, one after the other). The terminal UI and plugin authoring are not asked for at idle at all (`memoryReason` says so), so their 0 is that, not the hook taking them away. The container has no Chromium or FFmpeg, so the browser and video tools add next to no tokens there; `desktop` runs only on macOS and has no Linux figure. `core` has no row: it is the core-only install above.
+
+Open: measure the browser's RSS with `--plugins-off tavi.browser` against its package missing, then find what allocates it (Playwright's `chromium` module, a native add-on, a worker); and re-take both ledgers and the container's core-only run on a quiet machine.
 
 ### Node flags, measured
 

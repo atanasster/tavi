@@ -948,6 +948,7 @@ describe("tavi plugins available", () => {
           pdf.cost = [
             {
               platform: "linux-arm64",
+              machine: "docker-arm64",
               node: "24.15.0",
               measuredAt: "2026-12-01",
               method: "tier0-v1",
@@ -955,6 +956,18 @@ describe("tavi plugins available", () => {
               rssMb: null,
               coldStartMs: 40,
               toolSchemaTokens: { full: 1200, compact: 10, voice: 0 },
+            },
+            // From before the machine was recorded, on a busy machine: the platform names it, marked noisy.
+            {
+              platform: "darwin-arm64",
+              node: "24.22.3",
+              measuredAt: "2026-12-02",
+              method: "tier0-v2",
+              noisy: true,
+              heapMb: 0.1,
+              rssMb: -2,
+              coldStartMs: null,
+              toolSchemaTokens: null,
             },
           ];
       },
@@ -974,8 +987,9 @@ describe("tavi plugins available", () => {
     const text = packsText(listed);
     expect(text).toContain("pdf: The pdf pack\n  plugin · installed · enabled · 0.0 MB on disk");
     expect(text).toContain(
-      "cost on linux-arm64, measured 2026-12-01: heap +3.5 MB, memory not measured, start +40 ms, tool schemas 1200 tokens",
+      "cost on docker-arm64 (linux-arm64), measured 2026-12-01: heap +3.5 MB, memory not measured, start +40 ms, tool schemas 1200 tokens",
     );
+    expect(text).toContain("cost on darwin-arm64, measured 2026-12-02 (noisy): heap +0.1 MB, memory -2 MB, start not measured");
     expect(text).toContain("ocr: The ocr pack\n  plugin · not installed · no plugins · 0.0 MB on disk\n  needs: pdf\n  cost: not measured");
     expect(text).toContain("runs on: no-such-platform (not this computer)");
     // Not installed, a pack's plugins run nothing: their setting is what applies once it is.

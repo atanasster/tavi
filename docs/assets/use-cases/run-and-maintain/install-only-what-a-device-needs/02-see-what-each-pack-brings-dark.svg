@@ -14,12 +14,12 @@
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#e6efea">  engine · not installed · on once installed · 20.1 MB on disk</tspan></text>
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#e6efea">  plugins: tavi.browser, tavi.browserview, tavi.siteskills</tspan></text>
 <text x="20" y="241.0" xml:space="preserve"><tspan fill="#e6efea">  needs: core</tspan></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#e6efea">  cost on darwin-arm64, measured 2026-12-05: heap not measured, memory not measured, start not measured, tool schemas 5060 tokens</tspan></text>
-<text x="20" y="279.0" xml:space="preserve"></text>
-<text x="20" y="298.0" xml:space="preserve"><tspan fill="#e6efea">pdf: PDF reading and writing</tspan></text>
-<text x="20" y="317.0" xml:space="preserve"><tspan fill="#e6efea">  engine · not installed · on once installed · 8.8 MB on disk</tspan></text>
-<text x="20" y="336.0" xml:space="preserve"><tspan fill="#e6efea">  plugins: tavi.pdf</tspan></text>
-<text x="20" y="355.0" xml:space="preserve"><tspan fill="#e6efea">  needs: core</tspan></text>
-<text x="20" y="374.0" xml:space="preserve"><tspan fill="#e6efea">  cost on darwin-arm64, measured 2026-12-05: heap not measured, memory not measured, start not measured, tool schemas 3322 tokens</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#e6efea">  cost on docker-arm64 (linux-arm64), measured 2026-12-06 (noisy): heap +0.17 MB, memory +23.71 MB, start +242 ms, tool schemas 39</tspan></text>
+<text x="20" y="279.0" xml:space="preserve"><tspan fill="#e6efea"> tokens</tspan></text>
+<text x="20" y="298.0" xml:space="preserve"><tspan fill="#e6efea">  cost on mac (darwin-arm64), measured 2026-12-06 (noisy): heap +0.14 MB, memory +23.13 MB, start +7 ms, tool schemas 5075 tokens</tspan></text>
+<text x="20" y="317.0" xml:space="preserve"></text>
+<text x="20" y="336.0" xml:space="preserve"><tspan fill="#e6efea">pdf: PDF reading and writing</tspan></text>
+<text x="20" y="355.0" xml:space="preserve"><tspan fill="#e6efea">  engine · not installed · on once installed · 8.8 MB on disk</tspan></text>
+<text x="20" y="374.0" xml:space="preserve"><tspan fill="#e6efea">  plugins: tavi.pdf</tspan></text>
 </g>
 </svg>
