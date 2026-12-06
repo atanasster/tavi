@@ -19,12 +19,12 @@ import { createGroupLikePlatform } from "../../../../tests/fixtures/channel-grou
 import { mailboxToolPrefix } from "../../src/features/apps/mailbox-catalog.js";
 import { registerMailboxTools } from "../../src/features/apps/mailbox-tools.js";
 import { APPS_SHARING_SETTING, parseSharing, sharingOf } from "../../src/features/apps/sharing.js";
-import { channelsCommand } from "../../src/features/channels/owner.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import { appsOwnerCommand } from "../../src/server/config-commands.js";
 import { EXIT, main } from "../../src/main.js";
 import { capture } from "../support/attached-owner.js";
+import { channels as channelsOf } from "../support/channels-command.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /**
@@ -75,25 +75,7 @@ function personalPlugin(): string {
 }
 
 const channels = async <T>(payload: ChannelsPayload): Promise<T> =>
-  (
-    await channelsCommand(
-      {
-        dataDirectory: runtime.dataDirectory,
-        repositories: runtime.store.asPort().repositories,
-        channels: runtime.channels,
-        messaging: runtime.messaging,
-        reload: (workspaceId) => runtime.reloadChannels(workspaceId),
-        applyIngress: () => runtime.applyIngress(),
-        pairings: runtime.pairings,
-        oauth: runtime.oauthFlows,
-        revokeToken: (connection) => runtime.oauthBroker.revoke(connection),
-        now: () => runtime.clock.now(),
-        roomInvitations: runtime.roomInvitations,
-        operatorOf: () => "operator",
-      },
-      payload,
-    )
-  ).result as T;
+  await channelsOf<T>(runtime, payload, { roomInvitations: runtime.roomInvitations, operatorOf: () => "operator" });
 
 beforeAll(async () => {
   const data = directories.create("tavi-household-rooms-");

@@ -14,6 +14,7 @@ import {
 } from "../../src/features/channels/catalog.js";
 import { createLocalCredentialStore } from "../../src/features/credentials/store.js";
 import { BUILTIN_CHANNELS } from "../../src/features/plugins/catalog.js";
+import { missingOnly } from "../support/missing-pack.js";
 
 /**
  * Connected apps while the `gmail` pack is missing, beside another app of Google's shared client (a channel plugin
@@ -23,15 +24,10 @@ import { BUILTIN_CHANNELS } from "../../src/features/plugins/catalog.js";
  */
 
 const GMAIL = "@tavi/plugin-gmail";
-vi.mock("../../src/shared/optional-import.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/shared/optional-import.js")>();
-  return {
-    ...actual,
-    packInstalled: (packageName: string) => packageName !== GMAIL && actual.packInstalled(packageName),
-    optionalImport: (specifier: string, packageName: string | readonly string[], importer?: (specifier: string) => Promise<unknown>) =>
-      [packageName].flat().includes(GMAIL) ? Promise.resolve(undefined) : actual.optionalImport(specifier, packageName, importer),
-  };
-});
+vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
+  (await import("../support/missing-pack.js")).fakeOptionalImport(await importOriginal()),
+);
+missingOnly([GMAIL]);
 
 const NOW = "2026-10-15T12:00:00.000Z";
 const CLIENT = "111-shared.apps.googleusercontent.com";

@@ -299,6 +299,10 @@ const RULES: readonly Rule[] = [
         reason: "The folder sits under XDG_RUNTIME_DIR, where the confined command may write.",
       },
       {
+        paths: ["packages/builtin/sandbox/test/parity.test.ts"],
+        reason: "The folder sits in /tmp, short enough for a proxy's socket path; macOS's system temporary directory is not.",
+      },
+      {
         paths: ["packages/builtin/sandbox/test/runtime-lifecycle.test.ts"],
         reason: "A socket path holds 108 bytes, so the folder sits directly under /tmp, not macOS's deep temporary directory.",
       },

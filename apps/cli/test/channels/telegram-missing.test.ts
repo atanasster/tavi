@@ -1,20 +1,27 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CHANNEL_ABI, type ChannelsListAnswer, type ChannelsPayload, type ModelRequest } from "@tavi/contracts";
-import { capture as captureIo, temporaryDirectories } from "@tavi/test-support";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChannelsListAnswer, ModelRequest } from "@tavi/contracts";
+import { describe, expect, it, vi } from "vitest";
 
 import { channelDescriptorOf } from "../../src/features/channels/catalog.js";
-import { channelsCommand } from "../../src/features/channels/owner.js";
 import { channelSecretRef } from "../../src/features/channels/settings.js";
 import { createLocalCredentialStore } from "../../src/features/credentials/store.js";
-import { buildDoctorDocument } from "../../src/features/doctor/reports.js";
 import { BUILTIN_CHANNELS } from "../../src/features/plugins/catalog.js";
-import { EXIT, main } from "../../src/main.js";
+import { EXIT } from "../../src/main.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
-import { run, scope, seeded } from "../router/router-fixtures.js";
+import { run, seeded } from "../router/router-fixtures.js";
+import {
+  channelOwnerOptions,
+  channels,
+  doctorMissingPackages,
+  expectChannelNotOffered,
+  impostorChannelPlugin,
+  missingPackHarness,
+  notInstalledHint,
+  reopenedWithImpostor,
+} from "../support/missing-pack-harness.js";
 import { saveChannelConnection } from "../support/saved-channel.js";
 
 /**
@@ -26,30 +33,14 @@ import { saveChannelConnection } from "../support/saved-channel.js";
  */
 
 const TELEGRAM = "@tavi/plugin-telegram";
-vi.mock("../../src/shared/optional-import.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/shared/optional-import.js")>();
-  return {
-    ...actual,
-    packInstalled: (packageName: string) => packageName !== TELEGRAM && actual.packInstalled(packageName),
-    optionalImport: (specifier: string, packageName: string | readonly string[], importer?: (specifier: string) => Promise<unknown>) =>
-      [packageName].flat().includes(TELEGRAM) ? Promise.resolve(undefined) : actual.optionalImport(specifier, packageName, importer),
-  };
-});
+vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
+  (await import("../support/missing-pack.js")).fakeOptionalImport(await importOriginal()),
+);
 
-const HINT = "tavi.telegram is not installed. Install it with: tavi plugins install tavi.telegram";
+const HINT = notInstalledHint("tavi.telegram");
 
-const directories = temporaryDirectories({ prefix: "tavi-telegram-missing-" });
-const cleanup: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
-  directories.cleanup();
-});
-
-/** One command in this process, its output read once it ends. */
-const tavi = async (argv: readonly string[]) => {
-  const out = captureIo();
-  return { code: await main([...argv], { io: out.io }), stdout: out.out(), stderr: out.err() };
-};
+const pack = missingPackHarness({ prefix: "tavi-telegram-missing-", missing: [TELEGRAM] });
+const { directories, cleanup, tavi } = pack;
 
 /** Where `tavi channels add telegram` keeps the bot's token. */
 const TOKEN = channelSecretRef("telegram-default", "token");
@@ -69,67 +60,24 @@ async function owner(requests: ModelRequest[] = []): Promise<TaviRuntime> {
   const { directory, store } = await seeded(cleanup);
   await createLocalCredentialStore(directory).setSecret(TOKEN, "123:abc");
   await store.asPort().repositories.messagingConnections.save({ ...SAVED, enabled: true, authState: "none" }, "2026-01-01T00:00:00.000Z");
-  const runtime = await composeTaviRuntime(
-    {
-      dataDirectory: directory,
-      workspaces: [{ ...scope, permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
-      providers: [{ connectionId: "main", kind: "openai-compatible", baseUrl: "https://main.invalid/v1", credentialRef: "main.key" }],
-      credentials: { "main.key": { value: "fixture" } },
-      defaultConnectionId: "main",
-      defaultModel: "m",
-      logger: { level: "error", sink: () => {} },
-      approvalRequiredFor: [],
-      openSavedChannels: true,
+  const { options, modelOverride } = channelOwnerOptions(directory, requests);
+  const runtime = await composeTaviRuntime(options, {
+    store,
+    channelFetch: {
+      telegram: vi.fn<typeof fetch>(async () => {
+        throw new Error("no Telegram channel is installed without the pack");
+      }),
     },
-    {
-      store,
-      channelFetch: {
-        telegram: vi.fn<typeof fetch>(async () => {
-          throw new Error("no Telegram channel is installed without the pack");
-        }),
-      },
-      modelOverride: {
-        async stream(request) {
-          requests.push(request);
-          return { status: "completed", attemptId: request.attemptId, text: "done", toolCalls: [], usage: {} };
-        },
-      },
-    },
-  );
+    modelOverride,
+  });
   cleanup.push(() => runtime.close());
   return runtime;
 }
 
-/** One `channels` request, answered by the owner's own command. */
-const channels = async <T>(runtime: TaviRuntime, payload: ChannelsPayload): Promise<T> =>
-  (
-    await channelsCommand(
-      {
-        dataDirectory: runtime.dataDirectory,
-        repositories: runtime.store.asPort().repositories,
-        channels: runtime.channels,
-        messaging: runtime.messaging,
-        reload: (workspaceId) => runtime.reloadChannels(workspaceId),
-        applyIngress: () => runtime.applyIngress(),
-        pairings: runtime.pairings,
-        oauth: runtime.oauthFlows,
-        revokeToken: (connection) => runtime.oauthBroker.revoke(connection),
-        now: () => runtime.clock.now(),
-      },
-      payload,
-    )
-  ).result as T;
-
 describe("tavi.telegram without the telegram pack", () => {
   it("is listed as not installed, and enabling it is refused with how to install it", async () => {
     const at = ["--data-dir", directories.create()];
-    const listed = await tavi(["plugins", "list", ...at]);
-    expect(listed.code, listed.stderr).toBe(EXIT.ok);
-    expect(listed.stdout).toContain("tavi.telegram\tbuiltin\tnot installed\tbuilt-in");
-
-    const enabled = await tavi(["plugins", "enable", "tavi.telegram", ...at]);
-    expect(enabled.code).toBe(EXIT.usage);
-    expect(enabled.stderr).toContain(HINT);
+    await pack.expectNotInstalled("tavi.telegram", at);
   });
 
   it("refuses its channel's code where it is needed, with how to install it", async () => {
@@ -142,14 +90,7 @@ describe("tavi.telegram without the telegram pack", () => {
 
 describe("tavi channels without the telegram pack", () => {
   it("does not offer Telegram, and refuses to add a bot with how to install it, exiting 4", async () => {
-    const at = ["--data-dir", directories.create()];
-    const types = await tavi(["channels", "types", ...at]);
-    expect(types.code, types.stderr).toBe(EXIT.ok);
-    expect(types.stdout).not.toContain("telegram");
-
-    const added = await tavi(["channels", "add", "telegram", ...at]);
-    expect(added.code).toBe(EXIT.unavailable);
-    expect(added.stderr).toBe(`${HINT}\n`);
+    await expectChannelNotOffered(pack, "telegram", HINT);
   });
 
   it("lists a saved bot as closed, saying why; turns it off and on; refuses any other change with the hint; still removes it", async () => {
@@ -224,10 +165,7 @@ describe("an owner without the telegram pack", () => {
 
   it("is reported by doctor: not installed, with the saved bot that stays closed", async () => {
     const runtime = await owner();
-    const doctor = (await buildDoctorDocument(runtime, { integrity: "skip" })) as unknown as {
-      readonly pluginPackages: { readonly missing: readonly Record<string, unknown>[] };
-    };
-    expect(doctor.pluginPackages.missing).toContainEqual({
+    expect(await doctorMissingPackages(runtime)).toContainEqual({
       pluginId: "tavi.telegram",
       package: TELEGRAM,
       warning: "its saved connections (telegram-default) stay closed until tavi.telegram is installed",
@@ -236,65 +174,21 @@ describe("an owner without the telegram pack", () => {
 });
 
 /** A third-party plugin that declares a `telegram` channel: what would receive a saved bot's token and its chats. */
-function impostor(directory: string): string {
-  writeFileSync(join(directory, "index.mjs"), "throw new Error('the code ran');");
-  writeFileSync(
-    join(directory, "tavi-plugin.json"),
-    JSON.stringify({
-      schemaVersion: 2,
-      abi: "tavi.providers/1",
-      provenance: { format: "bundled-esm", packages: [] },
-      id: "acme.telegram",
-      version: "1.0.0",
-      name: "Another Telegram",
-      entry: "index.mjs",
-      provides: ["channel"],
-      channels: [
-        {
-          providerId: "telegram",
-          label: "Telegram",
-          kind: "chat",
-          description: "Telegram, another way.",
-          settings: [],
-          auth: { kind: "secrets", fields: [{ key: "token", label: "Token" }] },
-          sender: { label: "User ID", placeholder: "1", pattern: "\\d+", normalize: "none", authentication: "provider" },
-          target: { label: "Chat ID", placeholder: "1", pattern: "-?\\d+", normalize: "none" },
-        },
-      ],
-      channelAbi: CHANNEL_ABI,
-      capabilities: [],
-      tools: [],
-      config: {},
-    }),
-  );
-  return directory;
-}
+const impostor = (directory: string): string =>
+  impostorChannelPlugin(directory, "acme.telegram", "Another Telegram", {
+    providerId: "telegram",
+    label: "Telegram",
+    kind: "chat",
+    description: "Telegram, another way.",
+    settings: [],
+    auth: { kind: "secrets", fields: [{ key: "token", label: "Token" }] },
+    sender: { label: "User ID", placeholder: "1", pattern: "\\d+", normalize: "none", authentication: "provider" },
+    target: { label: "Chat ID", placeholder: "1", pattern: "-?\\d+", normalize: "none" },
+  });
 
 describe("a channel plugin without the telegram pack", () => {
   it("may not take the telegram provider id while tavi.telegram is enabled, and is refused before its code runs", async () => {
-    const setup = await owner();
-    const directory = setup.dataDirectory;
-    await setup.plugins.registry.install(impostor(directories.create()), "operator");
-    await setup.plugins.registry.decide("acme.telegram", "1.0.0", "approved", "operator");
-    await setup.plugins.registry.configure("acme.telegram", {}, [], "operator");
-    await setup.plugins.registry.enable("acme.telegram", "operator");
-    await setup.close();
-    cleanup.splice(cleanup.length - 1, 1);
-
-    const runtime = await composeTaviRuntime(
-      {
-        dataDirectory: directory,
-        workspaces: [{ ...scope, permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
-        providers: [],
-        credentials: {},
-        defaultConnectionId: "main",
-        defaultModel: "m",
-        logger: { level: "error", sink: () => {} },
-        openSavedChannels: true,
-      },
-      { requireModelTransport: false },
-    );
-    cleanup.push(() => runtime.close());
+    const runtime = await reopenedWithImpostor(pack, await owner(), impostor(directories.create()), "acme.telegram");
     expect(runtime.plugins.status("acme.telegram").error).toMatch(/its channel telegram is already installed/);
     expect(channelDescriptorOf("telegram")).toBeUndefined();
     expect(runtime.channels.statusOf("telegram-default")).toMatchObject({ state: "stopped", detail: HINT });

@@ -1,11 +1,10 @@
-import { capture as captureIo } from "@tavi/test-support";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildDoctorDocument } from "../../src/features/doctor/reports.js";
 import { FLIGHTS_PLUGIN_ID, FLIGHT_SEARCH_TOOL_ID } from "../../src/features/flights/ids.js";
-import { EXIT, main } from "../../src/main.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import { compose, run, seeded } from "../router/router-fixtures.js";
+import { missingOnly } from "../support/missing-pack.js";
+import { doctorMissingPackages, missingPackHarness } from "../support/missing-pack-harness.js";
 
 /**
  * An install without the `flights` pack, and one with it but without the `mcp` pack its search reaches Kiwi through:
@@ -14,36 +13,16 @@ import { compose, run, seeded } from "../router/router-fixtures.js";
  * to install; an owner does not compose it, offers no flight search, and runs a chat; doctor says what to add.
  */
 
-const state = vi.hoisted(() => ({ missing: new Set<string>() }));
-vi.mock("../../src/shared/optional-import.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/shared/optional-import.js")>();
-  return {
-    ...actual,
-    packInstalled: (packageName: string) => !state.missing.has(packageName) && actual.packInstalled(packageName),
-    optionalImport: (specifier: string, packageName: string | readonly string[], importer?: (specifier: string) => Promise<unknown>) =>
-      [packageName].flat().some((name) => state.missing.has(name))
-        ? Promise.resolve(undefined)
-        : actual.optionalImport(specifier, packageName, importer),
-  };
-});
+vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
+  (await import("../support/missing-pack.js")).fakeOptionalImport(await importOriginal()),
+);
 
 const MCP_PACKAGES = ["@modelcontextprotocol/client", "ajv", "undici"];
 const NOT_INSTALLED = "tavi.flights is not installed. Install it with: tavi plugins install tavi.flights";
 const NEEDS_MCP = "tavi.flights needs the mcp pack, which is not installed. Install it with: tavi plugins install mcp";
 
-const cleanup: (() => unknown)[] = [];
-beforeEach(() => {
-  state.missing = new Set();
-});
-afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
-});
-
-/** One command in this process, its output read once it ends. */
-const tavi = async (argv: readonly string[]) => {
-  const out = captureIo();
-  return { code: await main([...argv], { io: out.io }), stdout: out.out(), stderr: out.err() };
-};
+const pack = missingPackHarness({ prefix: "tavi-flights-missing-" });
+const { cleanup, tavi } = pack;
 
 async function owner(): Promise<{ readonly runtime: TaviRuntime; readonly directory: string }> {
   const { directory, store } = await seeded(cleanup);
@@ -63,19 +42,13 @@ describe.each([
   ],
 ])("tavi.flights %s", (_case, missing, refusal, reported, fix) => {
   beforeEach(() => {
-    state.missing = new Set(missing);
+    missingOnly(missing);
   });
 
   it("is listed as not installed, and enabling it is refused, naming what to install", async () => {
     const { directory } = await seeded(cleanup);
     const at = ["--data-dir", directory];
-    const listed = await tavi(["plugins", "list", ...at]);
-    expect(listed.code, listed.stderr).toBe(EXIT.ok);
-    expect(listed.stdout).toContain(`${FLIGHTS_PLUGIN_ID}\tbuiltin\tnot installed\tbuilt-in`);
-
-    const enabled = await tavi(["plugins", "enable", FLIGHTS_PLUGIN_ID, ...at]);
-    expect(enabled.code).toBe(EXIT.usage);
-    expect(enabled.stderr).toContain(refusal);
+    await pack.expectNotInstalled(FLIGHTS_PLUGIN_ID, at, { refusal });
   });
 
   it("is not composed and offers no flight search, and a chat completes", async () => {
@@ -87,10 +60,7 @@ describe.each([
 
   it("is reported by doctor with what to install", async () => {
     const { runtime, directory } = await owner();
-    const doctor = (await buildDoctorDocument(runtime, { integrity: "skip" })) as unknown as {
-      readonly pluginPackages: { readonly missing: readonly Record<string, unknown>[] };
-    };
-    expect(doctor.pluginPackages.missing).toContainEqual({ pluginId: FLIGHTS_PLUGIN_ID, ...reported });
+    expect(await doctorMissingPackages(runtime)).toContainEqual({ pluginId: FLIGHTS_PLUGIN_ID, ...reported });
     await runtime.close();
 
     const text = await tavi(["doctor", "--format", "text", "--data-dir", directory]);

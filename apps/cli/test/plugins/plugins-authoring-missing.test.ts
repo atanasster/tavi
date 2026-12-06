@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { temporaryDirectories } from "@tavi/test-support";
+import { needsPosix, temporaryDirectories } from "@tavi/test-support";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
@@ -41,7 +41,7 @@ const tavi = async (argv: readonly string[]) => {
 
 describe("tavi plugins validate without the authoring pack", () => {
   // Off macOS and Linux `register` is never run, so the bundler is never asked for.
-  it.skipIf(process.platform === "win32")("is refused with how to install the pack", async () => {
+  it.skipIf(needsPosix(import.meta.url))("is refused with how to install the pack", async () => {
     for (const format of [[], ["--format", "json"]]) {
       const refused = await tavi([
         "plugins",

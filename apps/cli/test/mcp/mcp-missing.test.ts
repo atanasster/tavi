@@ -3,18 +3,19 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ModelRequest } from "@tavi/contracts";
-import { capture as captureIo, temporaryDirectories } from "@tavi/test-support";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildDoctorDocument } from "../../src/features/doctor/reports.js";
 import type { McpServerList } from "../../src/features/mcp/actions.js";
 import { REVOKE_NEEDS_MCP_PACK } from "../../src/features/mcp/oauth-provider.js";
 import { loadMcpClient, loadMcpSchemas, loadMcpSdk, loadUndici } from "../../src/features/mcp/pack.js";
 import { createLocalCredentialStore } from "../../src/features/credentials/store.js";
-import { EXIT, main } from "../../src/main.js";
+import { EXIT } from "../../src/main.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import { mcpCommand } from "../../src/server/config-commands.js";
 import { compose, run, seeded } from "../router/router-fixtures.js";
+import { missingOnly } from "../support/missing-pack.js";
+import { missingPackHarness } from "../support/missing-pack-harness.js";
 
 /**
  * An install without the `mcp` pack (the MCP SDK, AJV, undici): the resolver and the importer are faked to "missing"
@@ -25,38 +26,16 @@ import { compose, run, seeded } from "../router/router-fixtures.js";
  * unavailable with why, by the owner and by doctor; each load site refuses the same.
  */
 
-const MCP_PACKAGES = ["@modelcontextprotocol/client", "ajv", "undici"];
-const state = vi.hoisted(() => ({ missing: new Set<string>() }));
-vi.mock("../../src/shared/optional-import.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/shared/optional-import.js")>();
-  return {
-    ...actual,
-    packInstalled: (packageName: string) => !state.missing.has(packageName) && actual.packInstalled(packageName),
-    optionalImport: (specifier: string, packageName: string | readonly string[], importer?: (specifier: string) => Promise<unknown>) =>
-      [packageName].flat().some((name) => state.missing.has(name))
-        ? Promise.resolve(undefined)
-        : actual.optionalImport(specifier, packageName, importer),
-  };
-});
+vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
+  (await import("../support/missing-pack.js")).fakeOptionalImport(await importOriginal()),
+);
 
+const MCP_PACKAGES = ["@modelcontextprotocol/client", "ajv", "undici"];
 const HINT = "MCP servers are not installed. Install it with: tavi plugins install mcp";
 const RAW = join(resolve(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "mcp"), "raw-server.mjs");
 
-const directories = temporaryDirectories({ prefix: "tavi-mcp-missing-" });
-const cleanup: (() => unknown)[] = [];
-beforeEach(() => {
-  state.missing = new Set(MCP_PACKAGES);
-});
-afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
-  directories.cleanup();
-});
-
-/** One command in this process, its output read once it ends. */
-const tavi = async (argv: readonly string[]) => {
-  const out = captureIo();
-  return { code: await main([...argv], { io: out.io }), stdout: out.out(), stderr: out.err() };
-};
+const pack = missingPackHarness({ prefix: "tavi-mcp-missing-", missing: MCP_PACKAGES });
+const { directories, cleanup, tavi } = pack;
 
 /** The raw fixture server added with the pack installed, probed, approved and enabled; the pack then removed. */
 async function savedThenRemoved(): Promise<Awaited<ReturnType<typeof seeded>>> {
@@ -64,7 +43,7 @@ async function savedThenRemoved(): Promise<Awaited<ReturnType<typeof seeded>>> {
   const at = ["--data-dir", fixture.directory];
   const server = directories.create();
   writeFileSync(join(server, "raw.mjs"), readFileSync(RAW));
-  state.missing = new Set();
+  missingOnly([]);
   const steps = [
     ["mcp", "add", "raw", "--dir", server, "--no-probe", ...at, "--", "node", "raw.mjs"],
     ["mcp", "probe", "mcp.raw", "--unsandboxed", ...at],
@@ -75,7 +54,7 @@ async function savedThenRemoved(): Promise<Awaited<ReturnType<typeof seeded>>> {
     const ran = await tavi(step);
     expect(ran.code, `${step.join(" ")}: ${ran.stderr}`).toBe(EXIT.ok);
   }
-  state.missing = new Set(MCP_PACKAGES);
+  missingOnly(MCP_PACKAGES);
   return fixture;
 }
 

@@ -32,6 +32,14 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "a serial controller is a POSIX terminal device, made here as a pseudo-terminal; Windows reaches one by socket",
   },
   { file: "tests/profile-serve.test.ts", reason: "the profiler asks its preload by SIGUSR2, a signal Windows does not deliver" },
+  {
+    file: "apps/cli/test/plugins/plugins-authoring-missing.test.ts",
+    reason: "a plugin's code is checked only on macOS and Linux, so off them the bundler is never asked for",
+  },
+  {
+    file: "packages/builtin/sandbox/test/egress-directory.test.ts",
+    reason: "the proxy's folder is held private by its mode and its owner's uid",
+  },
 ];
 
 /**

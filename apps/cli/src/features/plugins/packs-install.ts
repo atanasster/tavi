@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { EmbeddedPackManifestSchema, PackManifestSchema, type EmbeddedPackManifest, type PackManifest } from "@tavi/contracts";
 import { coreEnglish, type CoreKey } from "@tavi/contracts/locales/core";
 import { errorMessage } from "@tavi/contracts/util";
+import { sleep } from "@tavi/node-kit";
 import { z } from "zod";
 
 /**
@@ -935,7 +936,7 @@ export function mayStop(pid: number, kill: Kill = process.kill): boolean {
 export async function stopProcess(
   pid: number,
   kill: Kill = process.kill,
-  pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  pause: (ms: number) => Promise<void> = sleep,
   limit = 30_000,
 ): Promise<boolean> {
   try {

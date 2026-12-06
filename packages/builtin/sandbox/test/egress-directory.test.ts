@@ -1,7 +1,7 @@
 import { chmodSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { temporaryDirectories } from "@tavi/test-support";
+import { needsPosix, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { darwinEgressBase, egressDepthLimit, egressFits, privateFolderProblem, privateFolderRemedy } from "../src/egress-directory.js";
@@ -37,7 +37,7 @@ describe("a network run's proxy folder", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("the default folder in a folder every user writes", () => {
+describe.skipIf(needsPosix(import.meta.url))("the default folder in a folder every user writes", () => {
   const uid = process.getuid?.() ?? -1;
 
   it("is made 0700 when missing, whatever the umask", () => {

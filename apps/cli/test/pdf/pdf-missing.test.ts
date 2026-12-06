@@ -1,13 +1,11 @@
-import type { PluginView } from "@tavi/contracts";
-import { capture as captureIo, temporaryDirectories } from "@tavi/test-support";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildDoctorDocument } from "../../src/features/doctor/reports.js";
 import { PDF_ENGINE_PLUGIN_ID } from "../../src/features/plugins/catalog.js";
-import { EXIT, main } from "../../src/main.js";
-import { composeTaviRuntime } from "../../src/runtime/composition.js";
+import { EXIT } from "../../src/main.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
-import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+import { missingOnly } from "../support/missing-pack.js";
+import { missingPackHarness } from "../support/missing-pack-harness.js";
 
 /**
  * An install without the `pdf` pack: the resolver and the importer are faked to "missing" for `@tavi/plugin-pdf` (it
@@ -18,46 +16,20 @@ import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
  * install may leave it out by choice, as the video pack's.
  */
 
-const state = vi.hoisted(() => ({ missing: new Set<string>() }));
-vi.mock("../../src/shared/optional-import.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/shared/optional-import.js")>();
-  return {
-    ...actual,
-    packInstalled: (packageName: string) => !state.missing.has(packageName) && actual.packInstalled(packageName),
-    optionalImport: (specifier: string, packageName: string | readonly string[], importer?: (specifier: string) => Promise<unknown>) =>
-      [packageName].flat().some((name) => state.missing.has(name))
-        ? Promise.resolve(undefined)
-        : actual.optionalImport(specifier, packageName, importer),
-  };
-});
+vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
+  (await import("../support/missing-pack.js")).fakeOptionalImport(await importOriginal()),
+);
 
 const NOT_INSTALLED = "tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf";
 
-const directories = temporaryDirectories({ prefix: "tavi-pdf-missing-" });
-const runtimes: TaviRuntime[] = [];
-beforeEach(() => {
-  state.missing = new Set();
-});
-afterEach(async () => {
-  for (const runtime of runtimes.splice(0)) await runtime.close();
-  directories.cleanup();
-});
+const pack = missingPackHarness({ prefix: "tavi-pdf-missing-" });
+const { directories, tavi } = pack;
 
-/** One command in this process, its output read once it ends. */
-const tavi = async (argv: readonly string[]) => {
-  const out = captureIo();
-  return { code: await main([...argv], { io: out.io }), stdout: out.out(), stderr: out.err() };
-};
-
-async function compose(dataDirectory: string): Promise<TaviRuntime> {
-  // A decoder stands in for the host's FFmpeg, so video (which uses the PDF engine) is composed whatever is installed.
-  const runtime = await composeTaviRuntime(fixtureRuntimeOptions(dataDirectory, { scheduleSweepEnabled: false }), {
-    requireModelTransport: false,
+// A decoder stands in for the host's FFmpeg, so video (which uses the PDF engine) is composed whatever is installed.
+const compose = (dataDirectory: string): Promise<TaviRuntime> =>
+  pack.compose(dataDirectory, {
     videoDecoderOverride: { close: async () => undefined, facts: () => ({ missing: "no FFmpeg in this test" }) } as never,
   });
-  runtimes.push(runtime);
-  return runtime;
-}
 
 const pdfTools = (runtime: TaviRuntime): string[] =>
   runtime.tools
@@ -70,17 +42,8 @@ describe("tavi.pdf without the pdf pack", () => {
     const at = ["--data-dir", directories.create()];
     // Turned off while installed, so enabling it again is asked for.
     expect((await tavi(["plugins", "disable", PDF_ENGINE_PLUGIN_ID, ...at])).code).toBe(EXIT.ok);
-    state.missing = new Set(["@tavi/plugin-pdf"]);
-    const listed = await tavi(["plugins", "list", ...at]);
-    expect(listed.code, listed.stderr).toBe(EXIT.ok);
-    expect(listed.stdout).toContain(`${PDF_ENGINE_PLUGIN_ID}\tbuiltin\tnot installed\tbuilt-in`);
-    const json = JSON.parse((await tavi(["plugins", "list", "--format", "json", ...at])).stdout) as { plugins: PluginView[] };
-    expect(json.plugins.find((plugin) => plugin.id === PDF_ENGINE_PLUGIN_ID)).toMatchObject({ installed: false });
-    expect((await tavi(["plugins", "show", PDF_ENGINE_PLUGIN_ID, ...at])).stdout).toContain("not installed");
-
-    const enabled = await tavi(["plugins", "enable", PDF_ENGINE_PLUGIN_ID, ...at]);
-    expect(enabled.code).toBe(EXIT.usage);
-    expect(enabled.stderr).toContain(NOT_INSTALLED);
+    missingOnly(["@tavi/plugin-pdf"]);
+    await pack.expectNotInstalled(PDF_ENGINE_PLUGIN_ID, at, { view: {} });
   });
 
   it("on, is not composed, offers no pdf tool, refuses a picture's text and video's OCR with how to install it, and doctor lists it without a warning", async () => {
@@ -88,9 +51,9 @@ describe("tavi.pdf without the pdf pack", () => {
     const first = await compose(dataDirectory);
     expect(first.plugins.status(PDF_ENGINE_PLUGIN_ID).phase).not.toBe("not_composed");
     expect(pdfTools(first)).toContain("pdf.read");
-    await runtimes.splice(0)[0]?.close();
+    await pack.closeAll();
 
-    state.missing = new Set(["@tavi/plugin-pdf"]);
+    missingOnly(["@tavi/plugin-pdf"]);
     const runtime = await compose(dataDirectory);
     expect(runtime.plugins.status(PDF_ENGINE_PLUGIN_ID).phase).toBe("not_composed");
     expect(pdfTools(runtime)).toEqual([]);

@@ -7,9 +7,9 @@ import { CHANNEL_ABI, type ChannelsListAnswer, type ChannelsPayload, type Channe
 import { freePort, temporaryDirectories } from "@tavi/test-support";
 
 import { channelDescriptorOf } from "../../src/features/channels/catalog.js";
-import { channelsCommand } from "../../src/features/channels/owner.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
+import { channels } from "../support/channels-command.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /**
@@ -126,24 +126,7 @@ describe("a channel plugin", () => {
       },
     ]);
     expect(channelDescriptorOf("pigeon")?.label).toBe("Pigeon");
-    const run = async <T>(payload: ChannelsPayload): Promise<T> =>
-      (
-        await channelsCommand(
-          {
-            dataDirectory,
-            repositories: runtime.store.asPort().repositories,
-            channels: runtime.channels,
-            messaging: runtime.messaging,
-            reload: (workspaceId) => runtime.reloadChannels(workspaceId),
-            applyIngress: () => runtime.applyIngress(),
-            pairings: runtime.pairings,
-            oauth: runtime.oauthFlows,
-            revokeToken: (connection) => runtime.oauthBroker.revoke(connection),
-            now: () => runtime.clock.now(),
-          },
-          payload,
-        )
-      ).result as T;
+    const run = async <T>(payload: ChannelsPayload): Promise<T> => await channels<T>(runtime, payload, { dataDirectory });
     expect(
       (await run<{ channels: { providerId: string }[] }>({ action: "catalog" })).channels.map((channel) => channel.providerId),
     ).toContain("pigeon");
@@ -279,29 +262,15 @@ describe("a channel plugin", () => {
     const withGroups = (groups: string) => PLUGIN_CODE.replace('approvals: "none" }', `approvals: "none", ${groups} }`);
     const open = async (runtime: TaviRuntime): Promise<string> =>
       (
-        (await channelsCommand(
-          {
-            dataDirectory: runtime.dataDirectory,
-            repositories: runtime.store.asPort().repositories,
-            channels: runtime.channels,
-            messaging: runtime.messaging,
-            reload: (workspaceId) => runtime.reloadChannels(workspaceId),
-            applyIngress: () => runtime.applyIngress(),
-            pairings: runtime.pairings,
-            oauth: runtime.oauthFlows,
-            revokeToken: (connection) => runtime.oauthBroker.revoke(connection),
-            now: () => runtime.clock.now(),
-          },
-          {
-            action: "save",
-            workspaceId: "default",
-            providerId: "pigeon",
-            enabled: true,
-            settings: { loft: "roof" },
-            secrets: { token: "t" },
-          },
-        )) as { result: ChannelsSaveAnswer }
-      ).result.connectionId;
+        await channels<ChannelsSaveAnswer>(runtime, {
+          action: "save",
+          workspaceId: "default",
+          providerId: "pigeon",
+          enabled: true,
+          settings: { loft: "roof" },
+          secrets: { token: "t" },
+        })
+      ).connectionId;
     // Channel ABI 1 has no groups: what such a plugin says of them is not read.
     const older = temp();
     await installed(older, createChannelPlugin("1.0.0", 1, withGroups(GROUPS)), "1.0.0");

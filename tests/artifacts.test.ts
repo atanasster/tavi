@@ -243,7 +243,8 @@ describe("built artifacts resolve and run", () => {
   it("publishes a contracts declaration with no Node or React dependency", () => {
     const declaration = readFileSync(join(repositoryRoot, "packages", "contracts", "dist", "index.d.mts"), "utf8");
     // The headless core must not drag a platform runtime into a consumer's types.
-    for (const forbidden of ["node:", "electron", "react", "playwright"]) {
+    // A `node:` module is named in quotes; a schema's `node` field (a Node.js version) is not one.
+    for (const forbidden of ['"node:', "electron", "react", "playwright"]) {
       expect(declaration).not.toContain(forbidden);
     }
   });

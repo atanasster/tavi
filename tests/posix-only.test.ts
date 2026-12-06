@@ -18,7 +18,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 12: the device endpoint (a Unix socket a Windows owner never opens) came after the first run.
 // 13: the motion controller's serial line (a POSIX terminal device; Windows reaches a controller by socket).
 // 14: the profiler's preload, asked by SIGUSR2 (the low-memory profile is measured on Linux and macOS).
-const MAX_POSIX_ONLY = 14;
+// 15: plugin authoring's missing-pack refusal (`register` runs, and asks for the bundler, only on macOS and Linux).
+// 16: the sandbox proxy's private folder (its mode and owner, which Windows does not have).
+const MAX_POSIX_ONLY = 16;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

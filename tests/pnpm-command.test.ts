@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { temporaryDirectories } from "@tavi/test-support";
 
@@ -32,6 +32,12 @@ describe("the pnpm that started a script", () => {
 
   it("is refused when npm started the script, or nothing names it", () => {
     expect(startingPnpm(entry("npm-cli.js"))).toBeUndefined();
-    expect(startingPnpm(undefined)).toBeUndefined();
+    // Nothing names it: no argument, and no `npm_execpath` (the test's own run sets one).
+    vi.stubEnv("npm_execpath", undefined);
+    try {
+      expect(startingPnpm()).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

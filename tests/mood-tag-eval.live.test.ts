@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { VOICE_MAX_OUTPUT_TOKENS } from "@tavi/contracts";
+import { delay } from "@tavi/test-support";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
@@ -78,7 +79,7 @@ async function serve(model: string): Promise<{ readonly url: string; readonly st
         },
       };
     }
-    await new Promise((done) => setTimeout(done, 500));
+    await delay(500);
   }
   throw new Error(`llama-server did not come up for ${model}`);
 }

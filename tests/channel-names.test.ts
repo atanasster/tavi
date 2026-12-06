@@ -34,8 +34,8 @@ const NAMES = /telegram|mailgun|gmail|whatsapp|discord/gi;
 
 /** Each file allowed to name a channel, with the most times it may. */
 const ALLOWED: Readonly<Record<string, number>> = {
-  // The catalog: each built-in channel's plugin by id, and its package.
-  "apps/cli/src/features/plugins/catalog.ts": 18,
+  // The catalog: each built-in channel's plugin by id, its package, its descriptor, and its pack's channel entry.
+  "apps/cli/src/features/plugins/catalog.ts": 21,
   // Not a channel: the Ideas capabilities stored before they became categories (`telegram`, `discord`, `gmail`),
   // read as the category they are now.
   "packages/runtime/src/persistence/ideas-repository.ts": 3,

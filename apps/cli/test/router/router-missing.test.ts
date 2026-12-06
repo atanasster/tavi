@@ -1,51 +1,32 @@
 import type { ModelRequest } from "@tavi/contracts";
-import { capture as captureIo, temporaryDirectories } from "@tavi/test-support";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildDoctorDocument } from "../../src/features/doctor/reports.js";
-import { EXIT, main } from "../../src/main.js";
+import { EXIT } from "../../src/main.js";
+import { missingPackHarness, notInstalledHint } from "../support/missing-pack-harness.js";
 import { compose, ROUTED, routerRows, run, scope, seeded as fixtureSeeded } from "./router-fixtures.js";
 
 /**
- * An install without the `router` pack: the resolver is faked to "missing" for `@tavi/plugin-router` (it is really
- * there, so a provider the owner bound would show). `tavi plugins` lists `tavi.router` as not installed and refuses to
- * enable it with how to install it, `tavi router` refuses to select it the same way and reports it not installed, and
- * an owner composes no provider and runs every chat on its own model, with routing configured.
+ * An install without the `router` pack: the resolver and the importer are faked to "missing" for
+ * `@tavi/plugin-router` (it is really there, so a provider the owner bound would show). `tavi plugins` lists
+ * `tavi.router` as not installed and refuses to enable it with how to install it, `tavi router` refuses to select it
+ * the same way and reports it not installed, and an owner composes no provider and runs every chat on its own model,
+ * with routing configured.
  */
 
-vi.mock("../../src/shared/optional-import.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/shared/optional-import.js")>();
-  return {
-    ...actual,
-    packInstalled: (packageName: string) => packageName !== "@tavi/plugin-router" && actual.packInstalled(packageName),
-  };
-});
+vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
+  (await import("../support/missing-pack.js")).fakeOptionalImport(await importOriginal()),
+);
 
-const HINT = "tavi.router is not installed. Install it with: tavi plugins install tavi.router";
+const HINT = notInstalledHint("tavi.router");
 
-const directories = temporaryDirectories({ prefix: "tavi-router-missing-" });
-const cleanup: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
-  directories.cleanup();
-});
-
-/** One command in this process, its output read once it ends. */
-const tavi = async (argv: readonly string[]) => {
-  const out = captureIo();
-  return { code: await main([...argv], { io: out.io }), stdout: out.out(), stderr: out.err() };
-};
+const pack = missingPackHarness({ prefix: "tavi-router-missing-", missing: ["@tavi/plugin-router"] });
+const { directories, cleanup, tavi } = pack;
 
 describe("tavi.router without the router pack", () => {
   it("is listed as not installed, and enabling it is refused with how to install it", async () => {
     const at = ["--data-dir", directories.create()];
-    const listed = await tavi(["plugins", "list", ...at]);
-    expect(listed.code, listed.stderr).toBe(EXIT.ok);
-    expect(listed.stdout).toContain("tavi.router\tbuiltin\tnot installed\tbuilt-in");
-
-    const enabled = await tavi(["plugins", "enable", "tavi.router", ...at]);
-    expect(enabled.code).toBe(EXIT.usage);
-    expect(enabled.stderr).toContain(HINT);
+    await pack.expectNotInstalled("tavi.router", at);
   });
 
   it("is reported not installed by tavi router, and selecting it is refused with how to install it", async () => {
