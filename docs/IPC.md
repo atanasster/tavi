@@ -611,5 +611,6 @@ The local socket is a Unix socket on macOS and Linux, and the IPC version is `IP
 
 Client events are v9 (v8 added `task.stopped`; v9 a device sensor's `effect`
 answer and the `volume.set` and `chime` effects; `CLIENT_PROTOCOL_VERSION` in
-`packages/contracts/src/events.ts`). hello/ready negotiates only the IPC version, so restart the
-owner and reload clients together after an upgrade.
+`packages/contracts/src/events.ts`). hello/ready on the owner's own socket negotiates only the IPC version, so restart the
+owner and reload clients together after an upgrade. The device endpoint keeps a version of its own and takes a hello in
+a range of them ([DEVICE.md](DEVICE.md#the-device-endpoint)), so a sidecar on a board keeps working across an owner's upgrade.

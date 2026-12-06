@@ -2,7 +2,14 @@ import { createServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CLIENT_PROTOCOL_VERSION, IPC_COMMANDS, IPC_MAX_FRAME_BYTES, IPC_PROTOCOL_VERSION, type ClientEvent } from "@tavi/contracts";
+import {
+  CLIENT_PROTOCOL_VERSION,
+  IPC_COMMANDS,
+  IPC_MAX_FRAME_BYTES,
+  IPC_PROTOCOL_VERSION,
+  type ClientEvent,
+  type IpcFrame,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import {
   clampMessage,
@@ -1063,10 +1070,11 @@ describe("IPC discovery", () => {
 });
 
 describe("IPC server authentication", () => {
-  async function startServer(token: string) {
+  async function startServer(token: string, protocolVersions?: { readonly min: number; readonly max: number }) {
     const directory = directories.create();
     const endpoint = join(directory, "ipc.sock");
     const requests: string[] = [];
+    const diagnostics: { message: string; fields?: Record<string, unknown> }[] = [];
     const server = createIpcServer({
       endpoint,
       sessionId: "session-1",
@@ -1075,10 +1083,93 @@ describe("IPC server authentication", () => {
         requests.push(command);
         return { ok: true, result: { command } };
       },
+      onDiagnostic: (message, fields) => diagnostics.push({ message, ...(fields === undefined ? {} : { fields }) }),
+      ...(protocolVersions === undefined ? {} : { protocolVersions }),
     });
     await server.listening;
-    return { server, endpoint, requests };
+    return { server, endpoint, requests, diagnostics };
   }
+
+  /** What the server answers a raw hello in `protocolVersion`: its `ready`, or nothing before it closes. */
+  async function helloIn(endpoint: string, protocolVersion: number): Promise<IpcFrame | undefined> {
+    const { createConnection } = await import("node:net");
+    const socket = createConnection(endpoint);
+    await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+    const reader = new FrameReader();
+    return await new Promise<IpcFrame | undefined>((resolve) => {
+      socket.on("data", (chunk: Buffer) => {
+        const ready = reader.push(chunk).frames.find((frame) => frame.type === "ready");
+        if (ready !== undefined) {
+          socket.destroy();
+          resolve(ready);
+        }
+      });
+      socket.once("close", () => resolve(undefined));
+      socket.write(`${JSON.stringify({ type: "hello", protocolVersion, token: "token-a", sessionId: "session-1" })}\n`);
+    });
+  }
+
+  it("takes a hello in any version of its range, answering with that version, and refuses one outside it", async () => {
+    const { server, endpoint, diagnostics } = await startServer("token-a", { min: 7, max: 9 });
+    try {
+      for (const version of [7, 8, 9]) expect(await helloIn(endpoint, version)).toMatchObject({ type: "ready", protocolVersion: version });
+      for (const version of [6, 10]) expect(await helloIn(endpoint, version)).toBeUndefined();
+      expect(diagnostics.filter(({ message }) => message === "refusing a protocol version mismatch").map(({ fields }) => fields)).toEqual([
+        { client: 6, owner: 9, ownerMin: 7 },
+        { client: 10, owner: 9, ownerMin: 7 },
+      ]);
+      expect(server.authFailures()).toBe(2);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("takes exactly its own version by default, as the owner's endpoint does", async () => {
+    const { server, endpoint, diagnostics } = await startServer("token-a");
+    try {
+      expect(await helloIn(endpoint, IPC_PROTOCOL_VERSION)).toMatchObject({ type: "ready", protocolVersion: IPC_PROTOCOL_VERSION });
+      expect(await helloIn(endpoint, IPC_PROTOCOL_VERSION - 1)).toBeUndefined();
+      expect(diagnostics.find(({ message }) => message === "refusing a protocol version mismatch")?.fields).toEqual({
+        client: IPC_PROTOCOL_VERSION - 1,
+        owner: IPC_PROTOCOL_VERSION,
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("connects a client in the version it speaks, and refuses before dialling one the discovery record does not name", async () => {
+    const speaks = IPC_PROTOCOL_VERSION + 1;
+    const { server, endpoint } = await startServer("token-a", { min: IPC_PROTOCOL_VERSION, max: speaks });
+    try {
+      const client = await createIpcClient({ endpoint, sessionId: "session-1", token: "token-a", speaks, protocolVersion: speaks });
+      expect((await client.request("tasks", {}, "r1")).ok).toBe(true);
+      await client.close();
+      await expect(
+        createIpcClient({
+          endpoint,
+          sessionId: "session-1",
+          token: "token-a",
+          speaks,
+          protocolVersion: IPC_PROTOCOL_VERSION,
+          maxAttempts: 1,
+        }),
+      ).rejects.toMatchObject({ details: { owner: IPC_PROTOCOL_VERSION, client: speaks } });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("refuses a range that is not one", () => {
+    for (const protocolVersions of [
+      { min: 9, max: 8 },
+      { min: 0, max: 9 },
+      { min: 1.5, max: 9 },
+    ])
+      expect(() =>
+        createIpcServer({ endpoint: "/nowhere.sock", sessionId: "s", token: "t", onRequest: async () => ({ ok: true }), protocolVersions }),
+      ).toThrow("not a range of versions");
+  });
 
   it("accepts an authenticated client and serves a command", async () => {
     const { server, endpoint, requests } = await startServer("token-a");

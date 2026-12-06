@@ -5,6 +5,8 @@ import { basename, join } from "node:path";
 import {
   DEVICE_ANSWER_SCHEMAS,
   DEVICE_DISCOVERY_FILE,
+  DEVICE_PROTOCOL_MIN_VERSION,
+  DEVICE_PROTOCOL_VERSION,
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
@@ -376,6 +378,11 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(mode(join(folder, DEVICE_DISCOVERY_FILE))).toBe("640");
     // Its own cookie: not the owner's.
     expect(readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8")).not.toBe(readToken(directory));
+    // The versions a sidecar may say hello in, newest and oldest.
+    expect(DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")))).toMatchObject({
+      protocolVersion: DEVICE_PROTOCOL_VERSION,
+      minProtocolVersion: DEVICE_PROTOCOL_MIN_VERSION,
+    });
     await handle.shutdown("test");
     await handle.stopped;
     for (const file of [DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE, DEVICE_DISCOVERY_FILE]) expect(existsSync(join(folder, file))).toBe(false);

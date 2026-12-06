@@ -4919,6 +4919,11 @@
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
         },
+        "minProtocolVersion": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
         "sessionId": {
           "type": "string",
           "minLength": 1,

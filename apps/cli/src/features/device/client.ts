@@ -5,6 +5,8 @@ import {
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
+  DEVICE_PROTOCOL_MIN_VERSION,
+  DEVICE_PROTOCOL_VERSION,
   TaviError,
   type DeviceMotionStatus,
   type DeviceSettingsResult,
@@ -552,14 +554,26 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
   ];
 }
 
-async function connectToDevice(directory: string): Promise<IpcClient> {
+const versionsText = (oldest: number, newest: number): string =>
+  oldest === newest ? String(newest) : `${String(oldest)} to ${String(newest)}`;
+
+/** Connects to the device endpoint in `directory` as a sidecar does, refusing an owner whose versions leave this CLI's out. */
+export async function connectToDevice(directory: string): Promise<IpcClient> {
   const { createIpcClient } = await import("@tavi/runtime");
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(directory, DEVICE_DISCOVERY_FILE), "utf8")));
+  // The owner takes any version in its range: this CLI says hello in the newest both speak, if they share one.
+  const oldest = discovery.minProtocolVersion ?? discovery.protocolVersion;
+  const speaks = Math.min(discovery.protocolVersion, DEVICE_PROTOCOL_VERSION);
+  if (speaks < Math.max(oldest, DEVICE_PROTOCOL_MIN_VERSION))
+    throw new TaviError(
+      "UNAVAILABLE",
+      `the owner's device endpoint takes protocol ${versionsText(oldest, discovery.protocolVersion)}; this tavi speaks ${versionsText(DEVICE_PROTOCOL_MIN_VERSION, DEVICE_PROTOCOL_VERSION)}`,
+    );
   return await createIpcClient({
     endpoint: discovery.endpoint,
     sessionId: discovery.sessionId,
     token: readFileSync(join(directory, DEVICE_TOKEN_FILE), "utf8"),
-    protocolVersion: discovery.protocolVersion,
+    speaks,
     maxAttempts: 1,
   });
 }

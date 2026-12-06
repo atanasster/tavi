@@ -161,9 +161,9 @@ const PROTOCOL_MISMATCH_REASON = "protocol-mismatch";
  * transport fault: the owner is healthy, it is only the wrong version, so a
  * retry would only present the cookie to an owner that will refuse it.
  */
-export function protocolMismatchError(owner: number): TaviError {
-  return new TaviError("UNAVAILABLE", protocolMismatchMessage(owner, IPC_PROTOCOL_VERSION), {
-    details: { reason: PROTOCOL_MISMATCH_REASON, owner, client: IPC_PROTOCOL_VERSION },
+export function protocolMismatchError(owner: number, client: number = IPC_PROTOCOL_VERSION): TaviError {
+  return new TaviError("UNAVAILABLE", protocolMismatchMessage(owner, client), {
+    details: { reason: PROTOCOL_MISMATCH_REASON, owner, client },
   });
 }
 

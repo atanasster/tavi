@@ -142,6 +142,7 @@
   "files": {
     "device.json": {
       "protocolVersion": 9,
+      "minProtocolVersion": 9,
       "sessionId": "dev-session-1",
       "endpoint": "/run/tavi-device/device.sock",
       "pid": 4242,

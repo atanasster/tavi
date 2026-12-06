@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { DeviceSettingsResult } from "@tavi/contracts";
+import { DEVICE_DISCOVERY_FILE, DEVICE_PROTOCOL_VERSION, DEVICE_TOKEN_FILE, type DeviceSettingsResult } from "@tavi/contracts";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
 import { parseArgs } from "../../../src/cli/parse.js";
 import { levelOf, samplesOf, toneWav, wavOf, type AudioRunner } from "../../../src/features/device/audio.js";
-import { deviceCliCommand, motionLine, sensorLines, type DeviceCliHost } from "../../../src/features/device/client.js";
+import { connectToDevice, deviceCliCommand, motionLine, sensorLines, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { startSimulatedController } from "../../../src/features/device/motion-sim.js";
 import { groupIdOf } from "../../../src/features/device/folder.js";
 import { deviceFillers, devicePhrasesIn } from "../../../src/features/device/fillers.js";
@@ -507,4 +507,23 @@ describe("tavi device status's sensor lines", () => {
     );
     expect(missing.err()).toContain("cannot be opened");
   }, 30_000);
+});
+
+describe("connecting to the device endpoint", () => {
+  it("refuses an owner whose versions leave this tavi's out, before it dials", async () => {
+    const folder = directories.create();
+    const discovery = { sessionId: "s", endpoint: join(folder, "device.sock"), pid: 1, startedAt: "2026-12-06T08:00:00.000Z" };
+    writeFileSync(join(folder, DEVICE_TOKEN_FILE), "A".repeat(44));
+    const newer = DEVICE_PROTOCOL_VERSION + 1;
+    writeFileSync(
+      join(folder, DEVICE_DISCOVERY_FILE),
+      JSON.stringify({ ...discovery, protocolVersion: newer + 1, minProtocolVersion: newer }),
+    );
+    await expect(connectToDevice(folder)).rejects.toThrow(
+      `the owner's device endpoint takes protocol ${String(newer)} to ${String(newer + 1)}; this tavi speaks ${String(DEVICE_PROTOCOL_VERSION)}`,
+    );
+    // An owner from before the range takes its one version only.
+    writeFileSync(join(folder, DEVICE_DISCOVERY_FILE), JSON.stringify({ ...discovery, protocolVersion: newer }));
+    await expect(connectToDevice(folder)).rejects.toThrow(`takes protocol ${String(newer)}; this tavi speaks`);
+  });
 });

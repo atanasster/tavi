@@ -5,9 +5,10 @@ import { join } from "node:path";
 import {
   DEVICE_COMMANDS,
   DEVICE_DISCOVERY_FILE,
+  DEVICE_PROTOCOL_MIN_VERSION,
+  DEVICE_PROTOCOL_VERSION,
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
-  IPC_PROTOCOL_VERSION,
   TaviError,
   type DeviceDiscovery,
 } from "@tavi/contracts";
@@ -83,6 +84,7 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
       sessionId: options.sessionId,
       token,
       features: DEVICE_COMMANDS,
+      protocolVersions: { min: DEVICE_PROTOCOL_MIN_VERSION, max: DEVICE_PROTOCOL_VERSION },
       maxConnections: DEVICE_MAX_CONNECTIONS,
       maxUnauthenticated: DEVICE_MAX_CONNECTIONS,
       admitting: () => admitting,
@@ -98,7 +100,8 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
     await new Promise<void>((resolve) => setImmediate(resolve));
     admitting = true;
     const discovery: DeviceDiscovery = {
-      protocolVersion: IPC_PROTOCOL_VERSION,
+      protocolVersion: DEVICE_PROTOCOL_VERSION,
+      minProtocolVersion: DEVICE_PROTOCOL_MIN_VERSION,
       sessionId: options.sessionId,
       endpoint,
       pid: process.pid,

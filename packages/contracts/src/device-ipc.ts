@@ -685,9 +685,21 @@ export const DEVICE_ANSWER_SCHEMAS = {
   report: DeviceSensorResultSchema,
 } as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
 
+/**
+ * The protocol versions the device endpoint takes from a sidecar's hello, newest and oldest; `ready` answers with the
+ * one the hello named, which both then speak. Apart from the owner's own endpoint (`IPC_PROTOCOL_VERSION`, taken
+ * exactly), so an owner can move on while a sidecar on the board keeps an older version. Both start at 9, the client
+ * protocol's version today: a device's events are client events.
+ */
+export const DEVICE_PROTOCOL_VERSION = 9;
+export const DEVICE_PROTOCOL_MIN_VERSION = 9;
+
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */
 export const DeviceDiscoverySchema = z.object({
+  /** The newest version the endpoint takes (`DEVICE_PROTOCOL_VERSION`). */
   protocolVersion: z.number().int().positive(),
+  /** The oldest it takes (`DEVICE_PROTOCOL_MIN_VERSION`); absent from an owner before it, which took only `protocolVersion`. */
+  minProtocolVersion: z.number().int().positive().optional(),
   sessionId: z.string().min(1).max(128),
   endpoint: z.string().min(1).max(512),
   pid: z.number().int().positive(),

@@ -154,6 +154,11 @@ export interface IpcServerOptions {
   readonly features?: readonly string[];
   /** Called for diagnostics; must never receive the token. */
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
+  /**
+   * The protocol versions a hello may name, oldest and newest: `ready` answers with the one named, which both then
+   * speak. Default: `IPC_PROTOCOL_VERSION` alone, as the owner's own endpoint takes.
+   */
+  readonly protocolVersions?: { readonly min: number; readonly max: number };
 }
 
 export interface IpcServer {
@@ -239,6 +244,9 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
     }
   }
   const authDeadlineMs = options.authDeadlineMs ?? IPC_AUTH_DEADLINE_MS;
+  const versions = options.protocolVersions ?? { min: IPC_PROTOCOL_VERSION, max: IPC_PROTOCOL_VERSION };
+  if (!Number.isInteger(versions.min) || !Number.isInteger(versions.max) || versions.min < 1 || versions.min > versions.max)
+    throw new Error(`refusing protocol versions ${String(versions.min)} to ${String(versions.max)}: not a range of versions`);
   const backlogLimit = options.maxSubscriptionBacklogBytes ?? IPC_MAX_SUBSCRIPTION_BACKLOG_BYTES;
   const connectionCeiling = options.maxConnectionBacklogBytes ?? IPC_MAX_CONNECTION_BACKLOG_BYTES;
   const subscriptionLimit = options.maxSubscriptionsPerConnection ?? IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION;
@@ -625,11 +633,12 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
             socket.destroy();
             return;
           }
-          if (frame.protocolVersion !== IPC_PROTOCOL_VERSION) {
+          if (frame.protocolVersion < versions.min || frame.protocolVersion > versions.max) {
             authFailures += 1;
             diagnose("refusing a protocol version mismatch", {
               client: frame.protocolVersion,
-              owner: IPC_PROTOCOL_VERSION,
+              owner: versions.max,
+              ...(versions.min === versions.max ? {} : { ownerMin: versions.min }),
             });
             socket.destroy();
             return;
@@ -649,7 +658,8 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
           clearTimeout(deadline);
           writeFrame({
             type: "ready",
-            protocolVersion: IPC_PROTOCOL_VERSION,
+            // The version the client named, within the range: the one both speak from here on.
+            protocolVersion: frame.protocolVersion,
             sessionId: options.sessionId,
             // Taken from the contract rather than retyped, so the handshake
             // cannot advertise a command set the owner does not implement.
@@ -792,6 +802,11 @@ export interface IpcClientOptions {
    * has no discovery record still gets the handshake's own check.
    */
   readonly protocolVersion?: number;
+  /**
+   * The version this client says hello in, and takes back in `ready`: `IPC_PROTOCOL_VERSION` unless given. A sidecar's
+   * connection to the device endpoint speaks the device protocol (`DEVICE_PROTOCOL_VERSION`), versioned apart.
+   */
+  readonly speaks?: number;
   readonly timeoutMs?: number;
   /** Total connection attempts, including the first. Bounded by the contract. */
   readonly maxAttempts?: number;
@@ -906,11 +921,12 @@ export interface IpcClient {
 export async function createIpcClient(options: IpcClientOptions): Promise<IpcClient> {
   // Before any connection attempt: a mismatch is not a transport fault, so
   // retrying it would only present the cookie to an owner that will refuse it.
-  if (options.protocolVersion !== undefined && options.protocolVersion !== IPC_PROTOCOL_VERSION) {
+  const speaks = options.speaks ?? IPC_PROTOCOL_VERSION;
+  if (options.protocolVersion !== undefined && options.protocolVersion !== speaks) {
     // Typed, and marked, so a caller can report the remedy as it is rather than
     // folding it into a generic "the owner did not answer": the owner is healthy,
     // it is only the wrong version.
-    throw protocolMismatchError(options.protocolVersion);
+    throw protocolMismatchError(options.protocolVersion, speaks);
   }
   const requested = options.maxAttempts ?? IPC_MAX_RECONNECT_ATTEMPTS;
   const maxAttempts = Number.isFinite(requested)
@@ -945,6 +961,7 @@ function isRetryableConnectError(error: unknown): boolean {
 }
 
 function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
+  const speaks = options.speaks ?? IPC_PROTOCOL_VERSION;
   const timeoutMs = options.timeoutMs ?? 5_000;
   return new Promise<IpcClient>((resolve, reject) => {
     // On Windows: a pipe another account bound under this name is refused before the cookie is sent.
@@ -1002,12 +1019,12 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
             reject(new Error(`IPC endpoint ${options.endpoint} answered for session ${frame.sessionId}, ` + `not ${options.sessionId}`));
             return;
           }
-          if (frame.protocolVersion !== IPC_PROTOCOL_VERSION) {
+          if (frame.protocolVersion !== speaks) {
             clearTimeout(timer);
             socket.destroy();
             // The discovery record disagreed with the owner it described; the
             // remedy is the same as the pre-connect check's, so is the error.
-            reject(protocolMismatchError(frame.protocolVersion));
+            reject(protocolMismatchError(frame.protocolVersion, speaks));
             return;
           }
           clearTimeout(timer);
@@ -1131,7 +1148,7 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
     socket.write(
       encodeFrame({
         type: "hello",
-        protocolVersion: IPC_PROTOCOL_VERSION,
+        protocolVersion: speaks,
         token: options.token,
         sessionId: options.sessionId,
       }),

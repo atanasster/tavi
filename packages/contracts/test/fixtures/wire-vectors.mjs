@@ -78,18 +78,18 @@ export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MA
  * frame names its definition in `device-wire.schema.json`; the last request is one a device may not send, which the
  * schema refuses and the owner answers with `NOT_AUTHORIZED`.
  */
-export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, IPC_PROTOCOL_VERSION, DEVICE_COMMANDS, DEVICE_DISCOVERY_FILE, DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE }) {
+export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION, DEVICE_PROTOCOL_VERSION, DEVICE_PROTOCOL_MIN_VERSION, DEVICE_COMMANDS, DEVICE_DISCOVERY_FILE, DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE }) {
   const sessionId = "dev-session-1";
   /** A sample cookie: base64 of 32 bytes, as the owner mints them, all zero here. */
   const token = `${"A".repeat(43)}=`;
-  const envelope = { protocolVersion: IPC_PROTOCOL_VERSION, epoch: "e1", sequence: 1, runId: "r1", attemptId: "a1", at: "2026-12-06T08:00:00.000Z" };
+  const envelope = { protocolVersion: CLIENT_PROTOCOL_VERSION, epoch: "e1", sequence: 1, runId: "r1", attemptId: "a1", at: "2026-12-06T08:00:00.000Z" };
   const session = [
-    { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token, sessionId } },
+    { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: DEVICE_PROTOCOL_VERSION, token, sessionId } },
     {
       from: "owner",
       definition: "Ready",
       valid: true,
-      frame: { type: "ready", protocolVersion: IPC_PROTOCOL_VERSION, sessionId, features: [...DEVICE_COMMANDS] },
+      frame: { type: "ready", protocolVersion: DEVICE_PROTOCOL_VERSION, sessionId, features: [...DEVICE_COMMANDS] },
     },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "w1", command: "device", payload: { action: "watch" } } },
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "w1", ok: true, result: { subscriptionId: "sub-1" } } },
@@ -115,7 +115,8 @@ export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, IPC_PROTOCOL_VERSION, D
   return {
     files: {
       [DEVICE_DISCOVERY_FILE]: {
-        protocolVersion: IPC_PROTOCOL_VERSION,
+        protocolVersion: DEVICE_PROTOCOL_VERSION,
+        minProtocolVersion: DEVICE_PROTOCOL_MIN_VERSION,
         sessionId,
         endpoint: `/run/tavi-device/${DEVICE_SOCKET_FILE}`,
         pid: 4242,

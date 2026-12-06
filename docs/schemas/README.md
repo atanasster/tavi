@@ -37,9 +37,9 @@ The schemas say what a frame holds; this is how frames travel. `vectors/device-w
 
 The handshake:
 
-1. The sidecar reads the discovery file `device.json` (the owner's `sessionId` and the socket's path) and the cookie in `device.token` from the device folder.
-2. It connects and sends `hello` with `protocolVersion`, the cookie as `token` and the `sessionId`. Nothing else may come first, and it has 2 seconds.
-3. The owner answers `ready`, echoing the `sessionId` and listing the commands it takes in `features` (`device` and `unsubscribe`). A wrong cookie, a wrong session or another protocol version gets no answer: the owner closes the connection.
+1. The sidecar reads the discovery file `device.json` (the owner's `sessionId`, the socket's path, and the protocol versions it takes, `minProtocolVersion` to `protocolVersion`) and the cookie in `device.token` from the device folder.
+2. It connects and sends `hello` with the newest `protocolVersion` it speaks within that range, the cookie as `token` and the `sessionId`. Nothing else may come first, and it has 2 seconds.
+3. The owner answers `ready` with the version the hello named, which both speak from then on, echoing the `sessionId` and listing the commands it takes in `features` (`device` and `unsubscribe`). A wrong cookie, a wrong session or a version outside the range gets no answer: the owner closes the connection.
 4. From then on the sidecar sends `request` frames, each with its own `requestId`, and the owner answers each with a `response` carrying the same id: `ok: true` and a `result`, or `ok: false` and an `error`. A request for a command outside `features` is answered `NOT_AUTHORIZED`. A request that opens a subscription is answered with its `subscriptionId`, and `event` frames on it follow, in order: `device watch` and `device display` until it is closed with `unsubscribe` or the connection ends, and a `device utterance` (or `sensor`) answered as a turn until the turn's end (`task.completed`, `task.failed` or `task.stopped`).
 
 The cookie is new each time the owner starts, so a sidecar that loses the connection reads both files again before it reconnects.
