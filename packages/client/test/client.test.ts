@@ -1200,7 +1200,9 @@ describe("inspect", () => {
 
     const dropped = await watchWith(() => undefined);
     const opening = sent(first, "inspect").at(-1);
-    first.latest.burst([{ type: "response", requestId: opening?.requestId ?? "", ok: false, error: { code: "BACKLOG", message: "dropped" } }]);
+    first.latest.burst([
+      { type: "response", requestId: opening?.requestId ?? "", ok: false, error: { code: "BACKLOG", message: "dropped" } },
+    ]);
     await settle();
     expect(dropped.watch?.ended).toBe(true);
     expect((ends[1] as { code: string }).code).toBe("UNAVAILABLE");

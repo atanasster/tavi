@@ -60,7 +60,11 @@ function feed(kinds: readonly InspectEventKind[] = ["model.call"]) {
 /** A ledger on a fresh store, telling `inspect`; `slowReads` holds each read back until the call has settled. */
 async function ledgerWith(
   inspect: ReturnType<typeof feed>,
-  options: { readonly local?: (connectionId: string) => Promise<boolean>; readonly slowReads?: Promise<void>; readonly errors?: unknown[] } = {},
+  options: {
+    readonly local?: (connectionId: string) => Promise<boolean>;
+    readonly slowReads?: Promise<void>;
+    readonly errors?: unknown[];
+  } = {},
 ) {
   const store = await DatabaseClient.open({ databasePath: ":memory:", inMemory: true });
   stores.push(store);
@@ -136,7 +140,9 @@ describe("model calls on the inspector feed", () => {
         throw new Error(`the provider said ${CANARY}`);
       },
     };
-    await expect(accountedModelPort(failing, ledger, { ownerSession: "owner", now: () => at }).stream(request, streamOptions())).rejects.toThrow();
+    await expect(
+      accountedModelPort(failing, ledger, { ownerSession: "owner", now: () => at }).stream(request, streamOptions()),
+    ).rejects.toThrow();
     await waitFor(() => watched.sent.length === 2);
     expect(watched.sent.map((event) => (event.kind === "model.call" ? event.state : event.kind))).toEqual(["started", "uncertain"]);
     expect(JSON.stringify(watched.sent)).not.toContain(CANARY);
