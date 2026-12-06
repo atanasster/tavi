@@ -1,6 +1,7 @@
 import type { ShippedSystemPrompt } from "../prompts/system-prompt.js";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 import type { EpochFlushProvider } from "../memory/epoch-flush.js";
+import type { WorkflowInspect } from "./nodes/model/inspect.js";
 import type {
   ReachableChannel,
   WorkflowReviewRequest,
@@ -82,6 +83,8 @@ export interface WorkflowAdapterOptions {
    * register after the adapter exists, and every dispatch reads it. Absent: none.
    */
   readonly turnHooks?: TurnHooksPort;
+  /** The inspector feed: told what each model call is given (`turn.context`), as ids and counts, while someone watches. */
+  readonly inspect?: WorkflowInspect;
   /** The provider whose heartbeat check a turn is, named on its hooks' envelope so that plugin's own hooks pass it over. */
   readonly heartbeatProviderOf?: (taskId: string) => string | undefined;
   /** The provider whose idea a prepared step runs, named on its hooks' envelope so that plugin's own hooks pass it over. */

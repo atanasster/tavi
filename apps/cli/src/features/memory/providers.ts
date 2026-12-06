@@ -28,6 +28,7 @@ import {
   type RankedId,
 } from "@tavi/contracts";
 import { clip, errorMessage, isRecord } from "@tavi/contracts/util";
+import { withMember } from "../../shared/with-member.js";
 
 /**
  * The host's memory providers.
@@ -740,12 +741,5 @@ export function withProviderRecall(
     providers,
     options,
   );
-  return new Proxy(port, {
-    get(target, property) {
-      if (property === "search") return search;
-      // Bound to the port itself, so a class with private fields still works through the wrapper.
-      const value: unknown = Reflect.get(target, property, target);
-      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
-    },
-  });
+  return withMember(port, "search", search);
 }

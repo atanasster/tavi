@@ -5,6 +5,7 @@ import { redactToolText, scrubCredentialText } from "./redaction.js";
 import { DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { MEMORY_KINDS } from "./memory.js";
+import { ADMISSION_KINDS } from "./ports/tasks.js";
 
 /**
  * The inspector feed (`inspect`): what the owner is doing, as ids and numbers, for a person or a test watching it on
@@ -69,8 +70,8 @@ const TaskSeenSchema = z.strictObject({
   taskId: IdSchema,
   parentTaskId: IdSchema.optional(),
   runId: IdSchema,
-  /** The task's kind: a chat, a worker, a routine's run. */
-  taskKind: z.string().min(1).max(64),
+  /** How the run opened: a new task's start, a reply, an approval's or a deadline's resume, a cancel. */
+  admissionKind: z.enum(ADMISSION_KINDS),
   /** The conversation (thread) the run belongs to, when it has one. */
   threadId: IdSchema.optional(),
 });
@@ -119,7 +120,10 @@ const TurnContextSchema = z.strictObject({
     .max(64),
   tools: z.array(z.strictObject({ id: z.string().min(1).max(128), tokens, deferred: z.boolean() })).max(128),
   history: z.strictObject({ messages: count, tokens, compacted: z.boolean() }),
-  /** Records used that the operator's view of memory hides: counted, never listed. */
+  /**
+   * Records and preferences counted, not listed: hidden by the operator's view of memory, of a kind the feed does not
+   * name, or past the list's cap.
+   */
   hidden: count,
   memoryUnavailable: z.boolean(),
   reducedReason: InspectTextSchema.optional(),
@@ -159,14 +163,17 @@ const ModelCallSchema = z.strictObject({
   local: z.boolean(),
 });
 
-/** The memory a turn's answer used: ids and revisions, the hidden counted. */
+/**
+ * The memory a model call of a turn answered with: the records by id and revision, the hidden counted, and how many
+ * preferences applied (`turn.context` names them).
+ */
 const MemoryUsedSchema = z.strictObject({
   kind: z.literal("memory.used"),
   workspaceId: IdSchema,
   taskId: IdSchema,
   admissionId: IdSchema,
   records: z.array(z.strictObject({ recordId: IdSchema, revisionId: IdSchema })).max(64),
-  preferences: z.array(z.strictObject({ key: z.string().min(1).max(128), revisionId: IdSchema.optional() })).max(64),
+  preferences: count,
   hidden: count,
 });
 

@@ -113,6 +113,9 @@ export function composeWorkflow(composed: AskingContext) {
     tools,
     turnFolder,
     turnHooks,
+    inspectHub,
+    proposalsFrom,
+    inspectShown,
     readMemos,
   } = composed;
   const rawWorkflow = hasModelTransport
@@ -129,6 +132,12 @@ export function composeWorkflow(composed: AskingContext) {
         injectionScan,
         recordGateObservation,
         turnHooks,
+        // What each model call is given, as ids and counts, while someone watches the inspector feed.
+        inspect: {
+          port: inspectHub,
+          shown: inspectShown,
+          onError: (error) => logger.warn("a model call's context was not shown on the inspector feed", { error: errorMessage(error) }),
+        },
         heartbeatProviderOf: (taskId) => heartbeatReports.providerOf(taskId),
         ideasProviderOf: (taskId) => preparedProviders.get(taskId),
         memoryWithheld: (taskId) => heartbeatReports.memoryWithheld(taskId),
@@ -142,7 +151,8 @@ export function composeWorkflow(composed: AskingContext) {
         approvals: persistencePort.repositories.approvals,
         cancellations: persistencePort.repositories.cancellations,
         receipts: persistencePort.repositories.receipts,
-        memory,
+        // The epoch flush is the one proposer here: its proposals are capture's.
+        memory: proposalsFrom(memory, "capture"),
         skills,
         mailbox: persistencePort.repositories.agentMailbox,
         skillRollout: persistencePort.repositories.skillRollout,
@@ -444,6 +454,12 @@ export function composeWorkflow(composed: AskingContext) {
             maskInputs: redactionOn,
             aborts: abortRegistry,
             admissions,
+            // Each run as it opens, and the memory each call answered with, on the inspector feed.
+            inspect: {
+              port: inspectHub,
+              shown: inspectShown,
+              onError: (error) => logger.warn("a run was not shown on the inspector feed", { error: errorMessage(error) }),
+            },
             onDiagnostic: (message, fields) => logger.warn(message, fields),
             // Each turn's saved history, with the memory its tools read.
             transcripts: persistencePort.repositories.transcripts,

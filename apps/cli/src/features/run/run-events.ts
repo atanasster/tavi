@@ -17,6 +17,7 @@ import {
   type AdmissionResult,
   type AdmitInput,
   type ClientEvent,
+  type InspectPort,
   type ModelEvent,
   type ToolDispatchEvent,
   type TranscriptRepositoryPort,
@@ -538,6 +539,15 @@ export interface RunEventsOptions {
   };
   /** How many characters of an admission's text a spoken device's person heard before talking over it (`TranscriptTurn.heard`). */
   readonly heardChars?: (taskId: string, operationKey: string) => number | undefined;
+  /**
+   * The inspector feed, while someone watches: each run as it opens (`task.seen`), and the memory each model call
+   * answered with (`memory.used`). `shown` keeps a record the operator's view of memory hides out of the list.
+   */
+  readonly inspect?: {
+    readonly port: InspectPort;
+    readonly shown: (workspaceId: string, revisionIds: readonly string[]) => Promise<ReadonlySet<string>>;
+    readonly onError?: (error: unknown) => void;
+  };
   /** Told as an admission is claimed, before it runs: its memory proposals are its own. */
   readonly onAdmissionClaimed?: (taskId: string, admissionId: string) => void;
   /**
@@ -863,6 +873,27 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
         // The memory a model call of this turn was given: kept with the saved turn, published nowhere.
         onMemoryUsed: (event) => {
           recorder.noteMemory(event);
+          const inspect = options.inspect;
+          if (inspect?.port.active("memory.used") === true && taskId !== undefined && admissionId !== undefined) {
+            const workspaceId = input.context.workspaceId;
+            const [usedBy, usedIn] = [taskId, admissionId];
+            void inspect
+              .shown(workspaceId, [...new Set(event.records.map((record) => record.revisionId))])
+              .then((shown) => {
+                const listed = event.records.filter((record) => shown.has(record.revisionId));
+                inspect.port.emit({
+                  kind: "memory.used",
+                  workspaceId,
+                  taskId: usedBy,
+                  admissionId: usedIn,
+                  records: listed.slice(0, 64).map(({ recordId, revisionId }) => ({ recordId, revisionId })),
+                  preferences: event.preferences,
+                  // Hidden from the operator's view, or past the 64 the event lists: counted, not named.
+                  hidden: event.records.length - Math.min(listed.length, 64),
+                });
+              })
+              .catch((error: unknown) => inspect.onError?.(error));
+          }
           invokeOptions?.onMemoryUsed?.(event);
         },
         // Untrusted data reached a model call of this turn: kept with the saved turn, and the known URLs told
@@ -910,6 +941,16 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
               options.memoryReads?.take(value.taskId);
               options.onAdmissionClaimed?.(value.taskId, value.admissionId);
               attemptId = attemptIdFor(value.admissionId);
+              if (options.inspect?.port.active("task.seen") === true)
+                options.inspect.port.emit({
+                  kind: "task.seen",
+                  workspaceId: input.context.workspaceId,
+                  taskId: value.taskId,
+                  ...(input.parentChatId === undefined ? {} : { parentTaskId: input.parentChatId }),
+                  runId: value.taskId,
+                  admissionKind: input.kind,
+                  threadId: value.threadId,
+                });
               aborts.register(value.taskId, controller);
               if ((input.taskId === undefined || firstTurn) && value.created) {
                 // An admission that creates its task starts the stream. Both

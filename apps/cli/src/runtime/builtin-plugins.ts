@@ -176,6 +176,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     late,
     inspectHub,
     liveHub,
+    proposalsFrom,
     liveModelReady,
     installBuiltinChannel,
     localInstances,
@@ -1538,7 +1539,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
               const stopping = new AbortController();
               const review = createMemoryIdleReview({
                 models: modelAdapter,
-                memory,
+                memory: proposalsFrom(memory, "idle-review"),
                 repositories,
                 workspaces: () => options.workspaces.map((workspace) => ({ workspaceId: workspace.workspaceId })),
                 memorySettings,
@@ -1587,7 +1588,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
               // Weekly tidy-up suggestions, off by default: proposals only, on the same tick.
               const consolidation = createMemoryConsolidation({
                 models: modelAdapter,
-                memory,
+                memory: proposalsFrom(memory, "consolidation"),
                 repositories,
                 workspaces: () =>
                   options.workspaces.map((workspace) => ({ workspaceId: workspace.workspaceId, principalId: workspace.principalId })),

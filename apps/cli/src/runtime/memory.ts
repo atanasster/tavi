@@ -7,6 +7,8 @@ import type { EmbeddingRoleService } from "../features/memory/embedding-role.js"
 import { createChatNotices, EARLIER_CHAT_KINDS } from "../features/tasks/notices.js";
 import { createMemoryReads } from "../features/memory/reads.js";
 import { registerMemoryTools } from "../features/memory/tools.js";
+import { inspectedProposals, operatorShownRevisions, type ProposalOrigin } from "../features/inspect/memory.js";
+import { errorMessage } from "@tavi/contracts/util";
 import { createMemoryAutoApprove } from "../features/memory/auto-approve.js";
 import { hybridDraftVector, MemoryRecallTimes, workspacePrincipals } from "../features/memory/vectors.js";
 import { createMemoryJobsSlot } from "../features/memory/jobs-now.js";
@@ -20,7 +22,7 @@ import { createOwnerReadMemos } from "./read-memo.js";
 
 /** The persistence port, memory and its providers, and the chat notices, memory cards and memory tools. */
 export function composeMemory(composed: CoreContext) {
-  const { clock, duePlanner, late, logger, options, overrides, store, tools } = composed;
+  const { clock, duePlanner, inspectHub, late, logger, options, overrides, store, tools } = composed;
   // The guarded public-retrieval path. Registered on the
   // generic surface against the operator's own allowlist; a routine narrows or
   // widens it per revision through `routineResearchTools`.
@@ -182,7 +184,19 @@ export function composeMemory(composed: CoreContext) {
   });
   // What a turn's memory tools returned, for its saved turn's `memoryUsed`.
   const memoryReads = createMemoryReads();
-  registerMemoryTools(tools, memory, {
+  // The inspector feed lists by id only what the workspace's operator would see on the memory page.
+  const operatorOf = (workspaceId: string) => late.access.resolveWorkspace(workspaceId)?.principalId;
+  const inspectShown = (workspaceId: string, revisionIds: readonly string[]) =>
+    operatorShownRevisions({ memory: persistencePort.repositories.memory, operatorOf }, workspaceId, revisionIds);
+  // What the inspector feed is told of a proposal filed from `origin` (`memory.proposed`), while someone watches.
+  const proposalsFrom = <M extends Pick<MemoryServicePort, "propose">>(service: M, origin: ProposalOrigin): M =>
+    inspectedProposals(service, origin, {
+      port: inspectHub,
+      records: persistencePort.repositories.memory,
+      operatorOf,
+      onError: (error) => logger.warn("a memory proposal was not shown on the inspector feed", { error: errorMessage(error) }),
+    });
+  registerMemoryTools(tools, proposalsFrom(memory, "tool"), {
     onProposed: (context, record) => memoryCards.noteProposed(context, record),
     onRead: (context, read, kind) => memoryReads.note(context, read, kind),
     // A date-only `validUntil` holds through that day in the workspace's zone.
@@ -209,6 +223,8 @@ export function composeMemory(composed: CoreContext) {
     memoryRecallTimes,
     memorySettings,
     persistencePort,
+    inspectShown,
+    proposalsFrom,
     readMemos,
   };
 }

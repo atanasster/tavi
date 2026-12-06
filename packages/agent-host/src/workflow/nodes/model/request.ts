@@ -12,6 +12,7 @@ import { withStepFacts } from "../../prompt.js";
 import { threadIdOf } from "../../run-config.js";
 import type { WorkflowScope } from "../../scope.js";
 import { type ModelCall, callView } from "./context.js";
+import { inspectTurnContext } from "./inspect.js";
 
 /** What a model call is sent with besides its messages and tools. */
 export interface ModelDispatch {
@@ -128,6 +129,7 @@ export function callModel(
   const { signal, outputCap, site, cache, onHold, voice } = dispatch;
   const { config, authorizedModels, current, layout, turnStepsSoFar } = step;
   const { observers } = step.scope;
+  inspectTurnContext(ctx, attempt);
   return authorizedModels.stream(
     {
       connectionId: target.connectionId,
