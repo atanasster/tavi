@@ -135,6 +135,22 @@ describe("learning from dismissals", () => {
     expect(periodOf(18)).toBe("evening");
   });
 
+  it("scores the replay on the answers learning may read: none from before a reset, while rules still hold on them", () => {
+    const log: LoggedDecision[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      const morning = greeted("07:30", index * 10);
+      log.push(morning, dismissed(morning));
+    }
+    const reset = { "presence.entered@early": "2026-12-04T00:00:00.000Z" };
+    // The person reset the mornings after these answers: they no longer count for or against a lesson.
+    expect(replayDecisions(log, [])).toMatchObject({ samples: 10, falseInterrupts: 10 });
+    expect(replayDecisions(log, [], PRIOR_WEIGHTS, reset)).toMatchObject({ samples: 0, falseInterrupts: 0, missedWanted: 0 });
+    // A rule's veto and an alarm still hold on decisions from before the reset.
+    const vetoed: LoggedDecision = { ...greeted("07:30", 500), outcome: "ignored", action: "ignore", rule: "quiet-hours" };
+    const alarm = greeted("07:30", 501, "safety.smoke");
+    expect(replayDecisions([vetoed, alarm], [], PRIOR_WEIGHTS, reset).guardrailViolations).toBe(0);
+  });
+
   it("promotes a lesson only when the replay of the stored log scores it no worse", () => {
     const log: LoggedDecision[] = [];
     for (let index = 0; index < 10; index += 1) {

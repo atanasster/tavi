@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { isSafetyKind } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { LearnedShift, ReplayScore, SensorWeights } from "@tavi/sensors";
 import { z } from "zod";
@@ -65,32 +66,70 @@ export async function writeLearned(directory: string, file: LearnedFile): Promis
 export interface RelearnResult {
   /** Whether the new shifts replaced the ones in use. */
   readonly promoted: boolean;
+  /** The gate's verdict: whether the candidate scores no worse (`promotes`), adopted or not (a dry run adopts nothing). */
+  readonly promotes: boolean;
   readonly current: ReplayScore;
   readonly candidate: ReplayScore;
+  /** The candidate's shifts: the ones judged, adopted or not. */
+  readonly shifts: readonly LearnedShift[];
+  /** The file as it is on disk afterwards. */
   readonly file: LearnedFile;
+}
+
+export interface RelearnOptions {
+  /** Score the candidate and adopt nothing. */
+  readonly dryRun?: boolean;
+  /**
+   * Shifts from outside (`parseAdoptedShifts`) to judge in place of the ones the log teaches: through the same gate,
+   * accepted ones still kept as they are.
+   */
+  readonly adopt?: readonly LearnedShift[];
 }
 
 /**
  * Learns again from the device folder's decision log: the shifts its answers bear out, accepted ones kept as they
  * are. They replace the ones in use only when a replay of the stored log scores them no worse (`promotes`).
  */
-export async function relearn(directory: string, now: Date): Promise<RelearnResult> {
-  const { learnShifts, promotes, replayDecisions, samplesOf, shiftKey } = await import("@tavi/sensors");
+export async function relearn(directory: string, now: Date, options: RelearnOptions = {}): Promise<RelearnResult> {
+  const { PRIOR_WEIGHTS, learnShifts, promotes, replayDecisions, samplesOf, shiftKey } = await import("@tavi/sensors");
   const [file, decisions] = await Promise.all([readLearned(directory), readAllDeviceDecisions(directory)]);
   const accepted = new Set(file.accepted);
   const kept = file.shifts.filter((shift) => accepted.has(shiftKey(shift)));
-  const learned = learnShifts(samplesOf(decisions, file.resets)).filter((shift) => !accepted.has(shiftKey(shift)));
+  const learned = (options.adopt ?? learnShifts(samplesOf(decisions, file.resets))).filter((shift) => !accepted.has(shiftKey(shift)));
   const shifts: LearnedShift[] = [...kept, ...learned].sort((a, b) => shiftKey(a).localeCompare(shiftKey(b)));
-  const current = replayDecisions(decisions, file.shifts);
-  const candidate = replayDecisions(decisions, shifts);
-  if (!promotes(candidate, current)) return { promoted: false, current, candidate, file };
+  const current = replayDecisions(decisions, file.shifts, PRIOR_WEIGHTS, file.resets);
+  const candidate = replayDecisions(decisions, shifts, PRIOR_WEIGHTS, file.resets);
+  const verdict = promotes(candidate, current);
+  if (!verdict || options.dryRun === true) return { promoted: false, promotes: verdict, current, candidate, shifts, file };
   // A review that accepted or reset a lesson while this one learned wins: this round is dropped, the next learns
   // from what it left.
   const latest = await readLearned(directory);
-  if (JSON.stringify(latest) !== JSON.stringify(file)) return { promoted: false, current, candidate, file: latest };
+  if (JSON.stringify(latest) !== JSON.stringify(file))
+    return { promoted: false, promotes: verdict, current, candidate, shifts, file: latest };
   const next: LearnedFile = { ...file, shifts, learnedAt: now.toISOString() };
   await writeLearned(directory, next);
-  return { promoted: true, current, candidate, file: next };
+  return { promoted: true, promotes: verdict, current, candidate, shifts, file: next };
+}
+
+/**
+ * Shifts brought from outside for `relearn`'s `adopt` (the harness's oracle arm): a learned file's `shifts`, or the
+ * list alone. Each is checked as a learned one would be, within ±`LEARN_MAX_SHIFT`, once a part of the day; a shift
+ * for a safety kind (an alarm) is refused, since nothing learned may move one.
+ */
+export async function parseAdoptedShifts(text: string): Promise<LearnedShift[]> {
+  const { LEARN_MAX_SHIFT, shiftKey } = await import("@tavi/sensors");
+  const json: unknown = JSON.parse(text);
+  const listed = Array.isArray(json) ? json : (json as { shifts?: unknown } | null)?.shifts;
+  const parsed = z.array(LearnedShiftSchema).max(256).safeParse(listed);
+  if (!parsed.success) throw new Error(`not a list of shifts: ${parsed.error.issues[0]?.message ?? "invalid"}`);
+  const seen = new Set<string>();
+  for (const shift of parsed.data) {
+    if (isSafetyKind(shift.kind)) throw new Error(`${shiftKey(shift)} moves a safety kind: nothing learned may`);
+    if (Math.abs(shift.shift) > LEARN_MAX_SHIFT) throw new Error(`${shiftKey(shift)} shifts by more than ${String(LEARN_MAX_SHIFT)}`);
+    if (seen.has(shiftKey(shift))) throw new Error(`${shiftKey(shift)} is given twice`);
+    seen.add(shiftKey(shift));
+  }
+  return parsed.data;
 }
 
 const LEARN_FAILED = "the device's sensors could not learn from their decisions";

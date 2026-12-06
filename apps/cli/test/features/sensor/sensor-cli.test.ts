@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { capture, delay, temporaryDirectories } from "@tavi/test-support";
@@ -119,6 +119,47 @@ describe("tavi sensor review", () => {
     expect(await sensorCliCommand({ action: "review", dataDirectory, reset: "all" }, capture().io)).toBe(EXIT.ok);
     const stamped = Date.parse((await readLearned(folder)).resets["presence.entered@early"] ?? "");
     expect(Math.abs(stamped - Date.parse("2027-01-15T09:00:00.000Z"))).toBeLessThan(60_000);
+  });
+
+  it("relearns on demand with no owner: scores both, adopts only when it may, and refuses an adopted alarm shift", async () => {
+    const { dataDirectory, folder } = loggedMornings();
+    const run = async (extra: Record<string, unknown>) => {
+      const out = capture();
+      const code = await sensorCliCommand({ action: "review", dataDirectory, relearn: true, format: "json", ...extra }, out.io);
+      return { code, out };
+    };
+    // A dry run scores and writes nothing.
+    const dry = await run({ dryRun: true });
+    expect(dry.code).toBe(EXIT.ok);
+    const scored = JSON.parse(dry.out.out()) as { promoted: boolean; promotes: boolean; current: unknown; candidate: unknown };
+    expect(scored).toMatchObject({ promoted: false, promotes: true, shifts: [{ kind: "presence.entered", period: "early" }] });
+    expect(scored.current).toMatchObject({ falseInterrupts: 9 });
+    expect(scored.candidate).toMatchObject({ falseInterrupts: 0 });
+    expect(existsSync(join(folder, DEVICE_LEARNED_FILE))).toBe(false);
+    // Then it adopts.
+    const real = await run({});
+    expect(JSON.parse(real.out.out())).toMatchObject({ promoted: true, promotes: true });
+    expect((await readLearned(folder)).shifts).toHaveLength(1);
+    // A shift from outside goes through the same gate: one that greets every morning is worse, and kept out.
+    const eager = join(directories.create(), "eager.json");
+    writeFileSync(eager, JSON.stringify([{ kind: "presence.entered", period: "early", shift: 3, samples: 10, acceptRate: 1 }]));
+    const kept = await run({ adopt: eager });
+    expect(JSON.parse(kept.out.out())).toMatchObject({ promoted: false, promotes: false });
+    // A shift for an alarm is refused before anything is scored.
+    const alarm = join(directories.create(), "alarm.json");
+    writeFileSync(alarm, JSON.stringify({ shifts: [{ kind: "safety.smoke", period: "early", shift: -1, samples: 10, acceptRate: 0 }] }));
+    const refused = await run({ adopt: alarm });
+    expect(refused.code).toBe(EXIT.usage);
+    expect(refused.out.err()).toContain("safety.smoke@early moves a safety kind");
+  });
+
+  it("parses --relearn with --dry-run or --adopt, apart from --accept and --reset", () => {
+    expect(parseArgs(["sensor", "review", "--relearn", "--dry-run", "--format", "json"])).toMatchObject({
+      sensor: { action: "review", relearn: true, dryRun: true, format: "json" },
+    });
+    expect(parseArgs(["sensor", "review", "--relearn", "--adopt", "x.json"])).toMatchObject({ sensor: { adopt: "x.json" } });
+    expect(() => parseArgs(["sensor", "review", "--dry-run"])).toThrow(/go with --relearn/);
+    expect(() => parseArgs(["sensor", "review", "--relearn", "--reset", "all"])).toThrow(/apart from --accept and --reset/);
   });
 
   it("gives the owner the prior moved by what it learned, and reads the file again once it changes", async () => {

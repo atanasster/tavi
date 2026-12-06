@@ -55,6 +55,12 @@ change behaviour or stored data.
   reset in the same time. The device endpoint refuses it.
 - The due-work planner waits at most the longest timer Node keeps, and plans
   its ticks again when the wall clock goes back.
+- `tavi sensor review --relearn` learns again now, with no owner needed, and
+  prints the replay gate's scores for the lessons in use and the candidate;
+  `--dry-run` adopts nothing, and `--adopt <file>` judges shifts from elsewhere
+  through the same gate, refusing one for an alarm.
+- The replay that judges a lesson leaves out the answers before a reset, as
+  learning does; guardrails are still checked on every decision.
 - `device.sock` has a protocol version of its own, taken in a range (today 9
   to 9), and the discovery file names both ends of it.
 - Two owners can run on one computer, each with a data directory and a device

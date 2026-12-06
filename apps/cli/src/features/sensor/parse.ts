@@ -50,6 +50,16 @@ Actions:
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
   --reset <n|all>            (review) Reset the statement numbered n, or all
+  --relearn                  (review) Learn again from the decision log now,
+                             in this command, with no owner needed: the new
+                             lessons replace the ones in use only when a
+                             replay of the log scores them no worse. Prints
+                             both scores and whether they were adopted
+  --dry-run                  (review --relearn) Score, and adopt nothing
+  --adopt <file>             (review --relearn) Judge the shifts in <file> (a
+                             learned file, or its shifts alone) in place of
+                             what the log teaches, through the same replay; a
+                             shift for an alarm is refused
   --url <address>            (source add) Home Assistant's address, such as
                              http://homeassistant.local:8123, or the broker's,
                              such as mqtt://192.168.1.20:1883 or mqtts://…, or
@@ -101,6 +111,10 @@ export interface SensorCliOptions {
   readonly deviceDirectory?: string;
   readonly accept?: SensorPick;
   readonly reset?: SensorPick;
+  /** (review) Learn again now, in this command; with `dryRun`, adopt nothing; with `adopt`, judge that file's shifts. */
+  readonly relearn?: true;
+  readonly dryRun?: true;
+  readonly adopt?: string;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -121,8 +135,8 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
   if (action === "source") return parseSource(rest);
   const args = parseFlags(rest, {
     usage: SENSOR_USAGE,
-    valued: action === "review" ? ["--accept", "--reset", "--device-dir", "--format", "--data-dir"] : ["--format", "--data-dir"],
-    switches: [],
+    valued: action === "review" ? ["--accept", "--reset", "--adopt", "--device-dir", "--format", "--data-dir"] : ["--format", "--data-dir"],
+    switches: action === "review" ? ["--relearn", "--dry-run"] : [],
     unknown: (name) => `sensor ${action} does not accept ${name}`,
     positional: (token, taken) =>
       action !== "report"
@@ -138,7 +152,7 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
             : "sensor report takes a kind and on or off",
   });
   if (args === "help") return { command: "help", usage: SENSOR_USAGE };
-  const { flags, positionals } = args;
+  const { flags, positionals, switches } = args;
   if (action === "report" && positionals.length !== 2)
     throw new UsageError("sensor report needs a kind and on or off, such as: tavi sensor report os.focus on", SENSOR_USAGE);
   const format = flags.get("--format");
@@ -146,12 +160,26 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
   const accept = pickOf("--accept", flags.get("--accept"));
   const reset = pickOf("--reset", flags.get("--reset"));
   if (accept !== undefined && reset !== undefined) throw new UsageError("--accept and --reset go one at a time", SENSOR_USAGE);
+  const relearn = switches.has("--relearn");
+  const dryRun = switches.has("--dry-run");
+  const adopt = flags.get("--adopt");
+  if (relearn && (accept !== undefined || reset !== undefined))
+    throw new UsageError("--relearn goes apart from --accept and --reset", SENSOR_USAGE);
+  if (!relearn && (dryRun || adopt !== undefined)) throw new UsageError("--dry-run and --adopt go with --relearn", SENSOR_USAGE);
   return {
     command: "sensor",
     sensor: {
       action: action as SensorAction,
       ...(action === "report" ? { kind: positionals[0] as SensorReportKind, on: positionals[1] === "on" } : {}),
-      ...definedOnly({ deviceDirectory: flags.get("--device-dir"), accept, reset, format: format as "text" | "json" | undefined }),
+      ...definedOnly({
+        deviceDirectory: flags.get("--device-dir"),
+        accept,
+        reset,
+        relearn: relearn ? (true as const) : undefined,
+        dryRun: dryRun ? (true as const) : undefined,
+        adopt,
+        format: format as "text" | "json" | undefined,
+      }),
       ...dataDirectoryFlag(flags),
     },
   };

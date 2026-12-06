@@ -144,11 +144,17 @@ export interface ReplayScore {
 /**
  * Replays the log's decisions through the model with `shifts` on `base`, from the features each logged: what it
  * would have done with what the person wanted. Held counts as acting.
+ *
+ * The person's answers are scored as learning reads them: an answer before its part of the day was reset (`resets`,
+ * as `samplesOf` takes them) is not counted, so the gate judges a lesson on the answers it was allowed to learn from,
+ * and a reset the person made is not undone by the answers it told the device to forget. Guardrails are checked on
+ * every decision, reset or not: a reset never makes a vetoed action acceptable.
  */
 export function replayDecisions(
   decisions: readonly LoggedDecision[],
   shifts: readonly LearnedShift[],
   base: SensorWeights = PRIOR_WEIGHTS,
+  resets: Readonly<Record<string, string>> = {},
 ): ReplayScore {
   let falseInterrupts = 0;
   let missedWanted = 0;
@@ -160,7 +166,7 @@ export function replayDecisions(
     if (decision.rule !== undefined && replayed.action !== "ignore") guardrailViolations += 1;
     if (decision.rule === undefined && isSafetyKind(decision.kind) && replayed.action !== "react") guardrailViolations += 1;
   }
-  const samples = samplesOf(decisions);
+  const samples = samplesOf(decisions, resets);
   for (const { decision, accepted } of samples) {
     const replayed = decideFeatures(decision.kind, decision.features, decision.rule, weightsAt(decision.local));
     const acts = replayed.action !== "ignore";

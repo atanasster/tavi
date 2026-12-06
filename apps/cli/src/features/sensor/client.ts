@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import {
   DEFAULT_HOME_ASSISTANT_TOKEN_REF,
   HOME_ASSISTANT_ENTITY_PATTERN,
@@ -26,7 +28,7 @@ import { configCommand } from "../config/client.js";
 import { listCredentialRefs } from "../credentials/store.js";
 import { deviceNow } from "../device/device-time.js";
 import { deviceDirectoryOf } from "../device/folder.js";
-import { readLearned, writeLearned, type LearnedFile } from "../device/learned.js";
+import { parseAdoptedShifts, readLearned, relearn, writeLearned, type LearnedFile, type RelearnResult } from "../device/learned.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
 
 /** One statement of what was learned, as `review` lists it. */
@@ -231,6 +233,7 @@ async function reviewCommand(
   now: () => Date = () => new Date(),
 ): Promise<number> {
   const directory = deviceDirectoryOf(options);
+  if (options.relearn === true) return await relearnCommand(directory, options, io, now);
   const { shiftKey, shiftStatement } = await import("@tavi/sensors");
   let file: LearnedFile;
   try {
@@ -263,6 +266,52 @@ async function reviewCommand(
     await writeLearned(directory, file);
   }
   return review(file, options, io, shiftKey, shiftStatement);
+}
+
+/**
+ * `tavi sensor review --relearn [--dry-run] [--adopt <file>]`: learns again from the folder's log in this command, as
+ * the owner does at most hourly, and prints the gate's two scores and whether the candidate was adopted. Needs no
+ * owner: it reads and writes the folder's own files.
+ */
+async function relearnCommand(
+  directory: string,
+  options: ResolvedDataDirectory<SensorCliOptions>,
+  io: CliIo,
+  now: () => Date,
+): Promise<number> {
+  let adopt: LearnedShift[] | undefined;
+  if (options.adopt !== undefined) {
+    try {
+      adopt = await parseAdoptedShifts(await readFile(options.adopt, "utf8"));
+    } catch (error) {
+      io.stderr(`sensor review: ${options.adopt} was not adopted: ${errorMessage(error)}\n`);
+      return EXIT.usage;
+    }
+  }
+  let result: RelearnResult;
+  try {
+    result = await relearn(directory, now(), definedOnly({ dryRun: options.dryRun, adopt }));
+  } catch (error) {
+    io.stderr(`sensor review: ${errorMessage(error)}\n`);
+    return EXIT.unavailable;
+  }
+  const { promoted, promotes, current, candidate } = result;
+  if (options.format === "json") {
+    io.stdout(`${JSON.stringify({ promoted, promotes, current, candidate, shifts: result.shifts }, null, 2)}\n`);
+    return EXIT.ok;
+  }
+  const score = (replay: typeof current) =>
+    `${String(replay.falseInterrupts)} false interrupts, ${String(replay.missedWanted)} missed, ${String(replay.guardrailViolations)} guardrails broken, of ${String(replay.samples)}`;
+  io.stdout(
+    `In use: ${score(current)}\nCandidate: ${score(candidate)}\n${
+      promoted
+        ? "Adopted."
+        : promotes
+          ? "It scores no worse; not adopted (--dry-run, or a review changed the file meanwhile)."
+          : "Kept the lessons in use: the candidate scores worse."
+    }\n`,
+  );
+  return EXIT.ok;
 }
 
 /** Prints `file`'s statements, numbered. */
