@@ -122,6 +122,17 @@ all, including a key kept in the OS keychain (the item
 `tavi-credential-key`); a keychain that refuses is named in the output, for
 deleting by hand.
 
+`tavi inspect`, which shows what the running owner is doing, stays on your
+machine too. It is a subscription on the owner's own socket and opens no
+network connection; `tavi remote connect` carries it only to your own other
+computer, over SSH. It shows ids and numbers, never the words a person or a
+model wrote: its few words of its own (a model's name, a heartbeat's
+outcome, a device line) are scrubbed of anything like a key and cut to 256
+bytes. It names by id only the memory your own memory page shows: a
+chat's scratch memory, and a record only another person sees, are counted
+and never named. A record you forget then answers "not found" when looked up
+by the id the feed showed ([INSPECT.md](INSPECT.md)).
+
 Forgotten means gone from the database file, not only from its tables. The
 database runs SQLite's `secure_delete`, so forgetting a memory, forgetting or
 rewinding a chat, or deleting a chat's checkpoints overwrites the deleted text
