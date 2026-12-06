@@ -36,7 +36,7 @@ On the board, as root once, then as the owner's user:
 tavi device simulate time.wav door.wav --out speech --approve voice
 ```
 
-It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop. As each reply chunk begins, it says so (`device spoken` with `started`), and as each ends, it reports how far it got, as the sidecar does. `--measured-track` adds the loudness of the audio it made for the chunk (`track`), measured as [the sidecar's engine](#the-sidecars-engine) specifies (`measuredLevels` in `speech-track.ts`), and `--cues` prints in the transcript each cue the owner sends the device's own body (`device.cue`): the working example of the sidecar's side of a body that moves with the agent.
+It asks the owner how to take turns and says its start-up phrase, then sends each WAV as an utterance once the one before is done. Each reply is written to `speech/` as a WAV, a tone for each piece the device said, and `speech/transcript.txt` shows what was heard and said. `--approve` answers approvals as the button, a spoken yes or a no would, and `--interrupt-after 1` speaks the next WAV over a reply to try a barge-in. The simulator's ears and voice are fakes behind the sidecar's own interface, so a real recogniser and voice replace them without changing the loop. As each reply chunk begins, it says so (`device spoken` with `started`), and as each ends, it reports how far it got, as the sidecar does. `--partials` sends what a streaming recogniser hears of each utterance before it ends (`device partial`: the first half of its words, then all of them). A refused `wake` is only noted, and when the owner closes the connection the simulator reads the folder's discovery file and cookie again, connects again, asks for its settings and watches, and sends again the call the close cut off. `--measured-track` adds the loudness of the audio it made for the chunk (`track`), measured as [the sidecar's engine](#the-sidecars-engine) specifies (`measuredLevels` in `speech-track.ts`), and `--cues` prints in the transcript each cue the owner sends the device's own body (`device.cue`): the working example of the sidecar's side of a body that moves with the agent.
 
 A script tries what a list of WAVs cannot: timing and overlap. `tavi device simulate --script script.json --out speech` takes a JSON array of steps in place of the WAVs, which are found beside the script:
 
@@ -162,6 +162,35 @@ The folder is made `0750` when it is missing, and the owner refuses to start on 
 A connection on the device endpoint may send two commands, `device` and `unsubscribe`. Anything else is refused `NOT_AUTHORIZED`: no settings, no approvals, no other chats, no `run`. The commands are in [IPC.md](IPC.md#a-spoken-device). A Windows owner has no device endpoint.
 
 A sidecar written in another language checks itself against the same contracts as JSON Schema: what it sends, what the owner answers each action with, the events it is sent and the frames on the socket, in [schemas/](schemas/README.md), which also says how frames travel (framing, limits and the handshake) and has accept and reject vectors, a whole session on the socket among them.
+
+### Conformance
+
+A sidecar not from this repository, in any language, is held to the same test as Tavi's own: `tavi device check-sidecar`. Stop the owner, then run it on the device. It opens the device endpoint in the device folder as the owner does (the socket, a fresh cookie and the discovery file, with their modes) and answers from a script in place of an owner, with no data directory and no model. Start the sidecar, and it checks:
+
+| Check | Passes when |
+| :--- | :--- |
+| `handshake` | The sidecar reads the discovery file and the cookie, says hello in the owner's version, and every frame it sends can be read (none over 1 MiB, each JSON and a frame) |
+| `settings` | Its first `device` call on its connection is `settings`, and the sensor kinds it declares parse (a screen's own connection starts with `display`) |
+| `refused` | Its first `wake` is refused, and it keeps the connection: it goes on on it, or holds it until the check closes it |
+| `wake` | A `wake`, then an `utterance` with words |
+| `partial` | `partial`s, when it sends them, come before their utterance, under its id, and grow |
+| `speech` | The turn's three chunks are reported `started` (when it says so), then done, in order |
+| `filler` | The filler before the first chunk is never reported as said |
+| `interrupt` | Speaking over the reply sends `interrupt`, its `heard` no further than what was sent |
+| `muted` | With the mute switch reported on, no `utterance` comes until it is off |
+| `timing` | A `timing` report for a turn's utterance |
+| `qos` | After `device.qos` at `conserve`, then `minimal`, it keeps the connection |
+| `sensor` | Every `sensor` report parses, of kinds it declared in `settings` |
+| `camera` | A watch that holds a camera answers a `camera.capture` with `frame` or `codes` |
+| `cue` | After a `device.cue` and a released `device.effect`, it keeps the connection |
+| `reconnect` | The check closes the connection and opens the endpoint again with a new cookie, as an owner restarting does; the sidecar reads the folder again, comes back, and asks for `settings` first |
+| `decide` | An approval in its second turn is answered with `decide`, naming that approval |
+| `screen` | A screen that attaches with `display` is sent its scene |
+| `report` | Every `report` parses |
+
+What needs a person, the wake word, talking over the reply, an approval's button and the mute switch, the check asks for on stderr (each ask marked `>`), waiting `--within` (30 s by default) for each step. With `--unattended`, nobody is there: such a check is judged only if the sidecar does it of itself, as when its own test input feeds it a recording, and is `skip` otherwise. A check the sidecar has nothing for (no partials, no sensors, no camera, no screen, no reports) is `skip`, never `ok`. Each prints `ok`, `FAIL` or `skip` with what it saw, and the command exits 4 when the sidecar does not conform; `--format json` gives the same as one document.
+
+`tavi device simulate` is the reference: run against the check with a script whose steps carry the engine's `timing`, `--partials` and `--display panel`, it passes every unattended check, skipping `interrupt`, `muted`, `sensor`, `camera` and `report`. Its tests (`sidecar-check.test.ts`) also hold the check to failing a sidecar that does not ask for settings first, reports its chunks out of order, sends a frame over the limit, or does not come back after the connection closes.
 
 ## A spoken turn
 

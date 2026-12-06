@@ -116,9 +116,18 @@ describe("tavi device", () => {
     expect(
       parseArgs(["device", "simulate", "touch:wake", "a.wav", "--out", "o", "--display", "round", "--approve", "stale-tap"]).device,
     ).toMatchObject({ utterances: ["touch:wake", "a.wav"], display: "round", approve: "stale-tap" });
-    expect(parseArgs(["device", "simulate", "a.wav", "--out", "o", "--cues", "--measured-track"]).device).toMatchObject({
+    expect(parseArgs(["device", "simulate", "a.wav", "--out", "o", "--cues", "--measured-track", "--partials"]).device).toMatchObject({
       cues: true,
       measuredTrack: true,
+      partials: true,
+    });
+    expect(
+      parseArgs(["device", "check-sidecar", "--device-dir", "/run/tavi-device", "--within", "5000", "--unattended"]).device,
+    ).toMatchObject({
+      action: "check-sidecar",
+      deviceDirectory: "/run/tavi-device",
+      withinMs: 5_000,
+      unattended: true,
     });
     expect(parseArgs(["device", "check-controller", "/dev/ttyACM0", "--baud", "115200", "--reboot"]).device).toEqual({
       action: "check-controller",
@@ -137,6 +146,11 @@ describe("tavi device", () => {
       ["device", "check-display", "/dev/ttyACM1", "--reboot"],
       ["device", "check-controller"],
       ["device", "check-controller", "a", "b"],
+      ["device", "check-sidecar", "/run/tavi-device"],
+      ["device", "check-sidecar", "--within", "999"],
+      ["device", "check-sidecar", "--within", "soon"],
+      ["device", "check-sidecar", "--partials"],
+      ["device", "simulate", "a.wav", "--out", "o", "--unattended"],
       ["device", "check-controller", "/dev/ttyACM0", "--baud", "1234"],
       ["device", "simulate-controller", "--reboot"],
       ["device", "status", "--cues"],

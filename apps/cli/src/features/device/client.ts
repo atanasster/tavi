@@ -36,6 +36,7 @@ import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
 import { checkController, controllerReportText } from "./controller-check.js";
 import { checkDisplay, displayReportText } from "./display-check.js";
+import { checkSidecar, sidecarReportText } from "./sidecar-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SIMULATED_SCREEN_CAPABILITIES, touchOf } from "./display-sim.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
@@ -85,6 +86,8 @@ export async function deviceCliCommand(
         return await checkControllerCommand(options, io);
       case "check-display":
         return await checkDisplayCommand(options, io);
+      case "check-sidecar":
+        return await checkSidecarCommand(options, io);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -451,6 +454,8 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
   }
   // A simulated screen speaks on a connection of its own, as a screen beside the sidecar does.
   let screenClient: IpcClient | undefined;
+  /** The connections made again after the owner closed one: each is closed at the end, as the first is. */
+  const reconnected: IpcClient[] = [];
   try {
     if (options.display !== undefined) screenClient = await host.connect(deviceDirectoryOf(options));
     const run = await simulateDevice(client, {
@@ -465,7 +470,14 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
         cameraCode: options.cameraCode,
         cues: options.cues,
         measuredTrack: options.measuredTrack,
+        partials: options.partials,
       }),
+      // As a sidecar does: when the owner closes the connection, the folder's discovery file and cookie are read again.
+      reconnect: async () => {
+        const again = await host.connect(deviceDirectoryOf(options));
+        reconnected.push(again);
+        return again;
+      },
       ...(screenClient === undefined || options.display === undefined
         ? {}
         : { screen: { client: screenClient, capabilities: SIMULATED_SCREEN_CAPABILITIES[options.display] } }),
@@ -484,6 +496,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
     return run.turns.some((turn) => turn.ended === "failed") ? EXIT.unavailable : EXIT.ok;
   } finally {
     await screenClient?.close();
+    for (const again of reconnected) again.close();
     await client.close();
   }
 }
@@ -589,6 +602,18 @@ async function checkDisplayCommand(options: DeviceCliOptions, io: CliIo): Promis
     say: (line, ask) => io.stderr(`${ask === undefined ? line : `> ${line}`}\n`),
   });
   print(io, options, report, `${displayReportText(report)}\n`);
+  return report.ok ? EXIT.ok : EXIT.unavailable;
+}
+
+/** `tavi device check-sidecar`: a sidecar's conformance, from the owner's side of the device endpoint; exit 4 when it does not conform. */
+async function checkSidecarCommand(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): Promise<number> {
+  const report = await checkSidecar({
+    directory: deviceDirectoryOf(options),
+    ...definedOnly({ withinMs: options.withinMs, unattended: options.unattended }),
+    // What it is doing, and what it asks of the person at the device, goes to stderr: --format json's stdout stays one document.
+    say: (line, ask) => io.stderr(`${ask === undefined ? line : `> ${line}`}\n`),
+  });
+  print(io, options, report, `${sidecarReportText(report)}\n`);
   return report.ok ? EXIT.ok : EXIT.unavailable;
 }
 

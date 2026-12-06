@@ -28,6 +28,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "a spoken device's endpoint is a Unix socket: a Windows owner opens none",
   },
   {
+    file: "apps/cli/test/features/device/sidecar-check.test.ts",
+    reason: "the check opens a device endpoint, a Unix socket with group modes: a Windows owner opens none",
+  },
+  {
     file: "apps/cli/test/features/device/serial-line.test.ts",
     reason: "a serial controller is a POSIX terminal device, made here as a pseudo-terminal; Windows reaches one by socket",
   },

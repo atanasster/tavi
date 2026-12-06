@@ -1,0 +1,222 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import { join } from "node:path";
+
+import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, IPC_MAX_FRAME_BYTES } from "@tavi/contracts";
+import { createIpcClient, type IpcClient } from "@tavi/runtime";
+import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { wavOf } from "../../../src/features/device/audio.js";
+import { SIMULATED_SCREEN_CAPABILITIES } from "../../../src/features/device/display-sim.js";
+import { checkSidecar, type SidecarCheckName, type SidecarReport } from "../../../src/features/device/sidecar-check.js";
+import { simulateDevice } from "../../../src/features/device/simulator.js";
+
+const directories = temporaryDirectories({ prefix: "tavi-sc-" });
+afterEach(() => directories.cleanup());
+
+/** Connects to the device endpoint in `folder` as a sidecar does: the discovery file and the cookie, read now. */
+async function connectTo(folder: string): Promise<IpcClient> {
+  const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
+  return await createIpcClient({
+    endpoint: discovery.endpoint,
+    sessionId: discovery.sessionId,
+    token: readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
+    protocolVersion: discovery.protocolVersion,
+    maxAttempts: 1,
+  });
+}
+
+/** The check, run in a fresh device folder, with `sidecar` started once its endpoint is open. */
+async function check(sidecar: (folder: string) => Promise<void>, withinMs = 1_000): Promise<SidecarReport> {
+  const folder = join(directories.create(), "d");
+  const report = checkSidecar({ directory: folder, withinMs, unattended: true });
+  await waitFor(() => existsSync(join(folder, DEVICE_DISCOVERY_FILE)));
+  const running = sidecar(folder).catch(() => {});
+  const done = await report;
+  await running;
+  return done;
+}
+
+const resultOf = (report: SidecarReport, name: SidecarCheckName) => report.checks.find((one) => one.name === name)?.result;
+
+/** Two WAVs with their words beside them, and a script that says each with the engine's timings. */
+function script(folder: string): { readonly say: string; readonly timing: { readonly endpointMs: number; readonly sttMs: number } }[] {
+  return ["What is the weather like today", "Open the front door please"].map((text, index) => {
+    const wav = join(folder, `said-${String(index)}.wav`);
+    writeFileSync(wav, wavOf(new Int16Array(16_000)));
+    writeFileSync(wav.replace(/\.wav$/u, ".txt"), `${text}\n`);
+    return { say: wav, timing: { endpointMs: 300, sttMs: 120 } };
+  });
+}
+
+/** A sidecar that asks `payloads` in order on one connection, and stops. */
+const asking = (payloads: readonly unknown[]) => async (folder: string) => {
+  const client = await connectTo(folder);
+  for (const [index, payload] of payloads.entries()) await client.request("device", payload, `fake-${String(index)}`);
+  client.close();
+};
+
+describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => {
+  it("passes the reference sidecar, tavi device simulate, on every unattended check", async () => {
+    const report = await check(async (folder) => {
+      const out = join(folder, "..", "out");
+      const [device, screen] = [await connectTo(folder), await connectTo(folder)];
+      try {
+        await simulateDevice(device, {
+          utterances: script(join(folder, "..")),
+          outDirectory: out,
+          partials: true,
+          eventTimeoutMs: 10_000,
+          reconnect: () => connectTo(folder),
+          screen: { client: screen, capabilities: SIMULATED_SCREEN_CAPABILITIES.panel },
+        });
+      } finally {
+        screen.close();
+      }
+    }, 10_000);
+    const results = Object.fromEntries(report.checks.map((one) => [one.name, one.result]));
+    expect(report.checks.filter((one) => one.result === "fail")).toEqual([]);
+    // What the simulator does not do, or was not asked to: no barge-in, no mute switch, no sensor, camera or report.
+    expect(Object.entries(results).flatMap(([name, result]) => (result === "skipped" ? [name] : []))).toEqual([
+      "interrupt",
+      "muted",
+      "sensor",
+      "camera",
+      "report",
+    ]);
+    expect(report.ok).toBe(true);
+  }, 60_000);
+
+  it.each<[string, SidecarCheckName, (folder: string) => Promise<void>]>([
+    [
+      "a sidecar that watches before it asks for settings",
+      "settings",
+      asking([{ action: "watch", camera: false }, { action: "settings" }]),
+    ],
+    [
+      "a sidecar that drops the line when a call is refused",
+      "refused",
+      asking([{ action: "settings" }, { action: "watch", camera: false }, { action: "wake" }]),
+    ],
+    [
+      "a sidecar whose partial transcripts shrink",
+      "partial",
+      asking([
+        { action: "settings" },
+        { action: "watch", camera: false },
+        { action: "partial", utteranceId: "u1", text: "hello there", stable: false },
+        { action: "partial", utteranceId: "u1", text: "hello", stable: true },
+        { action: "utterance", utteranceId: "u1", text: "hello" },
+      ]),
+    ],
+    [
+      "a sidecar that sends an utterance while its mute switch is on",
+      "muted",
+      asking([
+        { action: "settings" },
+        { action: "watch", camera: false },
+        { action: "sensor", event: "mute.on", eventId: "e1" },
+        { action: "utterance", utteranceId: "u1", text: "hello" },
+      ]),
+    ],
+    [
+      "a sidecar that reports a sensor kind it did not declare",
+      "sensor",
+      asking([
+        { action: "settings", capabilities: { kinds: ["env.reading"] } },
+        { action: "watch", camera: false },
+        { action: "sensor", kind: "audio.direction", eventId: "e1" },
+      ]),
+    ],
+    [
+      "a sidecar that says it heard more of a chunk than was sent",
+      "interrupt",
+      async (folder) => {
+        const client = await connectTo(folder);
+        const ask = async (payload: unknown, id: string) => (await client.request("device", payload, id)).result as { taskId?: string };
+        await ask({ action: "settings" }, "s");
+        await ask({ action: "watch", camera: false }, "w");
+        const turn = await ask({ action: "utterance", text: "hello there", utteranceId: "u1" }, "u");
+        await ask({ action: "interrupt", speechMs: 400, heard: { taskId: turn.taskId, chunkIndex: 0, chars: 999 } }, "i");
+        client.close();
+      },
+    ],
+    [
+      "a sidecar that reports its chunks in the wrong order",
+      "speech",
+      async (folder) => {
+        const client = await connectTo(folder);
+        const ask = async (payload: unknown, id: string) => (await client.request("device", payload, id)).result as { taskId?: string };
+        await ask({ action: "settings" }, "s");
+        await ask({ action: "watch", camera: false }, "w");
+        await ask({ action: "wake" }, "k");
+        const turn = await ask({ action: "utterance", text: "hello there", utteranceId: "u1" }, "u");
+        for (const chunkIndex of [2, 1, 0])
+          await ask({ action: "spoken", taskId: turn.taskId, chunkIndex, done: true }, `p${String(chunkIndex)}`);
+        client.close();
+      },
+    ],
+    [
+      "a sidecar that sends a frame over the limit",
+      "handshake",
+      async (folder) => {
+        const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
+        const token = readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8");
+        const socket = connect(discovery.endpoint);
+        await new Promise<void>((resolve) => socket.once("connect", resolve));
+        socket.write(
+          `${JSON.stringify({ type: "hello", protocolVersion: discovery.protocolVersion, token, sessionId: discovery.sessionId })}\n`,
+        );
+        socket.on("error", () => {});
+        socket.write(`${" ".repeat(IPC_MAX_FRAME_BYTES + 1)}\n`);
+        // The endpoint closes its end; this end, still holding what it could not send, is let go once the check is done.
+        await waitFor(() => socket.destroyed || !existsSync(join(folder, DEVICE_DISCOVERY_FILE)), 10_000);
+        socket.destroy();
+      },
+    ],
+    [
+      "a sidecar that does not come back after the owner closes the connection",
+      "reconnect",
+      async (folder) => {
+        const out = join(folder, "..", "out");
+        await simulateDevice(await connectTo(folder), { utterances: script(join(folder, "..")), outDirectory: out, eventTimeoutMs: 5_000 });
+      },
+    ],
+  ])(
+    "fails %s on %s",
+    async (_, name, sidecar) => {
+      const report = await check(sidecar);
+      expect(resultOf(report, name), JSON.stringify(report.checks)).toBe("fail");
+      expect(report.ok).toBe(false);
+    },
+    30_000,
+  );
+
+  it("sends again only a call the owner's close cut off, and only once", async () => {
+    const requests: string[] = [];
+    const refusing = {
+      request: async (_command: string, payload: { readonly action: string }) => {
+        requests.push(payload.action);
+        return { ok: false, error: { code: "UNAVAILABLE", message: "not now" } };
+      },
+      onEvent: () => () => {},
+      onClose: () => () => {},
+    } as unknown as IpcClient;
+    let reconnects = 0;
+    const out = join(directories.create(), "out");
+    await expect(
+      simulateDevice(refusing, {
+        utterances: script(join(out, "..")),
+        outDirectory: out,
+        reconnect: async () => {
+          reconnects += 1;
+          return refusing;
+        },
+      }),
+    ).rejects.toThrow("the owner refused: not now");
+    // Refused with the connection still open: not a close, so neither sent again nor connected again.
+    expect(requests).toEqual(["settings"]);
+    expect(reconnects).toBe(0);
+  });
+});

@@ -250,6 +250,14 @@ export interface SimulatorOptions {
   readonly cameraCode?: string;
   /** A simulated screen, on a connection of its own: its frames go to the transcript, and it is touched as scripted. */
   readonly screen?: { readonly client: IpcClient; readonly capabilities: DisplayCapabilities };
+  /** Send what the recogniser hears of each utterance before it ends (`device partial`), as a streaming recogniser does. */
+  readonly partials?: boolean;
+  /**
+   * Connect again, reading the folder's discovery file and cookie anew, when the owner closes the connection: the
+   * device asks for its settings and watches again, then goes on with the call the close cut off. Absent: a closed
+   * connection ends the run.
+   */
+  readonly reconnect?: () => Promise<IpcClient>;
 }
 
 export interface SimulatedTurn {
@@ -313,6 +321,21 @@ export interface SimulatedRun {
 }
 
 const DEFAULT_EVENT_TIMEOUT_MS = 60_000;
+/** How long the device tries to connect again once the owner closed the connection, and how often. */
+const RECONNECT_MS = 10_000;
+const RECONNECT_EVERY_MS = 100;
+
+/** What a streaming recogniser sends of `text` before it ends: the first half of its words, unstable, then all, stable. */
+function partialsOf(text: string): readonly (readonly [string, boolean])[] {
+  const words = text.split(/\s+/u).filter((word) => word !== "");
+  const half = words.slice(0, Math.ceil(words.length / 2)).join(" ");
+  return half === words.join(" ")
+    ? [[half, true]]
+    : [
+        [half, false],
+        [words.join(" "), true],
+      ];
+}
 const TERMINAL = { "task.completed": "completed", "task.failed": "failed", "task.stopped": "stopped" } as const;
 
 /** Run `options.utterances` through the device endpoint `client` is connected to, as the sidecar would. */
@@ -330,17 +353,86 @@ export async function simulateDevice(
   const hear = (path: string) => heardFiles.get(path) as { readonly text: string; readonly ms: number };
   mkdirSync(options.outDirectory, { recursive: true });
   const run = randomBytes(4).toString("hex");
-  let requests = 0;
-  const ask = async <Result>(payload: unknown, onResponse?: (result: unknown) => void): Promise<Result> => {
-    requests += 1;
-    const answer = await client.request("device", payload, `sim-${run}-${String(requests)}`, {
-      timeoutMs: options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS,
-      ...(onResponse === undefined ? {} : { onResponse: (response) => onResponse(response.result) }),
+  const log: string[] = [];
+  // The connection, as the device holds it: events from whichever connection is open go to every listener, and a
+  // call the owner's close cut off is sent again once the device has connected again (`reconnect`).
+  let current = client;
+  let dropped = false;
+  const listeners = new Set<(frame: Parameters<Parameters<IpcClient["onEvent"]>[0]>[0]) => void>();
+  const follow = (connection: IpcClient): void => {
+    connection.onEvent((frame) => {
+      if (connection === current) for (const listener of [...listeners]) listener(frame);
     });
+    connection.onClose(() => {
+      if (connection !== current) return;
+      dropped = true;
+      // A turn the close cut off has no subscription left: it ends now, not at the event timeout.
+      for (const queue of queues) queue.close();
+    });
+  };
+  follow(current);
+  const onEvent = (listener: (frame: Parameters<Parameters<IpcClient["onEvent"]>[0]>[0]) => void): (() => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  /** The turns waiting on their events now. */
+  const queues = new Set<EventQueue>();
+  let reconnecting: Promise<void> | undefined;
+  /** Connects again, as often as it takes within `RECONNECT_MS`, then asks for settings and watches again. */
+  const reconnect = async (connect: () => Promise<IpcClient>): Promise<void> => {
+    reconnecting ??= (async () => {
+      const until = Date.now() + RECONNECT_MS;
+      for (;;) {
+        try {
+          current = await connect();
+          break;
+        } catch (error) {
+          if (Date.now() >= until)
+            throw new TaviError("UNAVAILABLE", `the owner closed the connection and did not come back: ${errorMessage(error)}`);
+          await new Promise((resolve) => setTimeout(resolve, RECONNECT_EVERY_MS));
+        }
+      }
+      dropped = false;
+      follow(current);
+      log.push("* the owner closed the connection: connected again, with the folder's new cookie");
+      // Straight on the new connection: these calls are the reconnect's own, and do not wait for it.
+      await ask<DeviceSettingsResult>({ action: "settings" }, undefined, true);
+      await watch(true);
+    })().finally(() => {
+      reconnecting = undefined;
+    });
+    await reconnecting;
+  };
+  let requests = 0;
+  /** The owner's answer to `payload`: sent again once connected again when the owner's close cut it off. */
+  const answerOf = async (payload: unknown, onResponse?: (result: unknown) => void, reconnectsOwn = false) => {
+    requests += 1;
+    const requestId = `sim-${run}-${String(requests)}`;
+    for (let attempt = 0; ; attempt += 1) {
+      if (reconnectsOwn)
+        return await current.request("device", payload, requestId, {
+          timeoutMs: options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS,
+          ...(onResponse === undefined ? {} : { onResponse: (response) => onResponse(response.result) }),
+        });
+      if (reconnecting !== undefined) await reconnecting;
+      if (dropped && options.reconnect !== undefined) await reconnect(options.reconnect);
+      // A call the close cut off is answered as refused, or throws: either way, sent again once connected again.
+      try {
+        const answer = await current.request("device", payload, requestId, {
+          timeoutMs: options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS,
+          ...(onResponse === undefined ? {} : { onResponse: (response) => onResponse(response.result) }),
+        });
+        if (answer.ok || !dropped || options.reconnect === undefined || attempt > 0) return answer;
+      } catch (error) {
+        if (!dropped || options.reconnect === undefined || attempt > 0) throw error;
+      }
+    }
+  };
+  const ask = async <Result>(payload: unknown, onResponse?: (result: unknown) => void, reconnectsOwn = false): Promise<Result> => {
+    const answer = await answerOf(payload, onResponse, reconnectsOwn);
     if (!answer.ok) throw new TaviError("UNAVAILABLE", `the owner refused: ${answer.error?.message ?? "no reason given"}`);
     return answer.result as Result;
   };
-  const log: string[] = [];
   /** Says `text`: synthesised, then (`starting`, as it begins to sound) said aloud. */
   const say = async (into: Int16Array[], text: string, starting?: (samples: Int16Array) => Promise<void>): Promise<void> => {
     const samples = await engines.speak(text);
@@ -368,7 +460,7 @@ export async function simulateDevice(
   // Listening before it asks, and knowing its subscription as the answer comes: what follows the answer at once
   // (the cue in force) is not lost.
   let watching: string | undefined;
-  const stopWatching = client.onEvent((frame) => {
+  const stopWatching = onEvent((frame) => {
     if (watching === undefined || frame.subscriptionId !== watching) return;
     const { event } = frame;
     if (event.kind === "device.qos") {
@@ -428,14 +520,18 @@ export async function simulateDevice(
     if (options.cameraDelayMs === undefined) answer();
     else setTimeout(answer, options.cameraDelayMs).unref();
   });
-  await ask<DeviceWatchResult>(
-    picture === undefined
-      ? { action: "watch", camera: false }
-      : { action: "watch", camera: true, cameras: [{ id: DEFAULT_CAMERA_ID, zones: [...CAMERA_ZONES] }] },
-    (result) => {
-      watching = (result as DeviceWatchResult).subscriptionId;
-    },
-  );
+  async function watch(reconnectsOwn = false): Promise<void> {
+    await ask<DeviceWatchResult>(
+      picture === undefined
+        ? { action: "watch", camera: false }
+        : { action: "watch", camera: true, cameras: [{ id: DEFAULT_CAMERA_ID, zones: [...CAMERA_ZONES] }] },
+      (result) => {
+        watching = (result as DeviceWatchResult).subscriptionId;
+      },
+      reconnectsOwn,
+    );
+  }
+  await watch();
   const screen =
     options.screen === undefined
       ? undefined
@@ -468,12 +564,21 @@ export async function simulateDevice(
     const audio: Int16Array[] = [];
     const utteranceId = `sim-${run}-u${String(index)}`;
     const events = new EventQueue(options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS);
-    const off = client.onEvent((frame) => {
+    queues.add(events);
+    const off = onEvent((frame) => {
       if (frame.subscriptionId !== undefined && frame.subscriptionId === events.subscriptionId) events.push(frame.event);
     });
     try {
-      // Spoken, as if the wake word began it: the agent shows it listens before the words come.
-      if (sensor === undefined) await ask({ action: "wake", ...(step.lang === undefined ? {} : { lang: step.lang }) });
+      // Spoken, as if the wake word began it: the agent shows it listens before the words come. A refused wake is
+      // only noted: the words still go.
+      if (sensor === undefined) {
+        const woke = await answerOf({ action: "wake", ...(step.lang === undefined ? {} : { lang: step.lang }) });
+        if (!woke.ok) log.push(`* the owner refused the wake (${woke.error?.message ?? "no reason given"}): the device goes on`);
+      }
+      // What a streaming recogniser hears before the utterance ends: the first half of its words, then all of them.
+      if (sensor === undefined && options.partials === true)
+        for (const [text, stable] of partialsOf(heard.text))
+          await ask({ action: "partial", utteranceId, text, stable, ...(step.lang === undefined ? {} : { lang: step.lang }) });
       const answer = await ask<DeviceUtteranceResult | DeviceSensorResult>(
         sensor === undefined
           ? { action: "utterance", text: heard.text, utteranceId, ...(step.lang === undefined ? {} : { lang: step.lang }) }
@@ -574,6 +679,13 @@ export async function simulateDevice(
       let failure: SimulatedTurn["failure"];
       while (ended === undefined && events.subscriptionId !== undefined) {
         const event = await events.next();
+        // The owner closed the connection under the turn: it failed, and the next step connects again.
+        if (event === undefined) {
+          if (options.reconnect === undefined) throw new TaviError("UNAVAILABLE", "the owner closed the connection mid-turn");
+          failure = { code: "DISCONNECTED", message: "the owner closed the connection mid-turn" };
+          ended = "failed";
+          break;
+        }
         if (event.kind === "task.failed") failure = { code: event.errorCode, message: event.message };
         if (event.kind in TERMINAL) ended = TERMINAL[event.kind as keyof typeof TERMINAL];
         else if (event.kind === "speech.chunk" && !flushed) {
@@ -665,6 +777,7 @@ export async function simulateDevice(
         ...outputOf(record(replyName(index), audio)),
       });
     } finally {
+      queues.delete(events);
       off();
     }
   }
@@ -741,6 +854,7 @@ class EventQueue {
   subscriptionId: string | undefined;
   private readonly events: ClientEvent[] = [];
   private wake: (() => void) | undefined;
+  private closed = false;
   private readonly timeoutMs: number;
 
   constructor(timeoutMs: number) {
@@ -752,10 +866,18 @@ class EventQueue {
     this.wake?.();
   }
 
-  async next(): Promise<ClientEvent> {
+  /** The connection closed: once what came is taken, `next` answers undefined. */
+  close(): void {
+    this.closed = true;
+    this.wake?.();
+  }
+
+  /** The next event, or undefined once the connection closed and every event that came was taken. */
+  async next(): Promise<ClientEvent | undefined> {
     for (;;) {
       const event = this.events.shift();
       if (event !== undefined) return event;
+      if (this.closed) return undefined;
       const arrived = await new Promise<boolean>((resolve) => {
         const timer = setTimeout(() => resolve(false), this.timeoutMs);
         this.wake = () => {

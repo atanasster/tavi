@@ -11,7 +11,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|check-controller|check-display|ui`: a spoken device's own checks, run on the device. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -21,6 +21,7 @@ const DEVICE_ACTIONS = [
   "simulate-controller",
   "check-controller",
   "check-display",
+  "check-sidecar",
   "ui",
 ] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
@@ -88,6 +89,14 @@ Actions:
                              It asks you to touch the screen as it goes; a
                              check no one answers is skipped. Run it with no
                              owner attached
+  check-sidecar              Check a sidecar against the device endpoint, as
+                             the owner's side of it: it opens the endpoint in
+                             the device folder (stop the owner first) and
+                             answers from a script, with no data or model: the
+                             handshake, settings first, a refused call, a turn
+                             and its spoken reports, the board's load, a cue, a
+                             capture, a reconnect and an approval. It asks you
+                             to speak to the device as it goes
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -153,6 +162,13 @@ Options:
   --measured-track           (simulate) Send each reply chunk's loudness,
                              measured of the audio made for it, as it begins
                              to sound (device spoken's track)
+  --partials                 (simulate) Send what the recogniser hears of each
+                             utterance before it ends (device partial)
+  --within <ms>              (check-sidecar) How long each step is waited for
+                             (default: 30000)
+  --unattended               (check-sidecar) Nobody is at the device: what needs
+                             a person is skipped unless the sidecar does it of
+                             itself, as tavi device simulate does
   --listen <socket>          (simulate-controller) The socket to listen on
   --listen <address>         (ui) Serve on this address of the device, for a
                              phone on the same network, instead of 127.0.0.1
@@ -230,6 +246,11 @@ export interface DeviceCliOptions {
   readonly reboot?: true;
   /** (status) The owner's last sensor decisions in words, from `decisions.jsonl`. */
   readonly decisions?: true;
+  /** (simulate) Send partial transcripts before each utterance. */
+  readonly partials?: true;
+  /** (check-sidecar) How long each step is waited for, and whether nobody is at the device. */
+  readonly withinMs?: number;
+  readonly unattended?: true;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -302,6 +323,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol", "--display"],
     "check-controller": ["--baud", "--format"],
     "check-display": ["--baud", "--format"],
+    "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
@@ -311,12 +333,14 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       action === "status"
         ? ["--decisions"]
         : action === "simulate"
-          ? ["--cues", "--measured-track"]
+          ? ["--cues", "--measured-track", "--partials"]
           : action === "check-controller"
             ? ["--reboot"]
-            : action === "simulate-controller"
-              ? ["--screen-only", "--touch"]
-              : [],
+            : action === "check-sidecar"
+              ? ["--unattended"]
+              : action === "simulate-controller"
+                ? ["--screen-only", "--touch"]
+                : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       action === "check-controller" || action === "check-display"
@@ -409,6 +433,11 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
   if (action === "check-display" && positionals.length === 0)
     throw new UsageError("device check-display needs the screen's path, such as /dev/ttyACM1", DEVICE_USAGE);
+  const withinFlag = flags.get("--within");
+  const withinMs =
+    withinFlag === undefined
+      ? undefined
+      : integerFlag(withinFlag, { min: 1_000, max: 600_000 }, "--within must be 1000 to 600000 milliseconds", DEVICE_USAGE);
   const baudFlag = flags.get("--baud");
   if (baudFlag !== undefined && !(SERIAL_BAUD_RATES as readonly number[]).includes(Number(baudFlag)))
     throw new UsageError(`--baud must be one of ${SERIAL_BAUD_RATES.join(", ")}`, DEVICE_USAGE);
@@ -450,6 +479,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         decisions: switches.has("--decisions") ? (true as const) : undefined,
         cues: switches.has("--cues") ? (true as const) : undefined,
         measuredTrack: switches.has("--measured-track") ? (true as const) : undefined,
+        partials: switches.has("--partials") ? (true as const) : undefined,
+        withinMs,
+        unattended: switches.has("--unattended") ? (true as const) : undefined,
       }),
       ...dataDirectoryFlag(flags),
     },
