@@ -321,10 +321,51 @@ if grep -qx browser "$work/packs.txt"; then
   esac
 fi
 
-# The marker last, whole or not at all: it is what makes app.new complete. Everything is on disk before the swap.
+# The marker last, whole or not at all: it is what makes app.new complete. Everything is on disk before the swap:
+# app.new's files, its folders deepest first, then the home holding it, flushed by Node on this filesystem alone. Never
+# `sync`, which flushes every mounted filesystem and which one stuck mount holds forever. A flush that fails, or is
+# still going after 120 s, is said and the install goes on.
 cp "$work/marker.json" "$staging/$marker.tmp"
 mv "$staging/$marker.tmp" "$staging/$marker"
-sync
+# shellcheck disable=SC2016 # JavaScript, not the shell's
+node -e '
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const flush = (target, folder) => {
+    let fd;
+    try {
+      fd = fs.openSync(target, "r");
+      fs.fsyncSync(fd);
+    } catch (error) {
+      // Some filesystems cannot fsync a folder.
+      if (!folder) throw error;
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+  };
+  const walk = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const target = path.join(folder, entry.name);
+      if (entry.isDirectory()) walk(target);
+      else if (entry.isFile()) flush(target, false);
+    }
+    flush(folder, true);
+  };
+  const [staging, home] = process.argv.slice(1);
+  walk(staging);
+  flush(home, true);
+' "$staging" "$home" >"$work/flush.log" 2>&1 &
+flush_pid=$!
+waited=0
+while kill -0 "$flush_pid" 2>/dev/null && [ "$waited" -lt 120 ]; do
+  sleep 1
+  waited=$((waited + 1))
+done
+if kill -0 "$flush_pid" 2>/dev/null; then
+  say "writing the new install to disk has taken over 120 s; going on without waiting for it"
+elif ! wait "$flush_pid"; then
+  say "the new install could not be flushed to disk ($(tail -n 1 "$work/flush.log")); going on"
+fi
 rm -rf "$home/app.old"
 if [ -d "$home/app" ]; then mv "$home/app" "$home/app.old"; fi
 mv "$staging" "$home/app"

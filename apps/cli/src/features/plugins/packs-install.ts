@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
-import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, open, readFile, readdir, rename, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -162,8 +162,11 @@ export interface PackDeps {
   readonly mayStop: (pid: number) => boolean;
   /** Stops an owner; whether it exited. */
   readonly stop: (pid: number) => Promise<boolean>;
-  /** Everything written so far on disk (`sync`), before the renames that make it the install. */
-  readonly sync: () => Promise<void>;
+  /**
+   * `trees`, the folders about to be renamed, and the folders holding them, flushed to disk before the renames that
+   * make one the install (`flushWithin`: never every filesystem, never failing the change).
+   */
+  readonly sync: (trees: readonly string[]) => Promise<void>;
   /** A progress line. */
   readonly say: (line: string) => void;
   /** `rename`, which a test makes fail to stop a run between the two renames. */
@@ -246,8 +249,92 @@ const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(byte
 /** Writes `bytes` to `path` whole or not at all. */
 async function writeAtomically(path: string, bytes: Uint8Array | string): Promise<void> {
   const temporary = `${path}.${String(process.pid)}.tmp`;
-  await writeFile(temporary, bytes);
+  // Its bytes on disk before its name appears.
+  const handle = await open(temporary, "w");
+  try {
+    await handle.writeFile(bytes);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
   await rename(temporary, path);
+}
+
+/** How long flushing a changed install to disk may take before the change goes on without waiting for it. */
+const FLUSH_DEADLINE_MS = 120_000;
+/** Files flushed at once. */
+const FLUSH_AT_ONCE = 32;
+/** What some filesystems answer to an fsync of a folder, which they cannot do: passed over. */
+const FOLDER_FSYNC_UNSUPPORTED = new Set(["EINVAL", "ENOTSUP", "EISDIR", "EPERM", "EBADF"]);
+
+/** One file's or folder's `fsync`; a folder its filesystem cannot fsync is passed over. */
+async function fsyncPath(path: string, folder: boolean): Promise<void> {
+  try {
+    const handle = await open(path, "r");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if (!folder || !FOLDER_FSYNC_UNSUPPORTED.has(String((error as { code?: unknown }).code))) throw error;
+  }
+}
+
+/**
+ * Flushes each of `trees`: its files, a few at a time, then its folders deepest first and itself, then the folders
+ * holding the trees. Only the filesystem the install is on is touched, never every mounted one (`sync`), which one
+ * stuck mount can hold forever.
+ */
+export async function fsyncTrees(
+  trees: readonly string[],
+  fsync: (path: string, folder: boolean) => Promise<void> = fsyncPath,
+): Promise<void> {
+  for (const root of trees) {
+    if (!existsSync(root)) continue;
+    const entries = await readdir(root, { recursive: true, withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+    for (let start = 0; start < files.length; start += FLUSH_AT_ONCE)
+      await Promise.all(files.slice(start, start + FLUSH_AT_ONCE).map(async (file) => await fsync(file, false)));
+    const depth = (path: string) => path.split(sep).length;
+    const folders = entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort((a, b) => depth(b) - depth(a));
+    for (const folder of [...folders, root]) await fsync(folder, true);
+  }
+  for (const parent of new Set(trees.map((tree) => dirname(tree)))) await fsync(parent, true);
+}
+
+/**
+ * `fsyncTrees` within `deadlineMs`. A flush still going then, or one that failed, is warned about and the change goes
+ * on: its renames are what make it the install, and a flush that cannot finish must not hold them, and the lock,
+ * forever.
+ */
+export async function flushWithin(
+  trees: readonly string[],
+  options: {
+    readonly warn: (line: string) => void;
+    readonly deadlineMs?: number;
+    readonly fsync?: (path: string, folder: boolean) => Promise<void>;
+  },
+): Promise<void> {
+  const deadlineMs = options.deadlineMs ?? FLUSH_DEADLINE_MS;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<"late">((settle) => {
+    timer = setTimeout(() => settle("late"), deadlineMs);
+  });
+  const flushing = fsyncTrees(trees, options.fsync).then(() => "done" as const);
+  // A flush that fails after the deadline has nobody waiting for it.
+  flushing.catch(() => {});
+  try {
+    if ((await Promise.race([flushing, late])) === "late")
+      options.warn(say("cli.packs.flushSlow", { seconds: String(Math.ceil(deadlineMs / 1000)) }));
+  } catch (error) {
+    options.warn(say("cli.packs.flushFailed", { detail: errorMessage(error) }));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The release folder or URL to read packs from: `--from`, else the marker's, else this version's on GitHub. */
@@ -427,7 +514,7 @@ async function rebuild(
         throw new PackError("failed", say("cli.packs.checkFailed", { detail: say("cli.packs.missingAfter", { name }) }));
     await writeAtomically(join(at.next, INSTALL_MARKER), `${JSON.stringify(marker, null, 2)}\n`);
     owners = await ownersToRestart(at.app, restart, deps);
-    await deps.sync();
+    await deps.sync([at.next]);
   } catch (error) {
     await rm(at.next, { recursive: true, force: true });
     throw error;
@@ -514,7 +601,7 @@ export async function changePacks(
       const owners = await ownersToRestart(at.app, request.restart, deps);
       // The installer's renames: the tree being replaced is app.new (complete, its marker in it) until app.old is app.
       await rm(at.next, { recursive: true, force: true });
-      await deps.sync();
+      await deps.sync([at.app, at.old]);
       await deps.rename(at.app, at.next);
       await deps.rename(at.old, at.app);
       await deps.rename(at.next, at.old);
@@ -886,9 +973,7 @@ export function defaultPackDeps(print: (line: string) => void): PackDeps {
     owners: (app) => servingFrom(app),
     mayStop: (pid) => mayStop(pid),
     stop: (pid) => stopProcess(pid),
-    sync: async () => {
-      await collect("sync", [], "/");
-    },
+    sync: (trees) => flushWithin(trees, { warn: print }),
     say: print,
     rename: (from, to) => rename(from, to),
     skipChromium: !["", "0", "false"].includes(process.env["TAVI_SKIP_CHROMIUM"] ?? ""),

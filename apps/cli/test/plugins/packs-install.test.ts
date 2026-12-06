@@ -14,6 +14,8 @@ import {
   INSTALL_MARKER,
   PackError,
   changePacks,
+  flushWithin,
+  fsyncTrees,
   interruptedCleanup,
   isServiceManaged,
   locateInstallation,
@@ -148,6 +150,8 @@ function fakes(
     skipChromium?: boolean;
     failRenameAt?: number;
     platform?: NodeJS.Platform;
+    /** The flush in place of the recording one. */
+    sync?: PackDeps["sync"];
   } = {},
 ) {
   const npmCalls: { args: readonly string[]; cwd: string; offline: boolean }[] = [];
@@ -162,6 +166,8 @@ function fakes(
   let looks = 0;
   // What happened, in order: each sync and each rename.
   const steps: string[] = [];
+  // The trees each sync was asked to flush, and whether each held its marker then.
+  const synced: { trees: readonly string[]; marked: readonly boolean[] }[] = [];
   const ownersAt = (look: number): readonly OwnerProcess[] => {
     const owners = options.owners ?? [];
     if (owners.length > 0 && Array.isArray(owners[0])) {
@@ -207,8 +213,10 @@ function fakes(
     node: async () => (options.checkFails ? { code: 1, output: "Error: Cannot find module" } : { code: 0, output: `tavi ${VERSION}` }),
     owners: async () => ownersAt(looks++),
     mayStop: (pid) => !(options.denied ?? []).includes(pid),
-    sync: async () => {
+    sync: async (trees) => {
       steps.push("sync");
+      synced.push({ trees, marked: trees.map((tree) => existsSync(join(tree, INSTALL_MARKER))) });
+      await options.sync?.(trees);
     },
     stop: async (pid) => {
       stopped.push(pid);
@@ -223,7 +231,7 @@ function fakes(
     },
     skipChromium: options.skipChromium ?? true,
   };
-  return { deps, npmCalls, stopped, lines, fetched, steps };
+  return { deps, npmCalls, stopped, lines, fetched, steps, synced };
 }
 
 const install = (target: string, extra: Partial<Extract<PackRequest, { action: "install" }>> = {}): PackRequest => ({
@@ -472,6 +480,78 @@ describe("installing a pack", () => {
       "Another install into",
     );
     untouched(root);
+  });
+});
+
+describe("flushing a changed install to disk", () => {
+  it("flushes app.new, its marker written, before the renames, and the two trees a rollback swaps", async () => {
+    const folder = release();
+    const { home: root, installation } = home();
+    const context = { cliVersion: VERSION, embedded: embedded(folder) };
+    const added = fakes(folder);
+    await changePacks(installation, install("pdf", { from: folder }), context, added.deps);
+    expect(added.steps).toEqual(["sync", "rename app", "rename app.new"]);
+    expect(added.synced).toEqual([{ trees: [join(root, "app.new")], marked: [true] }]);
+    const rolled = fakes(folder);
+    await changePacks(installation, { action: "rollback", restart: false }, context, rolled.deps);
+    expect(rolled.steps[0]).toBe("sync");
+    expect(rolled.synced).toEqual([{ trees: [join(root, "app"), join(root, "app.old")], marked: [true, true] }]);
+  });
+
+  it("flushes each file, then the folders deepest first, then the tree and the folder holding it", async () => {
+    const parent = dirs.create("tavi-packs-flush-");
+    const tree = join(parent, "app.new");
+    mkdirSync(join(tree, "node_modules", "a"), { recursive: true });
+    writeFileSync(join(tree, "package.json"), "{}");
+    writeFileSync(join(tree, "node_modules", "a", "index.js"), "");
+    const flushed: string[] = [];
+    await fsyncTrees([tree], async (path, folder) => {
+      flushed.push(`${folder ? "folder" : "file"} ${relative(parent, path) || "."}`);
+    });
+    expect(flushed.slice(0, 2).sort()).toEqual([
+      `file ${join("app.new", "node_modules", "a", "index.js")}`,
+      `file ${join("app.new", "package.json")}`,
+    ]);
+    expect(flushed.slice(2)).toEqual([
+      `folder ${join("app.new", "node_modules", "a")}`,
+      `folder ${join("app.new", "node_modules")}`,
+      "folder app.new",
+      "folder .",
+    ]);
+    // The real fsync, on this filesystem.
+    await fsyncTrees([tree]);
+  });
+
+  it("goes on with a warning when the flush outlasts its deadline or fails, and the change completes", async () => {
+    const warnings: string[] = [];
+    const parent = dirs.create("tavi-packs-flush-");
+    await flushWithin([parent], { warn: (line) => warnings.push(line), deadlineMs: 20, fsync: () => new Promise(() => {}) });
+    expect(warnings).toEqual(["Writing the changed install to disk has taken over 1 s; going on without waiting for it."]);
+    await flushWithin([parent], {
+      warn: (line) => warnings.push(line),
+      fsync: async () => {
+        throw new Error("EIO: i/o error");
+      },
+    });
+    expect(warnings[1]).toBe("The changed install could not be flushed to disk (EIO: i/o error); going on.");
+
+    // A flush that never finishes does not hold the swap.
+    const folder = release();
+    const { home: root, installation } = home();
+    const lines: string[] = [];
+    const hanging = fakes(folder, {
+      sync: (trees) => flushWithin(trees, { warn: (line) => lines.push(line), deadlineMs: 20, fsync: () => new Promise(() => {}) }),
+    });
+    const outcome = await changePacks(
+      installation,
+      install("pdf", { from: folder }),
+      { cliVersion: VERSION, embedded: undefined },
+      hanging.deps,
+    );
+    expect(outcome.changed).toBe(true);
+    expect(lines.join("\n")).toContain("going on without waiting for it");
+    expect(markerOf(join(root, "app")).packs).toEqual(["core", "pdf"]);
+    expect(existsSync(join(root, "app.new"))).toBe(false);
   });
 });
 

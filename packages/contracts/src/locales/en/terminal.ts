@@ -760,6 +760,8 @@ export const terminal = {
   "cli.packs.installed":
     "Installed {packs}. The install before is kept: `tavi plugins install --rollback` goes back to it. Restart `tavi serve` to load them.",
   "cli.packs.npmFailed": "npm {verb} failed; the Tavi installed before is unchanged.",
+  "cli.packs.flushSlow": "Writing the changed install to disk has taken over {seconds} s; going on without waiting for it.",
+  "cli.packs.flushFailed": "The changed install could not be flushed to disk ({detail}); going on.",
   "cli.packs.checkFailed": "The new install does not run ({detail}); the Tavi installed before is unchanged.",
   "cli.packs.missingAfter": "{name} is not there after npm install",
   "cli.packs.playwrightLater": "Playwright could not be installed now; the browser tools stay off until: {command}",

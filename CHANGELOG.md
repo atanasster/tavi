@@ -256,6 +256,10 @@ change behaviour or stored data.
   `packs.json` and `SHA256SUMS`, always the copy it just verified. A plugin
   folder named like a pack, here in the current directory, is installed as
   that folder.
+- The installer and `tavi plugins install|remove|--rollback` no longer run
+  `sync`, which flushes every mounted filesystem and can hang on one stuck
+  mount: they fsync only the new install, and go on with a warning if that
+  has not finished after 120 s.
 - The owner's memory and start-up, measured the same way every time:
   `scripts/profile-serve.mjs` records the machine's load, whether the compile
   cache was warm or cold, the service unit's flags (`--unit-flags`) and the

@@ -770,6 +770,8 @@ export const terminal = {
   "cli.packs.installed":
     "Инсталирани: {packs}. Предишната инсталация е запазена: `tavi plugins install --rollback` връща към нея. Рестартирай `tavi serve`, за да ги зареди.",
   "cli.packs.npmFailed": "npm {verb} не успя; инсталираният досега Tavi е непроменен.",
+  "cli.packs.flushSlow": "Записът на променената инсталация на диска отне повече от {seconds} s; продължавам, без да го чакам.",
+  "cli.packs.flushFailed": "Променената инсталация не можа да се запише на диска ({detail}); продължавам.",
   "cli.packs.checkFailed": "Новата инсталация не тръгва ({detail}); инсталираният досега Tavi е непроменен.",
   "cli.packs.missingAfter": "{name} липсва след npm install",
   "cli.packs.playwrightLater": "Playwright не можа да се инсталира сега; инструментите за браузъра остават изключени до: {command}",
