@@ -938,8 +938,8 @@ TAVI_TEST_INSTALL_ROOT=$HOME/.tavi/app pnpm exec vitest run test/features/device
 ## Releases
 
 A release is the packed tarballs of every package a `tavi` install needs (the
-set the release gate installs), the pack manifest `packs.json`, `install.sh`
-and `SHA256SUMS`, attached to a
+set the release gate installs), the pack manifest `packs.json`, `install.sh`,
+`tavi-schemas-<version>.tgz` and `SHA256SUMS`, attached to a
 GitHub Release. `.github/workflows/release.yml` makes one from a tag:
 
 1. Set `version` in `apps/cli/package.json` (and the packages beside it), and
@@ -954,8 +954,16 @@ GitHub Release. `.github/workflows/release.yml` makes one from a tag:
 `scripts/pack-release.mjs` packs in this order: it builds; packs every release
 package but the CLI; writes the CLI's own copy of the pack manifest to
 `apps/cli/dist/packs.json`; packs the CLI, which ships that copy (its `files`
-include `dist`); writes the release's `packs.json`; copies `install.sh`; and
-writes `SHA256SUMS`, one line per tarball, `packs.json` and `install.sh`.
+include `dist`); writes the release's `packs.json`; copies `install.sh`; packs
+`tavi-schemas-<version>.tgz`; and writes `SHA256SUMS`, one line per tarball,
+`packs.json` and `install.sh`.
+
+`tavi-schemas-<version>.tgz` is for an implementation in another language (a
+sidecar, a controller's firmware, a display) to check itself against Tavi's
+contracts. It holds `docs/schemas` (the JSON Schemas, with their accept and
+reject vectors in `schemas/vectors`), `docs/motion-vectors` and
+`docs/display-vectors`, as folders of those names. It is no package: no pack
+names it and the installer never reads it, but `SHA256SUMS` lists it.
 
 `packs.json` (`PackManifestSchema` in `@tavi/contracts`) is the release's list
 of capability packs, from `scripts/packs.config.json`: each pack's `id`,

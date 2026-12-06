@@ -1,6 +1,6 @@
 // Packs a prebuilt Tavi for people who are not building it: every package a
 // `tavi` install needs (the set `tests/release.test.ts` packs and installs),
-// with the pack manifest, the installer and a checksum list, into
+// with the pack manifest, the installer, the schemas archive and a checksum list, into
 // `release/<version>/`. The release workflow attaches that folder to a GitHub
 // Release; `install.sh` reads it back.
 //
@@ -54,7 +54,8 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 /**
  * Packs the built workspace into `out`, in this order: every release package but the CLI; the CLI's own copy of the
  * pack manifest (`dist/packs.json`, no tarball names or digests), so it ships inside the CLI; the CLI; the release's
- * `packs.json`; the installer; `SHA256SUMS`. Both manifests are checked against their schemas before they are written.
+ * `packs.json`; the installer; the schemas (`packSchemas`); `SHA256SUMS`. Both manifests are checked against their
+ * schemas before they are written.
  * Refuses a folder that already holds a tarball. Returns the release's manifest.
  */
 export async function packRelease(out) {
@@ -75,8 +76,29 @@ export async function packRelease(out) {
   const manifest = PackManifestSchema.parse(packManifest(root, packed, { generatedAt }));
   writeFileSync(join(out, "packs.json"), json(manifest));
   copyFileSync(join(root, "scripts", "install.sh"), join(out, "install.sh"));
+  packSchemas(out, manifest.version);
   writeChecksums(out);
   return manifest;
+}
+
+/** The folders under `docs/` that `tavi-schemas-<version>.tgz` carries: the JSON Schemas with their vectors, and the motion and display vectors. */
+export const SCHEMA_FOLDERS = ["schemas", "motion-vectors", "display-vectors"];
+
+/**
+ * `tavi-schemas-<version>.tgz` in `out`: the contracts as JSON Schemas (`docs/schemas`, their accept and reject vectors
+ * in `schemas/vectors`) and the motion and display vectors, for an implementation in another language to check itself
+ * against. Not a package: no pack names it, and the installer never reads it. Returns its file name.
+ */
+export function packSchemas(out, version) {
+  const file = `tavi-schemas-${version}.tgz`;
+  // macOS's tar would add a `._` file beside each file (COPYFILE_DISABLE) and each file's extended attributes to its
+  // header (--no-xattrs), which GNU tar warns about. GNU tar 1.27+ and Windows's bsdtar take the flag too.
+  const result = spawnSync("tar", ["--no-xattrs", "-czf", join(out, file), "-C", join(root, "docs"), ...SCHEMA_FOLDERS], {
+    encoding: "utf8",
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
+  });
+  if (result.status !== 0) throw new Error(`packing the schemas failed:\n${result.stdout}${result.stderr}`);
+  return file;
 }
 
 /**

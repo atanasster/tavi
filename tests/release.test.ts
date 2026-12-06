@@ -25,7 +25,7 @@ import { importedBy } from "./support/imports.js";
 import { run } from "./support/process.js";
 import { directorySize, walk } from "./support/tree.js";
 import { underTerminal } from "./support/terminal.js";
-import { changelogSection, packRelease } from "../scripts/pack-release.mjs";
+import { SCHEMA_FOLDERS, changelogSection, packRelease } from "../scripts/pack-release.mjs";
 import { stopOwner, waitForOwner } from "../scripts/profile-serve.mjs";
 
 /** Windows skips this file's POSIX cases (`POSIX_ONLY` says why). */
@@ -128,6 +128,8 @@ const DEV_ONLY = ["tsdown", "typescript", "vitest", "turbo", "@langchain/langgra
 let packDirectory = "";
 /** The release's `packs.json`, as `packRelease` wrote it. */
 let releaseManifest: PackManifest | undefined;
+/** `tavi-schemas-<version>.tgz`: beside the tarballs, and no package. */
+let schemasFile = "";
 
 /** `releaseManifest`, once packing has written it. */
 function packsJson(): PackManifest {
@@ -266,12 +268,14 @@ beforeAll(async () => {
   });
   packDirectory = temporaryDirectory("tavi-release-pack-");
   // As a release is packed (`scripts/pack-release.mjs`): every package, the CLI last with its copy of the pack
-  // manifest, then `packs.json`, the installer and `SHA256SUMS`.
+  // manifest, then `packs.json`, the installer, the schemas archive and `SHA256SUMS`.
   releaseManifest = await packRelease(packDirectory);
+  schemasFile = `tavi-schemas-${releaseManifest.version}.tgz`;
   // Each tarball is matched to its package by the manifest it carries, not by pnpm's file name, which does not
   // round-trip a prerelease or build-metadata version.
   const byName = new Map(packages.map((entry) => [entry.name, entry]));
-  for (const file of readdirSync(packDirectory).filter((name) => name.endsWith(".tgz"))) {
+  // The schemas archive is no package: it carries no manifest.
+  for (const file of readdirSync(packDirectory).filter((name) => name.endsWith(".tgz") && name !== schemasFile)) {
     const tarball = join(packDirectory, file);
     const entry = byName.get(String(packedManifest(tarball)["name"]));
     if (entry === undefined) throw new Error(`${file} is no release package`);
@@ -280,9 +284,10 @@ beforeAll(async () => {
   }
 }, 600_000);
 
+// The installs this file made are large: removing them takes longer than a hook's default 10 s.
 afterAll(() => {
   removeTemporaryDirectories();
-});
+}, 120_000);
 
 // Windows 10 and later ship bsdtar as `tar`, and pnpm runs through node, so this half runs everywhere.
 describe("packed release artifacts", { timeout: 60_000 }, () => {
@@ -617,7 +622,7 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     expect([...sums.keys()]).toEqual(expect.arrayContaining(["packs.json", "install.sh"]));
     const listed = new Map(onDisk.packs.flatMap((pack) => pack.packages.map((entry) => [entry.file, entry] as const)));
     // The tarballs SHA256SUMS lists are exactly the ones the manifest's packs name, each with its digest and size.
-    expect([...sums.keys()].filter((file) => file.endsWith(".tgz")).sort()).toEqual([...listed.keys()].sort());
+    expect([...sums.keys()].filter((file) => file.endsWith(".tgz") && file !== schemasFile).sort()).toEqual([...listed.keys()].sort());
     for (const [file, entry] of listed) {
       expect(entry.sha256, file).toBe(sums.get(file));
       expect(entry.bytes, file).toBe(statSync(join(packDirectory, file)).size);
@@ -639,6 +644,30 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
           `${pack.id}: ${external.name}`,
         ).toBe(external.range);
       }
+  });
+
+  it("ships the schemas and both vector sets beside the tarballs, listed in SHA256SUMS, and nothing else", () => {
+    const tarball = join(packDirectory, schemasFile);
+    expect(readFileSync(join(packDirectory, "SHA256SUMS"), "utf8")).toContain(`${sha256(tarball)}  ${schemasFile}`);
+    const entries = tarballEntries(tarball)
+      .map((entry) => entry.replace(/^\.\//, ""))
+      .filter((entry) => !entry.endsWith("/"));
+    const docs = join(repositoryRoot, "docs");
+    const expected = SCHEMA_FOLDERS.flatMap((folder) =>
+      readdirSync(join(docs, folder), { recursive: true, withFileTypes: true })
+        .filter((found) => found.isFile())
+        .map((found) => relative(docs, join(found.parentPath, found.name)).split("\\").join("/")),
+    );
+    // Exactly the docs' files: no `._` file of extended attributes, nothing from elsewhere.
+    expect([...entries].sort()).toEqual(expected.sort());
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        "schemas/inspect.schema.json",
+        "schemas/vectors/inspect.json",
+        "motion-vectors/cues.json",
+        "display-vectors/face.json",
+      ]),
+    );
   });
 
   it("ships the CLI with its own copy of packs.json: the same packs, no tarball names or digests", () => {
