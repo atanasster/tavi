@@ -9,6 +9,7 @@ import { parseArgs } from "../../../src/cli/parse.js";
 import { DEVICE_DECISIONS_FILE, type SensorDecisionLine } from "../../../src/features/device/decisions.js";
 import { writeSimulatedClock } from "../../../src/features/device/device-time.js";
 import { deviceDirectoryOf } from "../../../src/features/device/folder.js";
+import { deviceStateDirectoryOf } from "../../../src/features/device/state.js";
 import { DEVICE_LEARNED_FILE, learnedWeights, readLearned, relearn } from "../../../src/features/device/learned.js";
 import { sensorCliCommand } from "../../../src/features/sensor/client.js";
 
@@ -32,10 +33,10 @@ function greeting(local: string, minute: number, stopped: boolean): SensorDecisi
   return stopped ? [line, { ...line, at: new Date(at + 3_000).toISOString(), outcome: "dismissed" }] : [line];
 }
 
-/** A data directory whose device folder logged mornings that were mostly stopped. */
+/** A data directory whose owner's state folder logged mornings that were mostly stopped. */
 function loggedMornings(): { readonly dataDirectory: string; readonly folder: string } {
   const dataDirectory = directories.create();
-  const folder = deviceDirectoryOf({ dataDirectory }, {});
+  const folder = deviceStateDirectoryOf({ dataDirectory });
   mkdirSync(folder, { recursive: true });
   const lines = Array.from({ length: 10 }, (_, index) => greeting("07:30", index * 10, index > 0)).flat();
   writeFileSync(join(folder, DEVICE_DECISIONS_FILE), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
@@ -115,7 +116,9 @@ describe("tavi sensor review", () => {
     await relearn(folder, new Date("2026-12-03T12:00:00.000Z"));
     // The owner's clock was set a month on (`device simulate-clock`): a reset made now hides the decisions of that month.
     const stepped = Date.parse("2027-01-15T09:00:00.000Z") - Date.now();
-    writeSimulatedClock(folder, stepped);
+    const deviceFolder = deviceDirectoryOf({ dataDirectory }, {});
+    mkdirSync(deviceFolder, { recursive: true });
+    writeSimulatedClock(deviceFolder, stepped);
     expect(await sensorCliCommand({ action: "review", dataDirectory, reset: "all" }, capture().io)).toBe(EXIT.ok);
     const stamped = Date.parse((await readLearned(folder)).resets["presence.entered@early"] ?? "");
     expect(Math.abs(stamped - Date.parse("2027-01-15T09:00:00.000Z"))).toBeLessThan(60_000);

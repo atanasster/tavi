@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 
@@ -56,6 +56,7 @@ import { speechChunkId } from "../../src/features/device/speech-track.js";
 import { modelStateOf } from "../../src/features/device/models.js";
 import { loadedSensorHub, sensorHubOf } from "../../src/features/device/sensors.js";
 import { DEVICE_DECISIONS_FILE, decisionWords, readDeviceDecisions } from "../../src/features/device/decisions.js";
+import { deviceStateDirectoryOf } from "../../src/features/device/state.js";
 import { sensorCliCommand } from "../../src/features/sensor/client.js";
 import { MOTION_TOOL_IDS } from "../../src/features/device/motion-tools.js";
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
@@ -594,7 +595,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     ]);
     expect(events.at(-1)?.kind).toBe("task.completed");
     // Its stages are logged for `tavi device status`: timings only.
-    const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    const stagesPath = join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
     // The turn's line, once it is whole: a line is appended, so the file may be read part-written.
     await waitFor(() => existsSync(stagesPath) && readFileSync(stagesPath, "utf8").endsWith("\n"));
     const stages = JSON.parse(readFileSync(stagesPath, "utf8").split("\n")[0] ?? "") as Record<string, unknown>;
@@ -857,7 +858,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(status.out()).toContain("silence that ended the utterance (device): p50 600 ms, p95 600 ms");
     expect(status.out()).toContain("silent after being talked over (device): p50 120 ms, p95 120 ms");
     // The fast intent's few milliseconds stay out of a turn's end.
-    const lines = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8")
+    const lines = readFileSync(join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8")
       .trim()
       .split("\n");
     const turnLine = lines.find((line) => line.includes('"device:t2"') && line.includes("doneMs")) ?? "{}";
@@ -892,7 +893,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       ["One moment.", "oneMoment", 0],
       ["It is sunny.", undefined, 0],
     ]);
-    const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    const stagesPath = join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
     // The turn's line, once it is whole: a line is appended, so the file may be read part-written.
     await waitFor(() => existsSync(stagesPath) && readFileSync(stagesPath, "utf8").endsWith("\n"));
     const stages = JSON.parse(readFileSync(stagesPath, "utf8").split("\n")[0] ?? "") as Record<string, number>;
@@ -1576,7 +1577,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(interrupted.turns[0]?.bargeIn).toMatchObject({ heard: "Wait, stop" });
     expect(interrupted.turns[1]).toMatchObject({ kind: "intent", timed: true });
     // The timing is filed under the utterance the owner was sent: its line is appended once the report is in.
-    const stagesPath = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    const stagesPath = join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
     const engineLines = (): string[] =>
       existsSync(stagesPath)
         ? readFileSync(stagesPath, "utf8")
@@ -1694,7 +1695,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await device.request("device", utterance("What is the weather like?", "u2"), "u2")).result).toEqual({ kind: "muted" });
     const partial = { action: "partial", utteranceId: "u3", text: "Tell me a story", stable: true };
     expect((await device.request("device", partial, "p1")).result).toEqual({ backchannel: false, prefilling: false });
-    const kept = join(deviceDirectoryOf({ dataDirectory: directory }), "mute.json");
+    const kept = join(deviceStateDirectoryOf({ dataDirectory: directory }), "mute.json");
     await waitFor(() => existsSync(kept));
     expect(mode(kept)).toBe("600");
     // Nothing was started or saved in Home.
@@ -1702,6 +1703,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(await repositories.tasks.homeOf("default", "operator")).toBeUndefined();
     await device.close();
     await first.shutdown("restart");
+    // A reboot empties a device folder in /run: the switch is under the data directory, and survives it.
+    rmSync(deviceDirectoryOf({ dataDirectory: directory }), { recursive: true, force: true });
 
     await startDevice(directory);
     const again = await attachDevice(directory);
@@ -1843,7 +1846,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       "speech ignored for its direction: 4 since the owner started (3 from 130°..160° (tv), 1 on ignored beams)",
     );
     // The log keeps numbers, never the words.
-    const stages = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    const stages = join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
     await waitFor(() => existsSync(stages) && readFileSync(stages, "utf8").includes('"ignored"'));
     const log = readFileSync(stages, "utf8");
     expect(log).toContain('"speech":"utterance","azimuthDeg":145,"sector":"130..160:tv"');
@@ -2032,7 +2035,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(() => proposedSeen.length === 1);
     expect(proposedSeen[0]).toMatchObject({ origin: "device", author: "model", memoryKind: "preference", recordId: proposal?.recordId });
     // The log keeps numbers only.
-    const log = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "directions.jsonl"), "utf8");
+    const log = readFileSync(join(deviceStateDirectoryOf({ dataDirectory: directory }), "directions.jsonl"), "utf8");
     expect(log).toContain('"azimuthDeg":145,"outcome":"dismissed"');
     expect(log).not.toContain("time");
     // Approved, speech from there is not acted on.
@@ -2191,7 +2194,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(loadedSensorHub(handle.runtime)?.limiter.backoff("presence.entered")).toBe(2);
     // The next arrival is told it was dismissed a moment ago.
     await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a2" }, "a2");
-    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const folder = deviceStateDirectoryOf({ dataDirectory: directory });
     await waitFor(
       () =>
         existsSync(join(folder, DEVICE_DECISIONS_FILE)) && readFileSync(join(folder, DEVICE_DECISIONS_FILE), "utf8").split("\n").length > 3,
@@ -2224,7 +2227,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(limiter()?.backoff("presence.entered")).toBe(2);
     await device.request("device", { action: "sensor", event: "mute.off", eventId: "m2" }, "m2");
     // A wave decided on the prior, then, with a lesson against waves, on what was learned.
-    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const folder = deviceStateDirectoryOf({ dataDirectory: directory });
     const wave = (id: string) => device.request("device", { action: "sensor", event: "gesture.wave", eventId: id }, id);
     const waved = await requestWithSubscription(device, "device", { action: "sensor", event: "gesture.wave", eventId: "w1" }, "w1");
     waved.off();
@@ -2245,7 +2248,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const directory = directories.create();
     const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
     const repositories = handle.runtime.store.asPort().repositories;
-    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const folder = deviceStateDirectoryOf({ dataDirectory: directory });
     const lesson = ["early", "day", "evening"].map((period) => ({ kind: "gesture.wave", period, shift: -3, samples: 10, acceptRate: 0 }));
     const learned = JSON.stringify({ version: 1, shifts: lesson, accepted: [], resets: {} });
     writeFileSync(join(folder, "learned.json"), learned);
@@ -2325,7 +2328,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       ].join("\n"),
     );
     // What was decided, in words, and nothing a source said beyond its kind.
-    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const folder = deviceStateDirectoryOf({ dataDirectory: directory });
     await waitFor(
       () =>
         existsSync(join(folder, DEVICE_DECISIONS_FILE)) && readFileSync(join(folder, DEVICE_DECISIONS_FILE), "utf8").split("\n").length > 4,
@@ -2610,7 +2613,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(requests[0]).toMatch(/camera-frame:[0-9a-f-]{36}/);
     // Timed: the camera's answer is in the turn's stages.
     const stages = JSON.parse(
-      readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8").split("\n")[0] ?? "",
+      readFileSync(join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8").split("\n")[0] ?? "",
     );
     expect(stages).toHaveProperty("captureMs");
   });

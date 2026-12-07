@@ -33,6 +33,7 @@ import {
   type Level,
 } from "./audio.js";
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
+import { deviceStateDirectoryOf } from "./state.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
@@ -223,15 +224,16 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
       models.push({ name: model.name, file: model.file, state: await modelStateOf(modelsDirectory, model) });
   }
   const settings = endpoint.settings;
-  // How its spoken turns have gone, from the owner's log in the folder, and the board itself, as `tavi doctor` sees it.
-  const logged = await readDeviceStages(path).then(
+  // How its spoken turns have gone, from the owner's log in its state folder, and the board itself, as `tavi doctor` sees it.
+  const stateFolder = deviceStateDirectoryOf(options);
+  const logged = await readDeviceStages(stateFolder).then(
     (turns) => ({ ok: true as const, summary: stageSummary(turns) }),
     (error: unknown) => ({ ok: false as const, error: errorMessage(error) }),
   );
   const stages = logged.ok ? logged.summary : { error: logged.error };
   const decided =
     options.decisions === true
-      ? await readDeviceDecisions(path, DECISIONS_SHOWN).then(
+      ? await readDeviceDecisions(stateFolder, DECISIONS_SHOWN).then(
           (decisions) => ({ ok: true as const, decisions }),
           (error: unknown) => ({ ok: false as const, error: errorMessage(error) }),
         )

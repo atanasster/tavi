@@ -9,7 +9,7 @@ import type { SpeechTransform, SpokenEvents } from "./speech-stream.js";
 
 /**
  * How long a spoken turn took to its first piece of speech and to its end, kept for `tavi device status`: one line
- * a turn in `<device folder>/stages.jsonl`, the newest 50. A fast intent has a line of its own, and what the device
+ * a turn in `<state folder>/stages.jsonl`, the newest 50. A fast intent has a line of its own, and what the device
  * measured of a turn (`device timing`) a line beside it, under the same key, merged as it is read. Timings only:
  * never what was said or heard.
  */
@@ -118,7 +118,7 @@ export function timedSpeech(
 }
 
 /**
- * Appends `stages` to the device folder's log, keeping the newest `DEVICE_STAGES_KEPT`: written one turn at a time
+ * Appends `stages` to the state folder's log, keeping the newest `DEVICE_STAGES_KEPT`: written one turn at a time
  * (in order), read back after each append, and cut back by a rewrite only once it holds twice as many.
  */
 export function deviceStagesLog(
@@ -145,7 +145,7 @@ export function deviceStagesLog(
 }
 
 /**
- * The newest `DEVICE_STAGES_KEPT` turns in the device folder's log; none when there is no log, a bad line skipped.
+ * The newest `DEVICE_STAGES_KEPT` turns in the state folder's log; none when there is no log, a bad line skipped.
  * A log that is there but cannot be read (it is the owner's, `0600`) throws.
  */
 export async function readDeviceStages(directory: string): Promise<readonly DeviceTurnStages[]> {

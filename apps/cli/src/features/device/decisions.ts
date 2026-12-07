@@ -7,7 +7,7 @@ import type { SensorAction, SensorFeature, SensorRule } from "@tavi/sensors";
 
 /**
  * What the owner decided of each sensor observation that could start something, kept for `tavi device status
- * --decisions` and the replay eval: one line a decision in `<device folder>/decisions.jsonl`, mode `0600`. Numbers
+ * --decisions` and the replay eval: one line a decision in `<state folder>/decisions.jsonl`, mode `0600`. Numbers
  * and names only: the features the model read, its score, the rule that fired, what it chose and what came of it;
  * never a transcript or a `data` string a source sent. Past `DEVICE_DECISIONS_MAX_BYTES` it is moved aside to
  * `decisions.jsonl.1` once, replacing the one before.
@@ -39,7 +39,7 @@ export interface SensorDecisionLine {
   readonly features: Readonly<Partial<Record<SensorFeature, number>>>;
 }
 
-/** Appends decisions to the device folder's log, in order, moving a full log aside first. */
+/** Appends decisions to the state folder's log, in order, moving a full log aside first. */
 export function deviceDecisionsLog(
   directory: string,
   onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,
@@ -60,12 +60,12 @@ export function deviceDecisionsLog(
   };
 }
 
-/** The newest `limit` decisions in the device folder's log; none when there is none, a bad line skipped. */
+/** The newest `limit` decisions in the state folder's log; none when there is none, a bad line skipped. */
 export async function readDeviceDecisions(directory: string, limit: number): Promise<readonly SensorDecisionLine[]> {
   return (await decisionsIn(join(directory, DEVICE_DECISIONS_FILE))).slice(-limit);
 }
 
-/** Every decision the device folder keeps, oldest first: the log moved aside, then the log. */
+/** Every decision the state folder keeps, oldest first: the log moved aside, then the log. */
 export async function readAllDeviceDecisions(directory: string): Promise<readonly SensorDecisionLine[]> {
   const path = join(directory, DEVICE_DECISIONS_FILE);
   return [...(await decisionsIn(`${path}.1`)), ...(await decisionsIn(path))];

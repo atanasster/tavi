@@ -131,7 +131,7 @@ Options:
                              {"models":[{"name","url","sha256","file"}]}
   --decisions                (status) The owner's last sensor decisions in
                              words, such as "14:02 someone arrived: greeted",
-                             from decisions.jsonl in the device folder
+                             from decisions.jsonl in the owner's state folder
   --models <path>            (setup, status) Where the models are kept
                              (default: /var/lib/tavi-device/models)
   --seconds <n>              (test-mic) How long to listen, 1-${String(MAX_MIC_TEST_SECONDS)} (default: ${String(DEFAULT_MIC_TEST_SECONDS)})

@@ -184,7 +184,7 @@ asked for one snapshot only when Home looks through it, follows the same
 rules, and is off while the sensors are paused. The camera button in the web
 chat takes a picture only when you press **Take**, and it becomes an ordinary
 photo attachment. The owner writes what it decided about each sensor
-event to `decisions.jsonl` in the device folder (the kind, its source, the
+event to `decisions.jsonl` in its state folder, `<data-dir>/device-state` (the kind, its source, the
 decision and its numbers; a full 5 MiB log moves to `decisions.jsonl.1`, so
 at most two are kept), and, with `sensor.learn on`, what it learned from them to
 `learned.json` beside it.

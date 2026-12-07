@@ -28,6 +28,7 @@ import { configCommand } from "../config/client.js";
 import { listCredentialRefs } from "../credentials/store.js";
 import { deviceNow } from "../device/device-time.js";
 import { deviceDirectoryOf } from "../device/folder.js";
+import { deviceStateDirectoryOf } from "../device/state.js";
 import { parseAdoptedShifts, readLearned, relearn, writeLearned, type LearnedFile, type RelearnResult } from "../device/learned.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
 
@@ -226,13 +227,13 @@ async function reportCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
   return EXIT.unavailable;
 }
 
-/** `tavi sensor review`: the device folder's learned shifts as statements, after accepting or resetting one. */
+/** `tavi sensor review`: the learned shifts in the owner's state folder as statements, after accepting or resetting one. */
 async function reviewCommand(
   options: ResolvedDataDirectory<SensorCliOptions>,
   io: CliIo,
   now: () => Date = () => new Date(),
 ): Promise<number> {
-  const directory = deviceDirectoryOf(options);
+  const directory = deviceStateDirectoryOf(options);
   if (options.relearn === true) return await relearnCommand(directory, options, io, now);
   const { shiftKey, shiftStatement } = await import("@tavi/sensors");
   let file: LearnedFile;

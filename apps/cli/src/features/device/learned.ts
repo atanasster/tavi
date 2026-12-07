@@ -10,7 +10,7 @@ import { z } from "zod";
 import { readAllDeviceDecisions } from "./decisions.js";
 
 /**
- * What the owner learned of the person's answers to its sensors (`sensor.learn`), kept in `<device folder>/learned.json`,
+ * What the owner learned of the person's answers to its sensors (`sensor.learn`), kept in `<state folder>/learned.json`,
  * mode `0600`: each shift of a kind's bias for a part of the day, the ones the person accepted (kept as they are
  * until reset) and when each was last reset (only answers after it are learned from). `tavi sensor review` reads and
  * changes it; the owner reads it again whenever it changed. Numbers and kind names only.
@@ -40,7 +40,7 @@ export type LearnedFile = z.infer<typeof LearnedFileSchema>;
 
 const EMPTY_LEARNED: LearnedFile = { version: 1, shifts: [], accepted: [], resets: {} };
 
-/** The device folder's `learned.json`; empty when there is none. A file that is not one is an error. */
+/** The state folder's `learned.json`; empty when there is none. A file that is not one is an error. */
 export async function readLearned(directory: string): Promise<LearnedFile> {
   const text = await readFile(join(directory, DEVICE_LEARNED_FILE), "utf8").catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -87,7 +87,7 @@ export interface RelearnOptions {
 }
 
 /**
- * Learns again from the device folder's decision log: the shifts its answers bear out, accepted ones kept as they
+ * Learns again from the state folder's decision log: the shifts its answers bear out, accepted ones kept as they
  * are. They replace the ones in use only when a replay of the stored log scores them no worse (`promotes`).
  */
 export async function relearn(directory: string, now: Date, options: RelearnOptions = {}): Promise<RelearnResult> {

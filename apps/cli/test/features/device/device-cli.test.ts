@@ -379,7 +379,9 @@ describe("tavi device", () => {
       doneMs: firstSpeechMs * 3,
       end: "task.completed",
     }));
-    writeFileSync(join(folder, "stages.jsonl"), `${turns.map((turn) => JSON.stringify(turn)).join("\n")}\n`);
+    // The owner's log is in its state folder, under the data directory.
+    mkdirSync(join(data, "device-state"), { mode: 0o700 });
+    writeFileSync(join(data, "device-state", "stages.jsonl"), `${turns.map((turn) => JSON.stringify(turn)).join("\n")}\n`);
     const host = hostWith({
       board: async () => ({ clockSynced: false, power: { now: ["under-voltage"], sinceBoot: ["under-voltage", "throttled"] } }),
     });

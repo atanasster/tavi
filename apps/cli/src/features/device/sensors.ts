@@ -104,8 +104,8 @@ export function sensorStateOf(runtime: object): SensorState {
   return made;
 }
 
-/** Where the mute switch and the sensor pause are kept in the device folder, mode `0600`: `{ "muted": true, "paused": false }`. */
-const DEVICE_MUTE_FILE = "mute.json";
+/** Where the mute switch and the sensor pause are kept in the owner's state folder, mode `0600`: `{ "muted": true, "paused": false }`. */
+export const DEVICE_MUTE_FILE = "mute.json";
 
 /** The switches kept across a restart. */
 export interface DeviceSwitches {
@@ -113,17 +113,30 @@ export interface DeviceSwitches {
   readonly paused: boolean;
 }
 
-/** What the device folder says of the switches; each off with no file, or one that cannot be read. */
-export function readSwitches(directory: string): DeviceSwitches {
+/**
+ * What the state folder says of the switches: each off with no file. A file that is there but cannot be read or
+ * parsed fails closed: muted (`onUnreadable` is told why), for a device must never hear after a switch it cannot read.
+ */
+export function readSwitches(directory: string, onUnreadable: (error: unknown) => void = () => {}): DeviceSwitches {
+  let text: string;
   try {
-    const kept = JSON.parse(readFileSync(join(directory, DEVICE_MUTE_FILE), "utf8")) as { muted?: unknown; paused?: unknown };
-    return { muted: kept.muted === true, paused: kept.paused === true };
-  } catch {
-    return { muted: false, paused: false };
+    text = readFileSync(join(directory, DEVICE_MUTE_FILE), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { muted: false, paused: false };
+    onUnreadable(error);
+    return { muted: true, paused: false };
+  }
+  try {
+    const kept = JSON.parse(text) as { muted?: unknown; paused?: unknown } | null;
+    if (typeof kept !== "object" || kept === null || Array.isArray(kept)) throw new Error(`${DEVICE_MUTE_FILE} is not an object`);
+    return { muted: kept.muted !== false, paused: kept.paused === true };
+  } catch (error) {
+    onUnreadable(error);
+    return { muted: true, paused: false };
   }
 }
 
-/** Keeps the switches in the device folder, replacing the file whole. */
+/** Keeps the switches in the state folder, replacing the file whole. */
 export async function saveSwitches(directory: string, switches: DeviceSwitches): Promise<void> {
   const path = join(directory, DEVICE_MUTE_FILE);
   await writeFile(`${path}.tmp`, JSON.stringify({ muted: switches.muted, paused: switches.paused }), { mode: 0o600 });

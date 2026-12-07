@@ -40,6 +40,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
+import { openDeviceState } from "../features/device/state.js";
 import { OWNER_TIME, readSimulatedClock, removeSimulatedClock, writeSimulatedClock } from "../features/device/device-time.js";
 import {
   loadedSensorHub,
@@ -853,6 +854,20 @@ export async function serve(
       runtime.logger.warn("--simulate is ignored: it needs --profile device on a Unix owner");
     // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
     if (runtime.memoryProfile.deviceProfile && !pipe) {
+      // The owner's own state (switches, what it learned, its logs) is under the data directory, not the device folder,
+      // which may be emptied at boot: an owner from before kept them there, and they move now.
+      const stateFolder = await openDeviceState(options, (file) =>
+        runtime.logger.info("moved the device's state into the data directory", { file }),
+      );
+      // Muted before the restart: still muted, until the sidecar says the switch is off; paused sensors stay paused. A
+      // switch file that cannot be read is muted. Set before the endpoint takes a request, so none meets it unread.
+      const switches = readSwitches(stateFolder, (error) =>
+        runtime.logger.warn("the device's mute switch could not be read: muted until the switch is set again", {
+          error: errorMessage(error),
+        }),
+      );
+      sensorStateOf(runtime).muted = switches.muted;
+      sensorStateOf(runtime).paused = switches.paused;
       device = await openDeviceEndpoint({
         directory: deviceDirectoryOf(options),
         dataDirectory: options.dataDirectory,
@@ -863,10 +878,6 @@ export async function serve(
           dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
       });
-      // Muted before the restart: still muted, until the sidecar says the switch is off; paused sensors stay paused.
-      const switches = readSwitches(deviceDirectoryOf(options));
-      sensorStateOf(runtime).muted = switches.muted;
-      sensorStateOf(runtime).paused = switches.paused;
       // The device's sensors are its owner's: the hub is loaded now, and starts knowing whether the switch is on.
       (await sensorHubOf(runtime)).world.note({ kind: "muted", muted: sensorStateOf(runtime).muted });
       // What they say reaches Home's step note and the heartbeat's timing, and the model may read it all.
@@ -902,7 +913,7 @@ export async function serve(
       let savingSwitches: Promise<void> = Promise.resolve();
       state.saveSwitches = async (kept) => {
         savingSwitches = savingSwitches
-          .then(async () => await saveSwitches(deviceDirectoryOf(options), kept))
+          .then(async () => await saveSwitches(stateFolder, kept))
           .catch((error: unknown) =>
             runtime.logger.warn("the device's mute switch and sensor pause could not be saved", { error: errorMessage(error) }),
           );
@@ -911,25 +922,25 @@ export async function serve(
         tellDeviceState(runtime, deviceQosOf(runtime).current);
       };
       // Each spoken turn's time to its first word and to its end, for `tavi device status`.
-      const stagesLog = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      const stagesLog = deviceStagesLog(stateFolder, (message, fields) => runtime.logger.warn(message, fields));
       // Each line also on the inspector feed, while someone watches.
       state.deviceStages = (stages) => {
         stagesLog(stages);
         inspectDeviceLine(runtime.inspectHub, "stage.timing", stages);
       };
       // How long the device takes to sound a chunk once sent, learnt from those turns, for a sidecar that does not say.
-      playbackDirectories.set(runtime, deviceDirectoryOf(options));
+      playbackDirectories.set(runtime, stateFolder);
       refreshPlaybackLag(runtime);
       // What the owner decided of each sensor observation, for `tavi device status --decisions`.
-      const decisionsLog = deviceDecisionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      const decisionsLog = deviceDecisionsLog(stateFolder, (message, fields) => runtime.logger.warn(message, fields));
       state.deviceDecisions = (line) => {
         decisionsLog(line);
         inspectDeviceLine(runtime.inspectHub, "sensor.decision", line);
       };
       // Where spoken requests came from, and which were dismissed: a sector to ignore is learned from it.
-      state.deviceDirections = deviceDirectionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
+      state.deviceDirections = deviceDirectionsLog(stateFolder, (message, fields) => runtime.logger.warn(message, fields));
       // What it learned of those decisions' answers, read with `sensor.learn` on.
-      state.deviceLearned = learnedWeights(deviceDirectoryOf(options), {
+      state.deviceLearned = learnedWeights(stateFolder, {
         now: () => new Date(runtime.clock.now()),
         monotonicMs,
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
@@ -1212,15 +1223,15 @@ const DISPATCHED_IPC_COMMANDS = [
 interface DispatchState {
   /** Set once shutdown begins: no new command is started after it. */
   stopping: boolean;
-  /** A device owner's log of its spoken turns' stages (`stages.jsonl` in the device folder), set once it opens. */
+  /** A device owner's log of its spoken turns' stages (`stages.jsonl` in its state folder), set once it opens. */
   deviceStages?: (stages: DeviceStagesLine) => void;
-  /** A device owner's log of its sensor decisions (`decisions.jsonl` in the device folder), set once it opens. */
+  /** A device owner's log of its sensor decisions (`decisions.jsonl` in its state folder), set once it opens. */
   deviceDecisions?: (line: SensorDecisionLine) => void;
   /** Where requests came from, and which the person dismissed (`deviceDirectionsLog`): what a learned sector comes from. */
   deviceDirections?: ReturnType<typeof deviceDirectionsLog>;
-  /** A device owner's sensor weights with what it learned (`learned.json` in the device folder), set once it opens. */
+  /** A device owner's sensor weights with what it learned (`learned.json` in its state folder), set once it opens. */
   deviceLearned?: (localHour: number) => Promise<SensorWeights>;
-  /** Keeps a device owner's mute switch and sensor pause in its folder (`DEVICE_MUTE_FILE`), set once it opens. */
+  /** Keeps a device owner's mute switch and sensor pause in its state folder (`DEVICE_MUTE_FILE`), set once it opens. */
   saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;

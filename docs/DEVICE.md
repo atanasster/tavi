@@ -147,17 +147,23 @@ These are decided for the first engine. The candidates in the model table are me
 
 A spoken device runs two processes: the owner (`tavi serve --profile device`), which thinks, and a sidecar (`tavi-device`), which listens and speaks. The sidecar runs as a system user of its own, with the microphone and the speaker and nothing else, and reaches the owner through an endpoint made for it. The owner's own endpoint stays its user's only.
 
-Under the device profile the owner opens the device endpoint in a folder of its own: `TAVI_DEVICE_DIR`, else `<data-dir>/device` ([CONFIGURATION.md](CONFIGURATION.md#environment-variables)). A data directory is private, so a sidecar under another user needs the folder outside it, such as `/run/tavi-device`. The folder holds three files, all made again at each start and removed when the owner stops, and the owner's logs of its spoken turns and its sensor decisions:
+Under the device profile the owner opens the device endpoint in a folder of its own: `TAVI_DEVICE_DIR`, else `<data-dir>/device` ([CONFIGURATION.md](CONFIGURATION.md#environment-variables)). A data directory is private, so a sidecar under another user needs the folder outside it, such as `/run/tavi-device`. The folder holds three files, all made again at each start and removed when the owner stops, and nothing else of the owner's, so a folder in `/run`, emptied at boot, loses nothing:
 
 | File | Mode | What it is |
 | --- | --- | --- |
 | `device.sock` | `0660` | The socket the sidecar connects to. |
 | `device.token` | `0640` | The device's cookie: its own, never the owner's. |
 | `device.json` | `0640` | Where the socket is, and which owner bound it (`DeviceDiscoverySchema`). |
-| `stages.jsonl` | `0600` | How long the last 50 spoken turns and fast intents took, the owner's timings and the sidecar's (`timing`) side by side: timings only, never what was said. The owner's alone, and kept across restarts; `tavi device status` reads it. |
+
+What the owner alone reads and writes it keeps under the data directory, in `<data-dir>/device-state` (mode `0700`), which a reboot does not empty. An owner from before this kept them in the device folder: it moves them at its next start.
+
+| File | Mode | What it is |
+| --- | --- | --- |
+| `stages.jsonl` | `0600` | How long the last 50 spoken turns and fast intents took, the owner's timings and the sidecar's (`timing`) side by side: timings only, never what was said. The owner's alone, and kept across restarts and reboots; `tavi device status` reads it. |
 | `decisions.jsonl` | `0600` | What the owner decided of each sensor observation that could start something: the numbers the decision model read, its score, the rule that fired, what it chose and what came of it. Never a transcript or a word a sensor sent. Up to 5 MiB, then moved aside to `decisions.jsonl.1` once. The owner's alone; `tavi device status --decisions` reads it. |
-| `mute.json` | `0600` | Whether the mute switch was on, so a device muted before a restart stays muted after it until the sidecar says the switch is off, and whether the sensors were paused. The owner's alone. |
+| `mute.json` | `0600` | Whether the mute switch was on, so a device muted before a restart or a reboot stays muted after it until the sidecar says the switch is off, and whether the sensors were paused. One that is there but cannot be read counts as muted. The owner's alone. |
 | `directions.jsonl` | `0600` | Where each spoken request the owner acted on came from, rounded to 5°, and which the person dismissed soon after: numbers only, never the words. Kept to the last 30 days once it grows. The owner's alone; it learns sectors to ignore from it. |
+| `learned.json` | `0600` | With `sensor.learn on`, what the owner learned of your answers to its sensors, which `tavi sensor review` shows and changes. The owner's alone. |
 
 The folder is made `0750` when it is missing, and the owner refuses to start on one that is someone else's, that other users can enter, or that its group can write. Who may talk to the owner is the folder's group: give it the sidecar's group (`chgrp tavi-device /run/tavi-device`) and add no one else. The owner gives its three files the folder's group, so it must be a member of that group itself. One owner serves a device folder at a time: an owner started on a folder whose socket another owner still listens on is refused before it touches anything there, so the first keeps its cookie and its sidecar, while a socket an owner left as it crashed is cleared. The socket's path must fit a unix socket (100 bytes), or the owner refuses to start and says how long it is. To run more than one owner on a computer, give each a data directory and a device folder of its own ([OPERATIONS.md](OPERATIONS.md#running-on-a-board)).
 

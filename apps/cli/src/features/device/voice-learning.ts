@@ -12,9 +12,9 @@ import {
 import { errorMessage } from "@tavi/contracts/util";
 
 /**
- * What the owner learns of where speech comes from (`DEVICE-CONTRACTS-HEARING-SENSORS-PLAN.md` 4.3): each spoken
+ * What the owner learns of where speech comes from: each spoken
  * request it acted on that said where it came from, and each the person dismissed ("stop", "I wasn't talking to you")
- * soon after, as numbers only in `<device folder>/directions.jsonl`, mode `0600`: when, the direction rounded to 5°,
+ * soon after, as numbers only in `<state folder>/directions.jsonl`, mode `0600`: when, the direction rounded to 5°,
  * and which it was. Never the words. When at least `VOICE_DISMISSALS_TO_LEARN` dismissals within
  * `VOICE_LEARN_WINDOW_DAYS` fall in one `LEARNED_SECTOR_WIDTH_DEG` sector, and make at least `VOICE_LEARN_MIN_SHARE`
  * of the requests from there, the owner proposes that sector as a memory for the person to approve.
@@ -41,7 +41,7 @@ export const roundedAzimuth = (degrees: number): number => {
   return rounded > 180 ? rounded - 360 : rounded <= -180 ? rounded + 360 : rounded;
 };
 
-/** The device folder's direction log: append a line, and read them all. Lines past the window are dropped when it grows. */
+/** The state folder's direction log: append a line, and read them all. Lines past the window are dropped when it grows. */
 export function deviceDirectionsLog(
   directory: string,
   onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,

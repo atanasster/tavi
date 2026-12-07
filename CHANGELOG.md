@@ -19,6 +19,11 @@ change behaviour or stored data.
   `TAVI_INSTALL_PROFILE=device TAVI_PACKS=…` starts again from core and the
   packs named, and `tavi plugins install --rollback` undoes the last change.
   See [Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
+- A device owner keeps its mute switch, what it learned and its logs in
+  `<data-dir>/device-state` instead of the device folder, which may be in
+  `/run` and emptied at boot; it moves them there at its first start. A
+  device muted before a reboot is now still muted after it, and a switch
+  file that cannot be read counts as muted.
 - The CLI no longer carries a copy of the web canvas (`ui-dist/`): `tavi ui`
   serves the `web-ui` pack's `@tavi/canvas` only. The prebuilt installer
   installs it with a full install, so nothing changes there. A core-only
