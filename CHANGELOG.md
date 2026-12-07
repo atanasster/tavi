@@ -19,6 +19,12 @@ change behaviour or stored data.
   `TAVI_INSTALL_PROFILE=device TAVI_PACKS=…` starts again from core and the
   packs named, and `tavi plugins install --rollback` undoes the last change.
   See [Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
+- The CLI no longer carries a copy of the web canvas (`ui-dist/`): `tavi ui`
+  serves the `web-ui` pack's `@tavi/canvas` only. The prebuilt installer
+  installs it with a full install, so nothing changes there. A core-only
+  install has no web UI until `tavi plugins install web-ui`; one made with
+  `npm` from the CLI's tarball alone has none until `@tavi/canvas` is
+  installed beside it (`tavi plugins install web-ui` prints the command).
 
 ### Added
 
@@ -269,12 +275,10 @@ change behaviour or stored data.
   (`npx playwright install chromium`).
 - The web canvas is a package of its own: `@tavi/canvas` (the `web-ui`
   pack, renamed from `@tavi/ui`) packs the canvas's build and is installed
-  beside the CLI, which serves it from there. The CLI still carries its copy
-  in `ui-dist/` for one release, and serves that when the package is absent.
-  With neither, `tavi ui` prints `The web UI is not installed. Install it
-  with: tavi plugins install web-ui` and exits `4`; `tavi serve` still
-  starts, says once in its log that the canvas is not installed, and offers
-  no plugin's UI. The prebuilt installer installs every packed package, so a
+  beside the CLI, which serves it from there. Without it, `tavi ui` prints
+  `The web UI is not installed. Install it with: tavi plugins install
+  web-ui` and exits `4`; `tavi serve` still starts, says once in its log
+  that the canvas is not installed, and offers no plugin's UI. The prebuilt installer installs every packed package, so a
   full install is unchanged.
 - A release lists its packs: `packs.json`, beside the tarballs and checked in
   `SHA256SUMS`, names each capability pack's title, kind, tarballs (file,

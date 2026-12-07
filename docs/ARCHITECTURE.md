@@ -108,7 +108,7 @@ npm.
 | Path | Package | Role | Subsystem Architecture |
 | --- | --- | --- | --- |
 | `apps/cli` | `@tavi/cli` | The `tavi` binary (`src/bin/executable.ts`, which turns on Node's compile cache in a per-user cache folder, → `src/main.ts`, which hands each command to its handler): the command line itself (`src/cli/`: argv, exit codes, output, help, the parser), each command family's parser, client, owner-side handler, tools and slash commands (`src/features/<name>/`), `tavi serve` and its IPC routes (`src/server/`), `tavi chat` (Ink, `src/tui/`), `tavi ui`'s bridge (`src/server/ui-bridge.ts`), helpers several features share (`src/shared/`), and the one composition root (`src/runtime/composition.ts`, built part by part in `src/runtime/`) that puts the runtime, plugins, tools, channels and MCP together. Its tests mirror `src/` under `test/<feature>/`. | [CLI.md#architecture](CLI.md#architecture), [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture), [OPERATIONS.md#architecture](OPERATIONS.md#architecture) |
-| `apps/ui` | `@tavi/canvas` | The web canvas: Vite and React (`src/main.tsx` → `src/App.tsx`, the shell that wires the routes, the chat, its panel and the overlays): shared primitives (`src/ui/`), hooks (`src/hooks/`) and helpers (`src/lib/`), each view with its data access (`src/features/<name>/`: the shell, the chat and its store, the transcript, the chat panel, the Command Center, Settings, apps, routines, ideas, Welcome, takeover and the plugin host), and the stylesheets (`src/styles/`). Its tests mirror `src/` under `test/`. Built into `apps/ui/dist`, the `web-ui` pack's package installed beside `@tavi/cli` (and still copied into `apps/cli/ui-dist` for one release), and served by `tavi ui`. | [WEB-UI.md#architecture](WEB-UI.md#architecture) |
+| `apps/ui` | `@tavi/canvas` | The web canvas: Vite and React (`src/main.tsx` → `src/App.tsx`, the shell that wires the routes, the chat, its panel and the overlays): shared primitives (`src/ui/`), hooks (`src/hooks/`) and helpers (`src/lib/`), each view with its data access (`src/features/<name>/`: the shell, the chat and its store, the transcript, the chat panel, the Command Center, Settings, apps, routines, ideas, Welcome, takeover and the plugin host), and the stylesheets (`src/styles/`). Its tests mirror `src/` under `test/`. Built into `apps/ui/dist`, the `web-ui` pack's package installed beside `@tavi/cli`, and served by `tavi ui`. | [WEB-UI.md#architecture](WEB-UI.md#architecture) |
 
 ### Core packages
 
@@ -288,7 +288,7 @@ loaded only for that command. It needs a running owner. See
 
 **`tavi ui`** starts a bridge in its own process (`apps/cli/src/server/ui-bridge.ts`):
 a loopback HTTP and WebSocket server on `127.0.0.1` that serves the canvas
-bundle from `apps/cli/ui-dist` and carries IPC frames between browser tabs and
+bundle from `@tavi/canvas`'s `dist/` (`apps/ui/dist` in a checkout) and carries IPC frames between browser tabs and
 the owner over **one** IPC connection. It is a client, not an owner: with no
 owner it refuses. It checks `Host`, exact `Origin`, a session cookie and its
 secret, exchanges a one-time token (printed or opened as a link) for a session,

@@ -1116,8 +1116,9 @@ masked form, crosses to the owner once, and is never read back), and
 owner; install a plugin directory by its absolute path on the owner's machine,
 approve or reject a proposed version, enable or disable, and edit an installed
 plugin's settings in a form typed by its manifest — see `tavi plugins`). It is
-built into `ui-dist/` inside the CLI's package; an install without it serves
-a placeholder page.
+the `web-ui` pack's package, `@tavi/canvas`, installed beside the CLI; an
+install without it (a core-only one) has no web UI, and `tavi ui` says how to
+install it.
 
 The chats sidebar shows workspace **default**. Search accepts `status:` and
 `origin:` filters; Needs you has an independent bounded inbox so older pending

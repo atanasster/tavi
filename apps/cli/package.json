@@ -22,11 +22,10 @@
     "tavi": "./dist/executable.mjs"
   },
   "files": [
-    "dist",
-    "ui-dist"
+    "dist"
   ],
   "scripts": {
-    "build": "tsdown && node scripts/copy-canvas.mjs",
+    "build": "tsdown",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },

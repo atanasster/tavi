@@ -20,17 +20,15 @@ const directories = temporaryDirectories({ prefix: "tavi-web-ui-pack-" });
 afterAll(() => directories.cleanup());
 
 /**
- * An install without the `web-ui` pack: the canvas's package faked missing (it is really there) and the CLI's own
- * copy absent. `builtCanvasDirectory`, called as the CLI calls it (no arguments), finds neither.
+ * An install without the `web-ui` pack: the canvas's package faked missing (it is really there).
+ * `builtCanvasDirectory`, called as the CLI calls it (no arguments), finds none.
  */
 vi.mock("../../src/canvas-directory.js", async (importOriginal) => {
   const actual = await importOriginal<CanvasDirectoryModule>();
   return {
     ...actual,
     builtCanvasDirectory: (...args: Parameters<CanvasDirectoryModule["builtCanvasDirectory"]>) =>
-      args.length === 0
-        ? actual.builtCanvasDirectory(notInstalled, join(directories.create(), "ui-dist"))
-        : actual.builtCanvasDirectory(...args),
+      args.length === 0 ? actual.builtCanvasDirectory(notInstalled) : actual.builtCanvasDirectory(...args),
   };
 });
 
@@ -62,33 +60,19 @@ describe("where the canvas is found", () => {
     return { dist: join(root, "dist"), resolver };
   };
 
-  /** The CLI's own copy beside its `dist/`, there or not. */
-  const bundledCopy = (present: boolean) => {
-    const copy = join(directories.create(), "ui-dist");
-    if (present) mkdirSync(copy);
-    return copy;
-  };
-
-  it("prefers the @tavi/canvas package's dist to the CLI's own copy", async () => {
+  it("is the @tavi/canvas package's dist", async () => {
     const find = await actual();
     const canvas = canvasPackage(true);
-    expect(find(canvas.resolver, bundledCopy(true))).toBe(canvas.dist);
+    expect(find(canvas.resolver)).toBe(canvas.dist);
   });
 
-  it("falls back to the CLI's ui-dist when the package is not installed, or not built", async () => {
+  it("is none when the package is not installed, or not built: the CLI carries no copy of its own", async () => {
     const find = await actual();
-    const copy = bundledCopy(true);
-    expect(find(notInstalled, copy)).toBe(copy);
-    expect(find(canvasPackage(false).resolver, copy)).toBe(copy);
+    expect(find(notInstalled)).toBeUndefined();
+    expect(find(canvasPackage(false).resolver)).toBeUndefined();
   });
 
-  it("finds none with neither", async () => {
-    const find = await actual();
-    expect(find(notInstalled, bundledCopy(false))).toBeUndefined();
-    expect(find(canvasPackage(false).resolver, bundledCopy(false))).toBeUndefined();
-  });
-
-  it("throws a failure to resolve that is not the package's absence, copy or not", async () => {
+  it("throws a failure to resolve that is not the package's absence", async () => {
     const find = await actual();
     const broken = Object.assign(new Error("Invalid package config /x/node_modules/@tavi/canvas/package.json"), {
       code: "ERR_INVALID_PACKAGE_CONFIG",
@@ -96,9 +80,9 @@ describe("where the canvas is found", () => {
     const resolver = () => {
       throw broken;
     };
-    expect(() => find(resolver, bundledCopy(true))).toThrow(broken);
+    expect(() => find(resolver)).toThrow(broken);
     // Another package missing (one the canvas's resolution went through) is not the canvas's absence either.
-    expect(() => find(() => notInstalled("@tavi/other/package.json"), bundledCopy(true))).toThrow("Cannot find package '@tavi/other'");
+    expect(() => find(() => notInstalled("@tavi/other/package.json"))).toThrow("Cannot find package '@tavi/other'");
   });
 
   it("finds the workspace's canvas package in a checkout, once it is built", async (ctx) => {

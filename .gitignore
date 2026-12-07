@@ -17,9 +17,6 @@ coverage/
 *.sqlite-wal
 *.sqlite-shm
 
-# The web canvas the CLI build copies in from apps/ui.
-apps/cli/ui-dist/
-
 # Browser eval reports (evals/browser/README.md)
 evals/browser/results/
 evals/heartbeat/results/

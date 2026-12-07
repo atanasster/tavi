@@ -47,7 +47,7 @@ const SKIPPED: readonly { readonly test: (path: string) => boolean; readonly rea
   },
   { test: (path) => path === "tests/no-planning-citations.test.ts", reason: "This check spells out what it looks for." },
   { test: (path) => /(^|\/)(fixtures?|fixture-site)\//.test(path), reason: "Fixtures are recorded or synthetic input, not prose." },
-  { test: (path) => /(^|\/)(node_modules|dist|dist-plugin|ui-dist)\//.test(path), reason: "Installed and built output." },
+  { test: (path) => /(^|\/)(node_modules|dist|dist-plugin)\//.test(path), reason: "Installed and built output." },
   { test: (path) => path === "pnpm-lock.yaml", reason: "Generated." },
 ];
 

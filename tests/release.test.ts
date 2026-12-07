@@ -300,23 +300,6 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
       for (const path of entries) {
         // The prefix check is the real guard; no sources, tests, fixtures or
         // installed dependencies may ship.
-        // The CLI also ships the web canvas's build, beside `dist/`, for one release more (`@tavi/canvas` packs it as
-        // its `dist/`):
-        // its page and tab icon, hashed scripts, stylesheet and bundled font
-        // assets (KaTeX's stylesheet references woff2, woff and ttf faces, so
-        // all three ship), plus the built-in UI plugins' built files under
-        // `plugins/<id>/` and their language packs under `plugins/<id>/locales/`.
-        const canvas =
-          entry.name === "@tavi/cli" &&
-          (path === "package/ui-dist/index.html" ||
-            path === "package/ui-dist/favicon.svg" ||
-            path === "package/ui-dist/THIRD-PARTY-NOTICES.txt" ||
-            /^package\/ui-dist\/assets\/[^/]+\.(js|css|woff2|woff|ttf)$/.test(path) ||
-            // The face page a tablet opens (`/display/`), built on its own: its page, script and stylesheet.
-            path === "package/ui-dist/display/index.html" ||
-            /^package\/ui-dist\/display\/assets\/[^/]+\.(js|css)$/.test(path) ||
-            /^package\/ui-dist\/plugins\/[^/]+\/[^/]+\.(html|js|css|svg)$/.test(path) ||
-            /^package\/ui-dist\/plugins\/[^/]+\/locales\/[a-z]{2,3}\.json$/.test(path));
         // The PDF writer's core font ships as data, with its licence.
         const font =
           entry.name === "@tavi/plugin-pdf" &&
@@ -331,7 +314,6 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
           path === "package/package.json" ||
             path === "package/LICENSE" ||
             path.startsWith("package/dist/") ||
-            canvas ||
             font ||
             browserBin ||
             desktopHelper,
@@ -413,7 +395,7 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     expect(carriers, "the adapted saver ships in some pack").not.toEqual([]);
   });
 
-  it("ships the web canvas as its own package, and in the CLI's pack for one release more", () => {
+  it("ships the web canvas as its own package, and only there", () => {
     const builtRoot = join(repositoryRoot, "apps/ui/dist");
     const builtFiles = (prefix: string) =>
       [...walk(builtRoot)]
@@ -431,13 +413,12 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     // A package with nothing to install: its React DOM and Vite are inside its build.
     for (const section of ["dependencies", "peerDependencies", "optionalDependencies"])
       expect(manifest[section] ?? {}, `@tavi/canvas ${section}`).toEqual({});
-    // The CLI keeps a copy beside its `dist/`, where `tavi ui` looks when the package is absent, until that fallback goes.
+    // The CLI keeps no copy: a core-only install carries no web UI.
     const cli = packages.find((entry) => entry.name === "@tavi/cli");
     if (cli === undefined) throw new Error("@tavi/cli was not packed");
-    const entries = tarballEntries(tarballPath(cli));
-    expect(entries.filter((path) => path.startsWith("package/ui-dist/")).sort()).toEqual(builtFiles("package/ui-dist/"));
-    expect(entries).toContain("package/ui-dist/index.html");
-    expect(entries, "the canvas carries its bundled packages' notices").toContain("package/ui-dist/THIRD-PARTY-NOTICES.txt");
+    expect(
+      tarballEntries(tarballPath(cli)).filter((path) => !path.startsWith("package/dist/") && /\.(html|css|woff2?)$/.test(path)),
+    ).toEqual([]);
     // Nothing the CLI installs pulls it in: it is installed beside the CLI, as the packs' packages are.
     expect(Object.keys((packedManifest(tarballPath(cli))["dependencies"] ?? {}) as Record<string, string>)).not.toContain("@tavi/canvas");
     expect(packPackagesBeside(repositoryRoot)).toContain("@tavi/canvas");

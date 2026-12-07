@@ -147,8 +147,8 @@ describe("declared dependency direction", () => {
         expect(Object.keys(pkg[section] ?? {}).includes("@tavi/canvas"), `${path} ${section}`).toBe(allowed);
       }
     }
-    // The CLI still ships a copy of its build, as files beside `dist/`, for one release.
-    expect((manifest("apps/cli/package.json") as { readonly files?: readonly string[] }).files).toEqual(["dist", "ui-dist"]);
+    // The CLI ships no copy of its build: a core-only install carries no web UI.
+    expect((manifest("apps/cli/package.json") as { readonly files?: readonly string[] }).files).toEqual(["dist"]);
   });
 
   it("keeps a package not yet wired out of every install: private and depended on by nothing", () => {

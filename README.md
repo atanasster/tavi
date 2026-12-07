@@ -337,7 +337,7 @@ owner with `--simulate` and force the board's load with `tavi device simulate-qo
 | :--- | :--- |
 | `tavi onboard` / `setup` | Set up what is still open / go through every step again |
 | `tavi serve` | Start the owner |
-| `tavi chat` / `ui` / `run` | Terminal UI / web canvas / one task per command; an install without the `terminal-ui` or `web-ui` pack says how to add it |
+| `tavi chat` / `ui` / `run` | Terminal UI / web canvas / one task per command; an install without the `terminal-ui` or `web-ui` pack (a core-only one has neither) says how to add it |
 | `tavi remote connect` | Use the owner on another computer (a Mac mini, a server) from this one, over SSH |
 | `tavi needs` / `approvals` / `answer` | What waits on you, and how to answer it |
 | `tavi schedules` / `reminders` / `heartbeat` | Unattended work |

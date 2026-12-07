@@ -10,25 +10,20 @@ const CANVAS_MANIFEST = `${CANVAS_PACKAGE}/package.json`;
 
 const nativeResolve: Resolver = (specifier) => import.meta.resolve(specifier);
 
-/** The CLI's own copy, beside its `dist/` (from `src/` and from `dist/` alike): read for one release more. */
-const BUNDLED_COPY = fileURLToPath(new URL("../ui-dist", import.meta.url));
-
 /**
  * Where the built canvas is: `@tavi/canvas`'s `dist/`, the package resolved from here (installed beside the CLI, or
- * the workspace's in a checkout); else the copy `apps/cli/ui-dist` the CLI still ships; else `undefined`, the
- * `web-ui` pack not installed. Read by `tavi ui`, which serves it, and by the owner, which hashes the UI built-ins it
- * carries (`plugins/<id>/`). A failure to resolve other than the package's absence is thrown. A test passes its own
- * resolver and copy.
+ * the workspace's in a checkout); `undefined` when it is not installed or not built, the `web-ui` pack absent. Read by
+ * `tavi ui`, which serves it, and by the owner, which hashes the UI built-ins it carries (`plugins/<id>/`). A failure
+ * to resolve other than the package's absence is thrown. A test passes its own resolver.
  */
-export function builtCanvasDirectory(resolve: Resolver = nativeResolve, bundledCopy: string = BUNDLED_COPY): string | undefined {
-  let packaged: string | undefined;
+export function builtCanvasDirectory(resolve: Resolver = nativeResolve): string | undefined {
+  let packaged: string;
   try {
     packaged = join(dirname(fileURLToPath(resolve(CANVAS_MANIFEST))), "dist");
   } catch (error) {
-    // Not installed: the copy is looked for instead. Anything else (a broken install) is the owner's to see.
-    if (!isMissingPackage(error, CANVAS_PACKAGE)) throw error;
-    packaged = undefined;
+    // Not installed is the ordinary case on a core-only install. Anything else (a broken install) is the owner's to see.
+    if (isMissingPackage(error, CANVAS_PACKAGE)) return undefined;
+    throw error;
   }
-  if (packaged !== undefined && existsSync(packaged)) return packaged;
-  return existsSync(bundledCopy) ? bundledCopy : undefined;
+  return existsSync(packaged) ? packaged : undefined;
 }

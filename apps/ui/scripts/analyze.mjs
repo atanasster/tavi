@@ -5,7 +5,7 @@
 // runs. `pnpm --filter @tavi/canvas analyze` builds and prints the table; `--json`
 // prints the measurement as JSON instead, which `tests/ui-bundle.test.ts`
 // holds to the canvas's budget. The measurement reads the build and writes
-// nothing: a file left in `dist/` would ship in `@tavi/canvas` and `@tavi/cli`'s `ui-dist/`.
+// nothing: a file left in `dist/` would ship in `@tavi/canvas`.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

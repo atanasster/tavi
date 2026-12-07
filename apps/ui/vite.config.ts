@@ -56,7 +56,7 @@ const es2022 = {
  * browser the canvas targets supports `modulepreload`, not for the CSP.
  * Everything the first load needs is one chunk (the `$initial` group): left
  * to itself the bundler split it into a score of small shared chunks, each
- * compressed on its own. `dist/` is the package's (`@tavi/canvas`); `@tavi/cli`'s build copies it into its `ui-dist/`.
+ * compressed on its own. `dist/` is the package's (`@tavi/canvas`), which `tavi ui` serves.
  * The stylesheets go through Lightning CSS, whose `customMedia` draft writes
  * each `@media (--phone)` out from `styles/breakpoints.css`.
  */

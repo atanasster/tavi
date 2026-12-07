@@ -23,8 +23,8 @@ a new link in that same tab and it loads again and signs in with it.
 
 The canvas is the `web-ui` pack: the package `@tavi/canvas`, its built page,
 installed beside the CLI (the prebuilt installer adds it). `tavi ui` serves it
-from there, or from the copy the CLI still carries in its `ui-dist/` for one
-release more. With neither, `tavi ui` prints `The web UI is not installed.
+from there, and only there: the CLI carries no copy, so a core-only install
+has no web UI. Without it, `tavi ui` prints `The web UI is not installed.
 Install it with: tavi plugins install web-ui` and exits `4`, owner or not;
 `tavi serve` still starts, says once in its log that the canvas is not
 installed, and offers no plugin's UI.

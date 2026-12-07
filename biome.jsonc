@@ -14,7 +14,6 @@
       "biome.jsonc",
       "!**/dist",
       "!**/dist-plugin",
-      "!**/ui-dist",
       // Recorded and golden test data: tests read these as captured, some byte for byte.
       "!**/test/fixtures",
       "!**/test/fixture-site",

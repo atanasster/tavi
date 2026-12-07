@@ -168,8 +168,8 @@ describe("built artifacts resolve and run", () => {
     expect(seen.size).toBeGreaterThan(1);
   });
 
-  it("builds the web canvas into the CLI's ui-dist, runnable under the bridge's CSP", () => {
-    const canvas = join(repositoryRoot, "apps/cli/ui-dist");
+  it("builds the web canvas, runnable under the bridge's CSP", () => {
+    const canvas = join(repositoryRoot, "apps/ui/dist");
     const page = readFileSync(join(canvas, "index.html"), "utf8");
     // `script-src 'self'` and `style-src 'self'`: every script and stylesheet
     // is a file of this origin, and nothing is inline.
@@ -204,12 +204,10 @@ describe("built artifacts resolve and run", () => {
       regions.map((region) => region[0]),
       "more than one live region in the built page",
     ).toHaveLength(1);
-    // The same files `apps/ui` built: the copy is whole.
-    expect(readdirSync(join(canvas, "assets")).sort()).toEqual(readdirSync(join(repositoryRoot, "apps/ui/dist/assets")).sort());
   });
 
   it("ships the built-in browser view with the canvas, holding it to the canvas's bundle rules", () => {
-    const plugin = join(repositoryRoot, "apps/cli/ui-dist/plugins/tavi.browserview");
+    const plugin = join(repositoryRoot, "apps/ui/dist/plugins/tavi.browserview");
     expect(readdirSync(plugin).sort()).toEqual(["icon.svg", "live.css", "live.html", "live.js", "locales", "plugin-base.css"]);
     // Its language packs, which the canvas hands the panel as `init.messages`.
     expect(readdirSync(join(plugin, "locales")).sort()).toEqual(["bg.json"]);

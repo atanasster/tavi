@@ -66,7 +66,7 @@ installing or approving it and reloads it on save; see
 The root `package.json` scripts, run through turbo (`turbo.json`):
 
 ```bash
-pnpm run build          # every package, and the canvas into apps/cli/ui-dist
+pnpm run build          # every package, the canvas (apps/ui/dist) among them
 pnpm run typecheck      # every package, then the tests' own types (tsconfig.tests.json, tsconfig.guides.json)
 pnpm run lint           # Biome: formatting and lint rules over the whole repository (biome.jsonc)
 pnpm run format         # Biome: rewrite every file into the repository's format
@@ -79,12 +79,10 @@ pnpm run test:release   # the packed, installed CLI (TAVI_RELEASE_INSTALL=1)
 pnpm run test:coverage  # every package's tests with coverage, summed per package (report-only)
 ```
 
-- `build` builds each package's dependencies first (`^build`). `@tavi/cli`'s
-  build also waits for `@tavi/canvas` (`apps/ui`, a development dependency
-  of the CLI, so a checkout resolves it), then copies the canvas into
-  `apps/cli/ui-dist` (`apps/cli/scripts/copy-canvas.mjs`), where `tavi ui`
-  still looks when the package is absent. Outputs are
-  `dist/`, `dist-plugin/` (external plugins) and `ui-dist/`.
+- `build` builds each package's dependencies first (`^build`), so `@tavi/cli`'s
+  waits for `@tavi/canvas` (`apps/ui`, a development dependency of the CLI, so
+  a checkout resolves it and `tavi ui` serves `apps/ui/dist`). Outputs are
+  `dist/` and `dist-plugin/` (external plugins).
 - A package on the shared preset (`scripts/tsdown-preset.mjs`, spread into its
   `tsdown.config.ts` as `...oneByteOutput()`) emits ASCII JavaScript with no
   JSDoc. V8 keeps a script's source one byte a character only while every
@@ -836,7 +834,7 @@ flowchart LR
 | Job | Runs |
 | --- | --- |
 | `typecheck` | `pnpm audit --prod --audit-level high` (accepted advisories are listed, each with its reason, under `auditConfig` in `pnpm-workspace.yaml`), `pnpm run lint`, `pnpm run build`, then `pnpm run typecheck`, `pnpm run knip`, `knip --production --include dependencies` (a runtime dependency only tests import) and `pnpm run lint:css`. |
-| `test-cli` | Installs the Linux sandbox (bubblewrap, socat, ripgrep, and lifts Ubuntu 24.04's user-namespace restriction), since PDF processing and plugin workers run only confined, then `pnpm exec turbo run test --filter=@tavi/cli`, which builds the CLI (its `ui-dist` too) first. |
+| `test-cli` | Installs the Linux sandbox (bubblewrap, socat, ripgrep, and lifts Ubuntu 24.04's user-namespace restriction), since PDF processing and plugin workers run only confined, then `pnpm exec turbo run test --filter=@tavi/cli`, which builds the CLI (and the canvas) first. |
 | `test-packages` | Every other package's tests, a build of the canvas (for its bundle budget), then the repository-wide tests (`pnpm exec vitest run`), on Node 24.15.0 (the floor), the newest Node 24 and Node 26. |
 | `browser-miniweb` | Installs Chromium, then runs the browser's guards against real Chromium on local fixture pages (`tests/integration/browser-miniweb.real.test.ts` with `TAVI_REAL_TESTS=1`; zero cases run is a failure), then records the per-action timing bench (`evals/browser/timing.ts`), which never fails the run. |
 | `profile-arm` | On `ubuntu-24.04-arm`: `pnpm run build`, then `scripts/profile-serve.mjs` at 3 iterations with `--unit-flags --gc` and the device profile, and `scripts/serve-loads.mjs`, both uploaded as the `profile-arm` artifact (see [Linux arm64](#linux-arm64)). Recorded, not asserted: the job never fails the run, and a hosted runner is not a board, so its figures are for comparing runs. |

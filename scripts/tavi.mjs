@@ -20,13 +20,13 @@ import { turboCommand } from "./turbo.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const turbo = turboCommand(root);
 const executable = join(root, "apps", "cli", "dist", "executable.mjs");
-const canvas = join(root, "apps", "cli", "ui-dist", "index.html");
+const canvas = join(root, "apps", "ui", "dist", "index.html");
 const stamp = join(root, "node_modules", ".cache", "tavi", "build-stamp");
 
 /** The commands that run the built owner, canvas or TUI for a while: worth a fresh build. */
 const REBUILT_FOR = new Set(["serve", "ui", "chat", "onboard", "setup"]);
 /** Directories that are not build inputs. */
-const SKIPPED = new Set(["node_modules", "dist", "ui-dist", ".turbo", "coverage", "test", "tests", "__tests__"]);
+const SKIPPED = new Set(["node_modules", "dist", ".turbo", "coverage", "test", "tests", "__tests__"]);
 const ROOT_INPUTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "turbo.json"];
 
 function mtime(path) {
