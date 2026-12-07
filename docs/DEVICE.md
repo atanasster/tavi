@@ -176,14 +176,14 @@ A device not from this repository, in any language, is held to the same three te
 | `refused` | Its first `wake` is refused, and it keeps the connection: it goes on on it, or holds it until the check closes it |
 | `wake` | A `wake`, then an `utterance` with words |
 | `partial` | `partial`s, when it sends them, come before their utterance, under its id, and grow |
-| `speech` | The turn's three chunks are reported `started` (when it says so), then done, in order |
-| `filler` | The filler before the first chunk is never reported as said |
+| `speech` | The turn's three chunks are reported `started` (when it says so), then done, in order; a measured `track` comes once a chunk, before that chunk is done |
+| `filler` | The filler before the first chunk is never reported as said; skipped when there are no `spoken` reports to tell it by |
 | `interrupt` | Speaking over the reply sends `interrupt`, its `heard` no further than what was sent |
 | `muted` | With the mute switch reported on, no `utterance` comes until it is off |
 | `timing` | A `timing` report for a turn's utterance |
 | `qos` | After `device.qos` at `conserve`, then `minimal`, it keeps the connection and eases off as the levels ask: no `audio.event` and no detector (visual) report until the check tells it `normal` again, 1.5 s later |
-| `sensor` | Every `sensor` report parses, of kinds it declared in `settings` |
-| `camera` | A watch that holds a camera answers a `camera.capture` with `frame` or `codes` |
+| `sensor` | Every `sensor` report parses, of kinds it declared in `settings`, and a kind the owner knows carries that kind's data |
+| `camera` | A watch that holds a camera answers a `camera.capture` with `frame` (within the contract's size) or `codes` |
 | `cue` | After a `device.cue` and a released `device.effect`, it keeps the connection |
 | `reconnect` | The check closes the connection and opens the endpoint again with a new cookie, as an owner restarting does; the sidecar reads the folder again, comes back, and asks for `settings` first |
 | `decide` | An approval in its second turn is answered with `decide`, naming that approval, from the device's own controls: a spoken yes may not approve it, since the call is not voice-approvable (a spoken no may decline it) |

@@ -2,7 +2,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 
-import { DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE, DeviceDiscoverySchema, IPC_MAX_FRAME_BYTES } from "@tavi/contracts";
+import {
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_MAX_FRAME_BYTES,
+  DEVICE_TOKEN_FILE,
+  DeviceDiscoverySchema,
+  IPC_MAX_FRAME_BYTES,
+} from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
@@ -214,6 +220,37 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       },
     ],
     [
+      "a sidecar that sends a chunk's measured track twice",
+      "speech",
+      async (folder) => {
+        const client = await connectTo(folder);
+        const ask = async (payload: unknown, id: string) => (await client.request("device", payload, id)).result as { taskId?: string };
+        await ask({ action: "settings" }, "s");
+        await ask({ action: "watch", camera: false }, "w");
+        await ask({ action: "wake" }, "k");
+        const turn = await ask({ action: "utterance", text: "hello there", utteranceId: "u1" }, "u");
+        const track = { frameMs: 20, levels: "5555" };
+        for (const chunkIndex of [0, 1, 2]) {
+          await ask(
+            { action: "spoken", taskId: turn.taskId, chunkIndex, chars: 0, done: false, started: true, track },
+            `s${String(chunkIndex)}`,
+          );
+          if (chunkIndex === 1) await ask({ action: "spoken", taskId: turn.taskId, chunkIndex, chars: 0, done: false, track }, "again");
+          await ask({ action: "spoken", taskId: turn.taskId, chunkIndex, done: true }, `p${String(chunkIndex)}`);
+        }
+        client.close();
+      },
+    ],
+    [
+      "a sidecar whose sensor report is not its kind's data",
+      "sensor",
+      asking([
+        { action: "settings", capabilities: { kinds: ["env.reading"] } },
+        { action: "watch", camera: false },
+        { action: "sensor", kind: "env.reading", data: { quantity: "temperature", value: 21 }, eventId: "e1" },
+      ]),
+    ],
+    [
       "a sidecar that sends a frame over the limit",
       "handshake",
       async (folder) => {
@@ -261,6 +298,38 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
     }, 3_000);
     expect(report.checks.find((one) => one.name === "qos")?.result).toBe("pass");
   }, 30_000);
+
+  it.each([
+    ["answers the capture with a frame, and reports a sensor kind it declared", "A".repeat(64), "pass"],
+    ["answers the capture with a frame over the contract's size", "A".repeat(Math.ceil(DEVICE_MAX_FRAME_BYTES / 3) * 4 + 4), "fail"],
+  ] as const)(
+    "judges a sidecar with a camera that %s",
+    async (_what, data, camera) => {
+      const report = await check(async (folder) => {
+        const client = await connectTo(folder);
+        const answers: Promise<unknown>[] = [];
+        client.onEvent(({ event }) => {
+          if (event.kind !== "camera.capture") return;
+          const { captureId } = event as { readonly captureId: string };
+          answers.push(client.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data }, "f").catch(() => undefined));
+        });
+        await client.request("device", { action: "settings", capabilities: { kinds: ["env.reading"] } }, "s");
+        await client.request("device", { action: "watch", camera: true }, "w");
+        await waitFor(() => answers.length > 0, 5_000);
+        await Promise.all(answers);
+        await client.request(
+          "device",
+          { action: "sensor", kind: "env.reading", data: { quantity: "temperatureC", value: 21 }, eventId: "e1" },
+          "e",
+        );
+        client.close();
+      }, 3_000);
+      const result = (name: SidecarCheckName) => report.checks.find((one) => one.name === name)?.result;
+      expect(result("camera")).toBe(camera);
+      if (camera === "pass") expect(result("sensor")).toBe("pass");
+    },
+    30_000,
+  );
 
   it("sends again only a call the owner's close cut off, and only once", async () => {
     const requests: string[] = [];

@@ -15,6 +15,7 @@ import {
   DISPLAY_HOLD_MS,
   isSensorKind,
   SENSOR_KINDS,
+  sensorDataProblem,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
 import { loadCoreLocales } from "@tavi/contracts/locales/core-server";
@@ -687,6 +688,14 @@ function judge(judged: Judged): SidecarCheck[] {
       const done = mine.findIndex((report) => report.chunkIndex === index && report.done);
       return started === -1 || started < done;
     });
+    // A measured track is sent once a chunk, for a chunk of the reply, and before that chunk is done.
+    const tracked = mine.flatMap((report, at) => (report.track === undefined ? [] : [{ index: report.chunkIndex, at }]));
+    const badTrack = tracked.find(
+      ({ index, at }) =>
+        !REPLY.some((_, chunkIndex) => chunkIndex === index) ||
+        tracked.filter((other) => other.index === index).length > 1 ||
+        ((done) => done !== -1 && done < at)(mine.findIndex((report) => report.chunkIndex === index && report.done)),
+    );
     checks.push(
       mine.length === 0
         ? fail("speech", "no spoken reports for the turn")
@@ -694,13 +703,23 @@ function judge(judged: Judged): SidecarCheck[] {
           ? fail("speech", `chunks reported done in the order ${order.join(", ") || "none"}, not ${expected.join(", ")}`)
           : !startedFirst
             ? fail("speech", "a chunk reported started after it was done")
-            : pass("speech", `each chunk reported${mine.some((report) => report.started === true) ? " started, then" : ""} done, in order`),
+            : badTrack !== undefined
+              ? fail(
+                  "speech",
+                  `chunk ${String(badTrack.index)}'s track was sent more than once, after the chunk was done, or for no chunk of the reply`,
+                )
+              : pass(
+                  "speech",
+                  `each chunk reported${mine.some((report) => report.started === true) ? " started, then" : ""} done, in order`,
+                ),
     );
     const zero = mine.filter((report) => report.chunkIndex === 0);
     checks.push(
-      zero.filter((report) => report.started === true).length > 1 || zero.filter((report) => report.done).length > 1
-        ? fail("filler", "the filler was reported as said, as if it were the reply's first chunk")
-        : pass("filler", "the filler was never reported as said"),
+      mine.length === 0
+        ? skip("filler", "no spoken reports to tell the filler from the reply by")
+        : zero.filter((report) => report.started === true).length > 1 || zero.filter((report) => report.done).length > 1
+          ? fail("filler", "the filler was reported as said, as if it were the reply's first chunk")
+          : pass("filler", "the filler was never reported as said"),
     );
   }
 
@@ -768,6 +787,12 @@ function judge(judged: Judged): SidecarCheck[] {
   const undeclared = sensors.find(
     (one) => one.parsed?.action === "sensor" && one.parsed.kind !== undefined && !declaredKinds(heard).includes(one.parsed.kind),
   );
+  // A kind the owner knows is held to its own data; one it does not know is the sidecar's to declare, and counted.
+  const misshapen = sensors.flatMap((one) => {
+    if (one.parsed?.action !== "sensor" || one.parsed.kind === undefined || !isSensorKind(one.parsed.kind)) return [];
+    const problem = sensorDataProblem(one.parsed.kind, one.parsed.data);
+    return problem === undefined ? [] : [{ kind: one.parsed.kind, problem }];
+  })[0];
   checks.push(
     sensors.length === 0 && badSensor === undefined
       ? skip("sensor", "it reported no sensor")
@@ -775,7 +800,9 @@ function judge(judged: Judged): SidecarCheck[] {
         ? fail("sensor", "a sensor report that does not parse")
         : undeclared !== undefined && undeclared.parsed?.action === "sensor"
           ? fail("sensor", `it reported ${String(undeclared.parsed.kind)}, a kind it did not declare in settings`)
-          : pass("sensor", `${String(sensors.length)} sensor reports, each parsing, of kinds it declared`),
+          : misshapen !== undefined
+            ? fail("sensor", `its ${misshapen.kind} report's data is not that kind's: ${misshapen.problem}`)
+            : pass("sensor", `${String(sensors.length)} sensor reports, each parsing, of kinds it declared, with each kind's data`),
   );
 
   const answered = device.find(
