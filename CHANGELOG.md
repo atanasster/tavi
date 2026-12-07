@@ -491,6 +491,17 @@ change behaviour or stored data.
   sidecar at 9 is refused. The exported schemas mark what 10 added with
   `x-tavi-since`.
 
+- A spoken device's recogniser can be told the names to expect. `voice.hints`
+  (`tavi config set voice.hints 'Zlatina~Slatina,Пирин@bg'`: a phrase, its
+  mishearings, its language) and approved preference memories under
+  `voice.hint.*` are compiled into recognition hints, at most 64 and 4 KiB, and
+  sent in `device settings` (`hints`); a sidecar at device protocol 10 that
+  says it takes them (`capabilities.hints`) is sent `device.hints` within about
+  a second of each change, such as a memory approved or forgotten. Only the
+  phrases leave the owner. `tavi device status` says how many were sent, and
+  `tavi device check-sidecar` checks a sidecar keeps the line through the event
+  (`hints`).
+
 ### Changed
 
 - The owner's memory on a small device, measured step by step

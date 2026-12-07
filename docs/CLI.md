@@ -2607,6 +2607,11 @@ Keys:
   whose speech it does not act on. Unset: none.
 - `voice.directionMinConfidence`: 0–1 — a direction less sure than this counts
   as none, and its speech is acted on. Unset: 0.6.
+- `voice.hints`: `phrase[~misheard…][@lang],…` or `none` — names a spoken
+  device's recogniser should expect, such as `Zlatina~Slatina,Пирин@bg`: each
+  as it is written, up to three ways it has been misheard after `~`, and its
+  language after `@`; up to 64, each phrase once. Approved preference memories
+  under `voice.hint.*` are added after them. Unset: none.
 - `camera.glanceBudgetMs`: 500–60000 — how long a spoken device's camera glance
   may take its model to read, in ms. The picture is the largest of 224, 336,
   448, 560 and 768 pixels on its longer side that fits, by what

@@ -53,6 +53,7 @@ const CONFIG_KEYS = [
   "voice.ignoreDirections",
   "voice.ignoreBeams",
   "voice.directionMinConfidence",
+  "voice.hints",
   "camera.glanceBudgetMs",
   "camera.listed",
   "sensor.onArrive",
@@ -251,6 +252,9 @@ Keys:
   voice.directionMinConfidence
                              0-1: a direction less sure than this counts as
                              none, and its speech is acted on. Default: 0.6
+  voice.hints                phrase[~misheard...][@lang],... or none: words a
+                             spoken device's recogniser should expect, such as
+                             Zlatina~Slatina,Пирин@bg; up to 64. Default: none
   camera.glanceBudgetMs      500-60000: how long a spoken device's camera
                              glance may take its model to read, in ms; the
                              picture is the largest size that fits, by what

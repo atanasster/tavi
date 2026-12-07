@@ -17,6 +17,7 @@ import {
   SENSOR_KINDS,
   sensorDataProblem,
   DEVICE_PROTOCOL_MIN_VERSION,
+  type RecognitionHint,
   newerDeviceFieldMessage,
   newerDeviceFieldOf,
 } from "@tavi/contracts";
@@ -63,6 +64,7 @@ const SIDECAR_CHECKS = [
   "qos",
   "sensor",
   "source",
+  "hints",
   "camera",
   "cue",
   "reconnect",
@@ -155,7 +157,7 @@ interface Heard {
   /** The device protocol version its connection agreed. */
   readonly version: number;
   /** A field a later device protocol added than its connection agreed: refused, as the owner refuses it. */
-  readonly newer?: string;
+  readonly newer?: { readonly field: string; readonly message: string };
 }
 
 /** A turn the check gave the sidecar. */
@@ -202,8 +204,14 @@ async function checkSettings(): Promise<DeviceSettingsResult> {
     phrases: devicePhrasesIn("en"),
     fillers: deviceFillers(),
     resumeWithinMs: BARGE_IN_RESUME_MAX_MS,
+    hints: { revision: 1, phrases: [...CHECK_HINTS] },
   };
 }
+
+/** The hints the check sends: a made-up name a recogniser would not know, and how it is misheard. */
+const CHECK_HINTS: readonly RecognitionHint[] = [{ phrase: "Zlatoslava", soundsLike: ["Slatoslava"] }];
+/** What the `device.hints` event adds, at device protocol 10. */
+const LATER_HINTS: readonly RecognitionHint[] = [{ phrase: "Velichka" }];
 
 export async function checkSidecar(options: SidecarCheckOptions): Promise<SidecarReport> {
   const withinMs = options.withinMs ?? DEFAULT_WITHIN_MS;
@@ -220,7 +228,13 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
   const numbers = new WeakMap<IpcConnection, number>();
   const closedAt = new Map<number, number>();
   /** Events the check sent, by kind: what the sidecar was given before it answered. */
-  const sent = { watch: 0, qos: new Map<number, number>(), normal: new Map<number, number>(), cue: new Map<number, number>() };
+  const sent = {
+    watch: 0,
+    qos: new Map<number, number>(),
+    normal: new Map<number, number>(),
+    cue: new Map<number, number>(),
+    hints: new Map<number, number>(),
+  };
   let connections = 0;
   let generation: 1 | 2 = 1;
   let sequence = 0;
@@ -328,6 +342,11 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
           });
           push(connection, subscriptionId, { kind: "device.effect", text: "The check released a held notice.", lang: "en", effects: [] });
           if (!sent.cue.has(number)) sent.cue.set(number, performance.now());
+          // At device protocol 10, the hints change: a sidecar that takes them must read the event and keep the line.
+          if ((connection.protocolVersion() ?? DEVICE_PROTOCOL_MIN_VERSION) >= 10) {
+            push(connection, subscriptionId, { kind: "device.hints", hints: { revision: 2, phrases: [...CHECK_HINTS, ...LATER_HINTS] } });
+            if (!sent.hints.has(number)) sent.hints.set(number, performance.now());
+          }
           if (camera && captureId === undefined) {
             captureId = `check-${run}-capture`;
             push(connection, subscriptionId, {
@@ -487,7 +506,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
           ...(device === undefined ? {} : { parsed: device }),
           ...(refuse ? { refused: true as const } : {}),
           version,
-          ...(newer === undefined ? {} : { newer: newerDeviceFieldMessage(newer, version) }),
+          ...(newer === undefined ? {} : { newer: { field: newer.field, message: newerDeviceFieldMessage(newer, version) } }),
         });
         signal.notify();
         if (held) {
@@ -581,6 +600,8 @@ interface Judged {
     /** When the same connection was told `normal` again: the end of the time it was under load. */
     readonly normal: ReadonlyMap<number, number>;
     readonly cue: ReadonlyMap<number, number>;
+    /** When each connection at device protocol 10 was sent `device.hints`. */
+    readonly hints: ReadonlyMap<number, number>;
   };
   readonly captureId: string | undefined;
   readonly unattended: boolean;
@@ -627,8 +648,8 @@ function openings(heard: readonly Heard[], generation: 1 | 2): Heard[] {
  * `audio.direction` but sends no source on its speech is told what that costs.
  */
 function sourceCheck(heard: readonly Heard[]): SidecarCheck {
-  const mixed = heard.find((one) => one.newer !== undefined);
-  if (mixed !== undefined) return fail("source", `${mixed.newer ?? ""}: send it only when the hello agreed that version`);
+  const mixed = heard.find((one) => one.newer?.field === "source");
+  if (mixed !== undefined) return fail("source", `${mixed.newer?.message ?? ""}: send it only when the hello agreed that version`);
   const speech = heard.filter(
     (one) =>
       one.parsed?.action === "wake" ||
@@ -647,6 +668,27 @@ function sourceCheck(heard: readonly Heard[]): SidecarCheck {
         "it reports audio.direction but sends no source on its speech: the owner cannot tell the person from a television (voice.ignoreDirections)",
       )
     : skip("source", "it says nothing of where speech came from");
+}
+
+/**
+ * Whether a sidecar that says it takes recognition hints (`capabilities.hints`, device protocol 10) keeps the line
+ * through a `device.hints` event; said on a connection that agreed 9, it fails. A sidecar that says nothing of hints
+ * is skipped. One whose own test input says the check's made-up name is told whether it was heard as written.
+ */
+function hintsCheck(judged: Judged): SidecarCheck {
+  const { heard } = judged;
+  const mixed = heard.find((one) => one.newer?.field === "capabilities.hints");
+  if (mixed !== undefined) return fail("hints", `${mixed.newer?.message ?? ""}: say it only when the hello agreed that version`);
+  const declared = heard.find((one) => one.parsed?.action === "settings" && one.parsed.capabilities?.hints === true);
+  if (declared === undefined) return skip("hints", "it does not say it takes recognition hints");
+  const told = [...judged.sent.hints.entries()];
+  if (told.length === 0) return skip("hints", "it says it takes hints, but never watched at device protocol 10, so it was sent none");
+  const dropped = told.find(([connection, atMs]) => !keptAfter(judged, connection, atMs));
+  if (dropped !== undefined) return fail("hints", "it dropped the connection after a device.hints event");
+  const name = CHECK_HINTS[0]?.phrase ?? "";
+  const said = heard.filter((one) => one.parsed?.action === "utterance").map((one) => (one.parsed as { readonly text: string }).text);
+  const named = said.some((text) => text.includes(name));
+  return pass("hints", `it kept the line through device.hints${named ? `, and heard ${name} as written` : ""}`);
 }
 
 /** What each check comes to, from what the sidecar sent. */
@@ -877,6 +919,7 @@ function judge(judged: Judged): SidecarCheck[] {
   );
 
   checks.push(sourceCheck(heard));
+  checks.push(hintsCheck(judged));
 
   const answered = device.find(
     (one) => (one.parsed?.action === "frame" || one.parsed?.action === "codes") && one.parsed.captureId === judged.captureId,

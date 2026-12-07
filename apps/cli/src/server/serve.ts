@@ -12,6 +12,7 @@ import type {
   ResetInstanceResult,
   ModEnvelope,
   PluginCommandsAnswer,
+  RecognitionHints,
   SandboxStatus,
 } from "@tavi/contracts";
 import { MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
@@ -98,6 +99,7 @@ import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
 import { derivedSpeechTrack, speechTrackOf } from "../features/device/speech-track.js";
+import { createDeviceHints, type DeviceHints } from "../features/device/hints.js";
 import {
   type DeviceEndpoint,
   deviceProtocolVersionOf,
@@ -2536,6 +2538,68 @@ function spokenMoveStop(runtime: object): AbortController {
 /** Each owner's watching sidecar, by the push its watch subscription gives. */
 const devicePushes = new WeakMap<object, EffectPush>();
 
+/**
+ * Each owner's recognition hints (`createDeviceHints`), and the watches at device protocol 10 told of each change:
+ * while one watches, a write to memory or to the workspace's settings compiles them again, and a list that moved is
+ * sent as `device.hints`.
+ */
+interface DeviceHintsState {
+  readonly hints: DeviceHints;
+  readonly watchers: Set<(hints: RecognitionHints) => void>;
+  stopListening: (() => void) | undefined;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+const deviceHintsStates = new WeakMap<object, DeviceHintsState>();
+/** How long after a write the hints are compiled again: a burst of writes is one. */
+const DEVICE_HINTS_SETTLE_MS = 200;
+const HINTS_WRITES = /(?:^|\.)memory\.|workspaceSettings\./u;
+
+function deviceHintsStateOf(runtime: TaviRuntime, workspaceId: string): DeviceHintsState {
+  const known = deviceHintsStates.get(runtime);
+  if (known !== undefined) return known;
+  const settings = runtime.store.asPort().repositories.workspaceSettings;
+  const made: DeviceHintsState = {
+    hints: createDeviceHints({
+      own: async () => (await settings.get(workspaceId)).settings.voiceHints ?? [],
+      memory: runtime.memory,
+      actor: () => {
+        const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+        return principalId === undefined ? undefined : { workspaceId, principalId, caller: "device-hints", authority: "operator" };
+      },
+      nowMs: () => Date.parse(runtime.clock.now()),
+    }),
+    watchers: new Set(),
+    stopListening: undefined,
+    timer: undefined,
+  };
+  deviceHintsStates.set(runtime, made);
+  return made;
+}
+/** Adds a watch at device protocol 10 to those told of a change; answers its removal. */
+function watchDeviceHints(runtime: TaviRuntime, workspaceId: string, send: (hints: RecognitionHints) => void): () => void {
+  const state = deviceHintsStateOf(runtime, workspaceId);
+  state.watchers.add(send);
+  state.stopListening ??= runtime.store.onWrite((operation) => {
+    if (!HINTS_WRITES.test(operation)) return;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      void (async () => {
+        if (!(await state.hints.refresh())) return;
+        const { cut: _cut, ...hints } = await state.hints.current();
+        for (const watcher of state.watchers) watcher(hints);
+      })().catch((error: unknown) => runtime.logger.warn("the device's hints could not be compiled", { error: errorMessage(error) }));
+    }, DEVICE_HINTS_SETTLE_MS);
+    state.timer.unref?.();
+  });
+  return () => {
+    state.watchers.delete(send);
+    if (state.watchers.size > 0) return;
+    state.stopListening?.();
+    state.stopListening = undefined;
+    clearTimeout(state.timer);
+  };
+}
+
 /** Scores the held notices again and sends what is released to the watching sidecar; nothing while none watches. */
 export async function rescoreHeldNotices(runtime: TaviRuntime): Promise<void> {
   const deps = deviceDepsOf.get(runtime);
@@ -3785,9 +3849,11 @@ async function dispatchCommand(
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the sidecar's connection cannot attach as a screen" } };
       noteSidecar(runtime, connection, action);
       const motionLink = motionLinks.get(runtime);
+      const protocolVersion = deviceProtocolVersionOf(connection);
       const deps: DeviceCommandDependencies = {
         workspaceId,
-        protocolVersion: deviceProtocolVersionOf(connection),
+        protocolVersion,
+        hintsOf: async () => await deviceHintsStateOf(runtime, workspaceId).hints.current(),
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
@@ -4083,7 +4149,15 @@ async function dispatchCommand(
               if (!opening) showCue(levels.cue);
             }
           });
+          // At device protocol 10, the hints as they change.
+          const unwatchHints =
+            protocolVersion >= 10
+              ? watchDeviceHints(runtime, workspaceId, (hints) =>
+                  connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.hints", hints }),
+                )
+              : undefined;
           const release = () => {
+            unwatchHints?.();
             detachBody();
             if (camera.detach(ask) && !camera.attached) loadedSensorHub(runtime)?.world.note({ kind: "cameraAttached", attached: false });
             if (qos.sendIs(tell)) qos.attach(undefined);

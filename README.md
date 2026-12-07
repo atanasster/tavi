@@ -276,6 +276,8 @@ restart. Turning on `voice.shortFirstChunk`, and for English
 sooner; `voice.moodTag` lets the reply's own mood show on its face, and
 `voice.ignoreDirections` (such as `130..160:tv`) keeps it from acting on the
 television's words, with a microphone array that says where speech came from.
+`voice.hints` (such as `Zlatina~Slatina`) and approved `voice.hint.*` memories
+tell its recogniser the names to expect.
 `tavi device simulate` tries the whole conversation with no hardware
 (`--script` adds timing, talking over it, and sensor readings with their
 details, such as `{"sensor": "audio.direction", "data": {"azimuthDeg": 45}}`), and `tavi device ui` opens its

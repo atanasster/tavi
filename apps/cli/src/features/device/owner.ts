@@ -44,6 +44,7 @@ import {
   formatVoiceSector,
   type IgnoredSpeech,
   ignoredSpeechOf,
+  type RecognitionHints,
   type SpeechSource,
   type VoiceDirectionRules,
 } from "@tavi/contracts";
@@ -207,6 +208,11 @@ export interface DeviceCommandDependencies {
    * `voice.directionMinConfidence`). Absent: every source is acted on.
    */
   readonly voiceDirectionsOf?: (workspaceId: string) => Promise<VoiceDirectionRules>;
+  /**
+   * The device's recognition hints as compiled now (`createDeviceHints`), with how many were cut for the bounds.
+   * Absent: none are sent.
+   */
+  readonly hintsOf?: () => Promise<RecognitionHints & { readonly cut: number }>;
   /** Speech was not acted on for its direction: a watcher of `device.state` sees the count move. */
   readonly speechIgnored?: () => void;
   /** The device's mute switch, and the last turn a sensor started. */
@@ -326,7 +332,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     input.action === "settings" ? SUPPORTED_LOCALES : [locale, ...("lang" in input && input.lang !== undefined ? [input.lang] : [])],
   );
   if (input.action === "settings") {
-    if (input.capabilities !== undefined) deps.sensors.capabilities = input.capabilities.kinds;
+    if (input.capabilities !== undefined) {
+      deps.sensors.capabilities = input.capabilities.kinds;
+      deps.sensors.hintsTaken = input.capabilities.hints === true;
+    }
+    const hints = await deps.hintsOf?.();
     const scheduler = deps.schedulerStatus?.();
     return {
       ok: true,
@@ -341,6 +351,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         ...(deps.reflexesOf === undefined ? {} : { reflexes: await deps.reflexesOf() }),
         ...(deps.simulateQos === undefined ? {} : { simulated: true }),
         ...(deps.motionStatus === undefined ? {} : { motion: deps.motionStatus() }),
+        // No hints, none sent: a sidecar takes an answer without them as an empty list.
+        ...(hints === undefined || hints.phrases.length === 0 ? {} : { hints: { revision: hints.revision, phrases: hints.phrases } }),
+        ...(hints === undefined || hints.cut === 0 ? {} : { hintsCut: hints.cut }),
+        ...(deps.sensors.hintsTaken === undefined ? {} : { hintsTaken: deps.sensors.hintsTaken }),
       },
     };
   }

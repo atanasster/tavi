@@ -34,6 +34,8 @@ export interface SensorState {
   capabilities: readonly string[] | undefined;
   /** The last decision that started something, until the person dismisses it or something else starts. */
   lastActed: SensorDecisionLine | undefined;
+  /** Whether the sidecar said it takes recognition hints (`settings`' `capabilities.hints`), once it said what it can do. */
+  hintsTaken: boolean | undefined;
   /** Speech not acted on since the owner started, for where it came from: by sector (`formatVoiceSector`), and by beam. */
   readonly ignoredSpeech: IgnoredSpeechCounts;
 }
@@ -54,6 +56,7 @@ function createSensorState(): SensorState {
     lastTurn: undefined,
     capabilities: undefined,
     lastActed: undefined,
+    hintsTaken: undefined,
     ignoredSpeech: { total: 0, sectors: new Map(), beams: 0 },
   };
 }

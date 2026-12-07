@@ -150,6 +150,7 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       "interrupt",
       "muted",
       "sensor",
+      "hints",
       "camera",
       "report",
     ]);
@@ -182,6 +183,24 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
     });
   });
 
+  it("judges a sidecar that says it takes hints: kept through device.hints at 10, dropped after it or said at 9", async () => {
+    const takes = { action: "settings", capabilities: { kinds: [], hints: true } };
+    const watch = { action: "watch", camera: false };
+    const hintsOf = async (sidecar: (folder: string) => Promise<void>) => (await check(sidecar)).checks.find((one) => one.name === "hints");
+    expect(await hintsOf(asking([takes, watch, { action: "utterance", text: "Call Zlatoslava", utteranceId: "u1" }]))).toMatchObject({
+      result: "pass",
+      detail: expect.stringContaining("heard Zlatoslava as written"),
+    });
+    expect(await hintsOf(asking([takes, watch]))).toMatchObject({
+      result: "fail",
+      detail: expect.stringContaining("dropped the connection after a device.hints event"),
+    });
+    expect(await hintsOf(asking([takes, watch], 9))).toMatchObject({
+      result: "fail",
+      detail: expect.stringContaining("capabilities.hints is device protocol 10; this connection agreed 9"),
+    });
+    expect(await hintsOf(asking([{ action: "settings" }, watch]))).toMatchObject({ result: "skipped" });
+  });
   it.each<[string, SidecarCheckName, (folder: string) => Promise<void>]>([
     [
       "a sidecar that watches before it asks for settings",

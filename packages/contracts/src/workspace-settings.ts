@@ -18,6 +18,7 @@ import {
   VoiceIgnoreBeamsSchema,
   VoiceIgnoreDirectionsSchema,
 } from "./voice-directions.js";
+import { VoiceHintsSchema } from "./recognition-hints.js";
 
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { CONNECTION_ID_PATTERN } from "./models-config.js";
@@ -531,6 +532,11 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceDirectionMinConfidence: VoiceDirectionMinConfidenceSchema.optional(),
   /**
+   * `voice.hints`: words a spoken device's recogniser should expect, as they are written and how they have been
+   * misheard (`RecognitionHint`), sent to the device before any a memory holds. Absent: none.
+   */
+  voiceHints: VoiceHintsSchema.optional(),
+  /**
    * `camera.glanceBudgetMs`: how long a spoken device's camera glance may take
    * its model to read; the frame is the largest size that fits, by what
    * `tavi models bench --vision` measured. Absent: `DEFAULT_CAMERA_GLANCE_BUDGET_MS`.
@@ -691,6 +697,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceIgnoreDirections",
   "voiceIgnoreBeams",
   "voiceDirectionMinConfidence",
+  "voiceHints",
   "cameraGlanceBudgetMs",
   "cameraListed",
   "sensorOnArrive",

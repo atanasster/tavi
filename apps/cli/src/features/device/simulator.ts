@@ -493,6 +493,11 @@ export async function simulateDevice(
       if (options.cues === true) log.push(cueLine(event.cue, event.expressive));
       return;
     }
+    // The words to expect changed (device protocol 10): a recogniser would bias toward them from now.
+    if (event.kind === "device.hints") {
+      log.push(`* the owner sent ${String(event.hints.phrases.length)} recognition hints (revision ${String(event.hints.revision)})`);
+      return;
+    }
     // A touch on the screen woke the device: it listens, as at the wake word.
     if (event.kind === "device.effect" && event.effects.length > 0 && event.effects.every((effect) => effect.kind === "listen")) {
       log.push("* a touch on the screen woke the device: it listens");

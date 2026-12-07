@@ -7,6 +7,7 @@
     "device.cameras.unique": "No two cameras share an id.",
     "device.sensor.event-or-kind": "A sensor observation names exactly one of event and kind.",
     "max-keys": "At most the stated number of keys.",
+    "device.hints.bytes": "The recognition hints are at most 4096 bytes as JSON.",
     "tool-pattern.web": "A tool pattern is not a dotted \"web.\" one: web_search, web_fetch or web_* name those tools."
   },
   "cases": [
@@ -328,6 +329,512 @@
         "text": "It is sunny.",
         "chunkIndex": 0,
         "lang": "en"
+      },
+      "valid": true
+    },
+    {
+      "name": "a device's recognition hints, at device protocol 10",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.hints",
+        "hints": {
+          "revision": 2,
+          "phrases": [
+            {
+              "phrase": "Zlatina",
+              "soundsLike": [
+                "Slatina"
+              ],
+              "lang": "bg"
+            }
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "hints past 4 KiB as JSON",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.hints",
+        "hints": {
+          "revision": 1,
+          "phrases": [
+            {
+              "phrase": "p0",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p1",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p2",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p3",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p4",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p5",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p6",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p7",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p8",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p9",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p10",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p11",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p12",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p13",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p14",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p15",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p16",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p17",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p18",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p19",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p20",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p21",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p22",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p23",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p24",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p25",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p26",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p27",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p28",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p29",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p30",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p31",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p32",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p33",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p34",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p35",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p36",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p37",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p38",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p39",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p40",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p41",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p42",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p43",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p44",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p45",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p46",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p47",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p48",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p49",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p50",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p51",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p52",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p53",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p54",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p55",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p56",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p57",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p58",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p59",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p60",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p61",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p62",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            },
+            {
+              "phrase": "p63",
+              "soundsLike": [
+                "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "rule": "device.hints.bytes"
+    },
+    {
+      "name": "a sidecar that takes hints",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "settings",
+        "capabilities": {
+          "kinds": [],
+          "hints": true
+        }
       },
       "valid": true
     },

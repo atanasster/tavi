@@ -1868,6 +1868,93 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(turns).toHaveLength(1);
   });
 
+  it("sends the workspace's hints and its approved voice.hint memories, none pending, sensitive or forgotten, and pushes a change at 10 only", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceHints: [{ phrase: "Tavi", soundsLike: ["Davy"] }] });
+    const principalId = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
+    const operator = { workspaceId: "default", principalId, caller: "cli", authority: "operator" } as const;
+    const model = { ...operator, caller: "agent", authority: "model" } as const;
+    const personal = { kind: "personal", principalId } as const;
+    const CANARY = "canary-7d1f-never-on-the-device-socket";
+    const hint = (key: string, value: unknown, extra: Record<string, unknown> = {}) => ({
+      scope: personal,
+      kind: "preference" as const,
+      preferenceKey: `voice.hint.${key}`,
+      preference: { valueType: typeof value === "string" ? ("string" as const) : ("json" as const), value },
+      title: `How ${key} is said ${CANARY}`,
+      body: `My daughter is ${key}; ${CANARY}`,
+      ...extra,
+    });
+    const kept = await handle.runtime.memory.remember({
+      actor: operator,
+      ...hint("zlatina", { phrase: "Zlatina", soundsLike: ["Slatina"], lang: "bg" }),
+    });
+    await handle.runtime.memory.propose({ actor: model, ...hint("pending", "Pendingname") });
+    await handle.runtime.memory.remember({ actor: operator, ...hint("secret", "Secretname", { sensitivity: "sensitive" }) });
+    // A preference under another key is not a hint.
+    await handle.runtime.memory.remember({
+      actor: operator,
+      scope: personal,
+      kind: "preference",
+      preferenceKey: "reply.language",
+      preference: { valueType: "string", value: "Bulgarian" },
+      body: "Reply in Bulgarian",
+    });
+    const wire: string[] = [];
+    const newer = await attachDevice(directory);
+    const older = await attachDevice(directory, undefined, DEVICE_PROTOCOL_MIN_VERSION);
+    const pushed: { revision: number; phrases: readonly { phrase: string }[] }[] = [];
+    newer.onEvent(({ event }) => {
+      wire.push(JSON.stringify(event));
+      if (event.kind === "device.hints") pushed.push(event.hints);
+    });
+    older.onEvent(({ event }) => {
+      wire.push(JSON.stringify(event));
+      if (event.kind === "device.hints") throw new Error("a device at protocol 9 was sent device.hints");
+    });
+    const first = await newer.request("device", { action: "settings", capabilities: { kinds: [], hints: true } }, "s1");
+    wire.push(JSON.stringify(first));
+    expect(first.result).toMatchObject({
+      hintsTaken: true,
+      hints: {
+        phrases: [
+          { phrase: "Tavi", soundsLike: ["Davy"] },
+          { phrase: "Zlatina", soundsLike: ["Slatina"], lang: "bg" },
+        ],
+      },
+    });
+    const revision = (first.result as { hints: { revision: number } }).hints.revision;
+    // A device at 9 may not say it takes hints, and is sent them only in the settings answer.
+    const refused = await older.request("device", { action: "settings", capabilities: { kinds: [], hints: true } }, "s2");
+    expect(refused).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "capabilities.hints is device protocol 10; this connection agreed 9" },
+    });
+    await newer.request("device", { action: "watch", camera: false }, "w1");
+    await older.request("device", { action: "watch", camera: false }, "w2");
+    // Approving the pending one pushes the list within a second.
+    const pending = (await handle.runtime.memory.list({ actor: operator, scope: personal })).find(
+      (record) => record.preferenceKey === "voice.hint.pending",
+    );
+    await handle.runtime.memory.approve({ actor: operator, recordId: pending?.recordId ?? "" });
+    await waitFor(() => pushed.length === 1, 1_000);
+    expect(pushed[0]?.revision).toBeGreaterThan(revision);
+    expect(pushed[0]?.phrases.map((one) => one.phrase)).toEqual(["Tavi", "Pendingname", "Zlatina"]);
+    // Forgetting one takes it off at the next push.
+    await handle.runtime.memory.forget({ actor: operator, recordId: kept.recordId, reason: "test" });
+    await waitFor(() => pushed.length === 2, 1_000);
+    expect(pushed[1]?.phrases.map((one) => one.phrase)).toEqual(["Tavi", "Pendingname"]);
+    const status = capture();
+    expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
+    expect(status.out()).toContain("hints: 2 sent, the sidecar takes them");
+    // Only phrases leave the owner: never a memory's title, body or id.
+    const sent = wire.join("\n");
+    expect(sent).not.toContain(CANARY);
+    expect(sent).not.toContain(kept.recordId);
+    expect(sent).not.toContain("Secretname");
+    expect(sent).not.toContain("Bulgarian");
+  });
   it("starts no sensor turn in quiet hours, counts it, and shows the counts in tavi device status", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

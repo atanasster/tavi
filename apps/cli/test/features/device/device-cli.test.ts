@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DEVICE_DISCOVERY_FILE, DEVICE_PROTOCOL_MIN_VERSION, DEVICE_PROTOCOL_VERSION, DEVICE_TOKEN_FILE, type DeviceSettingsResult } from "@tavi/contracts";
+import {
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_PROTOCOL_MIN_VERSION,
+  DEVICE_PROTOCOL_VERSION,
+  DEVICE_TOKEN_FILE,
+  type DeviceSettingsResult,
+} from "@tavi/contracts";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 

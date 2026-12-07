@@ -13,6 +13,7 @@ import {
 import { DisplayCapabilitiesSchema, DisplayInputSchema } from "./display.js";
 import { MeasuredSpeechSchema } from "./embodiment.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
+import { RecognitionHintsSchema } from "./recognition-hints.js";
 
 /**
  * The `device` command: what a spoken device's sidecar (`tavi-device`) sends the
@@ -38,13 +39,14 @@ import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
  * connection at that version or later, and refuses such a payload field from one below it.
  */
 export const DEVICE_PROTOCOL_SINCE = new WeakMap<z.ZodType, number>();
-const since = <Schema extends z.ZodType>(version: number, schema: Schema): Schema => {
+export const sinceDeviceProtocol = <Schema extends z.ZodType>(version: number, schema: Schema): Schema => {
   DEVICE_PROTOCOL_SINCE.set(schema, version);
   return schema;
 };
 
 /** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  settings: { "capabilities.hints": 10 },
   wake: { source: 10 },
   utterance: { source: 10 },
   partial: { source: 10 },
@@ -59,8 +61,13 @@ export interface NewerDeviceField {
 
 /** The first field of a device payload that a device protocol after `version` added, if any. */
 export function newerDeviceFieldOf(payload: { readonly action: string }, version: number): NewerDeviceField | undefined {
-  for (const [field, since] of Object.entries(DEVICE_PAYLOAD_FIELDS_SINCE[payload.action] ?? {}))
-    if (since > version && (payload as Readonly<Record<string, unknown>>)[field] !== undefined) return { field, since };
+  for (const [field, since] of Object.entries(DEVICE_PAYLOAD_FIELDS_SINCE[payload.action] ?? {})) {
+    // A dotted field is one inside another (`capabilities.hints`).
+    const value = field
+      .split(".")
+      .reduce<unknown>((at, key) => (typeof at === "object" && at !== null ? (at as Record<string, unknown>)[key] : undefined), payload);
+    if (since > version && value !== undefined) return { field, since };
+  }
   return undefined;
 }
 
@@ -231,6 +238,17 @@ export const DeviceSettingsResultSchema = z.object({
   simulated: z.literal(true).optional(),
   /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
   motion: DeviceMotionStatusSchema.optional(),
+  /**
+   * Words the recogniser should expect (`RecognitionHints`), at every version: kept in memory only, replaced by a list
+   * with a higher `revision`. At device protocol 10 a change comes on the watch as `device.hints` too.
+   */
+  hints: RecognitionHintsSchema.optional(),
+  /**
+   * For `tavi device status`; a sidecar ignores them: whether the device's sidecar said it takes hints
+   * (`capabilities.hints`), and how many hints were left out for the bounds.
+   */
+  hintsTaken: z.boolean().optional(),
+  hintsCut: count.optional(),
 });
 export type DeviceSettingsResult = z.infer<typeof DeviceSettingsResultSchema>;
 
@@ -441,7 +459,7 @@ export const DevicePartialResultSchema = z.object({
   backchannel: z.boolean(),
   prefilling: z.boolean(),
   /** Device protocol 10: the words came from a sector the person marked, and nothing was made of them. */
-  ignored: since(10, z.enum(DEVICE_IGNORED_SPEECH_REASONS).optional()),
+  ignored: sinceDeviceProtocol(10, z.enum(DEVICE_IGNORED_SPEECH_REASONS).optional()),
 });
 export type DevicePartialResult = z.infer<typeof DevicePartialResultSchema>;
 
@@ -451,7 +469,7 @@ export type DevicePartialResult = z.infer<typeof DevicePartialResultSchema>;
  */
 export const DeviceWakeResultSchema = z.object({
   listening: z.boolean(),
-  ignored: since(10, z.enum(DEVICE_IGNORED_SPEECH_REASONS).optional()),
+  ignored: sinceDeviceProtocol(10, z.enum(DEVICE_IGNORED_SPEECH_REASONS).optional()),
 });
 export type DeviceWakeResult = z.infer<typeof DeviceWakeResultSchema>;
 
@@ -484,7 +502,7 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     /** The language of the wake phrase heard, when the engine knows. */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
     /** Where the wake phrase came from (device protocol 10). */
-    source: since(10, SpeechSourceSchema.optional()),
+    source: sinceDeviceProtocol(10, SpeechSourceSchema.optional()),
   }),
   z.strictObject({
     action: z.literal("utterance"),
@@ -506,7 +524,7 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
     /** Where the words came from (device protocol 10). */
-    source: since(10, SpeechSourceSchema.optional()),
+    source: sinceDeviceProtocol(10, SpeechSourceSchema.optional()),
   }),
   /**
    * What the recogniser has heard of an utterance so far, before it ends:
@@ -526,7 +544,7 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     /** The language the recogniser hears it in, when it knows: its backchannels are matched first. */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
     /** Where the words so far came from (device protocol 10). */
-    source: since(10, SpeechSourceSchema.optional()),
+    source: sinceDeviceProtocol(10, SpeechSourceSchema.optional()),
   }),
   /**
    * The person spoke while the device was talking (barge-in). The owner stops
@@ -550,7 +568,7 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      */
     heard: z.strictObject(SpokenPositionShape).optional(),
     /** Where the speech came from (device protocol 10). */
-    source: since(10, SpeechSourceSchema.optional()),
+    source: sinceDeviceProtocol(10, SpeechSourceSchema.optional()),
   }),
   /**
    * How far the device has said a turn's reply (`speech.chunk`'s
@@ -612,7 +630,13 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    */
   z.strictObject({
     action: z.literal("settings"),
-    capabilities: z.strictObject({ kinds: z.array(z.string().regex(SENSOR_KIND_PATTERN)).max(SENSOR_MAX_CAPABILITIES) }).optional(),
+    capabilities: z
+      .strictObject({
+        kinds: z.array(z.string().regex(SENSOR_KIND_PATTERN)).max(SENSOR_MAX_CAPABILITIES),
+        /** Device protocol 10: it takes recognition hints (`hints`, `device.hints`). */
+        hints: sinceDeviceProtocol(10, z.boolean().optional()),
+      })
+      .optional(),
   }),
   /**
    * The sidecar listens to the owner. Answered with a subscription, for as long as the connection lasts, that carries a
@@ -784,7 +808,7 @@ export const DeviceUtteranceResultSchema = z.discriminatedUnion("kind", [
   }),
   DeviceTurnResultSchema,
   z.object({ kind: z.literal("muted") }),
-  since(10, z.object({ kind: z.literal("ignored"), reason: z.enum(DEVICE_IGNORED_SPEECH_REASONS) })),
+  sinceDeviceProtocol(10, z.object({ kind: z.literal("ignored"), reason: z.enum(DEVICE_IGNORED_SPEECH_REASONS) })),
 ]);
 export type DeviceUtteranceResult = z.infer<typeof DeviceUtteranceResultSchema>;
 

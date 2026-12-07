@@ -154,6 +154,32 @@ export const SCHEMA_VECTORS = {
     { name: "a timer in whole seconds", schema: "DeviceEffect", value: { kind: "timer.set", seconds: 180 }, valid: true },
     { name: "a timer of half a second", schema: "DeviceEffect", value: { kind: "timer.set", seconds: 0.5 }, valid: false },
     { name: "a speech chunk", schema: "DeviceEvent", value: { ...envelope, kind: "speech.chunk", blockId: "b1", text: "It is sunny.", chunkIndex: 0, lang: "en" }, valid: true },
+    {
+      name: "a device's recognition hints, at device protocol 10",
+      schema: "DeviceEvent",
+      value: { ...envelope, kind: "device.hints", hints: { revision: 2, phrases: [{ phrase: "Zlatina", soundsLike: ["Slatina"], lang: "bg" }] } },
+      valid: true,
+    },
+    {
+      name: "hints past 4 KiB as JSON",
+      schema: "DeviceEvent",
+      value: {
+        ...envelope,
+        kind: "device.hints",
+        hints: {
+          revision: 1,
+          phrases: Array.from({ length: 64 }, (_, n) => ({ phrase: `p${String(n)}`, soundsLike: ["y".repeat(40), "z".repeat(40)] })),
+        },
+      },
+      valid: false,
+      rule: "device.hints.bytes",
+    },
+    {
+      name: "a sidecar that takes hints",
+      schema: "DevicePayload",
+      value: { action: "settings", capabilities: { kinds: [], hints: true } },
+      valid: true,
+    },
     { name: "an approval asked", schema: "DeviceEvent", value: { ...askedApproval, scopeGroup: "house.*" }, valid: true },
     {
       name: "an approval whose scope is a dotted web pattern",

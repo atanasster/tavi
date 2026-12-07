@@ -77,6 +77,8 @@ There are five ways in today:
 
 1. **The agent's `memory.propose` tool** (`apps/cli/src/features/memory/tools.ts`). The model picks the kind (`preference`, `fact` or `lesson`; `summary` is the host's own), an optional title, the body, an optional `topicKey`, `scope: "everywhere"` (your `personal` scope) or `"chat"` (this chat's notes), an optional `validUntil` (an end date, A.4) and `sensitive`. A preference needs `preferenceKey` and a string `preferenceValue`.
 
+   A preference under a key that starts with `voice.hint.` (such as `voice.hint.zlatina`, value `Zlatina`, or a hint `{ phrase, soundsLike?, lang? }`) is a name a spoken device's recogniser should expect: once approved, its phrase alone is sent to the device, newest first after the person's own `voice.hints`, and forgetting it takes it off ([DEVICE.md](DEVICE.md#names-the-recogniser-should-know)).
+
    A fact or lesson may name the kept record of its kind it replaces with `updates` (its `recordId`, mapped to `supersedesRecordId`; the service checks it is approved, in force, in the same scope and not sensitive), so its card offers **Replace**; a preference replaces by its key. The model cannot choose workspace, agent or shared scopes, and gets no `memory.correct` tool; `memory.forget` asks you (below). A delegated worker cannot write its chat's notes.
 
    The call itself is not asked about: it only files a proposal, and its card is the review. Every workspace is seeded once with the revocable allow rule `seeded-memory-propose` (Settings → Permissions, `tavi permissions list`); remove it to be asked before each proposal too, and it is not seeded again.

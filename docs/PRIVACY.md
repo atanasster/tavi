@@ -164,7 +164,13 @@ angle), and the board's battery; never a picture, a face or who it was. Speech
 the device does not act on because it came from a direction you marked
 (`voice.ignoreDirections`, such as the television's) is neither kept nor
 matched: `stages.jsonl` and `tavi device status` count it by its direction,
-rounded to 5°, or its beam, never its words. The camera takes a picture only when Home
+rounded to 5°, or its beam, never its words. The names a
+spoken device's recogniser is told to expect (`voice.hints`, and approved
+preference memories under `voice.hint.*`) leave the owner as the phrases
+alone, with their mishearings and language: never a memory's id, title, body
+or where it came from, and never a sensitive one. The sidecar keeps them in
+memory only and has no network; forgetting the memory takes its phrase off at
+the next update, within about a second. The camera takes a picture only when Home
 calls `camera.look` and the mute switch is off. That picture is kept in the
 owner's memory, ten minutes at most, never written to disk, and shown only
 to a model on a local connection (at 127.0.0.1 or `localhost`, or one you

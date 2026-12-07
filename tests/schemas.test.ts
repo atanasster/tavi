@@ -59,7 +59,7 @@ describe("the contracts as JSON Schema", () => {
     expect(SCHEMA_RULES.map(({ rule }) => rule).filter((rule) => !used.has(rule))).toEqual([]);
   });
 
-  it("mark what device protocol 10 added: the speech source on four payloads, and the answers that say speech was ignored", () => {
+  it("mark what device protocol 10 added: the speech source on four payloads, the answers that say speech was ignored, and recognition hints", () => {
     const since: string[] = [];
     const visit = (node: unknown, path: string): void => {
       if (typeof node !== "object" || node === null) return;
@@ -69,7 +69,9 @@ describe("the contracts as JSON Schema", () => {
     visit(contractJsonSchemas().files["device.schema.json"], "");
     expect(since.filter((path) => path.endsWith("/properties/source"))).toHaveLength(4);
     expect(since.filter((path) => path.endsWith("/properties/ignored"))).toHaveLength(2);
-    expect(since).toHaveLength(7);
+    expect(since.filter((path) => path.endsWith("/properties/hints"))).toHaveLength(1);
+    expect(since.filter((path) => path.startsWith("/$defs/DeviceEvent/"))).toHaveLength(1);
+    expect(since).toHaveLength(9);
   });
 
   it("are valid draft 2020-12, and every definition compiles", () => {

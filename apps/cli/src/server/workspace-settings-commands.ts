@@ -93,6 +93,7 @@ import {
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
   parseSensorQuietHours,
+  parseVoiceHints,
   parseVoiceIgnoreBeams,
   parseVoiceIgnoreDirections,
   VoiceDirectionMinConfidenceSchema,
@@ -623,6 +624,11 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const sectors = parseVoiceIgnoreDirections(value);
       if (sectors === undefined) throw refused("error.settings.voiceIgnoreDirections", { value: JSON.stringify(value) }, key);
       return sectors;
+    }
+    case "voiceHints": {
+      const hints = parseVoiceHints(value);
+      if (hints === undefined) throw refused("error.settings.voiceHints", { value: JSON.stringify(value) }, key);
+      return hints;
     }
     case "voiceIgnoreBeams": {
       const beams = parseVoiceIgnoreBeams(value);

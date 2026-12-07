@@ -391,6 +391,8 @@ export const errors = {
     "{value} is not a list of kind=number, such as presence.entered=120000, each a sensor kind and a whole number up to {max}, or none",
   "error.settings.voiceIgnoreDirections":
     "{value} is not a list of sectors: give from..to with an optional :label, in degrees from -180 to 180, such as 130..160:tv, up to 4 comma-separated, each at most 120 degrees wide, or none",
+  "error.settings.voiceHints":
+    "{value} is not a list of hints: give phrases comma-separated, each with how it is misheard after ~ and its language after @, such as Zlatina~Slatina,Pirin@bg, each at most 48 bytes, up to 64 and each once, or none",
   "error.settings.voiceIgnoreBeams":
     "{value} is not a list of beams: give beam numbers from 0 to 15, each once, up to 8 comma-separated, or none",
   "error.settings.voiceDirectionMinConfidence": "{value} is not a confidence: give a number from 0 to 1, such as 0.6",

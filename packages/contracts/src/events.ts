@@ -15,7 +15,15 @@ import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { CAMERA_ZONES } from "./sensor-kinds.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, SpeechTrackSchema } from "./embodiment.js";
 import { DisplayCaptionSchema, DisplayCardSchema, DisplayClearSchema, DisplaySceneSchema, DisplayStatusSchema } from "./display.js";
-import { CameraIdSchema, DEVICE_PHRASE_NAMES, DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS, DeviceEffectSchema } from "./device-ipc.js";
+import {
+  CameraIdSchema,
+  DEVICE_PHRASE_NAMES,
+  DEVICE_QOS_LEVELS,
+  DEVICE_QOS_REASONS,
+  DeviceEffectSchema,
+  sinceDeviceProtocol,
+} from "./device-ipc.js";
+import { RecognitionHintsSchema } from "./recognition-hints.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.
 import { MAX_TURN_SUGGESTIONS, TURN_SUGGESTION_MAX_CHARS } from "./mods.js";
 
@@ -53,6 +61,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.qos",
   "device.effect",
   "device.cue",
+  "device.hints",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -302,6 +311,11 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     /** On a screen's subscription (`device display`): the scene's rev the cue was made at. */
     rev: z.number().int().nonnegative().optional(),
   }),
+  /**
+   * The recognition hints changed (`RecognitionHints`): the whole list, which replaces any with a lower `revision`.
+   * Device protocol 10, on a device's watch subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(10, z.object({ ...envelope, kind: z.literal("device.hints"), hints: RecognitionHintsSchema })),
   /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
    * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
@@ -605,6 +619,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.qos",
   "device.effect",
   "device.cue",
+  "device.hints",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",
