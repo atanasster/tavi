@@ -60,7 +60,7 @@
   },
   "devDependencies": {
     "@tavi/test-support": "workspace:*",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
