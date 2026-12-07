@@ -536,6 +536,12 @@ change behaviour or stored data.
 
 ### Changed
 
+- A release ships `tavi-lock.json`, npm's lockfile for every pack resolved
+  when the release was packed, listed in `SHA256SUMS`. The installer installs
+  from it, so every install of one release gets the same third-party
+  versions, whatever day it runs and whichever packs it installs (Playwright,
+  added after it for the browser tools, still takes the newest version its
+  range allows).
 - Under a service unit with `--log-dir`, the owner empties `tavi-serve.log`
   or `tavi-serve.err` once it passes 16 MiB (at start and hourly), leaving a
   line that says so: neither systemd nor launchd rotates them, and on a board

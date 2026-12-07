@@ -570,6 +570,12 @@ install stopped between its two renames, leaving no `app`, is finished or
 undone by the next run before it does anything else. On a device, `TAVI_HOME`
 and `TAVI_BIN_DIR` are all it needs, with the Node it runs on first on `PATH`.
 The install it replaced is kept in `$TAVI_HOME/app.old`, one generation.
+A release that ships `tavi-lock.json` (checked against `SHA256SUMS` like
+every other file) is installed from it: the third-party packages are the
+versions resolved when the release was packed, not the newest ones on the day
+you install, so two installs of one release are the same. Playwright, added
+for the browser tools after the install, is the one exception: it takes the
+newest version its range allows.
 
 The first start of a release that adds migrations copies the database first,
 to `<data-dir>/backups/pre-migration-<id>/tavi.sqlite` (SQLite's own consistent

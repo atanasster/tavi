@@ -1,6 +1,7 @@
 // Packs a prebuilt Tavi for people who are not building it: every package a
 // `tavi` install needs (the set `tests/release.test.ts` packs and installs),
-// with the pack manifest, the installer, the schemas archive and a checksum list, into
+// with the pack manifest, the installer, the schemas archive, the lockfile the
+// installer installs from (`tavi-lock.json`) and a checksum list, into
 // `release/<version>/`. The release workflow attaches that folder to a GitHub
 // Release; `install.sh` reads it back.
 //
@@ -9,7 +10,8 @@
 //
 // Prints the folder it wrote.
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -64,14 +66,69 @@ export function withoutSourceMaps(file) {
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
+/** The lockfile a release ships, which install.sh installs from: an npm `package-lock.json` for every pack. */
+export const RELEASE_LOCK_FILE = "tavi-lock.json";
+
+/**
+ * What a full install's `package.json` depends on, as install.sh writes it: each pack's own packages by their
+ * tarball in `../cache/<sha256>.tgz` (the app's cache beside it), and each pack's third-party packages at the range
+ * `packs.json` names; Playwright, which install.sh adds after the install and never fails it for, is left out.
+ */
+export function releaseDependencies(manifest) {
+  const dependencies = {};
+  for (const pack of manifest.packs) {
+    for (const entry of pack.packages) dependencies[entry.name] = `file:../cache/${entry.sha256}.tgz`;
+    for (const { name, range } of pack.external) if (name !== "playwright") dependencies[name] = range;
+  }
+  return Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/**
+ * `tavi-lock.json` in `out`: npm's lockfile for an install of every pack, resolved now from the registry
+ * (`npm install --package-lock-only`, no install scripts) in the layout install.sh installs in (`app.new/` beside
+ * `cache/<sha256>.tgz`). An install of fewer packs keeps the versions it names and leaves the rest out, so every
+ * install of one release gets the same third-party versions, whenever it runs. Returns its file name.
+ */
+export function writeReleaseLock(out, manifest, npm = runNpm) {
+  const scratch = mkdtempSync(join(tmpdir(), "tavi-release-lock-"));
+  try {
+    const cache = join(scratch, "cache");
+    const app = join(scratch, "app.new");
+    mkdirSync(cache);
+    mkdirSync(app);
+    for (const pack of manifest.packs)
+      for (const entry of pack.packages) copyFileSync(join(out, entry.file), join(cache, `${entry.sha256}.tgz`));
+    writeFileSync(
+      join(app, "package.json"),
+      json({ name: "tavi-app", private: true, version: "0.0.0", dependencies: releaseDependencies(manifest) }),
+    );
+    npm(app, ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"]);
+    copyFileSync(join(app, "package-lock.json"), join(out, RELEASE_LOCK_FILE));
+    return RELEASE_LOCK_FILE;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** `npm <args>` in `cwd`; a failure throws with its output. */
+function runNpm(cwd, args) {
+  const result = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, npm_config_update_notifier: "false" },
+    shell: process.platform === "win32",
+  });
+  if (result.status !== 0) throw new Error(`npm ${args.join(" ")} failed:\n${result.stdout}${result.stderr}`);
+}
+
 /**
  * Packs the built workspace into `out`, in this order: every release package but the CLI; the CLI's own copy of the
  * pack manifest (`dist/packs.json`, no tarball names or digests), so it ships inside the CLI; the CLI; the release's
- * `packs.json`; the installer; the schemas (`packSchemas`); `SHA256SUMS`. Both manifests are checked against their
- * schemas before they are written.
+ * `packs.json`; the installer; the schemas (`packSchemas`); the lockfile (`writeReleaseLock`, unless `lock` is
+ * false); `SHA256SUMS`. Both manifests are checked against their schemas before they are written.
  * Refuses a folder that already holds a tarball. Returns the release's manifest.
  */
-export async function packRelease(out) {
+export async function packRelease(out, { lock = true } = {}) {
   mkdirSync(out, { recursive: true });
   // SHA256SUMS lists every tarball in `out`, so one this run did not pack would be listed and shipped while packs.json,
   // which install.sh installs from, leaves it out.
@@ -90,6 +147,7 @@ export async function packRelease(out) {
   writeFileSync(join(out, "packs.json"), json(manifest));
   copyFileSync(join(root, "scripts", "install.sh"), join(out, "install.sh"));
   packSchemas(out, manifest.version);
+  if (lock) writeReleaseLock(out, manifest);
   writeChecksums(out);
   return manifest;
 }
@@ -115,14 +173,14 @@ export function packSchemas(out, version) {
 }
 
 /**
- * `SHA256SUMS` in `directory`: one line per tarball, the pack manifest and the
- * installer, as `sha256sum -c` and `shasum -a 256 -c` read them. install.sh
- * checks packs.json against its line, and each tarball of the packs it installs
- * against its line and packs.json's digest.
+ * `SHA256SUMS` in `directory`: one line per tarball, the pack manifest, the
+ * lockfile and the installer, as `sha256sum -c` and `shasum -a 256 -c` read
+ * them. install.sh checks packs.json and the lockfile against their lines, and
+ * each tarball of the packs it installs against its line and packs.json's digest.
  */
 export function writeChecksums(directory) {
   const files = readdirSync(directory)
-    .filter((name) => name.endsWith(".tgz") || name === "packs.json" || name === "install.sh")
+    .filter((name) => name.endsWith(".tgz") || name === "packs.json" || name === RELEASE_LOCK_FILE || name === "install.sh")
     .sort();
   const sums = files.map(
     (name) =>

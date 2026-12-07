@@ -161,7 +161,8 @@ check_sums manifest.sha256 || fail "the release's packs.json does not match SHA2
 # Which packs: the profile and packs asked for, else the ones installed before, else the full profile; with every
 # pack they need, less those that do not run here. Writes packs.txt (their ids), packages.sha256 (their tarballs,
 # with the digest packs.json and SHA256SUMS agree on), external.txt (their third-party packages, `name@range`),
-# playwright.txt (the browser's Playwright range) and the marker.
+# dependencies.json (both, as the app's package.json names them: a package by its tarball in ../cache, a third-party
+# one by its range), playwright.txt (the browser's Playwright range) and the marker.
 # shellcheck disable=SC2016 # JavaScript, not the shell's
 node -e '
   const fs = require("node:fs");
@@ -240,6 +241,7 @@ node -e '
       .map(([digest, file]) => [file, digest]),
   );
   const tarballs = new Map();
+  const names = new Map();
   const external = new Map();
   let playwright = "";
   for (const pack of packs) {
@@ -250,7 +252,10 @@ node -e '
         stop(`the release'"'"'s packs.json has no digest for ${entry.file}`);
       if (sums.get(entry.file) !== entry.sha256)
         stop(`packs.json and SHA256SUMS disagree about ${entry.file}; nothing was installed`);
+      if (typeof entry.name !== "string" || !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(entry.name))
+        stop(`the release'"'"'s packs.json names an unexpected package: ${entry.name}`);
       tarballs.set(entry.file, entry.sha256);
+      names.set(entry.name, entry.sha256);
     }
     for (const { name, range } of pack.external) {
       // Each becomes one `name@range` argument of npm: never an option, never more than a package and its range.
@@ -267,6 +272,10 @@ node -e '
   fs.writeFileSync(path.join(work, "packs.txt"), lines(packs.map((pack) => pack.id)));
   fs.writeFileSync(path.join(work, "packages.sha256"), lines([...tarballs].map(([file, digest]) => `${digest}  ${file}`)));
   fs.writeFileSync(path.join(work, "external.txt"), lines([...external].map(([name, range]) => `${name}@${range}`)));
+  const dependencies = Object.fromEntries(
+    [...[...names].map(([name, digest]) => [name, `file:../cache/${digest}.tgz`]), ...external].sort(([a], [b]) => a.localeCompare(b)),
+  );
+  fs.writeFileSync(path.join(work, "dependencies.json"), JSON.stringify(dependencies));
   fs.writeFileSync(path.join(work, "playwright.txt"), playwright);
   const installed = { schema: 1, version: manifest.version, releaseBase, packs: packs.map((pack) => pack.id) };
   fs.writeFileSync(path.join(work, "marker.json"), `${JSON.stringify(installed, null, 2)}\n`);
@@ -277,6 +286,16 @@ node -e '
 tarballs="$(awk '{ print $2 }' "$work/packages.sha256")"
 for name in $tarballs; do fetch "$name" "$work/$name"; done
 check_sums packages.sha256 || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
+
+# The release's lockfile (scripts/pack-release.mjs): npm's resolution of every pack's third-party packages when the
+# release was made. Installed from, every install of this release gets those versions, whenever it runs; a release
+# packed without one is installed as before, at the newest versions packs.json's ranges take.
+lockfile=""
+if grep '  tavi-lock\.json$' "$work/SHA256SUMS" >"$work/lock.sha256"; then
+  fetch tavi-lock.json "$work/tavi-lock.json"
+  check_sums lock.sha256 || fail "the release's tavi-lock.json does not match SHA256SUMS; nothing was installed"
+  lockfile="$work/tavi-lock.json"
+fi
 
 # Kept in $home/cache by digest, where the app installs them from: its package.json names them there, so a later
 # `tavi plugins install` or `remove` (which npm-installs in a copy of the app) finds every one, and installs a pack
@@ -301,20 +320,37 @@ npm_install() {
 staging="$home/app.new"
 rm -rf "$staging"
 mkdir -p "$staging"
-printf '{ "name": "tavi-app", "private": true, "version": "0.0.0" }\n' >"$staging/package.json"
 say "installing (npm install; this takes a minute or two)"
-# Every package of the chosen packs is named, not just the CLI: a pack's first-party package (such as home sensors')
-# is only a development dependency of the CLI, so npm would not pull it in. Then each pack's third-party packages
-# (such as plugin authoring's bundler, an optional peer npm leaves out), at the range packs.json names; one per line,
-# read into the arguments so a range with a space stays one word.
-set --
-while read -r digest _; do set -- "$@" "$cache/$digest.tgz"; done <"$work/packages.sha256"
-while IFS= read -r package; do
-  [ -n "$package" ] && set -- "$@" "$package"
-done <"$work/external.txt"
-if ! npm_install "$@"; then
-  rm -rf "$staging"
-  fail "npm install failed; the Tavi installed before, if any, is unchanged"
+if [ -n "$lockfile" ]; then
+  # The chosen packs' packages and third-party packages named in package.json, the lockfile beside it: npm keeps the
+  # versions it names and leaves out what no chosen pack needs.
+  # shellcheck disable=SC2016 # JavaScript, not the shell's
+  node -e '
+    const fs = require("node:fs");
+    const [dependencies, out] = process.argv.slice(1);
+    const app = { name: "tavi-app", private: true, version: "0.0.0", dependencies: JSON.parse(fs.readFileSync(dependencies, "utf8")) };
+    fs.writeFileSync(out, `${JSON.stringify(app, null, 2)}\n`);
+  ' "$work/dependencies.json" "$staging/package.json" || fail "the app's package.json could not be written; nothing was installed"
+  cp "$lockfile" "$staging/package-lock.json"
+  if ! npm_install; then
+    rm -rf "$staging"
+    fail "npm install failed; the Tavi installed before, if any, is unchanged"
+  fi
+else
+  printf '{ "name": "tavi-app", "private": true, "version": "0.0.0" }\n' >"$staging/package.json"
+  # Every package of the chosen packs is named, not just the CLI: a pack's first-party package (such as home sensors')
+  # is only a development dependency of the CLI, so npm would not pull it in. Then each pack's third-party packages
+  # (such as plugin authoring's bundler, an optional peer npm leaves out), at the range packs.json names; one per line,
+  # read into the arguments so a range with a space stays one word.
+  set --
+  while read -r digest _; do set -- "$@" "$cache/$digest.tgz"; done <"$work/packages.sha256"
+  while IFS= read -r package; do
+    [ -n "$package" ] && set -- "$@" "$package"
+  done <"$work/external.txt"
+  if ! npm_install "$@"; then
+    rm -rf "$staging"
+    fail "npm install failed; the Tavi installed before, if any, is unchanged"
+  fi
 fi
 if [ ! -x "$staging/node_modules/.bin/tavi" ]; then
   rm -rf "$staging"

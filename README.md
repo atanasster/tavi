@@ -161,8 +161,9 @@ curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.s
 ```
 
 The installer checks every package against the release's `packs.json` and
-`SHA256SUMS`, installs them into `~/.tavi/app` without running any package's
-install script, and links `tavi` into `~/.local/bin`, with Playwright and
+`SHA256SUMS`, installs them into `~/.tavi/app` at the third-party versions the
+release's `tavi-lock.json` pins, without running any package's install script,
+and links `tavi` into `~/.local/bin`, with Playwright and
 Chromium for the browser tools. Releases are checked by HTTPS plus the
 release's own `SHA256SUMS` and are not yet signed, so the check catches a
 damaged or mismatched download but not a release altered at its source. By

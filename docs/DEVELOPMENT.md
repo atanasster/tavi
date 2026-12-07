@@ -943,8 +943,8 @@ TAVI_TEST_INSTALL_ROOT=$HOME/.tavi/app pnpm exec vitest run test/features/device
 
 A release is the packed tarballs of every package a `tavi` install needs (the
 set the release gate installs), the pack manifest `packs.json`, `install.sh`,
-`tavi-schemas-<version>.tgz` and `SHA256SUMS`, attached to a
-GitHub Release. `.github/workflows/release.yml` makes one from a tag:
+`tavi-schemas-<version>.tgz`, the lockfile `tavi-lock.json` and `SHA256SUMS`,
+attached to a GitHub Release. `.github/workflows/release.yml` makes one from a tag:
 
 1. Set `version` in `apps/cli/package.json` (and the packages beside it), and
    move `## Unreleased` in `CHANGELOG.md` under `## <version>`: the release's
@@ -959,8 +959,23 @@ GitHub Release. `.github/workflows/release.yml` makes one from a tag:
 package but the CLI; writes the CLI's own copy of the pack manifest to
 `apps/cli/dist/packs.json`; packs the CLI, which ships that copy (its `files`
 include `dist`); writes the release's `packs.json`; copies `install.sh`; packs
-`tavi-schemas-<version>.tgz`; and writes `SHA256SUMS`, one line per tarball,
-`packs.json` and `install.sh`.
+`tavi-schemas-<version>.tgz`; writes `tavi-lock.json`; and writes
+`SHA256SUMS`, one line per tarball, `packs.json`, `tavi-lock.json` and
+`install.sh`.
+
+`tavi-lock.json` is npm's lockfile for an install of every pack, resolved from
+the registry when the release is packed (`npm install --package-lock-only`, no
+install scripts) in the layout `install.sh` installs in: the app's
+`package.json` names each pack's packages by their tarball in
+`../cache/<sha256>.tgz` and their third-party packages by range (Playwright,
+added after the install, is left out). `install.sh` checks it against
+`SHA256SUMS`, writes the chosen packs' `package.json` and installs with the
+lockfile beside it, so npm keeps the versions it names and leaves out what no
+chosen pack needs: every install of one release, whenever it runs and with
+whichever packs, gets the same third-party versions. A release without one is
+installed at the newest versions the ranges take. Packing it needs the
+registry; the release gate's install test (`TAVI_RELEASE_INSTALL=1`) packs
+one and checks each installed package against it.
 
 `tavi-schemas-<version>.tgz` is for an implementation in another language (a
 sidecar, a controller's firmware, a display) to check itself against Tavi's

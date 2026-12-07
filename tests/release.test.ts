@@ -268,8 +268,9 @@ beforeAll(async () => {
   });
   packDirectory = temporaryDirectory("tavi-release-pack-");
   // As a release is packed (`scripts/pack-release.mjs`): every package, the CLI last with its copy of the pack
-  // manifest, then `packs.json`, the installer, the schemas archive and `SHA256SUMS`.
-  releaseManifest = await packRelease(packDirectory);
+  // manifest, then `packs.json`, the installer, the schemas archive, the lockfile and `SHA256SUMS`. The lockfile is
+  // resolved from the registry, so only under the install gate, which installs from it.
+  releaseManifest = await packRelease(packDirectory, { lock: installGateEnabled });
   schemasFile = `tavi-schemas-${releaseManifest.version}.tgz`;
   // Each tarball is matched to its package by the manifest it carries, not by pnpm's file name, which does not
   // round-trip a prerelease or build-metadata version.
@@ -1203,6 +1204,19 @@ describe("the prebuilt installer", () => {
       expect(existsSync(join(home, "bin", "tavi"))).toBe(false);
     });
 
+    it("refuses a lockfile that does not match SHA256SUMS, installing nothing", () => {
+      const release = standInRelease([{ id: "core" }]);
+      writeFileSync(join(release, "tavi-lock.json"), JSON.stringify({ lockfileVersion: 3 }));
+      const sums = readFileSync(join(release, "SHA256SUMS"), "utf8");
+      writeFileSync(join(release, "SHA256SUMS"), `${sums}${"0".repeat(64)}  tavi-lock.json\n`);
+      const { status, output, home } = install(release);
+      expect(status).toBe(1);
+      expect(output).toContain("tavi-lock.json does not match SHA256SUMS; nothing was installed");
+      expect(existsSync(join(home, "tavi", "app"))).toBe(false);
+      // The install's own lock is let go: a later install into the home is not refused as running beside it.
+      expect(existsSync(join(home, "tavi", ".install.lock"))).toBe(false);
+    });
+
     it("refuses a packs.json that does not match SHA256SUMS", () => {
       const release = standInRelease([{ id: "core" }]);
       writeFileSync(join(release, "packs.json"), "{}");
@@ -1356,6 +1370,22 @@ describe("the prebuilt installer", () => {
         return full;
       };
       const offline = (): NodeJS.ProcessEnv => ({ npm_config_cache: npmCache, npm_config_offline: "true", TAVI_SKIP_CHROMIUM: "1" });
+      /** The third-party packages a lockfile names, by their path in node_modules, with their versions. */
+      const thirdParty = (lockfile: string): Map<string, string> =>
+        new Map(
+          Object.entries(
+            (JSON.parse(readFileSync(lockfile, "utf8")) as { packages: Record<string, { version?: string; link?: boolean }> }).packages,
+          )
+            .filter(([path, entry]) => path.startsWith("node_modules/") && !path.includes("node_modules/@tavi/") && entry.link !== true)
+            .map(([path, entry]) => [path, entry.version ?? ""]),
+        );
+      /** The install in `home` holds only packages the release's lockfile names, each at the version it names. */
+      const expectLockedVersions = (home: string): void => {
+        const released = thirdParty(join(packDirectory, "tavi-lock.json"));
+        const installed = thirdParty(join(home, "tavi", "app", "package-lock.json"));
+        expect(installed.size).toBeGreaterThan(0);
+        for (const [path, version] of installed) expect(released.get(path), path).toBe(version);
+      };
       /** The @tavi packages an install holds. */
       const taviPackages = (home: string): string[] =>
         readdirSync(join(home, "tavi", "app", "node_modules", "@tavi"))
@@ -1428,6 +1458,11 @@ describe("the prebuilt installer", () => {
             expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
               true,
             );
+          // From the release's lockfile: every third-party package at the version it names, and none it does not.
+          expect(readFileSync(join(packDirectory, "SHA256SUMS"), "utf8")).toContain(
+            `${sha256(join(packDirectory, "tavi-lock.json"))}  tavi-lock.json`,
+          );
+          expectLockedVersions(home);
         },
         900_000,
       );
@@ -1447,6 +1482,8 @@ describe("the prebuilt installer", () => {
         () => {
           const device = install(packDirectory, { ...offline(), TAVI_INSTALL_PROFILE: "device" });
           expect(device.status, device.output).toBe(0);
+          // Fewer packs, the same versions: those the release's lockfile names.
+          expectLockedVersions(device.home);
           expect(markerOf(device.home)).toEqual({ schema: 1, version: packsJson().version, releaseBase: packDirectory, packs: ["core"] });
           expect(taviPackages(device.home)).toEqual(packageNames(["core"]));
           for (const name of ["ink", "rolldown", "ajv", "playwright"])
