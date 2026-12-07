@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { capture, delay, temporaryDirectories } from "@tavi/test-support";
@@ -196,6 +196,40 @@ describe("tavi sensor review", () => {
     expect((await readLearned(folder)).shifts).toEqual([]);
     writeFileSync(join(folder, DEVICE_LEARNED_FILE), learned);
     expect((await weights(7, { relearn: false })).bias["presence.entered"]).toBeLessThan(prior);
+  });
+
+  it("reads a learned file cut short as nothing learned, says so once, and learns over it", async () => {
+    const { dataDirectory, folder } = loggedMornings();
+    writeFileSync(join(folder, DEVICE_LEARNED_FILE), '{"version":1,"shi');
+    const said: string[] = [];
+    const weights = learnedWeights(folder, {
+      now: () => new Date("2026-12-03T12:00:00.000Z"),
+      monotonicMs: () => 0,
+      onDiagnostic: (message) => said.push(message),
+    });
+    const { PRIOR_WEIGHTS } = await import("@tavi/sensors");
+    expect((await weights(7, { relearn: false })).bias["presence.entered"]).toBe(PRIOR_WEIGHTS.bias["presence.entered"]);
+    writeFileSync(join(folder, DEVICE_LEARNED_FILE), "[]");
+    await weights(7, { relearn: false });
+    const unparsable = "the device's learned sensor weights are not a learned file: read as none, until it learns again";
+    expect(said).toEqual([unparsable]);
+    // Read well again, then cut short once more: said again.
+    writeFileSync(join(folder, DEVICE_LEARNED_FILE), JSON.stringify({ version: 1, shifts: [], accepted: [], resets: {} }));
+    await weights(7, { relearn: false });
+    writeFileSync(join(folder, DEVICE_LEARNED_FILE), "{");
+    await weights(7, { relearn: false });
+    expect(said).toEqual([unparsable, unparsable]);
+
+    const review = capture();
+    expect(await sensorCliCommand({ action: "review", dataDirectory }, review.io)).toBe(EXIT.ok);
+    expect(review.err()).toContain("sensor review: learned.json is not JSON");
+    expect(review.out()).toContain("Nothing learned yet.");
+    // `--relearn` says so too, once, and the lesson it adopts replaces the file, whole.
+    const relearned = capture();
+    expect(await sensorCliCommand({ action: "review", dataDirectory, relearn: true }, relearned.io)).toBe(EXIT.ok);
+    expect(relearned.err().match(/learned\.json is not JSON/gu)).toHaveLength(1);
+    expect((await readLearned(folder)).shifts).toHaveLength(1);
+    expect(readdirSync(folder).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });
 

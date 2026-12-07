@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { readFile, rename, stat, writeFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { isSafetyKind } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { writeFileAtomicAsync } from "@tavi/node-kit";
 import type { LearnedShift, ReplayScore, SensorWeights } from "@tavi/sensors";
 import { z } from "zod";
 
@@ -40,27 +40,36 @@ export type LearnedFile = z.infer<typeof LearnedFileSchema>;
 
 const EMPTY_LEARNED: LearnedFile = { version: 1, shifts: [], accepted: [], resets: {} };
 
-/** The state folder's `learned.json`; empty when there is none. A file that is not one is an error. */
-export async function readLearned(directory: string): Promise<LearnedFile> {
+/**
+ * The state folder's `learned.json`; empty when there is none, and empty when it is not a learned file (cut short by a
+ * crash, or written by hand), said through `onUnparsable`: the next lesson learned replaces it. A file that is there
+ * but cannot be read (it is the owner's, `0600`) throws.
+ */
+export async function readLearned(directory: string, onUnparsable: (reason: string) => void = () => {}): Promise<LearnedFile> {
   const text = await readFile(join(directory, DEVICE_LEARNED_FILE), "utf8").catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
   });
   if (text === undefined) return EMPTY_LEARNED;
-  const parsed = LearnedFileSchema.safeParse(JSON.parse(text));
-  if (!parsed.success) throw new Error(`${DEVICE_LEARNED_FILE} is not a learned file: ${parsed.error.issues[0]?.message ?? "invalid"}`);
-  return parsed.data;
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (error) {
+    onUnparsable(`${DEVICE_LEARNED_FILE} is not JSON: ${errorMessage(error)}`);
+    return EMPTY_LEARNED;
+  }
+  const parsed = LearnedFileSchema.safeParse(json);
+  if (parsed.success) return parsed.data;
+  onUnparsable(`${DEVICE_LEARNED_FILE} is not a learned file: ${parsed.error.issues[0]?.message ?? "invalid"}`);
+  return EMPTY_LEARNED;
 }
 
 /**
  * Writes `learned.json` whole, mode `0600`: to a file of its own beside it first (the owner and `tavi sensor review`
- * may write at once), then moved into place.
+ * may write at once), flushed, then moved into place, so a power cut leaves the old file or the new.
  */
 export async function writeLearned(directory: string, file: LearnedFile): Promise<void> {
-  const path = join(directory, DEVICE_LEARNED_FILE);
-  const staged = `${path}.${randomUUID()}.tmp`;
-  await writeFile(staged, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
-  await rename(staged, path);
+  await writeFileAtomicAsync(join(directory, DEVICE_LEARNED_FILE), `${JSON.stringify(file, null, 2)}\n`, { durable: true });
 }
 
 export interface RelearnResult {
@@ -84,6 +93,8 @@ export interface RelearnOptions {
    * accepted ones still kept as they are.
    */
   readonly adopt?: readonly LearnedShift[];
+  /** Told when `learned.json` is not a learned file, and so read as nothing learned (`readLearned`). */
+  readonly onUnparsable?: (reason: string) => void;
 }
 
 /**
@@ -92,7 +103,7 @@ export interface RelearnOptions {
  */
 export async function relearn(directory: string, now: Date, options: RelearnOptions = {}): Promise<RelearnResult> {
   const { PRIOR_WEIGHTS, learnShifts, promotes, replayDecisions, samplesOf, shiftKey } = await import("@tavi/sensors");
-  const [file, decisions] = await Promise.all([readLearned(directory), readAllDeviceDecisions(directory)]);
+  const [file, decisions] = await Promise.all([readLearned(directory, options.onUnparsable), readAllDeviceDecisions(directory)]);
   const accepted = new Set(file.accepted);
   const kept = file.shifts.filter((shift) => accepted.has(shiftKey(shift)));
   const learned = (options.adopt ?? learnShifts(samplesOf(decisions, file.resets))).filter((shift) => !accepted.has(shiftKey(shift)));
@@ -103,7 +114,7 @@ export async function relearn(directory: string, now: Date, options: RelearnOpti
   if (!verdict || options.dryRun === true) return { promoted: false, promotes: verdict, current, candidate, shifts, file };
   // A review that accepted or reset a lesson while this one learned wins: this round is dropped, the next learns
   // from what it left.
-  const latest = await readLearned(directory);
+  const latest = await readLearned(directory, options.onUnparsable);
   if (JSON.stringify(latest) !== JSON.stringify(file))
     return { promoted: false, promotes: verdict, current, candidate, shifts, file: latest };
   const next: LearnedFile = { ...file, shifts, learnedAt: now.toISOString() };
@@ -134,6 +145,7 @@ export async function parseAdoptedShifts(text: string): Promise<LearnedShift[]> 
 
 const LEARN_FAILED = "the device's sensors could not learn from their decisions";
 const READ_FAILED = "the device's learned sensor weights could not be read";
+const UNPARSABLE = "the device's learned sensor weights are not a learned file: read as none, until it learns again";
 
 /**
  * The owner's learned weights: the prior moved by the folder's shifts for an hour, read again whenever the file
@@ -166,7 +178,15 @@ export function learnedWeights(
       () => undefined,
     );
     if (mtimeMs === readAtMtimeMs) return;
-    shifts = (await readLearned(directory)).shifts;
+    let unparsable = false;
+    shifts = (
+      await readLearned(directory, (reason) => {
+        unparsable = true;
+        fail(UNPARSABLE)(new Error(reason));
+      })
+    ).shifts;
+    // Said again should the file, read well since, be cut short once more.
+    if (!unparsable) said.delete(UNPARSABLE);
     readAtMtimeMs = mtimeMs;
   };
   return async (localHour, use = {}) => {

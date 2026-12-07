@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { DOOR_SOUND_LABELS, SENSOR_EVENTS, isSensorKind, type DeviceChimeName, type VoiceSector } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
+import { writeFileAtomicAsync } from "@tavi/node-kit";
 import type { SensorEffect, SensorHub } from "@tavi/sensors";
 
 import type { SensorDecisionLine } from "./decisions.js";
@@ -139,8 +139,7 @@ export function readSwitches(directory: string, onUnreadable: (error: unknown) =
 /** Keeps the switches in the state folder, replacing the file whole. */
 export async function saveSwitches(directory: string, switches: DeviceSwitches): Promise<void> {
   const path = join(directory, DEVICE_MUTE_FILE);
-  await writeFile(`${path}.tmp`, JSON.stringify({ muted: switches.muted, paused: switches.paused }), { mode: 0o600 });
-  await rename(`${path}.tmp`, path);
+  await writeFileAtomicAsync(path, JSON.stringify({ muted: switches.muted, paused: switches.paused }), { durable: true });
 }
 
 /** How `simulate` names a sensor observation among its WAVs: `sensor:person.appeared`, `sensor:audio.direction`. */

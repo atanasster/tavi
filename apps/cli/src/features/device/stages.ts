@@ -1,8 +1,9 @@
-import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ClientEvent } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { writeFileAtomicAsync } from "@tavi/node-kit";
 
 import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
 import type { SpeechTransform, SpokenEvents } from "./speech-stream.js";
@@ -137,8 +138,7 @@ export function deviceStagesLog(
         // turn still running, whose own line is not written yet.
         const { turns, pending } = parsedStages(text);
         const kept = [...turns.slice(-DEVICE_STAGES_KEPT), ...pending.slice(-PENDING_ENGINE_KEPT)];
-        await writeFile(`${path}.tmp`, `${kept.map((line) => JSON.stringify(line)).join("\n")}\n`, { mode: 0o600 });
-        await rename(`${path}.tmp`, path);
+        await writeFileAtomicAsync(path, `${kept.map((line) => JSON.stringify(line)).join("\n")}\n`, { durable: true });
       })
       .catch((error: unknown) => onDiagnostic?.("the device's turn stages could not be written", { error: errorMessage(error) }));
   };

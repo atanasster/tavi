@@ -4,8 +4,10 @@
  * links and real sound, so they keep real time when an owner's clock is stepped (`OWNER_TIME`).
  */
 
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
+import { writeFileAtomic } from "@tavi/node-kit";
 
 /** A timer's handle, as `setTimeout` and `setInterval` give it; `unref` lets the process exit while it waits. */
 export interface DeviceTimer {
@@ -111,10 +113,7 @@ export function readSimulatedClock(directory: string): number | undefined {
 
 /** Keeps how far the clock was stepped, written whole: a reader sees the old offset or the new one. */
 export function writeSimulatedClock(directory: string, offsetMs: number): void {
-  const path = join(directory, SIMULATED_CLOCK_FILE);
-  const temporary = `${path}.${String(process.pid)}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ offsetMs })}\n`, { mode: 0o600 });
-  renameSync(temporary, path);
+  writeFileAtomic(join(directory, SIMULATED_CLOCK_FILE), `${JSON.stringify({ offsetMs })}\n`, { durable: true });
 }
 
 /** An owner started without `--simulate` reads real time, and so does the folder's `sensor review` from then on. */

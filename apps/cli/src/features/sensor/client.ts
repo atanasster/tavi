@@ -238,7 +238,7 @@ async function reviewCommand(
   const { shiftKey, shiftStatement } = await import("@tavi/sensors");
   let file: LearnedFile;
   try {
-    file = await readLearned(directory);
+    file = await readLearned(directory, (reason) => io.stderr(`sensor review: ${reason}; read as nothing learned\n`));
   } catch (error) {
     io.stderr(`sensor review: ${errorMessage(error)}\n`);
     return EXIT.unavailable;
@@ -291,7 +291,14 @@ async function relearnCommand(
   }
   let result: RelearnResult;
   try {
-    result = await relearn(directory, now(), definedOnly({ dryRun: options.dryRun, adopt }));
+    // Read twice (before learning, and again before adopting): said once.
+    const told = new Set<string>();
+    const onUnparsable = (reason: string): void => {
+      if (told.has(reason)) return;
+      told.add(reason);
+      io.stderr(`sensor review: ${reason}; read as nothing learned\n`);
+    };
+    result = await relearn(directory, now(), definedOnly({ dryRun: options.dryRun, adopt, onUnparsable }));
   } catch (error) {
     io.stderr(`sensor review: ${errorMessage(error)}\n`);
     return EXIT.unavailable;

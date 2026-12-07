@@ -1,4 +1,4 @@
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -10,6 +10,7 @@ import {
   type VoiceSector,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { writeFileAtomicAsync } from "@tavi/node-kit";
 
 /**
  * What the owner learns of where speech comes from: each spoken
@@ -58,7 +59,7 @@ export function deviceDirectionsLog(
           if (lines >= DIRECTIONS_MAX_LINES) {
             const since = Date.parse(line.at) - VOICE_LEARN_WINDOW_DAYS * DAY_MS;
             const kept = (await read()).filter((one) => Date.parse(one.at) >= since).slice(-(DIRECTIONS_MAX_LINES / 2));
-            await writeFile(path, kept.map((one) => `${JSON.stringify(one)}\n`).join(""), { mode: 0o600 });
+            await writeFileAtomicAsync(path, kept.map((one) => `${JSON.stringify(one)}\n`).join(""), { durable: true });
             lines = kept.length;
           }
           await appendFile(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
