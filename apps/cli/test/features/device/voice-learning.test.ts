@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+import { temporaryDirectories } from "@tavi/test-support";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -24,10 +25,8 @@ const requests = (azimuthDeg: number, count: number, dismissed: number, daysAgo 
   ];
 };
 
-const folders: string[] = [];
-afterEach(() => {
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
+const directories = temporaryDirectories();
+afterEach(() => directories.cleanup());
 
 describe("learning where speech to ignore comes from", () => {
   it("proposes a 30° sector once five dismissals within 30 days gather there, and four do not", () => {
@@ -52,8 +51,7 @@ describe("learning where speech to ignore comes from", () => {
   });
 
   it("keeps the log as numbers, private to the owner, and reads it back", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "tavi-directions-"));
-    folders.push(folder);
+    const folder = directories.create("tavi-directions-");
     const log = deviceDirectionsLog(folder);
     await log.append({ at: new Date(NOW).toISOString(), azimuthDeg: 145, outcome: "acted" });
     await log.append({ at: new Date(NOW).toISOString(), azimuthDeg: 145, outcome: "dismissed" });

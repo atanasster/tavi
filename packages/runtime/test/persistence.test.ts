@@ -1,4 +1,15 @@
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, statSync, writeFileSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { EXECUTION_SUPERSEDED, MODEL_ROLES, TRUSTED_PUBLIC, TaviError, artifactLabel, untrustedLabel } from "@tavi/contracts";
@@ -2132,24 +2143,18 @@ describe("the copy before an upgrade's migrations", () => {
     );
   });
 
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "refuses the start, naming the folder, when the copy cannot be made, and migrates nothing",
-    () => {
-      const directory = directories.create("tavi-pre-migration-");
-      const databasePath = olderDatabase(directory);
-      const backups = join(directory, PRE_MIGRATION_DIRECTORY);
-      mkdirSync(backups, { mode: 0o500 });
-      try {
-        expect(() => new SqliteStore({ databasePath })).toThrowError(
-          expect.objectContaining({ code: "UNAVAILABLE", message: expect.stringContaining(`could not copy the database to ${backups}`) }),
-        );
-        expect(readdirSync(backups)).toEqual([]);
-      } finally {
-        chmodSync(backups, 0o700);
-      }
-      expect(ledgerOf(databasePath)).toEqual(firstOnly);
-    },
-  );
+  it("refuses the start, naming the folder, when the copy cannot be made, and migrates nothing", () => {
+    const directory = directories.create("tavi-pre-migration-");
+    const databasePath = olderDatabase(directory);
+    // A file where the backups folder goes: no folder can be made in it, on any system and as any user.
+    const backups = join(directory, PRE_MIGRATION_DIRECTORY);
+    writeFileSync(backups, "not a folder");
+    expect(() => new SqliteStore({ databasePath })).toThrowError(
+      expect.objectContaining({ code: "UNAVAILABLE", message: expect.stringContaining(`could not copy the database to ${backups}`) }),
+    );
+    expect(readFileSync(backups, "utf8")).toBe("not a folder");
+    expect(ledgerOf(databasePath)).toEqual(firstOnly);
+  });
 });
 
 describe("an older build's migration list", () => {

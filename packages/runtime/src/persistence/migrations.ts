@@ -851,11 +851,12 @@ export function snapshotBeforeMigrations(
   const last = migrations.filter((migration) => applied.has(migration.id)).at(-1);
   if (last === undefined || migrations.every((migration) => applied.has(migration.id))) return undefined;
   const folder = join(directory, PRE_MIGRATION_DIRECTORY);
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
   const copy = join(folder, `${PRE_MIGRATION_PREFIX}${last.id}`);
   const partial = `${copy}.partial`;
   rmSync(partial, { recursive: true, force: true });
   try {
+    // The backups folder too: one that cannot be made (a file in its place, a read-only data directory) stops the start.
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
     mkdirSync(partial, { mode: 0o700 });
     db.prepare("VACUUM INTO ?").run(join(partial, SNAPSHOT_DATABASE));
   } catch (error) {

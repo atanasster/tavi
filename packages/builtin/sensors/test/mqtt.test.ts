@@ -1,4 +1,4 @@
-import { waitFor } from "@tavi/test-support";
+import { delay, waitFor } from "@tavi/test-support";
 import { createServer, type Server, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 
@@ -257,7 +257,7 @@ describe("the MQTT source", () => {
     monotonic += 89_000;
     ticks[0]?.();
     // Given the time an ending would take to be said, none is.
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    await delay(50);
     expect(down).toEqual([]);
     // Past it, the connection is ended: by the monotonic clock alone, the wall clock (`Date.now`) never read.
     monotonic += 91_000;
