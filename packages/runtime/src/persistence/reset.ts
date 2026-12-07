@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { TaviError } from "@tavi/contracts";
 
 import { removeTreeSync } from "../folder-retention.js";
+import { PRE_MIGRATION_DIRECTORY } from "./migrations.js";
 
 /**
  * What tavi writes in a data directory, by name. A reset deletes these and
@@ -31,6 +32,10 @@ const TAVI_ENTRIES = [
   "plugins",
   "ui",
   "logs",
+  // The database's copy from before the last upgrade that migrated it.
+  PRE_MIGRATION_DIRECTORY,
+  // A device owner's mute switch, what it learned and its logs.
+  "device-state",
   "runtime",
   "projects.json",
   "cache",

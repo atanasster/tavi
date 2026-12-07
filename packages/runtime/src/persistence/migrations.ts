@@ -1,8 +1,12 @@
+import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
 import { TaviError } from "@tavi/contracts";
-import { nowTimestamp } from "@tavi/contracts/util";
+import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 
 import { BASELINE_SCHEMA } from "./baseline-schema.js";
 import { PROFILE_FORMAT, PROFILE_FORMAT_KEY } from "./profile-format.js";
+import { SNAPSHOT_DATABASE } from "./snapshot-files.js";
 import type { Database } from "./sqlite-loader.js";
 
 /**
@@ -812,14 +816,60 @@ CREATE TABLE IF NOT EXISTS tavi_schema_migrations (
       appliedNow.push(migration.id);
     }
   };
-  // A new database migrates in one transaction, so the profile-format marker the
-  // baseline writes commits with its first tables: an interrupted first run leaves
-  // no unmarked schema that would be refused as an older profile.
-  if (applied.size === 0) db.transaction(apply)();
-  else apply();
+  // Every pending migration commits in one transaction (each its own savepoint within it). A new database's
+  // profile-format marker commits with its first tables, so an interrupted first run leaves no unmarked schema that
+  // would be refused as an older profile; and an upgrade whose migration fails leaves the database as it was, so the
+  // copy the next start takes (`snapshotBeforeMigrations`) is of the release before, never of a half-migrated one.
+  db.transaction(apply)();
   repairBaselineColumns(db);
 
   return { applied: appliedNow, alreadyApplied: already };
+}
+
+/** Where a data directory's copy of its database from before an upgrade's migrations is kept: `<data>/backups/`. */
+export const PRE_MIGRATION_DIRECTORY = "backups";
+const PRE_MIGRATION_PREFIX = "pre-migration-";
+
+/**
+ * Copies the database to `<directory>/backups/pre-migration-<last applied id>/tavi.sqlite` when it has migrations
+ * applied and `migrations` would apply more: the first start of a release that migrates, after which the release
+ * before it refuses the database, so going back to it is `tavi restore --from` that folder (moved out of the data
+ * directory first). SQLite's own consistent copy (`VACUUM INTO`), replacing the copy an earlier upgrade made: one is
+ * kept. A new database, or one with nothing to apply, is not copied. A copy that fails (a full disk) refuses the
+ * start, naming the folder: migrating with no way back is not done. Returns the copy's folder.
+ */
+export function snapshotBeforeMigrations(
+  db: Database,
+  directory: string,
+  migrations: readonly Migration[] = MIGRATIONS,
+): string | undefined {
+  const tracked = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tavi_schema_migrations'").get();
+  if (tracked === undefined) return undefined;
+  const applied = new Set(
+    (db.prepare("SELECT migration_id FROM tavi_schema_migrations").all() as { migration_id: string }[]).map((row) => row.migration_id),
+  );
+  const last = migrations.filter((migration) => applied.has(migration.id)).at(-1);
+  if (last === undefined || migrations.every((migration) => applied.has(migration.id))) return undefined;
+  const folder = join(directory, PRE_MIGRATION_DIRECTORY);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const copy = join(folder, `${PRE_MIGRATION_PREFIX}${last.id}`);
+  const partial = `${copy}.partial`;
+  rmSync(partial, { recursive: true, force: true });
+  try {
+    mkdirSync(partial, { mode: 0o700 });
+    db.prepare("VACUUM INTO ?").run(join(partial, SNAPSHOT_DATABASE));
+  } catch (error) {
+    rmSync(partial, { recursive: true, force: true });
+    throw new TaviError(
+      "UNAVAILABLE",
+      `could not copy the database to ${folder} before migrating it (${errorMessage(error)}); free space there, or move the data directory`,
+      { cause: error },
+    );
+  }
+  for (const name of readdirSync(folder))
+    if (name.startsWith(PRE_MIGRATION_PREFIX) && !name.endsWith(".partial")) rmSync(join(folder, name), { recursive: true, force: true });
+  renameSync(partial, copy);
+  return copy;
 }
 
 /**

@@ -62,6 +62,10 @@ describe("renderServiceUnit", () => {
     const unit = renderServiceUnit({ ...BASE, kind: "systemd" });
     expect(unit).toContain("[Unit]");
     expect(unit).toContain("Restart=always");
+    // A release that fails at each start stops after 5 tries in 10 minutes: the limits are the [Unit] section's.
+    const unitSection = unit.slice(unit.indexOf("[Unit]"), unit.indexOf("[Service]"));
+    expect(unitSection).toContain("StartLimitIntervalSec=600");
+    expect(unitSection).toContain("StartLimitBurst=5");
     expect(unit).toContain("WantedBy=multi-user.target");
     expect(unit).toContain(`ExecStart="${BASE.nodePath}" "${BASE.executablePath}" "serve" "--data-dir" "${BASE.dataDirectory}"`);
   });

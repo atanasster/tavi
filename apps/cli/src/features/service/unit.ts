@@ -536,6 +536,10 @@ function renderSystemdUnit(input: RenderServiceUnitInput, args: readonly string[
 [Unit]
 Description=Tavi agent runtime (serve, with its scheduler)
 After=${["network-online.target", ...afterUnits].join(" ")}${afterUnits.length === 0 ? "" : `\nWants=${afterUnits.join(" ")}`}
+# A release that fails at every start stops after 5 tries in 10 minutes rather than restart (and write its log) forever;
+# \`systemctl reset-failed\` and a start, or going back to the release before, starts it again.
+StartLimitIntervalSec=${String(START_LIMIT_INTERVAL_SEC)}
+StartLimitBurst=${String(START_LIMIT_BURST)}
 
 [Service]
 ${
@@ -589,6 +593,10 @@ ${SYSTEMD_NEVER.join("\n")}
 WantedBy=${scope === "user" ? "default.target" : "multi-user.target"}
 `;
 }
+
+/** How many starts systemd allows the owner's unit within how many seconds before it stops restarting it. */
+const START_LIMIT_BURST = 5;
+const START_LIMIT_INTERVAL_SEC = 600;
 
 /** The filename an operator should save the unit under. */
 export function serviceUnitFilename(kind: ServiceUnitKind, label: string): string {

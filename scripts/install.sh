@@ -24,6 +24,7 @@
 #   TAVI_BIN_DIR          where `tavi` is linked (default: ~/.local/bin)
 #   TAVI_SKIP_CHROMIUM    1 skips Playwright and its Chromium (implied when the browser pack is not installed)
 #   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
+#   TAVI_ROLLBACK         1 goes back to the install before the last one ($TAVI_HOME/app.old), downloading nothing
 #
 # The packs: TAVI_INSTALL_PROFILE's, else on an upgrade the ones
 # $TAVI_HOME/app/.tavi-install.json lists (an install from before that file is
@@ -96,6 +97,24 @@ if [ ! -e "$home/app" ]; then
     rm -rf "$home/app.new"
   fi
 fi
+
+# Back to the install before the last (TAVI_ROLLBACK=1): app.old and app trade places, so running it again goes
+# forward. The newer release's CLI is not needed, in case it is the one that does not start. A database it migrated
+# goes back with a restore of the copy it kept (OPERATIONS.md, "Going back to the release before").
+case "${TAVI_ROLLBACK:-}" in
+"" | 0 | false) ;;
+*)
+  [ -f "$home/app.old/$marker" ] || fail "there is no earlier install in $home/app.old to go back to"
+  rm -rf "$home/app.new"
+  mv "$home/app" "$home/app.new"
+  mv "$home/app.old" "$home/app"
+  mv "$home/app.new" "$home/app.old"
+  mkdir -p "$bin"
+  ln -sf "$home/app/node_modules/.bin/tavi" "$bin/tavi"
+  say "back to $("$bin/tavi" --version 2>/dev/null || echo "the install before") in $home/app; restart tavi serve"
+  exit 0
+  ;;
+esac
 
 # A URL is downloaded; anything else is a local folder (a release packed with scripts/pack-release.mjs).
 fetch() {
@@ -366,14 +385,14 @@ if kill -0 "$flush_pid" 2>/dev/null; then
 elif ! wait "$flush_pid"; then
   say "the new install could not be flushed to disk ($(tail -n 1 "$work/flush.log")); going on"
 fi
+# The install before is kept as app.old, one generation, for `tavi plugins install --rollback` or TAVI_ROLLBACK=1.
 rm -rf "$home/app.old"
 if [ -d "$home/app" ]; then mv "$home/app" "$home/app.old"; fi
 mv "$staging" "$home/app"
-rm -rf "$home/app.old"
-# The cached packages the app no longer installs from (an earlier release's) go.
+# The cached packages neither the app nor the one before it installs from (an earlier release's) go.
 find "$cache" -type f -name '*.tgz' | while IFS= read -r cached; do
   digest="$(basename "$cached" .tgz)"
-  grep -q "$digest" "$home/app/package.json" 2>/dev/null || rm -f "$cached"
+  grep -q "$digest" "$home/app/package.json" "$home/app.old/package.json" 2>/dev/null || rm -f "$cached"
 done
 
 mkdir -p "$bin"

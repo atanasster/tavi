@@ -1,14 +1,14 @@
-import { chmodSync, closeSync, openSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import { EXECUTION_SUPERSEDED, MODEL_ROLES, TRUSTED_PUBLIC, TaviError, artifactLabel, untrustedLabel } from "@tavi/contracts";
 import type { AdmitRequest } from "../src/persistence/internal-contracts.js";
 import { APPLICATION_TABLES, FTS_SHADOW_TABLES, MIGRATIONS, SAVER_SCHEMA_VERSION, SAVER_SCHEMA_VERSION_KEY } from "@tavi/runtime";
-import { runMigrations } from "../src/persistence/migrations.js";
+import { PRE_MIGRATION_DIRECTORY, runMigrations } from "../src/persistence/migrations.js";
 import { loadBetterSqlite3 } from "../src/persistence/sqlite-loader.js";
 import { SqliteStore } from "../src/persistence/store.js";
 import { hasServiceOptions } from "../src/persistence/service-handlers.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 
@@ -2063,6 +2063,93 @@ describe("the anthropic-messages connection kind migration", () => {
       store.close();
     }
   });
+});
+
+describe("the copy before an upgrade's migrations", () => {
+  /** A database at `directory` that an older build (the first migration only) wrote, with a row in it. */
+  function olderDatabase(directory: string): string {
+    const databasePath = join(directory, "tavi.sqlite");
+    const older = new (loadBetterSqlite3())(databasePath);
+    runMigrations(older, MIGRATIONS.slice(0, 1));
+    older.prepare("INSERT INTO tavi_meta (key, value, updated_at) VALUES ('kept', 'yes', '2026-01-01T00:00:00.000Z')").run();
+    older.close();
+    return databasePath;
+  }
+  const ledgerOf = (path: string): unknown => {
+    const db = new (loadBetterSqlite3())(path, { readonly: true });
+    try {
+      return db.prepare("SELECT migration_id FROM tavi_schema_migrations ORDER BY migration_id").all();
+    } finally {
+      db.close();
+    }
+  };
+  const firstOnly = [{ migration_id: MIGRATIONS[0]?.id }];
+
+  it("is taken once, when a database with migrations applied has more to apply, and replaces the one before", () => {
+    const directory = directories.create("tavi-pre-migration-");
+    const backups = join(directory, PRE_MIGRATION_DIRECTORY);
+    // A new database is not copied.
+    new SqliteStore({ databasePath: join(directory, "new.sqlite") }).close();
+    expect(existsSync(backups)).toBe(false);
+    const databasePath = olderDatabase(directory);
+    // A copy an earlier upgrade left goes.
+    mkdirSync(join(backups, "pre-migration-0000_earlier"), { recursive: true });
+    writeFileSync(join(backups, "pre-migration-0000_earlier", "tavi.sqlite"), "old");
+    new SqliteStore({ databasePath }).close();
+    // A folder `tavi restore --from` takes, once moved out of the data directory.
+    const copy = join(backups, `pre-migration-${MIGRATIONS[0]?.id ?? ""}`, "tavi.sqlite");
+    expect(readdirSync(backups)).toEqual([basename(dirname(copy))]);
+    expect(ledgerOf(copy)).toEqual(firstOnly);
+    const copied = new (loadBetterSqlite3())(copy, { readonly: true });
+    try {
+      expect(copied.prepare("SELECT value FROM tavi_meta WHERE key = 'kept'").get()).toEqual({ value: "yes" });
+    } finally {
+      copied.close();
+    }
+    // Opened again with nothing to apply, it is not copied again.
+    const before = statSync(copy).mtimeMs;
+    new SqliteStore({ databasePath }).close();
+    expect(statSync(copy).mtimeMs).toBe(before);
+  });
+
+  it("stays the release before's when an upgrade's migration fails: the database is left as it was", () => {
+    const directory = directories.create("tavi-pre-migration-");
+    const databasePath = olderDatabase(directory);
+    const failing = MIGRATIONS[2];
+    if (failing === undefined) throw new Error("a third migration is needed");
+    const up = vi.spyOn(failing, "up").mockImplementation(() => {
+      throw new Error("a migration that fails");
+    });
+    try {
+      // Restarted, it fails again and again: the second migration, which ran before the failing one, is never kept.
+      for (let start = 0; start < 2; start += 1) expect(() => new SqliteStore({ databasePath })).toThrow(/a migration that fails/);
+    } finally {
+      up.mockRestore();
+    }
+    expect(ledgerOf(databasePath)).toEqual(firstOnly);
+    expect(ledgerOf(join(directory, PRE_MIGRATION_DIRECTORY, `pre-migration-${MIGRATIONS[0]?.id ?? ""}`, "tavi.sqlite"))).toEqual(
+      firstOnly,
+    );
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "refuses the start, naming the folder, when the copy cannot be made, and migrates nothing",
+    () => {
+      const directory = directories.create("tavi-pre-migration-");
+      const databasePath = olderDatabase(directory);
+      const backups = join(directory, PRE_MIGRATION_DIRECTORY);
+      mkdirSync(backups, { mode: 0o500 });
+      try {
+        expect(() => new SqliteStore({ databasePath })).toThrowError(
+          expect.objectContaining({ code: "UNAVAILABLE", message: expect.stringContaining(`could not copy the database to ${backups}`) }),
+        );
+        expect(readdirSync(backups)).toEqual([]);
+      } finally {
+        chmodSync(backups, 0o700);
+      }
+      expect(ledgerOf(databasePath)).toEqual(firstOnly);
+    },
+  );
 });
 
 describe("an older build's migration list", () => {

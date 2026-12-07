@@ -186,7 +186,9 @@ kept; to slim it, see
 Your data directory is not touched. `TAVI_VERSION=0.5.0` picks a
 release, `TAVI_HOME` and `TAVI_BIN_DIR` move the install (two installs side by
 side each need their own), and `TAVI_SKIP_CHROMIUM=1` leaves Playwright and
-Chromium out (as does an install without the `browser` pack).
+Chromium out (as does an install without the `browser` pack). The install
+before an upgrade is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading
+nothing ([Going back](docs/OPERATIONS.md#going-back-to-the-release-before)).
 
 To build from source instead:
 

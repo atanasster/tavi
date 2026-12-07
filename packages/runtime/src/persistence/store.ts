@@ -30,7 +30,7 @@ import { queryChatMeasurement, type ChatMeasurement } from "./chat-measurement.j
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { nowTimestamp } from "@tavi/contracts/util";
-import { runMigrations } from "./migrations.js";
+import { runMigrations, snapshotBeforeMigrations } from "./migrations.js";
 import { SqlitePluginRepository } from "./plugin-repository.js";
 import { SqliteMcpRepository } from "./mcp-repository.js";
 import { SqliteToolPolicyRepository } from "./tool-policy-repository.js";
@@ -229,6 +229,8 @@ export class SqliteStore {
       this.#db.pragma(`mmap_size = ${mmapBytes}`);
       this.#db.pragma("journal_size_limit = 67108864");
       this.#db.pragma("analysis_limit = 1000");
+      // The first start of a release that migrates keeps the database as it was, so the release before can come back.
+      if (options.inMemory !== true) snapshotBeforeMigrations(this.#db, dirname(path));
       runMigrations(this.#db);
       onErasure(this.#db, () => this.#scheduleScrub(ERASURE_SCRUB_DELAY_MS));
       // Statistics for the tables that lack or have outgrown them, so the

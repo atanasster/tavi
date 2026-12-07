@@ -19,6 +19,13 @@ change behaviour or stored data.
   `TAVI_INSTALL_PROFILE=device TAVI_PACKS=…` starts again from core and the
   packs named, and `tavi plugins install --rollback` undoes the last change.
   See [Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
+- An upgrade keeps the install it replaced in `$TAVI_HOME/app.old`, and the
+  first start of a release that migrates the database copies it first to
+  `<data-dir>/backups/pre-migration-<id>/`. Running the installer with
+  `TAVI_ROLLBACK=1` puts the install before back, downloading nothing. See
+  [Going back to the release before](docs/OPERATIONS.md#going-back-to-the-release-before).
+  Owner units stop restarting a release that fails five times in ten minutes
+  (`StartLimitBurst=5`, `StartLimitIntervalSec=600`).
 - A device owner keeps its mute switch, what it learned and its logs in
   `<data-dir>/device-state` instead of the device folder, which may be in
   `/run` and emptied at boot; it moves them there at its first start. A

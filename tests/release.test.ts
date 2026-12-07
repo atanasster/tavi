@@ -1111,7 +1111,7 @@ describe("the prebuilt installer", () => {
      */
     const install = (release: string, extra: NodeJS.ProcessEnv = {}, home = temporaryDirectory("tavi-installer-home-")) => {
       // The installer's settings come only from `extra`, never from the shell running the tests.
-      const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, TAVI_SKIP_CHROMIUM, ...inherited } = process.env;
+      const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, TAVI_SKIP_CHROMIUM, TAVI_ROLLBACK, ...inherited } = process.env;
       const result = spawnSync("sh", [installer], {
         encoding: "utf8",
         env: {
@@ -1328,6 +1328,25 @@ describe("the prebuilt installer", () => {
       expect(stopped(false)).toBe("app.old");
     });
 
+    it("goes back to the install before with TAVI_ROLLBACK=1, and forward again, downloading nothing", () => {
+      const home = homeWithApp(["core"]);
+      // No earlier install: refused, the app as it was.
+      const none = install("/no/such/release", { TAVI_ROLLBACK: "1" }, home);
+      expect(none.status).toBe(1);
+      expect(none.output).toContain("there is no earlier install");
+      expect(readFileSync(join(home, "tavi", "app", "before"), "utf8")).toBe("the install before");
+      mkdirSync(join(home, "tavi", "app.old"));
+      writeFileSync(join(home, "tavi", "app.old", "before"), "the one before that");
+      writeFileSync(join(home, "tavi", "app.old", ".tavi-install.json"), JSON.stringify({ schema: 1, packs: ["core"] }));
+      const back = install("/no/such/release", { TAVI_ROLLBACK: "1" }, home);
+      expect(back.status, back.output).toBe(0);
+      expect(readFileSync(join(home, "tavi", "app", "before"), "utf8")).toBe("the one before that");
+      expect(readFileSync(join(home, "tavi", "app.old", "before"), "utf8")).toBe("the install before");
+      expect(existsSync(join(home, "tavi", "app.new"))).toBe(false);
+      expect(install("/no/such/release", { TAVI_ROLLBACK: "1" }, home).status).toBe(0);
+      expect(readFileSync(join(home, "tavi", "app", "before"), "utf8")).toBe("the install before");
+    });
+
     describe("installing the packed release", () => {
       /** The full install's run and the npm cache it filled, which every later install here reads offline. */
       let full: ReturnType<typeof install> | undefined;
@@ -1448,7 +1467,9 @@ describe("the prebuilt installer", () => {
           expect(upgrade.output).toContain("keeping the packs installed before");
           expect(markerOf(device.home)["packs"]).toEqual(["core"]);
           expect(taviPackages(device.home)).toEqual(packageNames(["core"]));
-          for (const folder of ["app.new", "app.old"]) expect(existsSync(join(device.home, "tavi", folder)), folder).toBe(false);
+          expect(existsSync(join(device.home, "tavi", "app.new"))).toBe(false);
+          // The install before is kept, one generation, for TAVI_ROLLBACK=1 and `tavi plugins install --rollback`.
+          expect(JSON.parse(readFileSync(join(device.home, "tavi", "app.old", ".tavi-install.json"), "utf8")).packs).toEqual(["core"]);
         },
         600_000,
       );

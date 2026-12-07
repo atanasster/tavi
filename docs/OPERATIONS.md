@@ -60,6 +60,7 @@ client.
 | `ui/` | `port.json`, the web canvas's saved port, so a sign-in client registered for one loopback redirect keeps working. |
 | `desktop/` | The desktop-control helper, built once on this Mac (only with `tavi.desktop` enabled; see [DESKTOP.md](DESKTOP.md)). |
 | `logs/` | The owner's log, `tavi.log`, and its rotated files. |
+| `backups/` | `pre-migration-<id>/tavi.sqlite`: the database as it was before the last release that migrated it first started, one copy, for [going back](#going-back-to-the-release-before). It keeps what you forgot after it was taken until the next such upgrade replaces it; delete the folder once the new release works for you. `tavi reset` deletes it. |
 | `device-state/` | A device owner's own state (mode `0700`): the mute switch and sensor pause, what it learned, and its logs of spoken turns, sensor decisions and where speech came from ([DEVICE.md](DEVICE.md#the-device-endpoint)). |
 | `runtime/` | The running owner's discovery files. |
 | `owner.lock`, `owner.process.json` | Ownership of the directory; see [Running the owner](#running-the-owner). |
@@ -171,7 +172,7 @@ environment it stops once no tab has been open for 15 minutes
 
 A board that runs Tavi as a device ([DEVICE.md](DEVICE.md), [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile)) runs for months with nobody at a terminal. What keeps it working:
 
-- **Supervision.** The owner's device unit is `Type=notify` with a 30-second watchdog: the owner says it is ready once it serves, then pings every 15 seconds, so one that hangs is restarted (`Restart=always`); it has five minutes to start (`TimeoutStartSec=5min`), for a slow first start on an SD card. At start it makes one background call that loads the default model and reads the voice prompt into its cache, so the first thing said after a boot does not wait for either; a chat that starts first takes the model from it.
+- **Supervision.** The owner's device unit is `Type=notify` with a 30-second watchdog: the owner says it is ready once it serves, then pings every 15 seconds, so one that hangs is restarted (`Restart=always`); it has five minutes to start (`TimeoutStartSec=5min`), for a slow first start on an SD card. A release that fails at every start is tried five times in ten minutes (`StartLimitBurst=5`, `StartLimitIntervalSec=600`, every owner unit's), then left stopped, rather than restarted and writing its log forever: `systemctl status` says so, and [going back](#going-back-to-the-release-before) or `systemctl reset-failed <unit>` and a start begins again. At start it makes one background call that loads the default model and reads the voice prompt into its cache, so the first thing said after a boot does not wait for either; a chat that starts first takes the model from it.
 - **Priorities and kill order.** The owner's unit for a device (`tavi service unit --user tavi --device-dir /run/tavi-device`) sets `OOMScoreAdjust=-500` and `CPUWeight=200`; the sidecar's (`tavi service unit --device`) sets `OOMScoreAdjust=-900`, `CPUWeight=500` and `LimitRTPRIO=20`, so its audio thread may run in real time without root. Under memory pressure the kernel then kills a vision detector, `tavi ui` and the model server first, the owner after them and the sidecar last: a device that stops thinking can still say so. What the owner starts (a sandbox, an MCP server, the browser, the PDF and video tools) shares its score, so it outlasts the model server too; on a board, keep those off or few. Leave your model server's own unit at the default score, and give it `Restart=always`.
 - **Swap.** A 4 GB board with a model loaded has little room left: compressed swap in memory (`zram`, for example the `zram-tools` or `systemd-zram-generator` package, sized at half the memory) absorbs a peak without writing to the SD card. Avoid swap on the card itself.
 - **The clock.** Reminders, routines and "what time is it" read the system clock, and a board with no real-time clock boots at the last time it saved until NTP answers. Install `fake-hwclock` (so it boots no earlier than it shut down), or fit an RTC module. The owner does not wait for the clock, so a board with no network still starts; `tavi doctor` warns while the clock is not synchronised. Under the device profile, reminders and schedules wait while the clock is not synchronised **and** reads earlier than the newest chat the owner stored, and the log says so once: a board with no network still fires them once its clock passes what it last saw.
@@ -533,7 +534,9 @@ configuration, and at once when its plugin is disabled, rejected or removed.
 database, artifacts, every chat's working folder (`chats/`; files in host
 folders a chat attached are not touched), credentials and their key, installed
 plugins, the web-search choice, messaging settings, the agent browser's
-profiles (its cookies and sign-ins), UI preferences and logs.
+profiles (its cookies and sign-ins), UI preferences, logs, the database's
+copy from before the last upgrade (`backups/`) and a device owner's state
+(`device-state/`).
 
 Nothing is moved aside, so run `tavi backup` first if you may want any of it.
 With `tavi serve` running, the owner stops, deletes and starts again by itself;
@@ -564,6 +567,38 @@ marker that cannot be read stops the upgrade until you set one of the two. An
 install stopped between its two renames, leaving no `app`, is finished or
 undone by the next run before it does anything else. On a device, `TAVI_HOME`
 and `TAVI_BIN_DIR` are all it needs, with the Node it runs on first on `PATH`.
+The install it replaced is kept in `$TAVI_HOME/app.old`, one generation.
+
+The first start of a release that adds migrations copies the database first,
+to `<data-dir>/backups/pre-migration-<id>/tavi.sqlite` (SQLite's own consistent
+copy; the copy an earlier upgrade made is replaced), so step 2 is no longer the
+only way back. The migrations then run in one transaction: a release whose
+migration fails leaves the database as it was. A copy that cannot be made (a
+full disk) stops the start and names the folder; nothing is migrated without
+one.
+
+### Going back to the release before
+
+A release whose migrations ran is refused by the one before it, so going back
+is the app and, when the newer release migrated the database, that copy:
+
+1. Stop `tavi serve` (`systemctl stop <unit>`, or `launchctl bootout`).
+2. Put the install before back: run the installer again with `TAVI_ROLLBACK=1`
+   (and the same `TAVI_HOME`). It downloads nothing and does not need the
+   newer release's `tavi` to run; `app` and `app.old` trade places, so a
+   second run goes forward again. `tavi plugins install --rollback` does the
+   same while the newer `tavi` still runs.
+3. Start `tavi serve` (after `systemctl reset-failed <unit>` if systemd
+   stopped restarting it). If it starts, you are done: leave `backups/` as it
+   is. A copy there may be from an earlier upgrade, and restoring it would
+   lose everything written since.
+4. Only if it refuses the data directory ("not known to this build of tavi"),
+   the newer release migrated it: move `<data-dir>/backups/pre-migration-<id>`
+   out of the data directory, run `tavi restore --from <that folder>` with
+   the release you went back to, and start it again. The restore moves the
+   database aside rather than deleting it, and keeps forgotten memories
+   forgotten; what was written after the upgrade is in the database it moved
+   aside, not in the copy.
 
 ### Upgrading to packs, and slimming an install
 
