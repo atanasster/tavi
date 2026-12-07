@@ -61,9 +61,12 @@ describe("a label on the feed", () => {
     sources: ["web" as const],
     principals: ["host:example.com"],
     confidentiality: "public" as const,
-    refs: [{ source: "web" as const, ref: "call-1", host: "example.com", title: "What the page says of itself", at: "2026-12-06T10:00:00.000Z" }],
+    refs: [
+      { source: "web" as const, ref: "call-1", host: "example.com", title: "What the page says of itself", at: "2026-12-06T10:00:00.000Z" },
+    ],
   };
-  const changed = (shown: unknown) => InspectEventSchema.safeParse({ kind: "label.changed", workspaceId: "default", taskId: "task-1", label: shown });
+  const changed = (shown: unknown) =>
+    InspectEventSchema.safeParse({ kind: "label.changed", workspaceId: "default", taskId: "task-1", label: shown });
 
   it("says where its content came from and when, never what a source says of itself", () => {
     expect(changed(label).success).toBe(false);
