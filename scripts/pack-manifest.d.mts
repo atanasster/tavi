@@ -7,6 +7,17 @@ export interface TarballFacts {
   readonly sha256: string;
 }
 
+/** One entry of an uncompressed tar: its path (a long name before it wins), type, data and the whole of it as stored. */
+export interface TarEntry {
+  readonly name: string;
+  readonly type: string;
+  readonly data: Buffer;
+  readonly blocks: readonly Buffer[];
+}
+
+/** Each entry of an uncompressed tar, in order. */
+export function tarEntries(tar: Buffer): Generator<TarEntry>;
+
 /** A packed tarball's package name and version, its size and SHA-256, and the size of the files it unpacks to. */
 export function tarballFacts(path: string): TarballFacts;
 

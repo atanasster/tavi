@@ -16,14 +16,11 @@ function readPacksConfig(root) {
 }
 
 /**
- * A packed tarball's facts: its package's name and version, its size and SHA-256, and the size of the files it
- * unpacks to (what `npm pack` reports as `unpackedSize`), read from the tar itself.
+ * Each entry of an uncompressed tar, in order: its path (a GNU long name or a pax `path` record before it wins over its
+ * header's), type, data, and `blocks`, the whole of it as stored, extended headers included.
  */
-export function tarballFacts(path) {
-  const packed = readFileSync(path);
-  const tar = gunzipSync(packed);
-  let unpackedBytes = 0;
-  let manifest;
+export function* tarEntries(tar) {
+  let extended = [];
   let longName;
   for (let offset = 0; offset + 512 <= tar.length; ) {
     const header = tar.subarray(offset, offset + 512);
@@ -36,17 +33,37 @@ export function tarballFacts(path) {
     const size = Number.parseInt(field(124, 12).trim() || "0", 8);
     const type = field(156, 1);
     const prefix = field(345, 155);
-    const name = longName ?? (prefix === "" ? field(0, 100) : `${prefix}/${field(0, 100)}`);
+    const end = offset + 512 + Math.ceil(size / 512) * 512;
     const data = tar.subarray(offset + 512, offset + 512 + size);
-    longName = undefined;
-    // A long name: GNU's `L` entry, or a pax extended header's `path` record (`<length> path=<name>\n`).
-    if (type === "L") longName = data.toString("utf8").replace(/\0.*$/s, "");
-    else if (type === "x") longName = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(data.toString("utf8"))?.[1];
-    else if (type === "0" || type === "") {
-      unpackedBytes += size;
-      if (name === "package/package.json") manifest = JSON.parse(data.toString("utf8"));
+    const stored = tar.subarray(offset, end);
+    offset = end;
+    // A long name: GNU's `L` entry, or a pax extended header's `path` record (`<length> path=<name>\n`), for the entry after it.
+    if (type === "L" || type === "x") {
+      extended.push(stored);
+      longName =
+        type === "L"
+          ? data.toString("utf8").replace(/\0.*$/s, "")
+          : (/(?:^|\n)\d+ path=([^\n]*)\n/.exec(data.toString("utf8"))?.[1] ?? longName);
+      continue;
     }
-    offset += 512 + Math.ceil(size / 512) * 512;
+    yield { name: longName ?? (prefix === "" ? field(0, 100) : `${prefix}/${field(0, 100)}`), type, data, blocks: [...extended, stored] };
+    extended = [];
+    longName = undefined;
+  }
+}
+
+/**
+ * A packed tarball's facts: its package's name and version, its size and SHA-256, and the size of the files it
+ * unpacks to (what `npm pack` reports as `unpackedSize`), read from the tar itself.
+ */
+export function tarballFacts(path) {
+  const packed = readFileSync(path);
+  let unpackedBytes = 0;
+  let manifest;
+  for (const { name, type, data } of tarEntries(gunzipSync(packed))) {
+    if (type !== "0" && type !== "") continue;
+    unpackedBytes += data.length;
+    if (name === "package/package.json") manifest = JSON.parse(data.toString("utf8"));
   }
   if (manifest === undefined) throw new Error(`${path} has no package/package.json`);
   return {

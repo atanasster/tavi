@@ -12,5 +12,7 @@ export const SCHEMA_FOLDERS: readonly string[];
 export function packSchemas(out: string, version: string): string;
 /** `SHA256SUMS` in `directory`: one line per tarball, the pack manifest and the installer. */
 export function writeChecksums(directory: string): void;
+/** Rewrites the package tarball at `file` without its source maps (`*.map`), each with the extended headers it had. */
+export function withoutSourceMaps(file: string): void;
 /** The `## <heading>` section of the changelog, without its heading, or `undefined`. */
 export function changelogSection(changelog: string, heading: string): string | undefined;

@@ -338,6 +338,8 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
           `${entry.name}: ${path}`,
         ).toBe(true);
         expect(path).not.toContain("node_modules");
+        // The builds keep source maps for development; a release leaves them out (`withoutSourceMaps`).
+        expect(path.endsWith(".map"), `${entry.name}: ${path}`).toBe(false);
       }
     }
   });

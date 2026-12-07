@@ -13,8 +13,9 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { gunzipSync, gzipSync } from "node:zlib";
 
-import { packManifest, tarballFacts } from "./pack-manifest.mjs";
+import { packManifest, tarballFacts, tarEntries } from "./pack-manifest.mjs";
 import { readManifest, releasePackageDirectories } from "../tests/support/dependency-rules.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,9 +45,21 @@ function packPackage(directory, out) {
   const [file] = produced;
   if (produced.length !== 1 || file === undefined)
     throw new Error(`packing ${name} produced ${produced.length} tarballs: ${produced.join(", ")}`);
+  withoutSourceMaps(join(out, file));
   const facts = tarballFacts(join(out, file));
   if (facts.name !== name) throw new Error(`packing ${name} produced ${file}, which is ${facts.name}`);
   return { file, ...facts };
+}
+
+/**
+ * Rewrites the package tarball at `file` without its source maps (`*.map`). The builds keep them for development, but
+ * a release leaves them out: on a device they were over half the CLI's files.
+ */
+export function withoutSourceMaps(file) {
+  const entries = [...tarEntries(gunzipSync(readFileSync(file)))];
+  const kept = entries.filter(({ name }) => !name.endsWith(".map"));
+  if (kept.length === entries.length) return;
+  writeFileSync(file, gzipSync(Buffer.concat([...kept.flatMap(({ blocks }) => blocks), Buffer.alloc(1024)]), { level: 9 }));
 }
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;

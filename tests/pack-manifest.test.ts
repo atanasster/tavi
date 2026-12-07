@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
 
-import { packCost, readLedgers, tarballFacts } from "../scripts/pack-manifest.mjs";
+import { packCost, readLedgers, tarballFacts, tarEntries } from "../scripts/pack-manifest.mjs";
+import { withoutSourceMaps } from "../scripts/pack-release.mjs";
 import { run } from "./support/process.js";
 
 /**
@@ -104,6 +105,46 @@ describe("tarballFacts", () => {
     const tarball = join(work, "fixture.tgz");
     writeFileSync(tarball, gzipSync(Buffer.concat([entry("package/index.mjs", Buffer.from("1")), Buffer.alloc(1024)])));
     expect(() => tarballFacts(tarball)).toThrow("has no package/package.json");
+  });
+});
+
+describe("withoutSourceMaps", () => {
+  it("drops every source map with the long name that names it, and keeps every other entry whole", () => {
+    const work = temporaryDirectory("tavi-tarball-maps-");
+    const longMap = `package/dist/${"m".repeat(120)}.mjs.map`;
+    const longKept = `package/dist/${"k".repeat(120)}.mjs`;
+    const paxKept = `package/dist/${"p".repeat(120)}.mjs`;
+    const tar = Buffer.concat([
+      entry("package/package.json", Buffer.from(MANIFEST)),
+      entry("package/dist/index.mjs.map", Buffer.from("{}")),
+      // A GNU long name that is a map: both go.
+      entry("././@LongLink", Buffer.from(`${longMap}\0`), "L"),
+      entry(longMap.slice(0, 100), Buffer.from("{}")),
+      // A GNU long name and a pax path that are not: each stays with its entry.
+      entry("././@LongLink", Buffer.from(`${longKept}\0`), "L"),
+      entry(longKept.slice(0, 100), Buffer.from("export {};\n")),
+      entry("PaxHeader/kept", Buffer.from(paxRecord("path", paxKept)), "x"),
+      entry("package/dist/truncated.mjs", Buffer.from("export {};\n")),
+      // A pax path that is a map, under a header whose own name is not.
+      entry("PaxHeader/map", Buffer.from(paxRecord("path", "package/dist/chunk.mjs.map")), "x"),
+      entry("package/dist/chunk", Buffer.from("{}")),
+      Buffer.alloc(1024),
+    ]);
+    const tarball = join(work, "fixture.tgz");
+    writeFileSync(tarball, gzipSync(tar));
+    withoutSourceMaps(tarball);
+    const names = (file: string) => [...tarEntries(gunzipSync(readFileSync(file)))].map(({ name }) => name);
+    expect(names(tarball)).toEqual(["package/package.json", longKept, paxKept]);
+    expect(tarballFacts(tarball).name).toBe("@tavi/fixture");
+  });
+
+  it("leaves a tarball with no source map as it was", () => {
+    const work = temporaryDirectory("tavi-tarball-maps-");
+    const tarball = join(work, "fixture.tgz");
+    const packed = gzipSync(Buffer.concat([entry("package/package.json", Buffer.from(MANIFEST)), Buffer.alloc(1024)]));
+    writeFileSync(tarball, packed);
+    withoutSourceMaps(tarball);
+    expect(readFileSync(tarball)).toEqual(packed);
   });
 });
 
