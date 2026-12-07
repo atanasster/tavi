@@ -62,28 +62,28 @@ function missing(paths: ReadonlySet<string>, text: string): string[] {
   return [...paths].filter((path) => path !== "kind" && !named(path) && !hasChildren(path));
 }
 
-const events = (deref(defs.InspectEvent ?? {}).oneOf ?? []).map(deref);
+const events = (deref(defs["InspectEvent"] ?? {}).oneOf ?? []).map(deref);
 
 describe("docs/INSPECT.md", () => {
   it("reads every event in the schema", () => {
     expect(events.length).toBeGreaterThan(0);
   });
 
-  it.each(events.map((event) => [String(event.properties?.kind?.const), event] as const))("names each field of %s", (kind, event) => {
+  it.each(events.map((event) => [String(event.properties?.["kind"]?.const), event] as const))("names each field of %s", (kind, event) => {
     const text = section(`\`${kind}\``);
     expect(text, `no "### \`${kind}\`" section`).not.toBe("");
     expect(missing(fieldPaths(event), text)).toEqual([]);
   });
 
   it("names each field of a frame", () => {
-    const frame = [...fieldPaths(defs.InspectFrame ?? {})].filter((path) => !path.startsWith("event."));
+    const frame = [...fieldPaths(defs["InspectFrame"] ?? {})].filter((path) => !path.startsWith("event."));
     const opening = doc.indexOf("\n## Each field\n");
     expect(missing(new Set(frame), doc.slice(opening, doc.indexOf("\n### ", opening)))).toEqual([]);
   });
 
   it("names each field of a snapshot, leaving the events it carries to their own sections", () => {
     const carried = ["modelCalls[]", "contexts[]", "heartbeat", "device", "tasks[].label"];
-    const paths = [...fieldPaths(defs.InspectSnapshot ?? {})].filter((path) => !carried.some((prefix) => path.startsWith(`${prefix}.`)));
+    const paths = [...fieldPaths(defs["InspectSnapshot"] ?? {})].filter((path) => !carried.some((prefix) => path.startsWith(`${prefix}.`)));
     const named = (path: string) => section("The snapshot's fields").includes(`\`${path}\``);
     expect(paths.filter((path) => !named(path) && !paths.some((other) => other.startsWith(`${path}[]`)))).toEqual([]);
   });
