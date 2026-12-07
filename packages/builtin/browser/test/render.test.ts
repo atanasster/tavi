@@ -36,6 +36,9 @@ describe("fixture renderer", () => {
 });
 
 let chromiumAvailable = false;
+// A real render launches Chromium cold: on a busy host (every package testing at once) that alone can pass the
+// default 30 s, as the probe below can.
+const REAL_CHROMIUM = { timeout: 60_000 };
 // Chromium's first launch can take well past the default hook timeout on a busy host (every package testing at once).
 beforeAll(async () => {
   try {
@@ -57,7 +60,7 @@ beforeAll(async () => {
 // Decided per test, once `beforeAll` has probed: a `skipIf` here would be read at collection, before the probe, and
 // always skip.
 describe("playwright renderer — real Chromium", () => {
-  it("renders a real PDF", async (ctx) => {
+  it("renders a real PDF", REAL_CHROMIUM, async (ctx) => {
     if (!chromiumAvailable) ctx.skip();
     const renderer = createPlaywrightRenderer();
     const rendered = await renderer.renderPdf({ html: HTML });
@@ -66,7 +69,7 @@ describe("playwright renderer — real Chromium", () => {
     expect(rendered.bytes.byteLength).toBeGreaterThan(1_000);
   });
 
-  it("reports a page count derived from the document, or none at all", async (ctx) => {
+  it("reports a page count derived from the document, or none at all", REAL_CHROMIUM, async (ctx) => {
     if (!chromiumAvailable) ctx.skip();
     const renderer = createPlaywrightRenderer();
     const rendered = await renderer.renderPdf({ html: HTML });
@@ -158,15 +161,8 @@ describe("the renderer is offline", () => {
     expect(launched).toEqual([{ headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND"] }]);
   });
 
-  it("aborts a remote image in real Chromium: the server never sees the request", async (ctx) => {
-    let probe: Browser | undefined;
-    try {
-      probe = await chromium.launch();
-    } catch {
-      ctx.skip();
-    } finally {
-      await probe?.close();
-    }
+  it("aborts a remote image in real Chromium: the server never sees the request", REAL_CHROMIUM, async (ctx) => {
+    if (!chromiumAvailable) ctx.skip();
     const hits: string[] = [];
     const server = createServer((request, response) => {
       hits.push(request.url ?? "");
