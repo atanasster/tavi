@@ -3,6 +3,7 @@ import { z } from "zod";
 import { IntegritySchema, LabelSummarySchema, utf8Bytes } from "./content-label.js";
 import { redactToolText, scrubCredentialText } from "./redaction.js";
 import { DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
+import { PRIVATE_STATE_KEYS } from "./events.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { MEMORY_KINDS } from "./memory.js";
 import { ADMISSION_KINDS, TASK_STATUSES } from "./ports/tasks.js";
@@ -217,9 +218,16 @@ const RoutineRunSchema = z.strictObject({
   at: TimestampSchema,
 });
 
+/** A line key: short, and never one of the private-state names, which no inspector frame carries at any depth. */
+const DeviceLineKeySchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(new RegExp(`^(?!(?:${PRIVATE_STATE_KEYS.join("|")})$)`));
+
 /** A line of the device's own logs, as the file gets it: numbers, kinds and short words, never what was said. */
 const DeviceLineSchema = z
-  .record(z.string().min(1).max(64), z.union([InspectTextSchema, z.number().finite(), z.boolean(), z.null()]))
+  .record(DeviceLineKeySchema, z.union([InspectTextSchema, z.number().finite(), z.boolean(), z.null()]))
   .refine((line) => Object.keys(line).length <= 64, "at most 64 keys");
 
 /** What the owner decided of a sensor observation (`decisions.jsonl`). */
@@ -323,7 +331,7 @@ export type InspectSnapshot = z.infer<typeof InspectSnapshotSchema>;
  * One inspector event on a watch: `seq` counts the subscription's frames, `at` is when the owner made it, and `dropped`
  * how many frames were dropped just before this one because the subscriber's queue was full.
  */
-export const IpcInspectSchema = z.object({
+export const IpcInspectSchema = z.strictObject({
   type: z.literal("inspect"),
   subscriptionId: IdSchema,
   seq: count,

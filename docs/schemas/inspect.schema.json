@@ -122,7 +122,8 @@
         "at",
         "dropped",
         "event"
-      ]
+      ],
+      "additionalProperties": false
     },
     "InspectEvent": {
       "oneOf": [
@@ -966,7 +967,8 @@
               "propertyNames": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "pattern": "^(?!(?:privateState|reasoning|providerMetadata|rawState)$)"
               },
               "additionalProperties": {
                 "anyOf": [
@@ -1018,7 +1020,8 @@
               "propertyNames": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "pattern": "^(?!(?:privateState|reasoning|providerMetadata|rawState)$)"
               },
               "additionalProperties": {
                 "anyOf": [
@@ -1099,7 +1102,8 @@
               "propertyNames": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "pattern": "^(?!(?:privateState|reasoning|providerMetadata|rawState)$)"
               },
               "additionalProperties": {
                 "anyOf": [
@@ -1834,7 +1838,8 @@
               "propertyNames": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "pattern": "^(?!(?:privateState|reasoning|providerMetadata|rawState)$)"
               },
               "additionalProperties": {
                 "anyOf": [

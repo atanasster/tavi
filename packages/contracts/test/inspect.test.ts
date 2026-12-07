@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { INSPECT_TEXT_MAX_BYTES, InspectEventSchema, inspectText, utf8Bytes } from "../src/index.js";
+import { INSPECT_TEXT_MAX_BYTES, InspectEventSchema, IpcInspectSchema, inspectText, PRIVATE_STATE_KEYS, utf8Bytes } from "../src/index.js";
 
 describe("inspectText", () => {
   it("keeps a short, clean text as it is", () => {
@@ -20,5 +20,29 @@ describe("inspectText", () => {
       expect(text.startsWith(cut)).toBe(true);
       expect(InspectEventSchema.safeParse({ kind: "heartbeat.tick", at: "2026-12-06T10:00:00.000Z", outcome: cut }).success).toBe(true);
     }
+  });
+});
+
+describe("the inspector frame", () => {
+  const frame = {
+    type: "inspect",
+    subscriptionId: "inspect-1",
+    seq: 1,
+    at: "2026-12-06T10:00:00.000Z",
+    dropped: 0,
+    event: { kind: "heartbeat.tick", at: "2026-12-06T10:00:00.000Z", outcome: "ok" },
+  };
+
+  it("is strict: a key it does not declare fails the parse instead of being dropped", () => {
+    expect(IpcInspectSchema.safeParse(frame).success).toBe(true);
+    expect(IpcInspectSchema.safeParse({ ...frame, reasoning: "secret" }).success).toBe(false);
+  });
+
+  it("carries a device line with no private-state key, whatever its value", () => {
+    const line = (key: string) => ({ kind: "sensor.decision", line: { source: "radar", [key]: 1 } });
+    expect(InspectEventSchema.safeParse(line("confidence")).success).toBe(true);
+    // A key that merely starts with one of the names is an ordinary key.
+    expect(InspectEventSchema.safeParse(line("reasoningMs")).success).toBe(true);
+    for (const key of PRIVATE_STATE_KEYS) expect(InspectEventSchema.safeParse(line(key)).success).toBe(false);
   });
 });
