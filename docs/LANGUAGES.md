@@ -294,15 +294,16 @@ catalogue. A code the canvas doesn't know yet is shown as the owner sent it.
 
 ### Fast intents on a device
 
-A spoken device answers a few short commands without the model: stop, the time
-and date, a timer, the volume and "say that again"
+A spoken device answers a few short commands without the model: stop, "not
+you", the time and date, a timer, the volume and "say that again"
 ([DEVICE.md](DEVICE.md#fast-intents)). It matches them in the language Tavi
 speaks, with phrases of each language's own: in Bulgarian „стоп“, „спри“,
 „колко е часът“, „коя дата сме“, „пусни таймер за пет минути“, „спри таймера“,
-„по-силно“, „по-тихо“ and „кажи пак“, with „Тави“ before and „моля“ around
-them. „Тихо!“ on its own is a stop; „по-тихо“ turns the volume down. Its
-answers come from the `core` catalogue (`intent.*`), and the time and date are
-spelled from it rather than by `Intl`, so they read the same on every machine.
+„по-силно“, „по-тихо“, „кажи пак“ and „не говорех на теб“, with „Тави“
+before and „моля“ around them. „Тихо!“ on its own is a stop; „по-тихо“ turns
+the volume down. Its answers come from the `core` catalogue (`intent.*`), and
+the time and date are spelled from it rather than by `Intl`, so they read the
+same on every machine.
 
 A device whose recogniser knows the language it heard says so with each
 utterance. The device then matches the intent in that language first and

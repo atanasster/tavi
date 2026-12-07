@@ -164,7 +164,10 @@ angle), and the board's battery; never a picture, a face or who it was. Speech
 the device does not act on because it came from a direction you marked
 (`voice.ignoreDirections`, such as the television's) is neither kept nor
 matched: `stages.jsonl` and `tavi device status` count it by its direction,
-rounded to 5°, or its beam, never its words. The names a
+rounded to 5°, or its beam, never its words. To learn where the
+television is, the owner keeps in `directions.jsonl` where each request it
+acted on came from, rounded to 5°, and whether you dismissed it, for 30 days,
+never the words; a sector it learns is only a proposal until you approve it. The names a
 spoken device's recogniser is told to expect (`voice.hints`, and approved
 preference memories under `voice.hint.*`) leave the owner as the phrases
 alone, with their mishearings and language: never a memory's id, title, body

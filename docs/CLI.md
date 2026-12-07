@@ -2602,7 +2602,9 @@ Keys:
 - `voice.ignoreDirections`: `from..to[:label],…` or `none` — sectors around a
   spoken device, in degrees clockwise (0 ahead, positive to its right), whose
   speech it does not act on, such as `130..160:tv`; up to 4, each at most 120°
-  wide. Needs a sidecar that says where speech came from. Unset: none.
+  wide. Needs a sidecar that says where speech came from. Setting it revokes
+  the sectors the owner learned (approved `voice.ignoreDirection.*` memories).
+  Unset: none.
 - `voice.ignoreBeams`: `beam,…` or `none` — the microphone array's beams (0–15)
   whose speech it does not act on. Unset: none.
 - `voice.directionMinConfidence`: 0–1 — a direction less sure than this counts

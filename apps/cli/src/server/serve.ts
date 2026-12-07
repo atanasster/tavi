@@ -92,6 +92,7 @@ import { type DeviceCommandDependencies, deviceCommand, HELD_RESCORE_MS, rescore
 import { speechStream, type SpeechStreamOptions, type SpeechTransform, type SpokenEvents } from "../features/device/speech-stream.js";
 import { fillerChooser } from "../features/device/fillers.js";
 import { deviceDecisionsLog, type SensorDecisionLine } from "../features/device/decisions.js";
+import { deviceDirectionsLog } from "../features/device/voice-learning.js";
 import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
@@ -182,6 +183,15 @@ import {
   type DeviceSensorResult,
   voiceTurnTakingOf,
   voiceDirectionRulesOf,
+  withLearnedSectors,
+  learnedVoiceSectors,
+  sectorOfVoiceIgnoreDirectionKey,
+  voiceSectorsOverlap,
+  voiceIgnoreDirectionKey,
+  formatVoiceSector,
+  VOICE_LEARN_WINDOW_DAYS,
+  type VoiceSector,
+  type MemoryActor,
   inSensorQuietHours,
   sensorQuietHoursOf,
   type SensorQuietHours,
@@ -271,6 +281,7 @@ import {
   channelsPageDetails,
   appsOwnerCommand,
   operatorActor,
+  workspaceOf,
   systemPromptCommand,
   type ConfigDependencies,
   type ScheduleRunAnswer,
@@ -915,6 +926,8 @@ export async function serve(
         decisionsLog(line);
         inspectDeviceLine(runtime.inspectHub, "sensor.decision", line);
       };
+      // Where spoken requests came from, and which were dismissed: a sector to ignore is learned from it.
+      state.deviceDirections = deviceDirectionsLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
       // What it learned of those decisions' answers, read with `sensor.learn` on.
       state.deviceLearned = learnedWeights(deviceDirectoryOf(options), {
         now: () => new Date(runtime.clock.now()),
@@ -1203,6 +1216,8 @@ interface DispatchState {
   deviceStages?: (stages: DeviceStagesLine) => void;
   /** A device owner's log of its sensor decisions (`decisions.jsonl` in the device folder), set once it opens. */
   deviceDecisions?: (line: SensorDecisionLine) => void;
+  /** Where requests came from, and which the person dismissed (`deviceDirectionsLog`): what a learned sector comes from. */
+  deviceDirections?: ReturnType<typeof deviceDirectionsLog>;
   /** A device owner's sensor weights with what it learned (`learned.json` in the device folder), set once it opens. */
   deviceLearned?: (localHour: number) => Promise<SensorWeights>;
   /** Keeps a device owner's mute switch and sensor pause in its folder (`DEVICE_MUTE_FILE`), set once it opens. */
@@ -2575,6 +2590,78 @@ function deviceHintsStateOf(runtime: TaviRuntime, workspaceId: string): DeviceHi
   deviceHintsStates.set(runtime, made);
   return made;
 }
+
+/**
+ * The sectors approved preference memories add to `voice.ignoreDirections` (`DEVICE_PREFERENCE_KEYS`), per owner:
+ * read once, and again after a memory write, since speech, partials among it, asks for them each time.
+ */
+const learnedSectorCache = new WeakMap<object, { sectors: readonly VoiceSector[] | undefined }>();
+
+async function learnedSectorsOf(runtime: TaviRuntime, workspaceId: string): Promise<readonly VoiceSector[]> {
+  let cache = learnedSectorCache.get(runtime);
+  if (cache === undefined) {
+    const made: { sectors: readonly VoiceSector[] | undefined } = { sectors: undefined };
+    runtime.store.onWrite((operation) => {
+      if (/(?:^|\.)memory\./u.test(operation)) made.sectors = undefined;
+    });
+    learnedSectorCache.set(runtime, made);
+    cache = made;
+  }
+  if (cache.sectors !== undefined) return cache.sectors;
+  const actor = learningActor(runtime, workspaceId);
+  const sectors = actor === undefined ? [] : learnedVoiceSectors((await runtime.memory.resolvePreferences({ actor })).preferences);
+  cache.sectors = sectors;
+  return sectors;
+}
+
+/** The operator, as the device's learning acts for them; undefined when the workspace has no principal. */
+function learningActor(runtime: TaviRuntime, workspaceId: string): MemoryActor | undefined {
+  const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+  return principalId === undefined ? undefined : { workspaceId, principalId, caller: "device-learning", authority: "operator" };
+}
+
+/**
+ * Proposes `sector`, which `dismissals` requests from it were dismissed in, as a memory the person approves or rejects (`VOICE_IGNORE_DIRECTION_KEY_PREFIX`). Not while one
+ * overlapping it waits or is in force, nor within `VOICE_LEARN_WINDOW_DAYS` of the person rejecting one that does.
+ */
+async function proposeVoiceSector(runtime: TaviRuntime, workspaceId: string, sector: VoiceSector, dismissals: number): Promise<void> {
+  const actor = learningActor(runtime, workspaceId);
+  if (actor === undefined) return;
+  const scope = { kind: "personal", principalId: actor.principalId } as const;
+  const known = await runtime.memory.list({ actor, scope, kinds: ["preference"], statuses: ["proposed", "approved", "rejected"] });
+  const since = Date.parse(runtime.clock.now()) - VOICE_LEARN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  for (const record of known) {
+    const other = sectorOfVoiceIgnoreDirectionKey(record.preferenceKey ?? "");
+    if (other === undefined || !voiceSectorsOverlap(other, sector)) continue;
+    if (record.status !== "rejected" || Date.parse(record.updatedAt) >= since) return;
+  }
+  const t = coreIn(await workspaceLocaleOf(runtime.store.asPort().repositories.workspaceSettings)(workspaceId));
+  const named = formatVoiceSector({ fromDeg: sector.fromDeg, toDeg: sector.toDeg });
+  const proposed = await runtime.memory.propose({
+    actor: { ...actor, authority: "model" },
+    scope,
+    kind: "preference",
+    preferenceKey: voiceIgnoreDirectionKey(sector),
+    preference: { valueType: "json", value: sector },
+    title: t("voice.learned.title", { sector: named }),
+    body: t("voice.learned.body", { sector: named, count: dismissals }),
+  });
+  runtime.logger.info("proposed a sector to ignore speech from", { sector: named, recordId: proposed.recordId });
+}
+
+/**
+ * The person set `voice.ignoreDirections` by hand: their sectors win, so the memories that added learned ones are
+ * revoked, each with the reason. A pending proposal stays for them to approve or reject.
+ */
+async function revokeLearnedSectors(runtime: TaviRuntime, workspaceId: string): Promise<void> {
+  const actor = learningActor(runtime, workspaceId);
+  if (actor === undefined) return;
+  const scope = { kind: "personal", principalId: actor.principalId } as const;
+  for (const record of await runtime.memory.list({ actor, scope, kinds: ["preference"], statuses: ["approved"] })) {
+    if (sectorOfVoiceIgnoreDirectionKey(record.preferenceKey ?? "") === undefined) continue;
+    await runtime.memory.revoke({ actor, recordId: record.recordId, reason: "voice.ignoreDirections was set by hand, and wins" });
+  }
+}
 /** Adds a watch at device protocol 10 to those told of a change; answers its removal. */
 function watchDeviceHints(runtime: TaviRuntime, workspaceId: string, send: (hints: RecognitionHints) => void): () => void {
   const state = deviceHintsStateOf(runtime, workspaceId);
@@ -3558,6 +3645,9 @@ async function dispatchCommand(
       const answer = await workspaceSettingsCommand(configDependencies(runtime, state, state.target, connection), value);
       // The controller is told at once, not at its next reconnect.
       if (answer.ok && value.key === "motionReflexes" && value.action !== "get") await motionLinks.get(runtime)?.refreshReflexes();
+      // Sectors set by hand win over learned ones: the memories they came from are revoked.
+      if (answer.ok && value.key === "voiceIgnoreDirections" && value.action !== "get")
+        await revokeLearnedSectors(runtime, workspaceOf(value));
       // New quiet hours (or a zone they are read in) hold, or free, the head's own motion at once, not at the next minute.
       if (answer.ok && (value.key === "sensorQuietHours" || value.key === "timezone") && value.action !== "get")
         await recheckQuietHours(runtime);
@@ -3857,7 +3947,19 @@ async function dispatchCommand(
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
-        voiceDirectionsOf: async (workspace) => voiceDirectionRulesOf((await repositories.workspaceSettings.get(workspace)).settings),
+        // The person's own sectors, then those approved memories learned (`DEVICE_PREFERENCE_KEYS`).
+        voiceDirectionsOf: async (workspace) =>
+          withLearnedSectors(
+            voiceDirectionRulesOf((await repositories.workspaceSettings.get(workspace)).settings),
+            await learnedSectorsOf(runtime, workspace),
+          ),
+        ...(state.deviceDirections === undefined
+          ? {}
+          : {
+              voiceDirections: state.deviceDirections,
+              proposeVoiceSector: async (sector: VoiceSector, dismissals: number) =>
+                await proposeVoiceSector(runtime, workspaceId, sector, dismissals),
+            }),
         speechIgnored: () => tellDeviceState(runtime, deviceQosOf(runtime).current),
         schedulerStatus: () => runtime.modelScheduler?.status(),
         // A test's forced load (`--simulate`): the device endpoint refuses the action, so only the owner's own reaches it.

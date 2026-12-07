@@ -70,4 +70,10 @@ export const device = {
   "sensor.say.safety.co": "Алармата за въглероден оксид се задейства.",
   "sensor.say.safety.water": "Сензорът за теч на вода се задейства.",
   "sensor.say.doorbell": "Някой е на вратата.",
+  "voice.learned.title": "Не слушай речта от {sector}",
+  "voice.learned.body": {
+    one: "Заявки от {sector} около устройството бяха отхвърлени {count} път за 30\u00a0дни. Одобрете, за да не реагира устройството на реч оттам, както прави voice.ignoreDirections.",
+    other:
+      "Заявки от {sector} около устройството бяха отхвърлени {count} пъти за 30\u00a0дни. Одобрете, за да не реагира устройството на реч оттам, както прави voice.ignoreDirections.",
+  },
 } as const satisfies CatalogFor<typeof en>;

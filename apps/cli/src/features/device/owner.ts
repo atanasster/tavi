@@ -47,6 +47,7 @@ import {
   type RecognitionHints,
   type SpeechSource,
   type VoiceDirectionRules,
+  type VoiceSector,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
@@ -71,6 +72,7 @@ import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
 import type { SensorDecision, SensorEffect, SensorHub, SensorRule, SensorWeights, WorldSnapshot } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
+import { type deviceDirectionsLog, roundedAzimuth, sectorToLearn, VOICE_DISMISS_WINDOW_MS } from "./voice-learning.js";
 import type { GoalRequest } from "./motion.js";
 
 /**
@@ -215,6 +217,12 @@ export interface DeviceCommandDependencies {
   readonly hintsOf?: () => Promise<RecognitionHints & { readonly cut: number }>;
   /** Speech was not acted on for its direction: a watcher of `device.state` sees the count move. */
   readonly speechIgnored?: () => void;
+  /**
+   * The owner's log of where requests came from and which the person dismissed (`deviceDirectionsLog`), and what
+   * proposes a sector learned from it (`sectorToLearn`) as a memory for the person to approve. Absent: nothing is learned.
+   */
+  readonly voiceDirections?: Pick<ReturnType<typeof deviceDirectionsLog>, "append" | "read">;
+  readonly proposeVoiceSector?: (sector: VoiceSector, dismissals: number) => Promise<void>;
   /** The device's mute switch, and the last turn a sensor started. */
   readonly sensors: SensorState;
   /**
@@ -472,7 +480,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // The person spoke to Tavi, and has finished speaking.
   hub.world.note({ kind: "spoke" });
   // Where they spoke from, when the device says: the agent turns to them, as for `audio.direction`.
-  await facedSource(deps, hub, input.source, input.utteranceId);
+  const heardFrom = await facedSource(deps, hub, input.source, input.utteranceId);
   // Heard in a language of its own: intents matched in it first, and answered in the language they matched in.
   const heardIn = input.lang ?? locale;
   // No word in it ("…", "?"): nothing to ask Home, and nothing saved. The device says it did not catch that.
@@ -492,14 +500,18 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // A question waits on the screens (`display.ask`): a choice said, or "cancel", answers it and starts nothing. The
   // turn that asked goes on, and says what comes next; a retry is told the same, and answers nothing twice. Never a
   // stop, which holds still at once whatever the choices read.
-  if (matched?.intent.kind !== "stop" && deps.questions?.answerByVoice(input.text) === true) {
+  const halts = matched?.intent.kind === "stop" || matched?.intent.kind === "notYou";
+  if (!halts && deps.questions?.answerByVoice(input.text) === true) {
     const done: DeviceAnswer = { ok: true, result: { kind: "intent", intent: "answer", text: "", lang: heardIn, effects: [] } };
     remember(deps.sensors.commands, operationKey, done);
     return done;
   }
   // A turn starts on it, or a fast intent or command answers it at once (said as `spoken` once answered). Not on a
   // stop, which holds still at once, nor on a retry, which was told already.
-  if (matched?.intent.kind !== "stop") deps.embody?.({ kind: "utterance", atMs: deps.monotonicMs() });
+  if (!halts) {
+    deps.embody?.({ kind: "utterance", atMs: deps.monotonicMs() });
+    await noteVoiceActed(deps, heardFrom);
+  }
   if (command !== undefined && command.command.kind !== "intent" && command.command.kind !== "camera.look") {
     const done = await commandOnDevice(deps, principalId, operationKey, input.text, command.command, command.locale);
     if (done !== undefined) return done;
@@ -532,8 +544,12 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   const { intent } = matched;
   const asked = deps.now();
   const home = await deps.homeOf(workspaceId, principalId);
-  // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech.
-  if (intent.kind === "stop") await stopAll(deps, home);
+  // "Stop" stops the motors first, then ends the turn the device is saying: the sidecar flushes its speech. "Not you"
+  // does the same, and so does "stop" soon after a request: either dismisses that request, for learning where it came from.
+  if (halts) {
+    await noteVoiceDismissal(deps);
+    await stopAll(deps, home);
+  }
   const now = deps.now();
   const answer = answerFastIntent(intent, {
     locale: matched.locale,
@@ -559,7 +575,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     doneMs: deps.now().getTime() - asked.getTime(),
     end: "intent",
   });
-  if (intent.kind !== "stop") deps.embody?.({ kind: "spoken" });
+  if (!halts) deps.embody?.({ kind: "spoken" });
   // A timer the device now runs, or no longer does: a mark beside the face.
   for (const effect of answer.effects) {
     if (effect.kind === "timer.set") deps.cards?.timer(effect.seconds);
@@ -764,11 +780,12 @@ async function facedSource(
   hub: SensorHub,
   source: SpeechSource | undefined,
   utteranceId: string,
-): Promise<void> {
+): Promise<number | undefined> {
   const azimuthDeg = source?.azimuthDeg;
-  if (source === undefined || azimuthDeg === undefined) return;
+  if (source === undefined || azimuthDeg === undefined) return undefined;
   const rules = await deps.voiceDirectionsOf?.(deps.workspaceId);
-  if (source.confidence !== undefined && source.confidence < (rules?.minConfidence ?? DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE)) return;
+  if (source.confidence !== undefined && source.confidence < (rules?.minConfidence ?? DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE))
+    return undefined;
   const data = { azimuthDeg, ...definedOnly({ elevationDeg: source.elevationDeg }) };
   const accepted = hub.ingress.accept(
     {
@@ -783,6 +800,33 @@ async function facedSource(
   );
   if (accepted.ok) hub.world.observe(accepted.observation);
   deps.embody?.({ kind: "voiceDirection", ...data });
+  return azimuthDeg;
+}
+
+/** A request acted on from `azimuthDeg`: logged, and kept as the one a "stop" or "not you" soon after dismisses. */
+async function noteVoiceActed(deps: DeviceCommandDependencies, azimuthDeg: number | undefined): Promise<void> {
+  if (deps.voiceDirections === undefined) return;
+  if (azimuthDeg === undefined) {
+    deps.sensors.lastVoice = undefined;
+    return;
+  }
+  const rounded = roundedAzimuth(azimuthDeg);
+  deps.sensors.lastVoice = { azimuthDeg: rounded, atMs: deps.monotonicMs() };
+  await deps.voiceDirections.append({ at: deps.now().toISOString(), azimuthDeg: rounded, outcome: "acted" });
+}
+
+/**
+ * The person said "stop" or "not you" within `VOICE_DISMISS_WINDOW_MS` of a request acted on from a direction: that
+ * request is logged as dismissed, and a sector the dismissals now gather in is proposed (`sectorToLearn`).
+ */
+async function noteVoiceDismissal(deps: DeviceCommandDependencies): Promise<void> {
+  const last = deps.sensors.lastVoice;
+  deps.sensors.lastVoice = undefined;
+  if (last === undefined || deps.voiceDirections === undefined) return;
+  if (deps.monotonicMs() - last.atMs > VOICE_DISMISS_WINDOW_MS) return;
+  await deps.voiceDirections.append({ at: deps.now().toISOString(), azimuthDeg: last.azimuthDeg, outcome: "dismissed" });
+  const learned = sectorToLearn(await deps.voiceDirections.read(), deps.now().getTime());
+  if (learned !== undefined) await deps.proposeVoiceSector?.(learned.sector, learned.dismissals);
 }
 
 /** A fast intent in `first`, else in `then`, and the language it matched in. */

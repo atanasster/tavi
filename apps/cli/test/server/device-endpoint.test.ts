@@ -39,6 +39,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { EXIT } from "../../src/cli/exit.js";
+import { main } from "../../src/main.js";
 import { samplesOf, wavOf } from "../../src/features/device/audio.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
 import { SIMULATED_SCREEN_CAPABILITIES } from "../../src/features/device/display-sim.js";
@@ -1954,6 +1955,62 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(sent).not.toContain(kept.recordId);
     expect(sent).not.toContain("Secretname");
     expect(sent).not.toContain("Bulgarian");
+  });
+
+  it("learns a sector from dismissed requests, proposes it once, and ignores speech from it once approved, until a hand-set wins", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, createFixtureModel({ turns: Array.from({ length: 8 }, () => ({ text: SUNNY })) }));
+    const device = await attachDevice(directory);
+    const principalId = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
+    const operator = { workspaceId: "default", principalId, caller: "cli", authority: "operator" } as const;
+    const personal = { kind: "personal", principalId } as const;
+    const tv = { azimuthDeg: 143, confidence: 0.9 };
+    const learned = async () =>
+      (await handle.runtime.memory.list({ actor: operator, scope: personal, kinds: ["preference"] })).filter((record) =>
+        record.preferenceKey?.startsWith("voice.ignoreDirection."),
+      );
+    // Each time the television asks the time, the person says it was not them.
+    for (let n = 1; n <= 5; n += 1) {
+      const heard = await device.request("device", { ...utterance("what time is it", `tv${String(n)}`), source: tv }, `tv${String(n)}`);
+      expect(heard.result).toMatchObject({ kind: "intent", intent: "time" });
+      const dismissed = await device.request(
+        "device",
+        { ...utterance("I wasn't talking to you", `me${String(n)}`), source: { azimuthDeg: -10 } },
+        `me${String(n)}`,
+      );
+      expect(dismissed.result).toMatchObject({ kind: "intent", intent: "notYou", text: "" });
+      expect(await learned()).toHaveLength(n < 5 ? 0 : 1);
+    }
+    // A sixth does not propose it again while it waits.
+    await device.request("device", { ...utterance("what time is it", "tv6"), source: tv }, "tv6");
+    await device.request("device", { ...utterance("not you", "me6") }, "me6");
+    const [proposal] = await learned();
+    expect(await learned()).toHaveLength(1);
+    expect(proposal).toMatchObject({
+      status: "proposed",
+      preferenceKey: "voice.ignoreDirection.130..160",
+    });
+    // The log keeps numbers only.
+    const log = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "directions.jsonl"), "utf8");
+    expect(log).toContain('"azimuthDeg":145,"outcome":"dismissed"');
+    expect(log).not.toContain("time");
+    // Approved, speech from there is not acted on.
+    await handle.runtime.memory.approve({ actor: operator, recordId: proposal?.recordId ?? "" });
+    expect((await device.request("device", { ...utterance("what time is it", "tv7"), source: tv }, "tv7")).result).toEqual({
+      kind: "ignored",
+      reason: "direction",
+    });
+    // The person sets the sectors by hand: theirs win, and the memory is revoked.
+    await setSettings(handle.runtime.store.asPort().repositories, {});
+    const out = capture();
+    expect(
+      await main(["config", "set", "voice.ignoreDirections", "-90..-60:radio", "--data-dir", directory], { io: out.io }),
+      out.err(),
+    ).toBe(EXIT.ok);
+    expect((await learned())[0]?.status).toBe("revoked");
+    expect((await device.request("device", { ...utterance("what time is it", "tv8"), source: tv }, "tv8")).result).toMatchObject({
+      kind: "intent",
+    });
   });
   it("starts no sensor turn in quiet hours, counts it, and shows the counts in tavi device status", async () => {
     const directory = directories.create();

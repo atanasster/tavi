@@ -502,6 +502,17 @@ change behaviour or stored data.
   `tavi device check-sidecar` checks a sidecar keeps the line through the event
   (`hints`).
 
+- A spoken device learns where the television is. "I wasn't talking to you"
+  (or "stop") soon after a request it acted on marks that request dismissed,
+  and `directions.jsonl` keeps where requests came from, as numbers. Five
+  dismissals within 30 days in one 30° sector, 60% of the requests from
+  there, propose a `voice.ignoreDirection.<from>..<to>` preference memory;
+  approved, its sector is ignored like `voice.ignoreDirections`, within a
+  floor in code (`DEVICE_PREFERENCE_KEYS`: at most 60° wide, after the
+  person's own, four in all). A rejected one is not proposed again for 30
+  days, and setting `voice.ignoreDirections` by hand revokes the learned
+  ones.
+
 ### Changed
 
 - The owner's memory on a small device, measured step by step

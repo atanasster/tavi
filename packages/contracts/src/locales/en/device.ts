@@ -90,4 +90,11 @@ export const device = {
   "sensor.say.safety.co": "The carbon monoxide alarm is going off.",
   "sensor.say.safety.water": "A water leak sensor went off.",
   "sensor.say.doorbell": "Someone is at the door.",
+  /** A sector the owner learned to ignore speech from, proposed as a memory: `{sector}` as `130..160`. */
+  "voice.learned.title": "Ignore speech from {sector}",
+  "voice.learned.body": {
+    one: "Requests from {sector} around the device were dismissed {count} time in 30 days. Approve to have the device ignore speech from there, as voice.ignoreDirections does.",
+    other:
+      "Requests from {sector} around the device were dismissed {count} times in 30 days. Approve to have the device ignore speech from there, as voice.ignoreDirections does.",
+  },
 } as const;

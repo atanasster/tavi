@@ -18,6 +18,8 @@ import { coreIn } from "@tavi/contracts/locales/core-server";
 /** A matched utterance. */
 export type FastIntent =
   | { readonly kind: "stop" }
+  /** "I wasn't talking to you": a stop that also says the request it stops was not the person's (`voice-learning.ts`). */
+  | { readonly kind: "notYou" }
   | { readonly kind: "time" }
   | { readonly kind: "date" }
   | { readonly kind: "timer.set"; readonly seconds: number }
@@ -106,6 +108,7 @@ interface LocalePatterns {
   readonly lead: RegExp;
   readonly trail: RegExp;
   readonly stop: RegExp;
+  readonly notYou: RegExp;
   readonly time: RegExp;
   readonly date: RegExp;
   /** `(?<amount>…)` and `(?<unit>…)`, or `(?<half>…)` for half an hour. */
@@ -125,6 +128,8 @@ const PATTERNS: Readonly<Record<Locale, LocalePatterns>> = {
     lead: /^(?:(?:hey|ok|okay)\s+)?(?:tavi\s+)?(?:please\s+)?/u,
     trail: /\s+(?:please|now|thanks|thank you)$/u,
     stop: /^(?:stop|stop it|stop that|stop talking|cancel|cancel that|never mind|nevermind|be quiet|quiet|hush|enough|that's enough|that is enough|shut up)$/u,
+    notYou:
+      /^(?:not you|not to you|i wasn't talking to you|i was not talking to you|i'm not talking to you|i am not talking to you|that wasn't for you|that was not for you|that wasn't me|that was not me|wasn't talking to you)$/u,
     time: /^(?:what time is it|what is the time|what's the time|tell me the time)$/u,
     date: /^(?:what is the date|what's the date|what is today's date|what's today's date|what day is it|what day is today|what is today|what's today)$/u,
     timerSet: new RegExp(
@@ -141,6 +146,8 @@ const PATTERNS: Readonly<Record<Locale, LocalePatterns>> = {
     lead: /^(?:(?:хей|ей)\s+)?(?:тави\s+)?(?:моля\s+)?/u,
     trail: /\s+(?:моля|веднага|благодаря)$/u,
     stop: /^(?:стоп|спри|спрете|спри се|спри да говориш|откажи|отказ|остави|няма значение|тихо|млъкни|стига|достатъчно)$/u,
+    notYou:
+      /^(?:не ти|не на теб|не говорех на теб|не говоря на теб|не говорех на тебе|не беше за теб|това не беше за теб|не бях аз|това не бях аз)$/u,
     time: /^(?:колко е часът|колко е часа|колко часа е|кажи ми колко е часът|кажи часа)$/u,
     date: /^(?:коя дата сме|коя дата е днес|каква е датата|какъв ден сме|какъв ден е днес|кой ден сме|кой ден е днес)$/u,
     timerSet: new RegExp(
@@ -196,6 +203,7 @@ export function matchFastIntent(text: string, locale: Locale): FastIntent | unde
   }
   if (patterns.volumeUp.test(words)) return { kind: "volume", step: 1 };
   if (patterns.volumeDown.test(words)) return { kind: "volume", step: -1 };
+  if (patterns.notYou.test(words)) return { kind: "notYou" };
   if (patterns.stop.test(words)) return { kind: "stop" };
   if (patterns.time.test(words)) return { kind: "time" };
   if (patterns.date.test(words)) return { kind: "date" };
@@ -233,6 +241,7 @@ export function answerFastIntent(intent: FastIntent, context: FastIntentContext)
   const t = coreIn(context.locale);
   switch (intent.kind) {
     case "stop":
+    case "notYou":
       return { intent, text: "", effects: [{ kind: "interrupt" }] };
     case "time": {
       // Numbers only from `Intl`: the words come from the catalogue, never from ICU, whose names and clock suffixes

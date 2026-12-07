@@ -44,6 +44,7 @@ export * from "./sensor-kinds.js";
 export * from "./sensor-rules.js";
 export * from "./voice-directions.js";
 export * from "./recognition-hints.js";
+export * from "./device-preferences.js";
 export * from "./voice-fillers.js";
 export * from "./display.js";
 export * from "./display-lan.js";
