@@ -33,6 +33,17 @@ async function connectTo(folder: string): Promise<IpcClient> {
   });
 }
 
+/** A sidecar connected, set up, watching without a camera and woken, with one utterance's turn started. */
+async function wokenTurn(folder: string) {
+  const client = await connectTo(folder);
+  const ask = async (payload: unknown, id: string) => (await client.request("device", payload, id)).result as { taskId?: string };
+  await ask({ action: "settings" }, "s");
+  await ask({ action: "watch", camera: false }, "w");
+  await ask({ action: "wake" }, "k");
+  const turn = await ask({ action: "utterance", text: "hello there", utteranceId: "u1" }, "u");
+  return { client, ask, turn };
+}
+
 /** The check, run in a fresh device folder, with `sidecar` started once its endpoint is open. */
 async function check(sidecar: (folder: string) => Promise<void>, withinMs = 1_000): Promise<SidecarReport> {
   const folder = join(directories.create(), "d");
@@ -208,12 +219,7 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       "a sidecar that reports its chunks in the wrong order",
       "speech",
       async (folder) => {
-        const client = await connectTo(folder);
-        const ask = async (payload: unknown, id: string) => (await client.request("device", payload, id)).result as { taskId?: string };
-        await ask({ action: "settings" }, "s");
-        await ask({ action: "watch", camera: false }, "w");
-        await ask({ action: "wake" }, "k");
-        const turn = await ask({ action: "utterance", text: "hello there", utteranceId: "u1" }, "u");
+        const { client, ask, turn } = await wokenTurn(folder);
         for (const chunkIndex of [2, 1, 0])
           await ask({ action: "spoken", taskId: turn.taskId, chunkIndex, done: true }, `p${String(chunkIndex)}`);
         client.close();
@@ -223,12 +229,7 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       "a sidecar that sends a chunk's measured track twice",
       "speech",
       async (folder) => {
-        const client = await connectTo(folder);
-        const ask = async (payload: unknown, id: string) => (await client.request("device", payload, id)).result as { taskId?: string };
-        await ask({ action: "settings" }, "s");
-        await ask({ action: "watch", camera: false }, "w");
-        await ask({ action: "wake" }, "k");
-        const turn = await ask({ action: "utterance", text: "hello there", utteranceId: "u1" }, "u");
+        const { client, ask, turn } = await wokenTurn(folder);
         const track = { frameMs: 20, levels: "5555" };
         for (const chunkIndex of [0, 1, 2]) {
           await ask(
