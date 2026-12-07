@@ -243,6 +243,35 @@ describe("the OCR add-on", () => {
     expect(assets.wasm.startsWith(assets.directory)).toBe(true);
     expect(assets.languages.eng.startsWith(assets.directory)).toBe(true);
   });
+
+  it("is not imported where it is not installed", async () => {
+    const asked: string[] = [];
+    const importer = async () => {
+      throw new Error("imported an add-on that is not installed");
+    };
+    expect(await pdfOcrAssets((name) => (asked.push(name), false), importer)).toBeUndefined();
+    expect(asked).toEqual(["@tavi/pdf-ocr"]);
+  });
+
+  it("is imported where it is installed, and a package missing inside it is thrown", async () => {
+    const assets = { directory: "/ocr", core: "/ocr/core.js", wasm: "/ocr/core.wasm", languages: { eng: "/ocr/eng.traineddata" } };
+    const found = await pdfOcrAssets(
+      () => true,
+      async () => ({ ocrAssets: () => assets }),
+    );
+    expect(found).toEqual(assets);
+    const broken = Object.assign(new Error("Cannot find package 'tesseract-wasm' imported from /ocr/index.mjs"), {
+      code: "ERR_MODULE_NOT_FOUND",
+    });
+    await expect(
+      pdfOcrAssets(
+        () => true,
+        async () => {
+          throw broken;
+        },
+      ),
+    ).rejects.toThrow(broken);
+  });
 });
 
 describe("the PDF children's cgroup", () => {

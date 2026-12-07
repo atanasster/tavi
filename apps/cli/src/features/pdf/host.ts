@@ -14,7 +14,7 @@ import {
 } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { createPdfService } from "@tavi/plugin-pdf/host";
-import { optionalImport } from "../../shared/optional-import.js";
+import { optionalImport, packInstalled, type Importer } from "../../shared/optional-import.js";
 
 /**
  * Where the owner puts the PDF modules together: the engine (`@tavi/plugin-pdf`, or an override), its confinement
@@ -113,14 +113,15 @@ export function pdfConfinement(options: Omit<PdfHostOptions, "limits"> = {}): "s
 /**
  * The OCR add-on's files (`@tavi/pdf-ocr`) when it is installed beside
  * Tavi; undefined when it is not, and `pdf.read` leaves scans as images.
+ * Whether it is installed is asked first (`packInstalled`), so an install without it (a device's) never tries the import.
  */
-export async function pdfOcrAssets(): Promise<PdfOcrAssets | undefined> {
-  // Not installed is the ordinary case; anything else (a broken install) is the owner's to see.
-  const addOn = await optionalImport<{ readonly ocrAssets: () => PdfOcrAssets }>(
-    "@tavi/pdf-ocr",
-    "@tavi/pdf-ocr",
-    () => import("@tavi/pdf-ocr"),
-  );
+export async function pdfOcrAssets(
+  installed: (packageName: string) => boolean = packInstalled,
+  importer: Importer = async () => await import("@tavi/pdf-ocr"),
+): Promise<PdfOcrAssets | undefined> {
+  if (!installed("@tavi/pdf-ocr")) return undefined;
+  // Installed, a failure to import it (a package missing inside it) is a broken install, the owner's to see.
+  const addOn = await optionalImport<{ readonly ocrAssets: () => PdfOcrAssets }>("@tavi/pdf-ocr", "@tavi/pdf-ocr", importer);
   return addOn?.ocrAssets();
 }
 
