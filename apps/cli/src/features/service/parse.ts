@@ -123,16 +123,18 @@ A spoken device's screen (systemd, system scope):
 The board's model server (systemd, system scope):
   --model-server <llama|ollama>
                              Render the model server's unit instead: its own
-                             account (tavi-model), on 127.0.0.1 at the port the
-                             llamacpp or ollama setup preset reads (9931, 11434),
-                             restarted whenever it stops, and started before the
-                             owner (--owner-label); give the owner's unit
-                             --after-unit <its label>.service
-  --server <path>            The server binary (default: /usr/local/bin/llama-server,
-                             or /usr/local/bin/ollama)
-  --model-file <path>        llama-server's model, the .gguf (required for llama)
+                             account (tavi-model), on 127.0.0.1 at the port
+                             the llamacpp or ollama setup preset reads (9931,
+                             11434), restarted whenever it stops, and started
+                             before the owner (--owner-label); render the
+                             owner's unit with --after-unit <label>.service
+  --server <path>            The server binary (default:
+                             /usr/local/bin/llama-server or
+                             /usr/local/bin/ollama)
+  --model-file <path>        llama-server's model, the .gguf (llama needs it)
   --server-arg <arg>         One more of the server's own arguments, one word
-                             each (repeatable): --server-arg=-c --server-arg=16384
+                             each (repeatable): --server-arg=-c
+                             --server-arg=16384
                              With --model-server, --label defaults to
                              dev.tavi.llama or dev.tavi.ollama
 
