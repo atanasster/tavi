@@ -95,7 +95,7 @@ import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
-import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
+import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
 import { derivedSpeechTrack, speechTrackOf } from "../features/device/speech-track.js";
 import {
@@ -179,6 +179,7 @@ import {
   type DeviceFillerName,
   type DeviceSensorResult,
   voiceTurnTakingOf,
+  voiceDirectionRulesOf,
   inSensorQuietHours,
   sensorQuietHoursOf,
   type SensorQuietHours,
@@ -1197,7 +1198,7 @@ interface DispatchState {
   /** Set once shutdown begins: no new command is started after it. */
   stopping: boolean;
   /** A device owner's log of its spoken turns' stages (`stages.jsonl` in the device folder), set once it opens. */
-  deviceStages?: (stages: DeviceTurnStages | DeviceEngineLine) => void;
+  deviceStages?: (stages: DeviceStagesLine) => void;
   /** A device owner's log of its sensor decisions (`decisions.jsonl` in the device folder), set once it opens. */
   deviceDecisions?: (line: SensorDecisionLine) => void;
   /** A device owner's sensor weights with what it learned (`learned.json` in the device folder), set once it opens. */
@@ -2604,7 +2605,14 @@ function inspectSnapshotDependencies(
       const switches = sensorStateOf(runtime);
       return deviceStateEvent(
         qos.current,
-        hub === undefined ? undefined : { sources: hub.ingress.sources(), muted: switches.muted, paused: switches.paused },
+        hub === undefined
+          ? undefined
+          : {
+              sources: hub.ingress.sources(),
+              muted: switches.muted,
+              paused: switches.paused,
+              ignoredSpeech: switches.ignoredSpeech.total,
+            },
       );
     },
   };
@@ -2618,7 +2626,14 @@ function tellDeviceState(runtime: TaviRuntime, qos: QosState): void {
   inspectDeviceState(
     runtime.inspectHub,
     qos,
-    hub === undefined ? undefined : { sources: hub.ingress.sources(), muted: switches.muted, paused: switches.paused },
+    hub === undefined
+      ? undefined
+      : {
+          sources: hub.ingress.sources(),
+          muted: switches.muted,
+          paused: switches.paused,
+          ignoredSpeech: switches.ignoredSpeech.total,
+        },
   );
 }
 
@@ -3776,6 +3791,8 @@ async function dispatchCommand(
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
+        voiceDirectionsOf: async (workspace) => voiceDirectionRulesOf((await repositories.workspaceSettings.get(workspace)).settings),
+        speechIgnored: () => tellDeviceState(runtime, deviceQosOf(runtime).current),
         schedulerStatus: () => runtime.modelScheduler?.status(),
         // A test's forced load (`--simulate`): the device endpoint refuses the action, so only the owner's own reaches it.
         ...(simulatingOwners.has(runtime)

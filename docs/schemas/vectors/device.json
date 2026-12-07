@@ -3,6 +3,7 @@
   "schema": "device.schema.json",
   "rules": {
     "device.utterance.words": "An utterance's text is not blank.",
+    "device.source.direction-or-beam": "A speech source names an azimuthDeg, a beam, or both.",
     "device.cameras.unique": "No two cameras share an id.",
     "device.sensor.event-or-kind": "A sensor observation names exactly one of event and kind.",
     "max-keys": "At most the stated number of keys.",
@@ -29,6 +30,58 @@
       },
       "valid": false,
       "rule": "device.utterance.words"
+    },
+    {
+      "name": "an utterance from a direction (device protocol 10; a connection at 9 that sends it is refused INVALID_INPUT)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "utterance",
+        "text": "Stop",
+        "utteranceId": "u2",
+        "source": {
+          "azimuthDeg": 145,
+          "confidence": 0.9
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a wake word on a beam",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "wake",
+        "source": {
+          "beam": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a source with neither a direction nor a beam",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "partial",
+        "utteranceId": "u2",
+        "text": "St",
+        "stable": false,
+        "source": {
+          "confidence": 0.9
+        }
+      },
+      "valid": false,
+      "rule": "device.source.direction-or-beam"
+    },
+    {
+      "name": "a source past the array's beams",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "interrupt",
+        "speechMs": 400,
+        "source": {
+          "beam": 16
+        }
+      },
+      "valid": false
     },
     {
       "name": "an action no device sends",
@@ -194,6 +247,15 @@
       "valid": false,
       "rule": "max-keys",
       "bounded": true
+    },
+    {
+      "name": "speech from a marked sector, not acted on (device protocol 10)",
+      "definition": "DeviceUtteranceResult",
+      "value": {
+        "kind": "ignored",
+        "reason": "direction"
+      },
+      "valid": true
     },
     {
       "name": "an intent answer",

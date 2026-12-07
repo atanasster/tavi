@@ -93,6 +93,9 @@ import {
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
   parseSensorQuietHours,
+  parseVoiceIgnoreBeams,
+  parseVoiceIgnoreDirections,
+  VoiceDirectionMinConfidenceSchema,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
@@ -616,6 +619,16 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       if (!prompt.success) throw refused("error.settings.sensorPrompt", { max: String(SENSOR_PROMPT_MAX) }, key);
       return prompt.data;
     }
+    case "voiceIgnoreDirections": {
+      const sectors = parseVoiceIgnoreDirections(value);
+      if (sectors === undefined) throw refused("error.settings.voiceIgnoreDirections", { value: JSON.stringify(value) }, key);
+      return sectors;
+    }
+    case "voiceIgnoreBeams": {
+      const beams = parseVoiceIgnoreBeams(value);
+      if (beams === undefined) throw refused("error.settings.voiceIgnoreBeams", { value: JSON.stringify(value) }, key);
+      return beams;
+    }
     case "sensorQuietHours": {
       const hours = parseSensorQuietHours(value);
       if (hours === undefined) throw refused("error.settings.sensorQuietHours", { value: JSON.stringify(value) }, key);
@@ -822,6 +835,13 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       if (number === undefined)
         throw refused("error.settings.wholeNumber", { value: JSON.stringify(value), min: String(min), max: String(max) }, key);
       return number;
+    }
+    case "voiceDirectionMinConfidence": {
+      const trimmed = value.trim();
+      const confidence = /^(?:0|1|0?\.\d{1,3}|1\.0{1,3})$/u.test(trimmed) ? Number(trimmed) : Number.NaN;
+      if (!VoiceDirectionMinConfidenceSchema.safeParse(confidence).success)
+        throw refused("error.settings.voiceDirectionMinConfidence", { value: JSON.stringify(value) }, key);
+      return confidence;
     }
     case "videoKeepDays": {
       const days = parseVideoKeepDays(value);

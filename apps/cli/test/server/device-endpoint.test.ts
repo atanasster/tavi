@@ -1765,6 +1765,109 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(JSON.stringify(saved)).toContain("(Someone tapped the device.) Say what time it is.");
   });
 
+  it("does not act on speech from a marked sector, not even a stop, and acts on speech from elsewhere or unsure", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await setSettings(repositories, { voiceIgnoreDirections: [{ fromDeg: 130, toDeg: 160, label: "tv" }], voiceIgnoreBeams: [5] });
+    const device = await attachDevice(directory);
+    const tv = { azimuthDeg: 145, confidence: 0.9 };
+    expect((await device.request("device", { action: "wake", source: tv }, "w1")).result).toEqual({
+      listening: false,
+      ignored: "direction",
+    });
+    const partial = { action: "partial", utteranceId: "t1", text: "Tell me a story", stable: true, source: tv };
+    expect((await device.request("device", partial, "p1")).result).toEqual({ backchannel: false, prefilling: false, ignored: "direction" });
+    expect((await device.request("device", { ...utterance("Stop", "t1"), source: tv }, "t1")).result).toEqual({
+      kind: "ignored",
+      reason: "direction",
+    });
+    // A retry is answered alike, and counted once.
+    expect((await device.request("device", { ...utterance("Stop", "t1"), source: tv }, "t1b")).result).toEqual({
+      kind: "ignored",
+      reason: "direction",
+    });
+    const beam = { ...utterance("What is the weather like?", "t2"), source: { beam: 5 } };
+    expect((await device.request("device", beam, "t2")).result).toEqual({ kind: "ignored", reason: "direction" });
+    expect(
+      (await device.request("device", { action: "interrupt", speechMs: 900, transcript: "and now the news", source: tv }, "i1")).result,
+    ).toEqual({
+      interrupted: false,
+      reason: "direction",
+    });
+    // Nothing was started or kept in Home.
+    expect(await repositories.tasks.homeOf("default", "operator")).toBeUndefined();
+    // Under the floor, from the same direction: acted on, as from no direction at all.
+    const unsure = { ...utterance("what time is it", "t3"), source: { azimuthDeg: 145, confidence: 0.3 } };
+    expect((await device.request("device", unsure, "t3")).result).toMatchObject({ kind: "intent", intent: "time" });
+    // The person, ahead of the device: a turn, and the agent's world knows where the voice came from.
+    const person = await device.request(
+      "device",
+      { ...utterance("What is the weather like?", "t4"), source: { azimuthDeg: -20, confidence: 0.95 } },
+      "t4",
+    );
+    expect(person.result).toMatchObject({ kind: "turn", created: true });
+    expect((await sensorHubOf(handle.runtime)).world.ambient().azimuthDeg).toBe(-20);
+    // Muted wins: the switch answers first, wherever the words came from.
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    expect((await device.request("device", { ...utterance("Stop", "t5"), source: tv }, "t5")).result).toEqual({ kind: "muted" });
+    const settings = (await device.request("device", { action: "settings" }, "s1")).result;
+    expect(settings).toMatchObject({
+      sensors: { ignoredSpeech: { total: 4, sectors: [{ fromDeg: 130, toDeg: 160, label: "tv", count: 3 }], beams: 1 } },
+    });
+    const status = capture();
+    expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
+    expect(status.out()).toContain(
+      "speech ignored for its direction: 4 since the owner started (3 from 130°..160° (tv), 1 on ignored beams)",
+    );
+    // The log keeps numbers, never the words.
+    const stages = join(deviceDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    await waitFor(() => existsSync(stages) && readFileSync(stages, "utf8").includes('"ignored"'));
+    const log = readFileSync(stages, "utf8");
+    expect(log).toContain('"speech":"utterance","azimuthDeg":145,"sector":"130..160:tv"');
+    expect(log).not.toContain("the news");
+  });
+
+  it("refuses a speech source from a sidecar that agreed device protocol 9", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const older = await attachDevice(directory, undefined, DEVICE_PROTOCOL_MIN_VERSION);
+    const sent = await older.request("device", { ...utterance("Stop", "o1"), source: { azimuthDeg: 145 } }, "o1");
+    expect(sent).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "source is device protocol 10; this connection agreed 9" },
+    });
+    // A sensor's own source is a name, as it always was.
+    const sensed = await older.request("device", { action: "sensor", event: "person.appeared", eventId: "o2", source: "cam0" }, "o2");
+    expect(sensed.ok).toBe(true);
+  });
+
+  it("simulates a television in a marked sector: its words start nothing, the person's one turn", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    await setSettings(handle.runtime.store.asPort().repositories, { voiceIgnoreDirections: [{ fromDeg: 130, toDeg: 160, label: "tv" }] });
+    const [news, me] = spokenWavs(directory, ["Tell me about today", "What is the weather like?"]) as [string, string];
+    const script = join(directory, "tv.json");
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { say: basename(news), from: { azimuthDeg: 145, confidence: 0.9 } },
+        { say: basename(me), from: { azimuthDeg: -10, confidence: 0.9 } },
+      ]),
+    );
+    const out = capture();
+    const options = { action: "simulate", script, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
+    expect(await deviceCliCommand(options, out.io), out.err()).toBe(EXIT.ok);
+    expect(out.out()).toContain('01 heard "Tell me about today": not acted on (direction: it came from a direction the workspace ignores)');
+    expect(out.out()).toContain('02 heard "What is the weather like?": a turn that completed');
+    const transcript = readFileSync(join(directory, "out", "transcript.txt"), "utf8");
+    expect(transcript).toContain("* ignored: it came from a direction the owner ignores");
+    const principal = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
+    const home = (await handle.runtime.store.asPort().repositories.tasks.homeOf("default", principal)) ?? "";
+    const turns = (await handle.runtime.store.asPort().repositories.transcripts.page(home, { limit: 10 })).entries;
+    expect(turns).toHaveLength(1);
+  });
+
   it("starts no sensor turn in quiet hours, counts it, and shows the counts in tavi device status", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

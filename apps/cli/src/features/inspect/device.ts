@@ -44,6 +44,8 @@ export interface DeviceSensorCounts {
   readonly sources: readonly SensorSourceCounts[];
   readonly muted: boolean;
   readonly paused: boolean;
+  /** Speech not acted on for where it came from (`voice.ignoreDirections`), since the owner started. */
+  readonly ignoredSpeech?: number;
 }
 
 /**
@@ -67,6 +69,7 @@ export function deviceStateEvent(qos: QosState, sensors: DeviceSensorCounts | un
             unknown: total("unknown"),
             muted: sensors.muted,
             paused: sensors.paused,
+            ...(sensors.ignoredSpeech === undefined || sensors.ignoredSpeech === 0 ? {} : { ignoredSpeech: sensors.ignoredSpeech }),
           },
         }),
   };

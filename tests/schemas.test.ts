@@ -28,7 +28,7 @@ import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/expo
  */
 function ajv(): Ajv2020 {
   const validator = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
-  for (const keyword of ["x-tavi-rules", "x-tavi-answers", "x-tavi-kinds"]) validator.addKeyword(keyword);
+  for (const keyword of ["x-tavi-rules", "x-tavi-answers", "x-tavi-kinds", "x-tavi-since"]) validator.addKeyword(keyword);
   validator.addFormat("date-time", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
   validator.addFormat("date", /^\d{4}-\d{2}-\d{2}$/);
   return validator;
@@ -57,6 +57,19 @@ describe("the contracts as JSON Schema", () => {
     expect(unruled).toEqual([]);
     const used = rulesIn(files, new Set());
     expect(SCHEMA_RULES.map(({ rule }) => rule).filter((rule) => !used.has(rule))).toEqual([]);
+  });
+
+  it("mark what device protocol 10 added: the speech source on four payloads, and the answers that say speech was ignored", () => {
+    const since: string[] = [];
+    const visit = (node: unknown, path: string): void => {
+      if (typeof node !== "object" || node === null) return;
+      if ((node as Record<string, unknown>)["x-tavi-since"] === 10) since.push(path);
+      for (const [key, child] of Object.entries(node)) visit(child, `${path}/${key}`);
+    };
+    visit(contractJsonSchemas().files["device.schema.json"], "");
+    expect(since.filter((path) => path.endsWith("/properties/source"))).toHaveLength(4);
+    expect(since.filter((path) => path.endsWith("/properties/ignored"))).toHaveLength(2);
+    expect(since).toHaveLength(7);
   });
 
   it("are valid draft 2020-12, and every definition compiles", () => {

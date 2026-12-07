@@ -50,6 +50,9 @@ const CONFIG_KEYS = [
   "voice.speculativePrefill",
   "voice.shortFirstChunk",
   "voice.moodTag",
+  "voice.ignoreDirections",
+  "voice.ignoreBeams",
+  "voice.directionMinConfidence",
   "camera.glanceBudgetMs",
   "camera.listed",
   "sensor.onArrive",
@@ -236,6 +239,18 @@ Keys:
                              reply begins with a mood tag, which the device does not
                              say and its face shows; a typed chat keeps it.
                              Default: off
+  voice.ignoreDirections     from..to[:label],... or none: sectors around a
+                             spoken device, in degrees clockwise (0 ahead,
+                             positive to its right), whose speech it does not
+                             act on, such as 130..160:tv; up to 4, each at
+                             most 120 degrees wide. Needs a sidecar that says
+                             where speech came from. Default: none
+  voice.ignoreBeams          beam,... or none: the microphone array's beams
+                             (0-15) whose speech it does not act on. Default:
+                             none
+  voice.directionMinConfidence
+                             0-1: a direction less sure than this counts as
+                             none, and its speech is acted on. Default: 0.6
   camera.glanceBudgetMs      500-60000: how long a spoken device's camera
                              glance may take its model to read, in ms; the
                              picture is the largest size that fits, by what

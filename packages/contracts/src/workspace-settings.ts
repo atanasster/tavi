@@ -11,6 +11,13 @@ import {
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
 import type { SensorTurnName } from "./device-ipc.js";
+import {
+  DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE,
+  VoiceDirectionMinConfidenceSchema,
+  type VoiceDirectionRules,
+  VoiceIgnoreBeamsSchema,
+  VoiceIgnoreDirectionsSchema,
+} from "./voice-directions.js";
 
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { CONNECTION_ID_PATTERN } from "./models-config.js";
@@ -512,6 +519,18 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceMoodTag: z.boolean().optional(),
   /**
+   * `voice.ignoreDirections`: sectors around a spoken device (a television's) whose speech it does not act on, when
+   * its sidecar says where speech came from (`SpeechSource`). Absent: none.
+   */
+  voiceIgnoreDirections: VoiceIgnoreDirectionsSchema.optional(),
+  /** `voice.ignoreBeams`: the microphone array's beams whose speech it does not act on, for an array that names beams only. */
+  voiceIgnoreBeams: VoiceIgnoreBeamsSchema.optional(),
+  /**
+   * `voice.directionMinConfidence`: a source less sure than this counts as none, and is acted on. Absent:
+   * `DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE`.
+   */
+  voiceDirectionMinConfidence: VoiceDirectionMinConfidenceSchema.optional(),
+  /**
    * `camera.glanceBudgetMs`: how long a spoken device's camera glance may take
    * its model to read; the frame is the largest size that fits, by what
    * `tavi models bench --vision` measured. Absent: `DEFAULT_CAMERA_GLANCE_BUDGET_MS`.
@@ -669,6 +688,9 @@ export const WORKSPACE_SETTING_KEYS = [
   "voiceSpeculativePrefill",
   "voiceShortFirstChunk",
   "voiceMoodTag",
+  "voiceIgnoreDirections",
+  "voiceIgnoreBeams",
+  "voiceDirectionMinConfidence",
   "cameraGlanceBudgetMs",
   "cameraListed",
   "sensorOnArrive",
@@ -1268,5 +1290,14 @@ export function workspaceSettingsAnswerOf(
     hostTimezone: host,
     ...(taintPolicy === undefined ? {} : { taintPolicy }),
     ...(disabledPlugins === undefined ? {} : { disabledPlugins: [...disabledPlugins].sort() }),
+  };
+}
+
+/** The rule `voice.ignoreDirections`, `voice.ignoreBeams` and `voice.directionMinConfidence` make (`ignoredSpeechOf`). */
+export function voiceDirectionRulesOf(settings: WorkspaceSettings): VoiceDirectionRules {
+  return {
+    sectors: settings.voiceIgnoreDirections ?? [],
+    beams: settings.voiceIgnoreBeams ?? [],
+    minConfidence: settings.voiceDirectionMinConfidence ?? DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE,
   };
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   DEVICE_ANSWER_SCHEMAS,
   DEVICE_COMMANDS,
+  DEVICE_PROTOCOL_SINCE,
   DeviceDecideResultSchema,
   DeviceDiscoverySchema,
   DeviceDisplayResultSchema,
@@ -21,6 +22,7 @@ import {
   DeviceUtteranceResultSchema,
   DeviceWakeResultSchema,
   DeviceWatchResultSchema,
+  SPEECH_SOURCE_MESSAGE,
 } from "./device-ipc.js";
 import { DISPLAY_APPROVAL_ARM_MS, DisplayCapabilitiesSchema, DisplayFrameSchema, DisplayInputSchema } from "./display.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, SpeechTrackSchema } from "./embodiment.js";
@@ -64,6 +66,11 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   { rule: "utf8-bytes", text: "The string's UTF-8 encoding is at most the stated number of bytes.", message: /^at most \d+ bytes$/ },
   { rule: "max-keys", text: "At most the stated number of keys.", message: /^at most \d+ keys$/ },
   { rule: "device.utterance.words", text: "An utterance's text is not blank.", message: "an utterance needs words" },
+  {
+    rule: "device.source.direction-or-beam",
+    text: "A speech source names an azimuthDeg, a beam, or both.",
+    message: SPEECH_SOURCE_MESSAGE,
+  },
   { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },
   {
     rule: "device.sensor.event-or-kind",
@@ -336,6 +343,9 @@ function fileSchema(file: SchemaFile, unruled: UnruledRefinement[]): Record<stri
         if (keys !== undefined && json["type"] === "object") json["maxProperties"] = keys;
       }
       if (rules.length > 0) json["x-tavi-rules"] = rules;
+      // A device protocol version after 9 added it: a sidecar sends it, and is sent it, only at that version or later.
+      const since = DEVICE_PROTOCOL_SINCE.get(context.zodSchema as unknown as z.ZodType);
+      if (since !== undefined) json["x-tavi-since"] = since;
       // `.readonly()` is a TypeScript matter; on the wire it would read as "the client must not change this".
       delete json["readOnly"];
     },

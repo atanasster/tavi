@@ -472,10 +472,24 @@ change behaviour or stored data.
   the sidecar show the agent listening the moment it hears the wake word. A
   voice's elevation (`audio.direction`'s `elevationDeg`) reaches the head.
 
-- The device endpoint takes protocol 9 to 10. Version 10 adds nothing on the
-  wire yet; later fields go only to a sidecar that said hello in 10 or later,
-  and a sidecar built for 9 keeps working. `vectors/device-wire.json` gains an
+- The device endpoint takes protocol 9 to 10. Version 10's fields (a speech
+  source, below) go only to a sidecar that said hello in 10 or later, and a
+  sidecar built for 9 keeps working. `vectors/device-wire.json` gains an
   `oldestSession` that opens in 9.
+
+- A spoken device does not act on speech from where the television is. A
+  sidecar at device protocol 10 says where speech came from (`source`: its
+  direction, the array's beam, how sure), and `voice.ignoreDirections` (such as
+  `130..160:tv`), `voice.ignoreBeams` and `voice.directionMinConfidence` mark
+  what to ignore: the wake word, a partial, talking over the reply and the
+  utterance from there start nothing, not even "stop", and nothing is kept.
+  Speech with no direction, or an unsure one, is heard as before. Speech acted
+  on turns the head toward it. `tavi device status`, the inspector's
+  `device.state` and `stages.jsonl` count what was ignored, by direction, never
+  its words; `tavi device simulate --script` takes a step's `from`, and
+  `tavi device check-sidecar` checks the source (`source`). A `source` from a
+  sidecar at 9 is refused. The exported schemas mark what 10 added with
+  `x-tavi-since`.
 
 ### Changed
 

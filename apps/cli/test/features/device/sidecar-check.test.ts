@@ -16,20 +16,20 @@ import { afterEach, describe, expect, it } from "vitest";
 import { wavOf } from "../../../src/features/device/audio.js";
 import { SIMULATED_SCREEN_CAPABILITIES } from "../../../src/features/device/display-sim.js";
 import { checkSidecar, sensorRatesOver, type SidecarCheckName, type SidecarReport } from "../../../src/features/device/sidecar-check.js";
-import { simulateDevice } from "../../../src/features/device/simulator.js";
+import { type SimulatedStep, simulateDevice } from "../../../src/features/device/simulator.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-sc-" });
 afterEach(() => directories.cleanup());
 
-/** Connects to the device endpoint in `folder` as a sidecar does: the discovery file and the cookie, read now. */
-async function connectTo(folder: string): Promise<IpcClient> {
+/** Connects to the device endpoint in `folder` as a sidecar does, in `speaks` (the newest it takes): the discovery file and the cookie, read now. */
+async function connectTo(folder: string, speaks?: number): Promise<IpcClient> {
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
   return await createIpcClient({
     endpoint: discovery.endpoint,
     sessionId: discovery.sessionId,
     token: readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
-    speaks: discovery.protocolVersion,
-    protocolVersion: discovery.protocolVersion,
+    speaks: speaks ?? discovery.protocolVersion,
+    protocolVersion: speaks ?? discovery.protocolVersion,
     maxAttempts: 1,
   });
 }
@@ -59,12 +59,13 @@ async function check(sidecar: (folder: string) => Promise<void>, withinMs = 1_00
 const resultOf = (report: SidecarReport, name: SidecarCheckName) => report.checks.find((one) => one.name === name)?.result;
 
 /** Two WAVs with their words beside them, and a script that says each with the engine's timings. */
-function script(folder: string): { readonly say: string; readonly timing: { readonly endpointMs: number; readonly sttMs: number } }[] {
+function script(folder: string): SimulatedStep[] {
   return ["What is the weather like today", "Open the front door please"].map((text, index) => {
     const wav = join(folder, `said-${String(index)}.wav`);
     writeFileSync(wav, wavOf(new Int16Array(16_000)));
     writeFileSync(wav.replace(/\.wav$/u, ".txt"), `${text}\n`);
-    return { say: wav, timing: { endpointMs: 300, sttMs: 120 } };
+    // The first said from ahead and a little left, as an array that says where speech came from does.
+    return { say: wav, timing: { endpointMs: 300, sttMs: 120 }, ...(index === 0 ? { from: { azimuthDeg: -10, confidence: 0.9 } } : {}) };
   });
 }
 
@@ -108,8 +109,8 @@ const hastyScreen = (touch: { readonly heldMs?: number; readonly waitMs?: number
 };
 
 /** A sidecar that asks `payloads` in order on one connection, and stops. */
-const asking = (payloads: readonly unknown[]) => async (folder: string) => {
-  const client = await connectTo(folder);
+const asking = (payloads: readonly unknown[], speaks?: number) => async (folder: string) => {
+  const client = await connectTo(folder, speaks);
   for (const [index, payload] of payloads.entries()) await client.request("device", payload, `fake-${String(index)}`);
   client.close();
 };
@@ -152,10 +153,34 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
       "camera",
       "report",
     ]);
+    expect(report.checks.find((one) => one.name === "source")).toMatchObject({
+      result: "pass",
+      detail: expect.stringContaining("said where"),
+    });
     // The simulated screen touches only a card its own turn asks for: attached and shown its scene, its touch unjudged.
     expect(report.checks.find((one) => one.name === "screen")?.result).toBe("pass");
     expect(report.ok).toBe(true);
   }, 60_000);
+
+  it("judges a sidecar's speech source by the version its hello agreed", async () => {
+    const said = { action: "utterance", text: "Stop", utteranceId: "u1" };
+    const sourceOf = async (sidecar: (folder: string) => Promise<void>) =>
+      (await check(sidecar)).checks.find((one) => one.name === "source");
+    expect(await sourceOf(asking([{ action: "settings" }, { ...said, source: { azimuthDeg: 145 } }], 9))).toMatchObject({
+      result: "fail",
+      detail: expect.stringContaining("source is device protocol 10; this connection agreed 9"),
+    });
+    expect(await sourceOf(asking([{ action: "settings" }, said], 9))).toMatchObject({
+      result: "skipped",
+      detail: expect.stringContaining("protocol 9"),
+    });
+    expect(await sourceOf(asking([{ action: "settings" }, { ...said, source: { beam: 3 } }]))).toMatchObject({ result: "pass" });
+    const silent = asking([{ action: "settings", capabilities: { kinds: ["audio.direction"] } }, said]);
+    expect(await sourceOf(silent)).toMatchObject({
+      result: "pass",
+      detail: expect.stringContaining("cannot tell the person from a television"),
+    });
+  });
 
   it.each<[string, SidecarCheckName, (folder: string) => Promise<void>]>([
     [

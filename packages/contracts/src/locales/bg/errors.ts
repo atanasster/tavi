@@ -399,6 +399,11 @@ export const errors = {
   "error.settings.sensorQuietHours": "{value} не са тихи часове: напишете ЧЧ:ММ-ЧЧ:ММ, например 22:00-08:00, или off",
   "error.settings.sensorLimits":
     "{value} не е списък от вид=число, например presence.entered=120000, всеки със сензорен вид и цяло число до {max}, или none",
+  "error.settings.voiceIgnoreDirections":
+    "{value} не е списък от сектори: дайте от..до с незадължителен :етикет, в градуси от -180 до 180, например 130..160:tv, до 4 разделени със запетая, всеки широк най-много 120 градуса, или none",
+  "error.settings.voiceIgnoreBeams":
+    "{value} не е списък от лъчи: дайте номера на лъчи от 0 до 15, всеки веднъж, до 8 разделени със запетая, или none",
+  "error.settings.voiceDirectionMinConfidence": "{value} не е увереност: дайте число от 0 до 1, например 0.6",
   "error.settings.sensorDecide": "{value} не е off, shadow или on",
   "error.settings.motionReflexes":
     "{value} не е списък с рефлекси на движението: дай някои от faceVoice, stopOnPickup и expressive, разделени със запетая, или none",

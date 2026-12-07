@@ -38,6 +38,14 @@ import {
   type FirstCall,
   type TranscriptPage,
   type TranscriptRepositoryPort,
+  DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE,
+  newerDeviceFieldMessage,
+  newerDeviceFieldOf,
+  formatVoiceSector,
+  type IgnoredSpeech,
+  ignoredSpeechOf,
+  type SpeechSource,
+  type VoiceDirectionRules,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
@@ -53,11 +61,11 @@ import type { DisplayCards } from "./display-cards.js";
 import type { DisplayInputGate } from "./display-input.js";
 import type { DisplaySceneState } from "./display-scene.js";
 import { deviceFillers, devicePhrasesIn } from "./fillers.js";
-import type { DeviceEngineLine, DeviceTurnStages } from "./stages.js";
+import type { DeviceStagesLine } from "./stages.js";
 import { isFrameOf, type CameraFrame, type DeviceCamera } from "./camera.js";
 import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
-import { sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
+import { type IgnoredSpeechCounts, sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
 import type { SensorDecision, SensorEffect, SensorHub, SensorRule, SensorWeights, WorldSnapshot } from "@tavi/sensors";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
@@ -193,7 +201,14 @@ export interface DeviceCommandDependencies {
   /** Keeps the mute switch and the sensor pause across a restart (`DEVICE_MUTE_FILE`); a failure is only reported. */
   readonly saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** The owner's log of spoken turns' stages (`stages.jsonl`), when it keeps one: fast intents and the device's own timings. */
-  readonly logStages?: (line: DeviceTurnStages | DeviceEngineLine) => void;
+  readonly logStages?: (line: DeviceStagesLine) => void;
+  /**
+   * The workspace's rule for where speech comes from (`voice.ignoreDirections`, `voice.ignoreBeams`,
+   * `voice.directionMinConfidence`). Absent: every source is acted on.
+   */
+  readonly voiceDirectionsOf?: (workspaceId: string) => Promise<VoiceDirectionRules>;
+  /** Speech was not acted on for its direction: a watcher of `device.state` sees the count move. */
+  readonly speechIgnored?: () => void;
   /** The device's mute switch, and the last turn a sensor started. */
   readonly sensors: SensorState;
   /**
@@ -299,6 +314,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (principalId === undefined) {
     return { ok: false, error: { code: "NOT_CONFIGURED", message: "the workspace has no owner for the device to speak for" } };
   }
+  // A field a later device protocol added, from a connection that agreed an older one: a sidecar that mixes versions
+  // fails here, in its own tests, not on a board.
+  const newer = newerDeviceFieldOf(input, deps.protocolVersion);
+  if (newer !== undefined)
+    return { ok: false, error: { code: "INVALID_INPUT", message: newerDeviceFieldMessage(newer, deps.protocolVersion) } };
   const locale = await deps.localeOf(workspaceId);
   // The languages this payload may be answered in, loaded first: every one for the settings, whose fillers the
   // device synthesises in each language it may speak; else the workspace's and the one the device heard.
@@ -347,10 +367,16 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "wake") {
     // The wake word: listening at once. Muted, the microphones are off and nothing was heard.
     if (deps.sensors.muted) return { ok: true, result: { listening: false } };
+    // Said by the television, as the person marked its direction: the device does not wake.
+    if ((await ignoredSpeech(deps, input.source, "wake")) !== undefined)
+      return { ok: true, result: { listening: false, ignored: "direction" } };
     deps.embody?.({ kind: "wake" });
     return { ok: true, result: { listening: true } };
   }
   if (input.action === "partial") {
+    // Words from a direction the person marked: nothing is made of them, not even that someone speaks.
+    if (!deps.sensors.muted && (await ignoredSpeech(deps, input.source, "partial")) !== undefined)
+      return { ok: true, result: { backchannel: false, prefilling: false, ignored: "direction" } };
     // Someone is speaking to the device: the world state knows it before their words are final.
     if (!deps.sensors.muted && input.text.trim() !== "") {
       (await deps.sensorHub()).world.note({ kind: "speaking", speaking: true });
@@ -360,6 +386,9 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     return { ok: true, result: await partialOnDevice(deps, principalId, locale, input) };
   }
   if (input.action === "interrupt") {
+    // The television talking over the device's reply is no barge-in: it goes on.
+    if ((await ignoredSpeech(deps, input.source, "interrupt")) !== undefined)
+      return { ok: true, result: { interrupted: false, reason: "direction" } };
     // The transcript's own language first, then the workspace's: "mm-hm" is a backchannel whichever was heard.
     const reason = bargeInRefusal(input, input.lang ?? locale) ?? (input.lang === undefined ? undefined : bargeInRefusal(input, locale));
     if (reason !== undefined) return { ok: true, result: { interrupted: false, reason } };
@@ -416,8 +445,20 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
   const operationKey = deviceOperationKey(input.utteranceId);
+  // Words from a direction the person marked (the television's): nothing matched, started or kept, not even "stop".
+  // A retry is answered alike, and counted once.
+  const before = deps.sensors.commands.get(operationKey);
+  if (before?.ok === true && "kind" in before.result && before.result.kind === "ignored") return before;
+  if ((await ignoredSpeech(deps, input.source, "utterance", operationKey)) !== undefined) {
+    const ignored: DeviceAnswer = { ok: true, result: { kind: "ignored", reason: "direction" } };
+    remember(deps.sensors.commands, operationKey, ignored);
+    return ignored;
+  }
+  const hub = await deps.sensorHub();
   // The person spoke to Tavi, and has finished speaking.
-  (await deps.sensorHub()).world.note({ kind: "spoke" });
+  hub.world.note({ kind: "spoke" });
+  // Where they spoke from, when the device says: the agent turns to them, as for `audio.direction`.
+  await facedSource(deps, hub, input.source, input.utteranceId);
   // Heard in a language of its own: intents matched in it first, and answered in the language they matched in.
   const heardIn = input.lang ?? locale;
   // No word in it ("…", "?"): nothing to ask Home, and nothing saved. The device says it did not catch that.
@@ -652,7 +693,82 @@ async function sensorStatus(deps: DeviceCommandDependencies): Promise<DeviceSens
     ...(quietHours === undefined ? {} : { quietHours }),
     ...(capabilities === undefined ? {} : { capabilities }),
     ...(deps.sensors.paused ? { paused: true } : {}),
+    ...(deps.sensors.ignoredSpeech.total === 0 ? {} : { ignoredSpeech: ignoredSpeechStatus(deps.sensors.ignoredSpeech) }),
   };
+}
+
+/** The counts of speech not acted on for its direction, as `tavi device status` shows them. */
+function ignoredSpeechStatus(counts: IgnoredSpeechCounts): NonNullable<DeviceSensorStatus["ignoredSpeech"]> {
+  return {
+    total: counts.total,
+    sectors: [...counts.sectors.values()].map(({ sector, count }) => ({ ...sector, count })),
+    beams: counts.beams,
+  };
+}
+
+/**
+ * Whether speech from `source` is not acted on (`ignoredSpeechOf`): counted, and logged as numbers only, when it is
+ * not. A wake, an utterance or an interruption: partials, many to an utterance, are neither counted nor logged.
+ */
+async function ignoredSpeech(
+  deps: DeviceCommandDependencies,
+  source: SpeechSource | undefined,
+  speech: "wake" | "utterance" | "interrupt" | "partial",
+  key?: string,
+): Promise<IgnoredSpeech | undefined> {
+  if (source === undefined || deps.voiceDirectionsOf === undefined) return undefined;
+  const ignored = ignoredSpeechOf(source, await deps.voiceDirectionsOf(deps.workspaceId));
+  if (ignored === undefined || speech === "partial") return ignored;
+  const counts = deps.sensors.ignoredSpeech;
+  counts.total += 1;
+  if (ignored.by === "beam") counts.beams += 1;
+  else {
+    const name = formatVoiceSector(ignored.sector);
+    const known = counts.sectors.get(name);
+    if (known === undefined) counts.sectors.set(name, { sector: ignored.sector, count: 1 });
+    else known.count += 1;
+  }
+  deps.logStages?.({
+    at: deps.now().toISOString(),
+    ...(key === undefined ? {} : { key }),
+    ignored: "direction",
+    speech,
+    ...(ignored.by === "beam"
+      ? { beam: ignored.beam }
+      : { azimuthDeg: Math.round(ignored.azimuthDeg / 5) * 5, sector: formatVoiceSector(ignored.sector) }),
+  });
+  deps.speechIgnored?.();
+  return ignored;
+}
+
+/**
+ * Speech acted on, from a direction the array is sure enough of: the agent turns toward it, and the world knows where
+ * the voice came from, as an `audio.direction` observation would tell it.
+ */
+async function facedSource(
+  deps: DeviceCommandDependencies,
+  hub: SensorHub,
+  source: SpeechSource | undefined,
+  utteranceId: string,
+): Promise<void> {
+  const azimuthDeg = source?.azimuthDeg;
+  if (source === undefined || azimuthDeg === undefined) return;
+  const rules = await deps.voiceDirectionsOf?.(deps.workspaceId);
+  if (source.confidence !== undefined && source.confidence < (rules?.minConfidence ?? DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE)) return;
+  const data = { azimuthDeg, ...definedOnly({ elevationDeg: source.elevationDeg }) };
+  const accepted = hub.ingress.accept(
+    {
+      eventId: `source-${utteranceId}`,
+      source: "device",
+      kind: "audio.direction",
+      trust: "device",
+      data,
+      ...definedOnly({ confidence: source.confidence }),
+    },
+    deps.now().toISOString(),
+  );
+  if (accepted.ok) hub.world.observe(accepted.observation);
+  deps.embody?.({ kind: "voiceDirection", ...data });
 }
 
 /** A fast intent in `first`, else in `then`, and the language it matched in. */

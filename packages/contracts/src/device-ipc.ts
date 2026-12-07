@@ -32,6 +32,73 @@ import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
  * a later owner adds a field. What a sidecar sends (`DevicePayloadSchema`) is strict.
  */
 
+/**
+ * What a `device.sock` protocol version after 9 added to the schemas, by the version: an answer kind, an answer's or a
+ * payload's field. The export writes it as `x-tavi-since` beside the node; the owner sends such an answer only to a
+ * connection at that version or later, and refuses such a payload field from one below it.
+ */
+export const DEVICE_PROTOCOL_SINCE = new WeakMap<z.ZodType, number>();
+const since = <Schema extends z.ZodType>(version: number, schema: Schema): Schema => {
+  DEVICE_PROTOCOL_SINCE.set(schema, version);
+  return schema;
+};
+
+/** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
+export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  wake: { source: 10 },
+  utterance: { source: 10 },
+  partial: { source: 10 },
+  interrupt: { source: 10 },
+};
+
+/** A payload field a later device protocol added: its name and the version. */
+export interface NewerDeviceField {
+  readonly field: string;
+  readonly since: number;
+}
+
+/** The first field of a device payload that a device protocol after `version` added, if any. */
+export function newerDeviceFieldOf(payload: { readonly action: string }, version: number): NewerDeviceField | undefined {
+  for (const [field, since] of Object.entries(DEVICE_PAYLOAD_FIELDS_SINCE[payload.action] ?? {}))
+    if (since > version && (payload as Readonly<Record<string, unknown>>)[field] !== undefined) return { field, since };
+  return undefined;
+}
+
+/** How the owner refuses a newer field from an older connection (`INVALID_INPUT`). */
+export const newerDeviceFieldMessage = (newer: NewerDeviceField, version: number): string =>
+  `${newer.field} is device protocol ${String(newer.since)}; this connection agreed ${String(version)}`;
+
+/** The most beams a microphone array may name (`SpeechSource.beam`, `voice.ignoreBeams`). */
+export const DEVICE_MAX_BEAMS = 16;
+export const SPEECH_SOURCE_MESSAGE = "a source names a direction or a beam";
+
+/**
+ * Where speech came from, as the device's microphone array measured it over the words' voiced span (device protocol
+ * 10): a direction (as `audio.direction`: 0 ahead, positive to the device's right), the array's beam that carried it,
+ * or both, and how sure the array is. The owner does not act on speech from a sector the person marked
+ * (`voice.ignoreDirections`, `voice.ignoreBeams`), and turns toward speech it acts on.
+ */
+export const SpeechSourceSchema = z
+  .strictObject({
+    azimuthDeg: z.number().min(-180).max(180).optional(),
+    elevationDeg: z.number().min(-90).max(90).optional(),
+    /** The array's beam, 0-based, when it names beams. */
+    beam: z
+      .number()
+      .int()
+      .min(0)
+      .max(DEVICE_MAX_BEAMS - 1)
+      .optional(),
+    /** How sure the array is of the source, 0..1; under `voice.directionMinConfidence` it counts as no source. */
+    confidence: z.number().min(0).max(1).optional(),
+  })
+  .refine((source) => source.azimuthDeg !== undefined || source.beam !== undefined, SPEECH_SOURCE_MESSAGE);
+export type SpeechSource = z.infer<typeof SpeechSourceSchema>;
+
+/** Why the owner did not act on speech (device protocol 10): `direction`, it came from a sector or beam the person marked. */
+export const DEVICE_IGNORED_SPEECH_REASONS = ["direction"] as const;
+export type DeviceIgnoredSpeechReason = (typeof DEVICE_IGNORED_SPEECH_REASONS)[number];
+
 /** What `device decide` answers once the decision is taken: the turn goes on, or ends, on the device's subscription. */
 export const DeviceDecideResultSchema = z.object({
   decided: z.literal(true),
@@ -84,6 +151,17 @@ export const DeviceSensorStatusSchema = z.object({
   capabilities: z.array(z.string()).readonly().optional(),
   /** The person paused the sensors ("pause the sensors"): only an alarm starts anything until they resume them. */
   paused: z.literal(true).optional(),
+  /**
+   * Speech not acted on since the owner started, for coming from a sector the person marked: in all, and per sector
+   * and beam set (`voice.ignoreDirections`, `voice.ignoreBeams`). Absent while there is none.
+   */
+  ignoredSpeech: z
+    .object({
+      total: count,
+      sectors: z.array(z.object({ fromDeg: z.number(), toDeg: z.number(), label: z.string().optional(), count })).readonly(),
+      beams: count,
+    })
+    .optional(),
 });
 export type DeviceSensorStatus = z.infer<typeof DeviceSensorStatusSchema>;
 
@@ -167,7 +245,8 @@ export const DEVICE_DIRECTORY = "device";
  */
 export const DeviceInterruptResultSchema = z.object({
   interrupted: z.boolean(),
-  reason: z.enum(["backchannel", "short", "idle"]).optional(),
+  /** `direction` (device protocol 10): the speech came from a sector the person marked, and is no barge-in. */
+  reason: z.enum(["backchannel", "short", "idle", "direction"]).optional(),
 });
 export type DeviceInterruptResult = z.infer<typeof DeviceInterruptResultSchema>;
 
@@ -358,11 +437,22 @@ const SpokenPositionShape = {
  * interruption they belong to will not stop the turn, and whether the model began reading the prompt they
  * would make (`voice.speculativePrefill`).
  */
-export const DevicePartialResultSchema = z.object({ backchannel: z.boolean(), prefilling: z.boolean() });
+export const DevicePartialResultSchema = z.object({
+  backchannel: z.boolean(),
+  prefilling: z.boolean(),
+  /** Device protocol 10: the words came from a sector the person marked, and nothing was made of them. */
+  ignored: since(10, z.enum(DEVICE_IGNORED_SPEECH_REASONS).optional()),
+});
 export type DevicePartialResult = z.infer<typeof DevicePartialResultSchema>;
 
-/** What `device wake` answers: whether the agent is listening now (false: the mute switch is on). */
-export const DeviceWakeResultSchema = z.object({ listening: z.boolean() });
+/**
+ * What `device wake` answers: whether the agent is listening now (false: the mute switch is on, or, with `ignored`
+ * at device protocol 10, the wake word came from a sector the person marked).
+ */
+export const DeviceWakeResultSchema = z.object({
+  listening: z.boolean(),
+  ignored: since(10, z.enum(DEVICE_IGNORED_SPEECH_REASONS).optional()),
+});
 export type DeviceWakeResult = z.infer<typeof DeviceWakeResultSchema>;
 
 /** What `device timing` answers: whether the owner keeps a log to write it in. */
@@ -393,6 +483,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     action: z.literal("wake"),
     /** The language of the wake phrase heard, when the engine knows. */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
+    /** Where the wake phrase came from (device protocol 10). */
+    source: since(10, SpeechSourceSchema.optional()),
   }),
   z.strictObject({
     action: z.literal("utterance"),
@@ -413,6 +505,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      * otherwise. Absent: the workspace's language.
      */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
+    /** Where the words came from (device protocol 10). */
+    source: since(10, SpeechSourceSchema.optional()),
   }),
   /**
    * What the recogniser has heard of an utterance so far, before it ends:
@@ -431,6 +525,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     stable: z.boolean(),
     /** The language the recogniser hears it in, when it knows: its backchannels are matched first. */
     lang: z.enum(SUPPORTED_LOCALES).optional(),
+    /** Where the words so far came from (device protocol 10). */
+    source: since(10, SpeechSourceSchema.optional()),
   }),
   /**
    * The person spoke while the device was talking (barge-in). The owner stops
@@ -453,6 +549,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      * Absent: the last `spoken` report stands.
      */
     heard: z.strictObject(SpokenPositionShape).optional(),
+    /** Where the speech came from (device protocol 10). */
+    source: since(10, SpeechSourceSchema.optional()),
   }),
   /**
    * How far the device has said a turn's reply (`speech.chunk`'s
@@ -664,6 +762,9 @@ export type DeviceEffect = z.infer<typeof DeviceEffectSchema>;
  *   has no `subscriptionId` when the turn is already over.
  * - `muted`: refused, the device's microphone being off (`mute.on`): nothing
  *   is matched, started or saved. Say the `muted` phrase.
+ * - `ignored` (device protocol 10): the words came from a sector the person
+ *   marked (`reason: direction`), as a television's: nothing is matched,
+ *   started or saved, and the device says nothing.
  */
 const DeviceTurnResultSchema = z.object({
   kind: z.literal("turn"),
@@ -683,6 +784,7 @@ export const DeviceUtteranceResultSchema = z.discriminatedUnion("kind", [
   }),
   DeviceTurnResultSchema,
   z.object({ kind: z.literal("muted") }),
+  since(10, z.object({ kind: z.literal("ignored"), reason: z.enum(DEVICE_IGNORED_SPEECH_REASONS) })),
 ]);
 export type DeviceUtteranceResult = z.infer<typeof DeviceUtteranceResultSchema>;
 

@@ -324,7 +324,21 @@ export function sensorLines(sensors: DeviceSensorStatus, clockSynced: boolean | 
           (counts) =>
             `  ${counts.source}: ${String(counts.received)} received, ${String(counts.started)} started; held back: ${String(counts.debounced)} too soon, ${String(counts.rateLimited)} too often, ${String(counts.quiet)} quiet hours, ${String(counts.notWanted)} not wanted, ${String(counts.flooded)} flooded, ${String(counts.unknown)} unknown${counts.lastSeen === undefined ? "" : `; last ${counts.lastSeen}`}`,
         )),
+    ...ignoredSpeechLines(sensors.ignoredSpeech),
   ];
+}
+
+/** Speech the owner did not act on for where it came from, as `tavi device status` prints it: by sector, then by beam. */
+function ignoredSpeechLines(ignored: DeviceSensorStatus["ignoredSpeech"]): readonly string[] {
+  if (ignored === undefined || ignored.total === 0) return [];
+  const parts = [
+    ...ignored.sectors.map(
+      (sector) =>
+        `${String(sector.count)} from ${String(sector.fromDeg)}°..${String(sector.toDeg)}°${sector.label === undefined ? "" : ` (${sector.label})`}`,
+    ),
+    ...(ignored.beams === 0 ? [] : [`${String(ignored.beams)} on ignored beams`]),
+  ];
+  return [`  speech ignored for its direction: ${String(ignored.total)} since the owner started (${parts.join(", ")})`];
 }
 
 /** A stage's p50 and p95 as `tavi device status` prints them, over the turns the owner logged. */
@@ -523,11 +537,13 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
         ? `answered at once (${turn.intent ?? "intent"})`
         : turn.kind === "muted"
           ? "refused: the microphone is off"
-          : turn.kind === "touch"
-            ? turn.touched?.accepted === true
-              ? "a touch the owner took"
-              : `a touch the owner refused (${turn.touched?.reason ?? "no reason"})`
-            : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
+          : turn.kind === "ignored"
+            ? `not acted on (${turn.ignored ?? "direction"}: it came from a direction the workspace ignores)`
+            : turn.kind === "touch"
+              ? turn.touched?.accepted === true
+                ? "a touch the owner took"
+                : `a touch the owner refused (${turn.touched?.reason ?? "no reason"})`
+              : `a turn that ${turn.ended === undefined ? "had already ended" : turn.ended}`;
   return [
     `${String(index).padStart(2, "0")} ${turn.kind === "touch" ? `touched ${turn.heard}` : turn.from.startsWith(SENSOR_PREFIX) ? `sensed ${turn.heard}` : `heard "${turn.heard}"`}: ${how}`,
     ...(turn.failure === undefined ? [] : [`   ${turn.failure.code}: ${turn.failure.message}`]),

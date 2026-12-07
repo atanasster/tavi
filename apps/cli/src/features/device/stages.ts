@@ -124,7 +124,7 @@ export function timedSpeech(
 export function deviceStagesLog(
   directory: string,
   onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void,
-): (stages: DeviceTurnStages | DeviceEngineLine) => void {
+): (stages: DeviceStagesLine) => void {
   const path = join(directory, DEVICE_STAGES_FILE);
   let writing: Promise<void> = Promise.resolve();
   return (stages) => {
@@ -201,8 +201,26 @@ function parsedStages(text: string): { readonly turns: readonly DeviceTurnStages
   };
 }
 
+/**
+ * Speech the owner did not act on for where it came from (`voice.ignoreDirections`, `voice.ignoreBeams`): what it
+ * was, and the direction rounded to 5 degrees or the beam. Numbers only, never its words. Not a turn: the log's
+ * readers pass over it, and a cut back drops it.
+ */
+interface DeviceIgnoredLine {
+  readonly at: string;
+  readonly key?: string;
+  readonly ignored: "direction";
+  readonly speech: "wake" | "utterance" | "interrupt";
+  readonly azimuthDeg?: number;
+  readonly beam?: number;
+  readonly sector?: string;
+}
+
+/** A line of `stages.jsonl`: a turn's stages, the device's own timings of one, or speech not acted on. */
+export type DeviceStagesLine = DeviceTurnStages | DeviceEngineLine | DeviceIgnoredLine;
+
 /** A line of the device's own timings of a turn (`device timing`), merged into the turn's as the log is read. */
-export interface DeviceEngineLine extends DeviceEngineStages {
+interface DeviceEngineLine extends DeviceEngineStages {
   readonly at: string;
   readonly key: string;
   readonly engine: true;

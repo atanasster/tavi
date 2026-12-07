@@ -22,6 +22,8 @@ import {
   type DeviceSettingsResult,
   type DeviceSpokenResult,
   type DeviceUtteranceResult,
+  type DeviceWakeResult,
+  SpeechSourceSchema,
   type EmbodimentCue,
   SPEECH_FRAME_MS,
 } from "@tavi/contracts";
@@ -125,6 +127,11 @@ const SimulatedStepSchema = z.strictObject({
   /** The language the recogniser heard it in (`utterance`'s `lang`): a switch from the workspace's own. */
   lang: z.enum(SUPPORTED_LOCALES).optional(),
   /**
+   * Where the speech came from (`SpeechSource`: `azimuthDeg`, `beam`, `confidence`), sent with its wake, partials
+   * and utterance; needs an owner at device protocol 10.
+   */
+  from: SpeechSourceSchema.optional(),
+  /**
    * Speech heard over the reply: the WAV, the reply chunk (`speech.chunk`'s `chunkIndex`) it starts in, and how
    * many of that chunk's characters were said by then. The device pauses there and asks; on a backchannel it
    * resumes from that very character, else it falls silent.
@@ -136,6 +143,8 @@ const SimulatedStepSchema = z.strictObject({
       chars: z.number().int().nonnegative().max(10_000).optional(),
       /** How long the speech has lasted when the device asks (default: the WAV's length). */
       speechMs: ENGINE_MS.optional(),
+      /** Where the speech over the reply came from (`SpeechSource`). */
+      from: SpeechSourceSchema.optional(),
     })
     .optional(),
   /** When the device reports how far it said the reply (`device spoken`): as each chunk ends (default), after the turn ended, or never. */
@@ -200,10 +209,17 @@ export function readSimulatorScript(path: string, isUtterance: (name: string) =>
     const sensor = sensorOf(step.say) !== undefined;
     if (touchOf(step.say) !== undefined && Object.keys(step).length > 1)
       throw new TaviError("INVALID_INPUT", `${path}: step ${String(index + 1)} is a touch on the screen, which takes nothing more`);
-    if (sensor && (step.over !== undefined || step.lang !== undefined || step.timing !== undefined || step.spoken !== undefined))
+    if (
+      sensor &&
+      (step.over !== undefined ||
+        step.lang !== undefined ||
+        step.timing !== undefined ||
+        step.spoken !== undefined ||
+        step.from !== undefined)
+    )
       throw new TaviError(
         "INVALID_INPUT",
-        `${path}: step ${String(index + 1)} is a sensor event, which takes no lang, over, spoken or timing`,
+        `${path}: step ${String(index + 1)} is a sensor event, which takes no lang, from, over, spoken or timing`,
       );
     if (!sensor && touchOf(step.say) === undefined && SENSOR_DETAILS.some((key) => step[key] !== undefined))
       throw new TaviError(
@@ -268,12 +284,13 @@ export interface SimulatedTurn {
   readonly from: string;
   /**
    * `sensor`: a sensor event that started no turn (`ignored`), or the mute switch (`muted`). `muted`: an utterance
-   * the owner refused, the microphone being off.
+   * the owner refused, the microphone being off. `ignored`: an utterance the owner did not act on, for where it came
+   * from (`ignored: direction`).
    */
-  readonly kind: "intent" | "turn" | "sensor" | "muted" | "touch";
+  readonly kind: "intent" | "turn" | "sensor" | "muted" | "ignored" | "touch";
   /** A touch on the screen (`touch:<action>`): what the owner's gate answered. */
   readonly touched?: DeviceInputResult;
-  readonly ignored?: Extract<DeviceSensorResult, { kind: "ignored" }>["reason"];
+  readonly ignored?: Extract<DeviceSensorResult | DeviceUtteranceResult, { kind: "ignored" }>["reason"];
   readonly muted?: boolean;
   readonly intent?: string;
   /** The chunks the device said, in order; none after a barge-in stopped it, and of the chunk it stopped in, what it said. */
@@ -577,21 +594,29 @@ export async function simulateDevice(
       // Spoken, as if the wake word began it: the agent shows it listens before the words come. A refused wake is
       // only noted: the words still go.
       if (sensor === undefined) {
-        const woke = await answerOf({ action: "wake", ...(step.lang === undefined ? {} : { lang: step.lang }) });
+        const woke = await answerOf({ action: "wake", ...definedOnly({ lang: step.lang, source: step.from }) });
         if (!woke.ok) log.push(`* the owner refused the wake (${woke.error?.message ?? "no reason given"}): the device goes on`);
+        else if ((woke.result as DeviceWakeResult | undefined)?.ignored !== undefined)
+          log.push("* the owner did not wake for it: it came from a direction it ignores");
       }
       // What a streaming recogniser hears before the utterance ends: the first half of its words, then all of them.
       if (sensor === undefined && options.partials === true)
         for (const [text, stable] of partialsOf(heard.text))
-          await ask({ action: "partial", utteranceId, text, stable, ...(step.lang === undefined ? {} : { lang: step.lang }) });
+          await ask({ action: "partial", utteranceId, text, stable, ...definedOnly({ lang: step.lang, source: step.from }) });
       const answer = await ask<DeviceUtteranceResult | DeviceSensorResult>(
         sensor === undefined
-          ? { action: "utterance", text: heard.text, utteranceId, ...(step.lang === undefined ? {} : { lang: step.lang }) }
+          ? { action: "utterance", text: heard.text, utteranceId, ...definedOnly({ lang: step.lang, source: step.from }) }
           : sensorPayload(sensor, step, `sim-${run}-s${String(index)}`),
         (result) => {
           events.subscriptionId = (result as { subscriptionId?: string } | undefined)?.subscriptionId;
         },
       );
+      if (answer.kind === "ignored" && sensor === undefined) {
+        // Speech from a direction the owner ignores: nothing said, nothing started.
+        log.push("* ignored: it came from a direction the owner ignores");
+        turns.push({ heard: heard.text, from, kind: "ignored", ignored: answer.reason, spoken: [], approvals: [] });
+        continue;
+      }
       if (answer.kind === "effect") {
         // A sensor answered with no turn: its phrase or text said, and its effects done, as a fast intent's.
         if (answer.text !== "") await say(audio, answer.text);
@@ -711,7 +736,7 @@ export async function simulateDevice(
               speechMs: overlap.speechMs ?? speech.ms,
               transcript: speech.text,
               heard: { taskId, chunkIndex: event.chunkIndex, chars },
-              ...(step.lang === undefined ? {} : { lang: step.lang }),
+              ...definedOnly({ lang: step.lang, source: overlap.from }),
             });
             bargeIn = { heard: speech.text, at: { chunkIndex: event.chunkIndex, chars }, ...result };
             flushed = result.interrupted || result.reason === "idle";

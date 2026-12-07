@@ -19,6 +19,8 @@ Each file is JSON Schema draft 2020-12; each contract is under `$defs`. A schema
 
 Some checks are code, not shape: a card takes the approval slot only when it is an approval, camera ids are unique, a string is at most so many UTF-8 bytes. JSON Schema cannot express them, so each is written beside the node it constrains as `x-tavi-rules`, a list of `{ rule, text }`: `rule` is a stable id, `text` what it requires. A validator that ignores unknown keywords passes them over; an implementation should check them itself.
 
+A node a device protocol version after 9 added carries `x-tavi-since` with that version: today the speech `source` on `wake`, `utterance`, `partial` and `interrupt`, the utterance answer `ignored`, and the `ignored` field of the wake and partial answers (10). A sidecar sends such a field only on a connection whose hello agreed that version, and is sent such an answer only then; the owner refuses the field from an older connection with `INVALID_INPUT`. A vector case that shows the field says so in its name.
+
 Two families also give a bound JSON Schema can check: a UTF-8 byte limit (`utf8-bytes`) gives `maxLength` equal to the byte limit, a correct upper bound in characters, and a key limit (`max-keys`, `text-ref.params`) gives `maxProperties`.
 
 ## Accept and reject vectors

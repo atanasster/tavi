@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { DOOR_SOUND_LABELS, SENSOR_EVENTS, isSensorKind, type DeviceChimeName } from "@tavi/contracts";
+import { DOOR_SOUND_LABELS, SENSOR_EVENTS, isSensorKind, type DeviceChimeName, type VoiceSector } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import type { SensorEffect, SensorHub } from "@tavi/sensors";
@@ -34,6 +34,15 @@ export interface SensorState {
   capabilities: readonly string[] | undefined;
   /** The last decision that started something, until the person dismisses it or something else starts. */
   lastActed: SensorDecisionLine | undefined;
+  /** Speech not acted on since the owner started, for where it came from: by sector (`formatVoiceSector`), and by beam. */
+  readonly ignoredSpeech: IgnoredSpeechCounts;
+}
+
+/** How much speech the owner did not act on for its direction (`voice.ignoreDirections`, `voice.ignoreBeams`). */
+export interface IgnoredSpeechCounts {
+  total: number;
+  readonly sectors: Map<string, { readonly sector: VoiceSector; count: number }>;
+  beams: number;
 }
 
 function createSensorState(): SensorState {
@@ -45,6 +54,7 @@ function createSensorState(): SensorState {
     lastTurn: undefined,
     capabilities: undefined,
     lastActed: undefined,
+    ignoredSpeech: { total: 0, sectors: new Map(), beams: 0 },
   };
 }
 

@@ -239,7 +239,7 @@ describe("tavi config offline", () => {
         `browser.noThumbnailHosts = ${DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS.join(",")} (default)\n` +
         "browser.sessionIdleMinutes = 30 minutes (default)\nbrowser.downloadMaxMiB = 256 MiB (default)\nbrowser.visionEngine = generic (default)\nbrowser.visionMarks = auto (default)\n" +
         "desktop.grantedApps = none (default)\n" +
-        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nvoice.shortFirstChunk = off (default)\nvoice.moodTag = off (default)\ncamera.glanceBudgetMs = 4000 ms (default)\ncamera.listed = none (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nsensor.onTap = unset (default)\nsensor.quietHours = default (default)\nsensor.debounceMs = default (default)\nsensor.turnsPerHour = default (default)\nsensor.decide = shadow (default)\nsensor.learn = off (default)\nsensor.os = none (default)\nsensor.sources = none (default)\nmotion.reflexes = stopOnPickup,expressive (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
+        "ui.roles = built-in (default)\nui.placements = each manifest's own (default)\nchat.home = on (default)\nchat.home-dm = off (default)\nmodels.keptRequests = 10 (default)\nmodels.maxOutputTokens = 16384 (default)\nscheduled.monthlyTokenBudget = none (default)\nmodels.promptLayout = v2 (default)\nmodels.toolDeferral = auto (default)\ntools.profile = full (default)\ntools.voiceCore = reminders.spoken,reminders.list,reminders.cancel,memory.search (default)\ntasks.home = tavi (default)\ntravel.flightSearch = on (default)\ntravel.googleFlights = on (default)\nskills.suggestions = on (default)\npdf.enabled = on (default)\nvideo.enabled = on (default)\nvideo.keepDays = 30 days (default)\ntools.redactResults = on (default)\ntools.parallelReads = 8 (default)\nvoice.followUpMs = 6000 ms (default)\nvoice.endpointMs = 600 ms (default)\nvoice.sessionIdleMs = 600000 ms (under --profile device) (default)\nvoice.speculativePrefill = off (default)\nvoice.shortFirstChunk = off (default)\nvoice.moodTag = off (default)\nvoice.ignoreDirections = none (default)\nvoice.ignoreBeams = none (default)\nvoice.directionMinConfidence = 0.6 (default)\ncamera.glanceBudgetMs = 4000 ms (default)\ncamera.listed = none (default)\nsensor.onArrive = unset (default)\nsensor.onLeave = unset (default)\nsensor.onWave = unset (default)\nsensor.onTap = unset (default)\nsensor.quietHours = default (default)\nsensor.debounceMs = default (default)\nsensor.turnsPerHour = default (default)\nsensor.decide = shadow (default)\nsensor.learn = off (default)\nsensor.os = none (default)\nsensor.sources = none (default)\nmotion.reflexes = stopOnPickup,expressive (default)\nmemory = defaults (default)\nsecurity.taint = enforce (default)\nsecurity.injectionDetector = patterns (default)\nmcp.servers = none (default)\nmcp.people = none (default)\nsandbox.domains = none (default)\nsandbox.network = granted (default)\n",
     );
     const off = capture();
     expect(await main(["config", "set", "activity.summaries", "off", "--data-dir", directory], { io: off.io })).toBe(EXIT.ok);
@@ -413,6 +413,32 @@ describe("tavi config offline", () => {
     const cleared = capture();
     expect(await main(["config", "unset", "sensor.onArrive", "--data-dir", directory], { io: cleared.io })).toBe(EXIT.ok);
     expect(cleared.out()).toBe("sensor.onArrive = unset (default)\n");
+  });
+
+  it("sets and clears the directions and beams a device does not act on, and how sure a direction must be", async () => {
+    const directory = directories.create();
+    const run = async (...args: string[]) => {
+      const io = capture();
+      const code = await main([...args, "--data-dir", directory], { io: io.io });
+      return { code, out: io.out(), err: io.err() };
+    };
+    expect((await run("config", "set", "voice.ignoreDirections", "130..160:tv,170..-170")).out).toBe(
+      "voice.ignoreDirections = 130..160:tv,170..-170 (set)\n",
+    );
+    for (const bad of ["-100..100", "130-160", "0..10,20..30,40..50,60..70,80..90"]) {
+      const refused = await run("config", "set", "voice.ignoreDirections", bad);
+      expect(refused.code, bad).toBe(EXIT.usage);
+      expect(refused.err, bad).toContain("is not a list of sectors");
+    }
+    expect((await run("config", "set", "voice.ignoreBeams", "2,5")).out).toBe("voice.ignoreBeams = 2,5 (set)\n");
+    const badBeam = await run("config", "set", "voice.ignoreBeams", "16");
+    expect(badBeam.code).toBe(EXIT.usage);
+    expect(badBeam.err).toContain("is not a list of beams");
+    expect((await run("config", "set", "voice.directionMinConfidence", "0.8")).out).toBe("voice.directionMinConfidence = 0.8 (set)\n");
+    expect((await run("config", "set", "voice.directionMinConfidence", "1.5")).err).toContain("is not a confidence");
+    expect((await run("config", "set", "voice.ignoreDirections", "none")).out).toBe("voice.ignoreDirections = none (set)\n");
+    expect((await run("config", "unset", "voice.ignoreBeams")).out).toBe("voice.ignoreBeams = none (default)\n");
+    expect((await run("config", "unset", "voice.directionMinConfidence")).out).toBe("voice.directionMinConfidence = 0.6 (default)\n");
   });
 
   it("sets sensor quiet hours and per-kind limits, and refuses what is neither", async () => {

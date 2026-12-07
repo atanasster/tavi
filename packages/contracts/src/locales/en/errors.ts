@@ -389,6 +389,11 @@ export const errors = {
   "error.settings.sensorQuietHours": "{value} is not quiet hours: give HH:MM-HH:MM, such as 22:00-08:00, or off",
   "error.settings.sensorLimits":
     "{value} is not a list of kind=number, such as presence.entered=120000, each a sensor kind and a whole number up to {max}, or none",
+  "error.settings.voiceIgnoreDirections":
+    "{value} is not a list of sectors: give from..to with an optional :label, in degrees from -180 to 180, such as 130..160:tv, up to 4 comma-separated, each at most 120 degrees wide, or none",
+  "error.settings.voiceIgnoreBeams":
+    "{value} is not a list of beams: give beam numbers from 0 to 15, each once, up to 8 comma-separated, or none",
+  "error.settings.voiceDirectionMinConfidence": "{value} is not a confidence: give a number from 0 to 1, such as 0.6",
   "error.settings.sensorDecide": "{value} is not off, shadow or on",
   "error.settings.motionReflexes":
     "{value} is not a list of motion reflexes: give any of faceVoice, stopOnPickup and expressive, comma-separated, or none",

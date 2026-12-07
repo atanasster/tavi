@@ -16,6 +16,9 @@ import {
   isSensorKind,
   SENSOR_KINDS,
   sensorDataProblem,
+  DEVICE_PROTOCOL_MIN_VERSION,
+  newerDeviceFieldMessage,
+  newerDeviceFieldOf,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
 import { loadCoreLocales } from "@tavi/contracts/locales/core-server";
@@ -59,6 +62,7 @@ const SIDECAR_CHECKS = [
   "timing",
   "qos",
   "sensor",
+  "source",
   "camera",
   "cue",
   "reconnect",
@@ -148,6 +152,10 @@ interface Heard {
   readonly parsed?: DevicePayload;
   /** The check refused it on purpose. */
   readonly refused?: true;
+  /** The device protocol version its connection agreed. */
+  readonly version: number;
+  /** A field a later device protocol added than its connection agreed: refused, as the owner refuses it. */
+  readonly newer?: string;
 }
 
 /** A turn the check gave the sidecar. */
@@ -466,8 +474,10 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
           heardGeneration === 1 &&
           firstTurnDone() &&
           (device?.action === "wake" || device?.action === "partial" || device?.action === "utterance");
+        const version = connection.protocolVersion() ?? DEVICE_PROTOCOL_MIN_VERSION;
+        const newer = device === undefined ? undefined : newerDeviceFieldOf(device, version);
         // The first wake answered is refused, to see that the sidecar keeps the line.
-        const refuse = !held && device?.action === "wake" && (wakes += 1) === 1;
+        const refuse = !held && newer === undefined && device?.action === "wake" && (wakes += 1) === 1;
         heard.push({
           atMs: performance.now(),
           generation: heardGeneration,
@@ -476,6 +486,8 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
           payload,
           ...(device === undefined ? {} : { parsed: device }),
           ...(refuse ? { refused: true as const } : {}),
+          version,
+          ...(newer === undefined ? {} : { newer: newerDeviceFieldMessage(newer, version) }),
         });
         signal.notify();
         if (held) {
@@ -485,6 +497,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
         if (command === "unsubscribe") return { ok: true, result: {} };
         if (device === undefined)
           return { ok: false, error: { code: "INVALID_INPUT", message: "not a device payload: the check takes what an owner takes" } };
+        if (newer !== undefined) return { ok: false, error: { code: "INVALID_INPUT", message: newerDeviceFieldMessage(newer, version) } };
         if (refuse)
           return {
             ok: false,
@@ -606,6 +619,34 @@ function openings(heard: readonly Heard[], generation: 1 | 2): Heard[] {
   for (const one of heard)
     if (one.generation === generation && one.command === "device" && !first.has(one.connection)) first.set(one.connection, one);
   return [...first.values()].filter((one) => one.parsed?.action !== "display").sort((a, b) => a.connection - b.connection);
+}
+
+/**
+ * Whether the sidecar says where speech came from (device protocol 10's `source`), and only on a connection that
+ * agreed 10: a newer field on an older connection fails, a sidecar at 9 is skipped, and one that reports
+ * `audio.direction` but sends no source on its speech is told what that costs.
+ */
+function sourceCheck(heard: readonly Heard[]): SidecarCheck {
+  const mixed = heard.find((one) => one.newer !== undefined);
+  if (mixed !== undefined) return fail("source", `${mixed.newer ?? ""}: send it only when the hello agreed that version`);
+  const speech = heard.filter(
+    (one) =>
+      one.parsed?.action === "wake" ||
+      one.parsed?.action === "utterance" ||
+      one.parsed?.action === "partial" ||
+      one.parsed?.action === "interrupt",
+  );
+  const version = Math.max(DEVICE_PROTOCOL_MIN_VERSION, ...heard.map((one) => one.version));
+  if (version < 10) return skip("source", `it speaks device protocol ${String(version)}, which has no speech source`);
+  const sourced = speech.filter((one) => (one.parsed as { readonly source?: unknown } | undefined)?.source !== undefined);
+  if (sourced.length > 0)
+    return pass("source", `it said where ${String(sourced.length)} of its ${String(speech.length)} speech calls came from`);
+  return declaredKinds(heard).includes("audio.direction")
+    ? pass(
+        "source",
+        "it reports audio.direction but sends no source on its speech: the owner cannot tell the person from a television (voice.ignoreDirections)",
+      )
+    : skip("source", "it says nothing of where speech came from");
 }
 
 /** What each check comes to, from what the sidecar sent. */
@@ -834,6 +875,8 @@ function judge(judged: Judged): SidecarCheck[] {
                 `${String(sensors.length)} sensor reports, each parsing, of kinds it declared, with each kind's data${tooFast.length === 0 ? "" : `; advice: ${tooFast.join(", ")}`}`,
               ),
   );
+
+  checks.push(sourceCheck(heard));
 
   const answered = device.find(
     (one) => (one.parsed?.action === "frame" || one.parsed?.action === "codes") && one.parsed.captureId === judged.captureId,
