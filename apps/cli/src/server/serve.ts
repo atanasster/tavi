@@ -66,6 +66,7 @@ import {
   type DeviceQos,
   qosLevelOf,
   type QosSend,
+  type QosState,
   readBoard,
   SIMULATED_QOS_READINGS,
   simulatingOwners,
@@ -886,6 +887,8 @@ export async function serve(
             runtime.logger.warn("the device's mute switch and sensor pause could not be saved", { error: errorMessage(error) }),
           );
         await savingSwitches;
+        // A watcher sees the switch move now, not at the next change of the load.
+        tellDeviceState(runtime, deviceQosOf(runtime).current);
       };
       // Each spoken turn's time to its first word and to its end, for `tavi device status`.
       const stagesLog = deviceStagesLog(deviceDirectoryOf(options), (message, fields) => runtime.logger.warn(message, fields));
@@ -2600,6 +2603,18 @@ function inspectSnapshotDependencies(
   };
 }
 
+/** Tells the inspector feed the device's state (`device.state`): the load `qos`, and the sensors' counts and switches, while someone watches. */
+function tellDeviceState(runtime: TaviRuntime, qos: QosState): void {
+  if (!runtime.inspectHub.active("device.state")) return;
+  const hub = loadedSensorHub(runtime);
+  const switches = sensorStateOf(runtime);
+  inspectDeviceState(
+    runtime.inspectHub,
+    qos,
+    hub === undefined ? undefined : { sources: hub.ingress.sources(), muted: switches.muted, paused: switches.paused },
+  );
+}
+
 /** Each owner's reading of its board's load, told to whichever sidecar connection watches (`device watch`). */
 const deviceQoses = new WeakMap<object, DeviceQos>();
 export function deviceQosOf(runtime: TaviRuntime): DeviceQos {
@@ -2614,16 +2629,7 @@ export function deviceQosOf(runtime: TaviRuntime): DeviceQos {
     },
     undefined,
     // The inspector feed is told each change of the load, with the sensors' counts as `tavi device status` shows them.
-    (state) => {
-      if (!runtime.inspectHub.active("device.state")) return;
-      const hub = loadedSensorHub(runtime);
-      const switches = sensorStateOf(runtime);
-      inspectDeviceState(
-        runtime.inspectHub,
-        state,
-        hub === undefined ? undefined : { sources: hub.ingress.sources(), muted: switches.muted, paused: switches.paused },
-      );
-    },
+    (state) => tellDeviceState(runtime, state),
   );
   deviceQoses.set(runtime, made);
   return made;

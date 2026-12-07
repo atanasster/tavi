@@ -32,15 +32,17 @@ export interface ModelCallInspection {
   readonly port: InspectPort;
   /** Whether a connection runs on this machine; one that cannot be told is not. */
   readonly local: (connectionId: string) => Promise<boolean>;
+  /** The workspace of the task a run belongs to, for a call no operation names it for; absent when it cannot be told. */
+  readonly workspaceOf?: (runId: string) => Promise<string | undefined>;
   readonly onError?: (error: unknown) => void;
 }
 
 /**
  * A ledger row as the inspector feed shows it: ids, numbers, the model's name and the operation's caller (both
- * scrubbed and cut, `inspectText`), and the workspace the operation's binding names. Never the request, nor the rest
- * of the operation.
+ * scrubbed and cut, `inspectText`), and the workspace the operation's binding names, else `workspaceId` (the run's
+ * task's). Never the request, nor the rest of the operation.
  */
-export function modelCallEvent(row: ProviderAttempt, local: boolean): Extract<InspectEvent, { kind: "model.call" }> {
+export function modelCallEvent(row: ProviderAttempt, local: boolean, workspaceId?: string): Extract<InspectEvent, { kind: "model.call" }> {
   const { usage } = row;
   const tokens = definedOnly({
     inputTokens: usage.inputTokens,
@@ -51,7 +53,7 @@ export function modelCallEvent(row: ProviderAttempt, local: boolean): Extract<In
   const duration = row.finishedAt === undefined ? Number.NaN : Date.parse(row.finishedAt) - Date.parse(row.startedAt);
   return {
     kind: "model.call",
-    ...(row.operation === undefined ? {} : { workspaceId: row.operation.binding.workspaceId }),
+    ...definedOnly({ workspaceId: row.operation?.binding.workspaceId ?? workspaceId }),
     // A run is its task's: a watch of one task gets its calls.
     taskId: row.runId,
     callId: row.callId,
@@ -108,10 +110,16 @@ export class ModelAccounting implements ModelAccountingPort {
       });
     this.#inspecting.set(callId, read);
   }
-  /** A stored row as the feed shows it (`modelCallEvent`), for a snapshot: not local when its locality cannot be told. */
+  /**
+   * A stored row as the feed shows it (`modelCallEvent`), for a snapshot: not local when its locality cannot be told,
+   * and in its run's task's workspace when no operation names one.
+   */
   async feedEvent(row: ProviderAttempt): Promise<Extract<InspectEvent, { kind: "model.call" }>> {
-    const local = this.#inspect === undefined ? false : await this.#inspect.local(row.connectionId).catch(() => false);
-    return modelCallEvent(row, local);
+    const inspect = this.#inspect;
+    if (inspect === undefined) return modelCallEvent(row, false);
+    const local = await inspect.local(row.connectionId).catch(() => false);
+    const workspaceId = row.operation === undefined ? await inspect.workspaceOf?.(row.runId).catch(() => undefined) : undefined;
+    return modelCallEvent(row, local, workspaceId);
   }
   reserveOperation(...args: Parameters<ModelAccountingPort["reserveOperation"]>): ReturnType<ModelAccountingPort["reserveOperation"]> {
     return this.#port.reserveOperation(...args);

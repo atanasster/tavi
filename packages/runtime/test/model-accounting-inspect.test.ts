@@ -62,6 +62,7 @@ async function ledgerWith(
   inspect: ReturnType<typeof feed>,
   options: {
     readonly local?: (connectionId: string) => Promise<boolean>;
+    readonly workspaceOf?: (runId: string) => Promise<string | undefined>;
     readonly slowReads?: Promise<void>;
     readonly errors?: unknown[];
   } = {},
@@ -88,6 +89,7 @@ async function ledgerWith(
   const ledger = new ModelAccounting(counted, {
     port: inspect.port,
     local: options.local ?? inspect.local,
+    ...(options.workspaceOf === undefined ? {} : { workspaceOf: options.workspaceOf }),
     onError: (error) => options.errors?.push(error),
   });
   return { ledger, reads: () => reads };
@@ -121,6 +123,31 @@ describe("model calls on the inspector feed", () => {
     expect(row?.systemHash).toBeDefined();
     expect(watched.sent[1]).toMatchObject({ systemHash: row?.systemHash });
     for (const event of watched.sent) expect(Object.keys(event)).not.toContain("request");
+  });
+
+  it("puts a call no operation names in its run's task's workspace, and in none when that cannot be told", async () => {
+    const watched = feed();
+    const asked: string[] = [];
+    const { ledger } = await ledgerWith(watched, {
+      workspaceOf: async (runId) => {
+        asked.push(runId);
+        return runId === "task-1" ? "home" : undefined;
+      },
+    });
+    await accountedModelPort(models, ledger, { ownerSession: "owner", now: () => at }).stream(request, streamOptions());
+    await waitFor(() => watched.sent.length === 2);
+    expect(asked).toEqual(["task-1", "task-1"]);
+    for (const event of watched.sent) expect(event).toMatchObject({ kind: "model.call", taskId: "task-1", workspaceId: "home" });
+
+    const unknown = feed();
+    const { ledger: failing } = await ledgerWith(unknown, {
+      workspaceOf: async () => {
+        throw new Error("no store");
+      },
+    });
+    await accountedModelPort(models, failing, { ownerSession: "owner", now: () => at }).stream(request, streamOptions());
+    await waitFor(() => unknown.sent.length === 2);
+    for (const event of unknown.sent) expect(Object.keys(event)).not.toContain("workspaceId");
   });
 
   it("reads nothing for the feed while nobody watches model calls", async () => {

@@ -184,6 +184,8 @@ export async function composeModels(composed: PluginsContext) {
   const modelAccounting = new ModelAccounting(store.asPort(), {
     port: inspectHub,
     local: async (connectionId) => (await modelConnectionLocality(connectionId)) === "local",
+    // A run is its task's: the task says the workspace.
+    workspaceOf: async (runId) => (await persistencePort.repositories.tasks.get(runId))?.workspaceId,
     onError: (error) => logger.warn("a model call was not shown on the inspector feed", { error: errorMessage(error) }),
   });
   if (ownership !== undefined) await modelAccounting.recoverPreviousOwner(ownerSession, clock.now());

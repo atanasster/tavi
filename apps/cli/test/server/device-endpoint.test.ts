@@ -1793,6 +1793,29 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(muted.result).toEqual({ kind: "noted", muted: true });
   });
 
+  it("tells an inspector watching device.state each switch as it moves, not at the next change of the load", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const owner = await findLiveOwner(directory);
+    if (owner === undefined) throw new Error("no owner");
+    const watcher = await createIpcClient({ ...owner, maxAttempts: 1 });
+    running.push(() => watcher.close());
+    const states: unknown[] = [];
+    watcher.onInspect((frame) => {
+      if (frame.event.kind === "device.state") states.push(frame.event.world);
+    });
+    expect((await watcher.request("inspect", { action: "watch", kinds: ["device.state"] }, "watch-1")).ok).toBe(true);
+    const device = await attachDevice(directory);
+    // A sensor event first, so the sensors' counts are there to be told.
+    await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
+    expect((await device.request("device", utterance("pause the sensors", "p1"), "p1")).result).toMatchObject({ intent: "sensors.pause" });
+    await waitFor(() => states.length === 1);
+    expect(states[0]).toMatchObject({ muted: false, paused: true });
+    await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
+    await waitFor(() => states.length === 2);
+    expect(states[1]).toMatchObject({ muted: true, paused: true });
+  });
+
   it("tells the world state what it hears: someone speaking, when they last spoke, a barge-in, and presence", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory, speaksThenWaits("Let me think about that. "));
