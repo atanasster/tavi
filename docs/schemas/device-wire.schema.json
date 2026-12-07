@@ -28,7 +28,10 @@
         },
         "client": {
           "type": "string",
-          "const": "bridge"
+          "enum": [
+            "bridge",
+            "display"
+          ]
         }
       },
       "required": [

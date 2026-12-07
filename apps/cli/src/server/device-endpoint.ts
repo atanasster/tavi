@@ -9,6 +9,7 @@ import {
   DEVICE_OWNER_ONLY_ACTIONS,
   DEVICE_PROTOCOL_MIN_VERSION,
   DEVICE_PROTOCOL_VERSION,
+  DEVICE_SCREEN_ACTIONS,
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
   TaviError,
@@ -123,6 +124,21 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
           };
         // A device may not force what the owner tells it: those actions are the owner's own endpoint's.
         const action = (request.payload as { readonly action?: unknown } | undefined)?.action;
+        // A screen renderer that said `display` in its hello is a screen from its first request: never the sidecar.
+        if (
+          request.connection.clientRole() === "display" &&
+          !(
+            request.command === "unsubscribe" ||
+            (request.command === "device" && (DEVICE_SCREEN_ACTIONS as readonly unknown[]).includes(action))
+          )
+        )
+          return {
+            ok: false,
+            error: {
+              code: "NOT_AUTHORIZED",
+              message: "a screen renderer's connection may send only device display, device input and unsubscribe",
+            },
+          };
         if (request.command === "device" && (DEVICE_OWNER_ONLY_ACTIONS as readonly unknown[]).includes(action))
           return { ok: false, error: { code: "NOT_AUTHORIZED", message: `the device endpoint does not take device ${String(action)}` } };
         return await options.onRequest(request);

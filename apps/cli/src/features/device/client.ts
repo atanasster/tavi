@@ -5,6 +5,7 @@ import {
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
+  DEVICE_DISPLAY_ROLE_SINCE,
   DEVICE_PROTOCOL_MIN_VERSION,
   DEVICE_PROTOCOL_VERSION,
   TaviError,
@@ -55,7 +56,7 @@ export interface DeviceCliHost {
   /** Asks the owner on the device endpoint how the device takes turns, as the sidecar does. */
   readonly askSettings: (directory: string) => Promise<DeviceSettingsResult>;
   /** Connects to the device endpoint in `directory` with the device's own cookie, as the sidecar does. */
-  readonly connect: (directory: string) => Promise<IpcClient>;
+  readonly connect: (directory: string, client?: "display") => Promise<IpcClient>;
   /** The board's clock and power, as `tavi doctor` reads them. */
   readonly board: () => Promise<BoardHealth>;
 }
@@ -494,7 +495,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
   /** The connections made again after the owner closed one: each is closed at the end, as the first is. */
   const reconnected: IpcClient[] = [];
   try {
-    if (options.display !== undefined) screenClient = await host.connect(deviceDirectoryOf(options));
+    if (options.display !== undefined) screenClient = await host.connect(deviceDirectoryOf(options), "display");
     const run = await simulateDevice(client, {
       utterances,
       outDirectory,
@@ -594,8 +595,12 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
 const versionsText = (oldest: number, newest: number): string =>
   oldest === newest ? String(newest) : `${String(oldest)} to ${String(newest)}`;
 
-/** Connects to the device endpoint in `directory` as a sidecar does, refusing an owner whose versions leave this CLI's out. */
-export async function connectToDevice(directory: string): Promise<IpcClient> {
+/**
+ * Connects to the device endpoint in `directory` as a sidecar does, refusing an owner whose versions leave this CLI's
+ * out. As a screen (`display`), it says so in its hello where the owner takes it (device protocol 10 and later), and
+ * may then send only a screen's actions.
+ */
+export async function connectToDevice(directory: string, client?: "display"): Promise<IpcClient> {
   const { createIpcClient } = await import("@tavi/runtime");
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(directory, DEVICE_DISCOVERY_FILE), "utf8")));
   // The owner takes any version in its range: this CLI says hello in the newest both speak, if they share one.
@@ -611,6 +616,7 @@ export async function connectToDevice(directory: string): Promise<IpcClient> {
     sessionId: discovery.sessionId,
     token: readFileSync(join(directory, DEVICE_TOKEN_FILE), "utf8"),
     speaks,
+    ...(client !== undefined && speaks >= DEVICE_DISPLAY_ROLE_SINCE ? { client } : {}),
     maxAttempts: 1,
   });
 }

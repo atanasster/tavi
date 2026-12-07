@@ -20,6 +20,7 @@ import {
   protocolMismatchError,
   type BrowserLiveMessage,
   type ClientEvent,
+  type IpcClientRole,
   type IpcFrame,
   type IpcInspect,
   type TextRef,
@@ -111,6 +112,8 @@ export interface IpcConnection {
   readonly flushed: () => Promise<void>;
   /** Whether the client said in its `hello` that it is `tavi ui`'s bridge, forwarding a page's commands. */
   readonly viaBridge: () => boolean;
+  /** What the client said it is in its `hello` (`bridge`, a device's `display`); undefined when it named nothing. */
+  readonly clientRole: () => IpcClientRole | undefined;
   /**
    * The protocol version the client's `hello` named and `ready` agreed, within the server's range: what both speak
    * from then on. Undefined before the hello; a handler only runs after it.
@@ -553,7 +556,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
     });
 
     let authenticated = false;
-    let viaBridge = false;
+    let clientRole: IpcClientRole | undefined;
     let agreedVersion: number | undefined;
     const deadline: ReturnType<typeof setTimeout> = setTimeout(() => {
       if (!authenticated) {
@@ -564,7 +567,8 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
     deadline.unref?.();
 
     const connection: IpcConnection = {
-      viaBridge: () => viaBridge,
+      viaBridge: () => clientRole === "bridge",
+      clientRole: () => clientRole,
       protocolVersion: () => agreedVersion,
       createSubscription: ({ subscriptionId, requestId, onDropped, live = false, inspect = false }) => {
         // A handler that awaited across a disconnect would otherwise register
@@ -677,7 +681,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
           }
           authenticated = true;
           waiting.delete(socket);
-          viaBridge = frame.client === "bridge";
+          clientRole = frame.client;
           agreedVersion = frame.protocolVersion;
           clearTimeout(deadline);
           writeFrame({
@@ -831,6 +835,8 @@ export interface IpcClientOptions {
    * connection to the device endpoint speaks the device protocol (`DEVICE_PROTOCOL_VERSION`), versioned apart.
    */
   readonly speaks?: number;
+  /** What this client says it is in its hello (`client`); a device's screen renderer says `display`. */
+  readonly client?: IpcClientRole;
   readonly timeoutMs?: number;
   /** Total connection attempts, including the first. Bounded by the contract. */
   readonly maxAttempts?: number;
@@ -1199,6 +1205,7 @@ function attemptIpcConnection(options: IpcClientOptions): Promise<IpcClient> {
         protocolVersion: speaks,
         token: options.token,
         sessionId: options.sessionId,
+        ...(options.client === undefined ? {} : { client: options.client }),
       }),
     );
   });

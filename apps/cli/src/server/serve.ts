@@ -15,7 +15,7 @@ import type {
   RecognitionHints,
   SandboxStatus,
 } from "@tavi/contracts";
-import { MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
+import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
 import { channelsCommand } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
@@ -2042,6 +2042,7 @@ function standInScreenConnection(what: string): IpcConnection {
     onClose: () => () => {},
     flushed: async () => {},
     viaBridge: () => false,
+    clientRole: () => "display",
     protocolVersion: () => undefined,
   };
   displayConnections.add(connection);
@@ -3936,7 +3937,7 @@ async function dispatchCommand(
       if (lanScreenOf.has(connection) && action !== "input")
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "a paired screen's connection may send only its input" } };
       // A screen's connection speaks as a screen only: never as the sidecar.
-      if (displayConnections.has(connection) && action !== "display" && action !== "input")
+      if (displayConnections.has(connection) && !(DEVICE_SCREEN_ACTIONS as readonly unknown[]).includes(action))
         return {
           ok: false,
           error: { code: "NOT_AUTHORIZED", message: "a screen's connection may send only display, input and unsubscribe" },

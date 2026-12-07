@@ -531,6 +531,11 @@ change behaviour or stored data.
 
 ### Changed
 
+- A device's screen renderer may say `client: "display"` in its hello on the
+  device socket (device protocol 10): the owner then lets that connection
+  send only `device display`, `device input` and `unsubscribe` from its first
+  request, so it can never speak as the sidecar. `tavi device simulate
+  --display` says it. See [DEVICE.md](docs/DEVICE.md).
 - The owner's memory on a small device, measured step by step
   ([docs/LOW-MEMORY.md](docs/LOW-MEMORY.md#after-the-core-work)): with the
   device profile under the low-memory unit, on Linux arm64 it holds 262 MB

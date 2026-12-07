@@ -747,6 +747,14 @@ export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 /** The actions only the owner's own endpoint takes: the device endpoint answers them `NOT_AUTHORIZED`. */
 export const DEVICE_OWNER_ONLY_ACTIONS = ["simulate", "clock"] as const satisfies readonly DevicePayload["action"][];
 
+/**
+ * What a screen's connection may ask of `device`: attach its screen, and send its input (and `unsubscribe`). A
+ * connection that sent `display`, or whose hello said `client: "display"`, may send nothing else.
+ */
+export const DEVICE_SCREEN_ACTIONS = ["display", "input"] as const satisfies readonly DevicePayload["action"][];
+/** The device protocol whose hello may say `client: "display"`: an owner before it refuses that hello. */
+export const DEVICE_DISPLAY_ROLE_SINCE = 10;
+
 /** The board's load after `device simulate`: the level in force now, and whether it is forced. */
 export const DeviceSimulateResultSchema = z.strictObject({ qos: z.enum(DEVICE_QOS_LEVELS), forced: z.boolean() });
 export type DeviceSimulateResult = z.infer<typeof DeviceSimulateResultSchema>;

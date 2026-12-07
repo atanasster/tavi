@@ -236,6 +236,10 @@ export const IPC_MAX_UNAUTHENTICATED_CONNECTIONS = 4;
  */
 export const IPC_MAX_RECONNECT_ATTEMPTS = 3;
 
+/** What a client may say it is in its `hello` (`client`). */
+export const IPC_CLIENT_ROLES = ["bridge", "display"] as const;
+export type IpcClientRole = (typeof IPC_CLIENT_ROLES)[number];
+
 export const IpcHelloSchema = z.object({
   type: z.literal("hello"),
   protocolVersion: z.number().int().positive(),
@@ -245,10 +249,13 @@ export const IpcHelloSchema = z.object({
   sessionId: z.string().min(1).max(128),
   /**
    * `"bridge"` from `tavi ui`'s bridge: what it forwards is a browser page's,
-   * which the owner trusts less than a local client. Optional and
-   * additive: an owner that does not know it ignores it.
+   * which the owner trusts less than a local client. `"display"` from a device's
+   * screen renderer on the device endpoint, at device protocol 10 and later: that
+   * connection may send only `device display`, `device input` and `unsubscribe`,
+   * from its first request. Optional: a client that names none is trusted as
+   * before.
    */
-  client: z.literal("bridge").optional(),
+  client: z.enum(IPC_CLIENT_ROLES).optional(),
 });
 export type IpcHello = z.infer<typeof IpcHelloSchema>;
 

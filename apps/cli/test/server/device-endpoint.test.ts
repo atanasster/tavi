@@ -43,7 +43,7 @@ import { z } from "zod";
 import { EXIT } from "../../src/cli/exit.js";
 import { main } from "../../src/main.js";
 import { samplesOf, wavOf } from "../../src/features/device/audio.js";
-import { deviceCliCommand } from "../../src/features/device/client.js";
+import { connectToDevice, deviceCliCommand } from "../../src/features/device/client.js";
 import { SIMULATED_SCREEN_CAPABILITIES } from "../../src/features/device/display-sim.js";
 import { fakeSpeechEngines, simulateDevice, type SimulatedRun } from "../../src/features/device/simulator.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
@@ -138,7 +138,7 @@ async function startDevice(
 }
 
 /** A sidecar on `directory`'s device endpoint, saying hello in `speaks` (the newest the endpoint takes by default). */
-async function attachDevice(directory: string, token?: string, speaks?: number): Promise<IpcClient> {
+async function attachDevice(directory: string, token?: string, speaks?: number, role?: "display"): Promise<IpcClient> {
   const folder = deviceDirectoryOf({ dataDirectory: directory });
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
   const client = await createIpcClient({
@@ -147,6 +147,7 @@ async function attachDevice(directory: string, token?: string, speaks?: number):
     token: token ?? readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
     speaks: speaks ?? discovery.protocolVersion,
     protocolVersion: speaks ?? discovery.protocolVersion,
+    ...(role === undefined ? {} : { client: role }),
     maxAttempts: 1,
   });
   running.push(() => client.close());
@@ -2995,6 +2996,40 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(deviceCameraOf(handle.runtime).attached).toBe(true);
     // Nor can the sidecar's connection become a screen.
     expect((await sidecar.request("device", { action: "display", capabilities: SCREEN }, "d-side")).error?.code).toBe("NOT_AUTHORIZED");
+  });
+
+  it("holds a renderer that says display in its hello to a screen's actions from its first request", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const renderer = await attachDevice(directory, undefined, undefined, "display");
+    // Before it attaches as a screen, it still cannot speak as the sidecar, nor ask the owner's own commands.
+    for (const payload of [{ action: "watch", camera: false }, utterance("open the door", "u1"), { action: "settings" }]) {
+      const refused = await renderer.request("device", payload, `r-${String(payload.action)}`);
+      expect(refused.error).toMatchObject({ code: "NOT_AUTHORIZED", message: expect.stringContaining("screen renderer") });
+    }
+    expect((await renderer.request("status", {}, "r-status")).error?.code).toBe("NOT_AUTHORIZED");
+    expect(deviceCameraOf(handle.runtime).attached).toBe(false);
+    // A screen's own actions it may send.
+    const attached = await renderer.request("device", { action: "display", capabilities: SCREEN }, "r-display");
+    expect(attached.ok, JSON.stringify(attached.error)).toBe(true);
+    const { subscriptionId } = attached.result as { subscriptionId: string };
+    expect((await renderer.request("unsubscribe", { subscriptionId }, "r-unsub")).ok).toBe(true);
+  });
+
+  it("connects tavi's own screen with the display role where the owner takes it, and without it at protocol 9", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const asScreen = await connectToDevice(folder, "display");
+    running.push(() => asScreen.close());
+    expect((await asScreen.request("device", { action: "watch", camera: false }, "s-watch")).error?.message).toContain("screen renderer");
+    // An owner whose discovery names 9 would refuse the role's hello: none is said, and the connection is the sidecar's.
+    const discoveryPath = join(folder, DEVICE_DISCOVERY_FILE);
+    const discovery = JSON.parse(readFileSync(discoveryPath, "utf8")) as Record<string, unknown>;
+    writeFileSync(discoveryPath, JSON.stringify({ ...discovery, protocolVersion: 9 }));
+    const atNine = await connectToDevice(folder, "display");
+    running.push(() => atNine.close());
+    expect((await atNine.request("device", { action: "watch", camera: false }, "n-watch")).ok).toBe(true);
   });
 
   it("shows a screen the reply's captions as each chunk sounds, and the person's words as they are heard", async () => {
