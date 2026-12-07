@@ -185,13 +185,13 @@ describe("the wire vectors", () => {
   });
 
   it("read every frame of a device session, as its definition says under Zod and under ajv alike, and refuse a frame too long", () => {
-    const { files, session, oldestSession, tooLong } = deviceWireVectors(contracts);
+    const { files, session, oldestSession, refusedHellos, tooLong } = deviceWireVectors(contracts);
     expect(DeviceDiscoverySchema.safeParse(files[DEVICE_DISCOVERY_FILE]).success).toBe(true);
     const wire = SCHEMA_FILES.find((one) => one.file === "device-wire.schema.json");
     const exported = contractJsonSchemas().files["device-wire.schema.json"] as object & { $id: string };
     const validator = ajv();
     validator.addSchema(exported);
-    for (const { from, definition, valid, frame, line } of [...session, ...oldestSession]) {
+    for (const { from, definition, valid, frame, line } of [...session, ...oldestSession, ...refusedHellos]) {
       expect(new FrameReader().push(encoder.encode(`${line}\n`)), line).toEqual({ frames: [frame] });
       expect(wire?.defs[definition]?.safeParse(frame).success, `${from}: ${line}`).toBe(valid);
       const check = validator.getSchema(`${exported.$id}#/$defs/${definition}`);
@@ -201,7 +201,32 @@ describe("the wire vectors", () => {
     expect(hello?.["token"]).toBe(files[DEVICE_TOKEN_FILE]);
     expect(hello?.["protocolVersion"]).toBe(contracts.DEVICE_PROTOCOL_VERSION);
     expect(oldestSession[0]?.frame["protocolVersion"]).toBe(contracts.DEVICE_PROTOCOL_MIN_VERSION);
-    expect(oldestSession.at(-1)?.frame).toEqual(session[4]?.frame);
+    expect(oldestSession[4]?.frame).toEqual(session[4]?.frame);
+    // What device protocol 10 added is used at 10, and refused at 9 as the owner refuses it.
+    const payloads = (steps: typeof session) =>
+      steps.flatMap(({ frame }) => (frame["type"] === "request" ? [frame["payload"] as { action: string }] : []));
+    expect(payloads(session).some((payload) => contracts.newerDeviceFieldOf(payload, contracts.DEVICE_PROTOCOL_MIN_VERSION))).toBe(true);
+    expect(session.some(({ frame }) => (frame["event"] as { kind?: string } | undefined)?.kind === "device.hints")).toBe(true);
+    const refusals = oldestSession.flatMap(({ frame }) =>
+      frame["type"] === "response" && frame["ok"] === false ? [frame["error"] as { code: string; message: string }] : [],
+    );
+    const newer = payloads(oldestSession).flatMap((payload) => {
+      const field = contracts.newerDeviceFieldOf(payload, contracts.DEVICE_PROTOCOL_MIN_VERSION);
+      return field === undefined ? [] : [field];
+    });
+    expect(newer.map((field) => field.field)).toEqual(["source", "capabilities.hints"]);
+    expect(refusals).toEqual(
+      newer.map((field) => ({
+        code: "INVALID_INPUT",
+        message: contracts.newerDeviceFieldMessage(field, contracts.DEVICE_PROTOCOL_MIN_VERSION),
+      })),
+    );
+    // Each refused hello names a version outside the range the owner takes.
+    expect(refusedHellos.length).toBeGreaterThan(0);
+    for (const { frame } of refusedHellos) {
+      const version = frame["protocolVersion"] as number;
+      expect(version < contracts.DEVICE_PROTOCOL_MIN_VERSION || version > contracts.DEVICE_PROTOCOL_VERSION, String(version)).toBe(true);
+    }
     expect(new FrameReader().push(new Uint8Array(tooLong.bytes).fill(0x20)).error).toBe(tooLong.error);
   });
 });

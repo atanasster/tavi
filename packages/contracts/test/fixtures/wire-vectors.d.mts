@@ -11,6 +11,7 @@ import type {
   MOTION_MAX_LINE,
   MOTION_PROTOCOL_VERSION,
   motionChecksum,
+  newerDeviceFieldMessage,
 } from "@tavi/contracts";
 
 export interface MotionLineFrame {
@@ -59,8 +60,10 @@ export interface DeviceWireVectors {
   readonly files: Readonly<Record<string, unknown>>;
   readonly maxFrameBytes: number;
   readonly session: readonly DeviceWireStep[];
-  /** The opening of a session in the oldest version the owner takes. */
+  /** A session in the oldest version the owner takes: its opening, and the fields a later version added refused. */
   readonly oldestSession: readonly DeviceWireStep[];
+  /** Hellos naming a version outside the range the owner takes: it closes the connection without an answer. */
+  readonly refusedHellos: readonly DeviceWireStep[];
   readonly tooLong: { readonly about: string; readonly bytes: number; readonly error: string };
 }
 
@@ -73,4 +76,5 @@ export function deviceWireVectors(contracts: {
   readonly DEVICE_DISCOVERY_FILE: typeof DEVICE_DISCOVERY_FILE;
   readonly DEVICE_SOCKET_FILE: typeof DEVICE_SOCKET_FILE;
   readonly DEVICE_TOKEN_FILE: typeof DEVICE_TOKEN_FILE;
+  readonly newerDeviceFieldMessage: typeof newerDeviceFieldMessage;
 }): DeviceWireVectors;

@@ -76,11 +76,24 @@ export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MA
  * A whole session on `device.sock`: the discovery file and the cookie the sidecar reads, then each frame in the order
  * it is sent, as the line it is (newline-delimited JSON, one frame a line), and a frame too long to be read. Each
  * frame names its definition in `device-wire.schema.json`; the last request is one a device may not send, which the
- * schema refuses and the owner answers with `NOT_AUTHORIZED`. `oldestSession` opens in the oldest version the owner
- * takes (`DEVICE_PROTOCOL_MIN_VERSION`): a sidecar built for it is still answered, in that version, and its events
- * carry the same envelope (`CLIENT_PROTOCOL_VERSION`) as the newest's.
+ * schema refuses and the owner answers with `NOT_AUTHORIZED`. The newest session also uses what device protocol 10
+ * added: an utterance's `source`, answered `ignored`, and a `device.hints` event on the watch. `oldestSession` opens in
+ * the oldest version the owner takes (`DEVICE_PROTOCOL_MIN_VERSION`): a sidecar built for it is still answered, in that
+ * version, and its events carry the same envelope (`CLIENT_PROTOCOL_VERSION`) as the newest's; a field a later version
+ * added (`source`, `capabilities.hints`), which its schema reads, is refused `INVALID_INPUT` on it. `refusedHellos`
+ * name a version outside the range the owner takes: it closes the connection without an answer.
  */
-export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION, DEVICE_PROTOCOL_VERSION, DEVICE_PROTOCOL_MIN_VERSION, DEVICE_COMMANDS, DEVICE_DISCOVERY_FILE, DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE }) {
+export function deviceWireVectors({
+  IPC_MAX_FRAME_BYTES,
+  CLIENT_PROTOCOL_VERSION,
+  DEVICE_PROTOCOL_VERSION,
+  DEVICE_PROTOCOL_MIN_VERSION,
+  DEVICE_COMMANDS,
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_SOCKET_FILE,
+  DEVICE_TOKEN_FILE,
+  newerDeviceFieldMessage,
+}) {
   const sessionId = "dev-session-1";
   /** A sample cookie: base64 of 32 bytes, as the owner mints them, all zero here. */
   const token = `${"A".repeat(43)}=`;
@@ -99,8 +112,38 @@ export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION
     },
   ];
   const lines = (steps) => steps.map((step) => ({ ...step, line: JSON.stringify(step.frame) }));
+  const source = { azimuthDeg: 145, confidence: 0.9 };
+  const utterance = { action: "utterance", utteranceId: "u1", text: "and now the news", source };
+  const settings = { action: "settings", capabilities: { kinds: ["presence.entered"], hints: true } };
+  /** A request `payload`, and the owner's answer at device protocol 9: a field 10 added is refused. */
+  const refusedAt9 = (requestId, payload, field) => [
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId, command: "device", payload } },
+    {
+      from: "owner",
+      definition: "Response",
+      valid: true,
+      frame: {
+        type: "response",
+        requestId,
+        ok: false,
+        error: { code: "INVALID_INPUT", message: newerDeviceFieldMessage({ field, since: 10 }, DEVICE_PROTOCOL_MIN_VERSION) },
+      },
+    },
+  ];
   const session = lines([
     ...opening(DEVICE_PROTOCOL_VERSION),
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: { ...envelope, sequence: 2, kind: "device.hints", hints: { revision: 1, phrases: [{ phrase: "Zlatina", soundsLike: ["Slatina"], lang: "bg" }] } },
+      },
+    },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "u1", command: "device", payload: utterance } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "u1", ok: true, result: { kind: "ignored", reason: "direction" } } },
     { from: "device", definition: "Request", valid: false, frame: { type: "request", requestId: "r1", command: "doctor", payload: {} } },
     {
       from: "owner",
@@ -128,7 +171,19 @@ export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION
     },
     maxFrameBytes: IPC_MAX_FRAME_BYTES,
     session,
-    oldestSession: lines(opening(DEVICE_PROTOCOL_MIN_VERSION)),
+    oldestSession: lines([
+      ...opening(DEVICE_PROTOCOL_MIN_VERSION),
+      ...refusedAt9("u1", utterance, "source"),
+      ...refusedAt9("s1", settings, "capabilities.hints"),
+    ]),
+    refusedHellos: lines(
+      [DEVICE_PROTOCOL_MIN_VERSION - 1, DEVICE_PROTOCOL_VERSION + 1].map((protocolVersion) => ({
+        from: "device",
+        definition: "Hello",
+        valid: true,
+        frame: { type: "hello", protocolVersion, token, sessionId },
+      })),
+    ),
     tooLong: {
       about: `A frame of ${String(IPC_MAX_FRAME_BYTES + 1)} bytes before its newline: the reader refuses it before it is held, and the connection closes.`,
       bytes: IPC_MAX_FRAME_BYTES + 1,

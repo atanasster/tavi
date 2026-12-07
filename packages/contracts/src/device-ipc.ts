@@ -864,8 +864,11 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *
  * Versioned on its own since 10; it started at 9, the client protocol's version then. What each version adds:
  * - 9: the protocol as first published.
- * - 10: nothing on the wire yet; an answer kind, an event or a payload field a later change adds at 10 goes only to a
- *   connection that agreed 10, and a 9 connection that sends one is refused `INVALID_INPUT`.
+ * - 10: where speech came from (`source` on wake, utterance, partial and interrupt) and the `ignored` answers for
+ *   speech from a marked sector; saying it takes recognition hints (`capabilities.hints`) and the `device.hints`
+ *   event (the settings answer's `hints` go at every version). These go only to a connection that agreed 10
+ *   (`DEVICE_PROTOCOL_SINCE`), and a 9 connection that sends such a field is refused `INVALID_INPUT`
+ *   (`DEVICE_PAYLOAD_FIELDS_SINCE`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */

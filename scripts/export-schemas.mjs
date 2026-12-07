@@ -63,7 +63,7 @@ function motionLinesFile() {
 function deviceSession() {
   return {
     sessionAbout:
-      "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
+      "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. The session also uses what device protocol 10 added: an utterance's source, answered ignored, and a device.hints event. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope, and a field a later version added (source, capabilities.hints) refused INVALID_INPUT. refusedHellos: a hello naming a version outside that range, which the owner answers by closing the connection. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
     ...deviceWireVectors(contracts),
   };
 }
