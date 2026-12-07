@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { join } from "node:path";
 import { AsyncDataDirectoryOwner } from "@tavi/runtime";
-import { expect, it, afterEach } from "vitest";
+import { expect, it, afterEach, vi } from "vitest";
 import { temporaryDirectories } from "@tavi/test-support";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
@@ -63,6 +63,8 @@ it.each(["database", "ownership"])(
         return {};
       },
     });
+    // Watched before the failure: the failure itself starts the runtime's close.
+    const retained = vi.spyOn(owner, "retain");
     const workflow = runtime.workflow;
     if (workflow === undefined) throw new Error("missing workflow");
     const processRecord = readFileSync(join(directory, "owner.process.json"), "utf8");
@@ -107,6 +109,8 @@ it.each(["database", "ownership"])(
       await settled;
       const report = await runtime.close();
       expect(report.clean).toBe(false);
+      // Kept, but no longer able to keep a finished process alive on its own.
+      expect(retained).toHaveBeenCalledOnce();
       expect(report.failures.some((failure) => failure.pluginId === "tavi.persistence")).toBe(true);
       expect(owner.released).toBe(failure === "ownership");
       expect(effects).toBe(0);

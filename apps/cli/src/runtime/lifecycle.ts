@@ -248,7 +248,12 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
           failures.push({ pluginId: "tavi.persistence", message: released.error ?? "Ownership release failed" });
       }
       const result = { ...report, failures, clean: report.clean && failures.length === 0 };
-      if (!result.clean) logger.error("Runtime disposal did not complete cleanly", { timedOut: result.timedOut, failures });
+      if (!result.clean) {
+        // Ownership is retained while anything else keeps this process alive, and goes with it at exit:
+        // an idle lock holder alone must not keep a finished command running forever.
+        ownership?.retain();
+        logger.error("Runtime disposal did not complete cleanly", { timedOut: result.timedOut, failures });
+      }
       return result;
     })();
     return closing;

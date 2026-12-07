@@ -217,6 +217,11 @@ export class WorkerChannel {
     await this.closed;
   }
 
+  /** The worker goes on running, but no longer keeps the process alive on its own. */
+  unref(): void {
+    this.#worker.unref();
+  }
+
   /** Emergency stop leaves dispatched mutations unresolved and never replays them. */
   async abort(): Promise<void> {
     this.#fail(new Error("Database worker was terminated"));

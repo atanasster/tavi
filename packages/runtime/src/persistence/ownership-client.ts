@@ -81,6 +81,16 @@ export class AsyncDataDirectoryOwner {
     }
   }
 
+  /**
+   * Keeps the lock for as long as this process lives, without keeping the process alive:
+   * a shutdown that could not confirm its work stopped holds on to ownership, and the
+   * process's own exit is what lets it go. A held worker would otherwise keep a
+   * finished command running forever.
+   */
+  retain(): void {
+    if (this.#backend.kind === "worker") this.#backend.channel.unref();
+  }
+
   /** Abort retains the process record so a live predecessor cannot be replaced. */
   async abort(): Promise<void> {
     this.#released = true;

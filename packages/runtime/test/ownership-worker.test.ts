@@ -98,6 +98,38 @@ describe("asynchronous directory ownership", () => {
     }
   });
 
+  it("keeps a retained owner's lock while its process lives, and lets that process exit on its own", async () => {
+    const path = directory();
+    const modulePath = fileURLToPath(new URL("../dist/index.mjs", import.meta.url));
+    const child = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `
+      const { AsyncDataDirectoryOwner } = require(process.argv[1]);
+      (async () => {
+        const owner = await AsyncDataDirectoryOwner.acquire({ dataDirectory: process.argv[2], sessionId: 'retained' });
+        owner.retain();
+        try {
+          await AsyncDataDirectoryOwner.acquire({ dataDirectory: process.argv[2], sessionId: 'contender', lockTimeoutMs: 0 });
+          process.stdout.write('acquired');
+        } catch (error) { process.stdout.write(String(error.code)); }
+      })();
+    `,
+        modulePath,
+        path,
+      ],
+      // No process.exit: the child ends only when nothing keeps it alive.
+      { encoding: "utf8", timeout: 10_000 },
+    );
+    expect(child.signal, "the retained owner kept its process alive").toBeNull();
+    expect(child.status, child.stderr).toBe(0);
+    expect(child.stdout).toBe("CONFLICT");
+    expect(JSON.parse(readFileSync(join(path, OWNER_PROCESS_FILE), "utf8"))).toMatchObject({ sessionId: "retained" });
+    const next = await acquire(path, "after-retained");
+    expect(next.released).toBe(false);
+  });
+
   it("recovers an owner whose whole process exits without releasing its worker", async () => {
     const path = directory();
     const modulePath = fileURLToPath(new URL("../dist/index.mjs", import.meta.url));
