@@ -12,6 +12,11 @@ import {
   DEFAULT_DEVICE_SIDECAR_PATH,
   DEFAULT_DISPLAY_LABEL,
   DEFAULT_DISPLAY_RENDERER_PATH,
+  MODEL_SERVER_DEFAULTS,
+  MODEL_SERVERS,
+  isServerArgWord,
+  type ModelServer,
+  unitPathProblem,
 } from "./device-unit.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
@@ -115,6 +120,22 @@ A spoken device's screen (systemd, system scope):
                              /run/tavi-device and --device-group to tavi-device;
                              --owner-label names the owner's unit
 
+The board's model server (systemd, system scope):
+  --model-server <llama|ollama>
+                             Render the model server's unit instead: its own
+                             account (tavi-model), on 127.0.0.1 at the port the
+                             llamacpp or ollama setup preset reads (9931, 11434),
+                             restarted whenever it stops, and started before the
+                             owner (--owner-label); give the owner's unit
+                             --after-unit <its label>.service
+  --server <path>            The server binary (default: /usr/local/bin/llama-server,
+                             or /usr/local/bin/ollama)
+  --model-file <path>        llama-server's model, the .gguf (required for llama)
+  --server-arg <arg>         One more of the server's own arguments, one word
+                             each (repeatable): --server-arg=-c --server-arg=16384
+                             With --model-server, --label defaults to
+                             dev.tavi.llama or dev.tavi.ollama
+
 Every --fs-root among the --serve-arg flags becomes a ReadWritePaths= entry.
 
 Examples:
@@ -160,6 +181,14 @@ export interface ServiceCommandOptions {
   };
   /** `--display`: render the screen's unit, from `rendererPath`, started after `ownerLabel`. */
   readonly display?: { readonly rendererPath: string; readonly ownerLabel: string };
+  /** `--model-server`: render the model server's unit, started before `ownerLabel`. */
+  readonly modelServer?: {
+    readonly server: ModelServer;
+    readonly serverPath: string;
+    readonly ownerLabel: string;
+    readonly modelFile?: string;
+    readonly serverArgs?: readonly string[];
+  };
 }
 
 /** A systemd memory size: bytes with an optional K/M/G/T suffix, or `infinity`. Percentages are left out on purpose. */
@@ -200,14 +229,18 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--owner-label",
       "--usb-array",
       "--renderer",
+      "--model-server",
+      "--server",
+      "--model-file",
+      "--server-arg",
     ],
     switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio"],
-    lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit"],
+    lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit", "--server-arg"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
     // verbatim from the next token, past the guard that is sound for
     // `--data-dir` followed by `--model`.
-    verbatim: ["--serve-arg"],
+    verbatim: ["--serve-arg", "--server-arg"],
     unknown: (name) => `service ${action} does not accept ${name}`,
     positional: () => `service ${action} takes no positional arguments`,
   });
@@ -242,7 +275,11 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   // unit is printed for review either way, and `--kind` always wins. A spoken
   // device's units are systemd's wherever they are rendered: the board runs Linux.
   const deviceUnits =
-    args.switches.has("--device") || args.switches.has("--display") || flags.has("--device-dir") || flags.has("--device-group");
+    args.switches.has("--device") ||
+    args.switches.has("--display") ||
+    flags.has("--model-server") ||
+    flags.has("--device-dir") ||
+    flags.has("--device-group");
   const kind = (kindFlag ??
     (deviceUnits
       ? "systemd"
@@ -273,7 +310,31 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   }
   const device = args.switches.has("--device");
   const display = args.switches.has("--display");
-  if (device && display) throw new UsageError("--device and --display render different units: give one", SERVICE_USAGE);
+  const modelServerFlag = flags.get("--model-server");
+  if (modelServerFlag !== undefined && !(MODEL_SERVERS as readonly string[]).includes(modelServerFlag))
+    throw new UsageError(`--model-server must be one of ${MODEL_SERVERS.join(", ")}`, SERVICE_USAGE);
+  const modelServer = modelServerFlag as ModelServer | undefined;
+  if ([device, display, modelServer !== undefined].filter(Boolean).length > 1)
+    throw new UsageError("--device, --display and --model-server render different units: give one", SERVICE_USAGE);
+  const serverPath = flags.get("--server");
+  const modelFile = flags.get("--model-file");
+  const serverArgs = args.lists.get("--server-arg") ?? [];
+  if (modelServer === undefined && (serverPath !== undefined || modelFile !== undefined || serverArgs.length > 0))
+    throw new UsageError("--server, --model-file and --server-arg are for the model server's unit (--model-server)", SERVICE_USAGE);
+  if (modelServer === "llama" && modelFile === undefined)
+    throw new UsageError("--model-server llama needs its model: --model-file <path to the .gguf>", SERVICE_USAGE);
+  if (modelServer === "ollama" && modelFile !== undefined)
+    throw new UsageError("--model-file is llama-server's: Ollama pulls its models (ollama pull)", SERVICE_USAGE);
+  for (const raw of serverArgs)
+    if (!isServerArgWord(raw)) throw new UsageError("--server-arg must be one word with no quotes, %, $ or backslash", SERVICE_USAGE);
+  for (const [name, value] of [
+    ["--server", serverPath],
+    ["--model-file", modelFile],
+  ] as const)
+    if (value !== undefined && unitPathProblem(value) !== undefined)
+      throw new UsageError(`${name} must be an absolute path with no whitespace, quotes, %, $ or backslash`, SERVICE_USAGE);
+  if (modelServer !== undefined && (flags.get("--user") === "root" || flags.get("--user") === "0"))
+    throw new UsageError("the model server never runs as root: give it an account of its own (--user)", SERVICE_USAGE);
   const renderer = flags.get("--renderer");
   if (renderer !== undefined && !display) throw new UsageError("--renderer is for the screen's unit (--display)", SERVICE_USAGE);
   const deviceDirectory = flags.get("--device-dir");
@@ -300,14 +361,25 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   ] as const)
     if (value !== undefined && (!value.startsWith("/") || hasUnsafeUnitChar(value) || /\s/.test(value)))
       throw new UsageError(`${name} must be an absolute path with no whitespace`, SERVICE_USAGE);
-  if ((device || display || deviceDirectory !== undefined || deviceGroup !== undefined) && kind !== "systemd")
+  if ((device || display || modelServer !== undefined || deviceDirectory !== undefined || deviceGroup !== undefined) && kind !== "systemd")
     throw new UsageError("a spoken device's units are systemd units (--kind systemd)", SERVICE_USAGE);
   const gpio = args.switches.has("--gpio");
   const usbArrayFlag = flags.get("--usb-array");
   if (!device && (sidecar !== undefined || gpio || usbArrayFlag !== undefined))
     throw new UsageError("--sidecar, --gpio and --usb-array are for the sidecar's unit (--device)", SERVICE_USAGE);
-  if (!device && !display && ownerLabel !== undefined)
-    throw new UsageError("--owner-label is for the sidecar's unit (--device) or the screen's (--display)", SERVICE_USAGE);
+  if (!device && !display && modelServer === undefined && ownerLabel !== undefined)
+    throw new UsageError(
+      "--owner-label is for the sidecar's unit (--device), the screen's (--display) or the model server's (--model-server)",
+      SERVICE_USAGE,
+    );
+  if (modelServer !== undefined) {
+    const unitOnly = [
+      ["--device-dir", deviceDirectory !== undefined],
+      ["--device-group", deviceGroup !== undefined],
+      ["--group", flags.has("--group")],
+    ].find(([, given]) => given === true);
+    if (unitOnly !== undefined) throw new UsageError(`${String(unitOnly[0])} is not for the model server's unit`, SERVICE_USAGE);
+  }
   const usbIds = usbArrayFlag === undefined ? undefined : /^([0-9a-fA-F]{4}):([0-9a-fA-F]{4})$/.exec(usbArrayFlag);
   if (usbIds === null)
     throw new UsageError(
@@ -316,7 +388,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     );
   const usbArray =
     usbIds === undefined ? undefined : { vendor: (usbIds[1] as string).toLowerCase(), product: (usbIds[2] as string).toLowerCase() };
-  if (device || display) {
+  if (device || display || modelServer !== undefined) {
     const ownerOnly = [
       ["--serve-arg", serveArgs.length > 0],
       ["--log-dir", flags.has("--log-dir")],
@@ -332,7 +404,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     ].find(([, given]) => given === true);
     if (ownerOnly !== undefined)
       throw new UsageError(
-        `${String(ownerOnly[0])} is for the owner's unit, not the ${device ? "sidecar's (--device)" : "screen's (--display)"}`,
+        `${String(ownerOnly[0])} is for the owner's unit, not the ${device ? "sidecar's (--device)" : display ? "screen's (--display)" : "model server's (--model-server)"}`,
         SERVICE_USAGE,
       );
   }
@@ -359,6 +431,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   let unitLabel = label;
   if (flags.get("--label") === undefined && device) unitLabel = DEFAULT_DEVICE_SIDECAR_LABEL;
   if (flags.get("--label") === undefined && display) unitLabel = DEFAULT_DISPLAY_LABEL;
+  if (flags.get("--label") === undefined && modelServer !== undefined) unitLabel = MODEL_SERVER_DEFAULTS[modelServer].label;
 
   return {
     command: "service",
@@ -397,6 +470,17 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(display
         ? { display: { rendererPath: renderer ?? DEFAULT_DISPLAY_RENDERER_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
         : {}),
+      ...(modelServer === undefined
+        ? {}
+        : {
+            modelServer: {
+              server: modelServer,
+              serverPath: serverPath ?? MODEL_SERVER_DEFAULTS[modelServer].serverPath,
+              ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL,
+              ...(modelFile === undefined ? {} : { modelFile }),
+              ...(serverArgs.length === 0 ? {} : { serverArgs }),
+            },
+          }),
     },
   };
 }

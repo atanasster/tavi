@@ -46,12 +46,22 @@ function hardwareRules(input: DeviceSidecarUnitInput): readonly string[] {
   return rules;
 }
 
+/** Why `value` is not a path systemd takes as one word (absolute, no whitespace, quote, escape or specifier); undefined when it is. */
+export function unitPathProblem(value: string): string | undefined {
+  if (!value.startsWith("/")) return "not absolute";
+  if (hasUnsafeUnitChar(value) || /[\s%$"'\\]/.test(value)) return "a character systemd reads as more than itself";
+  return undefined;
+}
+
+/** Whether `arg` is one word of a model server's `ExecStart=`: no whitespace, quotes, `%`, `$` or backslash. */
+export const isServerArgWord = (arg: string): boolean => arg !== "" && !hasUnsafeUnitChar(arg) && !/[\s%$"'\\]/.test(arg);
+
 /** A path systemd takes as one word: absolute, no whitespace, nothing that breaks a line. */
 function unitPath(name: string, value: string): string {
-  if (!value.startsWith("/") || hasUnsafeUnitChar(value) || /[\s%$]/.test(value))
+  if (unitPathProblem(value) !== undefined)
     throw new TaviError(
       "INVALID_INPUT",
-      `${name} must be an absolute path with no whitespace, %, $ or control characters, received ${JSON.stringify(value)}`,
+      `${name} must be an absolute path with no whitespace, quotes, %, $, backslash or control characters, received ${JSON.stringify(value)}`,
     );
   return value;
 }
@@ -217,6 +227,126 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
+`;
+}
+
+/** The local model servers `tavi service unit --model-server` renders a unit for. */
+export const MODEL_SERVERS = ["llama", "ollama"] as const;
+export type ModelServer = (typeof MODEL_SERVERS)[number];
+
+/** Each server's unit label, binary and account by default, and the loopback port the matching setup preset reads. */
+export const MODEL_SERVER_DEFAULTS: Readonly<
+  Record<ModelServer, { readonly label: string; readonly serverPath: string; readonly port: number; readonly preset: string }>
+> = {
+  llama: { label: "dev.tavi.llama", serverPath: "/usr/local/bin/llama-server", port: 9931, preset: "llamacpp" },
+  ollama: { label: "dev.tavi.ollama", serverPath: "/usr/local/bin/ollama", port: 11434, preset: "ollama" },
+};
+export const DEFAULT_MODEL_ACCOUNT = "tavi-model";
+
+export interface ModelServerUnitInput {
+  readonly server: ModelServer;
+  readonly label: string;
+  /** The owner's unit, which this one starts before. */
+  readonly ownerLabel: string;
+  readonly serverPath: string;
+  /** llama: the GGUF model, required. */
+  readonly modelFile?: string;
+  /** More of the server's own arguments (llama: `--mmproj …`, `-c 16384`), each one word. */
+  readonly serverArgs?: readonly string[];
+  readonly user: string;
+}
+
+/**
+ * The systemd unit for the model server a device's owner talks to on this board: `llama-server`, or Ollama. It runs
+ * as an account of its own, listening on loopback only at the port the matching `tavi setup` preset reads, restarted
+ * whenever it stops (`Restart=always`), and ordered before the owner (`Before=`), whose own unit should name it in
+ * `--after-unit` so the first turn after a boot finds the model loaded. It keeps the default OOM score (0): under
+ * memory pressure the kernel kills it before the owner (`-500`) and the sidecar (`-900`), so a device that stops
+ * thinking can still say so, and systemd starts it again.
+ */
+export function renderModelServerUnit(input: ModelServerUnitInput): string {
+  const server = unitPath("--server", input.serverPath);
+  const defaults = MODEL_SERVER_DEFAULTS[input.server];
+  for (const [name, value] of [
+    ["--label", input.label],
+    ["--owner-label", input.ownerLabel],
+  ] as const)
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(value)) throw new TaviError("INVALID_INPUT", `${name} must match [A-Za-z0-9._-]{1,64}`);
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/.test(input.user))
+    throw new TaviError("INVALID_INPUT", "the model server's account must be an account name ([A-Za-z0-9_.-], at most 32)");
+  if (input.user === "root" || input.user === "0")
+    throw new TaviError("INVALID_INPUT", "the model server never runs as root: give it an account of its own (--user)");
+  const extra = input.serverArgs ?? [];
+  for (const arg of extra)
+    if (!isServerArgWord(arg))
+      throw new TaviError(
+        "INVALID_INPUT",
+        `--server-arg must be one word with no quotes, %, $ or backslash, received ${JSON.stringify(arg)}`,
+      );
+  const state = `/var/lib/${input.label}`;
+  let exec: string;
+  let environment: string[];
+  let network: string;
+  if (input.server === "llama") {
+    if (input.modelFile === undefined)
+      throw new TaviError("INVALID_INPUT", "llama-server needs its model: --model-file <path to the .gguf>");
+    const model = unitPath("--model-file", input.modelFile);
+    exec = [server, "-m", model, "--host", "127.0.0.1", "--port", String(defaults.port), ...extra].join(" ");
+    environment = [];
+    // It serves on loopback, and reaches nothing else.
+    network = "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nIPAddressAllow=localhost\nIPAddressDeny=any";
+  } else {
+    if (input.modelFile !== undefined)
+      throw new TaviError("INVALID_INPUT", "--model-file is llama-server's: Ollama pulls its models (ollama pull)");
+    exec = [server, "serve", ...extra].join(" ");
+    environment = [
+      `Environment=OLLAMA_HOST=127.0.0.1:${String(defaults.port)}`,
+      `Environment=OLLAMA_MODELS=${state}/models`,
+      `Environment=HOME=${state}`,
+    ];
+    // `ollama pull` downloads through the server: it needs the network.
+    network = "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6";
+  }
+  const pull =
+    input.server === "ollama" ? `\n# Then fetch a model with: OLLAMA_HOST=127.0.0.1:${String(defaults.port)} ollama pull <model>` : "";
+  return `# Generated by \`tavi service unit --model-server ${input.server}\`. Review before installing:
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin --user-group ${input.user}
+#   sudo cp ${input.label}.service /etc/systemd/system/${input.label}.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ${input.label}${pull}
+# It listens on 127.0.0.1:${String(defaults.port)}, where \`tavi setup --preset ${defaults.preset}\` connects. Start the owner after it:
+#   tavi service unit --after-unit ${input.label}.service …
+[Unit]
+Description=Model server for tavi serve (${input.server === "llama" ? "llama-server" : "Ollama"})
+After=network.target
+Before=${input.ownerLabel}.service
+
+[Service]
+Type=simple
+User=${input.user}
+Group=${input.user}
+ExecStart=${exec}
+${environment.length === 0 ? "" : `${environment.join("\n")}\n`}StateDirectory=${input.label}
+StateDirectoryMode=0700
+Restart=always
+RestartSec=2
+# The default score, said out loud: under memory pressure the kernel kills this before the owner and the sidecar.
+OOMScoreAdjust=0
+${network}
+NoNewPrivileges=yes
+PrivateTmp=yes
+# No devices: a CPU build needs none. A build that runs on the GPU needs its device: drop this line, or allow it.
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes

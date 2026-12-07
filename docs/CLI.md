@@ -3196,11 +3196,16 @@ A spoken device runs two units: the owner's and its sidecar's (`tavi-device`), b
 
 - `--display`: render the screen's unit instead (default label `dev.tavi.display`), for a renderer that draws what the owner shows on a panel at the board. It runs as `--user` (default `tavi-display`, never root, and never the device folder's group itself), with the device folder's group (`--device-group`, default `tavi-device`) as its group so it reaches the owner's socket, and its own group as its only other one. It has the panel and the touch screen only (`DevicePolicy=closed`, `DeviceAllow=char-drm rw`, `char-input rw`), and the unit's header prints the udev rules that make the DRM card and the touch screens (`ID_INPUT_TOUCHSCREEN`) its own group's (saved as `70-<label>.rules`, after the rules that mark a touch screen), so the sidecar, in the folder's group only, gets neither. No sound, no camera (it is not in `video`, which on most boards opens the cameras too), no network (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`) and nothing writable. It is meant for a renderer that draws in software into the panel's own buffer as its only master (no compositor or boot splash holding it) and reads the touch screen by its path: no GPU render node and no udev monitor. The owner's flags, `--device`, `--sidecar`, `--gpio` and `--usb-array` are refused with it.
 - `--renderer <path>`: the renderer binary (default `/usr/local/bin/tavi-display`), started with `--device-dir <path>`.
+- `--model-server <llama|ollama>`: render the board's model server's unit instead (default label `dev.tavi.llama` or `dev.tavi.ollama`). It runs as `--user` (default `tavi-model`, its own group), listens on `127.0.0.1` at the port the matching setup preset reads (`llama-server` on 9931 for `tavi setup --preset llamacpp`, Ollama on 11434), is restarted whenever it stops (`Restart=always`), keeps the default OOM score so the kernel kills it before the owner and the sidecar, and starts before the owner's unit (`Before=`, the owner's label from `--owner-label`, default `dev.tavi.serve`); give the owner's unit `--after-unit <its label>.service` so the owner waits for it. `llama` needs `--model-file <path>` (the `.gguf`) and reaches nothing but loopback (`IPAddressDeny=any`); Ollama keeps its models in its state folder (`/var/lib/<label>/models`) and keeps the network it pulls them over. No devices (`PrivateDevices=yes`): a build that runs on the GPU needs that line dropped. The owner's flags, `--device-dir`, `--device-group` and `--group` are refused with it.
+- `--server <path>`: the server binary (default `/usr/local/bin/llama-server`, or `/usr/local/bin/ollama`).
+- `--model-file <path>`: `llama-server`'s model, passed as `-m`.
+- `--server-arg <arg>` (repeatable): one more of the server's own arguments, each one word, such as `--server-arg=--mmproj --server-arg=/var/lib/models/mmproj.gguf --server-arg=-c --server-arg=16384`.
 
 ```bash
 tavi service unit --user tavi --device-dir /run/tavi-device --out dev.tavi.serve.service
 tavi service unit --device --out dev.tavi.device.service
 tavi service unit --display --out dev.tavi.display.service
+tavi service unit --model-server llama --model-file /var/lib/models/model.gguf --out dev.tavi.llama.service
 ```
 
 #### Windows: a logon task

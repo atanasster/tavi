@@ -229,3 +229,78 @@ describe("tavi service unit for a spoken device's screen", () => {
     }
   });
 });
+
+describe("tavi service unit for the board's model server", () => {
+  it("renders llama-server's unit: its own account, on loopback at the preset's port, restarted, and before the owner", async () => {
+    const { code, out, err } = await unitOf(
+      "--model-server",
+      "llama",
+      "--model-file",
+      "/var/lib/models/qwen.gguf",
+      "--server-arg=--mmproj",
+      "--server-arg=/var/lib/models/mmproj.gguf",
+      "--server-arg=-c",
+      "--server-arg=16384",
+    );
+    expect(code, err).toBe(EXIT.ok);
+    for (const line of [
+      "User=tavi-model",
+      "ExecStart=/usr/local/bin/llama-server -m /var/lib/models/qwen.gguf --host 127.0.0.1 --port 9931 --mmproj /var/lib/models/mmproj.gguf -c 16384",
+      "Before=dev.tavi.serve.service",
+      "Restart=always",
+      "OOMScoreAdjust=0",
+      "IPAddressDeny=any",
+      "ProtectSystem=strict",
+      "tavi service unit --after-unit dev.tavi.llama.service",
+      "tavi setup --preset llamacpp",
+    ])
+      expect(out).toContain(line);
+    expect(out).toContain("sudo cp dev.tavi.llama.service /etc/systemd/system/dev.tavi.llama.service");
+    // The owner's unit names it, and starts after it.
+    const owner = await unitOf("--after-unit", "dev.tavi.llama.service");
+    expect(owner.out).toContain("After=network-online.target dev.tavi.llama.service");
+  });
+
+  it("renders Ollama's: its models in its own state folder, the network it pulls them over, and the owner it starts before", async () => {
+    const { code, out, err } = await unitOf("--model-server", "ollama", "--owner-label", "dev.tavi.kitchen", "--label", "ollama-kitchen");
+    expect(code, err).toBe(EXIT.ok);
+    for (const line of [
+      "ExecStart=/usr/local/bin/ollama serve",
+      "Environment=OLLAMA_HOST=127.0.0.1:11434",
+      "Environment=OLLAMA_MODELS=/var/lib/ollama-kitchen/models",
+      "StateDirectory=ollama-kitchen",
+      "Before=dev.tavi.kitchen.service",
+      "Restart=always",
+    ])
+      expect(out).toContain(line);
+    expect(out).not.toContain("IPAddressDeny");
+  });
+
+  it("refuses what the model server's unit does not take", async () => {
+    for (const [args, reason] of [
+      [["--model-server", "llama"], /needs its model: --model-file/],
+      [["--model-server", "ollama", "--model-file", "/m.gguf"], /Ollama pulls its models/],
+      [["--model-server", "vllm"], /must be one of llama, ollama/],
+      [["--model-server", "llama", "--model-file", "m.gguf"], /absolute path/],
+      [["--model-server", "llama", "--model-file", "/m.gguf", "--server-arg=a b"], /one word/],
+      [["--model-server", "llama", "--model-file", "/m.gguf", "--display"], /render different units/],
+      [
+        ["--model-server", "llama", "--model-file", "/m.gguf", "--after-unit", "x.service"],
+        /is for the owner's unit, not the model server's/,
+      ],
+      [["--model-server", "ollama", "--device-dir", "/run/tavi-device"], /is not for the model server's unit/],
+      [["--model-file", "/m.gguf"], /are for the model server's unit/],
+      [["--model-server", "llama", "--model-file", '/m"x.gguf'], /--model-file must be an absolute path/],
+      [["--model-server", "ollama", "--server", "/opt/o\\llama"], /--server must be an absolute path/],
+      [["--model-server", "ollama", "--user", "root"], /never runs as root/],
+    ] as const) {
+      const refused = await unitOf(...args);
+      expect(refused.code, args.join(" ")).toBe(EXIT.usage);
+      expect(refused.err, args.join(" ")).toMatch(reason);
+    }
+    // A systemd unit only: never one rendered for launchd under its name.
+    const io = capture();
+    expect(await main(["service", "unit", "--kind", "launchd", "--model-server", "ollama"], { io: io.io })).toBe(EXIT.usage);
+    expect(io.err()).toMatch(/systemd units/);
+  });
+});

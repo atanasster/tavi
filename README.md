@@ -260,7 +260,8 @@ WSL1 cannot run the sandbox. On WSL2 keep the data directory on the Linux filesy
 **Small devices.** On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
 runs SQLite in-process with a small cache, `tavi config set tools.profile compact`
 keeps a short tool list for an 8K–16K local model, `tavi serve --profile device`
-suits a board that speaks its replies (it answers under the voice prompt), and Tavi also runs under Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
+suits a board that speaks its replies (it answers under the voice prompt), `tavi service unit --model-server llama`
+keeps the board's `llama-server` (or Ollama) running and started before the owner, and Tavi also runs under Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
 walks through it.
 
 **Physical agent.** A small board with a microphone and a speaker becomes

@@ -7,6 +7,8 @@ import {
   DEFAULT_DISPLAY_ACCOUNT,
   renderDeviceSidecarUnit,
   renderDisplayUnit,
+  renderModelServerUnit,
+  DEFAULT_MODEL_ACCOUNT,
 } from "./device-unit.js";
 import {
   renderServiceUnit,
@@ -211,6 +213,24 @@ function displayUnit(options: ServiceCommandOptions, display: NonNullable<Servic
   return printOrWriteUnit(options, unit, io);
 }
 
+/** `tavi service unit --model-server`: the model server's unit, printed or written as the owner's is. */
+function modelServerUnit(
+  options: ServiceCommandOptions,
+  modelServer: NonNullable<ServiceCommandOptions["modelServer"]>,
+  io: CliIo,
+): number {
+  const unit = renderModelServerUnit({
+    server: modelServer.server,
+    label: options.label,
+    ownerLabel: modelServer.ownerLabel,
+    serverPath: modelServer.serverPath,
+    user: options.user ?? DEFAULT_MODEL_ACCOUNT,
+    ...(modelServer.modelFile === undefined ? {} : { modelFile: modelServer.modelFile }),
+    ...(modelServer.serverArgs === undefined ? {} : { serverArgs: modelServer.serverArgs }),
+  });
+  return printOrWriteUnit(options, unit, io);
+}
+
 /** A device unit, written to `--out` or printed with how to install it. */
 function printOrWriteUnit(options: ServiceCommandOptions, unit: string, io: CliIo): number {
   if (options.out !== undefined) {
@@ -248,6 +268,7 @@ export async function serviceCommand(
   try {
     if (options.device !== undefined) return deviceSidecarUnit(options, options.device, io);
     if (options.display !== undefined) return displayUnit(options, options.display, io);
+    if (options.modelServer !== undefined) return modelServerUnit(options, options.modelServer, io);
     // `process.argv[1]` is the entry point the operator actually ran, which is
     // what a service must re-run; falling back to it rather than to a hardcoded
     // path keeps a globally-installed `tavi` working.
