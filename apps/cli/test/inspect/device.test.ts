@@ -79,4 +79,45 @@ describe("device lines on the inspector feed", () => {
     expect(JSON.stringify(watched.sent)).not.toContain("kitchen");
     inspectDeviceState(feed([]).port, { level: "minimal", reasons: [] }, undefined);
   });
+
+  it("counts speech not acted on for its direction, and says nothing of it while there was none", () => {
+    const watched = feed(["device.state"]);
+    const sources = [
+      { source: "device", received: 1, started: 1, debounced: 0, rateLimited: 0, quiet: 0, notWanted: 0, flooded: 0, unknown: 0 },
+    ];
+    const normal = { level: "normal", reasons: [] } as const;
+    inspectDeviceState(watched.port, normal, { sources, muted: false, paused: false, ignoredSpeech: 0 });
+    inspectDeviceState(watched.port, normal, { sources, muted: false, paused: false, ignoredSpeech: 3 });
+    expect(watched.sent.map((event) => (event.kind === "device.state" ? event.world : undefined))).toEqual([
+      { sources: 1, received: 1, started: 1, heldBack: 0, unknown: 0, muted: false, paused: false },
+      { sources: 1, received: 1, started: 1, heldBack: 0, unknown: 0, muted: false, paused: false, ignoredSpeech: 3 },
+    ]);
+  });
+
+  it("sends a line of speech not acted on as the stages log keeps it, each of its fields as it is", () => {
+    const watched = feed(["stage.timing"]);
+    inspectDeviceLine(watched.port, "stage.timing", {
+      at: "2026-12-06T10:00:00.000Z",
+      key: "device:u1",
+      ignored: "direction",
+      speech: "utterance",
+      azimuthDeg: 145,
+      sector: "130..160",
+    });
+    inspectDeviceLine(watched.port, "stage.timing", { at: "2026-12-06T10:00:01.000Z", ignored: "direction", speech: "wake", beam: 2 });
+    expect(watched.sent).toEqual([
+      {
+        kind: "stage.timing",
+        line: {
+          at: "2026-12-06T10:00:00.000Z",
+          key: "device:u1",
+          ignored: "direction",
+          speech: "utterance",
+          azimuthDeg: 145,
+          sector: "130..160",
+        },
+      },
+      { kind: "stage.timing", line: { at: "2026-12-06T10:00:01.000Z", ignored: "direction", speech: "wake", beam: 2 } },
+    ]);
+  });
 });

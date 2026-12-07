@@ -18,9 +18,10 @@ import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /**
  * The inspector feed's promise, end to end: a turn against a stub model, with a canary planted in every text field a
- * turn has (mailbox text included), and a watch on every kind. No frame carries a canary or a private-state key; each parses strictly and fits
- * its bound; a record the operator's view hides is never named; what the feed named resolves to "not found" once
- * forgotten; and the owner opens no connection of its own.
+ * turn has (mailbox text included, and the recognition hints a device would be sent: the device endpoint's own test
+ * watches the feed while they are), and a watch on every kind. No frame carries a canary or a private-state key; each
+ * parses strictly and fits its bound; a record the operator's view hides is never named; what the feed named resolves
+ * to "not found" once forgotten; and the owner opens no connection of its own.
  */
 
 const CANARY = "canary-redaction-5d1e";
@@ -159,6 +160,31 @@ describe("the inspector feed carries no text", () => {
           preferenceValue: `dry ${CANARY}`,
         },
         "remember-tone",
+      ),
+    );
+
+    // Recognition hints for a device: the workspace's own, and one the person taught as a memory, which turns may read.
+    const settings = handle.runtime.store.asPort().repositories.workspaceSettings;
+    await settings.set({
+      workspaceId: "default",
+      settings: { voiceHints: [{ phrase: `Zlatina ${CANARY}`, soundsLike: [`Slatina ${CANARY}`] }] },
+      expectedRevision: (await settings.get("default")).revision,
+      actor: "operator",
+      now: new Date().toISOString(),
+    });
+    ok(
+      await client.request(
+        "memory",
+        {
+          action: "remember",
+          kind: "preference",
+          scope: "personal",
+          title: `How Pirin is said ${CANARY}`,
+          body: `Pirin is the dog. ${CANARY}`,
+          preferenceKey: "voice.hint.pirin",
+          preferenceValue: `Pirin ${CANARY}`,
+        },
+        "remember-hint",
       ),
     );
 

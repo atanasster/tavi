@@ -16,6 +16,7 @@ import {
   DISPLAY_MAX_SINKS,
   type DeviceUtteranceResult,
   encodeMotionFrame,
+  INSPECT_EVENT_KINDS,
   motionLineReader,
   defaultHeartbeatConfig,
 } from "@tavi/contracts";
@@ -166,17 +167,20 @@ async function attachDevice(directory: string, token?: string, speaks?: number):
   });
 }
 
-/** The `kind` events an inspector watching `directory`'s owner is sent, as they come. */
-async function watchInspect<K extends InspectEvent["kind"]>(directory: string, kind: K): Promise<Extract<InspectEvent, { kind: K }>[]> {
+/** The events of `kinds` an inspector watching `directory`'s owner is sent, as they come. */
+async function watchInspect<K extends InspectEvent["kind"]>(
+  directory: string,
+  ...kinds: readonly K[]
+): Promise<Extract<InspectEvent, { kind: K }>[]> {
   const owner = await findLiveOwner(directory);
   if (owner === undefined) throw new Error("no owner");
   const watcher = await createIpcClient({ ...owner, maxAttempts: 1 });
   running.push(() => watcher.close());
   const seen: Extract<InspectEvent, { kind: K }>[] = [];
   watcher.onInspect((frame) => {
-    if (frame.event.kind === kind) seen.push(frame.event as Extract<InspectEvent, { kind: K }>);
+    if ((kinds as readonly string[]).includes(frame.event.kind)) seen.push(frame.event as Extract<InspectEvent, { kind: K }>);
   });
-  expect((await watcher.request("inspect", { action: "watch", kinds: [kind] }, `watch-${kind}`)).ok).toBe(true);
+  expect((await watcher.request("inspect", { action: "watch", kinds: [...kinds] }, `watch-${String(kinds.length)}`)).ok).toBe(true);
   return seen;
 }
 
@@ -1786,6 +1790,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const handle = await startDevice(directory);
     const repositories = handle.runtime.store.asPort().repositories;
     await setSettings(repositories, { voiceIgnoreDirections: [{ fromDeg: 130, toDeg: 160, label: "tv" }], voiceIgnoreBeams: [5] });
+    const timings = await watchInspect(directory, "stage.timing");
+    const states = await watchInspect(directory, "device.state");
     const device = await attachDevice(directory);
     const tv = { azimuthDeg: 145, confidence: 0.9 };
     expect((await device.request("device", { action: "wake", source: tv }, "w1")).result).toEqual({
@@ -1842,6 +1848,18 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const log = readFileSync(stages, "utf8");
     expect(log).toContain('"speech":"utterance","azimuthDeg":145,"sector":"130..160:tv"');
     expect(log).not.toContain("the news");
+    // The inspector feed is told each line, numbers only, and the count as the switch moved.
+    const ignored = () => timings.filter((timing) => timing.line["ignored"] === "direction");
+    await waitFor(() => ignored().length === 4);
+    expect(ignored().map((timing) => [timing.line["speech"], timing.line["azimuthDeg"] ?? timing.line["beam"]])).toEqual([
+      ["wake", 145],
+      ["utterance", 145],
+      ["utterance", 5],
+      ["interrupt", 145],
+    ]);
+    expect(JSON.stringify(timings)).not.toContain("the news");
+    await waitFor(() => states.some((state) => state.world?.["muted"] === true));
+    expect(states.find((state) => state.world?.["muted"] === true)?.world).toMatchObject({ ignoredSpeech: 4 });
   });
 
   it("refuses a speech source from a sidecar that agreed device protocol 9", async () => {
@@ -1918,6 +1936,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       body: "Reply in Bulgarian",
     });
     const wire: string[] = [];
+    const feed = await watchInspect(directory, ...INSPECT_EVENT_KINDS);
     const newer = await attachDevice(directory);
     const older = await attachDevice(directory, undefined, DEVICE_PROTOCOL_MIN_VERSION);
     const pushed: { revision: number; phrases: readonly { phrase: string }[] }[] = [];
@@ -1970,6 +1989,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(sent).not.toContain(kept.recordId);
     expect(sent).not.toContain("Secretname");
     expect(sent).not.toContain("Bulgarian");
+    // Nor does the inspector feed, watching every kind while the hints went out, carry a hint or its memory's words.
+    const shown = JSON.stringify(feed);
+    for (const secret of [CANARY, "Zlatina", "Slatina", "Davy", "Pendingname", "Secretname"]) expect(shown).not.toContain(secret);
   });
 
   it("learns a sector from dismissed requests, proposes it once, and ignores speech from it once approved, until a hand-set wins", async () => {
