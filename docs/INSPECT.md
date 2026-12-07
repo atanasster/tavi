@@ -51,7 +51,7 @@ Nothing is built while nobody watches. Each place that would emit an event asks 
 | `model.call` | A call's ledger row as it starts and settles: connection, model, purpose, state, timings, token usage, estimated cost, whether the model is local |
 | `memory.used` | The records a turn's call answered with, by id and revision |
 | `memory.proposed` | A proposal filed: its ids and kind, who proposed it, where it came from (`tool`, `capture`, `idle-review`, `consolidation`) and its integrity |
-| `label.changed` | A turn's label, when it differs from the last one sent: what `tavi tasks label` answers |
+| `label.changed` | A turn's label, when it differs from the last one sent: what `tavi tasks label` answers, less each source's title |
 | `heartbeat.tick` | A heartbeat check was recorded: when, why it woke and how it ended |
 | `routine.run` | A routine's run changed state |
 | `sensor.decision` | The line the device's `decisions.jsonl` got |

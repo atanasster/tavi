@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-import { IntegritySchema, LabelSummarySchema, utf8Bytes } from "./content-label.js";
+import {
+  CONTENT_LABEL_LIMITS,
+  IntegritySchema,
+  LabelRefSchema,
+  type LabelSummary,
+  LabelSummarySchema,
+  utf8Bytes,
+} from "./content-label.js";
 import { redactToolText, scrubCredentialText } from "./redaction.js";
 import { DEVICE_QOS_LEVELS, DEVICE_QOS_REASONS } from "./device-ipc.js";
 import { PRIVATE_STATE_KEYS } from "./events.js";
@@ -44,6 +51,20 @@ export function inspectText(text: string): string {
 }
 
 const count = z.number().int().nonnegative();
+
+/**
+ * A label as the feed shows it: the summary without what each source says about itself (a ref's `title`, a page's
+ * or a message's own words). Where it came from (`source`, `ref`, `host`) and when stay.
+ */
+export const InspectLabelSchema = LabelSummarySchema.extend({
+  refs: z.array(LabelRefSchema.omit({ title: true })).max(CONTENT_LABEL_LIMITS.summaryRefs),
+});
+export type InspectLabel = z.infer<typeof InspectLabelSchema>;
+
+/** `label` without its refs' titles (`InspectLabelSchema`). */
+export function inspectLabel(label: LabelSummary): InspectLabel {
+  return { ...label, refs: label.refs.map(({ title: _title, ...rest }) => rest) };
+}
 const tokens = count;
 /** A free-text field: scrubbed by the owner, and short. */
 const InspectTextSchema = z
@@ -196,7 +217,7 @@ const LabelChangedSchema = z.strictObject({
   kind: z.literal("label.changed"),
   workspaceId: IdSchema,
   taskId: IdSchema,
-  label: LabelSummarySchema,
+  label: InspectLabelSchema,
 });
 
 /** The heartbeat ticked. */
@@ -314,7 +335,7 @@ export const INSPECT_SNAPSHOT_LIMITS = { tasks: 100, plugins: 256, modelCalls: 5
 export const InspectSnapshotSchema = z.strictObject({
   v: z.literal(INSPECT_FEED_VERSION),
   tasks: z
-    .array(z.strictObject({ taskId: IdSchema, workspaceId: IdSchema, status: z.enum(TASK_STATUSES), label: LabelSummarySchema.nullable() }))
+    .array(z.strictObject({ taskId: IdSchema, workspaceId: IdSchema, status: z.enum(TASK_STATUSES), label: InspectLabelSchema.nullable() }))
     .max(INSPECT_SNAPSHOT_LIMITS.tasks),
   plugins: z
     .array(z.strictObject({ pluginId: z.string().min(1).max(128), state: z.string().min(1).max(64) }))

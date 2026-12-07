@@ -1,5 +1,6 @@
 import {
   INSPECT_SNAPSHOT_LIMITS,
+  inspectLabel,
   type HeartbeatTickRecord,
   type InspectEvent,
   type InspectSnapshot,
@@ -58,7 +59,7 @@ export async function inspectSnapshot(deps: InspectSnapshotDependencies, taskId?
         taskId: task.taskId,
         workspaceId: task.workspaceId,
         status: task.status,
-        label: await deps.label(task),
+        label: await deps.label(task).then((label) => (label === null ? null : inspectLabel(label))),
       })),
     ),
     plugins: (await deps.plugins()).slice(0, INSPECT_SNAPSHOT_LIMITS.plugins),

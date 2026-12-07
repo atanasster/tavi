@@ -122,4 +122,17 @@ describe("inspect snapshot", () => {
     expect(context?.hidden).toBe(2);
     expect(JSON.stringify(taken)).not.toContain("mem-gone");
   });
+
+  it("gives each task's label without what its sources say of themselves", async () => {
+    const titled = {
+      integrity: "untrusted" as const,
+      sources: ["web" as const],
+      principals: [],
+      confidentiality: "public" as const,
+      refs: [{ source: "web" as const, ref: "call-1", host: "example.com", title: "A page's own words", at: "2026-12-06T10:00:00.000Z" }],
+    };
+    const taken = InspectSnapshotSchema.parse(await inspectSnapshot(deps({ label: async () => titled })));
+    expect(taken.tasks[0]?.label?.refs).toEqual([{ source: "web", ref: "call-1", host: "example.com", at: "2026-12-06T10:00:00.000Z" }]);
+    expect(JSON.stringify(taken)).not.toContain("own words");
+  });
 });

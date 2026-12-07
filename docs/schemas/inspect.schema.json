@@ -827,10 +827,6 @@
                         "type": "string",
                         "maxLength": 253
                       },
-                      "title": {
-                        "type": "string",
-                        "maxLength": 120
-                      },
                       "at": {
                         "type": "string",
                         "format": "date-time",
@@ -1267,10 +1263,6 @@
                             "host": {
                               "type": "string",
                               "maxLength": 253
-                            },
-                            "title": {
-                              "type": "string",
-                              "maxLength": 120
                             },
                             "at": {
                               "type": "string",

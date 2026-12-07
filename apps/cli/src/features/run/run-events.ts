@@ -17,6 +17,7 @@ import {
   type AdmissionResult,
   type AdmitInput,
   type ClientEvent,
+  inspectLabel,
   type InspectPort,
   type LabelSummary,
   type ModelEvent,
@@ -709,14 +710,14 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
         reason: errorMessage(error),
       });
     }
-    if (LABEL_MOVES.has(event.kind)) inspectLabel(taskId);
+    if (LABEL_MOVES.has(event.kind)) tellLabel(taskId);
   };
 
   /** The label last sent on the feed per task (JSON), the oldest forgotten first: one that differs is sent. */
   const labelsSent = new Map<string, string>();
   /** Each task's label reads, one after another, so a later read is never sent before an earlier one. */
   const labelReads = new Map<string, Promise<void>>();
-  const inspectLabel = (taskId: string): void => {
+  const tellLabel = (taskId: string): void => {
     const inspect = options.inspect;
     const read = inspect?.label;
     if (inspect === undefined || read === undefined) return;
@@ -729,12 +730,14 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
       .then(async () => {
         const current = await read(taskId);
         if (current === undefined) return;
-        const key = JSON.stringify(current.label);
+        // As the feed shows it: without what each source says about itself.
+        const label = inspectLabel(current.label);
+        const key = JSON.stringify(label);
         if (labelsSent.get(taskId) === key) return;
         labelsSent.delete(taskId);
         labelsSent.set(taskId, key);
         if (labelsSent.size > LABELS_REMEMBERED) labelsSent.delete(labelsSent.keys().next().value as string);
-        inspect.port.emit({ kind: "label.changed", workspaceId: current.workspaceId, taskId, label: current.label });
+        inspect.port.emit({ kind: "label.changed", workspaceId: current.workspaceId, taskId, label });
       })
       .catch((error: unknown) => inspect.onError?.(error))
       .finally(() => {
