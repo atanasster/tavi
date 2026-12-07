@@ -287,6 +287,23 @@ describe("configured workspace default", () => {
     expect(withDefault.options.model).toBe("configured-model");
     expect(withDefault.connection?.baseUrl).toBe("http://127.0.0.1:9/v1");
 
+    // A low-memory `serve` reads it in-process, as its runtime will: no worker thread, whose isolate's pages V8 would
+    // keep resident until its memory reducer runs. The default still reads it in worker threads.
+    let workersStarted = 0;
+    const countWorker = (): void => {
+      workersStarted += 1;
+    };
+    process.on("worker", countWorker);
+    try {
+      const inProcess = await resolveModelTarget(bare, { requireTarget: false, persistenceMode: "in-process" });
+      expect([inProcess.options.connectionId, inProcess.options.model]).toEqual(["configured", "configured-model"]);
+      expect(workersStarted).toBe(0);
+      await resolveModelTarget(bare, { requireTarget: false });
+      expect(workersStarted).toBe(2);
+    } finally {
+      process.off("worker", countWorker);
+    }
+
     // Nothing configured: `serve` still starts, on the historical placeholders.
     const unresolved = await resolveModelTarget({ ...bare, dataDirectory: directories.create() }, { requireTarget: false });
     expect(unresolved.options.connectionId).toBeUndefined();

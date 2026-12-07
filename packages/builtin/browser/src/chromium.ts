@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Worker } from "node:worker_threads";
+import { execFile } from "node:child_process";
 
 import { refusedEarly, type RenderCapabilities } from "@tavi/contracts";
 import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, LaunchOptions } from "playwright";
@@ -139,33 +139,62 @@ export function playwrightRenderCapabilities(installed: () => boolean = playwrig
   };
 }
 
-/** Read in a worker: it imports Playwright, says where its Chromium is, and exits. */
+/** Run in a child process: it imports Playwright (its URL the one argument), prints where its Chromium is, and exits. */
 const EXECUTABLE_PATH_SOURCE = `
-const { parentPort, workerData } = require("node:worker_threads");
-import(workerData.url).then(
-  ({ chromium }) => parentPort.postMessage({ path: chromium.executablePath() }),
-  (error) => parentPort.postMessage({ error: String(error?.message ?? error) }),
+import(process.argv[1]).then(
+  ({ chromium }) => process.stdout.write(JSON.stringify({ path: chromium.executablePath() })),
+  (error) => process.stdout.write(JSON.stringify({ error: String(error?.message ?? error) })),
 );`;
 
+/** How long the child that reads the path may take: loading Playwright on a small board is well under it. */
+const EXECUTABLE_PATH_TIMEOUT_MS = 30_000;
+
+/** Each Playwright's answer, by its URL: its Chromium's path does not change while it stays installed. */
+const executablePaths = new Map<string, Promise<string>>();
+
 /**
- * Where Playwright's Chromium is (or would be): read in a worker that exits after, so Playwright's code is never
- * kept in this thread's heap only to answer whether a browser is installed (`tavi doctor`, the browser tools' offer).
- * Rejects when Playwright does not resolve or cannot be loaded.
+ * Where Playwright's Chromium is (or would be): read once per Playwright in a child process that exits after, so
+ * Playwright's code is never kept in the owner only to answer whether a browser is installed (`tavi doctor`, the
+ * browser tools' offer). Not a worker thread: its isolate's heap pages stay resident until V8's memory reducer runs,
+ * and what it allocates stays in a glibc arena of the owner's (8 to 10 MB on Linux arm64). Rejects when Playwright
+ * does not resolve or cannot be loaded, and that answer is not kept.
  */
 export async function chromiumExecutablePath(
   resolve: (specifier: string) => string = (specifier) => import.meta.resolve(specifier),
 ): Promise<string> {
-  const workerData = { url: resolve("playwright") };
-  return await new Promise<string>((settle, reject) => {
-    const worker = new Worker(EXECUTABLE_PATH_SOURCE, { eval: true, workerData });
-    worker.once("message", (answer: { readonly path?: string; readonly error?: string }) => {
-      void worker.terminate();
-      if (answer.path === undefined) reject(new Error(answer.error ?? "Playwright gave no Chromium path"));
-      else settle(answer.path);
+  const url = resolve("playwright");
+  let answer = executablePaths.get(url);
+  if (answer === undefined) {
+    answer = executablePathOf(url);
+    executablePaths.set(url, answer);
+    answer.catch(() => executablePaths.delete(url));
+  }
+  return await answer;
+}
+
+function executablePathOf(url: string): Promise<string> {
+  return new Promise<string>((settle, reject) => {
+    const child = execFile(process.execPath, ["-e", EXECUTABLE_PATH_SOURCE, url], { windowsHide: true }, (error, stdout) => {
+      clearTimeout(deadline);
+      let answer: { readonly path?: string; readonly error?: string } | undefined;
+      try {
+        answer = JSON.parse(stdout) as { readonly path?: string; readonly error?: string };
+      } catch {
+        answer = undefined;
+      }
+      if (answer?.path !== undefined) settle(answer.path);
+      else
+        reject(
+          new Error(
+            answer?.error ?? (error === null ? "Playwright gave no Chromium path" : `the Chromium path check failed: ${error.message}`),
+          ),
+        );
     });
-    worker.once("error", reject);
-    // Once a message settled it, a later reject is ignored.
-    worker.once("exit", (code) => reject(new Error(`the Chromium path check exited with code ${code}`)));
+    // A check still running never holds the owner open: a stop goes ahead, and the child is left to exit on its own.
+    const deadline = setTimeout(() => child.kill(), EXECUTABLE_PATH_TIMEOUT_MS);
+    deadline.unref();
+    child.unref();
+    for (const stream of [child.stdin, child.stdout, child.stderr]) (stream as { unref?: () => void } | null)?.unref?.();
   });
 }
 

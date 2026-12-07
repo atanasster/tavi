@@ -177,7 +177,7 @@ function parseToolProfileEnv(): ToolProfile | undefined {
 /** `--profile device`'s `--background-model-idle`: half a minute without a chat call before background work runs. */
 const DEVICE_BACKGROUND_MODEL_IDLE_SECONDS = 30;
 
-export function resolveMemoryProfile(options: TaviRuntimeOptions): RuntimeMemoryProfile {
+export function resolveMemoryProfile(options: Partial<TaviRuntimeOptions>): RuntimeMemoryProfile {
   const deviceProfile = options.deviceProfile === true;
   const lowMemory = options.lowMemory ?? parseBooleanEnv("TAVI_LOW_MEMORY") ?? deviceProfile;
   const persistenceMode = options.persistenceMode ?? parsePersistenceModeEnv() ?? (lowMemory ? "in-process" : "worker");

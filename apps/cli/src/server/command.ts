@@ -14,6 +14,7 @@ import { externalMemoryProvidersOf, resetDataDirectoryAndKey, resetSummary } fro
 import { EVAL_OWNER_OFF } from "./eval-owner.js";
 import { DEVICE_PROFILE_OFF, deviceProfileOf } from "./device-profile.js";
 import { runWindowless } from "./windowless.js";
+import { resolveMemoryProfile } from "../runtime/composition.js";
 
 /** How long past its drain deadline a faulted owner may take to stop before it is ended with 70. */
 const FAULT_EXIT_GRACE_MS = 10_000;
@@ -111,7 +112,14 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
   // `default` placeholders apply only when nothing at all is configured, and
   // `serve` still starts in that case because it composes with
   // `requireModelTransport: false`. Configured but unusable, it is refused.
-  const resolved = await resolveModelTargetOrReport(baseRunOptions, io, { requireTarget: false });
+  // The store read here runs SQLite where the runtime will: in-process on a low-memory owner. In a worker it would
+  // start an isolate whose heap pages (about 70 MB of RSS) V8 keeps until its memory reducer runs, ten seconds later.
+  const { persistenceMode } = resolveMemoryProfile({
+    ...(options.lowMemory === true ? { lowMemory: true } : {}),
+    ...(device ? { deviceProfile: true } : {}),
+    ...definedOnly({ persistenceMode: options.persistenceMode }),
+  });
+  const resolved = await resolveModelTargetOrReport(baseRunOptions, io, { requireTarget: false, persistenceMode });
   if (typeof resolved === "number") return resolved;
   noteResolvedTarget(io, baseRunOptions, resolved);
   const unconfigured = resolved.options.connectionId === undefined;

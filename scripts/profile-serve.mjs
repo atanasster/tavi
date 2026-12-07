@@ -862,6 +862,20 @@ async function collectedSample(pid, control) {
     // What V8 itself says it holds, to set beside the mappings below.
     v8PhysicalMb: mb(stats.heapStatistics.total_physical_size),
     v8MallocedMb: mb(stats.heapStatistics.malloced_memory),
+    // Each V8 space's physical size: the heap pages above are these plus what worker isolates and V8's page pool hold.
+    v8SpacesMb: Object.fromEntries(
+      (stats.heapSpaces ?? [])
+        .filter((space) => space.physical_space_size > 0)
+        .map((space) => [space.space_name, mb(space.physical_space_size)]),
+    ),
+    // Worker threads are isolates of their own, outside the figures above; one that has exited leaves its pages
+    // resident until V8's memory reducer runs (about ten seconds after the owner goes idle).
+    workerThreadsStarted: stats.workerThreads?.started ?? null,
+    workerThreadsRunning: stats.workerThreads?.running.length ?? null,
+    workerV8PhysicalMb:
+      stats.workerThreads === undefined
+        ? null
+        : mb(stats.workerThreads.running.reduce((sum, worker) => sum + (worker.heapStatistics?.total_physical_size ?? 0), 0)),
     smaps: smapsRollupOf(pid),
     threads: sample?.threads ?? null,
     rssByMapping: rssByMappingOf(pid),

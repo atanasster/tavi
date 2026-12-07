@@ -550,8 +550,14 @@ memory, each with its RSS, PSS and count of resident mappings. Anonymous
 mappings are told apart by shape, so those groups are estimates: a thread
 stack is 1 to 16 MiB right after a no-access guard of at most 64 KiB, an arena starts a 64 MiB
 region, a V8 page is aligned to and sized in 256 KiB. Beside them are the
-thread count and V8's own `total_physical_size` and `malloced_memory`, with
-`process.memoryUsage()`'s `external` and `arrayBuffers`. `--heap-snapshot` goes through the same
+thread count and V8's own `total_physical_size` and `malloced_memory`, each
+space's physical size (`v8SpacesMb`), with `process.memoryUsage()`'s
+`external` and `arrayBuffers`, and the owner's worker threads
+(`workerThreadsStarted`, `workerThreadsRunning`, and `workerV8PhysicalMb` for
+the running ones). V8 heap pages above the main isolate's figure are another
+isolate's: a running worker's, or the pages of one that has exited, which stay
+resident until V8's memory reducer runs about ten seconds after the owner goes
+quiet; `--warmup-minutes 0.25` takes the sample after it. `--heap-snapshot` goes through the same
 preload. `--plugins-off <id,id>` disables plugins before the owner starts and
 `--turns <n>` runs only the first n turns, as the capability ledger does.
 `--executable` and `--client` profile an installed release tree (its
@@ -697,7 +703,7 @@ word, the first sentence, the first speech process, and the end of the turn.
 
 ### Start-up: compile cache, not a bundle
 
-The owner's start is cut by Node's compile cache (`bin/executable.ts` turns it on before `main.ts` loads; [LOW-MEMORY.md](LOW-MEMORY.md#3-install-a-low-memory-service-unit) says where it lives), which took loading the owner's composition graph from 0.44 s to 0.35 s on a Mac. A single bundle of `tavi serve` and a V8 startup snapshot were considered and not built: bundling the workspace breaks the plugin workers and native add-ons, which load files relative to their own packages, and a snapshot cannot hold the native modules the owner opens at start.
+The owner's start is cut by Node's compile cache (`bin/executable.ts` turns it on before `main.ts` loads; [LOW-MEMORY.md](LOW-MEMORY.md#3-install-a-low-memory-service-unit) says where it lives), which makes the owner's warm start (`--profile device`, under the service unit's flags) 210 ms shorter on Linux arm64 and 245 ms shorter on a Mac than with it off ([LOW-MEMORY.md](LOW-MEMORY.md#node-flags-measured), `reports/tier0/flags/08-flags-cache-off-*.json`). A single bundle of `tavi serve` and a V8 startup snapshot were considered and not built: bundling the workspace breaks the plugin workers and native add-ons, which load files relative to their own packages, and a snapshot cannot hold the native modules the owner opens at start.
 
 ## Web bundle budget
 

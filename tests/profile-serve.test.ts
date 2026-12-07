@@ -122,7 +122,15 @@ describe.skipIf(needsPosix(import.meta.url))("profile-serve's preload", () => {
     const control = directories.create();
     const out = join(control, "gc.json");
     const preload = pathToFileURL(join(root, "scripts", "profile", "gc-preload.mjs")).href;
-    const child = spawn(process.execPath, ["--import", preload, "-e", "process.stdout.write('ready\\n'); setInterval(() => {}, 1000);"], {
+    // One worker thread that stays and one that has exited: only the running one has heap figures.
+    const script = [
+      "const { Worker } = require('node:worker_threads');",
+      "new Worker('setInterval(() => {}, 1000)', { eval: true }).once('online', () => {",
+      "  new Worker('', { eval: true }).once('exit', () => process.stdout.write('ready\\n'));",
+      "});",
+      "setInterval(() => {}, 1000);",
+    ].join("\n");
+    const child = spawn(process.execPath, ["--import", preload, "-e", script], {
       env: { ...process.env, TAVI_PROFILE_CONTROL: control },
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -134,6 +142,10 @@ describe.skipIf(needsPosix(import.meta.url))("profile-serve's preload", () => {
       const written = JSON.parse(readFileSync(out, "utf8"));
       expect(written.memoryUsage.heapUsed).toBeGreaterThan(0);
       expect(written.heapStatistics.heap_size_limit).toBeGreaterThan(0);
+      expect(written.heapSpaces.some((space: { space_name: string }) => space.space_name === "old_space")).toBe(true);
+      expect(written.workerThreads.started).toBe(2);
+      expect(written.workerThreads.running).toHaveLength(1);
+      expect(written.workerThreads.running[0].heapStatistics.total_physical_size).toBeGreaterThan(0);
       expect(existsSync(`${out}.partial`)).toBe(false);
     } finally {
       child.kill("SIGTERM");

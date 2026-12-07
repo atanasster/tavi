@@ -51,8 +51,10 @@ export async function withStorePreservingOwnership<T>(
   body: (store: DatabaseClient) => Promise<T>,
   /** What the command would do to an owned directory, for the refusal. */
   refusal?: string,
+  /** Where SQLite and the ownership lock run: worker threads (the default) or this thread (`in-process`). */
+  mode?: "worker" | "in-process",
 ): Promise<T> {
-  return await withStore(dataDirectory, body, refusal);
+  return await withStore(dataDirectory, body, refusal, mode);
 }
 
 /**
@@ -72,6 +74,11 @@ export async function withStore<T>(
   body: (store: DatabaseClient) => Promise<T>,
   /** What the command would do to an owned directory, for the refusal; absent, that it needs it to itself. */
   refusal?: string,
+  /**
+   * Where SQLite and the ownership lock run: worker threads (the default) or this thread (`in-process`). `serve`
+   * passes the mode its runtime will use, so a low-memory owner starts no worker isolate it would then let go.
+   */
+  mode?: "worker" | "in-process",
 ): Promise<T> {
   const { DatabaseClient, acquireDataDirectoryOwnership } = await import("@tavi/runtime");
   let ownership: Awaited<ReturnType<typeof acquireDataDirectoryOwnership>> | undefined;
@@ -80,6 +87,7 @@ export async function withStore<T>(
     ownership = await acquireDataDirectoryOwnership({
       dataDirectory,
       sessionId: `cli-${process.pid}`,
+      ...(mode === undefined ? {} : { mode }),
     });
   } catch (error) {
     throw await ownershipRefusal(error, dataDirectory, refusal);
@@ -93,6 +101,7 @@ export async function withStore<T>(
     store = await DatabaseClient.open({
       databasePath: `${dataDirectory}/tavi.sqlite`,
       artifactsDirectory: `${dataDirectory}/artifacts`,
+      ...(mode === undefined ? {} : { mode }),
     });
   } catch (error) {
     // Construction can refuse (an unrecognised schema, an unreadable directory)

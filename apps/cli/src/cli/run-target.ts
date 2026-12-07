@@ -8,6 +8,7 @@ import { RUN_USAGE, type RunCommandOptions } from "../features/run/parse.js";
 import { resolveDataDirectory } from "../shared/data-directory.js";
 import type { CliIo } from "./io.js";
 import { withStorePreservingOwnership } from "./store.js";
+import type { DatabaseClient } from "@tavi/runtime";
 
 /**
  * Build the runtime configuration for a CLI invocation.
@@ -46,8 +47,17 @@ export interface ResolvedModelConnection {
  */
 export async function resolveModelTarget(
   options: RunCommandOptions,
-  { requireTarget = true }: { readonly requireTarget?: boolean } = {},
+  {
+    requireTarget = true,
+    persistenceMode,
+  }: {
+    readonly requireTarget?: boolean;
+    /** Where the store this opens runs SQLite: `serve` passes its runtime's mode (`in-process` on a low-memory owner). */
+    readonly persistenceMode?: "worker" | "in-process";
+  } = {},
 ): Promise<ResolvedRunTarget> {
+  const withTargetStore = <T>(dataDirectory: string, body: (store: DatabaseClient) => Promise<T>): Promise<T> =>
+    withStorePreservingOwnership(dataDirectory, body, undefined, persistenceMode);
   options = {
     ...options,
     explicitModelTarget: options.explicitModelTarget ?? {
@@ -60,7 +70,7 @@ export async function resolveModelTarget(
     if (options.inMemory === true) return { options, fallback: [], skipped: [] };
     const connectionId = options.connectionId;
     const dataDirectory = resolveDataDirectory(options.dataDirectory);
-    const managed = await withStorePreservingOwnership(dataDirectory, async (store) => {
+    const managed = await withTargetStore(dataDirectory, async (store) => {
       const stored = await store.asPort().repositories.modelConfig.getConnection(connectionId);
       if (stored?.providerBinding !== undefined) {
         if (stored.providerBinding.workspaceId !== options.workspaceId)
@@ -112,7 +122,7 @@ export async function resolveModelTarget(
   }
   const dataDirectory = resolveDataDirectory(options.dataDirectory);
   const { ModelConfigService } = await import("@tavi/runtime");
-  return withStorePreservingOwnership(dataDirectory, async (store) => {
+  return withTargetStore(dataDirectory, async (store) => {
     const service = new ModelConfigService(store.asPort());
     // One resolution for run, serve and the restart a `models` write
     // simulates: role `main`'s binding, else the workspace default —
@@ -191,7 +201,11 @@ export function noteResolvedTarget(io: CliIo, options: RunCommandOptions, resolv
 export async function resolveModelTargetOrReport(
   options: RunCommandOptions,
   io: CliIo,
-  targetOptions: { readonly requireTarget?: boolean; readonly usage?: string } = {},
+  targetOptions: {
+    readonly requireTarget?: boolean;
+    readonly usage?: string;
+    readonly persistenceMode?: "worker" | "in-process";
+  } = {},
 ): Promise<ResolvedRunTarget | number> {
   try {
     return await resolveModelTarget(options, targetOptions);

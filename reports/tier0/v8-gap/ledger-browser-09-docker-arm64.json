@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "method": "tier0-v2",
+  "recordedAt": "2026-12-07T01:15:29.579Z",
+  "platform": "linux-arm64",
+  "machine": "docker-arm64",
+  "node": "24.15.0",
+  "load": {
+    "loadAvg1m": 1.91,
+    "cores": 4,
+    "noisy": false
+  },
+  "noisy": false,
+  "memoryIterations": 5,
+  "perWorker": {
+    "file": "packages/builtin/worker/dist/worker.mjs",
+    "characters": 721136,
+    "twoByte": false,
+    "sourceHeapBytes": 721136
+  },
+  "capabilities": [
+    {
+      "id": "browser",
+      "plugins": [
+        "tavi.browser"
+      ],
+      "packages": [
+        "@tavi/plugin-browser"
+      ],
+      "external": [],
+      "installed": {
+        "missing": [],
+        "tarballBytes": 272386,
+        "unpackedBytes": 1048472,
+        "closureOnly": {
+          "packages": [
+            "@tavi/plugin-browser"
+          ],
+          "bytes": 1048472
+        }
+      },
+      "servePath": {
+        "modules": 0,
+        "bytes": 0,
+        "codeLoadsWhenOff": true
+      },
+      "firstTurn": {
+        "full": {
+          "toolSchemaBytes": 157,
+          "toolSchemaTokens": 39,
+          "promptBeyondToolsBytes": 105
+        },
+        "compact": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 105
+        },
+        "voice": {
+          "toolSchemaBytes": 0,
+          "toolSchemaTokens": 0,
+          "promptBeyondToolsBytes": 0
+        }
+      },
+      "memory": {
+        "heapAfterGcMb": 0.08,
+        "rssAfterGcMb": 2.13,
+        "coldStartWarmMs": -887
+      },
+      "memoryReason": null,
+      "error": null
+    }
+  ]
+}

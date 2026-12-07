@@ -106,9 +106,23 @@ describe("loading Playwright on first use", () => {
 });
 
 describe("chromiumExecutablePath", () => {
-  it("answers Playwright's own Chromium path, read in a worker", async () => {
+  it("answers Playwright's own Chromium path, read in a child process, and keeps it", async () => {
     const { chromium } = await import("playwright");
     expect(await chromiumExecutablePath()).toBe(chromium.executablePath());
+    // Asked again, it answers what it read: no second process, and no worker thread in this one.
+    let workers = 0;
+    const countWorker = (): void => {
+      workers += 1;
+    };
+    process.on("worker", countWorker);
+    try {
+      const started = performance.now();
+      expect(await chromiumExecutablePath()).toBe(chromium.executablePath());
+      expect(performance.now() - started).toBeLessThan(50);
+      expect(workers).toBe(0);
+    } finally {
+      process.off("worker", countWorker);
+    }
   });
 
   it("rejects when Playwright does not resolve, or does not load", async () => {
