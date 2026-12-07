@@ -80,7 +80,11 @@ export function createDisplayHub(options: DisplayHubOptions = {}): DisplayHub {
       if (entry.lastAttendMs !== undefined && atMs - entry.lastAttendMs < ATTEND_GAP_MS) return;
       entry.lastAttendMs = atMs;
     }
-    const fitted = fitToSink(frame, entry.sink.capabilities, entry.sink.lineBytes === undefined ? {} : { lineBytes: entry.sink.lineBytes });
+    const textMinPx = state.prefs?.textMinPx;
+    const fitted = fitToSink(frame, entry.sink.capabilities, {
+      ...(entry.sink.lineBytes === undefined ? {} : { lineBytes: entry.sink.lineBytes }),
+      ...(textMinPx === undefined ? {} : { textMinPx }),
+    });
     if (fitted === undefined) return;
     try {
       entry.sink.send(fitted);

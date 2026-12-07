@@ -357,6 +357,37 @@ export const SCHEMA_VECTORS = {
       valid: false,
       rule: "display.catalog.unique",
     },
+    {
+      name: "a screen with three text sizes, its default first",
+      schema: "DisplayCapabilities",
+      value: {
+        ...capabilities,
+        preferences: true,
+        text: { ...capabilities.text, sizes: [{ px: 20, lines: 2, columns: 20 }, { px: 28, lines: 2, columns: 14 }, { px: 32, lines: 1, columns: 12 }] },
+      },
+      valid: true,
+    },
+    {
+      name: "text sizes largest first",
+      schema: "DisplayCapabilities",
+      value: { ...capabilities, text: { ...capabilities.text, sizes: [{ px: 20, lines: 2, columns: 20 }, { px: 16, lines: 3, columns: 24 }] } },
+      valid: false,
+      rule: "display.text.sizes-order",
+    },
+    {
+      name: "a first text size that is not the default grid",
+      schema: "DisplayCapabilities",
+      value: { ...capabilities, text: { ...capabilities.text, sizes: [{ px: 28, lines: 1, columns: 14 }] } },
+      valid: false,
+      rule: "display.text.sizes-default",
+    },
+    { name: "a screen's preferences", schema: "DisplayFrame", value: { type: "prefs", prefs: { rev: 4, textPx: 28, nightMaxBacklightPct: 10 } }, valid: true },
+    {
+      name: "a night ceiling under the floor",
+      schema: "DisplayFrame",
+      value: { type: "prefs", prefs: { rev: 4, nightMaxBacklightPct: 2 } },
+      valid: false,
+    },
     { name: "a wake", schema: "DisplayInput", value: { inputId: "i1", rev: 3, action: "wake" }, valid: true },
     { name: "an accept naming no card", schema: "DisplayInput", value: { inputId: "i1", rev: 3, action: "accept" }, valid: false, rule: "display.input.card" },
     {

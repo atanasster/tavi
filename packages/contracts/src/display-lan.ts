@@ -132,6 +132,8 @@ export function displayFrameOfEvent(event: ClientEvent): DisplayFrame | undefine
       return { type: "status", status: event.status };
     case "display.clear":
       return { type: "clear", clear: event.clear };
+    case "display.prefs":
+      return { type: "prefs", prefs: event.prefs };
     default:
       return undefined;
   }

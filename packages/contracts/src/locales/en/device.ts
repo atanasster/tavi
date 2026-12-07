@@ -97,4 +97,15 @@ export const device = {
     other:
       "Requests from {sector} around the device were dismissed {count} times in 30 days. Approve to have the device ignore speech from there, as voice.ignoreDirections does.",
   },
+  /** A display preference the person asked the device for, proposed as a memory. */
+  "display.learned.text.title": "Text on the screens at {px} px or larger",
+  "display.learned.text.body":
+    "You asked for {change} text on the device's screens. Approve to have each screen draw its text at {px} px, or at its nearest size above, or its largest.",
+  "display.learned.text.larger": "larger",
+  "display.learned.text.smaller": "smaller",
+  "display.learned.night.title": "Screens at most {pct}% bright at night",
+  "display.learned.night.body":
+    "You asked for {change} screens at night. Approve to have the device's screens keep at most {pct}% of their light at night; errors, approvals and a lost connection are still shown.",
+  "display.learned.night.dimmer": "dimmer",
+  "display.learned.night.brighter": "brighter",
 } as const;

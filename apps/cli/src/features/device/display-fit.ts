@@ -1,11 +1,13 @@
-import type { DisplayCapabilities, DisplayCard, DisplayCatalogEntry, DisplayFrame, DisplayScene } from "@tavi/contracts";
-import { utf8Bytes } from "@tavi/contracts";
+import type { DisplayCapabilities, DisplayCard, DisplayCatalogEntry, DisplayFrame, DisplayPrefs, DisplayScene } from "@tavi/contracts";
+import { textSizeFor, utf8Bytes } from "@tavi/contracts";
 import { CYRILLIC_LATIN } from "@tavi/contracts/util";
 
 /**
  * Fits the scene's frames to one screen, as a pure function: nothing for a catalog entry the screen lacks; a caption
  * cut at a word to its lines and columns, and to the bytes its line carries; Bulgarian transliterated for a screen
- * with no Cyrillic glyphs; and no `attend` or `speech` to a screen that does not animate. What a screen may see at all
+ * with no Cyrillic glyphs; and no `attend` or `speech` to a screen that does not animate. A screen that takes the
+ * person's preferences (`preferences`) is told the size of its own it draws text at, and its caption is cut to that
+ * size's grid; one that does not is sent no `prefs` and keeps its one grid. What a screen may see at all
  * (private words, a room with more than one person) is decided before this, by the hub.
  */
 
@@ -86,6 +88,25 @@ const CARD_ENTRY: Readonly<Record<DisplayCard["kind"], DisplayCatalogEntry>> = {
 export interface FitOptions {
   /** On a serial line: the most bytes a frame's fields may take, its header and checksum aside. */
   readonly lineBytes?: number;
+  /** The smallest text size approved preferences ask for (`LearnedDisplayPreferences`). */
+  readonly textMinPx?: number;
+}
+
+/** The size a screen that takes preferences draws text at, and its grid there; its default grid otherwise. */
+function textGrid(
+  capabilities: DisplayCapabilities,
+  textMinPx: number | undefined,
+): { readonly px?: number; readonly lines: number; readonly columns: number } {
+  if (capabilities.preferences !== true) return capabilities.text;
+  const px = textSizeFor(capabilities.text.sizes, textMinPx);
+  return capabilities.text.sizes?.find((size) => size.px === px) ?? capabilities.text;
+}
+
+/** The preferences as one screen is to be sent them: its own text size, or none where it has one size. */
+function fitPrefs(prefs: DisplayPrefs, capabilities: DisplayCapabilities): DisplayPrefs {
+  const { textPx, ...rest } = prefs;
+  const px = textSizeFor(capabilities.text.sizes, textPx);
+  return { ...rest, ...(px === undefined ? {} : { textPx: px }) };
 }
 
 /** Fits one frame to a screen: the frame as that screen is to be sent it, or nothing for it. */
@@ -93,10 +114,12 @@ export function fitToSink(frame: DisplayFrame, capabilities: DisplayCapabilities
   const has = (entry: DisplayCatalogEntry) => capabilities.catalog.includes(entry);
   const latinOnly = !capabilities.text.scripts.includes("cyrillic");
   const animates = capabilities.update === "fast";
+  const takesPrefs = capabilities.preferences === true;
   const text = (value: string) => (latinOnly ? transliterate(value) : value);
+  const grid = textGrid(capabilities, options.textMinPx);
   const fitCaption = (caption: NonNullable<DisplayScene["caption"]>) => ({
     ...caption,
-    text: cutToLines(text(caption.text), capabilities.text.lines, capabilities.text.columns),
+    text: cutToLines(text(caption.text), grid.lines, grid.columns),
   });
   const fitCard = (card: DisplayCard): DisplayCard => ({
     ...card,
@@ -128,8 +151,11 @@ export function fitToSink(frame: DisplayFrame, capabilities: DisplayCapabilities
     case "clear":
       fitted = frame;
       break;
+    case "prefs":
+      fitted = takesPrefs ? { type: "prefs", prefs: fitPrefs(frame.prefs, capabilities) } : undefined;
+      break;
     case "scene": {
-      const { gaze, caption, cards, status, ...scene } = frame.scene;
+      const { gaze, caption, cards, status, prefs, ...scene } = frame.scene;
       fitted = {
         type: "scene",
         scene: {
@@ -138,6 +164,7 @@ export function fitToSink(frame: DisplayFrame, capabilities: DisplayCapabilities
           ...(caption !== undefined && has("caption") ? { caption: fitCaption(caption) } : {}),
           cards: cards.filter((card) => has(CARD_ENTRY[card.kind])).map(fitCard),
           ...(status !== undefined && has("status") ? { status } : {}),
+          ...(prefs !== undefined && takesPrefs ? { prefs: fitPrefs(prefs, capabilities) } : {}),
         },
       };
       break;

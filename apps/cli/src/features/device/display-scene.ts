@@ -2,12 +2,13 @@ import type {
   DisplayCaption,
   DisplayCard,
   DisplayFrame,
+  DisplayPrefs,
   DisplayScene,
   DisplayStatus,
   EmbodimentCue,
   EmbodimentGaze,
 } from "@tavi/contracts";
-import { RESTING_CUE } from "@tavi/contracts";
+import { type LearnedDisplayPreferences, RESTING_CUE } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 
 import type { EmbodimentOutput } from "./embodiment.js";
@@ -47,6 +48,8 @@ export type DisplaySceneEvent =
     }
   | { readonly kind: "clearCard"; readonly atMs: number; readonly cardId: string }
   | { readonly kind: "status"; readonly atMs: number; readonly muted: boolean; readonly quiet: boolean; readonly timerEndsAtMs?: number }
+  /** What approved preferences ask of the screens now (`learnedDisplayPreferences`): sent when it changes. */
+  | { readonly kind: "prefs"; readonly atMs: number; readonly prefs: LearnedDisplayPreferences }
   /** Nothing happened but time: what ran out is cleared. */
   | { readonly kind: "tick"; readonly atMs: number };
 
@@ -71,6 +74,8 @@ export interface DisplaySceneState {
   readonly caption?: Lasting<Omit<DisplayCaption, "rev" | "ttlMs">>;
   readonly cards: readonly Lasting<Omit<DisplayCard, "rev" | "ttlMs">>[];
   readonly status?: { readonly muted: boolean; readonly quiet: boolean; readonly timerEndsAtMs?: number };
+  /** Absent until a preference is approved. */
+  readonly prefs?: LearnedDisplayPreferences;
 }
 
 /** A frame the scene sends, and whether it is private (`DisplaySceneEvent`). */
@@ -114,6 +119,19 @@ export function sceneOf(state: DisplaySceneState, atMs: number, shown: (isPrivat
       .filter((card) => card.endsAtMs > atMs && shown(card.private))
       .map((card) => ({ ...card.shown, rev: state.rev, ttlMs: remaining(card.endsAtMs, atMs) })),
     ...(state.status === undefined ? {} : { status: statusAt(state.status, state.rev, atMs) }),
+    ...(state.prefs === undefined ? {} : { prefs: prefsAt(state.prefs, state.rev) }),
+  };
+}
+
+/**
+ * The preferences as the scene sends them, before they are fitted to a screen: `textPx` is the smallest size learned,
+ * which `fitToSink` turns into one of the screen's own sizes.
+ */
+function prefsAt(prefs: LearnedDisplayPreferences, rev: number): DisplayPrefs {
+  return {
+    rev,
+    ...(prefs.textMinPx === undefined ? {} : { textPx: prefs.textMinPx }),
+    ...(prefs.nightMaxBacklightPct === undefined ? {} : { nightMaxBacklightPct: prefs.nightMaxBacklightPct }),
   };
 }
 
@@ -216,6 +234,20 @@ export function reduceDisplayScene(
       }
       break;
     }
+    case "prefs":
+      if (JSON.stringify(event.prefs) !== JSON.stringify(next.prefs ?? {})) {
+        const textChanged = event.prefs.textMinPx !== next.prefs?.textMinPx;
+        next = { ...next, prefs: event.prefs };
+        send((rev) => ({ type: "prefs", prefs: prefsAt(event.prefs, rev) }));
+        // A caption on the screens now is sent again, so each cuts it to the grid of its new size.
+        const shown = next.caption;
+        if (textChanged && shown !== undefined) {
+          const ttlMs = remaining(shown.endsAtMs, atMs);
+          const rev = send((at) => ({ type: "caption", caption: { ...shown.shown, rev: at, ttlMs } }), shown.private);
+          next = { ...next, caption: { ...shown, rev, sentAtMs: atMs } };
+        }
+      }
+      break;
     case "tick":
       break;
   }

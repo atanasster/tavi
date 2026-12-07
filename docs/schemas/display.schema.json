@@ -520,6 +520,30 @@
                     "quiet"
                   ],
                   "additionalProperties": false
+                },
+                "prefs": {
+                  "type": "object",
+                  "properties": {
+                    "rev": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "textPx": {
+                      "type": "integer",
+                      "minimum": 6,
+                      "maximum": 200
+                    },
+                    "nightMaxBacklightPct": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "rev"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -863,6 +887,44 @@
             "clear"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "prefs"
+            },
+            "prefs": {
+              "type": "object",
+              "properties": {
+                "rev": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "textPx": {
+                  "type": "integer",
+                  "minimum": 6,
+                  "maximum": 200
+                },
+                "nightMaxBacklightPct": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "rev"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "prefs"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -973,6 +1035,43 @@
               "type": "integer",
               "minimum": 4,
               "maximum": 200
+            },
+            "sizes": {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "px": {
+                    "type": "integer",
+                    "minimum": 6,
+                    "maximum": 200
+                  },
+                  "lines": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32
+                  },
+                  "columns": {
+                    "type": "integer",
+                    "minimum": 4,
+                    "maximum": 200
+                  }
+                },
+                "required": [
+                  "px",
+                  "lines",
+                  "columns"
+                ],
+                "additionalProperties": false
+              },
+              "x-tavi-rules": [
+                {
+                  "rule": "display.text.sizes-order",
+                  "text": "Text sizes are smallest first, each once."
+                }
+              ]
             }
           },
           "required": [
@@ -1003,6 +1102,9 @@
         },
         "reducedMotion": {
           "type": "boolean"
+        },
+        "preferences": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1017,7 +1119,13 @@
         "buttons",
         "text"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "x-tavi-rules": [
+        {
+          "rule": "display.text.sizes-default",
+          "text": "The first text size is the default one: its lines and columns are text.lines and text.columns."
+        }
+      ]
     },
     "DisplayInput": {
       "type": "object",

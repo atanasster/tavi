@@ -677,6 +677,43 @@
                       "type": "integer",
                       "minimum": 4,
                       "maximum": 200
+                    },
+                    "sizes": {
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "px": {
+                            "type": "integer",
+                            "minimum": 6,
+                            "maximum": 200
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 32
+                          },
+                          "columns": {
+                            "type": "integer",
+                            "minimum": 4,
+                            "maximum": 200
+                          }
+                        },
+                        "required": [
+                          "px",
+                          "lines",
+                          "columns"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-tavi-rules": [
+                        {
+                          "rule": "display.text.sizes-order",
+                          "text": "Text sizes are smallest first, each once."
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -707,6 +744,9 @@
                 },
                 "reducedMotion": {
                   "type": "boolean"
+                },
+                "preferences": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -721,7 +761,13 @@
                 "buttons",
                 "text"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "x-tavi-rules": [
+                {
+                  "rule": "display.text.sizes-default",
+                  "text": "The first text size is the default one: its lines and columns are text.lines and text.columns."
+                }
+              ]
             }
           },
           "required": [
@@ -3128,6 +3174,30 @@
                     "quiet"
                   ],
                   "additionalProperties": false
+                },
+                "prefs": {
+                  "type": "object",
+                  "properties": {
+                    "rev": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "textPx": {
+                      "type": "integer",
+                      "minimum": 6,
+                      "maximum": 200
+                    },
+                    "nightMaxBacklightPct": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "rev"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -3778,6 +3848,78 @@
             "at",
             "kind",
             "clear"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocolVersion": {
+              "type": "number",
+              "const": 9
+            },
+            "epoch": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "runId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "attemptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "display.prefs"
+            },
+            "prefs": {
+              "type": "object",
+              "properties": {
+                "rev": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "textPx": {
+                  "type": "integer",
+                  "minimum": 6,
+                  "maximum": 200
+                },
+                "nightMaxBacklightPct": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "rev"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocolVersion",
+            "epoch",
+            "sequence",
+            "runId",
+            "attemptId",
+            "at",
+            "kind",
+            "prefs"
           ]
         },
         {

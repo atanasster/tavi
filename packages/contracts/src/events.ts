@@ -14,7 +14,14 @@ import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { CAMERA_ZONES } from "./sensor-kinds.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, SpeechTrackSchema } from "./embodiment.js";
-import { DisplayCaptionSchema, DisplayCardSchema, DisplayClearSchema, DisplaySceneSchema, DisplayStatusSchema } from "./display.js";
+import {
+  DisplayCaptionSchema,
+  DisplayCardSchema,
+  DisplayClearSchema,
+  DisplayPrefsSchema,
+  DisplaySceneSchema,
+  DisplayStatusSchema,
+} from "./display.js";
 import {
   CameraIdSchema,
   DEVICE_PHRASE_NAMES,
@@ -50,6 +57,7 @@ export const DISPLAY_EVENT_KINDS = [
   "display.card",
   "display.status",
   "display.clear",
+  "display.prefs",
   "display.beat",
 ] as const;
 
@@ -328,6 +336,8 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
   z.object({ ...envelope, kind: z.literal("display.card"), card: DisplayCardSchema }),
   z.object({ ...envelope, kind: z.literal("display.status"), status: DisplayStatusSchema }),
   z.object({ ...envelope, kind: z.literal("display.clear"), clear: DisplayClearSchema }),
+  /** What the person's approved preferences ask of a screen that takes them (`DisplayPrefsSchema`). */
+  z.object({ ...envelope, kind: z.literal("display.prefs"), prefs: DisplayPrefsSchema }),
   /**
    * Sent on a screen's subscription a few times to each `DISPLAY_LIVENESS_MS`, whether or not the scene changes: a
    * screen that hears nothing on it for that long knows it lost the owner, even while the connection stays open.

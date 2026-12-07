@@ -187,6 +187,9 @@ import {
   voiceDirectionRulesOf,
   withLearnedSectors,
   learnedVoiceSectors,
+  learnedDisplayPreferences,
+  DISPLAY_TEXT_MIN_PX_KEY,
+  type DisplayPreferenceChange,
   sectorOfVoiceIgnoreDirectionKey,
   voiceSectorsOverlap,
   voiceIgnoreDirectionKey,
@@ -216,6 +219,7 @@ import { createDisplayInputGate, type DisplayInputGate } from "../features/devic
 import {
   DISPLAY_TOOL_IDS,
   type DisplayQuestions,
+  type DisplayPreferenceProposal,
   type DisplayToolDependencies,
   registerDisplayTools,
 } from "../features/device/display-tools.js";
@@ -999,7 +1003,18 @@ export async function serve(
         .catch((error: unknown) => runtime.logger.warn("the screen's board is not reachable yet", { error: errorMessage(error) }));
     }
     // What the agent may ask of a screen: offered only while one that can show it is attached.
-    if (!displayQuestions.has(runtime)) displayQuestions.set(runtime, registerDisplayTools(runtime.tools, displayToolDepsOf(runtime)));
+    if (!displayQuestions.has(runtime)) {
+      const workspaceId = state.target.workspaceId;
+      displayQuestions.set(
+        runtime,
+        registerDisplayTools(runtime.tools, {
+          ...displayToolDepsOf(runtime),
+          proposePreference: async (proposal) => await proposeDisplayPreference(runtime, workspaceId, proposal),
+        }),
+      );
+    }
+    // What approved display preferences ask of the screens, kept current as memories change.
+    keepDisplayPreferences(runtime, state.target.workspaceId);
     // Plugins' screens: attached now, and each after as its plugin starts.
     if (!pluginScreenBinds.has(runtime))
       pluginScreenBinds.set(
@@ -2285,6 +2300,8 @@ function displayEventOf(
       return { ...at, kind: "display.status", status: frame.status };
     case "clear":
       return { ...at, kind: "display.clear", clear: frame.clear };
+    case "prefs":
+      return { ...at, kind: "display.prefs", prefs: frame.prefs };
   }
 }
 
@@ -2636,6 +2653,71 @@ async function learnedSectorsOf(runtime: TaviRuntime, workspaceId: string): Prom
 function learningActor(runtime: TaviRuntime, workspaceId: string): MemoryActor | undefined {
   const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
   return principalId === undefined ? undefined : { workspaceId, principalId, caller: "device-learning", authority: "operator" };
+}
+
+/** How a proposal says what the person asked for, by the change. */
+const DISPLAY_CHANGE_WORDS = {
+  "text-larger": "display.learned.text.larger",
+  "text-smaller": "display.learned.text.smaller",
+  "night-dimmer": "display.learned.night.dimmer",
+  "night-brighter": "display.learned.night.brighter",
+} as const satisfies Record<DisplayPreferenceChange, string>;
+
+/** Each owner whose screens are kept told what approved display preferences ask. */
+const displayPreferenceWatches = new WeakSet<object>();
+
+/**
+ * Keeps the owner's screens told what approved display preferences ask (`learnedDisplayPreferences`): read as the
+ * owner starts and again after every memory write, one read after another; the scene sends `prefs` only when they
+ * changed, so a person approving, rejecting or revoking one reaches every screen that takes them.
+ */
+function keepDisplayPreferences(runtime: TaviRuntime, workspaceId: string): void {
+  if (displayPreferenceWatches.has(runtime)) return;
+  displayPreferenceWatches.add(runtime);
+  let reading: Promise<void> = Promise.resolve();
+  const refresh = () => {
+    reading = reading
+      .then(async () => {
+        const actor = learningActor(runtime, workspaceId);
+        const prefs =
+          actor === undefined ? {} : learnedDisplayPreferences((await runtime.memory.resolvePreferences({ actor })).preferences);
+        const screens = screensOf(runtime);
+        screens.dispatch({ kind: "prefs", atMs: screens.now(), prefs });
+      })
+      .catch((error: unknown) => runtime.logger.warn("the display preferences could not be read", { error: errorMessage(error) }));
+  };
+  runtime.store.onWrite((operation) => {
+    if (/(?:^|\.)memory\./u.test(operation)) refresh();
+  });
+  refresh();
+}
+
+/**
+ * Proposes the display preference the person asked for (`display.prefer`) as a memory they approve or reject. Not
+ * while one under the same key still waits for them: they answer that first.
+ */
+async function proposeDisplayPreference(runtime: TaviRuntime, workspaceId: string, proposal: DisplayPreferenceProposal): Promise<boolean> {
+  const actor = learningActor(runtime, workspaceId);
+  if (actor === undefined) return false;
+  const scope = { kind: "personal", principalId: actor.principalId } as const;
+  const waiting = await runtime.memory.list({ actor, scope, kinds: ["preference"], statuses: ["proposed"] });
+  if (waiting.some((record) => record.preferenceKey === proposal.key)) return false;
+  const t = coreIn(await workspaceLocaleOf(runtime.store.asPort().repositories.workspaceSettings)(workspaceId));
+  const text = proposal.key === DISPLAY_TEXT_MIN_PX_KEY;
+  const change = t(DISPLAY_CHANGE_WORDS[proposal.change]);
+  const proposed = await runtime.deviceMemory.propose({
+    actor: { ...actor, authority: "model" },
+    scope,
+    kind: "preference",
+    preferenceKey: proposal.key,
+    preference: { valueType: "json", value: proposal.value },
+    title: text ? t("display.learned.text.title", { px: proposal.value }) : t("display.learned.night.title", { pct: proposal.value }),
+    body: text
+      ? t("display.learned.text.body", { px: proposal.value, change })
+      : t("display.learned.night.body", { pct: proposal.value, change }),
+  });
+  runtime.logger.info("proposed a display preference", { key: proposal.key, value: proposal.value, recordId: proposed.recordId });
+  return true;
 }
 
 /**

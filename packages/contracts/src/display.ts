@@ -46,7 +46,12 @@ export const DISPLAY_MAX_TTL_MS = 3_600_000;
 /** What a sink can show. */
 export const DISPLAY_CATALOG = ["face", "caption", "card.approval", "card.choice", "card.message", "status"] as const;
 export type DisplayCatalogEntry = (typeof DISPLAY_CATALOG)[number];
-/** `procedural`: blends the face table (`face.ts`); `glyph`: one picture a mood; `none`: no face. */
+/**
+ * `procedural`: blends the face table (`face.ts`); `glyph`: one picture a mood; `none`: no face. A glyph screen's
+ * pictures are its own, for good: tavi names the states and moods they stand for (the cue's `lifecycle` and
+ * `affect.expression`) and defines no set of pictures, since an e-paper frame, an LED matrix and a plugin's screen each
+ * draw in their own way.
+ */
 export const DISPLAY_FACES = ["procedural", "glyph", "none"] as const;
 export type DisplayFaceKind = (typeof DISPLAY_FACES)[number];
 export const DISPLAY_SHAPES = ["rect", "round"] as const;
@@ -67,6 +72,12 @@ export const DISPLAY_ENCODINGS = ["json"] as const;
 export const DISPLAY_TRUST = ["local", "paired", "readonly"] as const;
 export type DisplayTrust = (typeof DISPLAY_TRUST)[number];
 
+/**
+ * The night ceiling's floor: however a lesson set it, a lit screen keeps at least this share of its backlight at night,
+ * so an error, an approval or the disconnected state can still be read.
+ */
+export const DISPLAY_NIGHT_FLOOR_PCT = 5;
+
 /** The most text a sink is sent, in UTF-8 bytes. Fitting the encoded frame to a sink's line is done when it is sent. */
 export const DISPLAY_TEXT_BYTES = { caption: 600, title: 120, body: 480, label: 48 } as const;
 
@@ -80,35 +91,65 @@ const DisplayIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const RevSchema = z.number().int().nonnegative();
 const TtlSchema = z.number().int().min(1).max(DISPLAY_MAX_TTL_MS);
 
-export const DisplayCapabilitiesSchema = z.strictObject({
-  catalog: z
-    .array(z.enum(DISPLAY_CATALOG))
-    .max(DISPLAY_CATALOG.length)
-    .refine((entries) => new Set(entries).size === entries.length, "catalog entries are unique"),
-  face: z.enum(DISPLAY_FACES),
-  width: z.number().int().min(1).max(8192),
-  height: z.number().int().min(1).max(8192),
-  shape: z.enum(DISPLAY_SHAPES),
-  /** The panel's width, in millimetres. */
-  widthMm: z.number().positive().max(10_000).optional(),
-  color: z.enum(DISPLAY_COLORS),
-  update: z.enum(DISPLAY_UPDATES),
-  pointer: z.enum(DISPLAY_POINTERS),
-  buttons: z.number().int().min(0).max(16),
-  text: z.strictObject({
-    scripts: z.array(z.enum(DISPLAY_SCRIPTS)).min(1).max(DISPLAY_SCRIPTS.length),
-    lines: z.number().int().min(1).max(32),
-    columns: z.number().int().min(4).max(200),
-  }),
-  /** On a serial line: the longest line it reads, `DISPLAY_DEFAULT_LINE` unless it says more. */
-  maxLine: z.number().int().min(DISPLAY_DEFAULT_LINE).max(DISPLAY_LONGEST_LINE).optional(),
-  /** The encodings it reads; absent, JSON alone. A later binary one is asked for here. */
-  encodings: z.array(z.enum(DISPLAY_ENCODINGS)).min(1).max(DISPLAY_ENCODINGS.length).optional(),
-  /** The sink draws the mouth's shapes (`MOUTH_SHAPES`): it is sent a speech track's `shapes`, others are not. */
-  mouthShapes: z.boolean().optional(),
-  /** The sink asks for stillness: the face only changes state, never moves on its own. */
-  reducedMotion: z.boolean().optional(),
+/** One size a sink draws its text at, and the grid it holds at that size. */
+export const DisplayTextSizeSchema = z.strictObject({
+  px: z.number().int().min(6).max(200),
+  lines: z.number().int().min(1).max(32),
+  columns: z.number().int().min(4).max(200),
 });
+export type DisplayTextSize = z.infer<typeof DisplayTextSizeSchema>;
+
+export const DisplayCapabilitiesSchema = z
+  .strictObject({
+    catalog: z
+      .array(z.enum(DISPLAY_CATALOG))
+      .max(DISPLAY_CATALOG.length)
+      .refine((entries) => new Set(entries).size === entries.length, "catalog entries are unique"),
+    face: z.enum(DISPLAY_FACES),
+    width: z.number().int().min(1).max(8192),
+    height: z.number().int().min(1).max(8192),
+    shape: z.enum(DISPLAY_SHAPES),
+    /** The panel's width, in millimetres. */
+    widthMm: z.number().positive().max(10_000).optional(),
+    color: z.enum(DISPLAY_COLORS),
+    update: z.enum(DISPLAY_UPDATES),
+    pointer: z.enum(DISPLAY_POINTERS),
+    buttons: z.number().int().min(0).max(16),
+    text: z.strictObject({
+      scripts: z.array(z.enum(DISPLAY_SCRIPTS)).min(1).max(DISPLAY_SCRIPTS.length),
+      lines: z.number().int().min(1).max(32),
+      columns: z.number().int().min(4).max(200),
+      /**
+       * Every size it draws text at, smallest first, each with its grid. The first is its default size, whose grid is
+       * `lines` and `columns` above. Absent, it has one size, and a learned text size changes nothing on it.
+       */
+      sizes: z
+        .array(DisplayTextSizeSchema)
+        .min(1)
+        .max(8)
+        .refine(
+          (sizes) => sizes.every((size, index) => index === 0 || size.px > (sizes[index - 1]?.px ?? 0)),
+          "sizes are smallest first, each once",
+        )
+        .optional(),
+    }),
+    /** On a serial line: the longest line it reads, `DISPLAY_DEFAULT_LINE` unless it says more. */
+    maxLine: z.number().int().min(DISPLAY_DEFAULT_LINE).max(DISPLAY_LONGEST_LINE).optional(),
+    /** The encodings it reads; absent, JSON alone. A later binary one is asked for here. */
+    encodings: z.array(z.enum(DISPLAY_ENCODINGS)).min(1).max(DISPLAY_ENCODINGS.length).optional(),
+    /** The sink draws the mouth's shapes (`MOUTH_SHAPES`): it is sent a speech track's `shapes`, others are not. */
+    mouthShapes: z.boolean().optional(),
+    /** The sink asks for stillness: the face only changes state, never moves on its own. */
+    reducedMotion: z.boolean().optional(),
+    /** The sink takes `prefs`: the text size the owner chose from `text.sizes`, and the night ceiling of its light. */
+    preferences: z.boolean().optional(),
+  })
+  .refine(
+    (capabilities) =>
+      capabilities.text.sizes === undefined ||
+      (capabilities.text.sizes[0]?.lines === capabilities.text.lines && capabilities.text.sizes[0]?.columns === capabilities.text.columns),
+    "the first text size is the default one, whose grid is text.lines and text.columns",
+  );
 export type DisplayCapabilities = z.infer<typeof DisplayCapabilitiesSchema>;
 
 export const DisplayCaptionSchema = z.strictObject({
@@ -183,6 +224,18 @@ export const DisplayClearSchema = z
   .refine((clear) => clear.what === "card" || clear.cardId === undefined, "only a card is cleared by its id");
 export type DisplayClear = z.infer<typeof DisplayClearSchema>;
 
+/**
+ * What the person's approved preferences ask of a sink (`DEVICE_PREFERENCE_KEYS`), sent only to one that says it takes
+ * them (`preferences`): `textPx`, one of its own `text.sizes`, the owner chose for it; `nightMaxBacklightPct`, the most
+ * of its light it keeps at night, never under `DISPLAY_NIGHT_FLOOR_PCT`. A field absent is the sink's own default.
+ */
+export const DisplayPrefsSchema = z.strictObject({
+  rev: RevSchema,
+  textPx: DisplayTextSizeSchema.shape.px.optional(),
+  nightMaxBacklightPct: z.number().int().min(DISPLAY_NIGHT_FLOOR_PCT).max(100).optional(),
+});
+export type DisplayPrefs = z.infer<typeof DisplayPrefsSchema>;
+
 /** The cue's levels: a scene never carries a gesture already past. */
 const SceneCueSchema = EmbodimentCueSchema.omit({ gesture: true });
 
@@ -200,6 +253,7 @@ export const DisplaySceneSchema = z
     caption: DisplayCaptionSchema.optional(),
     cards: z.array(DisplayCardSchema).max(DISPLAY_CARD_SLOTS.length),
     status: DisplayStatusSchema.optional(),
+    prefs: DisplayPrefsSchema.optional(),
   })
   .refine((scene) => new Set(scene.cards.map((card) => card.slot)).size === scene.cards.length, "one card a slot")
   .refine((scene) => new Set(scene.cards.map((card) => card.cardId)).size === scene.cards.length, "card ids are unique");
@@ -215,6 +269,7 @@ export const DISPLAY_STATE_FRAMES = [
   z.strictObject({ type: z.literal("card"), card: DisplayCardSchema }),
   z.strictObject({ type: z.literal("status"), status: DisplayStatusSchema }),
   z.strictObject({ type: z.literal("clear"), clear: DisplayClearSchema }),
+  z.strictObject({ type: z.literal("prefs"), prefs: DisplayPrefsSchema }),
 ] as const;
 
 /** What the owner sends a sink, on a serial line or as `display.*` events on the device's socket. */
@@ -240,6 +295,8 @@ export function displayFrameRev(frame: DisplayFrame): number {
       return frame.status.rev;
     case "clear":
       return frame.clear.rev;
+    case "prefs":
+      return frame.prefs.rev;
     default:
       return frame.rev;
   }

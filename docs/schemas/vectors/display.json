@@ -12,6 +12,8 @@
     "display.scene.slots": "A scene has at most one card per slot.",
     "display.scene.card-ids": "A scene's card ids are unique.",
     "display.catalog.unique": "Catalog entries are unique.",
+    "display.text.sizes-order": "Text sizes are smallest first, each once.",
+    "display.text.sizes-default": "The first text size is the default one: its lines and columns are text.lines and text.columns.",
     "display.input.card": "An accept, decline, cancel or select names its card.",
     "display.input.choice": "An input names a choiceId exactly when its action is select."
   },
@@ -382,6 +384,148 @@
       },
       "valid": false,
       "rule": "display.catalog.unique"
+    },
+    {
+      "name": "a screen with three text sizes, its default first",
+      "definition": "DisplayCapabilities",
+      "value": {
+        "catalog": [
+          "face",
+          "caption"
+        ],
+        "face": "procedural",
+        "width": 240,
+        "height": 240,
+        "shape": "round",
+        "color": "rgb565",
+        "update": "fast",
+        "pointer": "none",
+        "buttons": 0,
+        "text": {
+          "scripts": [
+            "latin"
+          ],
+          "lines": 2,
+          "columns": 20,
+          "sizes": [
+            {
+              "px": 20,
+              "lines": 2,
+              "columns": 20
+            },
+            {
+              "px": 28,
+              "lines": 2,
+              "columns": 14
+            },
+            {
+              "px": 32,
+              "lines": 1,
+              "columns": 12
+            }
+          ]
+        },
+        "preferences": true
+      },
+      "valid": true
+    },
+    {
+      "name": "text sizes largest first",
+      "definition": "DisplayCapabilities",
+      "value": {
+        "catalog": [
+          "face",
+          "caption"
+        ],
+        "face": "procedural",
+        "width": 240,
+        "height": 240,
+        "shape": "round",
+        "color": "rgb565",
+        "update": "fast",
+        "pointer": "none",
+        "buttons": 0,
+        "text": {
+          "scripts": [
+            "latin"
+          ],
+          "lines": 2,
+          "columns": 20,
+          "sizes": [
+            {
+              "px": 20,
+              "lines": 2,
+              "columns": 20
+            },
+            {
+              "px": 16,
+              "lines": 3,
+              "columns": 24
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "rule": "display.text.sizes-order"
+    },
+    {
+      "name": "a first text size that is not the default grid",
+      "definition": "DisplayCapabilities",
+      "value": {
+        "catalog": [
+          "face",
+          "caption"
+        ],
+        "face": "procedural",
+        "width": 240,
+        "height": 240,
+        "shape": "round",
+        "color": "rgb565",
+        "update": "fast",
+        "pointer": "none",
+        "buttons": 0,
+        "text": {
+          "scripts": [
+            "latin"
+          ],
+          "lines": 2,
+          "columns": 20,
+          "sizes": [
+            {
+              "px": 28,
+              "lines": 1,
+              "columns": 14
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "rule": "display.text.sizes-default"
+    },
+    {
+      "name": "a screen's preferences",
+      "definition": "DisplayFrame",
+      "value": {
+        "type": "prefs",
+        "prefs": {
+          "rev": 4,
+          "textPx": 28,
+          "nightMaxBacklightPct": 10
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a night ceiling under the floor",
+      "definition": "DisplayFrame",
+      "value": {
+        "type": "prefs",
+        "prefs": {
+          "rev": 4,
+          "nightMaxBacklightPct": 2
+        }
+      },
+      "valid": false
     },
     {
       "name": "a wake",

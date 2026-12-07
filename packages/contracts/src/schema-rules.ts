@@ -94,6 +94,12 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     message: "only a version 4 controller has a screen",
   },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
+  { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },
+  {
+    rule: "display.text.sizes-default",
+    text: "The first text size is the default one: its lines and columns are text.lines and text.columns.",
+    message: "the first text size is the default one, whose grid is text.lines and text.columns",
+  },
   {
     rule: "display.card.approval-slot",
     text: "A card takes the approval slot exactly when its kind is approval.",

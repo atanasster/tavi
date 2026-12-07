@@ -8,6 +8,7 @@ import {
   type DisplayCard,
   type DisplayClear,
   type DisplayInput,
+  type DisplayPrefs,
   type DisplayStatus,
   type EmbodimentCue,
   type EmbodimentGaze,
@@ -110,6 +111,8 @@ export function screenLine(event: ClientEvent): string | undefined {
       return statusLine(event.status);
     case "display.clear":
       return clearLine(event.clear);
+    case "display.prefs":
+      return prefsLine(event.prefs);
     default:
       return undefined;
   }
@@ -139,6 +142,15 @@ export function statusLine(status: DisplayStatus): string {
 /** What the screen cleared, as one transcript line. */
 export function clearLine(clear: DisplayClear): string {
   return `[screen] cleared ${clear.what}`;
+}
+
+/** What the person's preferences ask of the screen, as one transcript line. */
+export function prefsLine(prefs: DisplayPrefs): string {
+  const parts = [
+    prefs.textPx === undefined ? "text at its own size" : `text at ${String(prefs.textPx)} px`,
+    prefs.nightMaxBacklightPct === undefined ? "its own night light" : `at most ${String(prefs.nightMaxBacklightPct)}% at night`,
+  ];
+  return `[screen] prefers ${parts.join(", ")}`;
 }
 
 /** The face a cue and a gaze ask for, as one transcript line: each of the sixteen numbers, rounded. */
@@ -226,6 +238,7 @@ export async function attachSimulatedScreen(
         for (const cardId of [...cards.keys()]) if (event.clear.cardId === undefined || event.clear.cardId === cardId) cards.delete(cardId);
     } else if (event.kind === "display.caption") rev = Math.max(rev, event.caption.rev);
     else if (event.kind === "display.status") rev = Math.max(rev, event.status.rev);
+    else if (event.kind === "display.prefs") rev = Math.max(rev, event.prefs.rev);
     else if (event.kind === "display.attend") gaze = event.gaze;
     else if (event.kind === "device.cue" && event.rev !== undefined) {
       rev = Math.max(rev, event.rev);

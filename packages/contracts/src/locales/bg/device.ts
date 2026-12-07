@@ -76,4 +76,14 @@ export const device = {
     other:
       "Заявки от {sector} около устройството бяха отхвърлени {count} пъти за 30\u00a0дни. Одобрете, за да не реагира устройството на реч оттам, както прави voice.ignoreDirections.",
   },
+  "display.learned.text.title": "Текст на екраните от {px}\u00a0px нагоре",
+  "display.learned.text.body":
+    "Поискахте {change} текст на екраните на устройството. Одобрете, за да рисува всеки екран текста си с {px}\u00a0px, със следващия по-голям размер, който има, или с най-големия си.",
+  "display.learned.text.larger": "по-голям",
+  "display.learned.text.smaller": "по-малък",
+  "display.learned.night.title": "Екраните до {pct}% яркост нощем",
+  "display.learned.night.body":
+    "Поискахте {change} екрани нощем. Одобрете, за да пазят екраните на устройството най-много {pct}% от светлината си нощем; грешки, одобрения и загубена връзка пак се показват.",
+  "display.learned.night.dimmer": "по-тъмни",
+  "display.learned.night.brighter": "по-светли",
 } as const satisfies CatalogFor<typeof en>;
