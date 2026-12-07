@@ -607,6 +607,8 @@ export interface TaviRuntime {
   readonly memorySettings: (workspaceId: string) => Promise<EffectiveMemorySettings>;
   /** Memory cards on direct channels and their buttons: what sends a posted card to its chat's channel. */
   readonly memoryChannelCards: MemoryChannelCards;
+  /** `memory` as the device's learning proposes through: each proposal is shown on the inspector feed as from `device`. */
+  readonly deviceMemory: Pick<MemoryServicePort, "propose">;
   /**
    * Whether a person's reminder may be said in this conversation: the
    * one it was asked in, another of theirs, or a target the operator added

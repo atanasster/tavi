@@ -696,7 +696,8 @@
                 "tool",
                 "capture",
                 "idle-review",
-                "consolidation"
+                "consolidation",
+                "device"
               ]
             },
             "integrity": {

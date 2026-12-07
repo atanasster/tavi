@@ -207,7 +207,7 @@ const MemoryProposedSchema = z.strictObject({
   revisionId: IdSchema,
   memoryKind: z.enum(MEMORY_KINDS),
   author: z.enum(["operator", "model"]),
-  origin: z.enum(["tool", "capture", "idle-review", "consolidation"]),
+  origin: z.enum(["tool", "capture", "idle-review", "consolidation", "device"]),
   integrity: IntegritySchema,
   originTaskId: IdSchema.optional(),
 });

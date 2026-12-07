@@ -2637,7 +2637,7 @@ async function proposeVoiceSector(runtime: TaviRuntime, workspaceId: string, sec
   }
   const t = coreIn(await workspaceLocaleOf(runtime.store.asPort().repositories.workspaceSettings)(workspaceId));
   const named = formatVoiceSector({ fromDeg: sector.fromDeg, toDeg: sector.toDeg });
-  const proposed = await runtime.memory.propose({
+  const proposed = await runtime.deviceMemory.propose({
     actor: { ...actor, authority: "model" },
     scope,
     kind: "preference",

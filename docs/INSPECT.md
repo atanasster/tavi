@@ -50,7 +50,7 @@ Nothing is built while nobody watches. Each place that would emit an event asks 
 | `turn.context` | What a model call was given: per section (instructions, skills, preferences, profile, evidence, mailbox, tools, history), its tokens, how many items and whether it was cut; the records and preferences by id; the tools offered |
 | `model.call` | A call's ledger row as it starts and settles: connection, model, purpose, state, timings, token usage, estimated cost, whether the model is local |
 | `memory.used` | The records a turn's call answered with, by id and revision |
-| `memory.proposed` | A proposal filed: its ids and kind, who proposed it, where it came from (`tool`, `capture`, `idle-review`, `consolidation`) and its integrity |
+| `memory.proposed` | A proposal filed: its ids and kind, who proposed it, where it came from (`tool`, `capture`, `idle-review`, `consolidation`, `device`) and its integrity |
 | `label.changed` | A turn's label, when it differs from the last one sent: what `tavi tasks label` answers, less each source's title |
 | `heartbeat.tick` | A heartbeat check was recorded: when, why it woke and how it ended |
 | `routine.run` | A routine's run changed state |
@@ -155,7 +155,7 @@ An id is a record's id. An `at`, `startedAt` or `finishedAt` is an ISO 8601 time
 | `workspaceId`, `recordId`, `revisionId` | The proposal |
 | `memoryKind` | The record's kind |
 | `author` | `operator` or `model` |
-| `origin` | `tool`, `capture`, `idle-review` or `consolidation` |
+| `origin` | `tool`, `capture`, `idle-review`, `consolidation` or `device` (a sector the device learned to ignore speech from) |
 | `integrity` | How far its content is trusted |
 | `originTaskId` | The task it came from, if one |
 

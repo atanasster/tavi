@@ -80,6 +80,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     mcpHost,
     memory,
     memoryChannelCards,
+    proposalsFrom,
     memoryJobsSlot,
     memoryProviderSync,
     memoryProviderUpkeep,
@@ -371,6 +372,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     ...(overrides.memoryOverride === undefined ? {} : { memoryOverridden: true as const }),
     ...(options.taintPolicy === undefined ? {} : { taintPolicy: options.taintPolicy }),
     memoryChannelCards,
+    deviceMemory: proposalsFrom(memory, "device"),
     memorySettings,
     reminderConversationAllowed: async (owner, connectionId, conversationId) =>
       (await reminderReplyTarget(reminderTargets, owner, connectionId, conversationId)) !== undefined,

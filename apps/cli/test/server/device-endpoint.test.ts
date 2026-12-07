@@ -23,6 +23,7 @@ import type {
   ApprovalRecord,
   ClientEvent,
   DeviceDecider,
+  InspectEvent,
   DisplayCapabilities,
   ModelEvent,
   ModelOutcome,
@@ -163,6 +164,20 @@ async function attachDevice(directory: string, token?: string, speaks?: number):
       return response;
     },
   });
+}
+
+/** The `kind` events an inspector watching `directory`'s owner is sent, as they come. */
+async function watchInspect<K extends InspectEvent["kind"]>(directory: string, kind: K): Promise<Extract<InspectEvent, { kind: K }>[]> {
+  const owner = await findLiveOwner(directory);
+  if (owner === undefined) throw new Error("no owner");
+  const watcher = await createIpcClient({ ...owner, maxAttempts: 1 });
+  running.push(() => watcher.close());
+  const seen: Extract<InspectEvent, { kind: K }>[] = [];
+  watcher.onInspect((frame) => {
+    if (frame.event.kind === kind) seen.push(frame.event as Extract<InspectEvent, { kind: K }>);
+  });
+  expect((await watcher.request("inspect", { action: "watch", kinds: [kind] }, `watch-${kind}`)).ok).toBe(true);
+  return seen;
 }
 
 type Repositories = ReturnType<ServeHandle["runtime"]["store"]["asPort"]>["repositories"];
@@ -1965,6 +1980,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const operator = { workspaceId: "default", principalId, caller: "cli", authority: "operator" } as const;
     const personal = { kind: "personal", principalId } as const;
     const tv = { azimuthDeg: 143, confidence: 0.9 };
+    const proposedSeen = await watchInspect(directory, "memory.proposed");
     const learned = async () =>
       (await handle.runtime.memory.list({ actor: operator, scope: personal, kinds: ["preference"] })).filter((record) =>
         record.preferenceKey?.startsWith("voice.ignoreDirection."),
@@ -1990,6 +2006,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       status: "proposed",
       preferenceKey: "voice.ignoreDirection.130..160",
     });
+    // The inspector feed is told of it, as the device's own.
+    await waitFor(() => proposedSeen.length === 1);
+    expect(proposedSeen[0]).toMatchObject({ origin: "device", author: "model", memoryKind: "preference", recordId: proposal?.recordId });
     // The log keeps numbers only.
     const log = readFileSync(join(deviceDirectoryOf({ dataDirectory: directory }), "directions.jsonl"), "utf8");
     expect(log).toContain('"azimuthDeg":145,"outcome":"dismissed"');
@@ -2099,24 +2118,16 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
   it("tells an inspector watching device.state each switch as it moves, not at the next change of the load", async () => {
     const directory = directories.create();
     await startDevice(directory);
-    const owner = await findLiveOwner(directory);
-    if (owner === undefined) throw new Error("no owner");
-    const watcher = await createIpcClient({ ...owner, maxAttempts: 1 });
-    running.push(() => watcher.close());
-    const states: unknown[] = [];
-    watcher.onInspect((frame) => {
-      if (frame.event.kind === "device.state") states.push(frame.event.world);
-    });
-    expect((await watcher.request("inspect", { action: "watch", kinds: ["device.state"] }, "watch-1")).ok).toBe(true);
+    const states = await watchInspect(directory, "device.state");
     const device = await attachDevice(directory);
     // A sensor event first, so the sensors' counts are there to be told.
     await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
     expect((await device.request("device", utterance("pause the sensors", "p1"), "p1")).result).toMatchObject({ intent: "sensors.pause" });
     await waitFor(() => states.length === 1);
-    expect(states[0]).toMatchObject({ muted: false, paused: true });
+    expect(states[0]?.world).toMatchObject({ muted: false, paused: true });
     await device.request("device", { action: "sensor", event: "mute.on", eventId: "m1" }, "m1");
     await waitFor(() => states.length === 2);
-    expect(states[1]).toMatchObject({ muted: true, paused: true });
+    expect(states[1]?.world).toMatchObject({ muted: true, paused: true });
   });
 
   it("tells the world state what it hears: someone speaking, when they last spoke, a barge-in, and presence", async () => {
