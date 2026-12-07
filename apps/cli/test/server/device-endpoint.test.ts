@@ -2250,7 +2250,13 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const handle = await startDevice(directory, speaksThenWaits("Hello there. "));
     const repositories = handle.runtime.store.asPort().repositories;
     const folder = deviceStateDirectoryOf({ dataDirectory: directory });
-    const lesson = ["early", "day", "evening"].map((period) => ({ kind: "gesture.wave", period, shift: -3, samples: 10, acceptRate: 0 }));
+    const lesson = (["early", "day", "evening"] as const).map((period) => ({
+      kind: "gesture.wave",
+      period,
+      shift: -3,
+      samples: 10,
+      acceptRate: 0,
+    }));
     const learned = JSON.stringify({ version: 1, shifts: lesson, accepted: [], resets: {} });
     writeFileSync(join(folder, "learned.json"), learned);
     await setSettings(repositories, { sensorOnWave: "Wave back.", sensorDecide: "on", sensorLearn: "frozen" });
@@ -2258,7 +2264,14 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await device.request("device", { action: "sensor", event: "gesture.wave", eventId: "w1" }, "w1");
     await waitFor(async () => (await readDeviceDecisions(folder, 20)).some((line) => line.kind === "gesture.wave"));
     const waves = (await readDeviceDecisions(folder, 20)).filter((line) => line.kind === "gesture.wave");
-    expect(waves.map((line) => line.outcome)).toEqual(["ignored"]);
+    // The lesson lets the wave pass, unless it is one of the one in four acted on anyway, chosen by its time, so the
+    // lesson can still hear an answer: which, the logged line itself says.
+    const { PRIOR_WEIGHTS, explores, weightsWithShifts } = await import("@tavi/sensors");
+    const [wave] = waves;
+    const weights = weightsWithShifts(PRIOR_WEIGHTS, lesson, Number(wave?.local.slice(0, 2)));
+    const chosen = wave === undefined ? undefined : explores("gesture.wave", wave.features, wave.rule, weights, wave.at);
+    expect(waves.map((line) => line.outcome)).toEqual([chosen === undefined ? "ignored" : "started"]);
+    expect(wave?.explored).toBe(chosen === undefined ? undefined : true);
     // On, the first decision would learn again from the log, which holds no answers, and drop the lesson.
     await delay(50);
     expect(readFileSync(join(folder, "learned.json"), "utf8")).toBe(learned);

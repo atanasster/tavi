@@ -35,6 +35,11 @@ export interface SensorDecisionLine {
   /** What the model chose. With `off` and `shadow` the device acted on the rules alone (`outcome`). */
   readonly action: SensorAction;
   readonly rule?: SensorRule;
+  /**
+   * Acted on though a learned shift alone had the model let it pass (`explores`): so the person's answer can show
+   * whether the lesson still holds.
+   */
+  readonly explored?: true;
   readonly outcome: SensorOutcome;
   readonly features: Readonly<Partial<Record<SensorFeature, number>>>;
 }
@@ -144,5 +149,6 @@ export function decisionWords(line: SensorDecisionLine): string {
     line.mode === "shadow" && line.rule === undefined && line.outcome !== "dismissed"
       ? ` (the model would ${ACTION_WORDS[line.action]})`
       : "";
-  return `${line.local} ${what}: ${outcome}${shadow}`;
+  const checking = line.explored === true ? " (checking you still want it stopped)" : "";
+  return `${line.local} ${what}: ${outcome}${checking}${shadow}`;
 }

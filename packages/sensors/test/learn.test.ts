@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   BACKOFF_MAX_MS,
   DISMISS_WINDOW_MS,
+  LEARN_EXPLORE_EVERY,
   LEARN_MAX_SHIFT,
   LEARN_MIN_SAMPLES,
   PRIOR_WEIGHTS,
+  changesOf,
   createKindLimiter,
+  explores,
   learnShifts,
   periodOf,
   promotes,
@@ -15,6 +18,8 @@ import {
   samplesOf,
   shiftStatement,
   weightsWithShifts,
+  withChanges,
+  type LearnedShift,
   type LoggedDecision,
 } from "../src/index.js";
 
@@ -94,10 +99,10 @@ describe("learning from dismissals", () => {
     for (let index = 0; index < 10; index += 1) {
       const morning = greeted("07:30", index * 10);
       log.push(morning, dismissed(morning));
-      log.push(greeted("12:00", index * 10 + 5));
+      log.push(greeted("12:00", index * 10 + 5), greeted("12:00", index * 10 + 6));
     }
     const shifts = learnShifts(samplesOf(log));
-    // Every midday greeting was let stand: it greets more readily then.
+    // Every midday greeting was let stand, twenty of them (ten would not rule out the target): it greets more readily then.
     expect(shifts.map(shiftStatement)).toEqual(["Greets you more readily between 09:00 and 18:00", "Greets you less often before 09:00"]);
     const shift = shifts.find((one) => one.period === "early");
     expect(shift).toMatchObject({ kind: "presence.entered", period: "early", samples: 10, acceptRate: 0 });
@@ -170,5 +175,76 @@ describe("learning from dismissals", () => {
     const wanted = Array.from({ length: 10 }, (_, index) => greeted("12:00", index));
     const harsh = [{ kind: "presence.entered", period: "day" as const, shift: -40, samples: 10, acceptRate: 0 }];
     expect(promotes(replayDecisions(wanted, harsh), replayDecisions(wanted, []))).toBe(false);
+  });
+});
+
+/** A morning greeting on day `day` (from 2026-12-01), let stand or dismissed. */
+function morning(day: number, minute: number, letStand: boolean): LoggedDecision[] {
+  const at = new Date(Date.UTC(2026, 11, 1 + day, 6, minute)).toISOString();
+  const greeting: LoggedDecision = { at, local: "07:30", kind: "presence.entered", action: "react", outcome: "started", features: {} };
+  return letStand ? [greeting] : [greeting, dismissed(greeting)];
+}
+
+describe("learning only what the answers bear out", () => {
+  it("learns nothing of a group let stand about as often as the target, however many answers", () => {
+    for (const [stood, of] of [
+      [8, 10],
+      [7, 10],
+      [16, 20],
+      [30, 40],
+    ] as const) {
+      const log = Array.from({ length: of }, (_, index) => morning(index, 0, index < stood)).flat();
+      expect(learnShifts(samplesOf(log)), `${String(stood)} of ${String(of)}`).toEqual([]);
+    }
+  });
+
+  it("forgets a group's answers from before they changed sharply, and only then", () => {
+    // Ten mornings stopped, then four let stand: the person's mornings changed.
+    const changed = [
+      ...Array.from({ length: 10 }, (_, day) => morning(day, 0, false)),
+      ...Array.from({ length: 4 }, (_, day) => morning(10 + day, 0, true)),
+    ].flat();
+    const changes = changesOf(samplesOf(changed));
+    expect(changes).toEqual({ "presence.entered@early": new Date(Date.UTC(2026, 11, 11, 6, 0)).toISOString() });
+    expect(learnShifts(samplesOf(changed))).toMatchObject([{ kind: "presence.entered", period: "early" }]);
+    expect(learnShifts(samplesOf(changed, withChanges({}, changes)))).toEqual([]);
+    // One morning let stand among many stopped is no change.
+    const steady = Array.from({ length: 14 }, (_, day) => morning(day, 0, day === 9)).flat();
+    expect(changesOf(samplesOf(steady))).toEqual({});
+    // A later reset wins over an earlier change.
+    expect(withChanges({ a: "2026-12-20T00:00:00.000Z" }, { a: "2026-12-10T00:00:00.000Z", b: "x" })).toEqual({
+      a: "2026-12-20T00:00:00.000Z",
+      b: "x",
+    });
+  });
+
+  it("adopts a lesson only when it does better, and at a tie keeps the smaller set", () => {
+    const stopped = Array.from({ length: 20 }, (_, day) => morning(day, 0, false)).flat();
+    const lesson = learnShifts(samplesOf(stopped));
+    const current = replayDecisions(stopped, []);
+    expect(promotes(replayDecisions(stopped, lesson), current, { candidate: lesson, current: [] })).toBe(true);
+    // A tie keeps the smaller set: a lesson that buys nothing is dropped, never added.
+    const shift: LearnedShift = { kind: "presence.entered", period: "early", shift: -1, samples: 10, acceptRate: 0.5 };
+    const even = { samples: 10, falseInterrupts: 2, missedWanted: 1, guardrailViolations: 0 };
+    expect(promotes(even, even, { candidate: [shift], current: [] })).toBe(false);
+    expect(promotes(even, even, { candidate: [], current: [shift] })).toBe(true);
+    expect(promotes(even, even, { candidate: [], current: [] })).toBe(false);
+  });
+
+  it("acts now and then on a decision only a learned shift stopped, never on a rule's veto or an alarm", () => {
+    const stop: LearnedShift = { kind: "presence.entered", period: "early", shift: -LEARN_MAX_SHIFT, samples: 10, acceptRate: 0 };
+    const learned = weightsWithShifts(PRIOR_WEIGHTS, [stop], 7);
+    const times = Array.from({ length: 400 }, (_, index) => new Date(Date.UTC(2026, 11, 1, 6, 0, index)).toISOString());
+    const explored = times.filter((at) => explores("presence.entered", {}, undefined, learned, at) !== undefined);
+    // About one in LEARN_EXPLORE_EVERY, and the same ones every time.
+    expect(explored.length).toBeGreaterThan(400 / LEARN_EXPLORE_EVERY / 2);
+    expect(explored.length).toBeLessThan((400 / LEARN_EXPLORE_EVERY) * 2);
+    expect(times.filter((at) => explores("presence.entered", {}, undefined, learned, at) !== undefined)).toEqual(explored);
+    expect(explores("presence.entered", {}, undefined, learned, explored[0] ?? "")).toBe("react");
+    for (const at of explored) {
+      expect(explores("presence.entered", {}, "quiet-hours", learned, at)).toBeUndefined();
+      expect(explores("safety.smoke", {}, undefined, learned, at)).toBeUndefined();
+      expect(explores("presence.entered", {}, undefined, PRIOR_WEIGHTS, at)).toBeUndefined();
+    }
   });
 });

@@ -53,8 +53,9 @@ Options:
   --relearn                  (review) Learn again from the decision log now,
                              in this command, with no owner needed: the new
                              lessons replace the ones in use only when a
-                             replay of the log scores them no worse. Prints
-                             both scores and whether they were adopted
+                             replay of the log scores them better (or as
+                             well, moving less). Prints both scores and
+                             whether they were adopted
   --dry-run                  (review --relearn) Score, and adopt nothing
   --adopt <file>             (review --relearn) Judge the shifts in <file> (a
                              learned file, or its shifts alone) in place of

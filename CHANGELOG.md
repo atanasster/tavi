@@ -536,6 +536,19 @@ change behaviour or stored data.
 
 ### Changed
 
+- `sensor.learn` learns only what your answers bear out. A part of the day is
+  shifted only when its answers rule out the target of four in five let stand
+  (a 95% interval), and the estimate is smoothed toward that target rather
+  than toward a half, which read a part of the day let stand exactly as often
+  as wanted as one to quieten. A new set of lessons is used only when the
+  replay scores it better than the one in use, or as well while moving the
+  model less (a tie used to adopt it). When a part of the day's recent answers
+  differ sharply from the ones before, only the recent ones are learned from.
+  One in four of the decisions a lesson alone stopped is acted on anyway, so a
+  lesson can be unlearned when you change your mind; `tavi device decisions`
+  marks those. `tavi sensor review --reset all` also forgets the answers of
+  parts of the day nothing was learned of yet, and `--relearn --format json`
+  gives `changes`.
 - A release ships `tavi-lock.json`, npm's lockfile for every pack resolved
   when the release was packed, listed in `SHA256SUMS`. The installer installs
   from it, so every install of one release gets the same third-party

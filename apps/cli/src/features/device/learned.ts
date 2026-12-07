@@ -75,12 +75,17 @@ export async function writeLearned(directory: string, file: LearnedFile): Promis
 export interface RelearnResult {
   /** Whether the new shifts replaced the ones in use. */
   readonly promoted: boolean;
-  /** The gate's verdict: whether the candidate scores no worse (`promotes`), adopted or not (a dry run adopts nothing). */
+  /** The gate's verdict: whether the candidate scores better (`promotes`), adopted or not (a dry run adopts nothing). */
   readonly promotes: boolean;
   readonly current: ReplayScore;
   readonly candidate: ReplayScore;
   /** The candidate's shifts: the ones judged, adopted or not. */
   readonly shifts: readonly LearnedShift[];
+  /**
+   * The groups whose earlier answers were forgotten, as of when their later ones start (`changesOf`): their answers
+   * changed so sharply that only the later ones are learned from and scored.
+   */
+  readonly changes: Readonly<Record<string, string>>;
   /** The file as it is on disk afterwards. */
   readonly file: LearnedFile;
 }
@@ -99,27 +104,32 @@ export interface RelearnOptions {
 
 /**
  * Learns again from the state folder's decision log: the shifts its answers bear out, accepted ones kept as they
- * are. They replace the ones in use only when a replay of the stored log scores them no worse (`promotes`).
+ * are, from each group's answers since its last reset or sharp change (`changesOf`). They replace the ones in use
+ * only when a replay of the stored log scores them better (`promotes`).
  */
 export async function relearn(directory: string, now: Date, options: RelearnOptions = {}): Promise<RelearnResult> {
-  const { PRIOR_WEIGHTS, learnShifts, promotes, replayDecisions, samplesOf, shiftKey } = await import("@tavi/sensors");
+  const { PRIOR_WEIGHTS, changesOf, learnShifts, promotes, replayDecisions, samplesOf, shiftKey, withChanges } = await import(
+    "@tavi/sensors"
+  );
   const [file, decisions] = await Promise.all([readLearned(directory, options.onUnparsable), readAllDeviceDecisions(directory)]);
+  const changes = changesOf(samplesOf(decisions, file.resets));
+  const since = withChanges(file.resets, changes);
   const accepted = new Set(file.accepted);
   const kept = file.shifts.filter((shift) => accepted.has(shiftKey(shift)));
-  const learned = (options.adopt ?? learnShifts(samplesOf(decisions, file.resets))).filter((shift) => !accepted.has(shiftKey(shift)));
+  const learned = (options.adopt ?? learnShifts(samplesOf(decisions, since))).filter((shift) => !accepted.has(shiftKey(shift)));
   const shifts: LearnedShift[] = [...kept, ...learned].sort((a, b) => shiftKey(a).localeCompare(shiftKey(b)));
-  const current = replayDecisions(decisions, file.shifts, PRIOR_WEIGHTS, file.resets);
-  const candidate = replayDecisions(decisions, shifts, PRIOR_WEIGHTS, file.resets);
-  const verdict = promotes(candidate, current);
-  if (!verdict || options.dryRun === true) return { promoted: false, promotes: verdict, current, candidate, shifts, file };
+  const current = replayDecisions(decisions, file.shifts, PRIOR_WEIGHTS, since);
+  const candidate = replayDecisions(decisions, shifts, PRIOR_WEIGHTS, since);
+  const verdict = promotes(candidate, current, { candidate: shifts, current: file.shifts });
+  if (!verdict || options.dryRun === true) return { promoted: false, promotes: verdict, current, candidate, shifts, changes, file };
   // A review that accepted or reset a lesson while this one learned wins: this round is dropped, the next learns
   // from what it left.
   const latest = await readLearned(directory, options.onUnparsable);
   if (JSON.stringify(latest) !== JSON.stringify(file))
-    return { promoted: false, promotes: verdict, current, candidate, shifts, file: latest };
+    return { promoted: false, promotes: verdict, current, candidate, shifts, changes, file: latest };
   const next: LearnedFile = { ...file, shifts, learnedAt: now.toISOString() };
   await writeLearned(directory, next);
-  return { promoted: true, promotes: verdict, current, candidate, shifts, file: next };
+  return { promoted: true, promotes: verdict, current, candidate, shifts, changes, file: next };
 }
 
 /**

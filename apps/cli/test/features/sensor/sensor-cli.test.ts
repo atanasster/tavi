@@ -33,12 +33,15 @@ function greeting(local: string, minute: number, stopped: boolean): SensorDecisi
   return stopped ? [line, { ...line, at: new Date(at + 3_000).toISOString(), outcome: "dismissed" }] : [line];
 }
 
-/** A data directory whose owner's state folder logged mornings that were mostly stopped. */
+/**
+ * A data directory whose owner's state folder logged mornings that were mostly stopped, one a day over the ten days
+ * before 2026-12-03: the gate scores a lesson on days it was not learned from.
+ */
 function loggedMornings(): { readonly dataDirectory: string; readonly folder: string } {
   const dataDirectory = directories.create();
   const folder = deviceStateDirectoryOf({ dataDirectory });
   mkdirSync(folder, { recursive: true });
-  const lines = Array.from({ length: 10 }, (_, index) => greeting("07:30", index * 10, index > 0)).flat();
+  const lines = Array.from({ length: 10 }, (_, index) => greeting("07:30", (index - 10) * 1_440, index > 0)).flat();
   writeFileSync(join(folder, DEVICE_DECISIONS_FILE), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
   return { dataDirectory, folder };
 }

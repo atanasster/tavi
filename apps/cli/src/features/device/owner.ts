@@ -945,6 +945,7 @@ async function sensorOnDevice(
     zone,
     busy: response.kind === "turn" && home !== undefined && deps.homeBusy(home),
   });
+  const weights = await learnedWeightsOf(deps, rules, local.hour);
   const decision = hub.decide(
     {
       kind,
@@ -959,19 +960,25 @@ async function sensorOnDevice(
         acceptRate: hub.limiter.acceptRate(kind, nowMs),
       }),
     },
-    await learnedWeightsOf(deps, rules, local.hour),
+    weights,
   );
   const mode = rules.decide ?? DEFAULT_SENSOR_DECIDE;
+  const at = deps.now().toISOString();
+  // Now and then a decision only a learned shift stopped is acted on, so the lesson can still hear an answer.
+  const explored =
+    mode === "on" && rules.learn !== undefined && weights !== undefined
+      ? (await import("@tavi/sensors")).explores(kind, decision.features, decision.rule, weights, at)
+      : undefined;
   const log = (outcome: SensorOutcome): void =>
     logDecision(deps, {
-      at: deps.now().toISOString(),
+      at,
       local: clockOf(local),
       kind,
       source,
       mode,
       p: decision.p,
       action: decision.action,
-      ...definedOnly({ rule: decision.rule }),
+      ...definedOnly({ rule: decision.rule, explored: explored === undefined ? undefined : (true as const) }),
       outcome,
       features: decision.features,
     });
@@ -982,7 +989,7 @@ async function sensorOnDevice(
     return ignored(rule);
   }
   // `off` and `shadow` act on the rules alone; `on` on the model.
-  const action = mode === "on" ? decision.action : "react";
+  const action = mode === "on" ? (explored ?? decision.action) : "react";
   if (action === "ignore") {
     log("ignored");
     ingress.count(source, "notWanted");

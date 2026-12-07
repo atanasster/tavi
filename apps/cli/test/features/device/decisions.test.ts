@@ -56,6 +56,10 @@ describe("the device's sensor decision log", () => {
     expect(decisionWords(line({ mode: "shadow", action: "defer", outcome: "effect", kind: "audio.event" }))).toBe(
       "14:02 a sound: said so at once (the model would wait until you are free)",
     );
+    // Acted on though a lesson alone would have let it pass.
+    expect(decisionWords(line({ action: "ignore", explored: true }))).toBe(
+      "14:02 someone arrived: greeted (checking you still want it stopped)",
+    );
     expect(await readDeviceDecisions(directories.create(), 10)).toEqual([]);
   });
 });

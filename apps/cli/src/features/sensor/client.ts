@@ -26,6 +26,7 @@ import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { configCommand } from "../config/client.js";
 import { listCredentialRefs } from "../credentials/store.js";
+import { readAllDeviceDecisions } from "../device/decisions.js";
 import { deviceNow } from "../device/device-time.js";
 import { deviceDirectoryOf } from "../device/folder.js";
 import { deviceStateDirectoryOf } from "../device/state.js";
@@ -253,7 +254,14 @@ async function reviewCommand(
       return EXIT.usage;
     }
     const keys = new Set(chosen.map(shiftKey));
-    // Nothing learned yet: `all` names nothing, and nothing is written.
+    // `all` also forgets the answers of groups nothing was learned of yet: the person said things changed, and an
+    // answer from before would otherwise teach the old lesson again.
+    if (options.reset === "all") {
+      const { periodOf, samplesOf } = await import("@tavi/sensors");
+      for (const { decision } of samplesOf(await readAllDeviceDecisions(directory)))
+        keys.add(shiftKey({ kind: decision.kind, period: periodOf(Number(decision.local.slice(0, 2))) }));
+    }
+    // Nothing to forget: nothing is written.
     if (keys.size === 0) return review(file, options, io, shiftKey, shiftStatement);
     file =
       options.accept !== undefined
@@ -305,7 +313,7 @@ async function relearnCommand(
   }
   const { promoted, promotes, current, candidate } = result;
   if (options.format === "json") {
-    io.stdout(`${JSON.stringify({ promoted, promotes, current, candidate, shifts: result.shifts }, null, 2)}\n`);
+    io.stdout(`${JSON.stringify({ promoted, promotes, current, candidate, shifts: result.shifts, changes: result.changes }, null, 2)}\n`);
     return EXIT.ok;
   }
   const score = (replay: typeof current) =>
@@ -315,8 +323,8 @@ async function relearnCommand(
       promoted
         ? "Adopted."
         : promotes
-          ? "It scores no worse; not adopted (--dry-run, or a review changed the file meanwhile)."
-          : "Kept the lessons in use: the candidate scores worse."
+          ? "It scores better; not adopted (--dry-run, or a review changed the file meanwhile)."
+          : "Kept the lessons in use: the candidate scores no better."
     }\n`,
   );
   return EXIT.ok;
