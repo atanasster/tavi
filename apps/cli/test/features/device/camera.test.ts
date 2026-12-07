@@ -57,14 +57,14 @@ describe("the device camera", () => {
     expect(cameraFrameOf("camera-frame:unknown")).toBeUndefined();
   });
 
-  it("ages a frame on the owner's monotonic clock, so a wall clock set back or forward moves nothing", async () => {
+  it("ages a frame on the real monotonic clock: neither the wall clock nor a simulated owner's step moves it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const { camera } = answering();
       const { reference } = await camera.capture(1000, 448);
-      OWNER_TIME.set(Date.now() - 86_400_000);
+      vi.setSystemTime(Date.now() + 2 * CAMERA_FRAME_TTL_MS);
+      OWNER_TIME.advance(2 * CAMERA_FRAME_TTL_MS);
       expect(cameraFrameOf(reference)).toBe(jpeg);
-      OWNER_TIME.advance(CAMERA_FRAME_TTL_MS + 1);
-      expect(cameraFrameOf(reference)).toBeUndefined();
     } finally {
       OWNER_TIME.reset();
     }

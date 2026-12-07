@@ -9,7 +9,7 @@ import {
   type CameraZone,
   type DeviceCameraSpec,
 } from "@tavi/contracts";
-import { type DeviceTime, OWNER_TIME, REAL_DEVICE_TIME } from "./device-time.js";
+import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
 /**
  * A spoken device's camera, as the owner reaches it: through the sidecar,
@@ -109,9 +109,10 @@ const kept = new Map<string, { readonly frame: CameraFrame; readonly at: number 
 
 /**
  * A kept frame, while it is kept (`CAMERA_FRAME_TTL_MS`); undefined once it is gone, or for any other reference. Its
- * age is read on the owner's monotonic clock, as the camera keeps it: a board's wall clock jumps when it first syncs.
+ * age is read on the real monotonic clock, as the camera keeps it: a board's wall clock jumps when it first syncs, and a
+ * simulated owner's steps must not expire a frame the model is about to read.
  */
-export function cameraFrameOf(reference: string, nowMs: number = OWNER_TIME.monotonicMs()): CameraFrame | undefined {
+export function cameraFrameOf(reference: string, nowMs: number = REAL_DEVICE_TIME.monotonicMs()): CameraFrame | undefined {
   const entry = kept.get(reference);
   if (entry === undefined) return undefined;
   if (nowMs - entry.at > CAMERA_FRAME_TTL_MS) {
@@ -129,8 +130,11 @@ export function keepCameraFrame(frame: CameraFrame, at: number): string {
   return reference;
 }
 
-/** A device camera; `now` dates the frames it keeps, on the owner's monotonic clock unless a test passes its own. */
-export function createDeviceCamera(now: () => number = () => OWNER_TIME.monotonicMs(), time: DeviceTime = REAL_DEVICE_TIME): DeviceCamera {
+/** A device camera; `now` dates the frames it keeps, on the real monotonic clock unless a test passes its own. */
+export function createDeviceCamera(
+  now: () => number = () => REAL_DEVICE_TIME.monotonicMs(),
+  time: DeviceTime = REAL_DEVICE_TIME,
+): DeviceCamera {
   const held = new Map<string, { readonly spec: DeviceCameraSpec; readonly request: CaptureRequest }>();
   const waiting = new Map<string, { readonly kind: CameraAnswer["kind"]; readonly resolve: (answer: CameraAnswer) => void }>();
   const unattached = () => new TaviError("UNAVAILABLE", "no camera is attached: the device's sidecar is not watching");
