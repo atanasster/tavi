@@ -120,7 +120,8 @@ export function timedSpeech(
 
 /**
  * Appends `stages` to the state folder's log, keeping the newest `DEVICE_STAGES_KEPT`: written one turn at a time
- * (in order), read back after each append, and cut back by a rewrite only once it holds twice as many.
+ * (in order), its lines counted once and then as they are written (never read back each turn), and read and cut back
+ * by a rewrite only once it holds twice as many.
  */
 export function deviceStagesLog(
   directory: string,
@@ -128,19 +129,32 @@ export function deviceStagesLog(
 ): (stages: DeviceStagesLine) => void {
   const path = join(directory, DEVICE_STAGES_FILE);
   let writing: Promise<void> = Promise.resolve();
+  /** The lines the log holds; undefined until counted, and again after a failure, so it is counted afresh. */
+  let lines: number | undefined;
+  const linesIn = (text: string): number => text.split("\n").filter((line) => line !== "").length;
   return (stages) => {
     writing = writing
       .then(async () => {
+        lines ??= linesIn(
+          await readFile(path, "utf8").catch((error: unknown) => {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+            throw error;
+          }),
+        );
         await appendFile(path, `${JSON.stringify(stages)}\n`, { mode: 0o600 });
-        const text = await readFile(path, "utf8");
-        if (text.split("\n").filter((line) => line !== "").length < DEVICE_STAGES_KEPT * 2) return;
+        lines += 1;
+        if (lines < DEVICE_STAGES_KEPT * 2) return;
         // Cut back by turns: each kept turn with the device's timings folded in, and the device's timings of a
         // turn still running, whose own line is not written yet.
-        const { turns, pending } = parsedStages(text);
+        const { turns, pending } = parsedStages(await readFile(path, "utf8"));
         const kept = [...turns.slice(-DEVICE_STAGES_KEPT), ...pending.slice(-PENDING_ENGINE_KEPT)];
         await writeFileAtomicAsync(path, `${kept.map((line) => JSON.stringify(line)).join("\n")}\n`, { durable: true });
+        lines = kept.length;
       })
-      .catch((error: unknown) => onDiagnostic?.("the device's turn stages could not be written", { error: errorMessage(error) }));
+      .catch((error: unknown) => {
+        lines = undefined;
+        onDiagnostic?.("the device's turn stages could not be written", { error: errorMessage(error) });
+      });
   };
 }
 

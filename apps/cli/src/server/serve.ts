@@ -38,6 +38,7 @@ import { weakerSandboxServersOf } from "../features/mcp/sandbox-nudge.js";
 import { SkillService, measureFolder, SERVE_SESSION_PREFIX } from "@tavi/runtime";
 import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
+import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { openDeviceState } from "../features/device/state.js";
@@ -1041,6 +1042,11 @@ export async function serve(
   startSystemdNotify({ env: process.env, onDiagnostic: (message, fields) => runtime.logger.warn(message, fields) }, state.shutdown.signal);
   // Its own memory, descriptors and children every 10 minutes (hourly on a device), in memory only, until shutdown begins.
   state.health.start(state.shutdown.signal);
+  // Under a service unit with --log-dir: the output file it appends to is emptied past 16 MiB, now and hourly.
+  startServiceOutputTrim(
+    { env: process.env, every: runtime.every, onDiagnostic: (message, fields) => runtime.logger.warn(message, fields) },
+    state.shutdown.signal,
+  );
   // What Rhumb says of the models in use, now and daily, with RHUMB_KEY set: one log line, never a model change.
   // Not on a device: it runs local models only, and may be offline.
   if (!runtime.memoryProfile.deviceProfile) {

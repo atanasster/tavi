@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ClientEvent } from "@tavi/contracts";
@@ -139,6 +139,30 @@ describe("a spoken turn's stages", () => {
     });
     expect(percentile([], 0.5)).toBeUndefined();
     expect(await readDeviceStages(directories.create())).toEqual([]);
+  });
+
+  it("count a log an earlier owner left, and the one written after a failure, once each", async () => {
+    const directory = directories.create();
+    const line = (turn: number) =>
+      JSON.stringify({ at: new Date(turn * 1000).toISOString(), firstSpeechMs: turn, doneMs: turn, end: "task.completed" });
+    // An owner restarted on a log one line short of its cut-back: the next turn cuts it back.
+    writeFileSync(
+      join(directory, DEVICE_STAGES_FILE),
+      `${Array.from({ length: DEVICE_STAGES_KEPT * 2 - 1 }, (_, turn) => line(turn)).join("\n")}\n`,
+    );
+    const said: string[] = [];
+    const record = deviceStagesLog(directory, (message) => said.push(message));
+    record({ at: new Date(999_000).toISOString(), firstSpeechMs: 999, doneMs: 999, end: "task.completed" });
+    await waitFor(() => readFileSync(join(directory, DEVICE_STAGES_FILE), "utf8").trim().split("\n").length === DEVICE_STAGES_KEPT);
+    // A write that fails is said, and the log is counted again on the next, as it is then.
+    rmSync(directory, { recursive: true, force: true });
+    record({ at: new Date(1_000_000).toISOString(), firstSpeechMs: 1000, doneMs: 1000, end: "task.completed" });
+    await waitFor(() => said.length === 1);
+    mkdirSync(directory);
+    writeFileSync(join(directory, DEVICE_STAGES_FILE), `${line(1)}\n`);
+    record({ at: new Date(1_001_000).toISOString(), firstSpeechMs: 1001, doneMs: 1001, end: "task.completed" });
+    await waitFor(async () => (await readDeviceStages(directory)).length === 2);
+    expect(readFileSync(join(directory, DEVICE_STAGES_FILE), "utf8").trim().split("\n")).toHaveLength(2);
   });
 
   it("join the device's own timings to their turn, before or after its line, and fast intents count but for a turn's end", async () => {

@@ -536,6 +536,11 @@ change behaviour or stored data.
 
 ### Changed
 
+- Under a service unit with `--log-dir`, the owner empties `tavi-serve.log`
+  or `tavi-serve.err` once it passes 16 MiB (at start and hourly), leaving a
+  line that says so: neither systemd nor launchd rotates them, and on a board
+  they filled the card. The device's stage log no longer reads itself back
+  after every turn.
 - A device's screen renderer may say `client: "display"` in its hello on the
   device socket (device protocol 10): the owner then lets that connection
   send only `device display`, `device input` and `unsubscribe` from its first

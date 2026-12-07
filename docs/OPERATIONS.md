@@ -78,7 +78,9 @@ across reboots. Nothing is installed: the unit is printed (or written with
 `--out`) for you to review and place. Pass the `serve` flags delivery needs
 with `--serve-arg` (repeatable); every `--fs-root` among them, and the
 `--log-dir`, becomes a `ReadWritePaths=` entry. The log files are created
-`0600`.
+`0600`. Neither systemd nor launchd rotates them: the owner empties either
+once it passes 16 MiB (at start and hourly), leaving one line that says so.
+Its own log, `logs/tavi.log`, is rotated apart.
 
 ```bash
 tavi service unit \
