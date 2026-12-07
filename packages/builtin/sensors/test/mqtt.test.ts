@@ -233,6 +233,41 @@ describe("the MQTT source", () => {
     await running;
   });
 
+  it("measures the broker's silence on the monotonic clock, never the wall clock a time sync steps", async () => {
+    const broker = await scriptedBroker(RETAINED);
+    servers.push(broker);
+    let monotonic = 0;
+    const ticks: (() => void)[] = [];
+    const source = createMqttSource({
+      url: broker.url,
+      entities: ["binary_sensor.hall_motion_occupancy"],
+      username: "tavi",
+      password: async () => "secret",
+      now: () => new Date("2026-12-03T12:00:00.000Z"),
+      sleep: async () => {},
+      monotonicMs: () => monotonic,
+      every: (tick) => {
+        ticks.push(tick);
+        return () => {};
+      },
+    });
+    const { emitted, down, controller, running } = collect(source);
+    await waitFor(() => emitted.length === 1);
+    // 89 seconds of silence is within the keep-alive (60 s, and half as long again).
+    monotonic += 89_000;
+    ticks[0]?.();
+    // Given the time an ending would take to be said, none is.
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    expect(down).toEqual([]);
+    // Past it, the connection is ended: by the monotonic clock alone, the wall clock (`Date.now`) never read.
+    monotonic += 91_000;
+    ticks[0]?.();
+    await waitFor(() => down.length > 0);
+    expect(down[0]).toEqual(["mqtt:binary_sensor.hall_motion_occupancy"]);
+    controller.abort();
+    await running;
+  });
+
   it("says a refused password and tries it again only after a long wait", async () => {
     const broker = await scriptedBroker(RETAINED);
     servers.push(broker);

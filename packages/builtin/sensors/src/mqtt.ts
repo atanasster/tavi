@@ -41,7 +41,20 @@ export interface MqttSourceOptions {
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** A unique client id; a random one by default. */
   readonly clientId?: string;
+  /**
+   * The clock the keep-alive measures silence by: monotonic, so a wall clock stepped by NTP (a board that booted at
+   * the time it last saved) neither drops a live connection nor keeps a dead one. `performance.now()` by default.
+   */
+  readonly monotonicMs?: () => number;
+  /** Runs `tick` every `ms` until the returned stop is called; an unref'd `setInterval` by default. */
+  readonly every?: (tick: () => void, ms: number) => () => void;
 }
+
+const defaultEvery = (tick: () => void, ms: number): (() => void) => {
+  const timer = setInterval(tick, ms);
+  timer.unref?.();
+  return () => clearInterval(timer);
+};
 
 /** An entity's discovery config, as much of it as the source reads (full names or Home Assistant's abbreviations). */
 interface Discovered {
@@ -158,6 +171,8 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
   const prefix = options.discoveryPrefix ?? DEFAULT_DISCOVERY_PREFIX;
   const open = options.open ?? defaultOpen;
   const sleep = options.sleep ?? defaultSleep;
+  const monotonicMs = options.monotonicMs ?? (() => performance.now());
+  const every = options.every ?? defaultEvery;
   const clientId = options.clientId ?? `tavi-${Math.random().toString(36).slice(2, 10)}`;
   const status = sourceStatus(entities.length);
   let sent = 0;
@@ -176,11 +191,11 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
       let settled = false;
       let packetId = 1;
       let socket: MqttSocket;
-      let lastHeardMs = Date.now();
+      let lastHeardMs = monotonicMs();
       const end = (refused: boolean, reason: string): void => {
         if (settled) return;
         settled = true;
-        clearInterval(pinger);
+        stopPinging();
         signal.removeEventListener("abort", abort);
         try {
           // A DISCONNECT, flushed before the socket closes, tells the broker the source left on purpose.
@@ -256,24 +271,23 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
         }
         for (const entry of byTopic.get(packet.topic) ?? []) said(entry, payload, packet.retain);
       };
-      const pinger = setInterval(
+      const stopPinging = every(
         () => {
-          if (Date.now() - lastHeardMs > KEEP_ALIVE_SECONDS * 1_500) end(false, "the broker stopped answering");
+          if (monotonicMs() - lastHeardMs > KEEP_ALIVE_SECONDS * 1_500) end(false, "the broker stopped answering");
           else if (authed) socket.write(pingPacket());
         },
         (KEEP_ALIVE_SECONDS * 1_000) / 2,
       );
-      pinger.unref?.();
       try {
         socket = open(new URL(options.url));
       } catch (error) {
-        clearInterval(pinger);
+        stopPinging();
         resolve({ refused: false, reason: errorMessage(error), authed });
         return;
       }
       signal.addEventListener("abort", abort, { once: true });
       socket.on("data", (chunk: Buffer) => {
-        lastHeardMs = Date.now();
+        lastHeardMs = monotonicMs();
         let packets: InPacket[];
         try {
           packets = reader.push(chunk);

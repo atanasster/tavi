@@ -28,8 +28,15 @@ const HOME_IDLE_CHECK_MS = 30_000;
 
 /** One look at Home: prepares its fold when it has been idle long enough, once for each quiet stretch. */
 export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal): () => Promise<void> {
+  const monotonicMs = (deps.time ?? REAL_DEVICE_TIME).monotonicMs;
   /** The last write of the quiet stretch a fold was prepared for: the next is only after Home is written again. */
   let preparedFor: string | undefined;
+  /**
+   * The newest write first seen, how long it was idle by the wall clock then, and when on the monotonic clock: from
+   * there the stretch is measured on the monotonic clock, so a wall clock NTP steps on (a board that booted at the
+   * time it last saved) folds no turn early, and one stepped back holds no fold off.
+   */
+  let seen: { readonly write: string; readonly idleMs: number; readonly atMs: number } | undefined;
   let running = false;
   return async () => {
     if (running || signal.aborted) return;
@@ -41,8 +48,12 @@ export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal
       if (home === undefined || deps.busy(home.taskId)) return;
       const lastWrite = await deps.lastWriteAt(home.threadId);
       if (lastWrite === undefined || lastWrite === preparedFor) return;
-      const at = Date.parse(lastWrite);
-      if (Number.isNaN(at) || deps.now() - at < idleMs) return;
+      if (seen?.write !== lastWrite) {
+        const at = Date.parse(lastWrite);
+        if (Number.isNaN(at)) return;
+        seen = { write: lastWrite, idleMs: Math.max(0, deps.now() - at), atMs: monotonicMs() };
+      }
+      if (seen.idleMs + (monotonicMs() - seen.atMs) < idleMs) return;
       preparedFor = lastWrite;
       await deps.prepare({ threadId: home.threadId, signal });
     } catch (error) {

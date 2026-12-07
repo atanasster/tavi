@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
+import { REAL_DEVICE_TIME } from "../../../src/features/device/device-time.js";
 import { homeIdleFold, type HomeIdleFoldDependencies } from "../../../src/features/device/idle-fold.js";
 
 const WRITTEN = "2026-12-03T10:00:00.000Z";
 const MINUTE = 60_000;
 
-/** A Home last written at `WRITTEN`, idle `idleMs`, looked at `minutes` after it. */
+/**
+ * A Home last written at `WRITTEN`, idle `idleMs`, looked at `minutes` after it on both clocks; `stepped` moves the
+ * wall clock alone, as a time sync does.
+ */
 function setup(overrides: Partial<HomeIdleFoldDependencies> = {}) {
-  const state = { minutes: 0, busy: false, lastWrite: WRITTEN as string | undefined };
+  const state = { minutes: 0, stepped: 0, busy: false, lastWrite: WRITTEN as string | undefined };
   const prepared: string[] = [];
   const deps: HomeIdleFoldDependencies = {
     idleMs: async () => 10 * MINUTE,
@@ -18,7 +22,8 @@ function setup(overrides: Partial<HomeIdleFoldDependencies> = {}) {
       prepared.push(threadId);
       return true;
     },
-    now: () => Date.parse(WRITTEN) + state.minutes * MINUTE,
+    now: () => Date.parse(WRITTEN) + state.minutes * MINUTE + state.stepped,
+    time: { ...REAL_DEVICE_TIME, monotonicMs: () => state.minutes * MINUTE },
     ...overrides,
   };
   return { state, prepared, look: homeIdleFold(deps, new AbortController().signal) };
@@ -42,6 +47,29 @@ describe("Home's idle fold on a spoken device", () => {
     await look();
     expect(prepared).toHaveLength(1);
     state.minutes = 50;
+    await look();
+    expect(prepared).toHaveLength(2);
+  });
+
+  it("measures the quiet on the monotonic clock once it has seen the write, so a time sync folds no turn early", async () => {
+    const { state, prepared, look } = setup();
+    state.minutes = 1;
+    await look();
+    // NTP sets the wall clock a day on: Home has still been quiet two minutes, not a day.
+    state.stepped = 24 * 60 * MINUTE;
+    state.minutes = 2;
+    await look();
+    expect(prepared).toEqual([]);
+    state.minutes = 10;
+    await look();
+    expect(prepared).toEqual(["thread-home-1"]);
+    // Set back an hour, it holds no fold off: a turn written at the new time, quiet ten minutes, is folded.
+    state.stepped = -60 * MINUTE;
+    state.lastWrite = new Date(Date.parse(WRITTEN) + 11 * MINUTE - 60 * MINUTE).toISOString();
+    state.minutes = 11;
+    await look();
+    state.stepped = -60 * MINUTE - 24 * 60 * MINUTE;
+    state.minutes = 21;
     await look();
     expect(prepared).toHaveLength(2);
   });
