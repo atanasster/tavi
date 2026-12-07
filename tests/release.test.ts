@@ -1400,6 +1400,14 @@ describe("the prebuilt installer", () => {
           ),
         ].sort();
 
+      /** The full profile's packs that run on this platform, in the release's order. */
+      const fullPacksHere = (): string[] =>
+        packsJson()
+          .packs.filter(
+            (pack) => packsJson().profiles.full.includes(pack.id) && (pack.platforms === null || pack.platforms.includes(process.platform)),
+          )
+          .map((pack) => pack.id);
+
       beforeAll(() => {
         if (!installGateEnabled) return;
         npmCache = temporaryDirectory("tavi-installer-npm-cache-");
@@ -1454,10 +1462,13 @@ describe("the prebuilt installer", () => {
               "@tavi/canvas",
             ]),
           );
+          // Installed where a full-profile pack that holds it runs here; a pack for another platform is left out.
+          const installedHere = new Set(packageNames(fullPacksHere()));
           for (const name of packPackagesBeside(repositoryRoot))
-            expect(existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")), `${name} is installed`).toBe(
-              true,
-            );
+            expect(
+              existsSync(join(home, "tavi", "app", "node_modules", ...name.split("/"), "package.json")),
+              `${name} is ${installedHere.has(name) ? "installed" : "left out on this platform"}`,
+            ).toBe(installedHere.has(name));
           // From the release's lockfile: every third-party package at the version it names, and none it does not.
           expect(readFileSync(join(packDirectory, "SHA256SUMS"), "utf8")).toContain(
             `${sha256(join(packDirectory, "tavi-lock.json"))}  tavi-lock.json`,
@@ -1469,10 +1480,7 @@ describe("the prebuilt installer", () => {
 
       it.skipIf(!installGateEnabled)("marks the full install with the full profile's packs that run here", () => {
         const { home } = fullInstall();
-        const runsHere = (pack: PackManifest["packs"][number]) => pack.platforms === null || pack.platforms.includes(process.platform);
-        const ids = packsJson()
-          .packs.filter((pack) => packsJson().profiles.full.includes(pack.id) && runsHere(pack))
-          .map((pack) => pack.id);
+        const ids = fullPacksHere();
         expect(markerOf(home)).toEqual({ schema: 1, version: packsJson().version, releaseBase: packDirectory, packs: ids });
         expect(taviPackages(home)).toEqual(packageNames(ids));
       });
