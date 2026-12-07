@@ -454,6 +454,33 @@ export async function loadVideoPoseAddOn(): Promise<VideoPoseAddOn | undefined> 
   return optionalImport<VideoPoseAddOn>("@tavi/video-pose", "@tavi/video-pose", () => import("@tavi/video-pose"));
 }
 
+/** How `namedVideoAddOns` imports each add-on; a test passes its own. */
+interface VideoAddOnLoaders {
+  readonly pose: () => Promise<VideoPoseAddOn | undefined>;
+  readonly transcribe: () => Promise<VideoTranscribeAddOn | undefined>;
+}
+
+/**
+ * The add-ons `analyzers.json` names as built-ins, each imported only then: one the owner does not use is never loaded
+ * at start. A file that cannot be read names none, and `createVideoAnalyzers` says why.
+ */
+export async function namedVideoAddOns(
+  dataDirectory: string,
+  load: VideoAddOnLoaders = { pose: loadVideoPoseAddOn, transcribe: loadVideoTranscribeAddOn },
+): Promise<{ readonly pose?: VideoPoseAddOn; readonly transcribe?: VideoTranscribeAddOn }> {
+  const loaded = loadAnalyzerConfig(dataDirectory);
+  const named = new Set(
+    "error" in loaded
+      ? []
+      : CONFIGURED.flatMap((capability) =>
+          (loaded.config[capability] ?? []).flatMap((entry) => (entry.type === "builtin" ? [entry.id] : [])),
+        ),
+  );
+  const pose = named.has("rtmpose") ? await load.pose() : undefined;
+  const transcribe = named.has("whisper-cpp") ? await load.transcribe() : undefined;
+  return { ...(pose === undefined ? {} : { pose }), ...(transcribe === undefined ? {} : { transcribe }) };
+}
+
 /**
  * The built-ins the installed add-ons give: RTMPose from `@tavi/video-pose`,
  * on the person's model, run as a command analyser under the decoder's

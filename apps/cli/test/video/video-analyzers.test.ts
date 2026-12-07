@@ -15,6 +15,7 @@ import {
   pdfOcrAnalyzer,
   loadVideoPoseAddOn,
   loadVideoTranscribeAddOn,
+  namedVideoAddOns,
   videoBuiltins,
 } from "../../src/features/video/host.js";
 import { analyzerConfigPath, loadAnalyzerConfig, videoAnalyzerFacts } from "../../src/features/video/probe.js";
@@ -313,6 +314,38 @@ describe("the composed owner's analysers", () => {
     // An override is the caller's to close.
     expect(closed).toBe(false);
   }, 60_000);
+});
+
+describe("the add-ons the owner loads", () => {
+  /** Loaders that count their imports, and answer as an installed add-on would. */
+  const counting = () => {
+    const imported: string[] = [];
+    return {
+      imported,
+      load: {
+        pose: async () => (imported.push("pose"), await loadVideoPoseAddOn()),
+        transcribe: async () => (imported.push("transcribe"), await loadVideoTranscribeAddOn()),
+      },
+    };
+  };
+
+  it("imports none while analyzers.json leaves the built-ins out, or cannot be read", async () => {
+    for (const config of [{ pose: [], transcribe: [] }, "{ not json"]) {
+      const { imported, load } = counting();
+      expect(await namedVideoAddOns(dataDirectory(config), load)).toEqual({});
+      expect(imported).toEqual([]);
+    }
+  });
+
+  it("imports each one its file names, and only that one; no file means the built-in chains, which name both", async () => {
+    const pose = counting();
+    const posed = dataDirectory({ pose: [{ type: "builtin", id: "rtmpose" }], transcribe: [] });
+    expect(Object.keys(await namedVideoAddOns(posed, pose.load))).toEqual(["pose"]);
+    expect(pose.imported).toEqual(["pose"]);
+    const both = counting();
+    expect(Object.keys(await namedVideoAddOns(dataDirectory(), both.load)).sort()).toEqual(["pose", "transcribe"]);
+    expect(both.imported.sort()).toEqual(["pose", "transcribe"]);
+  });
 });
 
 describe("the pose add-on as the owner runs it", () => {

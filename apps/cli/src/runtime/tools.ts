@@ -408,23 +408,18 @@ export async function composeTools(composed: ChannelsContext) {
     videoHost !== undefined && (overrides.videoDecoderOverride !== undefined || !("missing" in videoHost.videoFfmpeg(videoOptions)));
   // The owner's analysers: `<data>/video/analyzers.json`'s chains, read at start and again when voice setup writes it;
   // `doctor` lists them. None without the video host.
-  const readAnalyzers = async (): Promise<VideoAnalyzers> =>
-    videoHost === undefined
-      ? noVideoAnalyzers()
-      : videoHost.createVideoAnalyzers(
-          options.dataDirectory,
-          confinement,
-          videoOptions,
-          videoHost.videoBuiltins(
-            options.dataDirectory,
-            confinement,
-            videoOptions,
-            await videoHost.loadVideoPoseAddOn(),
-            await videoHost.loadVideoTranscribeAddOn(),
-            pdfEngine,
-          ),
-          await videoHost.resolveVideoMcpTools(options.dataDirectory, mcpHost),
-        );
+  // An add-on is imported only when the file names its built-in: one nobody uses is not loaded at start.
+  const readAnalyzers = async (): Promise<VideoAnalyzers> => {
+    if (videoHost === undefined) return noVideoAnalyzers();
+    const { pose, transcribe } = await videoHost.namedVideoAddOns(options.dataDirectory);
+    return videoHost.createVideoAnalyzers(
+      options.dataDirectory,
+      confinement,
+      videoOptions,
+      videoHost.videoBuiltins(options.dataDirectory, confinement, videoOptions, pose, transcribe, pdfEngine),
+      await videoHost.resolveVideoMcpTools(options.dataDirectory, mcpHost),
+    );
+  };
   const videoAnalyzers: ReloadableAnalyzers =
     overrides.videoAnalyzersOverride === undefined
       ? reloadableAnalyzers(await readAnalyzers(), readAnalyzers)
