@@ -22,6 +22,7 @@ const PACKAGES: readonly { readonly dir: string; readonly utf8Chunks: readonly s
   { dir: "packages/client", utf8Chunks: [] },
   { dir: "packages/node-kit", utf8Chunks: [] },
   { dir: "packages/child-kit", utf8Chunks: [] },
+  { dir: "packages/channel-kit", utf8Chunks: [] },
   // A catalogue of ideas, a quarter of it Cyrillic: escaped it would cost more than two bytes a character.
   { dir: "packages/plugin-kit", utf8Chunks: ["ideas"] },
   { dir: "packages/sensors", utf8Chunks: [] },
