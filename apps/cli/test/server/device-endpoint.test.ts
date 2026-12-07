@@ -3759,8 +3759,13 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // Quiet hours hold the head's own motion, and its attention.
     await quietAroundNow(handle);
     await recheckQuietHours(handle.runtime);
-    await vi.waitFor(() => expect(said.at(-1)).toBe("attend 25° (weight 0)"), { timeout: 5000 });
-    expect(said.filter((line) => line.startsWith("reflexes")).at(-1)).toContain("expressive off");
+    await vi.waitFor(() => expect(said.filter((line) => line.startsWith("attend")).at(-1)).toBe("attend 25° (weight 0)"), {
+      timeout: 5000,
+    });
+    // The reflexes line is its own message, which may reach the controller before or after the attention's.
+    await vi.waitFor(() => expect(said.filter((line) => line.startsWith("reflexes")).at(-1)).toContain("expressive off"), {
+      timeout: 5000,
+    });
     // Shutting down, the head is told the agent sleeps before its line closes.
     await handle.shutdown("test");
     await vi.waitFor(() => expect(said).toContain("cue asleep -"), { timeout: 2000 });
