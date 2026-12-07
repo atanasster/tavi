@@ -20,12 +20,13 @@ import {
   createDeviceCamera,
   isFrameOf,
 } from "../../../src/features/device/camera.js";
+import { OWNER_TIME } from "../../../src/features/device/device-time.js";
 
 const context: InvocationContext = { workspaceId: "default", principalId: "operator", runId: "run-1", caller: "test" };
 const jpeg: CameraFrame = { mediaType: "image/jpeg", data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) };
 
 /** A camera whose sidecar answers each capture at once with `answer` (default `jpeg`). */
-function answering(now: () => number = Date.now, answer: CameraFrame = jpeg) {
+function answering(now?: () => number, answer: CameraFrame = jpeg) {
   const camera = createDeviceCamera(now);
   const asked: string[] = [];
   const edges: number[] = [];
@@ -54,6 +55,19 @@ describe("the device camera", () => {
     expect(frame).toBe(jpeg);
     expect(cameraFrameOf(reference)).toBe(jpeg);
     expect(cameraFrameOf("camera-frame:unknown")).toBeUndefined();
+  });
+
+  it("ages a frame on the owner's monotonic clock, so a wall clock set back or forward moves nothing", async () => {
+    try {
+      const { camera } = answering();
+      const { reference } = await camera.capture(1000, 448);
+      OWNER_TIME.set(Date.now() - 86_400_000);
+      expect(cameraFrameOf(reference)).toBe(jpeg);
+      OWNER_TIME.advance(CAMERA_FRAME_TTL_MS + 1);
+      expect(cameraFrameOf(reference)).toBeUndefined();
+    } finally {
+      OWNER_TIME.reset();
+    }
   });
 
   it("forgets a frame after its time, and keeps only the latest few", async () => {
