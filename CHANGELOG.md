@@ -472,6 +472,11 @@ change behaviour or stored data.
   the sidecar show the agent listening the moment it hears the wake word. A
   voice's elevation (`audio.direction`'s `elevationDeg`) reaches the head.
 
+- The device endpoint takes protocol 9 to 10. Version 10 adds nothing on the
+  wire yet; later fields go only to a sidecar that said hello in 10 or later,
+  and a sidecar built for 9 keeps working. `vectors/device-wire.json` gains an
+  `oldestSession` that opens in 9.
+
 ### Changed
 
 - The owner's memory on a small device, measured step by step

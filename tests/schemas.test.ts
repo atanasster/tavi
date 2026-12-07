@@ -170,13 +170,13 @@ describe("the wire vectors", () => {
   });
 
   it("read every frame of a device session, as its definition says under Zod and under ajv alike, and refuse a frame too long", () => {
-    const { files, session, tooLong } = deviceWireVectors(contracts);
+    const { files, session, oldestSession, tooLong } = deviceWireVectors(contracts);
     expect(DeviceDiscoverySchema.safeParse(files[DEVICE_DISCOVERY_FILE]).success).toBe(true);
     const wire = SCHEMA_FILES.find((one) => one.file === "device-wire.schema.json");
     const exported = contractJsonSchemas().files["device-wire.schema.json"] as object & { $id: string };
     const validator = ajv();
     validator.addSchema(exported);
-    for (const { from, definition, valid, frame, line } of session) {
+    for (const { from, definition, valid, frame, line } of [...session, ...oldestSession]) {
       expect(new FrameReader().push(encoder.encode(`${line}\n`)), line).toEqual({ frames: [frame] });
       expect(wire?.defs[definition]?.safeParse(frame).success, `${from}: ${line}`).toBe(valid);
       const check = validator.getSchema(`${exported.$id}#/$defs/${definition}`);
@@ -184,6 +184,9 @@ describe("the wire vectors", () => {
     }
     const hello = session[0]?.frame;
     expect(hello?.["token"]).toBe(files[DEVICE_TOKEN_FILE]);
+    expect(hello?.["protocolVersion"]).toBe(contracts.DEVICE_PROTOCOL_VERSION);
+    expect(oldestSession[0]?.frame["protocolVersion"]).toBe(contracts.DEVICE_PROTOCOL_MIN_VERSION);
+    expect(oldestSession.at(-1)?.frame).toEqual(session[4]?.frame);
     expect(new FrameReader().push(new Uint8Array(tooLong.bytes).fill(0x20)).error).toBe(tooLong.error);
   });
 });

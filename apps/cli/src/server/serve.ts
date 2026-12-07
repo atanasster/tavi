@@ -98,7 +98,13 @@ import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceEngineLine, type DeviceTurnStages } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
 import { derivedSpeechTrack, speechTrackOf } from "../features/device/speech-track.js";
-import { discardStaleSocket, openDeviceEndpoint, socketPathTooLong, type DeviceEndpoint } from "./device-endpoint.js";
+import {
+  type DeviceEndpoint,
+  deviceProtocolVersionOf,
+  discardStaleSocket,
+  openDeviceEndpoint,
+  socketPathTooLong,
+} from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { remindersCommand } from "../features/reminders/owner.js";
@@ -2007,6 +2013,7 @@ function standInScreenConnection(what: string): IpcConnection {
     onClose: () => () => {},
     flushed: async () => {},
     viaBridge: () => false,
+    protocolVersion: () => undefined,
   };
   displayConnections.add(connection);
   return connection;
@@ -3765,6 +3772,7 @@ async function dispatchCommand(
       const motionLink = motionLinks.get(runtime);
       const deps: DeviceCommandDependencies = {
         workspaceId,
+        protocolVersion: deviceProtocolVersionOf(connection),
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),

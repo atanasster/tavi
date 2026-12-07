@@ -59,6 +59,8 @@ export interface DeviceWireVectors {
   readonly files: Readonly<Record<string, unknown>>;
   readonly maxFrameBytes: number;
   readonly session: readonly DeviceWireStep[];
+  /** The opening of a session in the oldest version the owner takes. */
+  readonly oldestSession: readonly DeviceWireStep[];
   readonly tooLong: { readonly about: string; readonly bytes: number; readonly error: string };
 }
 

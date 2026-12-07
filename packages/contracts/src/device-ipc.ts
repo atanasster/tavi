@@ -734,10 +734,16 @@ export const DEVICE_ANSWER_SCHEMAS = {
 /**
  * The protocol versions the device endpoint takes from a sidecar's hello, newest and oldest; `ready` answers with the
  * one the hello named, which both then speak. Apart from the owner's own endpoint (`IPC_PROTOCOL_VERSION`, taken
- * exactly), so an owner can move on while a sidecar on the board keeps an older version. Both start at 9, the client
- * protocol's version today: a device's events are client events.
+ * exactly), so an owner can move on while a sidecar on the board keeps an older version.
+ *
+ * Versioned on its own since 10; it started at 9, the client protocol's version then. What each version adds:
+ * - 9: the protocol as first published.
+ * - 10: nothing on the wire yet; an answer kind, an event or a payload field a later change adds at 10 goes only to a
+ *   connection that agreed 10, and a 9 connection that sends one is refused `INVALID_INPUT`.
+ *
+ * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 9;
+export const DEVICE_PROTOCOL_VERSION = 10;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

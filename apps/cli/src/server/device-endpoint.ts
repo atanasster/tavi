@@ -15,7 +15,14 @@ import {
   type DeviceDiscovery,
 } from "@tavi/contracts";
 import { writeJsonAtomic } from "@tavi/node-kit";
-import { assertOwnership, createIpcServer, type IpcServer, type IpcServerOptions, type OwnershipProof } from "@tavi/runtime";
+import {
+  assertOwnership,
+  createIpcServer,
+  type IpcConnection,
+  type IpcServer,
+  type IpcServerOptions,
+  type OwnershipProof,
+} from "@tavi/runtime";
 
 /**
  * The device endpoint: a socket and a cookie of their own for a spoken
@@ -49,6 +56,18 @@ export interface DeviceEndpointOptions {
   readonly startedAt: string;
   readonly onRequest: IpcServerOptions["onRequest"];
   readonly onDiagnostic?: IpcServerOptions["onDiagnostic"];
+}
+
+/** The connections a device endpoint took: what they agreed is `device.sock`'s version, not the owner socket's. */
+const deviceSocketConnections = new WeakSet<IpcConnection>();
+
+/**
+ * The `device.sock` protocol version a connection speaks: the one its hello named on a device endpoint, within
+ * `DEVICE_PROTOCOL_MIN_VERSION` to `DEVICE_PROTOCOL_VERSION`. A connection on the owner's own socket is this tavi's
+ * own tooling, which speaks the newest.
+ */
+export function deviceProtocolVersionOf(connection: IpcConnection): number {
+  return deviceSocketConnections.has(connection) ? (connection.protocolVersion() ?? DEVICE_PROTOCOL_MIN_VERSION) : DEVICE_PROTOCOL_VERSION;
 }
 
 export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promise<DeviceEndpoint> {
@@ -96,6 +115,7 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
       maxUnauthenticated: DEVICE_MAX_CONNECTIONS,
       admitting: () => admitting,
       onRequest: async (request) => {
+        deviceSocketConnections.add(request.connection);
         if (!allowed.has(request.command))
           return {
             ok: false,

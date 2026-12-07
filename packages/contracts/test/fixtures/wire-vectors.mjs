@@ -76,21 +76,19 @@ export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MA
  * A whole session on `device.sock`: the discovery file and the cookie the sidecar reads, then each frame in the order
  * it is sent, as the line it is (newline-delimited JSON, one frame a line), and a frame too long to be read. Each
  * frame names its definition in `device-wire.schema.json`; the last request is one a device may not send, which the
- * schema refuses and the owner answers with `NOT_AUTHORIZED`.
+ * schema refuses and the owner answers with `NOT_AUTHORIZED`. `oldestSession` opens in the oldest version the owner
+ * takes (`DEVICE_PROTOCOL_MIN_VERSION`): a sidecar built for it is still answered, in that version, and its events
+ * carry the same envelope (`CLIENT_PROTOCOL_VERSION`) as the newest's.
  */
 export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION, DEVICE_PROTOCOL_VERSION, DEVICE_PROTOCOL_MIN_VERSION, DEVICE_COMMANDS, DEVICE_DISCOVERY_FILE, DEVICE_SOCKET_FILE, DEVICE_TOKEN_FILE }) {
   const sessionId = "dev-session-1";
   /** A sample cookie: base64 of 32 bytes, as the owner mints them, all zero here. */
   const token = `${"A".repeat(43)}=`;
   const envelope = { protocolVersion: CLIENT_PROTOCOL_VERSION, epoch: "e1", sequence: 1, runId: "r1", attemptId: "a1", at: "2026-12-06T08:00:00.000Z" };
-  const session = [
-    { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: DEVICE_PROTOCOL_VERSION, token, sessionId } },
-    {
-      from: "owner",
-      definition: "Ready",
-      valid: true,
-      frame: { type: "ready", protocolVersion: DEVICE_PROTOCOL_VERSION, sessionId, features: [...DEVICE_COMMANDS] },
-    },
+  /** The hello, the ready, a watch and its first event, in `protocolVersion`. */
+  const opening = (protocolVersion) => [
+    { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion, token, sessionId } },
+    { from: "owner", definition: "Ready", valid: true, frame: { type: "ready", protocolVersion, sessionId, features: [...DEVICE_COMMANDS] } },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "w1", command: "device", payload: { action: "watch" } } },
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "w1", ok: true, result: { subscriptionId: "sub-1" } } },
     {
@@ -99,6 +97,10 @@ export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION
       valid: true,
       frame: { type: "event", subscriptionId: "sub-1", event: { ...envelope, kind: "device.qos", level: "conserve", reasons: ["throttled"] } },
     },
+  ];
+  const lines = (steps) => steps.map((step) => ({ ...step, line: JSON.stringify(step.frame) }));
+  const session = lines([
+    ...opening(DEVICE_PROTOCOL_VERSION),
     { from: "device", definition: "Request", valid: false, frame: { type: "request", requestId: "r1", command: "doctor", payload: {} } },
     {
       from: "owner",
@@ -111,7 +113,7 @@ export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION
         error: { code: "NOT_AUTHORIZED", message: `the device endpoint takes ${DEVICE_COMMANDS.join(" and ")} only` },
       },
     },
-  ].map((step) => ({ ...step, line: JSON.stringify(step.frame) }));
+  ]);
   return {
     files: {
       [DEVICE_DISCOVERY_FILE]: {
@@ -126,6 +128,7 @@ export function deviceWireVectors({ IPC_MAX_FRAME_BYTES, CLIENT_PROTOCOL_VERSION
     },
     maxFrameBytes: IPC_MAX_FRAME_BYTES,
     session,
+    oldestSession: lines(opening(DEVICE_PROTOCOL_MIN_VERSION)),
     tooLong: {
       about: `A frame of ${String(IPC_MAX_FRAME_BYTES + 1)} bytes before its newline: the reader refuses it before it is held, and the connection closes.`,
       bytes: IPC_MAX_FRAME_BYTES + 1,

@@ -28,6 +28,7 @@ async function connectTo(folder: string): Promise<IpcClient> {
     endpoint: discovery.endpoint,
     sessionId: discovery.sessionId,
     token: readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
+    speaks: discovery.protocolVersion,
     protocolVersion: discovery.protocolVersion,
     maxAttempts: 1,
   });

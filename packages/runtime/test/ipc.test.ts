@@ -1160,6 +1160,35 @@ describe("IPC server authentication", () => {
     }
   });
 
+  it("tells each request's handler the version its own connection agreed", async () => {
+    const directory = directories.create();
+    const endpoint = join(directory, "ipc.sock");
+    const agreed: (number | undefined)[] = [];
+    const server = createIpcServer({
+      endpoint,
+      sessionId: "session-1",
+      token: "token-a",
+      protocolVersions: { min: 9, max: 10 },
+      onRequest: async ({ connection }) => {
+        agreed.push(connection.protocolVersion());
+        return { ok: true };
+      },
+    });
+    await server.listening;
+    try {
+      const older = await createIpcClient({ endpoint, sessionId: "session-1", token: "token-a", speaks: 9, protocolVersion: 9 });
+      const newer = await createIpcClient({ endpoint, sessionId: "session-1", token: "token-a", speaks: 10, protocolVersion: 10 });
+      await newer.request("tasks", {}, "r1");
+      await older.request("tasks", {}, "r2");
+      await newer.request("tasks", {}, "r3");
+      expect(agreed).toEqual([10, 9, 10]);
+      await older.close();
+      await newer.close();
+    } finally {
+      await server.close();
+    }
+  });
+
   it("refuses a range that is not one", () => {
     for (const protocolVersions of [
       { min: 9, max: 8 },

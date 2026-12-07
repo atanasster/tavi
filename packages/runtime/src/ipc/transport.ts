@@ -111,6 +111,11 @@ export interface IpcConnection {
   readonly flushed: () => Promise<void>;
   /** Whether the client said in its `hello` that it is `tavi ui`'s bridge, forwarding a page's commands. */
   readonly viaBridge: () => boolean;
+  /**
+   * The protocol version the client's `hello` named and `ready` agreed, within the server's range: what both speak
+   * from then on. Undefined before the hello; a handler only runs after it.
+   */
+  readonly protocolVersion: () => number | undefined;
 }
 
 export interface IpcServerOptions {
@@ -549,6 +554,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
 
     let authenticated = false;
     let viaBridge = false;
+    let agreedVersion: number | undefined;
     const deadline: ReturnType<typeof setTimeout> = setTimeout(() => {
       if (!authenticated) {
         diagnose("closing unauthenticated connection at the auth deadline");
@@ -559,6 +565,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
 
     const connection: IpcConnection = {
       viaBridge: () => viaBridge,
+      protocolVersion: () => agreedVersion,
       createSubscription: ({ subscriptionId, requestId, onDropped, live = false, inspect = false }) => {
         // A handler that awaited across a disconnect would otherwise register
         // into a map the close already cleared, and it would never be released.
@@ -671,6 +678,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
           authenticated = true;
           waiting.delete(socket);
           viaBridge = frame.client === "bridge";
+          agreedVersion = frame.protocolVersion;
           clearTimeout(deadline);
           writeFrame({
             type: "ready",

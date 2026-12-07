@@ -3,6 +3,7 @@ import { createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 
 import {
+  CLIENT_PROTOCOL_VERSION,
   DEVICE_ANSWER_SCHEMAS,
   DEVICE_DISCOVERY_FILE,
   DEVICE_PROTOCOL_MIN_VERSION,
@@ -132,14 +133,16 @@ async function startDevice(
   return handle;
 }
 
-async function attachDevice(directory: string, token?: string): Promise<IpcClient> {
+/** A sidecar on `directory`'s device endpoint, saying hello in `speaks` (the newest the endpoint takes by default). */
+async function attachDevice(directory: string, token?: string, speaks?: number): Promise<IpcClient> {
   const folder = deviceDirectoryOf({ dataDirectory: directory });
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
   const client = await createIpcClient({
     endpoint: discovery.endpoint,
     sessionId: discovery.sessionId,
     token: token ?? readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
-    protocolVersion: discovery.protocolVersion,
+    speaks: speaks ?? discovery.protocolVersion,
+    protocolVersion: speaks ?? discovery.protocolVersion,
     maxAttempts: 1,
   });
   running.push(() => client.close());
@@ -433,6 +436,23 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       () => false,
     );
     expect(fourth).toBe(false);
+  });
+
+  it("takes a sidecar in each version from the oldest to the newest, refuses a newer one, and stamps every event alike", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    expect(DEVICE_PROTOCOL_VERSION).toBeGreaterThan(DEVICE_PROTOCOL_MIN_VERSION);
+    const stamped: number[] = [];
+    for (const speaks of [DEVICE_PROTOCOL_MIN_VERSION, DEVICE_PROTOCOL_VERSION]) {
+      const client = await attachDevice(directory, undefined, speaks);
+      client.onEvent(({ event }) => stamped.push(event.protocolVersion));
+      const watch = await client.request("device", { action: "watch" }, `w${String(speaks)}`);
+      expect(watch.ok).toBe(true);
+      expect((await client.request("device", { action: "settings" }, `s${String(speaks)}`)).ok).toBe(true);
+    }
+    await expect(attachDevice(directory, undefined, DEVICE_PROTOCOL_VERSION + 1)).rejects.toThrow();
+    await waitFor(() => stamped.length >= 2);
+    expect(new Set(stamped)).toEqual(new Set([CLIENT_PROTOCOL_VERSION]));
   });
 
   it("refuses the owner's cookie, and the owner's endpoint refuses the device's", async () => {

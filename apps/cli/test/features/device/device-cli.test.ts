@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DEVICE_DISCOVERY_FILE, DEVICE_PROTOCOL_VERSION, DEVICE_TOKEN_FILE, type DeviceSettingsResult } from "@tavi/contracts";
+import { DEVICE_DISCOVERY_FILE, DEVICE_PROTOCOL_MIN_VERSION, DEVICE_PROTOCOL_VERSION, DEVICE_TOKEN_FILE, type DeviceSettingsResult } from "@tavi/contracts";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -553,7 +553,7 @@ describe("connecting to the device endpoint", () => {
       JSON.stringify({ ...discovery, protocolVersion: newer + 1, minProtocolVersion: newer }),
     );
     await expect(connectToDevice(folder)).rejects.toThrow(
-      `the owner's device endpoint takes protocol ${String(newer)} to ${String(newer + 1)}; this tavi speaks ${String(DEVICE_PROTOCOL_VERSION)}`,
+      `the owner's device endpoint takes protocol ${String(newer)} to ${String(newer + 1)}; this tavi speaks ${String(DEVICE_PROTOCOL_MIN_VERSION)} to ${String(DEVICE_PROTOCOL_VERSION)}`,
     );
     // An owner from before the range takes its one version only.
     writeFileSync(join(folder, DEVICE_DISCOVERY_FILE), JSON.stringify({ ...discovery, protocolVersion: newer }));

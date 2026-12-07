@@ -218,6 +218,11 @@ export interface DeviceCommandDependencies {
    * with `--simulate`, and only on its own endpoint.
    */
   readonly stepClock?: (step: { readonly setMs?: number; readonly advanceMs?: number }) => Promise<DeviceClockResult>;
+  /**
+   * The `device.sock` protocol version this connection agreed (`deviceProtocolVersionOf`): an answer kind, an event or
+   * a payload field a later version added is used only with a connection at that version or later.
+   */
+  readonly protocolVersion: number;
   /** The owner's sensor hub (`@tavi/sensors`), loaded the first time it is asked for. */
   readonly sensorHub: () => Promise<SensorHub>;
   /**
