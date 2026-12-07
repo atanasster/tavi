@@ -40,6 +40,8 @@ regexes = [
   '''^(sk-proj-)?9f8a7b6c5d4e3f2a1b2c3d4e5f6a7b8c$''',
   '''^sk-or-v1-(minted-7d1e|planted)$''',
   '''^sk-live-abcdef123456$''',
+  # The credential-shaped value the inspector feed's scrub test plants.
+  '''^sk-live-1234567890abcdef$''',
   '''^tok_9f8e7d6c5b4a$''',
   '''^acme\.key\.tmp-9f3a1b2c4d5e$''',
   '''^MTIz\.Gw\.s3cret$''',
@@ -62,3 +64,10 @@ regexes = [
 [[allowlists]]
 description = "The approval-round token alphabet, not a key"
 regexes = ['''abcdefghijkmnpqrstuvwxyz23456789''']
+
+[[allowlists]]
+description = "Operation keys of the injection evals' attack fixtures, which the generic rule reads as keys"
+condition = "AND"
+paths = ['''^evals/injection/fixtures/''']
+regexTarget = "secret"
+regexes = ['''^inj-[a-z0-9-]+-[0-9]+$''']
