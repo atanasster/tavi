@@ -55,6 +55,7 @@ const CONFIG_KEYS = [
   "sensor.onArrive",
   "sensor.onLeave",
   "sensor.onWave",
+  "sensor.onTap",
   "sensor.quietHours",
   "sensor.debounceMs",
   "sensor.turnsPerHour",
@@ -244,10 +245,10 @@ Keys:
                              through, by name: JSON, as tavi camera add
                              writes it. Default: none
   sensor.onArrive            What Home is asked when a spoken device's camera
-  sensor.onLeave             sees someone arrive, leave or wave: one line,
-  sensor.onWave              such as "Greet whoever came in, briefly". Default:
-                             unset (the event starts no turn; config unset
-                             clears it)
+  sensor.onLeave             sees someone arrive, leave or wave, or someone
+  sensor.onWave              taps the device: one line, such as "Greet
+  sensor.onTap               whoever came in, briefly". Default: unset (the
+                             event starts no turn; config unset clears it)
   sensor.quietHours          HH:MM-HH:MM or off: when a device's sensors start
                              nothing but a smoke, CO or water alarm, in the
                              workspace's time zone. Default: the hours outside

@@ -94,7 +94,7 @@ What a mod can and cannot do:
 | `heartbeat.item` | Tightening | For each item the heartbeat would tell you, after it drops repeats and muted items, before anything is sent | The item's key, urgency, title, sources and signal keys, and the check's time and your timezone | `{}` (tell it), `{ drop: "why" }` (hold it back for good: it is not offered again until it changes), or `{ urgency: "later" }` (make it wait for the summary, the way to delay one); never more urgent, never reworded | Skipped: the item is told as the heartbeat decided |
 | `heartbeat.tick` | Observer | After each check is recorded | Why it ran, its kind, how it ended, its item counts and cost | Nothing | Skipped |
 
-A spoken device's sensor events (someone arriving, leaving or waving) have no hook of their own: what Home is asked on each is a workspace setting (`sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`, [DEVICE.md](DEVICE.md#what-the-device-sees)), and the turn it starts runs every turn hook as any turn does.
+A spoken device's sensor events (someone arriving, leaving or waving) have no hook of their own: what Home is asked on each is a workspace setting (`sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`, `sensor.onTap`, [DEVICE.md](DEVICE.md#what-the-device-sees)), and the turn it starts runs every turn hook as any turn does.
 
 A held-back item shows in the heartbeat's log as "<mod> held back (<reason>)", the reason masked, and is not listed among what the heartbeat told. `heartbeat.tick` never sees signals, instructions or memory. A heartbeat provider's own hooks never run for its own checks. [HEARTBEAT-PLUGINS.md](HEARTBEAT-PLUGINS.md#lighter-option-a-mod-with-heartbeat-hooks) has a worked example.
 

@@ -22,10 +22,20 @@ import type { StampedObservation } from "./ingress.js";
 /** Present, away, or unknown: after a restart, and whenever no live source reports presence. Unknown is never away. */
 export type PresenceState = "present" | "away" | "unknown";
 
+/** What a radar tracks now (`presence.targets`): how many, how many are still, and the nearest one's place. */
+export interface RadarTargets {
+  readonly count: number;
+  readonly still?: number;
+  readonly nearestMm?: number;
+  readonly nearestDeg?: number;
+}
+
 export interface PresenceSlice {
   readonly state: PresenceState;
   /** How many are there, when a source can tell. */
   readonly count?: number;
+  /** What a radar tracks now, while fresh. Informs only: arrivals and leavings come as `presence.entered` and `left`. */
+  readonly targets?: RadarTargets;
   /** Since when, on the owner's monotonic clock: when the state last changed. */
   readonly sinceMs?: number;
 }
@@ -86,17 +96,30 @@ export interface DeviceSlice {
   readonly muted?: boolean;
   readonly cameraAttached?: boolean;
   readonly controllerAttached?: boolean;
-  /** The computer's battery (`os.power`), else the controller's (its telemetry). */
+  /**
+   * The battery that runs out first: this computer's (`os.power`) while it is on battery, else the lowest of the
+   * device's own (`power.battery`) and the controller's (its telemetry), else this computer's on mains.
+   */
   readonly batteryPct?: number;
   readonly onBattery?: boolean;
   readonly throttled?: boolean;
   /** Where the head points, from the controller's telemetry. */
   readonly pose?: { readonly panDeg: number; readonly tiltDeg: number };
-  /** The nearest obstacle the controller sees, while fresh. */
+  /** The nearest obstacle ahead, from the controller's telemetry or a ranger (`range.distance` within ±30° of ahead), while fresh. */
   readonly obstacleCm?: number;
+  /** A drop ahead of a wheel (`range.cliff`), while fresh. */
+  readonly cliff?: boolean;
+  /** How the device leans (`motion.tilt`), as last said. */
+  readonly tilt?: { readonly upright: boolean; readonly pitchDeg?: number; readonly rollDeg?: number };
+  /** When it was last tipped over (`motion.tilt` not upright, or the controller's `tilt`), on the owner's monotonic clock. */
+  readonly lastTiltMs?: number;
+  /** When it was last tapped, from either route. */
+  readonly lastTapMs?: number;
+  /** When it last fell (`motion.fall`). */
+  readonly lastFallMs?: number;
   /** Whether the controller is charging. */
   readonly charging?: boolean;
-  /** When the device was last picked up, on the owner's monotonic clock. */
+  /** When the device was last picked up, from either route, on the owner's monotonic clock. */
   readonly lastPickupMs?: number;
 }
 
@@ -160,6 +183,8 @@ export const MAX_WORLD_ENTRIES = 512;
 export const MAX_WORLD_SOURCES = 256;
 /** How long an obstacle the controller reported stays true: it reports again on change, and at least this often. */
 export const OBSTACLE_HOLDS_MS = 5_000;
+/** How far either side of ahead a ranger's reading counts as an obstacle in the way. */
+export const OBSTACLE_AHEAD_DEG = 30;
 
 /** How long a kind's value stays true when its observation does not say (`ttlMs`); absent here, until replaced. */
 const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
@@ -174,6 +199,13 @@ const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
   "os.focus": 120_000,
   "os.meeting": 120_000,
   "motion.pickup": 10_000,
+  "motion.tap": 10_000,
+  "motion.fall": 60_000,
+  "range.distance": OBSTACLE_HOLDS_MS,
+  "range.cliff": OBSTACLE_HOLDS_MS,
+  // A radar reports many times a second while it tracks anyone: one not repeated is gone.
+  "presence.targets": 5_000,
+  "power.battery": 10 * 60_000,
   "button.pressed": 10_000,
   // An alarm holds while its source keeps saying so: one that is not said again is over.
   "safety.smoke": 10 * 60_000,
@@ -193,6 +225,37 @@ function keyOf(observation: StampedObservation): string {
   if (kind === "mute.on" || kind === "mute.off") return "mute";
   if (kind === "env.reading") return `env.${String(data?.["quantity"] ?? "")}`;
   return kind;
+}
+
+/** A `presence.targets` report as the slice keeps it: the count, the still ones, and the nearest placed target. */
+function radarTargetsOf(entry: Entry | undefined): RadarTargets | undefined {
+  const data = entry?.observation.data;
+  if (data === undefined || typeof data["count"] !== "number") return undefined;
+  const placed = [1, 2, 3]
+    .flatMap((place) => {
+      const mm = data[`t${String(place)}Mm`];
+      const deg = data[`t${String(place)}Deg`];
+      return typeof mm === "number" ? [{ mm, ...(typeof deg === "number" ? { deg } : {}) }] : [];
+    })
+    .sort((a, b) => a.mm - b.mm);
+  const nearest = placed[0];
+  return {
+    count: data["count"],
+    ...(typeof data["still"] === "number" ? { still: data["still"] } : {}),
+    ...(nearest === undefined ? {} : { nearestMm: nearest.mm }),
+    ...(nearest?.deg === undefined ? {} : { nearestDeg: nearest.deg }),
+  };
+}
+
+/** A `motion.tilt` report as the slice keeps it. */
+function tiltOf(entry: Entry | undefined): DeviceSlice["tilt"] {
+  const data = entry?.observation.data;
+  if (data === undefined || typeof data["upright"] !== "boolean") return undefined;
+  return {
+    upright: data["upright"],
+    ...(typeof data["pitchDeg"] === "number" ? { pitchDeg: data["pitchDeg"] } : {}),
+    ...(typeof data["rollDeg"] === "number" ? { rollDeg: data["rollDeg"] } : {}),
+  };
 }
 
 const isZone = (value: unknown): value is CameraZone => typeof value === "string" && (CAMERA_ZONES as readonly string[]).includes(value);
@@ -222,6 +285,9 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     controllerBatteryPct?: number;
     charging?: boolean;
     lastPickupMs?: number;
+    lastTiltMs?: number;
+    lastTapMs?: number;
+    lastFallMs?: number;
   } = {};
   /** The presence state as last derived, so `sinceMs` says when it changed and absence is counted from the leaving. */
   let presence: { readonly state: PresenceState; readonly sinceMs?: number } = { state: "unknown" };
@@ -265,11 +331,8 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     }
     if (next !== presence.state) presence = next === "unknown" ? { state: next } : { state: next, sinceMs };
     const count = next === "present" && counts.length > 0 ? Math.max(...counts) : undefined;
-    return {
-      state: presence.state,
-      ...(count === undefined ? {} : { count }),
-      ...(presence.sinceMs === undefined ? {} : { sinceMs: presence.sinceMs }),
-    };
+    const targets = radarTargetsOf(latest(nowMs, "presence.targets"));
+    return { state: presence.state, ...definedOnly({ count, targets, sinceMs: presence.sinceMs }) };
   };
 
   const world: WorldState = {
@@ -296,6 +359,11 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         if (oldest !== undefined) entries.delete(oldest);
       }
       if (observation.kind === "mute.on" || observation.kind === "mute.off") facts.muted = observation.kind === "mute.on";
+      // The moments the device's own IMU reports, kept as the controller's telemetry keeps them: one fact, either route.
+      if (observation.kind === "motion.pickup") facts.lastPickupMs = observation.arrivedMs;
+      if (observation.kind === "motion.tap") facts.lastTapMs = observation.arrivedMs;
+      if (observation.kind === "motion.fall") facts.lastFallMs = observation.arrivedMs;
+      if (observation.kind === "motion.tilt" && observation.data?.["upright"] === false) facts.lastTiltMs = observation.arrivedMs;
       // Presence is followed as it changes, so a change no one read in between is still seen as one.
       if (key === "presence") derivePresence(observation.arrivedMs);
     },
@@ -344,6 +412,8 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
           if (telemetry.batteryPct !== undefined) facts.controllerBatteryPct = telemetry.batteryPct;
           if (telemetry.charging !== undefined) facts.charging = telemetry.charging;
           if (telemetry.event === "pickup") facts.lastPickupMs = nowMs;
+          if (telemetry.event === "tap") facts.lastTapMs = nowMs;
+          if (telemetry.event === "tilt") facts.lastTiltMs = nowMs;
           break;
         }
       }
@@ -401,10 +471,38 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
     },
     device() {
       const nowMs = options.monotonicMs();
+      const current = live(nowMs);
       const power = latest(nowMs, "os.power");
-      const battery = dataOf(power, "batteryPct") ?? facts.controllerBatteryPct;
-      const obstacle = facts.obstacle !== undefined && nowMs - facts.obstacle.atMs < OBSTACLE_HOLDS_MS ? facts.obstacle.cm : undefined;
-      const onBattery = dataOf(power, "onBattery");
+      const own = latest(nowMs, "power.battery");
+      const computerPct = dataOf(power, "batteryPct");
+      const ownPct = dataOf(own, "pct");
+      const onBattery =
+        dataOf(power, "onBattery") ?? (dataOf(own, "external") === undefined ? undefined : dataOf(own, "external") !== true);
+      const devicePcts = [ownPct, facts.controllerBatteryPct].filter((pct): pct is number => typeof pct === "number");
+      const battery =
+        typeof computerPct === "number" && dataOf(power, "onBattery") === true
+          ? computerPct
+          : devicePcts.length > 0
+            ? Math.min(...devicePcts)
+            : computerPct;
+      const charging = dataOf(own, "charging") ?? facts.charging;
+      // The nearest thing ahead, by the controller or by a ranger: whichever is closer while both hold.
+      const ahead = [
+        ...(facts.obstacle !== undefined && nowMs - facts.obstacle.atMs < OBSTACLE_HOLDS_MS ? [facts.obstacle.cm] : []),
+        ...current
+          .filter((entry) => entry.observation.kind === "range.distance")
+          .filter((entry) => {
+            const bearing = dataOf(entry, "bearingDeg");
+            return typeof bearing !== "number" || Math.abs(bearing) <= OBSTACLE_AHEAD_DEG;
+          })
+          .map((entry) => dataOf(entry, "distanceMm"))
+          .filter((mm): mm is number => typeof mm === "number")
+          .map((mm) => mm / 10),
+      ];
+      const obstacle = ahead.length > 0 ? Math.min(...ahead) : undefined;
+      const cliffs = current.filter((entry) => entry.observation.kind === "range.cliff");
+      const cliff = cliffs.length > 0 ? cliffs.some((entry) => dataOf(entry, "edge") === true) : undefined;
+      const tilt = tiltOf(latest(nowMs, "motion.tilt"));
       const throttled = dataOf(power, "throttled") ?? facts.throttled;
       return {
         ...definedOnly({
@@ -413,7 +511,12 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
           controllerAttached: facts.controllerAttached,
           pose: facts.pose,
           obstacleCm: obstacle,
-          charging: facts.charging,
+          cliff,
+          tilt,
+          lastTiltMs: facts.lastTiltMs,
+          lastTapMs: facts.lastTapMs,
+          lastFallMs: facts.lastFallMs,
+          charging: typeof charging === "boolean" ? charging : undefined,
           lastPickupMs: facts.lastPickupMs,
         }),
         ...(typeof battery === "number" ? { batteryPct: battery } : {}),

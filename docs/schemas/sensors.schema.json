@@ -26,6 +26,13 @@
     "os.power": "#/$defs/SensorKind.os.power",
     "os.meeting": "#/$defs/SensorKind.os.meeting",
     "motion.pickup": "#/$defs/SensorKind.motion.pickup",
+    "motion.tilt": "#/$defs/SensorKind.motion.tilt",
+    "motion.tap": "#/$defs/SensorKind.motion.tap",
+    "motion.fall": "#/$defs/SensorKind.motion.fall",
+    "range.distance": "#/$defs/SensorKind.range.distance",
+    "range.cliff": "#/$defs/SensorKind.range.cliff",
+    "presence.targets": "#/$defs/SensorKind.presence.targets",
+    "power.battery": "#/$defs/SensorKind.power.battery",
     "mute.on": "#/$defs/SensorKind.mute.on",
     "mute.off": "#/$defs/SensorKind.mute.off"
   },
@@ -548,7 +555,8 @@
             "illuminanceLux",
             "co2Ppm",
             "airQualityIndex",
-            "noiseDb"
+            "noiseDb",
+            "pressureHpa"
           ]
         },
         "value": {
@@ -614,6 +622,189 @@
           "type": "boolean"
         }
       },
+      "additionalProperties": false
+    },
+    "SensorKind.motion.tilt": {
+      "type": "object",
+      "properties": {
+        "upright": {
+          "type": "boolean"
+        },
+        "pitchDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "rollDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "required": [
+        "upright"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.motion.tap": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "additionalProperties": false
+    },
+    "SensorKind.motion.fall": {
+      "type": "object",
+      "properties": {
+        "freefallMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "SensorKind.range.distance": {
+      "type": "object",
+      "properties": {
+        "distanceMm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "noReturn": {
+          "type": "boolean",
+          "const": true
+        },
+        "sensor": {
+          "type": "string",
+          "enum": [
+            "tof",
+            "ultrasonic",
+            "lidar"
+          ]
+        },
+        "bearingDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "additionalProperties": false,
+      "x-tavi-rules": [
+        {
+          "rule": "sensor.range-distance",
+          "text": "A range reading names exactly one of distanceMm and noReturn."
+        }
+      ]
+    },
+    "SensorKind.range.cliff": {
+      "type": "object",
+      "properties": {
+        "edge": {
+          "type": "boolean"
+        },
+        "bearingDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "required": [
+        "edge"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.presence.targets": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "still": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "t1Mm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "t1Deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "t1Moving": {
+          "type": "boolean"
+        },
+        "t2Mm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "t2Deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "t2Moving": {
+          "type": "boolean"
+        },
+        "t3Mm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "t3Deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "t3Moving": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.power.battery": {
+      "type": "object",
+      "properties": {
+        "pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "charging": {
+          "type": "boolean"
+        },
+        "external": {
+          "type": "boolean"
+        },
+        "minutesLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "voltageMv": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        }
+      },
+      "required": [
+        "pct"
+      ],
       "additionalProperties": false
     }
   }

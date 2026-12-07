@@ -873,6 +873,17 @@ describe("the motion link", () => {
     expect(attached).toEqual([true, false]);
   });
 
+  it("is tapped and tipped over once each, when scripted, and reports both in its telemetry, moving on", async () => {
+    const simulated = await controller({ version: 3, tapAfterMs: 30, tiltAfterMs: 60 });
+    const heard: MotionTelemetry[] = [];
+    const motion = createMotionLink(simulated.socketPath, { onTelemetry: (telemetry) => heard.push(telemetry) });
+    cleanups.push(() => motion.close());
+    await motion.open();
+    await waitFor(() => heard.some((telemetry) => telemetry.event === "tilt"));
+    expect(heard.filter((telemetry) => telemetry.event !== undefined).map((telemetry) => telemetry.event)).toEqual(["tap", "tilt"]);
+    expect(simulated.said).toEqual(expect.arrayContaining(["tapped", "tipped over"]));
+  });
+
   it("opens the line again on its own when kept open", async () => {
     const socketPath = join(directories.create(), "c.sock");
     const first = await startSimulatedController({ version: 2, socketPath });

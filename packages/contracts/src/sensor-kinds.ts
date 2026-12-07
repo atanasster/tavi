@@ -46,7 +46,25 @@ const shortText = z.string().min(1).max(SENSOR_DATA_MAX_STRING);
 const onOff = z.strictObject({ on: z.boolean() });
 
 /** The quantities an `env.reading` measures, each in its SI or customary unit. */
-export const ENV_QUANTITIES = ["temperatureC", "humidityPct", "illuminanceLux", "co2Ppm", "airQualityIndex", "noiseDb"] as const;
+export const ENV_QUANTITIES = [
+  "temperatureC",
+  "humidityPct",
+  "illuminanceLux",
+  "co2Ppm",
+  "airQualityIndex",
+  "noiseDb",
+  "pressureHpa",
+] as const;
+
+/** What measured a `range.distance`: a time-of-flight ranger, an ultrasonic one, or a lidar's nearest return in a sector. */
+export const RANGE_SENSORS = ["tof", "ultrasonic", "lidar"] as const;
+/** The furthest a `range.distance` reports, in millimetres: past any ranger a home device carries. */
+export const RANGE_MAX_MM = 40_000;
+/** The most targets a `presence.targets` counts; it places only the nearest `PRESENCE_TARGETS_PLACED`. */
+export const PRESENCE_TARGETS_MAX = 8;
+export const PRESENCE_TARGETS_PLACED = 3;
+/** A `range.distance` names a distance or that nothing was in range, one of the two. */
+export const RANGE_DISTANCE_MESSAGE = "a range reading names its distance or that nothing returned, one of the two";
 
 /**
  * The parts of a picture a look may be narrowed to (`camera.look` `zone`), and where a visual kind saw something: the
@@ -110,6 +128,26 @@ const visualObjectsData = z.strictObject(visualObjectsShape).superRefine((data, 
       context.addIssue({ code: "custom", path: [visualZoneKey(label)], message: `a zone with no ${label}` });
 });
 
+/** Degrees around the device, as `audio.direction`'s: 0 ahead, positive to its right. */
+const bearingDeg = z.number().min(-180).max(180);
+
+/**
+ * `presence.targets`' data: how many people a radar tracks now (`count`), how many of them are still (`still`), and the
+ * nearest `PRESENCE_TARGETS_PLACED` by distance and bearing (`t1Mm`, `t1Deg`, `t1Moving`, then `t2…`, `t3…`). Positions,
+ * never who.
+ */
+const presenceTargetsShape: Record<string, z.ZodOptional<z.ZodNumber> | z.ZodOptional<z.ZodBoolean>> = {};
+for (let place = 1; place <= PRESENCE_TARGETS_PLACED; place += 1) {
+  presenceTargetsShape[`t${String(place)}Mm`] = z.number().int().min(0).max(RANGE_MAX_MM).optional();
+  presenceTargetsShape[`t${String(place)}Deg`] = bearingDeg.optional();
+  presenceTargetsShape[`t${String(place)}Moving`] = z.boolean().optional();
+}
+const presenceTargetsData = z.strictObject({
+  count: z.number().int().min(0).max(PRESENCE_TARGETS_MAX),
+  still: z.number().int().min(0).max(PRESENCE_TARGETS_MAX).optional(),
+  ...presenceTargetsShape,
+});
+
 /** The sounds the sidecar's classifier names (`audio.event`'s `label`) that mean someone is at the door. */
 export const DOOR_SOUND_LABELS: readonly string[] = ["doorbell", "knock"];
 
@@ -158,6 +196,53 @@ export const SENSOR_KINDS = {
   /** A meeting or call the person's own automation reports. */
   "os.meeting": { class: "os", data: onOff, reportable: true },
   "motion.pickup": { class: "device", data: none },
+  /**
+   * How the device leans (an IMU), sent as it changes: `upright` false once it is tipped over. Degrees about its own
+   * axes. A controller's telemetry `tilt` is the same fact with no angles.
+   */
+  "motion.tilt": {
+    class: "device",
+    data: z.strictObject({
+      upright: z.boolean(),
+      pitchDeg: z.number().min(-180).max(180).optional(),
+      rollDeg: z.number().min(-180).max(180).optional(),
+    }),
+  },
+  /** Someone tapped the device, `count` times in a row (1 to 3): a gesture, so it starts a turn only with `sensor.onTap`. */
+  "motion.tap": { class: "gesture", data: z.strictObject({ count: z.number().int().min(1).max(3).optional() }) },
+  /** The device fell (free fall, then an impact), with how long it fell when the IMU says. Informs only. */
+  "motion.fall": { class: "device", data: z.strictObject({ freefallMs: z.number().int().min(0).max(10_000).optional() }) },
+  /**
+   * The nearest thing a ranger sees, in millimetres, or that nothing returned (a glass door, open space), toward
+   * `bearingDeg` (absent: ahead). A summary, never a point cloud. A controller's telemetry `obstacleCm` is the same
+   * fact ahead.
+   */
+  "range.distance": {
+    class: "device",
+    data: z
+      .strictObject({
+        distanceMm: z.number().int().min(0).max(RANGE_MAX_MM).optional(),
+        noReturn: z.literal(true).optional(),
+        sensor: z.enum(RANGE_SENSORS).optional(),
+        bearingDeg: bearingDeg.optional(),
+      })
+      .refine((data) => (data.distanceMm === undefined) !== (data.noReturn === undefined), { message: RANGE_DISTANCE_MESSAGE }),
+  },
+  /** A drop ahead of a wheel (a stair, a table's edge), or that the floor is back. Stopping is the controller's own reflex. */
+  "range.cliff": { class: "device", data: z.strictObject({ edge: z.boolean(), bearingDeg: bearingDeg.optional() }) },
+  /** The people a radar tracks: how many, how many are still, and where the nearest are. Informs only; arrivals stay `presence.entered`. */
+  "presence.targets": { class: "ambient", data: presenceTargetsData },
+  /** The device's own battery (a fuel gauge on its board): `external` while it runs on a supply. `os.power` is this computer's. */
+  "power.battery": {
+    class: "device",
+    data: z.strictObject({
+      pct: z.number().min(0).max(100),
+      charging: z.boolean().optional(),
+      external: z.boolean().optional(),
+      minutesLeft: z.number().int().min(0).max(100_000).optional(),
+      voltageMv: z.number().int().min(0).max(60_000).optional(),
+    }),
+  },
   "mute.on": { class: "device", data: none },
   "mute.off": { class: "device", data: none },
 } as const satisfies Readonly<Record<string, SensorKindSpec>>;

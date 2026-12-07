@@ -3244,6 +3244,7 @@ tavi device <action> [options]
 - `--port <n>` (`ui`): The web UI's port (default: any free one).
 - `--block-after-cm <n>` (`simulate-controller`): A move longer than `n` centimetres (1–999) is blocked halfway, as something in the way would.
 - `--pickup-after <ms>` (`simulate-controller`): The controller is picked up once, `ms` milliseconds after the owner first says hello: it stops what it is doing (when `stopOnPickup` is on) and reports the pickup.
+- `--tap-after <ms>`, `--tilt-after <ms>` (`simulate-controller`): The controller is tapped, or tipped over, once, `ms` milliseconds after the line is up, and reports it in its telemetry (`tap`, `tilt`); it goes on with what it is doing.
 - `--protocol <1|2|3|4>` (`simulate-controller`): The protocol version it speaks: 3 by default, so its head shows the agent's cues, and 4 (the default with `--display`, and only with it) for a board with a screen; 2 or 1 stands in for an older board, which moves only when asked.
 - `--screen-only` (`simulate-controller`): With `--display`: a screen and no head or motors.
 - `--touch` (`simulate-controller`): With `--display`: a simulated person at the screen, who does what `check-display` asks.

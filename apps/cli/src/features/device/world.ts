@@ -29,7 +29,9 @@ const secondsSince = (atMs: number, nowMs: number): number => Math.max(0, Math.r
 export function snapshotForModel(world: WorldSnapshot, nowMs: number): Record<string, unknown> {
   const { presence, attention, ambient, device, visual } = world;
   const { lastSpokeMs, lastBargeInMs, ...heard } = attention;
-  const { lastPickupMs, ...rest } = device;
+  const { lastPickupMs, lastTiltMs, lastTapMs, lastFallMs, ...rest } = device;
+  const ago = (name: string, atMs: number | undefined): Record<string, number> =>
+    atMs === undefined ? {} : { [name]: secondsSince(atMs, nowMs) };
   return {
     presence: {
       state: presence.state,
@@ -49,7 +51,13 @@ export function snapshotForModel(world: WorldSnapshot, nowMs: number): Record<st
       closed: ambient.closed,
       alarms: ambient.alarms,
     },
-    device: { ...rest, ...(lastPickupMs === undefined ? {} : { secondsSincePickedUp: secondsSince(lastPickupMs, nowMs) }) },
+    device: {
+      ...rest,
+      ...ago("secondsSincePickedUp", lastPickupMs),
+      ...ago("secondsSinceTipped", lastTiltMs),
+      ...ago("secondsSinceTapped", lastTapMs),
+      ...ago("secondsSinceFell", lastFallMs),
+    },
     camera: {
       objects: visual.objects,
       ...(visual.pointZone === undefined ? {} : { pointedZone: visual.pointZone }),

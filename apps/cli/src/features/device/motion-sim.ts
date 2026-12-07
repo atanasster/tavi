@@ -19,6 +19,7 @@ import {
   type MotionFault,
   type MotionLimits,
   type MotionOutcome,
+  type MotionTelemetryEvent,
   OwnerMotionFrameSchema,
   poseOf,
   realiseInput,
@@ -53,6 +54,8 @@ export interface SimulatedController {
   restart(): void;
   /** Lifted off the desk: it stops what it is doing when `stopOnPickup` is on, and reports the pickup. */
   pickup(): void;
+  /** Tapped, or tipped over: it reports the moment in its telemetry (`tap`, `tilt`) and goes on with what it does. */
+  felt(event: "tap" | "tilt"): void;
   /** Frozen, as a controller whose firmware hangs with its USB line still open: it reads and answers nothing more. */
   freeze(): void;
   /** A limit trips (version 3): it stops what it is doing and says so once in its telemetry, as a stall would. */
@@ -78,6 +81,9 @@ export interface SimulatedControllerOptions {
   readonly batteryPct?: number;
   /** Picked up once, this long after the owner first says hello. */
   readonly pickupAfterMs?: number;
+  /** Tapped once, and tipped over once, this long after the line is agreed (the owner's first frame after its hello). */
+  readonly tapAfterMs?: number;
+  readonly tiltAfterMs?: number;
   readonly heartbeatTimeoutMs?: number;
   /** Version 3: the deadman it names in its hello and keeps (default 300 ms); older versions keep `heartbeatTimeoutMs`. */
   readonly deadmanMs?: number;
@@ -147,6 +153,12 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   const pickupAll = () => {
     for (const pickup of pickups) pickup();
   };
+  const feelings = new Set<(event: "tap" | "tilt") => void>();
+  const feelAll = (event: "tap" | "tilt") => {
+    for (const feel of feelings) feel(event);
+  };
+  /** The scripted tap and tilt, each once, counted from the owner's first hello as the pickup is. */
+  let scriptedFeelings = false;
   const envelope =
     speaks >= 3 && !screenOnly ? (options.envelope === undefined ? SIMULATED_ENVELOPE : (options.envelope ?? undefined)) : undefined;
   const display = speaks >= 4 ? options.display : undefined;
@@ -222,7 +234,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
             ...(options.touch === undefined ? {} : { touch: options.touch }),
           });
     /** Its pose (and battery), and what happened, on a version 2 line; on a version 3 one, whether it moves, and a fault. */
-    const report = (event?: "pickup", fault?: MotionFault) => {
+    const report = (event?: MotionTelemetryEvent, fault?: MotionFault) => {
       if (version < 2) return;
       send({
         type: "telemetry",
@@ -275,6 +287,12 @@ export async function startSimulatedController(options: SimulatedControllerOptio
         const { frame } = decoded;
         version = decoded.version;
         screen?.take(frame);
+        // The scripted tap and tilt count from the first frame in the version the line agreed, which telemetry needs.
+        if (frame.type !== "hello" && !scriptedFeelings) {
+          scriptedFeelings = true;
+          if (options.tapAfterMs !== undefined) time.setTimeout(() => feelAll("tap"), options.tapAfterMs);
+          if (options.tiltAfterMs !== undefined) time.setTimeout(() => feelAll("tilt"), options.tiltAfterMs);
+        }
         if (frame.type === "hello") {
           log("the owner said hello");
           if (options.pickupAfterMs !== undefined && scripted === undefined) scripted = time.setTimeout(pickupAll, options.pickupAfterMs);
@@ -330,6 +348,10 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       if (stopOnPickup) end("stopped", "picked up");
       report("pickup");
     };
+    const feel = (event: "tap" | "tilt") => {
+      log(event === "tap" ? "tapped" : "tipped over");
+      report(event);
+    };
     const fault = (tripped: MotionFault) => {
       log(`fault: ${tripped}`);
       end("stopped", tripped);
@@ -338,10 +360,12 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     };
     restarts.add(restart);
     pickups.add(pickup);
+    feelings.add(feel);
     faults.add(fault);
     socket.on("close", () => {
       restarts.delete(restart);
       pickups.delete(pickup);
+      feelings.delete(feel);
       faults.delete(fault);
       sockets.delete(socket);
       time.clearInterval(realise);
@@ -366,6 +390,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       for (const restart of restarts) restart();
     },
     pickup: pickupAll,
+    felt: feelAll,
     fault: (tripped) => {
       for (const fault of faults) fault(tripped);
     },

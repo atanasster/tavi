@@ -198,6 +198,10 @@ Options:
   --pickup-after <ms>        (simulate-controller) Be picked up once, this long
                              after the owner first says hello: it stops what it
                              is doing (stopOnPickup) and reports the pickup
+  --tap-after <ms>           (simulate-controller) Be tapped once, this long
+                             after the line is up, and report it
+  --tilt-after <ms>          (simulate-controller) Be tipped over once, this
+                             long after the line is up, and report it
   --baud <rate>              (check-controller, check-display) The serial
                              line's rate, for a board behind a UART bridge
                              (native USB ignores it)
@@ -254,6 +258,9 @@ export interface DeviceCliOptions {
   readonly blockAfterCm?: number;
   /** (simulate-controller) Picked up once, this long after the owner first says hello. */
   readonly pickupAfterMs?: number;
+  /** (simulate-controller) Tapped once, and tipped over once, this long after the owner first says hello. */
+  readonly tapAfterMs?: number;
+  readonly tiltAfterMs?: number;
   /** (simulate-controller) The protocol version it speaks (default 3, or 4 with a screen); 2 keeps the one before cues. */
   readonly protocol?: number;
   /** (simulate-controller) With `display`: a screen and no head or motors. */
@@ -346,7 +353,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       "--format",
       "--data-dir",
     ],
-    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--protocol", "--display"],
+    "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--tap-after", "--tilt-after", "--protocol", "--display"],
     "simulate-qos": ["--format", "--data-dir"],
     "simulate-clock": ["--set", "--advance", "--format", "--data-dir"],
     "check-controller": ["--baud", "--format"],
@@ -445,6 +452,12 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const pickupFlag = flags.get("--pickup-after");
   if (pickupFlag !== undefined && !/^[1-9]\d{0,6}$/.test(pickupFlag))
     throw new UsageError("--pickup-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
+  const tapFlag = flags.get("--tap-after");
+  if (tapFlag !== undefined && !/^[1-9]\d{0,6}$/.test(tapFlag))
+    throw new UsageError("--tap-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
+  const tiltFlag = flags.get("--tilt-after");
+  if (tiltFlag !== undefined && !/^[1-9]\d{0,6}$/.test(tiltFlag))
+    throw new UsageError("--tilt-after must be a whole number of milliseconds from 1 to 9999999", DEVICE_USAGE);
   const protocolFlag = flags.get("--protocol");
   if (protocolFlag !== undefined && !/^[1-4]$/.test(protocolFlag)) throw new UsageError("--protocol must be 1, 2, 3 or 4", DEVICE_USAGE);
   if (action === "simulate-controller" && display !== undefined && protocolFlag !== undefined && protocolFlag !== "4")
@@ -527,6 +540,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         listen,
         blockAfterCm: blockFlag === undefined ? undefined : Number(blockFlag),
         pickupAfterMs: pickupFlag === undefined ? undefined : Number(pickupFlag),
+        tapAfterMs: tapFlag === undefined ? undefined : Number(tapFlag),
+        tiltAfterMs: tiltFlag === undefined ? undefined : Number(tiltFlag),
         protocol: protocolFlag === undefined ? undefined : Number(protocolFlag),
         screenOnly: switches.has("--screen-only") ? (true as const) : undefined,
         touch: switches.has("--touch") ? (true as const) : undefined,

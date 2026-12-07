@@ -76,6 +76,28 @@ type SidecarCheckAsk = "wake" | "interrupt" | "again" | "decide" | "muted" | "sc
 const SCREEN_ARM_MS = 1_000;
 /** A report sent before the sidecar could have read `minimal` is not held against it. */
 const QOS_GRACE_MS = 250;
+/**
+ * How often a sidecar should send the kinds that come as a stream, at most, a second: a ranger as fast as a
+ * controller's telemetry (`MOTION_TELEMETRY_PER_SECOND`), a radar's targets less. Faster is advice, not a failure:
+ * the owner's ingress limits a flood on its own.
+ */
+const SENSOR_RATE_ADVICE: Readonly<Record<string, number>> = { "range.distance": 5, "presence.targets": 2 };
+
+/** The kinds a sidecar sent faster than `SENSOR_RATE_ADVICE`, with the most it sent in any one second. */
+export function sensorRatesOver(reports: readonly { readonly kind: string; readonly atMs: number }[]): string[] {
+  const over: string[] = [];
+  for (const [kind, most] of Object.entries(SENSOR_RATE_ADVICE)) {
+    const times = reports.filter((one) => one.kind === kind).map((one) => one.atMs);
+    let peak = 0;
+    for (let first = 0, last = 0; last < times.length; last += 1) {
+      while ((times[last] as number) - (times[first] as number) >= 1_000) first += 1;
+      peak = Math.max(peak, last - first + 1);
+    }
+    if (peak > most) over.push(`${kind} ${String(peak)} in a second (at most ${String(most)} advised)`);
+  }
+  return over;
+}
+
 /** What a sidecar stops sending under load: sound events at `conserve`, the detector's (the visual kinds) at `minimal`. */
 const droppedUnderLoad = (kind: string): boolean => kind === "audio.event" || (isSensorKind(kind) && SENSOR_KINDS[kind].class === "visual");
 
@@ -793,6 +815,11 @@ function judge(judged: Judged): SidecarCheck[] {
     const problem = sensorDataProblem(one.parsed.kind, one.parsed.data);
     return problem === undefined ? [] : [{ kind: one.parsed.kind, problem }];
   })[0];
+  const tooFast = sensorRatesOver(
+    sensors.flatMap((one) =>
+      one.parsed?.action === "sensor" && one.parsed.kind !== undefined ? [{ kind: one.parsed.kind, atMs: one.atMs }] : [],
+    ),
+  );
   checks.push(
     sensors.length === 0 && badSensor === undefined
       ? skip("sensor", "it reported no sensor")
@@ -802,7 +829,10 @@ function judge(judged: Judged): SidecarCheck[] {
           ? fail("sensor", `it reported ${String(undeclared.parsed.kind)}, a kind it did not declare in settings`)
           : misshapen !== undefined
             ? fail("sensor", `its ${misshapen.kind} report's data is not that kind's: ${misshapen.problem}`)
-            : pass("sensor", `${String(sensors.length)} sensor reports, each parsing, of kinds it declared, with each kind's data`),
+            : pass(
+                "sensor",
+                `${String(sensors.length)} sensor reports, each parsing, of kinds it declared, with each kind's data${tooFast.length === 0 ? "" : `; advice: ${tooFast.join(", ")}`}`,
+              ),
   );
 
   const answered = device.find(

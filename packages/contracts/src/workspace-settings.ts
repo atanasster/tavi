@@ -10,7 +10,7 @@ import {
 } from "./sensor-rules.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
-import type { SensorTurnEvent } from "./device-ipc.js";
+import type { SensorTurnName } from "./device-ipc.js";
 
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { CONNECTION_ID_PATTERN } from "./models-config.js";
@@ -135,12 +135,13 @@ export const OperatorNameSchema = plainTextSchema(OPERATOR_NAME_MAX, false);
 export const SENSOR_PROMPT_MAX = 500;
 /** What Home is asked when a device's sensor sees something: one line of plain text. */
 export const SensorPromptSchema = plainTextSchema(SENSOR_PROMPT_MAX, false);
-/** The setting that holds each sensor event's instruction: no setting, no turn. */
+/** The setting that holds each sensor turn's instruction (`SENSOR_TURN_KINDS`): no setting, no turn. */
 export const SENSOR_PROMPT_SETTINGS = {
   "person.appeared": "sensorOnArrive",
   "person.left": "sensorOnLeave",
   "gesture.wave": "sensorOnWave",
-} as const satisfies { readonly [Event in SensorTurnEvent]: string };
+  "motion.tap": "sensorOnTap",
+} as const satisfies { readonly [Name in SensorTurnName]: string };
 
 /**
  * What drives `browser.vision_act`: Tavi's own function-tool loop, or the
@@ -519,14 +520,15 @@ export const WorkspaceSettingsSchema = z.strictObject({
   /** `camera.listed`: the home's own cameras `camera.look` may look through, by name (`tavi camera add`). Absent: none. */
   cameraListed: ListedCamerasSchema.optional(),
   /**
-   * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`: what Home is asked
-   * when a spoken device's camera sees someone arrive, leave, or wave
-   * (`SENSOR_PROMPT_SETTINGS`), such as "Greet whoever came in, in one short
-   * sentence". Absent: the event starts no turn.
+   * `sensor.onArrive`, `sensor.onLeave`, `sensor.onWave`, `sensor.onTap`: what
+   * Home is asked when a spoken device's camera sees someone arrive, leave, or
+   * wave, or someone taps the device (`SENSOR_PROMPT_SETTINGS`), such as "Greet
+   * whoever came in, in one short sentence". Absent: the event starts no turn.
    */
   sensorOnArrive: SensorPromptSchema.optional(),
   sensorOnLeave: SensorPromptSchema.optional(),
   sensorOnWave: SensorPromptSchema.optional(),
+  sensorOnTap: SensorPromptSchema.optional(),
   /**
    * `sensor.quietHours`: when a sensor's observation starts nothing but a safety kind's, in the workspace's zone
    * (`22:00`–`08:00`), or `off`. Absent: the hours outside the heartbeat's active hours when a heartbeat is on,
@@ -672,6 +674,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorOnArrive",
   "sensorOnLeave",
   "sensorOnWave",
+  "sensorOnTap",
   "sensorQuietHours",
   "sensorDebounceMs",
   "sensorTurnsPerHour",

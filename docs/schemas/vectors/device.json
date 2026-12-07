@@ -113,6 +113,36 @@
       "valid": true
     },
     {
+      "name": "a ranger's reading",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "sensor",
+        "kind": "range.distance",
+        "eventId": "r1",
+        "source": "tof0",
+        "data": {
+          "distanceMm": 420,
+          "sensor": "tof"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "the board's battery",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "sensor",
+        "kind": "power.battery",
+        "eventId": "b1",
+        "source": "gauge",
+        "data": {
+          "pct": 64,
+          "charging": false
+        }
+      },
+      "valid": true
+    },
+    {
       "name": "a sensor observation with both an event and a kind",
       "definition": "DevicePayload",
       "value": {

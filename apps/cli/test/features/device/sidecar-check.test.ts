@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { wavOf } from "../../../src/features/device/audio.js";
 import { SIMULATED_SCREEN_CAPABILITIES } from "../../../src/features/device/display-sim.js";
-import { checkSidecar, type SidecarCheckName, type SidecarReport } from "../../../src/features/device/sidecar-check.js";
+import { checkSidecar, sensorRatesOver, type SidecarCheckName, type SidecarReport } from "../../../src/features/device/sidecar-check.js";
 import { simulateDevice } from "../../../src/features/device/simulator.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-sc-" });
@@ -112,6 +112,16 @@ const asking = (payloads: readonly unknown[]) => async (folder: string) => {
   for (const [index, payload] of payloads.entries()) await client.request("device", payload, `fake-${String(index)}`);
   client.close();
 };
+
+describe("check-sidecar's advice on streamed kinds", () => {
+  it("names a ranger sent faster than five a second and a radar faster than two, and nothing slower", () => {
+    const every = (kind: string, ms: number, count: number) => Array.from({ length: count }, (_, index) => ({ kind, atMs: index * ms }));
+    expect(sensorRatesOver([...every("range.distance", 200, 10), ...every("presence.targets", 500, 6)])).toEqual([]);
+    expect(
+      sensorRatesOver([...every("range.distance", 100, 10), ...every("presence.targets", 250, 6), ...every("env.reading", 10, 50)]),
+    ).toEqual(["range.distance 10 in a second (at most 5 advised)", "presence.targets 4 in a second (at most 2 advised)"]);
+  });
+});
 
 describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => {
   it("passes the reference sidecar, tavi device simulate, on every unattended check", async () => {

@@ -23,7 +23,7 @@ import {
   DEFAULT_SENSOR_DECIDE,
   type DeviceSensorResult,
   SENSOR_EVENT_KINDS,
-  SENSOR_KIND_EVENTS,
+  SENSOR_TURN_KINDS,
   inSensorQuietHours,
   isSafetyKind,
   localDateTime,
@@ -31,7 +31,7 @@ import {
   type SensorIgnoredReason,
   sensorLimitsOf,
   type SensorQuietHours,
-  type SensorTurnEvent,
+  type SensorTurnName,
   type VoiceTurnTaking,
   type DevicePayload,
   type DeviceUtteranceResult,
@@ -174,7 +174,7 @@ export interface DeviceCommandDependencies {
    */
   readonly stopTurnOf: (home: string, operationKey: string) => Promise<boolean>;
   /** What the workspace asks Home when `event` happens (`sensor.on*`); undefined: nothing. */
-  readonly sensorPromptOf: (workspaceId: string, event: SensorTurnEvent) => Promise<string | undefined>;
+  readonly sensorPromptOf: (workspaceId: string, event: SensorTurnName) => Promise<string | undefined>;
   /** What the device said of each Home reply, and where the person talked over it. */
   readonly spokenReplies: Pick<SpokenReplies, "played" | "cut">;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
@@ -725,7 +725,7 @@ async function sensorOnDevice(
   if (kind === "audio.direction" && typeof azimuthDeg === "number")
     deps.embody?.({ kind: "voiceDirection", azimuthDeg, ...(typeof elevationDeg === "number" ? { elevationDeg } : {}) });
   // Who is here, or a call: what the heartbeat held for the person may be told now.
-  if (kind.startsWith("presence.") || kind === "os.mic") deps.presenceChanged?.();
+  if (isArrivalOrLeaving(kind) || kind === "os.mic") deps.presenceChanged?.();
   if (kind === "mute.on" || kind === "mute.off") {
     // Muting the device right after a sensor spoke dismisses what it said.
     if (kind === "mute.on") await noteDismissal(deps);
@@ -894,13 +894,13 @@ async function sensorResponseOf(
   data: Readonly<Record<string, unknown>> | undefined,
   locale: Locale,
 ): Promise<
-  | { readonly kind: "turn"; readonly event: SensorTurnEvent; readonly instruction: string }
+  | { readonly kind: "turn"; readonly event: SensorTurnName; readonly instruction: string }
   | { readonly kind: "effect"; readonly effect: SensorEffect }
   | { readonly kind: "none" }
   | undefined
 > {
-  if (Object.hasOwn(SENSOR_KIND_EVENTS, kind)) {
-    const event = SENSOR_KIND_EVENTS[kind as keyof typeof SENSOR_KIND_EVENTS];
+  if (Object.hasOwn(SENSOR_TURN_KINDS, kind)) {
+    const event = SENSOR_TURN_KINDS[kind as keyof typeof SENSOR_TURN_KINDS];
     const instruction = await deps.sensorPromptOf(deps.workspaceId, event);
     return instruction === undefined ? { kind: "none" } : { kind: "turn", event, instruction };
   }
@@ -931,7 +931,7 @@ function sensorRuleOf(
 
 /** Whether an observation of `kind` (presence, attention, the computer's state) may free what was held. */
 function releasesHeld(kind: string): boolean {
-  return RELEASED_BY.some((prefix) => kind.startsWith(prefix));
+  return isArrivalOrLeaving(kind) || RELEASED_BY.some((prefix) => kind.startsWith(prefix));
 }
 
 /**
@@ -1048,7 +1048,13 @@ function remember<Value>(answers: Map<string, Value>, key: string, value: Value)
 }
 
 /** The kinds whose observation may mean the person is free now: who is there, and what they attend to. */
-const RELEASED_BY = ["presence.", "attention.", "os."] as const;
+const RELEASED_BY = ["attention.", "os."] as const;
+
+/**
+ * Someone arrived or left: what frees a held item and tells the heartbeat who is here. A radar's running count of
+ * targets (`presence.targets`) does neither; it reports many times a second.
+ */
+const isArrivalOrLeaving = (kind: string): boolean => kind === "presence.entered" || kind === "presence.left";
 
 /**
  * A person spoke: the turn a sensor started, if it is still running, gives way

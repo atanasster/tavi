@@ -157,8 +157,10 @@ the device's replies, as tones, to the folder you name, with
 `transcript.txt`, the words it heard and said. The device's sensors
 report only what kind of thing happened and its numbers: that someone arrived
 or left and how many are there, whether someone faces the device, a wave, a
-sound it named (a doorbell, a knock), the direction a voice came from; never a
-picture, a face or who it was. The camera takes a picture only when Home
+sound it named (a doorbell, a knock), the direction a voice came from, how
+far away the nearest thing is, how the device leans and whether it was tapped
+or dropped, where a radar places the people it tracks (a distance and an
+angle), and the board's battery; never a picture, a face or who it was. The camera takes a picture only when Home
 calls `camera.look` and the mute switch is off. That picture is kept in the
 owner's memory, ten minutes at most, never written to disk, and shown only
 to a model on a local connection (at 127.0.0.1 or `localhost`, or one you

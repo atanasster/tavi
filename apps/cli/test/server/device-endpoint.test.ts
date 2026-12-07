@@ -1709,6 +1709,42 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(refused.err()).toContain("a sensor's");
   });
 
+  it("starts a turn for a tap only with sensor.onTap, and notes ranging, tilt, radar and the board's battery", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const repositories = handle.runtime.store.asPort().repositories;
+    const script = join(directory, "sensed.json");
+    const steps = [
+      { sensor: "motion.tap", data: { count: 2 }, source: "imu" },
+      { sensor: "range.distance", data: { distanceMm: 420, sensor: "tof" }, source: "tof0" },
+      { sensor: "motion.tilt", data: { upright: false, rollDeg: 88 }, source: "imu" },
+      { sensor: "presence.targets", data: { count: 1, t1Mm: 1800, t1Deg: -20, t1Moving: true }, source: "radar" },
+      { sensor: "power.battery", data: { pct: 64, charging: true }, source: "gauge" },
+    ];
+    writeFileSync(script, JSON.stringify(steps));
+    const options = { action: "simulate", script, outDirectory: join(directory, "out"), dataDirectory: directory } as const;
+    const before = capture();
+    expect(await deviceCliCommand(options, before.io), before.err()).toBe(EXIT.ok);
+    expect(before.out()).toContain(
+      [
+        "01 sensed motion.tap: started nothing (no-rule)",
+        "02 sensed range.distance: noted, listening",
+        "03 sensed motion.tilt: noted, listening",
+        "04 sensed presence.targets: noted, listening",
+        "05 sensed power.battery: noted, listening",
+      ].join("\n"),
+    );
+    await setSettings(repositories, { sensorOnTap: "Say what time it is." });
+    writeFileSync(script, JSON.stringify(steps.slice(0, 1)));
+    const after = capture();
+    expect(await deviceCliCommand(options, after.io), after.err()).toBe(EXIT.ok);
+    expect(after.out()).toContain("01 sensed motion.tap: a turn that completed");
+    const principal = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
+    const home = (await repositories.tasks.homeOf("default", principal)) ?? "";
+    const saved = (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn;
+    expect(JSON.stringify(saved)).toContain("(Someone tapped the device.) Say what time it is.");
+  });
+
   it("starts no sensor turn in quiet hours, counts it, and shows the counts in tavi device status", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);

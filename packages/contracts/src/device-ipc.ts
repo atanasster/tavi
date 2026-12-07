@@ -219,6 +219,14 @@ export const SENSOR_KIND_EVENTS = {
   "presence.left": "person.left",
   "gesture.wave": "gesture.wave",
 } as const satisfies Readonly<Partial<Record<SensorKind, SensorEvent>>>;
+/**
+ * The kinds a workspace may answer with a turn (`sensor.on*`), each by the name its phrase and its setting go by: the
+ * three that were events keep their event's name, and a tap, which came after kinds, is its kind.
+ */
+export const SENSOR_TURN_KINDS = { ...SENSOR_KIND_EVENTS, "motion.tap": "motion.tap" } as const satisfies Readonly<
+  Partial<Record<SensorKind, string>>
+>;
+export type SensorTurnName = (typeof SENSOR_TURN_KINDS)[keyof typeof SENSOR_TURN_KINDS];
 /** The most kinds a sidecar says it can report (`settings`' `capabilities`). */
 export const SENSOR_MAX_CAPABILITIES = 64;
 /** The sensor events a workspace may answer with a turn (`sensor.on*`); the mute switch is only noted. */

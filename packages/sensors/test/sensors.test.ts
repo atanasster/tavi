@@ -259,6 +259,79 @@ describe("the world state", () => {
     expect(world.ambient().readings).toEqual({ temperatureC: 599 });
   });
 
+  it("reads the device's own IMU and the controller's telemetry into the same facts", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    // The controller's tap and tilt are kept, not dropped.
+    world.note({ kind: "telemetry", telemetry: { event: "tap" } });
+    time.advance(10);
+    world.note({ kind: "telemetry", telemetry: { event: "tilt" } });
+    expect(world.device()).toMatchObject({ lastTapMs: 1_000, lastTiltMs: 1_010 });
+    // The sidecar's IMU says the same moments, with angles; a pickup from it counts as the controller's would.
+    time.advance(10);
+    world.observe(stamped(time, "motion.tap", { source: "device:imu", data: { count: 2 } }));
+    world.observe(stamped(time, "motion.pickup", { source: "device:imu" }));
+    world.observe(stamped(time, "motion.fall", { source: "device:imu", data: { freefallMs: 300 } }));
+    world.observe(stamped(time, "motion.tilt", { source: "device:imu", data: { upright: false, rollDeg: 88 } }));
+    expect(world.device()).toMatchObject({
+      lastTapMs: 1_020,
+      lastPickupMs: 1_020,
+      lastFallMs: 1_020,
+      lastTiltMs: 1_020,
+      tilt: { upright: false, rollDeg: 88 },
+    });
+    // Set upright again: the lean is current, the moment it tipped stays.
+    time.advance(10);
+    world.observe(stamped(time, "motion.tilt", { source: "device:imu", data: { upright: true, pitchDeg: 2 } }));
+    expect(world.device()).toMatchObject({ lastTiltMs: 1_020, tilt: { upright: true, pitchDeg: 2 } });
+  });
+
+  it("takes the nearest obstacle ahead from a ranger or the controller, and a cliff while it holds", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.note({ kind: "telemetry", telemetry: { obstacleCm: 50 } });
+    world.observe(stamped(time, "range.distance", { source: "device:tof0", data: { distanceMm: 420 } }));
+    // Off to the side: not in the way.
+    world.observe(stamped(time, "range.distance", { source: "device:tof1", data: { distanceMm: 100, bearingDeg: 90 } }));
+    expect(world.device().obstacleCm).toBe(42);
+    // Nothing returned ahead: only the controller's is left, until it too goes stale.
+    world.observe(stamped(time, "range.distance", { source: "device:tof0", data: { noReturn: true } }));
+    expect(world.device().obstacleCm).toBe(50);
+    world.observe(stamped(time, "range.cliff", { source: "device:cliff", data: { edge: true } }));
+    expect(world.device().cliff).toBe(true);
+    time.advance(OBSTACLE_HOLDS_MS);
+    expect(world.device().obstacleCm).toBeUndefined();
+    expect(world.device().cliff).toBeUndefined();
+  });
+
+  it("reports the battery that runs out first", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.note({ kind: "telemetry", telemetry: { batteryPct: 70, charging: false } });
+    world.observe(stamped(time, "power.battery", { source: "device:gauge", data: { pct: 40, charging: true, external: true } }));
+    expect(world.device()).toMatchObject({ batteryPct: 40, charging: true, onBattery: false });
+    // This computer on battery is what runs out first for an owner on a laptop.
+    world.observe(stamped(time, "os.power", { source: "os", data: { onBattery: true, batteryPct: 90 } }));
+    expect(world.device()).toMatchObject({ batteryPct: 90, onBattery: true });
+    // On mains, the device's own batteries are what matter.
+    world.observe(stamped(time, "os.power", { source: "os", data: { onBattery: false, batteryPct: 100 } }));
+    expect(world.device()).toMatchObject({ batteryPct: 40, onBattery: false });
+  });
+
+  it("keeps what a radar tracks beside presence, without changing who is here", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(
+      stamped(time, "presence.targets", {
+        source: "device:radar",
+        data: { count: 2, still: 1, t1Mm: 3200, t1Deg: 40, t2Mm: 1800, t2Deg: -20, t2Moving: true },
+      }),
+    );
+    expect(world.presence()).toEqual({ state: "unknown", targets: { count: 2, still: 1, nearestMm: 1800, nearestDeg: -20 } });
+    time.advance(5_000);
+    expect(world.presence()).toEqual({ state: "unknown" });
+  });
+
   it("comes together as one hub per owner", () => {
     const hub = createSensorHub(clock());
     const accepted = hub.ingress.accept(observation("presence.entered"), AT);

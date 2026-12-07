@@ -610,7 +610,8 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     }
     case "sensorOnArrive":
     case "sensorOnLeave":
-    case "sensorOnWave": {
+    case "sensorOnWave":
+    case "sensorOnTap": {
       const prompt = SensorPromptSchema.safeParse(value);
       if (!prompt.success) throw refused("error.settings.sensorPrompt", { max: String(SENSOR_PROMPT_MAX) }, key);
       return prompt.data;

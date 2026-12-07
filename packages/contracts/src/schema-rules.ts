@@ -29,7 +29,7 @@ import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, Inspec
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
-import { SENSOR_KINDS, SensorDataSchema, VISUAL_OBJECTS_MAX } from "./sensor-kinds.js";
+import { RANGE_DISTANCE_MESSAGE, SENSOR_KINDS, SensorDataSchema, VISUAL_OBJECTS_MAX } from "./sensor-kinds.js";
 import { TEXT_REF_DEPTH_MAX, TEXT_REF_PARAMS_MAX, TextRefSchema } from "./text-ref.js";
 import { STALE_WEB_PATTERN_MESSAGE } from "./tool-policy.js";
 
@@ -120,6 +120,7 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     text: `At most ${String(VISUAL_OBJECTS_MAX)} objects are named, and a zone key (<label>Zone) only beside its label.`,
     schema: SENSOR_KINDS["visual.objects"].data,
   },
+  { rule: "sensor.range-distance", text: "A range reading names exactly one of distanceMm and noReturn.", message: RANGE_DISTANCE_MESSAGE },
   {
     rule: "text-ref.params",
     text: `A text reference has at most ${String(TEXT_REF_PARAMS_MAX)} parameters.`,

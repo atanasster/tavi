@@ -692,6 +692,8 @@ async function simulateController(options: DeviceCliOptions, io: CliIo): Promise
     ...definedOnly({
       blockAfterCm: options.blockAfterCm,
       pickupAfterMs: options.pickupAfterMs,
+      tapAfterMs: options.tapAfterMs,
+      tiltAfterMs: options.tiltAfterMs,
       version: options.protocol,
       display: options.display === undefined ? undefined : SIMULATED_SCREEN_CAPABILITIES[options.display],
       screenOnly: options.screenOnly,

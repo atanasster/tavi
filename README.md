@@ -294,6 +294,9 @@ doorbell goes, and, with `sensor.decide on`, hold the doorbell until you are
 off a call (`tavi device status --decisions` says what it decided and why);
 what you stop it saying it waits longer to say again, and with `sensor.learn
 on` it learns when you want it (`tavi sensor review` shows what it learned);
+a board with a ranger, an IMU, a radar or a battery gauge reports them too (how far the
+nearest thing is, a drop ahead, how it leans, a tap, which `sensor.onTap` can answer, a
+fall, where a radar places people, its own battery);
 Home hears in one line what its sensors measure, and the heartbeat keeps
 what can wait until you are back (on your own computer too, from its idle time,
 a call or Do Not Disturb with `sensor.os`, or from a Shortcut with `tavi sensor

@@ -22,6 +22,21 @@ change behaviour or stored data.
 
 ### Added
 
+- Sensor kinds for the parts real boards carry: `range.distance` and
+  `range.cliff` (time-of-flight, ultrasonic and lidar rangers, cliff
+  sensors), `motion.tilt`, `motion.tap` and `motion.fall` (an IMU),
+  `presence.targets` (a radar's tracked people, as distances and angles), and
+  `power.battery` (the board's own fuel gauge); `env.reading` takes
+  `pressureHpa`. They inform the world state and `sensors.snapshot`, and
+  `tavi config set sensor.onTap "<instruction>"` lets a tap start a turn as a
+  wave does. A motion controller's `tap` and `tilt` telemetry, dropped
+  before, now count, and the controller's obstacle, tilt, tap, pickup and
+  battery are read into the same facts as the sidecar's kinds.
+  `tavi device simulate-controller --tap-after <ms> --tilt-after <ms>`
+  simulates them, and `tavi device check-sidecar` advises when a ranger or a
+  radar sends faster than it should. The schemas and vectors in
+  `docs/schemas/` carry the new kinds; no protocol version changes. See
+  [DEVICE.md](docs/DEVICE.md#what-the-device-sees).
 - `tavi inspect` shows what the running owner is doing, as ids and numbers:
   each run as it opens, what each model call was given and what it cost, the
   memory a turn used and proposed, a turn's label changing, heartbeat ticks,
