@@ -185,13 +185,13 @@ describe("the wire vectors", () => {
   });
 
   it("read every frame of a device session, as its definition says under Zod and under ajv alike, and refuse a frame too long", () => {
-    const { files, session, oldestSession, refusedHellos, tooLong } = deviceWireVectors(contracts);
+    const { files, session, oldestSession, screenSession, refusedHellos, tooLong } = deviceWireVectors(contracts);
     expect(DeviceDiscoverySchema.safeParse(files[DEVICE_DISCOVERY_FILE]).success).toBe(true);
     const wire = SCHEMA_FILES.find((one) => one.file === "device-wire.schema.json");
     const exported = contractJsonSchemas().files["device-wire.schema.json"] as object & { $id: string };
     const validator = ajv();
     validator.addSchema(exported);
-    for (const { from, definition, valid, frame, line } of [...session, ...oldestSession, ...refusedHellos]) {
+    for (const { from, definition, valid, frame, line } of [...session, ...oldestSession, ...screenSession, ...refusedHellos]) {
       expect(new FrameReader().push(encoder.encode(`${line}\n`)), line).toEqual({ frames: [frame] });
       expect(wire?.defs[definition]?.safeParse(frame).success, `${from}: ${line}`).toBe(valid);
       const check = validator.getSchema(`${exported.$id}#/$defs/${definition}`);
@@ -221,6 +221,10 @@ describe("the wire vectors", () => {
         message: contracts.newerDeviceFieldMessage(field, contracts.DEVICE_PROTOCOL_MIN_VERSION),
       })),
     );
+    // A screen renderer says its role from device protocol 10, and anything but a screen's request is refused.
+    expect(screenSession[0]?.frame["client"]).toBe("display");
+    expect(screenSession[0]?.frame["protocolVersion"]).toBeGreaterThanOrEqual(contracts.DEVICE_DISPLAY_ROLE_SINCE);
+    expect(screenSession.at(-1)?.frame["error"]).toEqual({ code: "NOT_AUTHORIZED", message: contracts.DEVICE_SCREEN_ONLY_MESSAGE });
     // Each refused hello names a version outside the range the owner takes.
     expect(refusedHellos.length).toBeGreaterThan(0);
     for (const { frame } of refusedHellos) {

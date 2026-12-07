@@ -138,7 +138,7 @@
       "rule": "text-ref.depth"
     }
   ],
-  "sessionAbout": "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. The session also uses what device protocol 10 added: an utterance's source, answered ignored, and a device.hints event. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope, and a field a later version added (source, capabilities.hints) refused INVALID_INPUT. refusedHellos: a hello naming a version outside that range, which the owner answers by closing the connection. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
+  "sessionAbout": "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. The session also uses what device protocol 10 added: an utterance's source, answered ignored, and a device.hints event. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope, and a field a later version added (source, capabilities.hints) refused INVALID_INPUT. screenSession: a screen renderer's connection, whose hello says client display (device protocol 10 and later): a request that is not device display, device input or unsubscribe is answered NOT_AUTHORIZED, before it attaches. refusedHellos: a hello naming a version outside that range, which the owner answers by closing the connection. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
   "files": {
     "device.json": {
       "protocolVersion": 10,
@@ -472,6 +472,65 @@
         }
       },
       "line": "{\"type\":\"response\",\"requestId\":\"s1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"capabilities.hints is device protocol 10; this connection agreed 9\"}}"
+    }
+  ],
+  "screenSession": [
+    {
+      "from": "device",
+      "definition": "Hello",
+      "valid": true,
+      "frame": {
+        "type": "hello",
+        "protocolVersion": 10,
+        "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "sessionId": "dev-session-1",
+        "client": "display"
+      },
+      "line": "{\"type\":\"hello\",\"protocolVersion\":10,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
+    },
+    {
+      "from": "owner",
+      "definition": "Ready",
+      "valid": true,
+      "frame": {
+        "type": "ready",
+        "protocolVersion": 10,
+        "sessionId": "dev-session-1",
+        "features": [
+          "device",
+          "unsubscribe"
+        ]
+      },
+      "line": "{\"type\":\"ready\",\"protocolVersion\":10,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "w1",
+        "command": "device",
+        "payload": {
+          "action": "watch"
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"w1\",\"command\":\"device\",\"payload\":{\"action\":\"watch\"}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "w1",
+        "ok": false,
+        "error": {
+          "code": "NOT_AUTHORIZED",
+          "message": "a screen renderer's connection may send only device display, device input and unsubscribe"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"w1\",\"ok\":false,\"error\":{\"code\":\"NOT_AUTHORIZED\",\"message\":\"a screen renderer's connection may send only device display, device input and unsubscribe\"}}"
     }
   ],
   "refusedHellos": [

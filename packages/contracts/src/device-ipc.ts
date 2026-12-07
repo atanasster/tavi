@@ -754,6 +754,8 @@ export const DEVICE_OWNER_ONLY_ACTIONS = ["simulate", "clock"] as const satisfie
 export const DEVICE_SCREEN_ACTIONS = ["display", "input"] as const satisfies readonly DevicePayload["action"][];
 /** The device protocol whose hello may say `client: "display"`: an owner before it refuses that hello. */
 export const DEVICE_DISPLAY_ROLE_SINCE = 10;
+/** The device endpoint's `NOT_AUTHORIZED` message to a screen renderer's connection that asks for anything else. */
+export const DEVICE_SCREEN_ONLY_MESSAGE = "a screen renderer's connection may send only device display, device input and unsubscribe";
 
 /** The board's load after `device simulate`: the level in force now, and whether it is forced. */
 export const DeviceSimulateResultSchema = z.strictObject({ qos: z.enum(DEVICE_QOS_LEVELS), forced: z.boolean() });

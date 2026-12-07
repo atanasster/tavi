@@ -81,7 +81,8 @@ export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MA
  * the oldest version the owner takes (`DEVICE_PROTOCOL_MIN_VERSION`): a sidecar built for it is still answered, in that
  * version, and its events carry the same envelope (`CLIENT_PROTOCOL_VERSION`) as the newest's; a field a later version
  * added (`source`, `capabilities.hints`), which its schema reads, is refused `INVALID_INPUT` on it. `refusedHellos`
- * name a version outside the range the owner takes: it closes the connection without an answer.
+ * name a version outside the range the owner takes: it closes the connection without an answer. `screenSession` is a
+ * screen renderer's: its hello says `client: "display"`, and a request that is not a screen's is refused at once.
  */
 export function deviceWireVectors({
   IPC_MAX_FRAME_BYTES,
@@ -92,6 +93,7 @@ export function deviceWireVectors({
   DEVICE_DISCOVERY_FILE,
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
+  DEVICE_SCREEN_ONLY_MESSAGE,
   newerDeviceFieldMessage,
 }) {
   const sessionId = "dev-session-1";
@@ -175,6 +177,16 @@ export function deviceWireVectors({
       ...opening(DEVICE_PROTOCOL_MIN_VERSION),
       ...refusedAt9("u1", utterance, "source"),
       ...refusedAt9("s1", settings, "capabilities.hints"),
+    ]),
+    screenSession: lines([
+      { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: DEVICE_PROTOCOL_VERSION, token, sessionId, client: "display" } },
+      ...opening(DEVICE_PROTOCOL_VERSION).slice(1, 3),
+      {
+        from: "owner",
+        definition: "Response",
+        valid: true,
+        frame: { type: "response", requestId: "w1", ok: false, error: { code: "NOT_AUTHORIZED", message: DEVICE_SCREEN_ONLY_MESSAGE } },
+      },
     ]),
     refusedHellos: lines(
       [DEVICE_PROTOCOL_MIN_VERSION - 1, DEVICE_PROTOCOL_VERSION + 1].map((protocolVersion) => ({

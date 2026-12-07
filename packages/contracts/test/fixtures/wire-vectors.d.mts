@@ -8,6 +8,7 @@ import type {
   IPC_MAX_FRAME_BYTES,
   DEVICE_PROTOCOL_MIN_VERSION,
   DEVICE_PROTOCOL_VERSION,
+  DEVICE_SCREEN_ONLY_MESSAGE,
   MOTION_MAX_LINE,
   MOTION_PROTOCOL_VERSION,
   motionChecksum,
@@ -62,6 +63,8 @@ export interface DeviceWireVectors {
   readonly session: readonly DeviceWireStep[];
   /** A session in the oldest version the owner takes: its opening, and the fields a later version added refused. */
   readonly oldestSession: readonly DeviceWireStep[];
+  /** A screen renderer's: its hello says `client: "display"`, and a watch, not a screen's request, is refused. */
+  readonly screenSession: readonly DeviceWireStep[];
   /** Hellos naming a version outside the range the owner takes: it closes the connection without an answer. */
   readonly refusedHellos: readonly DeviceWireStep[];
   readonly tooLong: { readonly about: string; readonly bytes: number; readonly error: string };
@@ -76,5 +79,6 @@ export function deviceWireVectors(contracts: {
   readonly DEVICE_DISCOVERY_FILE: typeof DEVICE_DISCOVERY_FILE;
   readonly DEVICE_SOCKET_FILE: typeof DEVICE_SOCKET_FILE;
   readonly DEVICE_TOKEN_FILE: typeof DEVICE_TOKEN_FILE;
+  readonly DEVICE_SCREEN_ONLY_MESSAGE: typeof DEVICE_SCREEN_ONLY_MESSAGE;
   readonly newerDeviceFieldMessage: typeof newerDeviceFieldMessage;
 }): DeviceWireVectors;

@@ -328,6 +328,10 @@ export function renderModelServerUnit(input: ModelServerUnitInput): string {
 Description=Model server for tavi serve (${input.server === "llama" ? "llama-server" : "Ollama"})
 After=network.target
 Before=${input.ownerLabel}.service
+# A server that fails at every start (a missing model file, a model too big to load) stops after 5 tries in 10 minutes
+# rather than restart forever, as the owner's does; \`systemctl reset-failed\` and a start starts it again.
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple

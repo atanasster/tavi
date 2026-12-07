@@ -42,9 +42,9 @@ change behaviour or stored data.
 
 - `tavi service unit --model-server <llama|ollama>` renders a unit for the
   board's model server: its own account, on loopback at the port the setup
-  preset reads, `Restart=always`, the default OOM score (killed before the
-  owner and the sidecar), and ordered before the owner's unit, which names it
-  with `--after-unit`. See [CLI.md](docs/CLI.md#tavi-service).
+  preset reads, `Restart=always` (until 5 failed starts in 10 minutes), the
+  default OOM score (killed before the owner and the sidecar), and ordered
+  before the owner's unit, which names it with `--after-unit`. See [CLI.md](docs/CLI.md#tavi-service).
 - Sensor kinds for the parts real boards carry: `range.distance` and
   `range.cliff` (time-of-flight, ultrasonic and lidar rangers, cliff
   sensors), `motion.tilt`, `motion.tap` and `motion.fall` (an IMU),
