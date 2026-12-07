@@ -63,6 +63,8 @@ const stub: ModelPort = {
         toolCalls: [
           { id: "t1", name: "memory.search", input: { query: `fern ${CANARY}` } },
           { id: "t2", name: "memory.get", input: { recordId: `mem-${TOKEN}` } },
+          // A proposal of the model's own, its words planted too: on the feed as ids only.
+          { id: "t3", name: "memory.propose", input: { kind: "fact", title: `Pot ${CANARY}`, body: `The fern's pot is blue. ${CANARY}` } },
         ],
       };
     return { ...done, text: `The fern is Gerald. ${CANARY}` };
@@ -255,8 +257,17 @@ describe("the inspector feed carries no text", () => {
     // The second turn handed the model the mailbox's result (as a quoted message), and the feed never quoted it.
     expect(handed.some((text) => text.includes("Worker done: the fern is Gerald."))).toBe(true);
     const kinds = new Set(frames.map((frame) => frame.event.kind));
-    for (const kind of ["task.seen", "turn.context", "model.call", "memory.used", "label.changed"] as const)
+    for (const kind of ["task.seen", "turn.context", "model.call", "memory.used", "memory.proposed", "label.changed"] as const)
       expect(kinds, kind).toContain(kind);
+    // The model's proposal was told, by the model, and its words were not.
+    expect(frames.find((frame) => frame.event.kind === "memory.proposed")?.event).toMatchObject({ author: "model", origin: "tool" });
+    // The model's credential-shaped id reached the feed, masked: the call is there, its token is not.
+    const models = frames.flatMap((frame) => (frame.event.kind === "model.call" ? [frame.event.model] : []));
+    expect(models.length).toBeGreaterThan(0);
+    for (const model of models) {
+      expect(model.startsWith("fixture-")).toBe(true);
+      expect(model).not.toContain(TOKEN);
+    }
     // The fern was named by id; the chat's own preference, which the operator's view hides, never was…
     expect(raw.join("\n")).toContain(fern.recordId);
     expect(raw.join("\n")).not.toContain(scratch.recordId);
@@ -283,6 +294,10 @@ describe("the inspector feed carries no text", () => {
     const gone = await client.request("memory", { action: "get", recordId: fern.recordId }, "get");
     expect(gone.ok).toBe(false);
     expect(gone.error).toMatchObject({ code: "NOT_FOUND" });
+    // Nor does asking why the turn used what it did bring its words back.
+    const why = await client.request("memory", { action: "why", taskId }, "why");
+    expect(why.ok, JSON.stringify(why.error)).toBe(true);
+    expect(JSON.stringify(why)).not.toContain("Gerald");
 
     // The only connections opened were to local sockets by path (this test's own client among them): no host, no port.
     expect(opened.length).toBeGreaterThan(0);
