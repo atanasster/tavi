@@ -105,10 +105,11 @@ export interface RelearnOptions {
 /**
  * Learns again from the state folder's decision log: the shifts its answers bear out, accepted ones kept as they
  * are, from each group's answers since its last reset or sharp change (`changesOf`). They replace the ones in use
- * only when a replay of the stored log scores them better (`promotes`).
+ * only when a replay of the stored log scores them better (`promotes`); shifts a person brings need only score no
+ * worse (`admits`).
  */
 export async function relearn(directory: string, now: Date, options: RelearnOptions = {}): Promise<RelearnResult> {
-  const { PRIOR_WEIGHTS, changesOf, learnShifts, promotes, replayDecisions, samplesOf, shiftKey, withChanges } = await import(
+  const { PRIOR_WEIGHTS, admits, changesOf, learnShifts, promotes, replayDecisions, samplesOf, shiftKey, withChanges } = await import(
     "@tavi/sensors"
   );
   const [file, decisions] = await Promise.all([readLearned(directory, options.onUnparsable), readAllDeviceDecisions(directory)]);
@@ -120,7 +121,8 @@ export async function relearn(directory: string, now: Date, options: RelearnOpti
   const shifts: LearnedShift[] = [...kept, ...learned].sort((a, b) => shiftKey(a).localeCompare(shiftKey(b)));
   const current = replayDecisions(decisions, file.shifts, PRIOR_WEIGHTS, since);
   const candidate = replayDecisions(decisions, shifts, PRIOR_WEIGHTS, since);
-  const verdict = promotes(candidate, current, { candidate: shifts, current: file.shifts });
+  const verdict =
+    options.adopt === undefined ? promotes(candidate, current, { candidate: shifts, current: file.shifts }) : admits(candidate, current);
   if (!verdict || options.dryRun === true) return { promoted: false, promotes: verdict, current, candidate, shifts, changes, file };
   // A review that accepted or reset a lesson while this one learned wins: this round is dropped, the next learns
   // from what it left.

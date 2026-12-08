@@ -538,11 +538,13 @@ change behaviour or stored data.
 
 - `sensor.learn` learns only what your answers bear out. A part of the day is
   shifted only when its answers rule out the target of four in five let stand
-  (a 95% interval), and the estimate is smoothed toward that target rather
+  (by three standard errors, since every part of the day is tested again at
+  each relearn), and the estimate is smoothed toward that target rather
   than toward a half, which read a part of the day let stand exactly as often
   as wanted as one to quieten. A new set of lessons is used only when the
   replay scores it better than the one in use, or as well while moving the
-  model less (a tie used to adopt it). When a part of the day's recent answers
+  model less (a tie used to adopt it); shifts brought with `--adopt` need
+  only score no worse. When a part of the day's recent answers
   differ sharply from the ones before, only the recent ones are learned from.
   One in four of the decisions a lesson alone stopped is acted on anyway, so a
   lesson can be unlearned when you change your mind; `tavi device decisions`

@@ -146,11 +146,15 @@ describe("tavi sensor review", () => {
     const real = await run({});
     expect(JSON.parse(real.out.out())).toMatchObject({ promoted: true, promotes: true });
     expect((await readLearned(folder)).shifts).toHaveLength(1);
-    // A shift from outside goes through the same gate: one that greets every morning is worse, and kept out.
+    // A shift from outside need only score no worse: one that greets every morning is worse, and kept out.
     const eager = join(directories.create(), "eager.json");
     writeFileSync(eager, JSON.stringify([{ kind: "presence.entered", period: "early", shift: 3, samples: 10, acceptRate: 1 }]));
     const kept = await run({ adopt: eager });
     expect(JSON.parse(kept.out.out())).toMatchObject({ promoted: false, promotes: false });
+    // The same lesson brought from outside scores as well as the one in use, and is taken though it buys nothing.
+    const same = join(directories.create(), "same.json");
+    writeFileSync(same, JSON.stringify((await readLearned(folder)).shifts));
+    expect(JSON.parse((await run({ adopt: same })).out.out())).toMatchObject({ promoted: true, promotes: true });
     // A shift for an alarm is refused before anything is scored.
     const alarm = join(directories.create(), "alarm.json");
     writeFileSync(alarm, JSON.stringify({ shifts: [{ kind: "safety.smoke", period: "early", shift: -1, samples: 10, acceptRate: 0 }] }));

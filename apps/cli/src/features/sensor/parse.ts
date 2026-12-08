@@ -59,8 +59,9 @@ Options:
   --dry-run                  (review --relearn) Score, and adopt nothing
   --adopt <file>             (review --relearn) Judge the shifts in <file> (a
                              learned file, or its shifts alone) in place of
-                             what the log teaches, through the same replay; a
-                             shift for an alarm is refused
+                             what the log teaches, and take them if the replay
+                             scores them no worse; a shift for an alarm is
+                             refused
   --url <address>            (source add) Home Assistant's address, such as
                              http://homeassistant.local:8123, or the broker's,
                              such as mqtt://192.168.1.20:1883 or mqtts://…, or

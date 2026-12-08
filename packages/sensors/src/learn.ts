@@ -35,8 +35,12 @@ const LEARN_RATE = 1;
  * target, not toward a half, which would read a group let stand exactly as often as wanted as one to quieten.
  */
 const LEARN_PRIOR_ANSWERS = 1;
-/** The normal quantile of the two-sided 95% interval a group's accept rate must leave the target outside of. */
-const LEARN_INTERVAL_Z = 1.96;
+/**
+ * How many standard errors a group's accept rate must stand from the target. Twelve groups are tested again at every
+ * relearn, so a 95% interval finds a lesson in some group of a household that has none within weeks; three keep that
+ * rare (about one in a thousand per group and look), while a group let stand one time in ten still teaches in eight.
+ */
+const LEARN_INTERVAL_Z = 3;
 /** The fewest answers on either side of a change in a group's answers. */
 export const LEARN_CHANGE_MIN = 3;
 /** How unlikely the answers after a change must be at the rate before it for the earlier ones to be forgotten. */
@@ -279,6 +283,18 @@ export function promotes(
   const wrong = candidate.falseInterrupts + candidate.missedWanted;
   const before = current.falseInterrupts + current.missedWanted;
   return wrong < before || (wrong === before && moved(shifts.candidate) < moved(shifts.current));
+}
+
+/**
+ * Whether shifts a person brought (`--adopt`) may replace `current`: no guardrail broken and no more wrong answers on
+ * the stored log. They are the person's choice, so they need not earn their place as a learned lesson must; the log
+ * may only veto them.
+ */
+export function admits(candidate: ReplayScore, current: ReplayScore): boolean {
+  return (
+    candidate.guardrailViolations === 0 &&
+    candidate.falseInterrupts + candidate.missedWanted <= current.falseInterrupts + current.missedWanted
+  );
 }
 
 /** A small, stable hash of a decision's time, so the same day explores the same decisions every time it is played. */

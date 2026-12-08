@@ -8,6 +8,7 @@ import {
   LEARN_MAX_SHIFT,
   LEARN_MIN_SAMPLES,
   PRIOR_WEIGHTS,
+  admits,
   changesOf,
   createKindLimiter,
   explores,
@@ -99,10 +100,10 @@ describe("learning from dismissals", () => {
     for (let index = 0; index < 10; index += 1) {
       const morning = greeted("07:30", index * 10);
       log.push(morning, dismissed(morning));
-      log.push(greeted("12:00", index * 10 + 5), greeted("12:00", index * 10 + 6));
+      for (let minute = 5; minute < 9; minute += 1) log.push(greeted("12:00", index * 10 + minute));
     }
     const shifts = learnShifts(samplesOf(log));
-    // Every midday greeting was let stand, twenty of them (ten would not rule out the target): it greets more readily then.
+    // Every midday greeting was let stand, forty of them (twenty would not rule out the target): it greets more readily then.
     expect(shifts.map(shiftStatement)).toEqual(["Greets you more readily between 09:00 and 18:00", "Greets you less often before 09:00"]);
     const shift = shifts.find((one) => one.period === "early");
     expect(shift).toMatchObject({ kind: "presence.entered", period: "early", samples: 10, acceptRate: 0 });
@@ -229,6 +230,12 @@ describe("learning only what the answers bear out", () => {
     expect(promotes(even, even, { candidate: [shift], current: [] })).toBe(false);
     expect(promotes(even, even, { candidate: [], current: [shift] })).toBe(true);
     expect(promotes(even, even, { candidate: [], current: [] })).toBe(false);
+    // Shifts a person brings need only score no worse: with nothing logged yet, they are taken.
+    const none = { samples: 0, falseInterrupts: 0, missedWanted: 0, guardrailViolations: 0 };
+    expect(admits(none, none)).toBe(true);
+    expect(admits(even, even)).toBe(true);
+    expect(admits({ ...even, missedWanted: 2 }, even)).toBe(false);
+    expect(admits({ ...even, guardrailViolations: 1 }, even)).toBe(false);
   });
 
   it("acts now and then on a decision only a learned shift stopped, never on a rule's veto or an alarm", () => {
