@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { isSafetyKind } from "@tavi/contracts";
@@ -69,6 +69,8 @@ export async function readLearned(directory: string, onUnparsable: (reason: stri
  * may write at once), flushed, then moved into place, so a power cut leaves the old file or the new.
  */
 export async function writeLearned(directory: string, file: LearnedFile): Promise<void> {
+  // A device that has decided nothing yet has no state folder; shifts brought with `--adopt` may come first.
+  await mkdir(directory, { recursive: true });
   await writeFileAtomicAsync(join(directory, DEVICE_LEARNED_FILE), `${JSON.stringify(file, null, 2)}\n`, { durable: true });
 }
 

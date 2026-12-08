@@ -163,6 +163,18 @@ describe("tavi sensor review", () => {
     expect(refused.out.err()).toContain("safety.smoke@early moves a safety kind");
   });
 
+  it("adopts brought shifts on a device that has decided nothing yet, making its state folder", async () => {
+    const dataDirectory = directories.create();
+    const folder = deviceStateDirectoryOf({ dataDirectory });
+    const brought = join(directories.create(), "brought.json");
+    writeFileSync(brought, JSON.stringify([{ kind: "presence.entered", period: "early", shift: -2, samples: 10, acceptRate: 0.1 }]));
+    const out = capture();
+    const code = await sensorCliCommand({ action: "review", dataDirectory, relearn: true, format: "json", adopt: brought }, out.io);
+    expect(code).toBe(EXIT.ok);
+    expect(JSON.parse(out.out())).toMatchObject({ promoted: true, promotes: true });
+    expect((await readLearned(folder)).shifts).toHaveLength(1);
+  });
+
   it("parses --relearn with --dry-run or --adopt, apart from --accept and --reset", () => {
     expect(parseArgs(["sensor", "review", "--relearn", "--dry-run", "--format", "json"])).toMatchObject({
       sensor: { action: "review", relearn: true, dryRun: true, format: "json" },
