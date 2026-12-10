@@ -715,6 +715,10 @@ change behaviour or stored data.
   proposed for the person to approve. Tool handlers are handed this turn's
   label as `turnLabel`, beside the conversation's `contextLabel`, which is
   unchanged.
+  While the conversation still holds that text, the proposal carries its
+  provenance, as `memory.propose` stamps it, the tool answers
+  `followsRead: true`, and the card says the change follows text the device
+  read.
 
 ## 0.5.0 — 2026-11-23
 

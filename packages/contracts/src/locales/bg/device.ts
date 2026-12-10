@@ -86,4 +86,5 @@ export const device = {
     "Поискахте {change} екрани нощем. Одобрете, за да пазят екраните на устройството най-много {pct}% от светлината си нощем; грешки, одобрения и загубена връзка пак се показват.",
   "display.learned.night.dimmer": "по-тъмни",
   "display.learned.night.brighter": "по-светли",
+  "display.learned.followsRead": "Това следва текст, прочетен от устройството.",
 } as const satisfies CatalogFor<typeof en>;

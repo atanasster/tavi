@@ -215,11 +215,25 @@ describe("display.prefer", () => {
     expect(proposed).toEqual([]);
   });
 
-  it("proposes a wish spoken in a clean turn after an earlier turn read text from outside", async () => {
+  it("proposes a wish spoken in a clean turn after an earlier turn read text from outside, marked as following it", async () => {
     const { attach, call, proposed } = setup();
     attach("socket:1", SIZED);
-    expect(await call({ change: "text-larger" }, OUTSIDE, PUBLIC)).toMatchObject({ proposed: true, key: DISPLAY_TEXT_MIN_PX_KEY });
+    expect(await call({ change: "text-larger" }, OUTSIDE, PUBLIC)).toMatchObject({
+      proposed: true,
+      key: DISPLAY_TEXT_MIN_PX_KEY,
+      followsRead: true,
+    });
     expect(proposed).toHaveLength(1);
+    expect(proposed[0]?.provenance).toMatchObject({ integrity: "untrusted" });
+  });
+
+  it("proposes a wish in a conversation that read nothing from outside without the mark", async () => {
+    const { attach, call, proposed } = setup();
+    attach("socket:1", SIZED);
+    const answer = await call({ change: "text-larger" }, PUBLIC, PUBLIC);
+    expect(answer).toMatchObject({ proposed: true });
+    expect(answer).not.toHaveProperty("followsRead");
+    expect(proposed[0]).not.toHaveProperty("provenance");
   });
 
   it("proposes nothing in a turn that read text from outside", async () => {

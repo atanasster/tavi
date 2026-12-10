@@ -108,4 +108,6 @@ export const device = {
     "You asked for {change} screens at night. Approve to have the device's screens keep at most {pct}% of their light at night; errors, approvals and a lost connection are still shown.",
   "display.learned.night.dimmer": "dimmer",
   "display.learned.night.brighter": "brighter",
+  /** Added to a display preference's card when the conversation it was asked in had read outside text. */
+  "display.learned.followsRead": "This follows text the device read.",
 } as const;

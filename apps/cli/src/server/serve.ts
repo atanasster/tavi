@@ -2712,9 +2712,13 @@ async function proposeDisplayPreference(runtime: TaviRuntime, workspaceId: strin
     preferenceKey: proposal.key,
     preference: { valueType: "json", value: proposal.value },
     title: text ? t("display.learned.text.title", { px: proposal.value }) : t("display.learned.night.title", { pct: proposal.value }),
-    body: text
-      ? t("display.learned.text.body", { px: proposal.value, change })
-      : t("display.learned.night.body", { pct: proposal.value, change }),
+    body: [
+      text
+        ? t("display.learned.text.body", { px: proposal.value, change })
+        : t("display.learned.night.body", { pct: proposal.value, change }),
+      ...(proposal.provenance === undefined ? [] : [t("display.learned.followsRead")]),
+    ].join(" "),
+    ...(proposal.provenance === undefined ? {} : { provenance: proposal.provenance }),
   });
   runtime.logger.info("proposed a display preference", { key: proposal.key, value: proposal.value, recordId: proposed.recordId });
   return true;

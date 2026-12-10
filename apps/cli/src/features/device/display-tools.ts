@@ -10,7 +10,7 @@ import {
   type DisplayCatalogEntry,
   type DisplayInput,
 } from "@tavi/contracts";
-import { proposedDisplayPreference } from "@tavi/contracts";
+import { type MemoryProvenance, memoryProvenanceOf, proposedDisplayPreference } from "@tavi/contracts";
 import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
@@ -68,11 +68,15 @@ export interface DisplayToolDependencies {
   readonly proposePreference?: (proposal: DisplayPreferenceProposal) => Promise<boolean>;
 }
 
-/** A display preference to propose: its key and value, and what the person asked for. */
+/**
+ * A display preference to propose: its key and value, what the person asked for, and, when the conversation holds
+ * outside text, where that text came from: the card says so, and no one approves it unseen.
+ */
 export interface DisplayPreferenceProposal {
   readonly key: string;
   readonly value: number;
   readonly change: DisplayPreferenceChange;
+  readonly provenance?: MemoryProvenance;
 }
 
 // In characters, as the model reads them; each is cut at a word to the bytes a screen takes (`DISPLAY_TEXT_BYTES`).
@@ -271,9 +275,21 @@ export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDepen
         const sizes = preferring().flatMap((sink) => (sink.capabilities.text.sizes ?? []).map((size) => size.px));
         const proposal = proposedDisplayPreference(change, hub.state.prefs ?? {}, sizes);
         if (proposal === undefined) return { proposed: false, note: "Not proposed: the screens go no further that way." };
-        if (!(await proposePreference({ ...proposal, change })))
+        // A clean turn in a conversation that read outside text earlier: the wish may still echo that text, so the
+        // proposal carries where it came from, as `memory.propose` stamps it, and its card says so.
+        const provenance = memoryProvenanceOf(contextLabel);
+        if (!(await proposePreference({ ...proposal, change, ...(provenance === undefined ? {} : { provenance }) })))
           return { proposed: false, note: "Not proposed: one for the screens still waits for the person, or there is no one to ask." };
-        return { proposed: true, key: proposal.key, value: proposal.value, note: "Proposed: the person approves or rejects it." };
+        return {
+          proposed: true,
+          key: proposal.key,
+          value: proposal.value,
+          ...(provenance === undefined ? {} : { followsRead: true }),
+          note:
+            provenance === undefined
+              ? "Proposed: the person approves or rejects it."
+              : "Proposed, marked as following text the device read: the person approves or rejects it.",
+        };
       },
     });
 
