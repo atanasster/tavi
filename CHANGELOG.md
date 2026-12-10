@@ -707,6 +707,14 @@ change behaviour or stored data.
   link) that no sandboxed command reads or writes. A runtime directory too
   deep for the proxy's sockets is refused (`UNAVAILABLE`) on macOS as on Linux;
   on Linux the limit is now 72 bytes, where it was 64 characters.
+- A device that once read outside text (a page, a message, a label) could
+  never again learn a display preference by voice: `display.prefer` refused
+  whenever the conversation had ever held such text, and Home is one
+  conversation for life. It now refuses only in a turn that read outside text
+  since the person's latest message; a wish spoken in a later clean turn is
+  proposed for the person to approve. Tool handlers are handed this turn's
+  label as `turnLabel`, beside the conversation's `contextLabel`, which is
+  unchanged.
 
 ## 0.5.0 — 2026-11-23
 

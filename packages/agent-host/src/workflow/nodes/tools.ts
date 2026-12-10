@@ -2,6 +2,7 @@ import { interrupt } from "@langchain/langgraph";
 import {
   isTrustedPublic,
   isUntrusted,
+  joinLabels,
   mergeUrlKeys,
   BROWSER_REQUEST_HANDOFF_TOOL_ID,
   askUserTimeoutMs,
@@ -544,6 +545,9 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
       ...(resultUrls.length === 0 ? {} : { knownUrls: resultUrls }),
       ...(carried.length === 0 ? {} : { modelUrls: carried }),
       ...(isTrustedPublic(resultLabel) ? {} : { contextLabel: resultLabel }),
+      ...(isTrustedPublic(resultLabel) || current.turnReadLabel === undefined
+        ? {}
+        : { turnReadLabel: joinLabels(current.turnReadLabel, resultLabel) }),
       discoveredToolIds: round.discoveredToolIds,
       pendingToolCalls: [],
       denials: {},

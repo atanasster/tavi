@@ -210,7 +210,11 @@ const STORED: ContentLabel = {
 };
 
 /** The context label each handler was handed, by tool, in call order. */
-const handedLabels: { readonly tool: string; readonly contextLabel: ContentLabel | undefined }[] = [];
+const handedLabels: {
+  readonly tool: string;
+  readonly contextLabel: ContentLabel | undefined;
+  readonly turnLabel: ContentLabel | undefined;
+}[] = [];
 
 function registry(): ToolRegistryPort {
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));
@@ -248,8 +252,8 @@ function registry(): ToolRegistryPort {
         inputJsonSchema: z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>,
         modelName: modelName(id),
         ...(EXTERNAL.has(id) ? {} : { builtIn: true as const }),
-        handler: async ({ contextLabel }: { readonly contextLabel?: ContentLabel }) => {
-          handedLabels.push({ tool: id, contextLabel });
+        handler: async ({ contextLabel, turnLabel }: { readonly contextLabel?: ContentLabel; readonly turnLabel?: ContentLabel }) => {
+          handedLabels.push({ tool: id, contextLabel, turnLabel });
           const failure = FAILURES[id];
           if (failure !== undefined) throw failure();
           return outputs[id];
@@ -676,6 +680,39 @@ describe("labels carried onto what outlives the call", () => {
     // Before the page: the clean chat's label. After it: untrusted, from the web.
     expect(stashes[0]?.contextLabel).toEqual(TRUSTED_PUBLIC);
     expect(stashes[1]?.contextLabel).toMatchObject({ integrity: "untrusted", sources: ["web"], principals: ["host:example.com"] });
+  });
+
+  it("hands each handler what this turn has read, which a later clean turn lowers while the context label stays", async () => {
+    handedLabels.length = 0;
+    const { adapter, channel, label } = setup();
+    const first = await adapter.admit(
+      { context, operationKey: "t-1", kind: "start", prompt: "call:fixture.stash,web_fetch,fixture.stash" },
+      {},
+    );
+    const clean = await adapter.admit(
+      { context, taskId: first.taskId, operationKey: "t-2", kind: "reply", prompt: "call:fixture.stash" },
+      {},
+    );
+    const stashes = handedLabels.filter((entry) => entry.tool === "fixture.stash");
+    expect(stashes).toHaveLength(3);
+    // The tainted turn: clean before the page, untrusted once it was read.
+    expect(stashes[0]?.turnLabel).toEqual(TRUSTED_PUBLIC);
+    expect(stashes[1]?.turnLabel).toMatchObject({ integrity: "untrusted", sources: ["web"] });
+    // The next turn read nothing: its own label is clean, the conversation's is not.
+    expect(stashes[2]?.turnLabel).toEqual(TRUSTED_PUBLIC);
+    expect(stashes[2]?.contextLabel).toMatchObject({ integrity: "untrusted", sources: ["web"] });
+    expect(isUntrusted(await label(clean.threadId))).toBe(true);
+    expect(await channel(clean.threadId, "turnReadLabel")).toEqual(TRUSTED_PUBLIC);
+  });
+
+  it("keeps a turn that reads outside text untrusted after an earlier clean one", async () => {
+    handedLabels.length = 0;
+    const { adapter } = setup();
+    const first = await adapter.admit({ context, operationKey: "u-1", kind: "start", prompt: "call:fixture.stash" }, {});
+    await adapter.admit({ context, taskId: first.taskId, operationKey: "u-2", kind: "reply", prompt: "call:web_fetch,fixture.stash" }, {});
+    const stashes = handedLabels.filter((entry) => entry.tool === "fixture.stash");
+    expect(stashes[0]?.turnLabel).toEqual(TRUSTED_PUBLIC);
+    expect(stashes[1]?.turnLabel).toMatchObject({ integrity: "untrusted", sources: ["web"] });
   });
 
   it("joins a built-in's stored label into its result whole, and ignores an external tool's", async () => {

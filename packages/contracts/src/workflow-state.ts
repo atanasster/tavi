@@ -515,6 +515,15 @@ export const AgentStateDataSchema = z.object({
    */
   contextLabel: ContentLabelSchema.default(() => trustedLabel("public")),
   /**
+   * What the current turn has read: the join of the labels admitted with the
+   * person's latest prompt and of every tool result since. A prompted
+   * admission sets it afresh; an admission without one (a wake, a resume)
+   * joins into it. Unlike `contextLabel` it falls, so it answers only "did
+   * this turn read outside text", never what the conversation may hold.
+   * Absent in a checkpoint written before it existed: read as `contextLabel`.
+   */
+  turnReadLabel: ContentLabelSchema.optional(),
+  /**
    * The URLs this task has seen in a person's message or a tool result, and
    * those a person approved (the known-URL rule), in
    * normal form, newest kept: so a fold that summarizes a page away does not

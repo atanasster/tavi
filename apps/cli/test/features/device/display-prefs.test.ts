@@ -170,10 +170,14 @@ describe("display.prefer", () => {
     registerDisplayTools(tools, { hub, mayShow: () => true, proposePreference });
     const attach = (id: string, capabilities: DisplayCapabilities) =>
       hub.attach({ id, trust: "local", capabilities, send: () => undefined, close: () => undefined });
-    const call = async (input: unknown, label: ContentLabel = PUBLIC) =>
-      await tools
-        .get("display.prefer")
-        ?.handler({ input, contextLabel: label, signal: new AbortController().signal, context: {} as never });
+    const call = async (input: unknown, label: ContentLabel = PUBLIC, turnLabel?: ContentLabel) =>
+      await tools.get("display.prefer")?.handler({
+        input,
+        contextLabel: label,
+        ...(turnLabel === undefined ? {} : { turnLabel }),
+        signal: new AbortController().signal,
+        context: {} as never,
+      });
     const offered = async () => (await tools.listOffered({ workspaceId: "w" })).map((tool) => tool.id);
     return { hub, attach, call, offered, proposed };
   }
@@ -204,10 +208,27 @@ describe("display.prefer", () => {
     expect(proposed).toHaveLength(1);
   });
 
-  it("proposes nothing from a conversation holding text from outside", async () => {
+  it("proposes nothing when called outside a turn from a conversation holding text from outside", async () => {
     const { attach, call, proposed } = setup();
     attach("socket:1", SIZED);
     expect(await call({ change: "night-dimmer" }, OUTSIDE)).toMatchObject({ proposed: false });
+    expect(proposed).toEqual([]);
+  });
+
+  it("proposes a wish spoken in a clean turn after an earlier turn read text from outside", async () => {
+    const { attach, call, proposed } = setup();
+    attach("socket:1", SIZED);
+    expect(await call({ change: "text-larger" }, OUTSIDE, PUBLIC)).toMatchObject({ proposed: true, key: DISPLAY_TEXT_MIN_PX_KEY });
+    expect(proposed).toHaveLength(1);
+  });
+
+  it("proposes nothing in a turn that read text from outside", async () => {
+    const { attach, call, proposed } = setup();
+    attach("socket:1", SIZED);
+    expect(await call({ change: "night-dimmer" }, OUTSIDE, OUTSIDE)).toMatchObject({
+      proposed: false,
+      note: expect.stringContaining("this turn read text from outside"),
+    });
     expect(proposed).toEqual([]);
   });
 });

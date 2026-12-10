@@ -138,6 +138,12 @@ export const GraphState = new StateSchema({
     reducer: (current, next) => joinLabels(current, next),
   }),
   /**
+   * What the current turn has read (see the contract's `turnReadLabel`): last
+   * value, since a prompted admission lowers it, and the tools node writes the
+   * join of its round into it.
+   */
+  turnReadLabel: AgentStateDataSchema.shape.turnReadLabel,
+  /**
    * The known-URL rule's memory: the URLs of the
    * person's messages and of tool results as they arrived, and the ones a
    * person approved, so a fold does not make a summarized page's links novel.

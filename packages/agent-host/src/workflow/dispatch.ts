@@ -156,6 +156,8 @@ export async function dispatchTool(
     readonly now?: () => string;
     /** The conversation's context label as the call runs (see `ToolHandler`'s `contextLabel`). */
     readonly contextLabel?: ContentLabel;
+    /** What this turn has read (see `ToolHandler`'s `turnLabel`). */
+    readonly turnLabel?: ContentLabel;
     /** The task's policy, and its question to the person when it may ask one (see `ToolHandler`'s `ask`). */
     readonly executionPolicy?: TaskExecutionPolicy;
     readonly ask?: NonNullable<Parameters<ToolHandler>[0]["ask"]>;
@@ -245,7 +247,7 @@ export async function dispatchTool(
       scope.hooks,
       call,
       scope.now,
-      scope.contextLabel,
+      { contextLabel: scope.contextLabel, turnLabel: scope.turnLabel },
       questions,
     );
   }
@@ -340,6 +342,7 @@ export async function dispatchTool(
           expectedBindingHash: scope.expectedBindingHash,
           disarmUrls: scope.disarmUrls,
           contextLabel: scope.contextLabel,
+          turnLabel: scope.turnLabel,
         }),
         operationEnvelope,
         ...questions,
@@ -701,6 +704,8 @@ async function runHandler(
         readonly expectedBindingHash?: string;
         readonly operationEnvelope?: ProviderOperationEnvelope;
         readonly callId?: string;
+        readonly contextLabel?: ContentLabel;
+        readonly turnLabel?: ContentLabel;
       } & QuestionInputs,
     ) => Promise<unknown>;
     readonly sensitivity?: "sensitive" | undefined;
@@ -722,7 +727,7 @@ async function runHandler(
   hooks: DispatchHooks | undefined,
   call: { readonly id: string; readonly input: unknown },
   clock: () => string = nowTimestamp,
-  contextLabel?: ContentLabel,
+  { contextLabel, turnLabel }: { readonly contextLabel?: ContentLabel | undefined; readonly turnLabel?: ContentLabel | undefined } = {},
   questions: QuestionInputs = {},
 ): Promise<WorkflowMessage> {
   try {
@@ -735,6 +740,7 @@ async function runHandler(
           expectedBindingHash,
           operationEnvelope,
           contextLabel,
+          turnLabel,
         }),
         callId: call.id,
         ...questions,

@@ -171,6 +171,14 @@ export type ToolHandler = (input: {
    * outside a model turn; read as trusted public then.
    */
   readonly contextLabel?: ContentLabel;
+  /**
+   * What this turn has read: the label of what came in with the person's
+   * latest message and of every result since, which a later clean turn
+   * lowers again. A tool that acts only on the person's own wish refuses when
+   * it is untrusted, so one page read once does not silence the person for
+   * the conversation's life. Absent outside a model turn.
+   */
+  readonly turnLabel?: ContentLabel;
   readonly input: unknown;
   readonly context: InvocationContext;
   readonly signal: AbortSignal;

@@ -243,7 +243,7 @@ export async function runDispatch(
   signal: AbortSignal | undefined = round.admission?.signal ?? round.config?.signal,
 ): Promise<WorkflowMessage> {
   const { config, current, toolInvocation, redact, toolsPolicy } = round;
-  const { now, operatorApproved, options, replyDisarm, roundApprover, turnLabel, turnTainted, verdictOf } = round.scope;
+  const { now, operatorApproved, options, replyDisarm, roundApprover, turnLabel, turnReadLabelOf, turnTainted, verdictOf } = round.scope;
   // A side-effecting call that starts before a barge-in finishes through it, its result recorded: cut short, it
   // could leave its effect half made. One not started yet sees the turn stopped, as any call does. The effect is
   // dispatch's own: the declared one, raised by the gate's, never lowered.
@@ -289,6 +289,8 @@ export async function runDispatch(
         tainted: verdictOf(current, call)?.risk.tainted ?? turnTainted(current),
         // What a handler joins into what it stores for later, an artifact.
         contextLabel: turnLabel(current),
+        // What a tool that acts only on the person's own wish judges by: this turn's reads, not the conversation's.
+        turnLabel: turnReadLabelOf(current),
         // A reply written in a tainted turn goes out with every URL the conversation does not know defanged;
         // so does a send the handler finds is a reply (a schedule's send to its own delivery target).
         ...(["reply", "message"].includes(options.tools.get(call.name)?.sink ?? "none") &&

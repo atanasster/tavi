@@ -261,10 +261,13 @@ export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDepen
       requiredPermissions: ["tools.invoke"],
       offered: () => preferring().length > 0,
       inputSchema: PreferSchema,
-      handler: async ({ input, contextLabel }) => {
+      handler: async ({ input, contextLabel, turnLabel }) => {
         const { change } = PreferSchema.parse(input);
-        if (labelOf(contextLabel).tainted)
-          return { proposed: false, note: "Not proposed: this conversation holds text from outside, and only the person may ask this." };
+        // Judged by this turn alone: a wish spoken after a page or a label read turns ago is the person's,
+        // while one in a turn that read outside text may have come from it. A caller that gives no turn's
+        // label is judged by the conversation's.
+        if (labelOf(turnLabel ?? contextLabel).tainted)
+          return { proposed: false, note: "Not proposed: this turn read text from outside, and only the person may ask this." };
         const sizes = preferring().flatMap((sink) => (sink.capabilities.text.sizes ?? []).map((size) => size.px));
         const proposal = proposedDisplayPreference(change, hub.state.prefs ?? {}, sizes);
         if (proposal === undefined) return { proposed: false, note: "Not proposed: the screens go no further that way." };

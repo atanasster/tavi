@@ -33,6 +33,7 @@ import { ADMISSION_FLUSH_TIMEOUT_MS, isSummaryMessage, planEpochRollover, buildE
 import { invokeGraph, type CompiledWorkflowGraph, type WorkflowThreadState } from "./graph.js";
 import { extractInterrupts, pendingInterruptOf, resumeStillApplies } from "./interrupts.js";
 import type { PreparedFold } from "./idle-fold.js";
+import { PROMPT_MESSAGE_PREFIX } from "./scope/labels.js";
 import type { WorkflowScope } from "./scope.js";
 
 /** The model's messages `heard` names, each with the text the person heard of it; any other is left out. */
@@ -395,6 +396,15 @@ export function createRunInvocation(
                 labelOf(admittedMessages),
               );
               return isTrustedPublic(label) ? {} : { contextLabel: label };
+            })(),
+            // The person's prompt begins what the turn has read with what came in beside it; an admission
+            // without one (a wake, a message with no text) goes on from what the turn before it read.
+            ...(() => {
+              const admitted = labelOf(admittedMessages);
+              if (admittedMessages.some((message) => message.role === "user" && message.id.startsWith(PROMPT_MESSAGE_PREFIX)))
+                return { turnReadLabel: admitted };
+              const before = (previousState?.values as { readonly turnReadLabel?: ContentLabel } | undefined)?.turnReadLabel;
+              return before === undefined ? {} : { turnReadLabel: joinLabels(before, admitted) };
             })(),
           }
         : resumeApplies

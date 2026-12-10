@@ -14,6 +14,7 @@ import {
   type ConversationFold,
   type InvocationContext,
   CONTEXT_MESSAGE_PREFIX,
+  isPersonMessage,
   isQuotedDataMessage,
   type WorkflowMessage,
   type parseAgentState,
@@ -147,6 +148,28 @@ export function createLabelScope(options: WorkflowAdapterOptions) {
   ): { readonly contextLabel?: ContentLabel; readonly conversation: readonly WorkflowMessage[] } => {
     const held = values as { readonly contextLabel?: ContentLabel } | undefined;
     return { ...(held?.contextLabel === undefined ? {} : { contextLabel: held.contextLabel }), conversation };
+  };
+  /**
+   * What this turn has read: the checkpointed `turnReadLabel` (what came in with
+   * the person's latest prompt and every round's results since, so a fold
+   * that summarized one away hides nothing), what the conversation holds from
+   * the person's latest message on (what any other node added), what the
+   * caller handed on, and the turn's notices block. The model's own words are
+   * left out of the span: they carry the conversation's label, not what the
+   * turn read; so is a summary, whose span the channel already holds. A tool that acts only on
+   * the person's own wish reads this rather than `turnLabel`, which no later
+   * clean turn ever lowers. A checkpoint without the channel reads as
+   * `turnLabel`.
+   */
+  const turnReadLabelOf = (current: ReturnType<typeof parseAgentState>): ContentLabel => {
+    if (current.turnReadLabel === undefined) return turnLabel(current);
+    const from = current.conversation.findLastIndex(isPersonMessage);
+    const since =
+      from < 0
+        ? TRUSTED_PUBLIC
+        : labelOf(current.conversation.slice(from).filter((message) => message.role !== "assistant" && !isSummaryMessage(message)));
+    const read = joinLabels(joinLabels(current.turnReadLabel, since), inheritedLabelOf(current.invocation));
+    return noticesTaintTurn(current.conversation) ? joinLabels(read, untrustedLabel("agent")) : read;
   };
   /** `turnLabel`'s integrity. */
   const turnTainted = (current: ReturnType<typeof parseAgentState>): boolean => isUntrusted(turnLabel(current));
@@ -298,6 +321,7 @@ export function createLabelScope(options: WorkflowAdapterOptions) {
     inheritedLabelOf,
     previousLabelState,
     turnTainted,
+    turnReadLabelOf,
     spanLabel,
     labelledFold,
     withoutUntrustedTurns,
