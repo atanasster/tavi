@@ -338,8 +338,8 @@ const kitDependencies = (directory: string): readonly string[] => kitFields(read
 const SPAWN_ONLY: Readonly<Record<string, readonly string[]>> = {
   // The live view's script, which the canvas serves as the plugin's UI.
   "packages/builtin/browser-view": ["src/live.ts"],
-  // The host process srt runs, and the policy compiler `scripts/sandbox-footprint.mjs` loads by path.
-  "packages/builtin/sandbox": ["src/host-process.ts", "src/policy-compile.ts"],
+  // The host process srt runs, the Windows MXC child wrapper, and the policy compiler `scripts/sandbox-footprint.mjs` loads by path.
+  "packages/builtin/sandbox": ["src/host-process.ts", "src/mxc-child.ts", "src/policy-compile.ts"],
   "packages/builtin/pdf": ["src/child.ts", "src/ocr-child.ts"],
   "packages/builtin/worker": ["src/worker.ts"],
   "packages/video-pose": ["src/child.ts"],

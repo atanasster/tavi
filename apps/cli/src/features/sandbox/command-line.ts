@@ -21,7 +21,7 @@ const WINDOWS_POWERSHELL_FALLBACK = "C:\\Windows\\System32\\WindowsPowerShell\\v
 const UTF8_PRELUDE = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ";
 
 /** Resolve PowerShell on Windows by absolute path: `pwsh.exe` if installed, else built-in Windows PowerShell 5.1. */
-export function resolveWindowsPowerShell(path: string = process.env["PATH"] ?? ""): string {
+function resolveWindowsPowerShell(path: string = process.env["PATH"] ?? ""): string {
   return findExecutable("pwsh", { path, platform: "win32" }) ?? WINDOWS_POWERSHELL_FALLBACK;
 }
 

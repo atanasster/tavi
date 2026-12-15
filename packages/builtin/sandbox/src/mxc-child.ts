@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
+import { errorMessage } from "@tavi/contracts/util";
 
 import { filterMxcCallerEnv, findFreeProxyPortRange, joinWindowsArgv, loadTaviMxcSdk, relayMxcProcess, wrapMxcSdk } from "./mxc.js";
 
@@ -64,7 +65,7 @@ async function main(): Promise<void> {
 }
 
 main().catch(async (error: unknown) => {
-  process.stderr.write(`mxc-child failed: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(`mxc-child failed: ${errorMessage(error)}\n`);
   try {
     await SandboxManager.reset();
   } catch {

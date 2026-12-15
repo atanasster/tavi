@@ -29,22 +29,14 @@ function psQuote(value: string): string {
 }
 
 function trackServe(args: readonly string[]): RunningServe {
-  const child = spawn(process.execPath, [executable, ...args], {
-    stdio: ["ignore", "pipe", "pipe"],
-    cwd: repositoryRoot,
-  });
-  let out = "";
-  let err = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    out += chunk.toString();
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    err += chunk.toString();
-  });
-  const exited = new Promise<{ code: number | null; signal: string | null }>((settle) => {
-    child.once("exit", (code, signal) => settle({ code, signal }));
-  });
-  return { child, exited, stdout: () => out, stderr: () => err };
+  const child = spawn(process.execPath, [executable, ...args], { stdio: ["ignore", "pipe", "pipe"], cwd: repositoryRoot });
+  const chunks = { out: "", err: "" };
+  child.stdout.on("data", (c: Buffer) => (chunks.out += c.toString("utf8")));
+  child.stderr.on("data", (c: Buffer) => (chunks.err += c.toString("utf8")));
+  const exited = new Promise<{ code: number | null; signal: string | null }>((done) =>
+    child.once("exit", (code, signal) => done({ code, signal })),
+  );
+  return { child, exited, stdout: () => chunks.out, stderr: () => chunks.err };
 }
 
 async function waitForServing(launcher: RunningServe, timeoutMs = 20_000): Promise<void> {

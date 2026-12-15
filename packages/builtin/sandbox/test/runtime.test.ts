@@ -550,19 +550,23 @@ describe("createRuntimeSandbox — run", () => {
 });
 
 describe("createRuntimeSandbox — cancel/dispose", () => {
-  it("cancel on an unknown session throws NOT_FOUND", async () => {
-    const sandbox = createRuntimeSandbox({ manager: fakeManager(), platform: "darwin" });
-    await expect(sandbox.cancel("no-such-session")).rejects.toThrow(/No sandbox session/);
-  });
-
-  it("dispose on an unknown session throws NOT_FOUND; on a known one, removes it", async () => {
+  const completedRun = async () => {
     const spawn = fakeSpawn(() => {
       const emitter = fakeChild();
       queueMicrotask(() => emitter.close(0));
       return emitter;
     });
     const sandbox = createRuntimeSandbox({ manager: fakeManager(), spawn, platform: "darwin" });
-    const result = await sandbox.run(policy, command);
+    return { sandbox, result: await sandbox.run(policy, command) };
+  };
+
+  it("cancel on an unknown session throws NOT_FOUND", async () => {
+    const sandbox = createRuntimeSandbox({ manager: fakeManager(), platform: "darwin" });
+    await expect(sandbox.cancel("no-such-session")).rejects.toThrow(/No sandbox session/);
+  });
+
+  it("dispose on an unknown session throws NOT_FOUND; on a known one, removes it", async () => {
+    const { sandbox, result } = await completedRun();
     await expect(sandbox.dispose("no-such-session")).rejects.toThrow(/No sandbox session/);
     await expect(sandbox.dispose(result.session.sessionId)).resolves.toBeUndefined();
     // A second dispose of the same (now-removed) session is a NOT_FOUND, not a silent no-op.
@@ -596,13 +600,7 @@ describe("createRuntimeSandbox — cancel/dispose", () => {
     // obtain a running session's id to cancel it mid-flight through this
     // contract alone — only the not-found and already-completed paths
     // are exercisable here.
-    const spawn = fakeSpawn(() => {
-      const emitter = fakeChild();
-      queueMicrotask(() => emitter.close(0));
-      return emitter;
-    });
-    const sandbox = createRuntimeSandbox({ manager: fakeManager(), spawn, platform: "darwin" });
-    const result = await sandbox.run(policy, command);
+    const { sandbox, result } = await completedRun();
     await expect(sandbox.cancel(result.session.sessionId)).resolves.toBeUndefined();
   });
 });

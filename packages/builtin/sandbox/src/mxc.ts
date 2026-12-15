@@ -4,11 +4,12 @@ import { dirname, join } from "node:path";
 import { finished } from "node:stream/promises";
 
 import type { MxcProbeOutput, MxcProcessHandle, MxcRequest, MxcSdk } from "@anthropic-ai/sandbox-runtime";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { currentSessionId } from "@tavi/node-kit";
 
-export type { MxcProbeOutput, MxcProcessHandle, MxcRequest, MxcSdk };
+export type { MxcRequest };
 
-export interface MxcTelemetryStatus {
+interface MxcTelemetryStatus {
   readonly state?: string;
   readonly effectiveState?: string;
 }
@@ -102,19 +103,6 @@ export function collectWindowsReadonlyFiles(writableRoots: readonly string[]): s
   for (const root of writableRoots) {
     const gitConfig = join(root, ".git", "config");
     if (existsSync(gitConfig)) out.add(gitConfig);
-  }
-  return [...out];
-}
-
-/**
- * Collect `.git/hooks` directories inside writable roots to deny-write (which
- * MXC maps to `deniedPaths`).
- */
-export function collectWindowsGitHooks(writableRoots: readonly string[]): string[] {
-  const out = new Set<string>();
-  for (const root of writableRoots) {
-    const gitDir = join(root, ".git");
-    if (existsSync(gitDir)) out.add(join(gitDir, "hooks"));
   }
   return [...out];
 }
@@ -343,7 +331,7 @@ export interface WindowsMxcHostProbe {
 }
 
 export const SESSION_ZERO_CAUSE = "Windows session 0 (Windows service or OpenSSH session) cannot start BaseContainer processes";
-export const SESSION_ZERO_FIX =
+const SESSION_ZERO_FIX =
   "run Tavi from an interactive desktop terminal or the per-user logon task (`tavi service unit --kind task`), or use WSL2 on headless SSH servers";
 
 /**
@@ -370,7 +358,7 @@ export async function probeWindowsMxcHost(
     return {
       available: false,
       ...(sessionId === undefined ? {} : { sessionId }),
-      cause: `@microsoft/mxc-sdk is not installed (${error instanceof Error ? error.message : String(error)})`,
+      cause: `@microsoft/mxc-sdk is not installed (${errorMessage(error)})`,
       fix: "reinstall Tavi with the sandbox-windows pack, or run Tavi inside WSL2",
     };
   }
@@ -391,7 +379,7 @@ export async function probeWindowsMxcHost(
     return {
       available: false,
       ...(sessionId === undefined ? {} : { sessionId }),
-      cause: `MXC probe failed: ${error instanceof Error ? error.message : String(error)}`,
+      cause: `MXC probe failed: ${errorMessage(error)}`,
       fix: "update to Windows 11 24H2 (build 26100.9278+) / 25H2 (26200.9278+) / 26H2 (26300.9550+), or run Tavi inside WSL2",
     };
   }
@@ -414,9 +402,11 @@ export async function probeWindowsMxcHost(
   if (!supported) {
     return {
       available: false,
-      ...(result.tier === undefined ? {} : { tier: result.tier }),
-      ...(sessionId === undefined ? {} : { sessionId }),
-      ...(telemetryState === undefined ? {} : { telemetryState }),
+      ...definedOnly({
+        tier: result.tier,
+        sessionId,
+        telemetryState,
+      }),
       cause: result.error ?? `this Windows build does not support the MXC BaseContainer tier (reported tier: ${result.tier ?? "none"})`,
       fix: "update to Windows 11 24H2 (build 26100.9278+) / 25H2 (26200.9278+) / 26H2 (26300.9550+), or run Tavi inside WSL2 (Windows Server has no BaseContainer tier)",
     };
@@ -424,7 +414,6 @@ export async function probeWindowsMxcHost(
   return {
     available: true,
     tier: "base-container",
-    ...(sessionId === undefined ? {} : { sessionId }),
-    ...(telemetryState === undefined ? {} : { telemetryState }),
+    ...definedOnly({ sessionId, telemetryState }),
   };
 }

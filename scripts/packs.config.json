@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "profiles": {
-    "device": ["core", "sandbox-windows"],
+    "device": ["core"],
     "full": [
       "core",
       "sandbox-windows",

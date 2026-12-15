@@ -120,30 +120,31 @@ describe("MXC BaseContainer helpers", () => {
     expect(probed).toBe(false);
   });
 
-  it("reports available when BaseContainer and all required capabilities are supported", async () => {
-    const fakeSdk: ExtendedMxcSdk = {
-      probe() {
-        return {
-          tier: "base-container",
-          warnings: [],
-          probes: {
-            baseContainerSupportsDenyPaths: true,
-            baseContainerSupportsIngressHostLoopbackAllow: true,
-            baseContainerSupportsIdentitylessLoopbackProxy: true,
-            uiCapabilities: {
-              canBlockClipboardRead: true,
-              canBlockClipboardWrite: true,
-              canBlockInputInjection: true,
-            },
+  const makeProbeSdk = (tier: string, withTelemetry = false): ExtendedMxcSdk => ({
+    probe() {
+      return {
+        tier,
+        warnings: [],
+        probes: {
+          baseContainerSupportsDenyPaths: true,
+          baseContainerSupportsIngressHostLoopbackAllow: true,
+          baseContainerSupportsIdentitylessLoopbackProxy: true,
+          uiCapabilities: {
+            canBlockClipboardRead: true,
+            canBlockClipboardWrite: true,
+            canBlockInputInjection: true,
           },
-        };
-      },
-      async spawn() {
-        throw new Error("unused");
-      },
-      getTelemetryConsentStatus: async () => ({ state: "undetermined", effectiveState: "undetermined" }),
-    };
-    const result = await probeWindowsMxcHost({ sdk: fakeSdk, sessionId: 1, cwd: "C:\\work" });
+        },
+      };
+    },
+    async spawn() {
+      throw new Error("unused");
+    },
+    ...(withTelemetry ? { getTelemetryConsentStatus: async () => ({ state: "undetermined", effectiveState: "undetermined" }) } : {}),
+  });
+
+  it("reports available when BaseContainer and all required capabilities are supported", async () => {
+    const result = await probeWindowsMxcHost({ sdk: makeProbeSdk("base-container", true), sessionId: 1, cwd: "C:\\work" });
     expect(result).toEqual({
       available: true,
       tier: "base-container",
@@ -153,28 +154,7 @@ describe("MXC BaseContainer helpers", () => {
   });
 
   it("fails closed when the host reports a weaker tier than base-container", async () => {
-    const fakeSdk: ExtendedMxcSdk = {
-      probe() {
-        return {
-          tier: "app-container",
-          warnings: [],
-          probes: {
-            baseContainerSupportsDenyPaths: true,
-            baseContainerSupportsIngressHostLoopbackAllow: true,
-            baseContainerSupportsIdentitylessLoopbackProxy: true,
-            uiCapabilities: {
-              canBlockClipboardRead: true,
-              canBlockClipboardWrite: true,
-              canBlockInputInjection: true,
-            },
-          },
-        };
-      },
-      async spawn() {
-        throw new Error("unused");
-      },
-    };
-    const result = await probeWindowsMxcHost({ sdk: fakeSdk, sessionId: 1, cwd: "C:\\work" });
+    const result = await probeWindowsMxcHost({ sdk: makeProbeSdk("app-container"), sessionId: 1, cwd: "C:\\work" });
     expect(result.available).toBe(false);
     expect(result.cause).toMatch(/BaseContainer/i);
   });
