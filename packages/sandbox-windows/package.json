@@ -13,9 +13,6 @@
   "bugs": {
     "url": "https://github.com/atanasster/tavi/issues"
   },
-  "os": [
-    "win32"
-  ],
   "type": "module",
   "sideEffects": false,
   "description": "Windows-only wrapper around @microsoft/mxc-sdk for Tavi's BaseContainer sandbox backend",
