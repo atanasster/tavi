@@ -101,12 +101,24 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ needs.pack.outputs.version }}
+          MATRIX_OS: ${{ matrix.os }}
         run: |
           $dataDir = Join-Path $env:RUNNER_TEMP "tavi-data"
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
           $env:TAVI_DATA_DIR = $dataDir
-          $out = & "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd" --version
+          $tavi = "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd"
+          $out = & $tavi --version
           if (-not ($out -like "*$env:VERSION*")) { throw "Expected version $env:VERSION, got: $out" }
+          & $tavi doctor | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "tavi doctor failed with exit $LASTEXITCODE" }
+          $checkOut = (& $tavi sandbox check 2>&1) -join "`n"
+          Write-Host $checkOut
+          if ($env:MATRIX_OS -eq "windows-11-arm" -and $LASTEXITCODE -ne 0) {
+            throw "tavi sandbox check failed on windows-11-arm"
+          }
+          if ($env:MATRIX_OS -eq "windows-latest" -and $LASTEXITCODE -ne 0 -and -not ($checkOut -match "sandbox: unavailable|BaseContainer|Session 0|Windows 11")) {
+            throw "Unexpected sandbox check output on windows-latest: $checkOut"
+          }
 
   publish:
     if: github.ref_type == 'tag'

@@ -88,7 +88,7 @@ describe("createRuntimeSandbox — real manager default", () => {
   it("constructs with the real SandboxManager default and reports a well-formed capabilities object on this platform", () => {
     const sandbox = createRuntimeSandbox();
     const caps = sandbox.capabilities();
-    expect(caps.platforms).toEqual(["darwin", "linux"]);
+    expect(caps.platforms).toEqual(["darwin", "linux", "win32"]);
     expect(typeof caps.available).toBe("boolean");
     // This CI/dev environment is Linux, so the real SandboxManager import
     // itself is exercised (no throw at module load), even though
@@ -106,12 +106,14 @@ describe("createRuntimeSandbox — capabilities", () => {
     expect(caps.detail).toContain("no host detection");
   });
 
-  it("is unavailable on Windows, naming WSL2 as the fix", () => {
-    const sandbox = createRuntimeSandbox({ manager: fakeManager(), platform: "win32" });
-    const caps = sandbox.capabilities();
+  it("is unavailable on Windows without host detection, and on unsupported platforms", () => {
+    const winCaps = createRuntimeSandbox({ manager: fakeManager(), platform: "win32" }).capabilities();
+    expect(winCaps).toMatchObject({ available: false, tier: "unavailable" });
+    expect(winCaps.detail).toContain("no host detection");
+
+    const caps = createRuntimeSandbox({ manager: fakeManager(), platform: "freebsd" }).capabilities();
     expect(caps).toMatchObject({ available: false, tier: "unavailable" });
-    expect(caps.detail).toMatch(/runs on macOS and Linux, not win32/);
-    expect(caps.fix).toMatch(/WSL2/);
+    expect(caps.detail).toMatch(/freebsd/);
   });
 
   it("is unavailable on macOS when the manager itself reports the host unsupported", () => {
@@ -126,7 +128,7 @@ describe("createRuntimeSandbox — capabilities", () => {
     expect(sandbox.capabilities()).toEqual({
       available: true,
       installProbe: true,
-      platforms: ["darwin", "linux"],
+      platforms: ["darwin", "linux", "win32"],
       tier: "full",
       mechanism: "seatbelt",
       limits: { memory: "advisory", pids: "unavailable", cpu: "unavailable" },

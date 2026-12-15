@@ -871,7 +871,7 @@ other calls follow the run's approval settings.
   so srt — which removes only what it made — never removes one another run
   is using, and a path another live owner process recorded is left to it.
 - **Echoing hosts** can hand an injected credential back to the command.
-- **Windows** is not supported; srt's own Windows support is alpha.
+- **Windows 11** runs on Microsoft's MXC BaseContainer (`@microsoft/mxc-sdk` via `@tavi/sandbox-windows`) in interactive desktop sessions (Session 1+). Windows Server, older Windows builds, Session 0, and brokered credential injection (TLS inspection) are refused fail-closed; use WSL2 for those cases.
 - **Off switch.** `--sandbox-tier unavailable` or `TAVI_SANDBOX=off` turns
   `sandbox.run` off, and runs the Linux browser unconfined.
 

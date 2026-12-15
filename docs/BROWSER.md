@@ -68,7 +68,7 @@ platform with your locale, language and timezone. It runs without the
 "controlled by automated software" switches. You see it only in the live view.
 
 - **macOS:** the full Chromium, with Chromium's own sandbox turned on.
-- **Windows** (once `tavi serve` runs there): as on macOS, Chromium's own
+- **Windows:** as on macOS, Chromium's own
   sandbox is the boundary. Names are resolved only by Tavi's proxy, never by
   the network's resolver around it; a site is never offered your Windows
   sign-in (NTLM or Kerberos); and a `file://` URL naming a network share is

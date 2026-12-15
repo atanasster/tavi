@@ -110,7 +110,7 @@ describe("the tier", () => {
     const result = await sandbox.run(policy, command);
     expect(detection.checks).toBe(1);
     expect(result).toMatchObject({ tier: "full", mechanism: "bubblewrap", violationsComplete: false });
-    expect(sandbox.capabilities()).toMatchObject({ available: true, tier: "full", platforms: ["darwin", "linux"] });
+    expect(sandbox.capabilities()).toMatchObject({ available: true, tier: "full", platforms: ["darwin", "linux", "win32"] });
   });
 
   it("refuses with the host's cause and fix, and never wraps", async () => {

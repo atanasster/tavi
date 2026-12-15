@@ -28,7 +28,7 @@ function srtSpecifiers(text: string): string[] {
 describe("sandbox-runtime loads lazily", () => {
   it("is loaded at import only for its zod-free dist/sandbox helpers, outside srt-module.ts and the host process", () => {
     const eager = sourceFiles(src)
-      .filter((file) => !/[/\\](srt-module|host-process)\.ts$/.test(file))
+      .filter((file) => !/[/\\](srt-module|host-process|mxc-child)\.ts$/.test(file))
       .flatMap((file) => srtSpecifiers(readFileSync(file, "utf8")).map((specifier) => `${file}: ${specifier}`))
       .filter((load) => !new RegExp(`${SRT}/dist/sandbox/[\\w-]+\\.js$`).test(load));
     expect(eager).toEqual([]);
