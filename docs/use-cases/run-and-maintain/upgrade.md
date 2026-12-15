@@ -7,7 +7,7 @@ Move to a new build of Tavi without losing anything: stop it, take a snapshot, i
 
 ## 1. Stop Tavi
 
-Press Ctrl-C where `tavi serve` runs, or stop its service: `launchctl bootout gui/$(id -u)/dev.tavi.serve` on macOS, `systemctl --user stop dev.tavi.serve` on Linux. Killing the process isn't enough, because the service starts it again. Let it finish its running turns, then check with `tavi doctor --format text`: it says no owner is running.
+Press Ctrl-C where `tavi serve` runs, or stop its service: `launchctl bootout gui/$(id -u)/dev.tavi.serve` on macOS, `systemctl --user stop dev.tavi.serve` on Linux, or `schtasks /End /TN dev.tavi.serve` on Windows. Killing the process isn't enough, because the service starts it again. Let it finish its running turns, then check with `tavi doctor --format text`: it says no owner is running.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/upgrade/01-stop-tavi-dark.svg">

@@ -5,8 +5,8 @@ open an issue first so we can agree on the approach.
 
 ## Set up
 
-You need Node.js `>= 24.15.0`, pnpm `12.16.1` and macOS, Linux or WSL2 (see the
-README's requirements for the optional system tools).
+You need Node.js `>= 24.15.0`, pnpm `12.16.1` and macOS, Linux, Windows 11, or
+WSL2 (see the README's requirements for the optional system tools).
 
 ```bash
 git clone https://github.com/atanasster/tavi.git

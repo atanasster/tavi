@@ -946,8 +946,9 @@ TAVI_TEST_INSTALL_ROOT=$HOME/.tavi/app pnpm exec vitest run test/features/device
 
 A release is the packed tarballs of every package a `tavi` install needs (the
 set the release gate installs), the pack manifest `packs.json`, `install.sh`,
-`tavi-schemas-<version>.tgz`, the lockfile `tavi-lock.json` and `SHA256SUMS`,
-attached to a GitHub Release. `.github/workflows/release.yml` makes one from a tag:
+`install.ps1`, `tavi-schemas-<version>.tgz`, the lockfile `tavi-lock.json` and
+`SHA256SUMS`, attached to a GitHub Release. `.github/workflows/release.yml`
+makes one from a tag:
 
 1. Set `version` in `apps/cli/package.json` (and the packages beside it), and
    move `## Unreleased` in `CHANGELOG.md` under `## <version>`: the release's
@@ -955,16 +956,17 @@ attached to a GitHub Release. `.github/workflows/release.yml` makes one from a t
 2. Tag the commit `v<version>` and push the tag. The `pack` job refuses a tag
    that does not match the CLI's version, runs the release gate and
    `node scripts/pack-release.mjs`; the `install` job installs that release
-   with `install.sh` on fresh Linux and macOS runners and runs the installed
-   `tavi`; only then does `publish` create the GitHub Release.
+   with `install.sh` on fresh Linux and macOS runners and with `install.ps1` on
+   `windows-latest` and `windows-11-arm` runners, running the installed `tavi`
+   on each; only then does `publish` create the GitHub Release.
 
 `scripts/pack-release.mjs` packs in this order: it builds; packs every release
 package but the CLI; writes the CLI's own copy of the pack manifest to
 `apps/cli/dist/packs.json`; packs the CLI, which ships that copy (its `files`
-include `dist`); writes the release's `packs.json`; copies `install.sh`; packs
-`tavi-schemas-<version>.tgz`; writes `tavi-lock.json`; and writes
-`SHA256SUMS`, one line per tarball, `packs.json`, `tavi-lock.json` and
-`install.sh`.
+include `dist`); writes the release's `packs.json`; copies `install.sh` and
+`install.ps1`; packs `tavi-schemas-<version>.tgz`; writes `tavi-lock.json`; and
+writes `SHA256SUMS`, one line per tarball, `packs.json`, `tavi-lock.json`,
+`install.sh` and `install.ps1`.
 
 `tavi-lock.json` is npm's lockfile for an install of every pack, resolved from
 the registry when the release is packed (`npm install --package-lock-only`, no

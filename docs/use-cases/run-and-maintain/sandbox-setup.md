@@ -1,6 +1,6 @@
 # Check the sandbox (and set it up on Linux)
 
-Make sure the commands Tavi runs for you are confined: check the sandbox, see what it bounds, and, on Linux, run the one-time setup it asks for. About five minutes on macOS, ten on Linux.
+Make sure the commands Tavi runs for you are confined: check the sandbox, see what it bounds, and, on Linux, run the one-time setup it asks for. About five minutes on macOS or Windows 11, ten on Linux.
 
 > **Uses:** the sandbox check (`tavi sandbox check`) · the health report (`tavi doctor`) · Linux setup (`tavi sandbox setup`)
 > **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](../get-started/install.md)) · on Linux, an account that can use `sudo` once
@@ -26,7 +26,7 @@ Run `tavi doctor --format text`. Its **Sandbox** line gives the same tier (or, w
 
 ## 3. On Linux, run the one-time setup
 
-macOS needs nothing: its sandbox is part of the system. On Linux the sandbox is bubblewrap, and `tavi sandbox setup` prints the root block your host needs: it installs `bubblewrap`, `socat` and `ripgrep`, and on Ubuntu 24.04 and later also puts a Tavi-owned copy of bubblewrap under its own AppArmor profile. Nothing runs until you add `--apply`, which shows the block again and runs it with `sudo`; `--remove` undoes it.
+macOS and Windows 11 need nothing: macOS uses Seatbelt, and Windows 11 uses Microsoft's MXC BaseContainer in your interactive desktop session ([Tavi on Windows](../../WINDOWS.md)). On Linux the sandbox is bubblewrap, and `tavi sandbox setup` prints the root block your host needs: it installs `bubblewrap`, `socat` and `ripgrep`, and on Ubuntu 24.04 and later also puts a Tavi-owned copy of bubblewrap under its own AppArmor profile. Nothing runs until you add `--apply`, which shows the block again and runs it with `sudo`; `--remove` undoes it.
 
 **On Linux** (a Debian container without bubblewrap):
 

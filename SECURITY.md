@@ -11,7 +11,7 @@ request or discussion for it.
 
 Include what you can of:
 
-- the version (`tavi --version`) and platform (macOS or Linux, and its version);
+- the version (`tavi --version`) and platform (macOS, Linux, or Windows 11, and its version);
 - what an attacker controls (a web page, a message to a channel, a plugin, a
   file in a chat's folder) and what they gain;
 - steps or a proof of concept, and `tavi doctor` output with secrets removed.
@@ -26,7 +26,7 @@ only the latest release on
 [GitHub Releases](https://github.com/atanasster/tavi/releases) gets them, and
 older releases are not patched.
 
-- **Installed with `install.sh`:** run the installer again to update to the
+- **Installed with `install.sh` or `install.ps1`:** run the installer again to update to the
   latest release; your data directory is not touched
   ([README](README.md#quick-install)).
 - **Running from a clone:** `git pull`, `pnpm install`, `pnpm run build` picks

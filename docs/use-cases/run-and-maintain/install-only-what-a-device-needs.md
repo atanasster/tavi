@@ -3,7 +3,7 @@
 Put Tavi's core alone on a small device, then add the packs it needs, such as PDF reading, take out the ones it no longer needs, and go back if a change went wrong. About ten minutes.
 
 > **Uses:** the prebuilt installer (`TAVI_INSTALL_PROFILE=device`) · the packs (`tavi plugins available`, `tavi plugins install <pack>`, `tavi plugins remove <pack>`) · going back (`tavi plugins install --rollback`)
-> **Before you start:** macOS, Linux or WSL2 with Node.js 24.15.0 or later and npm · a network connection for the first install (a later pack can come from a release folder, offline) · Tavi not yet installed with the prebuilt installer, or installed by it before ([Install Tavi](../get-started/install.md#a-prebuilt-release-instead))
+> **Before you start:** macOS, Linux, Windows 11, or WSL2 with Node.js 24.15.0 or later and npm · a network connection for the first install (a later pack can come from a release folder, offline) · Tavi not yet installed with the prebuilt installer, or installed by it before ([Install Tavi](../get-started/install.md#a-prebuilt-release-instead))
 
 ## 1. Install the core alone
 
@@ -13,7 +13,13 @@ Run the installer with the device profile, which installs Tavi's core and nothin
 curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | TAVI_INSTALL_PROFILE=device sh
 ```
 
-It puts Tavi in `~/.tavi/app` and links `tavi` into `~/.local/bin`. The chat, reminders, memory, schedules and the web search are there; the browser, the PDF and video engines, the channels and the interfaces are not. `tavi plugins show tavi.pdf` says the PDF engine is not installed.
+On Windows 11 (PowerShell):
+
+```powershell
+$env:TAVI_INSTALL_PROFILE='device'; irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
+```
+
+It puts Tavi in `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` on Windows) and puts `tavi` on your PATH (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`). The chat, reminders, memory, schedules and the web search are there; the browser, the PDF and video engines, the channels and the interfaces are not. `tavi plugins show tavi.pdf` says the PDF engine is not installed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/install-only-what-a-device-needs/01-install-the-core-alone-dark.svg">

@@ -14,16 +14,23 @@ Tavi говори български: уеб интерфейсът, терми�
 
 ## Инсталиране
 
-Трябват ти macOS, Linux или Windows с WSL2 и Node.js `24.15.0` или по-нов.
-Инсталирай последната версия с един ред:
+Трябват ти macOS, Linux или Windows 11 (или WSL2) и Node.js `24.15.0` или по-нов.
+
+На **macOS, Linux или WSL2** инсталирай последната версия с един ред:
 
 ```bash
 curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 ```
 
-Инсталаторът проверява всеки пакет, слага Tavi в `~/.tavi/app` и добавя
-командата `tavi` в `~/.local/bin`. Пусни го отново, когато искаш да обновиш;
-данните ти остават непокътнати. Подробности има в [README](../../README.md#quick-install).
+На **Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+ или 26H2 26300.9550+, x64 или ARM64) в PowerShell:
+
+```powershell
+irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
+```
+
+Инсталаторът проверява всеки пакет, слага Tavi в `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` на Windows) и добавя
+командата `tavi` в `~/.local/bin` (`%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd` на Windows). Пусни го отново, когато искаш да обновиш;
+данните ти остават непокътнати. Подробности има в [README](../../README.md#quick-install) и [Tavi на Windows](../WINDOWS.md).
 
 ## Първи стъпки
 

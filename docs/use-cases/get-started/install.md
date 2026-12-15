@@ -37,6 +37,12 @@ On Linux and WSL2, whose shell is usually bash:
 echo "alias tavi=\"node $(pwd)/scripts/tavi.mjs\"" >> ~/.bashrc
 ```
 
+On Windows 11 in PowerShell, add a function to your `$PROFILE` (create it first if needed with `New-Item -Force -Path $PROFILE`):
+
+```powershell
+Add-Content $PROFILE "function tavi { node `"$((Get-Location).Path)\scripts\tavi.mjs`" @args }"
+```
+
 `tavi` now works from any folder: `tavi onboard status` lists what is left to set up, and on a new install that is everything, the model first.
 
 <picture>
