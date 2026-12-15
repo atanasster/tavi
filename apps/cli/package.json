@@ -44,7 +44,7 @@
     "@tavi/plugin-worker": "workspace:*",
     "@tavi/runtime": "workspace:*",
     "@tavi/sensors": "workspace:*",
-    "string-width": "8.3.0",
+    "string-width": "9.0.0",
     "ws": "catalog:",
     "yaml": "2.9.1",
     "zod": "catalog:"
