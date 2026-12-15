@@ -20,7 +20,7 @@ import { type ToolRegistry, hostAllowedWithPort } from "@tavi/runtime";
 
 import { assessSandboxRun } from "../approvals/call-assessors.js";
 import { currentHostMarks } from "../folders/fs-tools.js";
-import { sandboxArgv, spacedProgram } from "./command-line.js";
+import { encodedCommandRefusal, sandboxArgv, spacedProgram } from "./command-line.js";
 import {
   changedSensitiveFiles,
   cwdFor,
@@ -110,6 +110,11 @@ export function registerSandboxRun(registry: ToolRegistry, sandbox: SandboxPort,
       }
       const spaced = spacedProgram(parsed.data.command, parsed.data.args);
       if (spaced !== undefined) throw new TaviError("INVALID_INPUT", spaced);
+      // A whole command line in `command` runs as the program and arguments it names, or through
+      // `/bin/sh -c` / PowerShell when it needs a shell — as the call's assessment read it.
+      const argv = sandboxArgv(parsed.data.command, parsed.data.args);
+      const encoded = encodedCommandRefusal(argv.command, argv.args);
+      if (encoded !== undefined) throw new TaviError("INVALID_INPUT", encoded);
       const folder = folderOf(context);
       // The shell's HOME and TMPDIR are in the managed folder: without it there is nowhere to run.
       if (folder.managedUnavailable !== undefined) throw new TaviError("UNAVAILABLE", folder.managedUnavailable);
@@ -143,9 +148,6 @@ export function registerSandboxRun(registry: ToolRegistry, sandbox: SandboxPort,
       const cwd = cwdFor(folder, parsed.data.cwd);
       ensureOwnFolder(folder.home);
       ensureOwnFolder(folder.scratch);
-      // A whole command line in `command` runs as the program and arguments it names, or through
-      // `/bin/sh -c` when it needs a shell — as the call's assessment read it.
-      const argv = sandboxArgv(parsed.data.command, parsed.data.args);
       // The shell can read what a web page supplied once a download is in the chat's folder:
       // its result is untrusted whenever `downloads/` holds anything, before or after the run.
       const downloadsBefore = holdsDownloads(base.dataDirectory, folder);

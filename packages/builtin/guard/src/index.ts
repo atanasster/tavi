@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { posix } from "node:path";
 
 import type { ModHookInput, ModHookResult, ModNext } from "@tavi/contracts";
+import { normalizeWindowsCommandName } from "@tavi/contracts";
 import { coreEnglish, type CoreKey, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 
@@ -30,9 +31,11 @@ function workingFolder(cwd: unknown): string {
   return typeof cwd === "string" && cwd !== "" ? posix.normalize(cwd) : ".";
 }
 
+const isAbsoluteAny = (path: string): boolean => posix.isAbsolute(path) || /^[A-Za-z]:[\\/]/.test(path);
+
 /** `path` from the folder `cwd`: relative stays relative to the working folder, absolute stays absolute. */
 function fromFolder(cwd: string, path: string): string {
-  return posix.isAbsolute(path) ? posix.normalize(path) : posix.join(cwd, path);
+  return isAbsoluteAny(path) ? posix.normalize(path) : posix.join(cwd, path);
 }
 
 function lineOf(input: unknown): Line | undefined {
@@ -46,7 +49,11 @@ function lineOf(input: unknown): Line | undefined {
   // A heredoc's body is judged unless only text readers read it (`cat <<EOF`); its `>` redirects nothing unless a shell runs it.
   const raw = parts.map((part) => withoutHeredocs(part, "commands")).join(" ");
   const bare = parts.map((part) => unquoted(withoutHeredocs(part, "redirects"))).join(" ");
-  return { line: raw.replace(/["'\\]/g, ""), bare, cwd: workingFolder(call.cwd) };
+  const normalized = raw
+    .replace(/(?:[A-Za-z]:|\.\.?)(?:\\[^\s"'&|;<>()]+)+/g, (match) => match.replaceAll("\\", "/"))
+    .replace(/[^\s"'&|;<>()\\]+(?:\\[^\s"'&|;<>()\\]+)+\.(?:exe|cmd|bat|ps1|com)\b/gi, (match) => match.replaceAll("\\", "/"))
+    .replace(/\b[A-Za-z0-9_.-]+\\[A-Za-z][A-Za-z0-9_-]*\b/g, (match) => match.replaceAll("\\", "/"));
+  return { line: normalized.replace(/["'\\]/g, ""), bare, cwd: workingFolder(call.cwd) };
 }
 
 /**
@@ -117,6 +124,9 @@ const SHELLS = new Set([
   "nohup",
   "exec",
   "script",
+  "powershell",
+  "pwsh",
+  "cmd",
 ]);
 /** Commands that only read or print text: a heredoc only they read is text, judged for nothing. */
 const TEXT_READERS = new Set([
@@ -226,14 +236,14 @@ function redirectTargets(bare: string): readonly string[] {
   const targets: string[] = [];
   for (const match of bare.matchAll(/(?:^|[^\-=<>&\d])(?:\d+|&)?>\|?(?![>&])\s*([^\s&|;<>()]+)/g)) {
     const target = match[1];
-    if (target !== undefined && target !== "/dev/null") targets.push(target.replaceAll(SPACE, " "));
+    if (target !== undefined && target !== "/dev/null" && target.toUpperCase() !== "NUL") targets.push(target.replaceAll(SPACE, " "));
   }
   return targets;
 }
 
-/** A command word's name, without its folder: `/bin/rm` is `rm`. */
+/** A command word's name, without its folder or Windows executable extension: `/bin/rm` is `rm`, `C:\Git\GIT.EXE` is `git`. */
 function commandName(word: string | undefined): string {
-  return word === undefined ? "" : word.slice(word.lastIndexOf("/") + 1);
+  return word === undefined ? "" : normalizeWindowsCommandName(word);
 }
 
 /** The short flags a command's words set, `-Rf` and `-d -f` alike, lower-cased, and its long ones. */
@@ -296,8 +306,10 @@ function startsCommand(words: readonly string[], index: number): boolean {
   for (let at = index - 1; at >= 0; at -= 1) {
     const word = words[at] ?? "";
     if (WRAPPERS.has(commandName(word))) return true;
-    // A shell's `-c` among other flags: `bash -lc`, `sh -ec`.
-    if (/^-[a-z]*c[a-z]*$/.test(word) && at > 0 && SHELLS.has(commandName(words[at - 1]))) return true;
+    // A shell's `-c` among other flags: `bash -lc`, `sh -ec`, `pwsh -NoProfile -Command`, `cmd /c`.
+    const isShellFlag =
+      /^-[a-z]*c[a-z]*$/i.test(word) || /^[-/](c|co|com|comm|comma|comman|command)$/i.test(word) || word.toLowerCase() === "/c";
+    if (isShellFlag && at > 0 && words.slice(0, at).some((earlier) => SHELLS.has(commandName(earlier)))) return true;
     if (at > 0 && POSITIONAL_WRAPPERS.has(commandName(words[at - 1])) && !word.startsWith("-")) return true;
     const option = word.startsWith("-") || ASSIGNMENT.test(word) || /^\d+(\.\d+)?[smhd]?$/.test(word);
     const optionValue = at > 0 && (words[at - 1] ?? "").startsWith("-") && !(words[at - 1] ?? "").includes("=");
@@ -305,9 +317,9 @@ function startsCommand(words: readonly string[], index: number): boolean {
   }
   return false;
 }
-/** Words that are the guard's commands wherever they stand; `find` and `truncate` only as a command, since they are common words too. */
-const ANYWHERE = new Set(["rm", "git", "chmod", "dd"]);
-const AS_COMMAND = new Set(["find", "truncate"]);
+/** Words that are the guard's commands wherever they stand; `find`, `truncate`, and short PowerShell aliases only as a command. */
+const ANYWHERE = new Set(["rm", "git", "chmod", "dd", "remove-item"]);
+const AS_COMMAND = new Set(["find", "truncate", "ri", "del", "erase", "rd", "rmdir"]);
 
 /** What one command would do that the guard asks about, and the paths it would touch. */
 /**
@@ -354,6 +366,21 @@ function ruleOf(own: readonly string[]): Hit | undefined {
   const flags = flagsOf(own.slice(1));
   if (command === "rm" && (flags.short.has("r") || flags.long.has("--recursive")) && (flags.short.has("f") || flags.long.has("--force"))) {
     return { does: "removeRecursive", paths: operandsOf(own, 1) };
+  }
+  if (
+    command === "remove-item" ||
+    command === "ri" ||
+    command === "del" ||
+    command === "erase" ||
+    command === "rd" ||
+    command === "rmdir"
+  ) {
+    const rest = own.slice(1);
+    const hasRecurse = rest.some((word) => /^-(r|re|rec|recu|recur|recurs|recurse)(:.*)?$/i.test(word) || /^\/s$/i.test(word));
+    const hasForce = rest.some((word) => /^-(fo|for|forc|force)(:.*)?$/i.test(word) || /^\/q$/i.test(word));
+    if (hasRecurse && hasForce) {
+      return { does: "removeRecursive", paths: operandsOf(own, 1).filter((word) => !/^\/[sq]$/i.test(word)) };
+    }
   }
   if (command === "git") return gitRuleOf(own);
   if (command === "chmod" && (flags.short.has("r") || flags.long.has("--recursive")) && own.some((word) => /^0?777$/.test(word)))
@@ -418,7 +445,7 @@ function gitRuleOf(own: readonly string[]): Hit | undefined {
  */
 function shownPath(path: string, cwd: string): string {
   const full = fromFolder(cwd, path);
-  if (!posix.isAbsolute(full)) return full;
+  if (!isAbsoluteAny(full)) return full;
   try {
     return realpathSync(full);
   } catch {

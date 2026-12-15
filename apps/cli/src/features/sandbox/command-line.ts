@@ -1,3 +1,6 @@
+import { isEncodedCommandFlag, normalizeWindowsCommandName } from "@tavi/contracts";
+import { findExecutable } from "@tavi/node-kit";
+
 /**
  * A whole command line given as `sandbox.run`'s `command`. Models often pass `python3 -c "…"` as the program's name, which
  * failed with "command not found" (exit 127). Such a line is split into its
@@ -7,12 +10,36 @@
  * Only a line a shell would run as one plain program is split: anything a
  * shell would expand or interpret — a pipe, a redirect, a sequence, a
  * substitution, a variable, a glob, `~`, braces, a comment, a leading
- * `NAME=value` — runs as `/bin/sh -c '<line>'` instead (`SHELL`), plain `sh`
- * that reads no startup files.
+ * `NAME=value` — runs as `/bin/sh -c '<line>'` on POSIX, or PowerShell
+ * (`pwsh.exe` else Windows PowerShell 5.1 with `-NoLogo -NoProfile -NonInteractive`)
+ * on Windows.
  */
 
-/** The shell a command line that needs one runs in: by absolute path, so no folder on `PATH` can stand in for it. */
+/** The shell a command line that needs one runs in on POSIX: by absolute path, so no folder on `PATH` can stand in for it. */
 const SHELL = "/bin/sh";
+const WINDOWS_POWERSHELL_FALLBACK = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+const UTF8_PRELUDE = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ";
+
+/** Resolve PowerShell on Windows by absolute path: `pwsh.exe` if installed, else built-in Windows PowerShell 5.1. */
+export function resolveWindowsPowerShell(path: string = process.env["PATH"] ?? ""): string {
+  return findExecutable("pwsh", { path, platform: "win32" }) ?? WINDOWS_POWERSHELL_FALLBACK;
+}
+
+/**
+ * Refuse `-EncodedCommand` (and every unambiguous prefix `-e`, `-ec`, `-enc`, …)
+ * when targeting PowerShell, so obfuscated payloads never bypass approval reading.
+ */
+export function encodedCommandRefusal(command: string, args: readonly string[] | undefined): string | undefined {
+  const name = normalizeWindowsCommandName(command);
+  if (name !== "pwsh" && name !== "powershell") return undefined;
+  const list = args ?? [];
+  for (const arg of list) {
+    if (isEncodedCommandFlag(arg)) {
+      return `PowerShell ${arg} (-EncodedCommand) is refused; pass a plain command instead`;
+    }
+  }
+  return undefined;
+}
 
 /** Outside quotes, what only a shell reads. */
 const SHELL_SYNTAX = /[|&;<>()$`\n*?[\]{}~#]/;
@@ -22,8 +49,9 @@ const DOUBLE_QUOTED_EXPANSION = /[$`]/;
 const DOUBLE_QUOTED_ESCAPES = new Set(['"', "\\", "$", "`"]);
 
 /** `command` as a program and its arguments, or `undefined` when it is one word or needs a shell. */
-export function splitCommandLine(command: string): readonly string[] | undefined {
+export function splitCommandLine(command: string, platform: NodeJS.Platform = process.platform): readonly string[] | undefined {
   if (!/\s/.test(command.trim())) return undefined;
+  const isWin = platform === "win32";
   const words: string[] = [];
   let current = "";
   let started = false;
@@ -38,15 +66,15 @@ export function splitCommandLine(command: string): readonly string[] | undefined
     if (quote === '"') {
       if (char === '"') quote = undefined;
       // A backslash-newline joins lines in a shell, quoted or not: the line is the shell's to read.
-      else if (char === "\\" && command[index + 1] === "\n") return undefined;
-      else if (char === "\\" && index + 1 < command.length && DOUBLE_QUOTED_ESCAPES.has(command[index + 1] as string)) {
+      else if (!isWin && char === "\\" && command[index + 1] === "\n") return undefined;
+      else if (!isWin && char === "\\" && index + 1 < command.length && DOUBLE_QUOTED_ESCAPES.has(command[index + 1] as string)) {
         current += command[index + 1];
         index += 1;
       } else if (DOUBLE_QUOTED_EXPANSION.test(char)) return undefined;
       else current += char;
       continue;
     }
-    if (char === "\\") {
+    if (!isWin && char === "\\") {
       if (index + 1 >= command.length || command[index + 1] === "\n") return undefined;
       current += command[index + 1];
       started = true;
@@ -54,6 +82,7 @@ export function splitCommandLine(command: string): readonly string[] | undefined
       continue;
     }
     if (SHELL_SYNTAX.test(char)) return undefined;
+    if (isWin && char === "@" && !started) return undefined;
     if (char === "'" || char === '"') {
       quote = char;
       started = true;
@@ -85,15 +114,34 @@ export function spacedProgram(command: string, args: readonly string[] | undefin
 /**
  * The program and arguments a `sandbox.run` call runs: `command` and `args` as
  * given, or — with no `args` — the split of a whole command line in `command`,
- * or that line run by `/bin/sh -c` when it needs a shell (`shell`).
+ * or that line run by `/bin/sh -c` (POSIX) or PowerShell (Windows) when it
+ * needs a shell (`shell`).
  */
 export function sandboxArgv(
   command: string,
   args: readonly string[] | undefined,
-): { readonly command: string; readonly args: readonly string[]; readonly split: boolean; readonly shell: boolean } {
+  platform: NodeJS.Platform = process.platform,
+): {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly split: boolean;
+  readonly shell: boolean;
+  readonly shellKind?: "sh" | "powershell";
+} {
   if (args !== undefined && args.length > 0) return { command, args, split: false, shell: false };
-  const split = splitCommandLine(command);
+  const split = splitCommandLine(command, platform);
   if (split !== undefined) return { command: split[0] as string, args: split.slice(1), split: true, shell: false };
-  if (/\s/.test(command.trim()) || SHELL_SYNTAX.test(command)) return { command: SHELL, args: ["-c", command], split: false, shell: true };
+  if (/\s/.test(command.trim()) || SHELL_SYNTAX.test(command)) {
+    if (platform === "win32") {
+      return {
+        command: resolveWindowsPowerShell(),
+        args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `${UTF8_PRELUDE}${command}`],
+        split: false,
+        shell: true,
+        shellKind: "powershell",
+      };
+    }
+    return { command: SHELL, args: ["-c", command], split: false, shell: true, shellKind: "sh" };
+  }
   return { command, args: [], split: false, shell: false };
 }

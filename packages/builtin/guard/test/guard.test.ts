@@ -117,6 +117,19 @@ describe("guardCheck", () => {
     [{ command: "cat <<EOF\nrm -rf build" }, "deletes files and folders recursively"],
     [{ command: "cat <<< x\nrm -rf build\nx" }, "deletes files and folders recursively"],
     [{ command: "echo $((1<<2))\nrm -rf build\n2" }, "deletes files and folders recursively"],
+    // Windows executable paths, case-insensitive command names, and PowerShell destructive delete.
+    [{ command: "git.exe reset --hard HEAD~1" }, "discards uncommitted work"],
+    [{ command: "C:\\Program Files\\Git\\cmd\\GIT.EXE reset --hard" }, "discards uncommitted work"],
+    [{ command: "C:\\Git\\bin\\git.exe clean -fdx" }, "deletes untracked files"],
+    [{ command: "Remove-Item -Recurse -Force build" }, "deletes files and folders recursively: build"],
+    [{ command: "ri -r -fo dist" }, "deletes files and folders recursively: dist"],
+    [{ command: "pwsh.exe", args: ["-NoProfile", "-Command", "Remove-Item -Recurse -Force out"] }, "deletes files and folders recursively"],
+    [
+      { command: "pwsh.exe", args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "ri -r -fo out"] },
+      "deletes files and folders recursively",
+    ],
+    [{ command: "Microsoft.PowerShell.Management\\Remove-Item -Recurse -Force build" }, "deletes files and folders recursively"],
+    [{ command: "rd /s /q build" }, "deletes files and folders recursively"],
   ])("asks about %j, saying what it does", async (input, does) => {
     const answer = await guardCheck(check(input), next);
     expect(answer.decision).toBe("ask");
@@ -150,6 +163,9 @@ describe("guardCheck", () => {
     [{ command: "cat <<-EOF\n\trm -rf /\n\tEOF" }],
     [{ command: "cat <<'EOF' > /dev/null\ngit reset --hard\nEOF\nls" }],
     [{ command: 'cat <<"EOF"\necho x > notes.md\nEOF' }],
+    [{ command: "echo hi > NUL" }],
+    [{ command: "echo hi > nul" }],
+    [{ command: "Remove-Item build/out.txt" }],
   ])("leaves %j to the gate", async (input) => {
     expect(await guardCheck(check(input), next)).toEqual({ decision: "ask" });
   });

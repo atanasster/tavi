@@ -17,11 +17,14 @@ import {
   isBlockedDesktopApp,
   isDesktopAuthDialog,
   isDesktopCredentialNode,
+  isEncodedCommandFlag,
   maxRisk,
+  normalizeWindowsCommandName,
   protectedFieldClass,
   protectedFieldRefusal,
   protectedValueClass,
   parseShellScript,
+  readPowerShellScript,
   readShellScript,
   SHELL_PARSE_DISAGREEMENT_REASON,
   shellParsesAgree,
@@ -137,6 +140,14 @@ const RISKY: readonly { readonly pattern: RegExp; readonly risk: RiskLevel; read
     reason: "fetches and runs a package",
   },
   { pattern: /^(kill|pkill|killall)\b/, risk: "medium", reason: "stops processes" },
+  { pattern: /^(?:remove-item|ri|del|erase)\b/i, risk: "high", reason: "deletes files" },
+  { pattern: /^(?:invoke-webrequest|iwr|invoke-restmethod|irm)\b/i, risk: "high", reason: "reaches the network" },
+  { pattern: /^(?:start-process|saps)\b/i, risk: "high", reason: "starts an external process" },
+  {
+    pattern: /^(?:wsl|cmd\.exe|cmd\s+\/[ck]|powershell|pwsh|certutil|bitsadmin|mshta|rundll32|reg|schtasks|icacls)(?:\.exe)?\b/i,
+    risk: "high",
+    reason: "runs a privileged or shell Windows utility",
+  },
 ];
 
 /**
@@ -340,8 +351,10 @@ const GIT_READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 const FIND_TESTS =
   /^-(name|iname|path|ipath|type|maxdepth|mindepth|newer|mtime|mmin|ctime|cmin|atime|amin|size|empty|perm|user|group|print|print0|prune|not|o|or|a|and|follow|regex|iregex|wholename|iwholename|links|nouser|nogroup|depth|xdev|mount|readable|writable|executable|samefile|ls)$/;
 
-/** Whether a path reaches outside the working folder: absolute (a drive or `\` root on Windows), the home, a parent, or a variable. */
-const pathLeaves = (path: string): boolean => /^([/~\\]|[A-Za-z]:)/.test(path) || /(^|[\\/])\.\.([\\/]|$)/.test(path) || path.includes("$");
+/** Whether a path reaches outside the working folder: absolute (a drive, `\` root, or PowerShell provider drive), home, parent, or variable. */
+const POWERSHELL_PROVIDER_PREFIX = /^(?:env|hkcu|hklm|hkcr|hkcc|hku|cert|alias|function|variable|wsman|filesystem|registry):/i;
+const pathLeaves = (path: string): boolean =>
+  /^([/~\\]|[A-Za-z]:)/.test(path) || POWERSHELL_PROVIDER_PREFIX.test(path) || /(^|[\\/])\.\.([\\/]|$)/.test(path) || path.includes("$");
 
 /**
  * Whether a word reaches outside the working folder: as written, as the value
@@ -953,7 +966,11 @@ function commandForms(
     while (start < words.length && ASSIGNMENT.test(words[start]!)) start += 1;
     environment.push(...words.slice(0, start));
     if (start >= words.length) break;
-    const program = words[start]!.split("/").pop() ?? words[start]!;
+    const rawProgram = words[start]!;
+    const program =
+      rawProgram.includes("\\") || /\.(?:exe|cmd|bat|ps1|com)$/i.test(rawProgram)
+        ? normalizeWindowsCommandName(rawProgram)
+        : (rawProgram.split("/").pop() ?? rawProgram);
     const rest = words.slice(start + 1);
     forms.push([program, ...rest].join(" "));
     argvs.push([program, ...rest]);
@@ -1188,8 +1205,17 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
   const argv = sandboxArgv(text(call["command"]) ?? "", Array.isArray(call["args"]) ? call["args"].map((arg) => text(arg) ?? "") : []);
   const command = argv.command;
   const args = argv.args;
-  const script = shellScriptOf(command, args);
-  const commands = sandboxCommands(command, args);
+  const normalizedName = normalizeWindowsCommandName(command);
+  const isPowerShell = normalizedName === "pwsh" || normalizedName === "powershell";
+  const psCommandIndex = isPowerShell ? args.findIndex((arg) => /^[-/](?:c|co|com|comm|comma|comman|command)$/i.test(arg)) : -1;
+  const psTrailing = psCommandIndex >= 0 ? args.slice(psCommandIndex + 1) : [];
+  const psReadsStdin = psTrailing.length === 1 && psTrailing[0] === "-";
+  const psRawScript = psTrailing.length > 0 && !psReadsStdin ? psTrailing.join(" ") : undefined;
+  const psScript = psRawScript?.replace(/^\[Console\]::OutputEncoding\s*=\s*\[Text\.UTF8Encoding\]::new\(\$false\);\s*/u, "");
+  const psReading = psScript === undefined ? undefined : readPowerShellScript(psScript);
+  const psHasEncoded = isPowerShell && args.some(isEncodedCommandFlag);
+  const script = isPowerShell ? undefined : shellScriptOf(command, args);
+  const commands = psReading !== undefined ? psReading.commands.map((words) => `pwsh:${words.join(" ")}`) : sandboxCommands(command, args);
   // The line as a shell would read it: an argv's words quoted, so `echo` + `["rm -rf /"]` is the text it prints, as
   // `echo "rm -rf /"` is in a script, not the deletion it spells.
   const whole = script === undefined ? [command, ...args].map(quoteWord).join(" ") : [command, ...args].join(" ");
@@ -1197,7 +1223,11 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
   // read its forms from the words themselves, so `["env", "sudo", "ls"]` and an
   // argument holding spaces are seen as the shell would run them.
   const readings =
-    script === undefined ? [commandForms([command, ...args].map(quoteWord).join(" "))] : commands.map((subject) => commandForms(subject));
+    psReading !== undefined
+      ? psReading.commands.map((words) => commandForms(words.map(quoteWord).join(" ")))
+      : script === undefined
+        ? [commandForms([command, ...args].map(quoteWord).join(" "))]
+        : commands.map((subject) => commandForms(subject));
   const forms = [...new Set(readings.flatMap((reading) => reading.forms))];
   const reasons: string[] = [];
   let risk: RiskLevel = "medium";
@@ -1216,7 +1246,12 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
   // A nested `sh -c` body is read as closely as the line itself.
   const scripts = [...(script === undefined ? [] : [script]), ...readings.flatMap((reading) => reading.scripts)];
   const opaque = [
-    ...new Set(scripts.flatMap(opaqueReasons)),
+    ...new Set([
+      ...scripts.flatMap(opaqueReasons),
+      ...(psReading?.opaque ?? []),
+      ...(psReadsStdin ? ["PowerShell -Command - reads stdin"] : []),
+      ...(psHasEncoded ? ["encoded PowerShell command"] : []),
+    ]),
     ...(commands.some((subject) => subject.startsWith(UNPARSED_SUBJECT_PREFIX)) ? ["cannot be read as plain commands"] : []),
     ...(script !== undefined && redirectsOutside(script) ? ["redirects output outside the working folder"] : []),
     ...(derived.some((form) => NESTED_SHELL.test(form) || FIND_EXEC_SHELL.test(` ${form}`)) ? ["runs a shell inside a command"] : []),
@@ -1227,6 +1262,7 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
     ...(readings.some((reading) => reading.gitRuns) ? ["runs a command through a git setting"] : []),
   ];
   for (const reason of opaque) if (!reasons.includes(reason)) reasons.push(reason);
+  if ((psReading !== undefined && psReading.opaque.length > 0) || psReadsStdin) risk = maxRisk(risk, "high");
   // What `stdin` runs is part of the command: a shell's script is read as a `-c` line would be, an
   // interpreter's program pins its grant, and plain data (`jq`, `wc`) is shown but changes no subject.
   const stdin = text(call["stdin"]);
@@ -1275,6 +1311,7 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
   // pattern starts at its program: `echo "rm -rf /"` must not read as the
   // deletion it quotes, while `rm -rf "/"` and `env rm -rf /` still do.
   const denied =
+    (psHasEncoded ? { reason: "PowerShell -EncodedCommand is refused; pass a plain command instead" } : undefined) ??
     HARD_DENY.find(
       (entry) =>
         forms.some((form) => entry.pattern.exec(homeSpelled(form))?.index === 0) ||

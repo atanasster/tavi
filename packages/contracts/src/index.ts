@@ -108,6 +108,12 @@ export * from "./tool-policy.js";
 export * from "./tool-result.js";
 export * from "./approval-card.js";
 export * from "./shell-commands.js";
+export {
+  isEncodedCommandFlag,
+  normalizeWindowsCommandName,
+  readPowerShellScript,
+  type PowerShellReading,
+} from "./powershell-commands.js";
 export * from "./argument-provenance.js";
 export * from "./provenance-display.js";
 export * from "./approval-rounds.js";
