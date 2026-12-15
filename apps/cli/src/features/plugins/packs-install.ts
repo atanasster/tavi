@@ -507,7 +507,11 @@ async function rebuild(
     await cp(at.app, at.next, { recursive: true, verbatimSymlinks: true });
     await rm(join(at.next, INSTALL_MARKER), { force: true });
     await change(at.next);
-    const check = await deps.node([join(at.next, "node_modules", ".bin", "tavi"), "--version"], at.next);
+    const cliEntry =
+      deps.platform === "win32"
+        ? join(at.next, "node_modules", "@tavi", "cli", "dist", "executable.mjs")
+        : join(at.next, "node_modules", ".bin", "tavi");
+    const check = await deps.node([cliEntry, "--version"], at.next);
     if (check.code !== 0)
       throw new PackError("failed", say("cli.packs.checkFailed", { detail: check.output.trim() || `exit ${String(check.code)}` }));
     for (const name of expected)
@@ -772,9 +776,15 @@ async function pruneCache(home: string): Promise<void> {
 }
 
 /** Runs `command` and collects what it prints. */
-function collect(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = process.env) {
+function collect(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  options?: { readonly shell?: boolean },
+) {
   return new Promise<{ readonly code: number; readonly output: string }>((resolve) => {
-    const child = spawn(command, [...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, [...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"], shell: options?.shell ?? false });
     let output = "";
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
@@ -823,8 +833,9 @@ export function ownersInListing(listing: string, root: string, lookup: ListingLo
     const starts = [0, ...[...args.matchAll(/\s/g)].map((space) => space.index + 1)].filter((at) => at < lastServe);
     const ends = [...[...args.matchAll(/\s/g)].map((space) => space.index), args.length];
     let cwd: string | undefined | null = null;
-    const fromHere = (path: string): string | undefined => {
-      if (isAbsolute(path)) return lookup.realpath(path);
+    const fromHere = (raw: string): string | undefined => {
+      const path = raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+      if (isAbsolute(path) || /^[A-Za-z]:[\\/]/.test(path)) return lookup.realpath(path);
       if (path.startsWith("-")) return undefined;
       if (cwd === null) cwd = lookup.cwdOf(pid);
       return cwd === undefined ? undefined : lookup.realpath(join(cwd, path));
@@ -857,6 +868,7 @@ function output(command: string, args: readonly string[]): string | undefined {
 
 /** The environment of `pid` as one string, or "" when it cannot be read (then it is not service-managed). */
 function environmentOf(pid: number): string {
+  if (process.platform === "win32") return "";
   if (process.platform === "linux") {
     try {
       return readFileSync(`/proc/${String(pid)}/environ`, "utf8");
@@ -869,6 +881,7 @@ function environmentOf(pid: number): string {
 
 /** The working directory of `pid`, from `/proc` on Linux and `lsof` on macOS. */
 function cwdOf(pid: number): string | undefined {
+  if (process.platform === "win32") return undefined;
   if (process.platform === "linux") {
     try {
       return readlinkSync(`/proc/${String(pid)}/cwd`);
@@ -884,12 +897,25 @@ function cwdOf(pid: number): string | undefined {
 }
 
 /**
- * The `tavi serve` processes running from `app`, read with `ps` on macOS and Linux. When `ps` cannot be read it is
- * a refusal: an owner nobody saw would be swapped under.
+ * The `tavi serve` processes running from `app`, read with `ps` on macOS/Linux or CIM on Windows.
+ * When processes cannot be listed it is a refusal: an owner nobody saw would be swapped under.
  */
 export async function servingFrom(
   app: string,
-  ps: () => Promise<{ readonly code: number; readonly output: string }> = () => collect("ps", ["-axww", "-o", "pid=,args="], "/"),
+  ps: () => Promise<{ readonly code: number; readonly output: string }> = () =>
+    process.platform === "win32"
+      ? collect(
+          "powershell.exe",
+          [
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            'Get-CimInstance Win32_Process -Filter "Name=\'node.exe\'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }',
+          ],
+          process.cwd(),
+        )
+      : collect("ps", ["-axww", "-o", "pid=,args="], "/"),
 ): Promise<readonly OwnerProcess[]> {
   const listing = await ps();
   if (listing.code !== 0)
@@ -964,12 +990,19 @@ export function defaultPackDeps(print: (line: string) => void): PackDeps {
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
       return new Uint8Array(await response.arrayBuffer());
     },
-    npm: (args, cwd, offline) =>
-      collect("npm", args, cwd, {
+    npm: (args, cwd, offline) => {
+      const env = {
         ...process.env,
         npm_config_update_notifier: "false",
         ...(offline ? { npm_config_offline: "true" } : {}),
-      }),
+      };
+      if (process.platform === "win32") {
+        // Invoke npm-cli.js directly via node.exe (shell: false) so paths with spaces and semver ranges never touch cmd.exe.
+        const npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+        if (existsSync(npmCli)) return collect(process.execPath, [npmCli, ...args], cwd, env);
+      }
+      return collect("npm", args, cwd, env);
+    },
     node: (args, cwd) => collect(process.execPath, args, cwd),
     owners: (app) => servingFrom(app),
     mayStop: (pid) => mayStop(pid),
@@ -1056,16 +1089,15 @@ export async function releaseManifest(base: string, deps: PackDeps): Promise<Pac
 }
 
 /**
- * The answer where a pack cannot be changed by this Tavi: on Windows, in a checkout, or under a package manager
- * (naming the packages to add or remove with it). `undefined` in a managed install, where it can.
+ * The answer where a pack cannot be changed by this Tavi: in a checkout, in an unmarked install, or under a package
+ * manager (naming the packages to add or remove with it). `undefined` in a managed install, where it can.
  */
 export function unmanagedAnswer(
   installation: Installation,
-  platform: NodeJS.Platform,
+  _platform: NodeJS.Platform,
   action: PackRequest["action"],
   pack: AnyPack | undefined,
 ): { readonly exit: "ok" | "usage" | "unavailable"; readonly message: string } | undefined {
-  if (platform === "win32") return { exit: "unavailable", message: say("cli.packs.windows") };
   if (installation.kind === "managed") return undefined;
   if (installation.kind === "source")
     return action === "install"

@@ -709,7 +709,6 @@ export const terminal = {
   "cli.packs.unknown":
     "No pack or built-in plugin is called {id}: `tavi plugins available` lists the packs. A plugin folder is installed by its path, such as ./{id}.",
   "cli.packs.ofPlugin": "{pluginId} comes with the {pack} pack.",
-  "cli.packs.windows": "On Windows, packs are managed by reinstalling Tavi for now (docs/WINDOWS.md).",
   "cli.packs.sourceCheckout": "This is a source checkout: every pack is present.",
   "cli.packs.sourceCheckoutChange":
     "This is a source checkout: every pack is present, and its packs change only with the checkout. Disable a plugin instead (`tavi plugins disable <id>`).",

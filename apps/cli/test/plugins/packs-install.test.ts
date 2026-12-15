@@ -835,10 +835,39 @@ describe("tavi plugins install|remove of a pack, where packs cannot change", () 
     return { code, stdout: out.stdout(), stderr: out.stderr() };
   };
 
-  it("answers on Windows that packs are managed by reinstalling", async () => {
-    const answer = await run(install("pdf"), { kind: "source", cliPackage: "/x" }, "win32");
-    expect(answer.code).toBe(EXIT.unavailable);
-    expect(answer.stderr).toContain("On Windows, packs are managed by reinstalling Tavi for now");
+  it("allows managed installs on Windows and treats source checkouts the same as POSIX", async () => {
+    const { installation } = home();
+    expect(unmanagedAnswer(installation, "win32", "install", undefined)).toBeUndefined();
+    const source = await run(install("pdf"), { kind: "source", cliPackage: "/x" }, "win32");
+    expect(source.code).toBe(EXIT.ok);
+    expect(source.stdout).toContain("This is a source checkout: every pack is present.");
+
+    // On win32, the post-install smoke check executes executable.mjs directly via node, not node_modules/.bin/tavi.
+    const folder = release();
+    const winFakes = fakes(folder, { platform: "win32" });
+    const nodeArgs: (readonly string[])[] = [];
+    const baseNode = winFakes.deps.node;
+    const winDeps = {
+      ...winFakes.deps,
+      node: async (args: readonly string[], cwd: string) => {
+        nodeArgs.push(args);
+        return baseNode(args, cwd);
+      },
+    };
+    await changePacks(installation, install("pdf", { from: folder }), { cliVersion: VERSION, embedded: undefined }, winDeps);
+    expect(nodeArgs.some((args) => args[0]?.endsWith("executable.mjs") === true)).toBe(true);
+
+    // Windows Win32_Process.CommandLine quotes paths with spaces (from tavi.cmd); ownersInListing strips them.
+    const winApp = "/fake-win/Programs/tavi/app";
+    const winExe = `${winApp}/node_modules/@tavi/cli/dist/executable.mjs`;
+    const listing = `4242 node "${winExe}" serve --port 4312\n`;
+    expect(
+      ownersInListing(listing, winApp, {
+        realpath: (p) => (p === winExe ? winExe : undefined),
+        cwdOf: () => undefined,
+        self: 1,
+      }),
+    ).toEqual([4242]);
   });
 
   it("answers in a checkout that every pack is present, and under a package manager which command to use", async () => {

@@ -719,7 +719,6 @@ export const terminal = {
   "cli.packs.unknown":
     "Няма пакет или вградена добавка с име {id}: `tavi plugins available` изрежда пакетите. Папка с добавка се инсталира по пътя ѝ, например ./{id}.",
   "cli.packs.ofPlugin": "{pluginId} идва с пакета {pack}.",
-  "cli.packs.windows": "Засега в Windows пакетите се сменят, като инсталираш Tavi наново (docs/WINDOWS.md).",
   "cli.packs.sourceCheckout": "Това е копие на изходния код: всички пакети са налице.",
   "cli.packs.sourceCheckoutChange":
     "Това е копие на изходния код: всички пакети са налице и се сменят само с кода. Вместо това изключи добавката (`tavi plugins disable <id>`).",

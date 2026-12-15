@@ -59,12 +59,12 @@ jobs:
           if-no-files-found: error
 
   install:
-    # The release as a person installs it: the attached install.sh, on a machine that never built Tavi.
+    # The release as a person installs it: install.sh on POSIX, install.ps1 on Windows, on a machine that never built Tavi.
     needs: pack
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, macos-latest, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -76,15 +76,37 @@ jobs:
           name: release
           path: release
       - name: Install with install.sh
+        if: runner.os != 'Windows'
         env:
           TAVI_SKIP_CHROMIUM: "1"
         run: TAVI_RELEASE_BASE="$PWD/release" sh release/install.sh
-      - name: The installed tavi runs
+      - name: The installed tavi runs (POSIX)
+        if: runner.os != 'Windows'
         env:
           VERSION: ${{ needs.pack.outputs.version }}
         run: |
           mkdir -m 700 "$RUNNER_TEMP/tavi-data"
           TAVI_DATA_DIR="$RUNNER_TEMP/tavi-data" "$HOME/.local/bin/tavi" --version | grep -F "$VERSION"
+      - name: Install with install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAVI_SKIP_CHROMIUM: "1"
+          TAVI_NO_PROMPT: "1"
+        run: |
+          $env:TAVI_RELEASE_BASE = Join-Path $PWD "release"
+          & "$PWD\release\install.ps1"
+      - name: The installed tavi runs (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          $dataDir = Join-Path $env:RUNNER_TEMP "tavi-data"
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          $env:TAVI_DATA_DIR = $dataDir
+          $out = & "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd" --version
+          if (-not ($out -like "*$env:VERSION*")) { throw "Expected version $env:VERSION, got: $out" }
 
   publish:
     if: github.ref_type == 'tag'
@@ -106,4 +128,4 @@ jobs:
           VERSION: ${{ needs.pack.outputs.version }}
         run: |
           gh release create "$TAG" --verify-tag --title "Tavi $VERSION" --notes-file release/RELEASE_NOTES.md \
-            release/*.tgz release/packs.json release/install.sh release/tavi-lock.json release/SHA256SUMS
+            release/*.tgz release/packs.json release/install.sh release/install.ps1 release/tavi-lock.json release/SHA256SUMS

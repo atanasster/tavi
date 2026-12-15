@@ -146,6 +146,7 @@ export async function packRelease(out, { lock = true } = {}) {
   const manifest = PackManifestSchema.parse(packManifest(root, packed, { generatedAt }));
   writeFileSync(join(out, "packs.json"), json(manifest));
   copyFileSync(join(root, "scripts", "install.sh"), join(out, "install.sh"));
+  copyFileSync(join(root, "scripts", "install.ps1"), join(out, "install.ps1"));
   packSchemas(out, manifest.version);
   if (lock) writeReleaseLock(out, manifest);
   writeChecksums(out);
@@ -180,7 +181,10 @@ export function packSchemas(out, version) {
  */
 export function writeChecksums(directory) {
   const files = readdirSync(directory)
-    .filter((name) => name.endsWith(".tgz") || name === "packs.json" || name === RELEASE_LOCK_FILE || name === "install.sh")
+    .filter(
+      (name) =>
+        name.endsWith(".tgz") || name === "packs.json" || name === RELEASE_LOCK_FILE || name === "install.sh" || name === "install.ps1",
+    )
     .sort();
   const sums = files.map(
     (name) =>
@@ -229,7 +233,13 @@ async function main() {
     "curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh",
     "```",
     "",
-    "Then `tavi setup`. The installer verifies every file against `SHA256SUMS`.",
+    "Windows 11 (x64 or ARM64), with Node.js 24.15.0 or later:",
+    "",
+    "```powershell",
+    "irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex",
+    "```",
+    "",
+    "Then `tavi setup`. Both installers verify every file against `SHA256SUMS`.",
   ].join("\n");
   writeFileSync(join(out, "RELEASE_NOTES.md"), `${install}\n\n${notes}\n`);
 
