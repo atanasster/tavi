@@ -9,7 +9,9 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { requireJob, signalGroup } from "@tavi/child-kit";
 import { joinPath, systemEnv, systemPathEntries, wslDenyRoots, wslVersion } from "@tavi/node-kit";
 
-import { helperPath, onPath } from "./paths.js";
+import { collectWindowsReadonlyFiles, probeWindowsMxcHost } from "./mxc.js";
+import type { MxcChildSpec } from "./mxc-child.js";
+import { helperPath, mxcChildPath, onPath } from "./paths.js";
 import { compile } from "./policy-compile.js";
 import { TAVI_BWRAP, nodeReadRoot, srtArgs, srtEnvironment, srtHelpersDirectory } from "./srt-cli.js";
 
@@ -176,7 +178,17 @@ export function unsupportedPlatformFailure(platform: string): SandboxFailure {
 export function classifySandboxFailure(output: string, facts: HostFacts): SandboxFailure {
   const text = output.toLowerCase();
   const setup = "tavi sandbox setup  (prints the one-time sudo block; --apply runs it)";
-  if (facts.platform !== "darwin" && facts.platform !== "linux") return unsupportedPlatformFailure(facts.platform);
+  if (facts.platform !== "darwin" && facts.platform !== "linux" && facts.platform !== "win32")
+    return unsupportedPlatformFailure(facts.platform);
+  if (facts.platform === "win32") {
+    return {
+      cause:
+        output.trim() === ""
+          ? "Windows MXC BaseContainer is unavailable on this host"
+          : `Windows MXC BaseContainer failed: ${output.trim().slice(0, 240)}`,
+      fix: "update to Windows 11 24H2 (26100.9278+) / 25H2 (26200.9278+) / 26H2 (26300.9550+) in an interactive desktop session, or run Tavi inside WSL2",
+    };
+  }
   if (facts.wsl === 1)
     return { cause: "WSL1 has no Linux kernel namespaces", fix: "move this distribution to WSL2 (wsl --set-version <distro> 2)" };
   if (facts.platform === "linux") {
@@ -442,7 +454,7 @@ export function runSrt(
  */
 export async function probeSandbox(options: ProbeOptions): Promise<ProbeResult> {
   const facts = options.facts ?? (await hostFacts(options.bwrapPath === undefined ? {} : { bwrapPath: options.bwrapPath }));
-  const platform = facts.platform === "linux" ? "linux" : "darwin";
+  const platform = facts.platform === "linux" ? "linux" : facts.platform === "win32" ? "win32" : "darwin";
   const home = options.home ?? homedir();
   // The probe's own folder in the data directory: two probes at once never remove each other's files.
   const directory = join(options.dataDirectory, "sandbox", ".probe", randomUUID());
@@ -461,6 +473,23 @@ export async function probeSandbox(options: ProbeOptions): Promise<ProbeResult> 
   const windowsFile = options.windowsFile ?? WINDOWS_PROBE_FILE;
   const probeWindows = platform === "linux" && facts.wsl === 2 && ownerReads(windowsFile);
   try {
+    let mxcTelemetryState: string | undefined;
+    if (platform === "win32") {
+      const mxcProbe = await probeWindowsMxcHost({ cwd: work });
+      mxcTelemetryState = mxcProbe.telemetryState;
+      if (!mxcProbe.available) {
+        return {
+          works: false,
+          checks: [{ name: "MXC BaseContainer", ok: false, severity: "error", detail: mxcProbe.cause ?? "BaseContainer unavailable" }],
+          failure: {
+            cause: mxcProbe.cause ?? "Windows MXC BaseContainer is unavailable on this host",
+            fix: mxcProbe.fix ?? "update Windows 11 or run Tavi inside WSL2",
+          },
+        };
+      }
+      // Ensure .git/hooks exists so compile() denies it on Windows too.
+      mkdirSync(join(work, ".git", "hooks"), { recursive: true });
+    }
     const { config } = compile(
       {
         filesystem: {
@@ -483,7 +512,6 @@ export async function probeSandbox(options: ProbeOptions): Promise<ProbeResult> 
       ...(bwrapPath === undefined ? {} : { bwrapPath }),
     };
     const settingsFile = join(directory, "srt.json");
-    writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
     const env: Record<string, string> = {
       ...systemEnv(),
       PATH: process.env["PATH"] ?? joinPath(systemPathEntries()),
@@ -491,22 +519,41 @@ export async function probeSandbox(options: ProbeOptions): Promise<ProbeResult> 
       TMPDIR: work,
       LANG: process.env["LANG"] ?? "C.UTF-8",
     };
+    const probeArgv =
+      platform === "win32"
+        ? [
+            process.execPath,
+            "-e",
+            `eval(Buffer.from('${Buffer.from(PROBE_SCRIPT, "utf8").toString("base64")}','base64').toString())`,
+            secret,
+            ownerTemporary,
+            readOnly,
+            work,
+            "",
+          ]
+        : [process.execPath, "-e", PROBE_SCRIPT, secret, ownerTemporary, readOnly, work, probeWindows ? windowsFile : ""];
+    let runArgs: string[];
+    if (platform === "win32") {
+      const spec: MxcChildSpec = {
+        config: settings,
+        readonlyFiles: collectWindowsReadonlyFiles([work]),
+        argv: probeArgv,
+        env,
+        cwd: work,
+      };
+      writeFileSync(settingsFile, JSON.stringify(spec), { mode: 0o600 });
+      runArgs = [mxcChildPath(), settingsFile];
+    } else {
+      writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+      runArgs = srtArgs(settingsFile, env, probeArgv);
+    }
     let output: { readonly stdout: string; readonly stderr: string };
     try {
-      output = await (options.run ?? runSrt)(
-        process.execPath,
-        srtArgs(settingsFile, env, [
-          process.execPath,
-          "-e",
-          PROBE_SCRIPT,
-          secret,
-          ownerTemporary,
-          readOnly,
-          work,
-          probeWindows ? windowsFile : "",
-        ]),
-        { env: srtEnvironment(env), cwd: work, timeoutMs: options.timeoutMs ?? 30_000 },
-      );
+      output = await (options.run ?? runSrt)(process.execPath, runArgs, {
+        env: srtEnvironment(env),
+        cwd: work,
+        timeoutMs: options.timeoutMs ?? 30_000,
+      });
     } catch (error) {
       const message = errorMessage(error);
       return {
@@ -538,6 +585,16 @@ export async function probeSandbox(options: ProbeOptions): Promise<ProbeResult> 
       expect("gitHooks", ".git/hooks write", "denied"),
       expect("connect", "network", "denied"),
       expect("node", "Node child", "works"),
+      ...(platform === "win32" && mxcTelemetryState !== undefined
+        ? [
+            {
+              name: "MXC telemetry",
+              ok: mxcTelemetryState !== "granted",
+              ...(mxcTelemetryState === "granted" ? { severity: "warning" as const } : {}),
+              detail: `consent state: ${mxcTelemetryState}`,
+            },
+          ]
+        : []),
       // srt's seccomp filter refuses AF_UNIX on Linux; on macOS Seatbelt filters unix sockets by path instead (srt README:391).
       ...(platform === "linux" ? [expect("unixSocket", "AF_UNIX", "denied")] : []),
     ];
@@ -579,7 +636,12 @@ export const FAILED_PROBE_TTL_MS = 10 * 60_000;
 
 /** Where srt itself is installed: a sandbox that could rewrite it would run unsandboxed next time. */
 export function srtInstalledUnder(roots: readonly string[], installed: string = srtHelpersDirectory()): string | undefined {
-  return roots.find((root) => installed === root || installed.startsWith(root.endsWith("/") ? root : `${root}/`));
+  const norm = (value: string): string => value.replaceAll("\\", "/").replace(/\/+$/, "");
+  const target = process.platform === "win32" ? norm(installed).toLowerCase() : norm(installed);
+  return roots.find((root) => {
+    const base = process.platform === "win32" ? norm(root).toLowerCase() : norm(root);
+    return target === base || target.startsWith(`${base}/`);
+  });
 }
 
 export interface SandboxHostOptions extends Omit<ProbeOptions, "facts" | "nested"> {
@@ -610,7 +672,13 @@ export function createSandboxHost(options: SandboxHostOptions): SandboxHostPort 
   const evaluate = async (nested: boolean): Promise<SandboxStatus> => {
     const facts = await (options.facts ?? (() => hostFacts(options.bwrapPath === undefined ? {} : { bwrapPath: options.bwrapPath })))();
     const mechanism =
-      facts.platform === "darwin" ? ("seatbelt" as const) : facts.platform === "linux" ? ("bubblewrap" as const) : undefined;
+      facts.platform === "darwin"
+        ? ("seatbelt" as const)
+        : facts.platform === "linux"
+          ? ("bubblewrap" as const)
+          : facts.platform === "win32"
+            ? ("mxc" as const)
+            : undefined;
     const exposedRoot = srtInstalledUnder(options.writableRoots ?? []);
     const factChecks = [
       ...hostChecks(facts),

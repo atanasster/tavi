@@ -46,6 +46,9 @@
     "@tavi/contracts": "workspace:*",
     "@tavi/node-kit": "workspace:*"
   },
+  "optionalDependencies": {
+    "@tavi/sandbox-windows": "workspace:*"
+  },
   "devDependencies": {
     "@tavi/test-support": "workspace:*",
     "tsdown": "catalog:",

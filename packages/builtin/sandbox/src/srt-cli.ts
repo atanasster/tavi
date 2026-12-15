@@ -1,14 +1,25 @@
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
-import { TaviError, refusedUnixSocketFolder, type ConfinedCommand, type ConfinedLaunch, type ConfinementPort } from "@tavi/contracts";
+import {
+  TaviError,
+  refusedUnixSocketFolder,
+  type ConfinedChild,
+  type ConfinedCommand,
+  type ConfinedLaunch,
+  type ConfinedSpawnOptions,
+  type ConfinementPort,
+} from "@tavi/contracts";
 import { writeJsonAtomic } from "@tavi/node-kit";
 
 import { proxyCa } from "./ca.js";
 import { PRIVATE_RANGES, egressDenyLists, type HostProcessRequest } from "./egress.js";
-import { hostProcessPath, shellQuote, srtHelperConfig } from "./paths.js";
+import { collectWindowsReadonlyFiles, joinWindowsArgv } from "./mxc.js";
+import type { MxcChildSpec } from "./mxc-child.js";
+import { hostProcessPath, mxcChildPath, shellQuote, srtHelperConfig } from "./paths.js";
 
 import { compile, nodeCompileFs, type CompileFs } from "./policy-compile.js";
 
@@ -95,7 +106,7 @@ export function srtSettingsOf(
       resources: { timeoutMs: 0, maxOutputBytes: 0 },
     },
     {},
-    platform === "linux" ? "linux" : "darwin",
+    platform === "linux" ? "linux" : platform === "win32" ? "win32" : "darwin",
     fs,
     home === undefined ? {} : { home },
   );
@@ -168,37 +179,33 @@ export function createSrtConfinement(
   } = {},
 ): ConfinementPort {
   const bwrapPath = options.bwrapPath ?? (() => (process.platform === "linux" && existsSync(TAVI_BWRAP) ? TAVI_BWRAP : undefined));
-  return {
-    wrap(launch: ConfinedLaunch): ConfinedCommand {
-      // srt confines on macOS and Linux only: elsewhere (Windows) a launch is refused, never run under a policy compiled for another platform.
-      const platform = options.platform ?? process.platform;
-      if (platform !== "darwin" && platform !== "linux")
+  const wrap = (launch: ConfinedLaunch): ConfinedCommand => {
+    const platform = options.platform ?? process.platform;
+    if (platform !== "darwin" && platform !== "linux" && platform !== "win32")
+      throw new TaviError(
+        "UNAVAILABLE",
+        `The sandbox runs on macOS, Linux and Windows 11, not ${platform}, so a confined child is not started here`,
+      );
+    if (platform === "win32") {
+      const credentials = launch.policy.credentials ?? [];
+      if (credentials.length > 0) {
         throw new TaviError(
           "UNAVAILABLE",
-          `The sandbox runs on macOS and Linux, not ${platform}, so a confined child is not started here` +
-            (platform === "win32" ? "; run Tavi inside WSL2" : ""),
+          "brokered credential injection (TLS inspection) is not supported under Windows MXC BaseContainer; run Tavi inside WSL2 for credential-carrying children",
         );
+      }
       const { policy } = launch;
       const allowRead = [...new Set([nodeReadRoot(policy.denyRead), srtHelpersDirectory(), ...policy.allowRead])];
       const denyRead = [...new Set([...policy.denyRead, ...(options.alwaysDenyRead ?? [])])];
-      const bwrap = bwrapPath();
       const srtPolicy: SrtPolicy = {
         allowedDomains: policy.domains,
         denyRead,
         allowRead,
         allowWrite: policy.allowWrite,
         nested: policy.nested,
-        ...(bwrap === undefined ? {} : { bwrapPath: bwrap }),
-        ...(policy.unixSockets === undefined ? {} : { unixSockets: policy.unixSockets }),
-        ...((options.platform ?? process.platform) === "linux" ? { helpers: srtHelperConfig(options.helperPath) } : {}),
       };
-      const settings = withCredentials(srtSettingsOf(srtPolicy, options.platform, options.fs, options.home), launch, options.caDirectory);
-      // Every host (`*`, the browser's): srt's CLI refuses that pattern, so the child runs in a Tavi srt host process,
-      // whose ask callback lets each host through but this one, link-local and metadata addresses (`neverDialed`);
-      // the paste-site deny list and srt's guard on what a name resolves to (loopback, link-local, metadata) still apply.
-      const everyHost = policy.domains.includes("*");
-      // The browser, held off the private network: srt's resolved-address guard drops a private answer and dials what it checked.
-      const held =
+      const settings = srtSettingsOf(srtPolicy, "win32", options.fs, options.home);
+      const held: SandboxRuntimeConfig =
         policy.privateAddresses === undefined
           ? settings
           : {
@@ -208,25 +215,124 @@ export function createSrtConfinement(
                 deniedResolvedAddresses: [...new Set([...(settings.network.deniedResolvedAddresses ?? []), ...PRIVATE_RANGES])],
               },
             };
-      const written = everyHost ? hostProcessRequest(held, launch) : held;
-      writeJsonAtomic(launch.policyFile, written, { indent: 2, trailingNewline: true });
-      // A child holding credentials loaded its CA at start: it is started again a day before that one runs out.
-      const expires = caExpiry.get(settings);
-      const renewal = expires === undefined ? {} : { renewBy: expires - RENEW_CHILD_BEFORE_MS };
-      if (everyHost)
+      if (policy.domains.includes("*")) {
+        const req: HostProcessRequest = {
+          ...hostProcessRequest(held, launch),
+          line: joinWindowsArgv(launch.argv),
+        };
+        writeJsonAtomic(launch.policyFile, req, { indent: 2, trailingNewline: true });
         return {
           command: process.execPath,
           args: [hostProcessPath(), "--request", launch.policyFile],
           env: srtEnvironment(launch.env),
-          ...renewal,
         };
+      }
+      const spec: MxcChildSpec = {
+        config: held,
+        readonlyFiles: collectWindowsReadonlyFiles(policy.allowWrite),
+        argv: launch.argv,
+        env: launch.env,
+      };
+      writeJsonAtomic(launch.policyFile, spec, { indent: 2, trailingNewline: true });
       return {
         command: process.execPath,
-        args: srtArgs(launch.policyFile, launch.env, launch.argv),
+        args: [mxcChildPath(), launch.policyFile],
+        env: srtEnvironment(launch.env),
+      };
+    }
+    const { policy } = launch;
+    const allowRead = [...new Set([nodeReadRoot(policy.denyRead), srtHelpersDirectory(), ...policy.allowRead])];
+    const denyRead = [...new Set([...policy.denyRead, ...(options.alwaysDenyRead ?? [])])];
+    const bwrap = bwrapPath();
+    const srtPolicy: SrtPolicy = {
+      allowedDomains: policy.domains,
+      denyRead,
+      allowRead,
+      allowWrite: policy.allowWrite,
+      nested: policy.nested,
+      ...(bwrap === undefined ? {} : { bwrapPath: bwrap }),
+      ...(policy.unixSockets === undefined ? {} : { unixSockets: policy.unixSockets }),
+      ...((options.platform ?? process.platform) === "linux" ? { helpers: srtHelperConfig(options.helperPath) } : {}),
+    };
+    const settings = withCredentials(srtSettingsOf(srtPolicy, options.platform, options.fs, options.home), launch, options.caDirectory);
+    // Every host (`*`, the browser's): srt's CLI refuses that pattern, so the child runs in a Tavi srt host process,
+    // whose ask callback lets each host through but this one, link-local and metadata addresses (`neverDialed`);
+    // the paste-site deny list and srt's guard on what a name resolves to (loopback, link-local, metadata) still apply.
+    const everyHost = policy.domains.includes("*");
+    // The browser, held off the private network: srt's resolved-address guard drops a private answer and dials what it checked.
+    const held =
+      policy.privateAddresses === undefined
+        ? settings
+        : {
+            ...settings,
+            network: {
+              ...settings.network,
+              deniedResolvedAddresses: [...new Set([...(settings.network.deniedResolvedAddresses ?? []), ...PRIVATE_RANGES])],
+            },
+          };
+    const written = everyHost ? hostProcessRequest(held, launch) : held;
+    writeJsonAtomic(launch.policyFile, written, { indent: 2, trailingNewline: true });
+    // A child holding credentials loaded its CA at start: it is started again a day before that one runs out.
+    const expires = caExpiry.get(settings);
+    const renewal = expires === undefined ? {} : { renewBy: expires - RENEW_CHILD_BEFORE_MS };
+    if (everyHost)
+      return {
+        command: process.execPath,
+        args: [hostProcessPath(), "--request", launch.policyFile],
         env: srtEnvironment(launch.env),
         ...renewal,
       };
-    },
+    return {
+      command: process.execPath,
+      args: srtArgs(launch.policyFile, launch.env, launch.argv),
+      env: srtEnvironment(launch.env),
+      ...renewal,
+    };
+  };
+  return {
+    wrap,
+    ...(options.platform === "win32" || (options.platform === undefined && process.platform === "win32")
+      ? {
+          async spawn(launch: ConfinedLaunch, spawnOptions?: ConfinedSpawnOptions): Promise<ConfinedChild> {
+            const wrapped = wrap(launch);
+            const child = spawn(wrapped.command, wrapped.args, {
+              cwd: spawnOptions?.cwd,
+              env: wrapped.env,
+              stdio: ["pipe", "pipe", "pipe"],
+              windowsHide: true,
+            });
+            let timedOut = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            if (spawnOptions?.timeoutMs !== undefined && spawnOptions.timeoutMs > 0) {
+              timer = setTimeout(() => {
+                timedOut = true;
+                child.kill();
+              }, spawnOptions.timeoutMs);
+            }
+            const exited = new Promise<{ readonly exitCode: number; readonly timedOut: boolean }>((resolveExit) => {
+              child.once("close", (code) => {
+                if (timer !== undefined) clearTimeout(timer);
+                resolveExit({ exitCode: code ?? 1, timedOut });
+              });
+              child.once("error", () => {
+                if (timer !== undefined) clearTimeout(timer);
+                resolveExit({ exitCode: 127, timedOut });
+              });
+            });
+            return {
+              pid: child.pid,
+              stdin: child.stdin,
+              stdout: child.stdout,
+              stderr: child.stderr,
+              exited,
+              kill: () => {
+                child.kill();
+              },
+              ...(wrapped.renewBy === undefined ? {} : { renewBy: wrapped.renewBy }),
+            };
+          },
+        }
+      : {}),
   };
 }
 

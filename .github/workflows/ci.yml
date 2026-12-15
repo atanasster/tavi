@@ -254,6 +254,10 @@ jobs:
         run: |
           pnpm --filter @tavi/node-kit exec node -e "require('koffi').load('kernel32.dll')"
           pnpm --filter @tavi/runtime exec node -e "new (require('better-sqlite3'))(':memory:').close(); require('@napi-rs/keyring')"
+      - name: MXC BaseContainer host probe (arm64)
+        run: pnpm --filter @tavi/plugin-sandbox exec node -e "import('./dist/host.mjs').then(() => import('@tavi/sandbox-windows')).then((m) => m.loadWindowsMxcSdk()).then((sdk) => console.log(JSON.stringify(sdk.probe({ command: 'node -v', workingDirectory: process.cwd(), environment: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, inheritDefaultEnvironment: false, filesystem: { readwritePaths: [process.cwd()], readonlyPaths: ['C:\\\\'], deniedPaths: [] }, network: { egress: { default: 'deny' }, ingress: { default: 'allow', hostLoopback: 'allow' } }, ui: { disable: false, clipboard: 'none', allowInputInjection: false } }), null, 2)))"
+      - name: Sandbox unit tests (arm64)
+        run: pnpm --filter @tavi/plugin-sandbox exec vitest run test/mxc.test.ts test/srt-cli.test.ts
       - run: pnpm run typecheck
       - name: Repository gates
         run: pnpm exec vitest run --project tavi-monorepo

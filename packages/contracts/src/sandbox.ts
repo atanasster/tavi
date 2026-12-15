@@ -22,7 +22,7 @@ export interface SandboxCapabilities {
   readonly detail?: string;
   /** How strongly this host confines: `nested` gives up PID and `/proc` isolation, by the operator's choice. */
   readonly tier?: "full" | "nested" | "unavailable";
-  readonly mechanism?: "seatbelt" | "bubblewrap";
+  readonly mechanism?: "seatbelt" | "bubblewrap" | "mxc";
   readonly checks?: readonly SandboxHostCheck[];
   /** What the operator runs when the tier is `unavailable`. */
   readonly fix?: string;
@@ -447,7 +447,7 @@ export interface SandboxRunResult {
   readonly artifactIds?: readonly string[];
   /** The tier the run was confined at; `nested` is weaker, and every result says so. */
   readonly tier?: "full" | "nested";
-  readonly mechanism?: "seatbelt" | "bubblewrap";
+  readonly mechanism?: "seatbelt" | "bubblewrap" | "mxc";
   /** What the sandbox refused, so a refusal reads as policy rather than a bare `EPERM`. */
   readonly violations?: readonly SandboxViolation[];
   /** False where the platform reports only some refusals (Linux: no read denials). */

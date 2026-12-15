@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 
 import { TaviError, refusedUnixSocketFolder, type SandboxCommand, type SandboxPolicy, type SandboxProtectedNames } from "@tavi/contracts";
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
@@ -22,7 +22,7 @@ import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
  *   a literal deny is case-exact.
  */
 
-export type CompilePlatform = "darwin" | "linux";
+export type CompilePlatform = "darwin" | "linux" | "win32";
 
 /** What the compiler reads of the filesystem (tests replace it). */
 export interface CompileFs {
@@ -271,8 +271,26 @@ export const nodeCompileFs: CompileFs = {
  * not take macOS's `/private` spellings.
  */
 export function canonicalize(path: string, fs: Pick<CompileFs, "real"> = nodeCompileFs): string {
-  if (!path.startsWith("/")) {
+  const winDrive = /^[A-Za-z]:[\\/]/.test(path);
+  if (!path.startsWith("/") && !winDrive) {
     throw new TaviError("INVALID_INPUT", `sandbox filesystem policy path must be absolute, got: ${path}`);
+  }
+  if (winDrive) {
+    const driveRoot = `${path.slice(0, 2).toUpperCase()}\\`;
+    const segments = path
+      .slice(2)
+      .split(/[\\/]/)
+      .filter((segment) => segment.length > 0);
+    let resolved = driveRoot;
+    let index = 0;
+    for (; index < segments.length; index += 1) {
+      const candidate = win32.join(resolved, segments[index] ?? "");
+      const real = fs.real(candidate);
+      if (real === undefined) break;
+      resolved = real;
+    }
+    const remaining = segments.slice(index);
+    return remaining.length > 0 ? win32.join(resolved, ...remaining) : resolved;
   }
   const segments = path.split("/").filter((segment) => segment.length > 0);
   let resolved = "/";
@@ -294,7 +312,7 @@ export function canonicalize(path: string, fs: Pick<CompileFs, "real"> = nodeCom
 export function runtimeSharedWritePaths(home: string = homedir(), platform: NodeJS.Platform = process.platform): readonly string[] {
   return [
     ...(platform === "darwin" ? ["/private/tmp/claude"] : []),
-    "/tmp/claude",
+    ...(platform === "win32" ? [] : ["/tmp/claude"]),
     join(home, ".npm", "_logs"),
     join(home, ".claude", "debug"),
   ];
@@ -986,6 +1004,43 @@ export function compile(
         },
         ...(credentials === undefined ? {} : { credentials }),
         ...(policy.local?.pty === true ? { allowPty: true } : {}),
+      },
+      dropped,
+    };
+  }
+  if (platform === "win32") {
+    if (credentials !== undefined) {
+      throw new TaviError(
+        "UNAVAILABLE",
+        "brokered credential injection (TLS inspection) is not supported under Windows MXC BaseContainer; run Tavi inside WSL2 for credential-carrying commands",
+      );
+    }
+    const readDenied = [...new Set([...denyPaths, ...denyRead])];
+    const reopened = [...new Set(allowRead.filter((path) => !denySet.has(path)))];
+    const gitHooks = allowWrite
+      .filter((root) => fs.kind(win32.join(root, ".git")) !== undefined)
+      .map((root) => win32.join(root, ".git", "hooks"));
+    for (const entry of protectedNames) {
+      for (const name of [...entry.names, ...(entry.rootNames ?? [])]) {
+        const lower = name.toLowerCase();
+        if (lower !== ".git/hooks" && lower !== ".git/config") {
+          dropped.push(`${entry.root}\\${name}: MXC BaseContainer cannot express glob/filename write-only denies`);
+        }
+      }
+    }
+    const denyWrite = [
+      ...new Set([...denyPaths, ...(policy.filesystem.denyWrite ?? []).map(canonical), ...shared.map(canonical), ...gitHooks]),
+    ];
+    return {
+      config: {
+        network,
+        filesystem: {
+          denyRead: readDenied,
+          allowRead: reopened,
+          allowWrite,
+          denyWrite,
+        },
+        windows: { backend: "mxc" },
       },
       dropped,
     };

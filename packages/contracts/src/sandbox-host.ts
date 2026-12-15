@@ -26,7 +26,7 @@ export interface SandboxHostCheck {
 export interface SandboxStatus {
   readonly tier: SandboxTier;
   /** What confines here: Seatbelt on macOS, bubblewrap on Linux. */
-  readonly mechanism?: "seatbelt" | "bubblewrap";
+  readonly mechanism?: "seatbelt" | "bubblewrap" | "mxc";
   readonly checks: readonly SandboxHostCheck[];
   /** Why the tier is `unavailable`. */
   readonly cause?: string;

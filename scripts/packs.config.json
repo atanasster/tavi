@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "profiles": {
-    "device": ["core"],
+    "device": ["core", "sandbox-windows"],
     "full": [
       "core",
+      "sandbox-windows",
       "browser",
       "pdf",
       "pdf-ocr",
@@ -82,6 +83,18 @@
       "needs": [],
       "uses": ["browser"],
       "platforms": null,
+      "inFull": true
+    },
+    {
+      "id": "sandbox-windows",
+      "title": "Windows BaseContainer sandbox",
+      "kind": "engine",
+      "plugins": [],
+      "packages": ["@tavi/sandbox-windows"],
+      "external": [],
+      "needs": ["core"],
+      "uses": [],
+      "platforms": ["win32"],
       "inFull": true
     },
     {

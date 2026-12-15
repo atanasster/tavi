@@ -94,6 +94,7 @@ export {
 } from "./security-descriptor.js";
 export {
   Win32Error,
+  currentSessionId,
   currentUserSid,
   detachConsole,
   namedSecurity,

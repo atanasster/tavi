@@ -152,12 +152,12 @@ export async function validatePlugin(directory: string, options: ValidateOptions
   if (manifest.entry === undefined)
     return { ...head, problems: [], warnings, skipped: "it has no entry: a ui-only plugin runs no owner code" };
   const platform = options.platform ?? process.platform;
-  if (platform !== "darwin" && platform !== "linux")
+  if (platform !== "darwin" && platform !== "linux" && platform !== "win32")
     return {
       ...head,
       problems: [],
       warnings,
-      skipped: `register runs in the sandbox on macOS and Linux; on ${platform} the manifest was checked`,
+      skipped: `register runs in the sandbox on macOS, Linux and Windows 11; on ${platform} the manifest was checked`,
     };
   return await withOwnerSandbox(options.sandbox, async (sandbox) => {
     // Settled first: a host that cannot confine says so here, as a skip, not as a failed register.

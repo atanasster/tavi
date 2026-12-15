@@ -35,6 +35,7 @@ catalog:
 # floating ranges. Drop an entry once it has aged out.
 minimumReleaseAgeExclude:
   - "@anthropic-ai/sandbox-runtime@0.0.83"
+  - "@microsoft/mxc-sdk@1.2.0"
   - playwright-core@1.65.1
   - playwright@1.65.1
   - koffi@3.3.8
@@ -51,6 +52,7 @@ engineStrict: true
 # so it is declined: an unlisted script fails `pnpm install` in CI.
 allowBuilds:
   koffi: false
+  node-pty: false
 
 patchedDependencies:
   '@cantoo/pdf-lib@2.11.1': patches/@cantoo__pdf-lib@2.11.1.patch

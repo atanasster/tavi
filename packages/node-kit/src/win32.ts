@@ -56,6 +56,8 @@ interface Win32 {
   ) => number;
   readonly FreeConsole: () => boolean;
   readonly GetProcessHandleCount: (process: unknown, count: number[]) => boolean;
+  readonly GetCurrentProcessId: () => number;
+  readonly ProcessIdToSessionId: (pid: number, sessionId: number[]) => boolean;
   readonly ShellExecuteW: (window: null, operation: string, file: string, parameters: null, directory: null, show: number) => unknown;
   readonly GetNamedSecurityInfoW: (
     name: string,
@@ -109,6 +111,8 @@ function win32(): Win32 {
     ),
     FreeConsole: kernel32.func("bool __stdcall FreeConsole()"),
     GetProcessHandleCount: kernel32.func("bool __stdcall GetProcessHandleCount(void *hProcess, _Out_ uint32_t *pdwHandleCount)"),
+    GetCurrentProcessId: kernel32.func("uint32_t __stdcall GetCurrentProcessId()"),
+    ProcessIdToSessionId: kernel32.func("bool __stdcall ProcessIdToSessionId(uint32_t dwProcessId, _Out_ uint32_t *pSessionId)"),
     ShellExecuteW: shell32.func(
       "intptr_t __stdcall ShellExecuteW(void *hwnd, const char16_t *lpOperation, const char16_t *lpFile, const char16_t *lpParameters, const char16_t *lpDirectory, int nShowCmd)",
     ),
@@ -243,4 +247,16 @@ export function processHandleCount(): number | undefined {
   const api = win32();
   const count = [0];
   return api.GetProcessHandleCount(api.GetCurrentProcess(), count) ? count[0] : undefined;
+}
+
+/**
+ * The Windows session id this process runs in (`0` for services and OpenSSH
+ * sessions; `>= 1` for an interactive desktop or logon task), or `undefined`
+ * off Windows or when Windows will not say.
+ */
+export function currentSessionId(platform: NodeJS.Platform = process.platform): number | undefined {
+  if (platform !== "win32") return undefined;
+  const api = win32();
+  const sessionId = [0];
+  return api.ProcessIdToSessionId(api.GetCurrentProcessId(), sessionId) ? sessionId[0] : undefined;
 }

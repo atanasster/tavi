@@ -87,18 +87,53 @@ describe("the srt CLI seam", () => {
     ).toEqual({ allowedDomains: [], deniedDomains: [], strictAllowlist: true });
   });
 
-  it("refuses to start a confined child off macOS and Linux, writing no policy", () => {
+  it("refuses to start a confined child on unsupported platforms, writing no policy", () => {
     const directory = temp.create("tavi-srt-cli-");
     const policyFile = join(directory, "srt.json");
     expect(() =>
-      createSrtConfinement({ platform: "win32" }).wrap({
+      createSrtConfinement({ platform: "freebsd" }).wrap({
         argv: ["node", "worker.mjs"],
         env: {},
         policyFile,
         policy: { denyRead: [], allowRead: [], allowWrite: [], domains: [], nested: false },
       }),
-    ).toThrowError(expect.objectContaining({ code: "UNAVAILABLE", message: expect.stringMatching(/WSL2/) }));
+    ).toThrowError(expect.objectContaining({ code: "UNAVAILABLE" }));
     expect(existsSync(policyFile)).toBe(false);
+  });
+
+  it("wraps Windows launches through mxc-child and refuses credential injection on Windows", () => {
+    const directory = temp.create("tavi-srt-cli-win-");
+    const policyFile = join(directory, "srt.json");
+    const confinement = createSrtConfinement({ platform: "win32", fs: EMPTY_FS });
+    expect(typeof confinement.spawn).toBe("function");
+    const wrapped = confinement.wrap({
+      argv: ["node", "worker.mjs"],
+      env: { FOO: "bar" },
+      policyFile,
+      policy: { denyRead: [], allowRead: [], allowWrite: [], domains: ["example.com"], nested: false },
+    });
+    expect(wrapped.command).toBe(process.execPath);
+    expect(wrapped.args[0]).toMatch(/mxc-child\.mjs$/);
+    expect(wrapped.args[1]).toBe(policyFile);
+    expect(existsSync(policyFile)).toBe(true);
+    const written = JSON.parse(readFileSync(policyFile, "utf8")) as { config: { windows?: { backend?: string } } };
+    expect(written.config.windows?.backend).toBe("mxc");
+
+    expect(() =>
+      confinement.wrap({
+        argv: ["node", "worker.mjs"],
+        env: { SECRET: "val" },
+        policyFile,
+        policy: {
+          denyRead: [],
+          allowRead: [],
+          allowWrite: [],
+          domains: ["example.com"],
+          nested: false,
+          credentials: [{ env: "SECRET", hosts: ["example.com"] }],
+        },
+      }),
+    ).toThrowError(expect.objectContaining({ code: "UNAVAILABLE", message: expect.stringMatching(/WSL2/) }));
   });
 
   it("denies the browser private and CGNAT addresses, by name and by number, except the operator's listed addresses", () => {

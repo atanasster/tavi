@@ -67,6 +67,25 @@ export interface ConfinedCommand {
   readonly renewBy?: number;
 }
 
+/** Options when a `ConfinementPort` spawns the child directly (Windows MXC). */
+export interface ConfinedSpawnOptions {
+  readonly cwd?: string;
+  readonly timeoutMs?: number;
+}
+
+/** A confined child started directly by `ConfinementPort.spawn` (no argv wrapper). */
+export interface ConfinedChild {
+  readonly pid: number | undefined;
+  readonly stdin: unknown;
+  readonly stdout: unknown;
+  readonly stderr: unknown;
+  readonly exited: Promise<{ readonly exitCode: number; readonly timedOut: boolean }>;
+  kill(): void;
+  dispose?(): void;
+  /** When the child must be restarted (epoch ms), if bounded. */
+  readonly renewBy?: number;
+}
+
 export interface ConfinementPort {
   /**
    * `launch`'s child wrapped to run under its policy. The interpreter the
@@ -74,4 +93,10 @@ export interface ConfinementPort {
    * `denyRead` says, so a Node child can start.
    */
   wrap(launch: ConfinedLaunch): ConfinedCommand;
+  /**
+   * Optional direct-spawn form for backends that start the child themselves
+   * (Windows MXC BaseContainer, which has no argv wrapper). Callers prefer
+   * `spawn` when present and fall back to `wrap` + `child_process.spawn`.
+   */
+  spawn?(launch: ConfinedLaunch, options?: ConfinedSpawnOptions): Promise<ConfinedChild>;
 }

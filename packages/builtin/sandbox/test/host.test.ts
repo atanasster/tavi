@@ -42,10 +42,10 @@ const LINUX: HostFacts = {
 };
 
 describe("the cause table", () => {
-  it("names WSL2 as the fix on Windows, and another host elsewhere", () => {
+  it("names Windows 11 BaseContainer / WSL2 on Windows, and another host elsewhere", () => {
     const windows = classifySandboxFailure("", { ...linux({}), platform: "win32" });
-    expect(windows.cause).toMatch(/runs on macOS and Linux, not win32/);
-    expect(windows.fix).toMatch(/^run Tavi inside WSL2/);
+    expect(windows.cause).toMatch(/BaseContainer/i);
+    expect(windows.fix).toMatch(/WSL2/);
     expect(classifySandboxFailure("", { ...linux({}), platform: "freebsd" }).fix).toBe("run Tavi on a Linux or macOS host");
   });
 

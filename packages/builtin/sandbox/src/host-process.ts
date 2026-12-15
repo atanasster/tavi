@@ -9,6 +9,14 @@ import { sleep } from "@tavi/node-kit";
 
 import { shellQuote } from "./paths.js";
 import {
+  collectWindowsReadonlyFiles,
+  filterMxcCallerEnv,
+  findFreeProxyPortRange,
+  loadTaviMxcSdk,
+  relayMxcProcess,
+  wrapMxcSdk,
+} from "./mxc.js";
+import {
   decideRequest,
   dialedHost,
   granted,
@@ -75,8 +83,20 @@ async function main(): Promise<void> {
   const request = await readRequest();
   started = true;
   const config = configOf(request);
+  const isMxc = process.platform === "win32";
+  if (isMxc && request.credentials !== undefined) {
+    throw new Error("brokered credential injection is not supported under Windows MXC BaseContainer; use WSL2");
+  }
+  const allowWritePaths = config.filesystem.allowWrite.map((entry) => (typeof entry === "string" ? entry : entry.path));
+  const windowsMxcSdk = isMxc
+    ? wrapMxcSdk(await loadTaviMxcSdk(), collectWindowsReadonlyFiles(allowWritePaths), { filterMissing: true })
+    : undefined;
+  const proxyPortRange = isMxc ? await findFreeProxyPortRange() : undefined;
+  const effectiveConfig: SandboxRuntimeConfig = isMxc
+    ? { ...config, windows: { ...(config.windows ?? {}), backend: "mxc", ...(proxyPortRange === undefined ? {} : { proxyPortRange }) } }
+    : config;
   await SandboxManager.initialize(
-    config,
+    effectiveConfig,
     async ({ host, port }) => {
       // srt hands the host as the client spelled it but dials its canonical form (`127.1` is 127.0.0.1): both checks are on that.
       const dialed = dialedHost(host) ?? host;
@@ -93,29 +113,51 @@ async function main(): Promise<void> {
     },
     // macOS: Seatbelt's refusals are read from the system log, so a networked run reports its file refusals too.
     process.platform === "darwin",
+    windowsMxcSdk === undefined ? undefined : { windowsMxcSdk },
   );
   armCredentials(request);
   // srt masks a variable from this process's own environment when it wraps the command, so the real values are put
   // there now: after `initialize`, so the helpers it started (socat's bridges) never inherit them.
   for (const [name, value] of Object.entries(request.credentials?.secrets ?? {})) process.env[name] = value;
   const commandId = `host-${String(process.pid)}`;
-  const { argv, env } = await SandboxManager.wrapWithSandboxArgv(request.line, undefined, undefined, undefined, request.cwd, { commandId });
-  if (stopping) throw new Error("stopped before the command started");
-  // The wrapper's environment is this process's, which holds the credentials' real values: never passed on.
-  const wrapperEnv = Object.fromEntries(Object.entries(env).filter(([name]) => request.credentials?.secrets[name] === undefined));
-  const child = spawn(argv[0] as string, argv.slice(1), {
-    cwd: request.cwd,
-    env: request.inheritEnv ? { ...wrapperEnv, ...request.env } : { ...request.env },
-    stdio: request.marker === true ? ["inherit", "inherit", "inherit", "ignore", 4] : "inherit",
-  });
-  running = child;
-  const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve) => {
-    child.once("error", (error) => {
-      send({ type: "error", message: error.message });
-      resolve([127, null]);
+  let code: number | null = null;
+  let signal: NodeJS.Signals | null = null;
+  if (isMxc) {
+    if (stopping) throw new Error("stopped before the command started");
+    if (SandboxManager.spawnSandboxed === undefined) throw new Error("SandboxManager.spawnSandboxed is unavailable");
+    const mxcChild = await SandboxManager.spawnSandboxed(request.line, {
+      cwd: request.cwd,
+      env: filterMxcCallerEnv(request.env),
+      commandId,
     });
-    child.once("close", (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
-  });
+    running = {
+      kill: () => {
+        mxcChild.kill();
+        return true;
+      },
+    };
+    code = await relayMxcProcess(mxcChild);
+  } else {
+    const { argv, env } = await SandboxManager.wrapWithSandboxArgv(request.line, undefined, undefined, undefined, request.cwd, {
+      commandId,
+    });
+    if (stopping) throw new Error("stopped before the command started");
+    // The wrapper's environment is this process's, which holds the credentials' real values: never passed on.
+    const wrapperEnv = Object.fromEntries(Object.entries(env).filter(([name]) => request.credentials?.secrets[name] === undefined));
+    const child = spawn(argv[0] as string, argv.slice(1), {
+      cwd: request.cwd,
+      env: request.inheritEnv ? { ...wrapperEnv, ...request.env } : { ...request.env },
+      stdio: request.marker === true ? ["inherit", "inherit", "inherit", "ignore", 4] : "inherit",
+    });
+    running = child;
+    [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve) => {
+      child.once("error", (error) => {
+        send({ type: "error", message: error.message });
+        resolve([127, null]);
+      });
+      child.once("close", (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
+    });
+  }
   // The system log hands a refusal made just before the command exited a little after it: waited for, on macOS.
   if (process.platform === "darwin") await sleep(50);
   for (const violation of SandboxManager.getSandboxViolationStore().getViolationsForCommand(commandId))
@@ -143,7 +185,7 @@ process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
 // starts there is nothing to clean.
 let started = false;
 let stopping = false;
-let running: ChildProcess | undefined;
+let running: Pick<ChildProcess, "kill"> | undefined;
 process.on("SIGTERM", () => {
   stopping = true;
   if (!started) exit(143);

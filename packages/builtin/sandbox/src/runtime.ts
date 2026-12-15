@@ -45,6 +45,7 @@ import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 import { proxyCa, type ProxyCa } from "./ca.js";
 import { sandboxRuntime } from "./srt-module.js";
 import { unsupportedPlatformFailure } from "./host.js";
+import { joinWindowsArgv } from "./mxc.js";
 import { hostProcessPath, shellQuote, srtHelperConfig } from "./paths.js";
 import { TAVI_BWRAP, srtHelpersDirectory } from "./srt-cli.js";
 import { dialedHost, egressDenyLists, hostProcessEventOf, type HostProcessRequest } from "./egress.js";
@@ -985,9 +986,16 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
   let closed = false;
   let initialization: Promise<void> | undefined;
   const platform = options.platform ?? process.platform;
-  const compilePlatform: CompilePlatform = platform === "linux" ? "linux" : "darwin";
-  const mechanism = platform === "darwin" ? ("seatbelt" as const) : platform === "linux" ? ("bubblewrap" as const) : undefined;
-  const platforms = ["darwin", "linux"];
+  const compilePlatform: CompilePlatform = platform === "linux" ? "linux" : platform === "win32" ? "win32" : "darwin";
+  const mechanism =
+    platform === "darwin"
+      ? ("seatbelt" as const)
+      : platform === "linux"
+        ? ("bubblewrap" as const)
+        : platform === "win32"
+          ? ("mxc" as const)
+          : undefined;
+  const platforms = ["darwin", "linux", "win32"];
   /** The bubblewrap a run goes through, read now: `tavi sandbox setup --apply` (or `--remove`) while the owner runs is taken at the next run. */
   const bwrapPathNow = (): string | undefined => {
     if (typeof options.bwrapPath === "string") return options.bwrapPath;
@@ -1026,7 +1034,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
         fix: "start serve without --sandbox-tier unavailable, and unset TAVI_SANDBOX",
         ...withMechanism,
       };
-    if (platform !== "darwin" && platform !== "linux") {
+    if (platform !== "darwin" && platform !== "linux" && platform !== "win32") {
       const { cause, fix } = unsupportedPlatformFailure(platform);
       return { available: false, platforms, tier: "unavailable", detail: cause, fix, ...withMechanism };
     }
@@ -1561,14 +1569,15 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
 
     try {
       const tier = await admit(controller.signal);
-      await ensureInitialized();
+      if (platform !== "win32") await ensureInitialized();
       controller.signal.throwIfAborted();
-      const line = renderShellCommand(command);
+      const line = platform === "win32" ? joinWindowsArgv([command.command, ...(command.args ?? [])]) : renderShellCommand(command);
       // A run granted domains has its own proxy and allowlist, in its own srt host process. So does one
       // allowed to listen or use Unix sockets: srt reads those from its process-wide config, never a wrap's.
+      // On Windows, MXC BaseContainer has no argv wrapper, so every run executes in host-process via spawnSandboxed().
       const grants = policy.network.allow ? [...(policy.network.allowedHosts ?? [])] : [];
       const ownProcess = policy.local?.localBinding === true || (policy.local?.unixSocketsIn?.length ?? 0) > 0;
-      const networked = grants.length > 0 || (ownProcess && platform === "darwin");
+      const networked = grants.length > 0 || (ownProcess && platform === "darwin") || platform === "win32";
       // Its proxy's folder, made first: the run reads it though it lies in a denied place (`$XDG_RUNTIME_DIR`).
       egress = networked ? egressDirectory(sessionId) : undefined;
       // The one producer of srt's config: patterns on macOS, literals on Linux. On Linux srt runs its

@@ -9,6 +9,12 @@ export function hostProcessPath(): string {
   return existsSync(beside) ? beside : join(import.meta.dirname, "..", "dist", "host-process.mjs");
 }
 
+/** The per-child Windows MXC runner's entry: built beside this module, or, run from source, in the package's `dist/`. */
+export function mxcChildPath(): string {
+  const beside = join(import.meta.dirname, "mxc-child.mjs");
+  return existsSync(beside) ? beside : join(import.meta.dirname, "..", "dist", "mxc-child.mjs");
+}
+
 /** `value` as one POSIX shell word. */
 export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;

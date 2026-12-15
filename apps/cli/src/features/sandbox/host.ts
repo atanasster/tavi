@@ -172,9 +172,14 @@ export function offlineOwnerConfinement(dataDirectory: string): ConfinementPort 
 /** `inner`, with `denyRead` added to every launch's policy. */
 export function denyingRead(inner: ConfinementPort, denyRead: readonly string[]): ConfinementPort {
   if (denyRead.length === 0) return inner;
+  const withDenied = (launch: Parameters<ConfinementPort["wrap"]>[0]): Parameters<ConfinementPort["wrap"]>[0] => ({
+    ...launch,
+    policy: { ...launch.policy, denyRead: [...new Set([...launch.policy.denyRead, ...denyRead])] },
+  });
+  const innerSpawn = inner.spawn;
   return {
-    wrap: (launch) =>
-      inner.wrap({ ...launch, policy: { ...launch.policy, denyRead: [...new Set([...launch.policy.denyRead, ...denyRead])] } }),
+    wrap: (launch) => inner.wrap(withDenied(launch)),
+    ...(innerSpawn === undefined ? {} : { spawn: (launch, options) => innerSpawn.call(inner, withDenied(launch), options) }),
   };
 }
 
