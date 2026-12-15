@@ -25,6 +25,8 @@ export interface HostProcessRequest {
   /** The command's environment: its whole one with `inheritEnv: false`, else laid over the wrapper's. */
   readonly env: Readonly<Record<string, string>>;
   readonly inheritEnv: boolean;
+  /** Whether the caller supplied stdin bytes; when false, MXC closes child stdin immediately. */
+  readonly hasStdin?: boolean;
   /** No private or CGNAT address but these (`ConfinementPolicy.privateAddresses`): refused by number here, by name by srt's guard. */
   readonly privateAddresses?: { readonly except: readonly string[] };
   /**

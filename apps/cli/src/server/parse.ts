@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import { TOOL_PROFILES, type ToolProfile } from "@tavi/contracts";
 import { MESSAGING_PROFILE_TOOLS } from "../features/channels/profile.js";
@@ -543,7 +543,7 @@ export function parseServe(argv: readonly string[]): ParsedCommand {
   // Absolute: a video run starts in its own directory, where a relative path names nothing.
   for (const name of ["--video-ffmpeg", "--video-ffprobe"]) {
     const value = flags.get(name);
-    if (value !== undefined && !value.startsWith("/"))
+    if (value !== undefined && !isAbsolute(value) && !/^[A-Za-z]:[\\/]/.test(value))
       throw new UsageError(`${name} must be an absolute path, received ${JSON.stringify(value)}`, SERVE_USAGE);
   }
   const videoFfmpeg = flags.get("--video-ffmpeg");

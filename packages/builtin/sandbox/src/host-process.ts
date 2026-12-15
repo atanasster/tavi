@@ -50,17 +50,32 @@ import {
  * `reset()` runs before this process exits.
  */
 
-// fd 3 is one duplex channel (Node's extra stdio pipes are socketpairs): the request in, events out.
+// fd 3 is one duplex channel on POSIX (Node's extra stdio pipes are socketpairs): the request in, events out.
+// On Windows, Node's built-in IPC channel (`process.send`) carries the same request/events without fd-3 pipe quirks.
 // A confined long-lived child (`--request <file>`, `ConfinementPort`) has none: its request is a file, and nobody reads events.
 const requestFile = process.argv[2] === "--request" ? process.argv[3] : undefined;
-const control = requestFile === undefined ? new Socket({ fd: 3, readable: true, writable: true }) : undefined;
+const useIpc = requestFile === undefined && typeof process.send === "function";
+const control = requestFile === undefined && !useIpc ? new Socket({ fd: 3, readable: true, writable: true }) : undefined;
 const send = (event: HostProcessEvent): void => {
-  control?.write(`${JSON.stringify(event)}\n`);
+  if (useIpc) process.send?.(event);
+  else control?.write(`${JSON.stringify(event)}\n`);
 };
 /** Ends the channel, if there is one, then this process. */
 const exit = (code: number): void => {
-  if (control === undefined) process.exit(code);
-  else control.end(() => process.exit(code));
+  if (useIpc) {
+    setTimeout(() => {
+      try {
+        process.disconnect?.();
+      } catch {
+        // Ignore already-disconnected IPC channel.
+      }
+      process.exit(code);
+    }, 25);
+  } else if (control === undefined) {
+    process.exit(code);
+  } else {
+    control.end(() => process.exit(code));
+  }
 };
 
 async function readRequest(): Promise<HostProcessRequest> {
@@ -69,6 +84,12 @@ async function readRequest(): Promise<HostProcessRequest> {
     const request = JSON.parse(readFileSync(requestFile, "utf8")) as HostProcessRequest;
     const extra = process.argv.slice(4).map(shellQuote);
     return extra.length === 0 ? request : { ...request, line: `${request.line} ${extra.join(" ")}` };
+  }
+  if (useIpc) {
+    return await new Promise<HostProcessRequest>((resolve, reject) => {
+      process.once("message", (msg) => resolve(msg as HostProcessRequest));
+      process.once("disconnect", () => reject(new Error("no request on IPC")));
+    });
   }
   const lines = createInterface({ input: control as Socket });
   const first = await new Promise<string>((resolve, reject) => {
@@ -136,7 +157,7 @@ async function main(): Promise<void> {
         return true;
       },
     };
-    code = await relayMxcProcess(mxcChild);
+    code = await relayMxcProcess(mxcChild, { hasStdin: request.hasStdin ?? false });
   } else {
     const { argv, env } = await SandboxManager.wrapWithSandboxArgv(request.line, undefined, undefined, undefined, request.cwd, {
       commandId,
@@ -164,7 +185,7 @@ async function main(): Promise<void> {
     send({ type: "violation", line: violation.line });
   SandboxManager.cleanupAfterCommand();
   send({ type: "exit", code, signal });
-  await SandboxManager.reset();
+  await Promise.race([SandboxManager.reset().catch(() => undefined), sleep(1_500)]);
   exit(code ?? 1);
 }
 

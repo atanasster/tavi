@@ -64,10 +64,20 @@ try {
       }
     }
 
+    function Resolve-NpmCli {
+      $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+      if ($null -ne $nodeCmd) {
+        $candidate = Join-Path (Split-Path -Parent $nodeCmd.Source) "node_modules\npm\bin\npm-cli.js"
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+      }
+      return $null
+    }
+
     function Test-NodeFloor([string]$Floor) {
       $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-      $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
-      if ($null -eq $nodeCmd -or $null -eq $npmCmd) { return $null }
+      $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
+      $npmCli = Resolve-NpmCli
+      if ($null -eq $nodeCmd -or ($null -eq $npmCmd -and $null -eq $npmCli)) { return $null }
       $ver = (& node -p "process.versions.node" 2>$null)
       if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($ver)) { return $null }
       $ver = $ver.Trim()
@@ -295,7 +305,7 @@ public static extern System.IntPtr SendMessageTimeout(
       $resolverScript = @'
 const fs = require("node:fs");
 const path = require("node:path");
-const [work, previous, hadApp, releaseBase] = process.argv.slice(1);
+const [work, previous, hadApp, releaseBase] = process.argv.slice(2);
 const note = (message) => console.log(`tavi: ${message}`);
 const stop = (message) => {
   console.error(`tavi: ${message}`);
@@ -459,7 +469,12 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
         $env:npm_config_update_notifier = "false"
         $ErrorActionPreference = "Continue"
         try {
-          & npm install --no-audit --no-fund --ignore-scripts --loglevel=error @ExtraArgs
+          $npmCli = Resolve-NpmCli
+          if ($null -ne $npmCli) {
+            & node $npmCli install --no-audit --no-fund --ignore-scripts --loglevel=error @ExtraArgs 2>&1 | Out-Host
+          } else {
+            & npm.cmd install --no-audit --no-fund --ignore-scripts --loglevel=error @ExtraArgs 2>&1 | Out-Host
+          }
           return $LASTEXITCODE
         } finally {
           $ErrorActionPreference = $prevEap

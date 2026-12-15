@@ -6,6 +6,7 @@ import { evaluateGate, readPowerShellScript } from "@tavi/contracts";
 
 import { assessSandboxRun } from "../../src/features/approvals/call-assessors.js";
 import { encodedCommandRefusal, sandboxArgv, splitCommandLine } from "../../src/features/sandbox/command-line.js";
+import { readRootProblem } from "../../src/features/sandbox/parse.js";
 
 describe("Windows command-line splitting and PowerShell shell", () => {
   it("keeps backslashes literal in Windows paths when splitting", () => {
@@ -34,6 +35,14 @@ describe("Windows command-line splitting and PowerShell shell", () => {
     }
     expect(encodedCommandRefusal("pwsh", ["-Command", "Get-Location"])).toBeUndefined();
     expect(encodedCommandRefusal("node", ["-e", "console.log(1)"])).toBeUndefined();
+  });
+
+  it("accepts Windows project folders in --fs-root and refuses drive roots and Windows system folders", () => {
+    expect(readRootProblem("--fs-root", "C:\\projects\\demo")).toBeUndefined();
+    expect(readRootProblem("--fs-root", "C:\\")).toContain("system folder");
+    expect(readRootProblem("--fs-root", "C:\\Windows")).toContain("system folder");
+    expect(readRootProblem("--fs-root", "C:\\Windows\\System32")).toContain("inside the system folder");
+    expect(readRootProblem("--fs-root", "relative\\dir")).toContain("must be an absolute path");
   });
 });
 

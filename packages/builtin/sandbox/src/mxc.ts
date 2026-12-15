@@ -197,18 +197,24 @@ export interface MxcRelayProcess {
  * absorbs `EPIPE` on `stdin`, drains `stdout`/`stderr` before returning, and
  * always disposes the native handle in `finally`.
  */
-export async function relayMxcProcess(child: MxcRelayProcess): Promise<number> {
+export async function relayMxcProcess(child: MxcRelayProcess, options: { readonly hasStdin?: boolean } = {}): Promise<number> {
   const drainTasks: Promise<unknown>[] = [];
+  const pipeStdin = options.hasStdin !== false && !process.stdin.readableEnded;
+  const endChildStdin = (): void => {
+    try {
+      child.stdin?.end();
+    } catch {
+      // Ignore already-closed pipe.
+    }
+  };
   if (child.stdin !== null) {
     child.stdin.on("error", () => {});
-    process.stdin.pipe(child.stdin);
-    process.stdin.on("end", () => {
-      try {
-        child.stdin?.end();
-      } catch {
-        // Ignore already-closed pipe.
-      }
-    });
+    if (pipeStdin) {
+      process.stdin.pipe(child.stdin);
+      process.stdin.once("end", endChildStdin);
+    } else {
+      endChildStdin();
+    }
   }
   if (child.stdout !== null) {
     child.stdout.pipe(process.stdout, { end: false });
@@ -220,9 +226,27 @@ export async function relayMxcProcess(child: MxcRelayProcess): Promise<number> {
   }
   try {
     const { exitCode } = await child.wait();
-    await Promise.all(drainTasks);
+    if (drainTasks.length > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.all(drainTasks),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 500);
+            timer.unref();
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    }
     return exitCode;
   } finally {
+    if (child.stdin !== null && pipeStdin) {
+      process.stdin.off("end", endChildStdin);
+      process.stdin.unpipe(child.stdin);
+      process.stdin.pause();
+    }
     child.dispose();
   }
 }

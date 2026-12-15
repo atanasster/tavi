@@ -810,7 +810,7 @@ function runProcess(
               options.stdin === undefined ? "ignore" : "pipe",
               "pipe",
               "pipe",
-              "pipe",
+              process.platform === "win32" ? "ipc" : "pipe",
               ...(options.marker === undefined ? [] : [options.marker]),
             ],
           }),
@@ -822,19 +822,25 @@ function runProcess(
       child.stdin.end(options.stdin ?? "");
     }
     if (options.control !== undefined) {
-      const channel = child.stdio[3] as import("node:stream").Duplex | null | undefined;
-      if (channel !== null && channel !== undefined) {
+      if (process.platform === "win32") {
         const { onLine } = options.control;
-        let pending = "";
-        channel.on("data", (chunk: Buffer) => {
-          pending += chunk.toString("utf8");
-          for (let at = pending.indexOf("\n"); at >= 0; at = pending.indexOf("\n")) {
-            onLine(pending.slice(0, at));
-            pending = pending.slice(at + 1);
-          }
-        });
-        channel.on("error", () => undefined);
-        channel.write(`${options.control.request}\n`);
+        child.on("message", (msg) => onLine(JSON.stringify(msg)));
+        child.send?.(JSON.parse(options.control.request), () => undefined);
+      } else {
+        const channel = child.stdio[3] as import("node:stream").Duplex | null | undefined;
+        if (channel !== null && channel !== undefined) {
+          const { onLine } = options.control;
+          let pending = "";
+          channel.on("data", (chunk: Buffer) => {
+            pending += chunk.toString("utf8");
+            for (let at = pending.indexOf("\n"); at >= 0; at = pending.indexOf("\n")) {
+              onLine(pending.slice(0, at));
+              pending = pending.slice(at + 1);
+            }
+          });
+          channel.on("error", () => undefined);
+          channel.write(`${options.control.request}\n`);
+        }
       }
     }
     // The run's process group, through the one ladder every child Tavi starts shares (`@tavi/child-kit`).
@@ -1372,6 +1378,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
           ...(run.tag === undefined ? {} : { [RUN_TAG]: run.tag }),
         },
         inheritEnv: command.inheritEnv !== false,
+        hasStdin: command.stdin !== undefined,
         ...credentialsFor(policy, command, sessionId),
       };
       const placed = placeRun([process.execPath, hostProcessPath()], policy);
@@ -1579,7 +1586,8 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       const ownProcess = policy.local?.localBinding === true || (policy.local?.unixSocketsIn?.length ?? 0) > 0;
       const networked = grants.length > 0 || (ownProcess && platform === "darwin") || platform === "win32";
       // Its proxy's folder, made first: the run reads it though it lies in a denied place (`$XDG_RUNTIME_DIR`).
-      egress = networked ? egressDirectory(sessionId) : undefined;
+      // On Windows, MXC proxies listen on localhost TCP ports rather than Unix domain sockets.
+      egress = networked && platform !== "win32" ? egressDirectory(sessionId) : undefined;
       // The one producer of srt's config: patterns on macOS, literals on Linux. On Linux srt runs its
       // seccomp helper from its package inside the sandbox, which may sit in a denied folder (Tavi under $HOME).
       const reopened = [...(compilePlatform === "linux" ? [srtHelpersDirectory()] : []), ...(egress === undefined ? [] : [egress])];
@@ -1602,7 +1610,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
       // What this platform cannot express of the policy is said, never dropped silently.
       for (const entry of dropped) warn(`a run's policy entry was left out: ${entry}`);
       const bwrapPath = bwrapPathNow();
-      if (egress !== undefined)
+      if (egress !== undefined || platform === "win32")
         return stamped(
           await runNetworked({
             sessionId,
@@ -1611,7 +1619,7 @@ export function createRuntimeSandbox(options: RuntimeSandboxOptions = {}): Sandb
             policy,
             command,
             line,
-            directory: egress,
+            directory: egress ?? options.stateDirectory ?? tmpdir(),
             config,
             grants,
             bwrapPath,

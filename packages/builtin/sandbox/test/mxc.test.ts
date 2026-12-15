@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,10 +7,12 @@ import {
   filterMxcCallerEnv,
   joinWindowsArgv,
   probeWindowsMxcHost,
+  relayMxcProcess,
   wrapMxcSdk,
   type ExtendedMxcSdk,
   type MxcRequest,
 } from "../src/mxc.js";
+import { compile } from "../src/policy-compile.js";
 
 function sampleRequest(): MxcRequest {
   return {
@@ -174,5 +177,59 @@ describe("MXC BaseContainer helpers", () => {
     const result = await probeWindowsMxcHost({ sdk: fakeSdk, sessionId: 1, cwd: "C:\\work" });
     expect(result.available).toBe(false);
     expect(result.cause).toMatch(/BaseContainer/i);
+  });
+
+  it("closes child stdin immediately when hasStdin is false and disposes handle", async () => {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    let ended = false;
+    let disposed = false;
+    stdin.on("finish", () => {
+      ended = true;
+    });
+    stdout.end("ok");
+    stderr.end("");
+    const code = await relayMxcProcess(
+      {
+        stdin,
+        stdout,
+        stderr,
+        wait: async () => ({ exitCode: 0, timedOut: false }),
+        kill: () => {},
+        dispose: () => {
+          disposed = true;
+        },
+      },
+      { hasStdin: false },
+    );
+    expect(code).toBe(0);
+    expect(ended).toBe(true);
+    expect(disposed).toBe(true);
+  });
+
+  it("compiles win32 policy with denyEnv allowed and brokered masks refused", () => {
+    const fakeFs = {
+      kind: () => undefined,
+      list: () => [],
+      link: () => undefined,
+      real: (p: string) => p,
+      read: () => undefined,
+      foldsCase: () => true,
+    };
+    const policy = {
+      filesystem: { allowRead: ["C:\\work"], allowWrite: ["C:\\work"] },
+      network: { allow: false },
+      resources: { timeoutMs: 30_000, maxOutputBytes: 65_536 },
+    };
+    const compiled = compile(policy, { denyEnv: ["OPENAI_API_KEY"] }, "win32", fakeFs, { home: "C:\\Users\\test" });
+    expect(compiled.config.windows?.backend).toBe("mxc");
+    expect(compiled.config.credentials).toBeDefined();
+    expect(() =>
+      compile(policy, { denyEnv: [] }, "win32", fakeFs, {
+        home: "C:\\Users\\test",
+        masks: [{ name: "API_TOKEN", hosts: ["api.example.com"] }],
+      }),
+    ).toThrow(/TLS inspection/);
   });
 });

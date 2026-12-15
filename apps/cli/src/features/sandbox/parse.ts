@@ -1,4 +1,4 @@
-import { dirname, resolve as resolvePath } from "node:path";
+import { dirname, isAbsolute, resolve as resolvePath, win32 } from "node:path";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
@@ -91,6 +91,7 @@ export function parseSandbox(argv: readonly string[]): ParsedCommand {
 
 /** System folders no `--fs-root` or `--sandbox-read` may be, or hold: every confined child is denied those folders, and needs these. */
 const SYSTEM_FOLDERS = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/opt", "/System", "/Library"] as const;
+const WINDOWS_SYSTEM_FOLDERS = ["C:\\Windows", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\ProgramData"] as const;
 
 /**
  * Why `value` cannot be a folder given for chats (`--fs-root`, `--sandbox-read`):
@@ -99,10 +100,28 @@ const SYSTEM_FOLDERS = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/l
  * it. Undefined when it can be one.
  */
 export function readRootProblem(flag: string, value: string, nodePrefix: string = dirname(dirname(process.execPath))): string | undefined {
-  if (!value.startsWith("/")) return `${flag} must be an absolute path, received ${JSON.stringify(value)}`;
+  const isWinDrive = /^[A-Za-z]:[\\/]/.test(value);
+  if (!isAbsolute(value) && !isWinDrive) return `${flag} must be an absolute path, received ${JSON.stringify(value)}`;
   // The sandbox reads these as a pattern: a root spelled with one would make every chat's sandbox.run refuse.
   if (/[*?[\]]/.test(value))
     return `${flag} ${JSON.stringify(value)} has *, ?, [ or ] in its path, which the sandbox reads as a pattern; rename the folder to use it`;
+  if (isWinDrive || process.platform === "win32") {
+    const norm = (p: string): string => win32.resolve(p).replace(/\\+$/, "").toLowerCase();
+    const path = norm(value);
+    const isDriveRoot = /^[a-z]:$/.test(path);
+    const withinWin = (inner: string, outer: string): boolean => inner === outer || inner.startsWith(`${outer}\\`);
+    const system = isDriveRoot
+      ? `${path.toUpperCase()}\\`
+      : WINDOWS_SYSTEM_FOLDERS.find((folder) => withinWin(norm(folder), path) || withinWin(path, norm(folder)));
+    if (system !== undefined) {
+      const relation = norm(system) === path ? "" : withinWin(path, norm(system)) ? "inside " : "a folder holding ";
+      return `${flag} ${JSON.stringify(value)} is ${relation}the system folder ${system}, which every confined child must read; give the project folder itself`;
+    }
+    const nodeDir = win32.dirname(process.execPath);
+    if (withinWin(path, norm(nodeDir)) || withinWin(norm(nodeDir), path))
+      return `${flag} ${JSON.stringify(value)} ${withinWin(path, norm(nodeDir)) ? "is in" : "holds"} ${nodeDir}, which the Node Tavi runs on loads from; give the project folder itself`;
+    return undefined;
+  }
   const path = resolvePath(value);
   const within = (inner: string, outer: string): boolean => outer === "/" || inner === outer || inner.startsWith(`${outer}/`);
   const system = path === "/" ? "/" : SYSTEM_FOLDERS.find((folder) => within(folder, path));

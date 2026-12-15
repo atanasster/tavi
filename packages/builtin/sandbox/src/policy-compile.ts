@@ -1009,7 +1009,7 @@ export function compile(
     };
   }
   if (platform === "win32") {
-    if (credentials !== undefined) {
+    if ((options.masks?.length ?? 0) > 0) {
       throw new TaviError(
         "UNAVAILABLE",
         "brokered credential injection (TLS inspection) is not supported under Windows MXC BaseContainer; run Tavi inside WSL2 for credential-carrying commands",
@@ -1041,6 +1041,7 @@ export function compile(
           denyWrite,
         },
         windows: { backend: "mxc" },
+        ...(credentials === undefined ? {} : { credentials }),
       },
       dropped,
     };
