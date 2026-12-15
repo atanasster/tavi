@@ -61,7 +61,7 @@ If Tavi does not work as it did after a change, run `tavi plugins install --roll
 
 ## What Tavi will and won't do
 
-Packs change only in an install the prebuilt installer made: in a copy of Tavi built from source every pack is present, and on Windows packs change by installing Tavi again, for now. No package's install script runs, and Tavi's packages go only into `~/.tavi` (Chromium for the browser pack goes to Playwright's own cache). A change that fails leaves Tavi as it was and says what npm said. While `tavi serve` runs from the install, a change waits for you to stop it, unless `--restart` and a service manager will start it again. Your data directory is never touched: a removed pack's plugin settings and data stay.
+Packs change only in an install the prebuilt installer made: in a copy of Tavi built from source every pack is present. No package's install script runs, and Tavi's packages go only into `~/.tavi` (`%LOCALAPPDATA%\Programs\tavi` on Windows; Chromium for the browser pack goes to Playwright's own cache). A change that fails leaves Tavi as it was and says what npm said. While `tavi serve` runs from the install, a change waits for you to stop it, unless `--restart` and a service manager will start it again. Your data directory is never touched: a removed pack's plugin settings and data stay.
 
 ## Related
 

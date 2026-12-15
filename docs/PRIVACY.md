@@ -10,7 +10,10 @@ the features listed below, and only when you use them.
   database and never leave it. The agent framework's tracing to LangSmith
   stays off even when `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` or their
   like are set in your environment for another program: the owner clears
-  them before every run, for itself and the processes it starts.
+  them before every run, for itself and the processes it starts. On Windows 11,
+  Tavi never enables Microsoft MXC SDK telemetry (`setTelemetryConsent` is
+  never called, and `tavi sandbox check` reports the SDK's telemetry consent
+  state so you can verify it stays `undetermined` / off).
 - **No account.** Tavi has no service of its own to sign in to.
 
 ## What reaches the network, and when

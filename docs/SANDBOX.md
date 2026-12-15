@@ -68,8 +68,8 @@ by the `@tavi/plugin-sandbox` package:
 |---|---|---|
 | macOS | Seatbelt (built in) | nothing |
 | Linux | bubblewrap with seccomp | `bubblewrap`, `socat` and `ripgrep` from your package manager; on some distributions a one-time root step (`tavi sandbox setup`) |
-| WSL2 | bubblewrap with seccomp, as Linux | as Linux; see [WSL2](#wsl2) |
-| Windows | — | not supported: srt's Windows backend is alpha and Tavi does not use it yet, so sandboxed tools are refused; separately, `tavi serve` refuses to start until its named pipe is proven. WSL1 has no namespaces |
+| Windows 11 | MXC BaseContainer (`@microsoft/mxc-sdk` via `@tavi/sandbox-windows`) | Windows 11 24H2 (`26100.9278`+) / 25H2 (`26200.9278`+) / 26H2 (`26300.9550`+) in an interactive desktop session (Session 1+); Visual C++ 2015–2022 Redistributable. See [WINDOWS.md](WINDOWS.md) |
+| WSL2 | bubblewrap with seccomp, as Linux | as Linux; fallback for older Windows builds, Windows Server, Session 0, or brokered credential injection; see [WSL2](#wsl2) |
 
 On Linux one host check — the host's facts plus a live probe of the compiled
 `sandbox.run` policy — settles a **tier** that `sandbox.run`, MCP stdio

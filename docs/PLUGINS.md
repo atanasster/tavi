@@ -106,9 +106,8 @@ needs. A removed pack's plugins keep their settings, which apply again once it
 is back; while it is out, `enabled` is ignored. Neither runs while a `tavi
 serve` runs from the install, unless `--restart`, which stops one run by a
 unit from `tavi service unit` (`TAVI_SERVICE=1`) after the swap for its service
-manager to start it again. In a source
-checkout every pack is present; on Windows packs are managed by reinstalling for
-now. [Install only what a device needs](use-cases/run-and-maintain/install-only-what-a-device-needs.md)
+manager to start it again. In a source checkout every pack is present.
+[Install only what a device needs](use-cases/run-and-maintain/install-only-what-a-device-needs.md)
 walks through it.
 
 A **core** plugin provides a service other plugins need and cannot be disabled.

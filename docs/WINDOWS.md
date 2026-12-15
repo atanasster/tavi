@@ -1,48 +1,68 @@
 # Tavi on Windows
 
-Tavi runs on Windows today inside **WSL2**, as Linux, with its sandbox. Native
-Windows support is being built: what already works, and what is still refused,
-is below.
+Tavi runs **natively on Windows 11** with a one-line PowerShell installer, a
+private named-pipe owner, and Microsoft's **MXC BaseContainer** OS sandbox — no
+WSL2 or Ubuntu required. **WSL2** remains supported as a fallback for older
+Windows builds, Windows Server, headless services, or brokered credential
+injection.
 
-## WSL2 (recommended)
+## Native Windows 11 (recommended)
 
-Install WSL2 and a Linux distribution from an administrator PowerShell, then
-install Tavi inside the distribution as on Linux (see the
-[README](../README.md#quick-install)):
+### Requirements
+
+- **Windows 11** 24H2 (build `26100.9278`+), 25H2 (`26200.9278`+), or 26H2
+  (`26300.9550`+), x64 or ARM64. Windows Server is not supported natively.
+- **Node.js `>= 24.15.0`** (with `npm`). If missing, `install.ps1` offers to
+  install it with `winget install OpenJS.NodeJS.24`.
+- **Microsoft Visual C++ 2015–2022 Redistributable** (`vcruntime140.dll`),
+  needed by native addons (`winget install Microsoft.VCRedist.2015+.x64` or
+  `.arm64`). `install.ps1` and `tavi doctor` check for it.
+- An **interactive desktop session** (Session 1+): Windows restricts
+  BaseContainer creation in Session 0 (non-interactive services and SSH
+  sessions).
+
+### Quick install (`install.ps1`)
+
+Open PowerShell and run:
 
 ```powershell
-wsl --install
+irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 ```
 
-- Inside the distribution install Node.js 24.15.0 or later, pnpm
-  (`corepack enable`), Git, and `bubblewrap`, `socat` and `ripgrep` for the
-  sandbox. Clone into your Linux home (`cd ~`), not under `/mnt`, then run
-  `tavi sandbox check`.
-- Keep the data directory on the Linux filesystem (the default
-  `~/.local/share/tavi`). Every command that opens it refuses one on a Windows
-  drive under `/mnt` (or any other 9p mount).
-- The Windows drives are closed to sandboxed commands, under `/mnt` or wherever
-  `/etc/wsl.conf` mounts them, as other mounted drives are, and so is WSL's
-  interop, which would start a Windows program outside the sandbox. Attach a
-  folder there to work in it.
-- WSL stops a distribution soon after its last terminal closes, and `tavi serve`
-  with it. `tavi doctor`, `tavi service unit` and `tavi onboard` say which
-  `.wslconfig` settings keep it running.
-- WSL1 cannot run the sandbox: move the distribution to WSL2 with
-  `wsl --set-version <distro> 2`.
+`install.ps1` verifies `packs.json`, `tavi-lock.json` and every tarball against
+`SHA256SUMS` using `Get-FileHash`, installs into `%LOCALAPPDATA%\Programs\tavi\app`
+with `--ignore-scripts`, writes `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`
+(never a `.ps1` shim, so stock PowerShell execution policy does not block it),
+and adds `bin` to your user `PATH`.
 
-[SANDBOX](SANDBOX.md#wsl2) has the details.
+Environment variables mirror `install.sh`:
 
-## Native Windows
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `TAVI_INSTALL_PROFILE` | `full` | `full` (all packs) or `device` (core + `sandbox-windows`) |
+| `TAVI_PACKS` | — | Comma-separated packs to add (`pdf,telegram`) |
+| `TAVI_VERSION` | latest | Release version (e.g. `0.5.0`) |
+| `TAVI_HOME` | `%LOCALAPPDATA%\Programs\tavi` | Install root (`app`, `app.old`, `cache`) |
+| `TAVI_BIN_DIR` | `$TAVI_HOME\bin` | Where `tavi.cmd` is written |
+| `TAVI_SKIP_CHROMIUM` | `0` | `1` skips Playwright and Chromium |
+| `TAVI_RELEASE_BASE` | GitHub Releases | Custom URL or local release folder |
+| `TAVI_ROLLBACK` | `0` | `1` swaps back to `app.old`, downloading nothing |
+| `TAVI_NO_PROMPT` | `0` | `1` disables interactive `winget` prompts |
 
-### Install
+Then verify the sandbox and set up a model:
 
-**Native Windows is partially supported:** `tavi serve` runs natively, while
-sandboxed tools are still refused (below). For sandboxed tools, use WSL2.
+```powershell
+tavi sandbox check
+tavi onboard
+tavi serve
+```
 
-Tavi runs from a clone of this repository; there is no npm package or `winget`
-package yet. You need Node.js 24.15.0 or later (x64 or arm64), pnpm, Git, and the
-Microsoft Visual C++ runtime, which Tavi's native modules load:
+In another terminal, run `tavi chat` or `tavi ui`. The data directory is
+`%LOCALAPPDATA%\tavi` unless `--data-dir` or `TAVI_DATA_DIR` names another.
+Manage capability packs after install with `tavi plugins available`,
+`tavi plugins install <pack>`, and `tavi plugins remove <pack>`.
+
+### Building from source
 
 ```powershell
 winget install Microsoft.VCRedist.2015+.x64   # .arm64 on Windows on Arm
@@ -55,60 +75,110 @@ $taviCli = "$PWD\scripts\tavi.mjs"
 function tavi { node $taviCli @args }
 ```
 
-Add the two `tavi` lines to your `$PROFILE` to keep the command in new
-windows. `tavi doctor` reports whether the Visual C++ runtime is installed
-(`vcRuntime`) and names the `winget` line for your processor when it is not.
-The data directory is `%LOCALAPPDATA%\tavi` unless `--data-dir` or
-`TAVI_DATA_DIR` names another.
+Add the two `tavi` lines to your `$PROFILE` to keep the command in new windows.
 
-### What works, and what is refused
+### How native Windows works
 
-- **`tavi serve` runs natively** on a private named pipe proven against a second
-  Windows account in CI.
-- **The sandbox is not used on Windows yet.** Every tool that needs it (shell
-  commands, MCP stdio servers, the PDF and video children) is refused, never run
-  unconfined by default. `tavi doctor` reports the sandbox unavailable and names
-  WSL2 as the fix.
-- **The owner's endpoint** is a named pipe with an access list for your account,
-  SYSTEM and Administrators only, refusing network logons. A client checks the
-  pipe's owner before it sends its cookie.
-- **Private files** (the cookie, credentials, the policy file, the data
-  directory) are held to the same rule by their access lists. When one is not,
-  Tavi refuses it and prints the `icacls` line that fixes it.
-- **The credential key** can be kept in Windows Credential Manager
-  (`tavi credentials key --to-keychain`; see [CONFIGURATION](CONFIGURATION.md)).
-- **Children Tavi starts** run in a Job Object that ends with Tavi, so nothing it
-  started outlives it.
-- **Folder tools** never read or write Windows's own key stores (Credential
-  Manager's files, DPAPI keys, the GitHub CLI's and gcloud's tokens) nor what
-  runs at logon (the Startup folder, PowerShell profiles), as on macOS and
-  Linux they never touch `~/.ssh` or a shell's startup files.
-- **The browser** relies on Chromium's own sandbox, as on macOS. Names resolve
-  only through Tavi's proxy, a site is never offered your Windows sign-in, and a
-  `file://` URL naming a network share is refused ([BROWSER](BROWSER.md)).
-- **URLs** open in your browser through the Windows shell (`ShellExecuteW`).
+- **Owner & IPC:** `tavi serve` listens on a private named pipe with a DACL
+  allowing only your SID, `SYSTEM`, and `Administrators`, and explicitly
+  denying `NT AUTHORITY\NETWORK` (`(D;;GA;;;NU)`). Clients verify the pipe's
+  owner before sending the auth cookie (proven against a second Windows account
+  in CI).
+- **Private files:** The data directory, SQLite database, cookie, credentials
+  and policy file are enforced by NTFS ACLs. If an ACL is too broad, Tavi
+  refuses to start and prints the exact `icacls` command to fix it.
+- **Credential key:** Keep the encryption key in Windows Credential Manager
+  with `tavi credentials key --to-keychain` ([CONFIGURATION](CONFIGURATION.md)).
+- **OS sandbox (MXC BaseContainer):** Shell commands (`sandbox.run`), local MCP
+  stdio servers, plugin workers, `plugins.validate`, and PDF/video children run
+  inside Microsoft's MXC BaseContainer (`@microsoft/mxc-sdk` via
+  `@tavi/sandbox-windows`, installed only on `win32`). `tavi sandbox check`
+  probes BaseContainer live and verifies MXC telemetry consent remains off
+  (`undetermined`).
+- **PowerShell shell & fail-closed approvals:** Shell lines in `sandbox.run`
+  run through `pwsh.exe` if installed, else Windows PowerShell 5.1, with
+  `-NoLogo -NoProfile -NonInteractive` and UTF-8 output encoding. A fail-closed
+  PowerShell reader produces `pwsh:` approval subjects (never matching bash
+  allow rules), flags obfuscation/metacharacters as opaque (`once` only), and
+  hard-refuses `-EncodedCommand` (in every prefix spelling).
+- **Process cleanup:** Children Tavi starts are bound to a Windows Job Object
+  (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), so nothing outlives Tavi.
+- **Browser:** Relies on Chromium's own sandbox (as on macOS). DNS resolves
+  only through Tavi's proxy, Windows integrated authentication is never offered
+  to a site, and `file://` URLs naming network/UNC shares are refused
+  ([BROWSER](BROWSER.md)).
 
-### Starting at logon
+### Starting at logon (Task Scheduler)
 
 `tavi service unit --kind task --out dev.tavi.serve.xml` writes a Task
-Scheduler task that starts the owner when you log on, as you, never elevated,
-with no console window, and restarts it after an error exit. Install it with
-`schtasks /Create /TN dev.tavi.serve /XML dev.tavi.serve.xml`
-([CLI](CLI.md#windows-a-logon-task)).
+Scheduler XML unit that starts `tavi serve` when you log on, in your
+interactive desktop session (never elevated, no console window, restarts on
+error exit):
 
-### Antivirus
+```powershell
+tavi service unit --kind task --out dev.tavi.serve.xml
+schtasks /Create /TN dev.tavi.serve /XML dev.tavi.serve.xml
+```
 
-Tavi stages no helper program of its own on Windows yet, so it needs no
-antivirus exclusion. The sandbox helper that will confine tools natively is
-staged under `%ProgramData%\tavi\srt-win` once it ships, and this page will
-say whether to exclude it if your antivirus slows or blocks it.
+See [CLI](CLI.md#windows-a-logon-task) and
+[Keep Tavi running](use-cases/get-started/keep-tavi-running.md).
+
+### Known limits on native Windows
+
+1. **OS floor & Windows Server:** Requires Windows 11 24H2 (`26100.9278`+),
+   25H2 (`26200.9278`+), or 26H2 (`26300.9550`+). Older builds and Windows
+   Server fail `tavi sandbox check` and stay fail-closed (use WSL2).
+2. **Interactive session only (no Session 0):** MXC BaseContainer and Tavi's
+   named-pipe DACL require an interactive desktop logon session (Session 1+).
+   Non-interactive Windows Services and SSH sessions land in Session 0, where
+   `tavi sandbox check` refuses with an explicit Session 0 message. Use the
+   logon task (`--kind task`) rather than a Windows Service.
+3. **No brokered credential injection (TLS inspection):** MXC BaseContainer
+   does not support TLS-terminating credential injection yet. Commands or MCP
+   servers that require brokered credential masks are refused with a clear
+   message pointing to WSL2.
+4. **No per-filename write-only denies:** BaseContainer enforces path-level
+   `readwritePaths`, `readonlyPaths`, and `deniedPaths`. Tavi's SDK wrapper
+   keeps `.git/config` read-only and materializes missing `.git/hooks` denies;
+   write-only filename globs (such as `.vscode`) are logged as policy warnings.
+5. **No cgroup memory/CPU hard caps:** Resource caps rely on Job Objects and
+   per-run timeouts; memory/CPU limits are advisory as on macOS.
+
+---
+
+## WSL2 (fallback)
+
+Use **WSL2** if you are on Windows 10, an older Windows 11 build, Windows
+Server, need a headless service outside Session 1, or need brokered credential
+injection (TLS inspection).
+
+Install WSL2 and a Linux distribution from an administrator PowerShell, then
+install Tavi inside the distribution as on Linux ([README](../README.md#quick-install)):
+
+```powershell
+wsl --install
+```
+
+- Inside the distribution install Node.js 24.15.0 or later and `bubblewrap`,
+  `socat` and `ripgrep` for the sandbox, then run `tavi sandbox check`.
+- Keep the data directory on the Linux filesystem (`~/.local/share/tavi`).
+  Every command that opens it refuses one on a Windows drive under `/mnt` (or
+  any other 9p mount).
+- Windows drives under `/mnt` (or wherever `/etc/wsl.conf` mounts them) and WSL
+  interop (`/run/WSL`) are closed to sandboxed commands. Attach a folder there
+  to work in it.
+- WSL stops a distribution soon after its last terminal closes; `tavi doctor`,
+  `tavi service unit` and `tavi onboard` say which `.wslconfig` settings keep
+  it running.
+- WSL1 cannot run the sandbox: move the distribution to WSL2 with
+  `wsl --set-version <distro> 2`.
+
+[SANDBOX](SANDBOX.md#wsl2) has the details.
 
 ### Tested on
 
-The `windows` CI job builds, lints and type-checks Tavi on Windows x64, runs
-the repository's own checks, which must pass, and every workspace's unit tests,
-which do not fail the job yet. The `windows-arm` job loads the native modules,
-builds and type-checks Tavi on Windows 11 on Arm, and runs the repository's
-own checks.
-Tests that need POSIX are listed, each with its reason, in `POSIX_ONLY`
+The `windows` CI job builds, lints and type-checks Tavi on Windows x64 and runs
+the gating two-user `tavi serve` security proof and Windows unit tests. The
+`windows-arm` job builds, type-checks, and probes MXC BaseContainer on Windows
+11 on Arm. Tests that need POSIX are listed in `POSIX_ONLY`
 (`packages/test-support/src/posix-only.ts`).

@@ -9,11 +9,14 @@ are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 ## Set up
 
 You need Node.js `>= 24.15.0`, pnpm `12.16.1` (`corepack enable`; the
-repository pins it in `packageManager`), and macOS, Linux or WSL2. Native
-Windows is not supported for running Tavi yet; to build and test there, see
-[WINDOWS](WINDOWS.md#install), which also needs the Microsoft Visual C++
-runtime. This page builds Tavi from a clone; to install a prebuilt release
-instead, see the [README](../README.md#quick-install) and [Releases](#releases).
+repository pins it in `packageManager`), and macOS, Linux, Windows 11, or WSL2.
+On native Windows 11, also install the Microsoft Visual C++ 2015–2022
+Redistributable ([WINDOWS](WINDOWS.md#building-from-source)). To run tests
+against a remote Windows 11 machine over SSH (including interactive Session 1
+MXC sandbox tests via a one-off scheduled task), use `scripts/windows-remote.sh`
+(`sync`, `run`, `exec`, `console`, `test`). This page builds Tavi from a clone;
+to install a prebuilt release instead, see the
+[README](../README.md#quick-install) and [Releases](#releases).
 
 - `pnpm install` refuses a Node.js older than the floor.
 - On Node 25 and later, run `npm install -g corepack` before `corepack enable`.

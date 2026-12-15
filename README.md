@@ -9,7 +9,7 @@
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-e9a62b">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-1f6b55"></a>
   <img alt="Node.js 24.15 or later" src="https://img.shields.io/badge/node-%E2%89%A5%2024.15-1f6b55">
-  <img alt="macOS, Linux and WSL2" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20WSL2-1f6b55">
+  <img alt="macOS, Linux and Windows 11" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows%2011-1f6b55">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-e9a62b">
 </p>
 
@@ -138,10 +138,10 @@ or decides without loosening who may read, approve or erase. See
 [examples](examples/README.md).
 
 **Isolated by the operating system.** A plugin is installed as a pinned
-snapshot you approve, and runs in a worker confined by macOS Seatbelt or Linux
-bubblewrap. It sees its own folder, reaches only the hosts it declared, and
-never holds your real keys: a proxy swaps them in on the way out
-([SANDBOX](docs/SANDBOX.md)).
+snapshot you approve, and runs in a worker confined by macOS Seatbelt, Linux
+bubblewrap, or Windows 11 MXC BaseContainer. It sees its own folder, reaches
+only the hosts it declared, and never holds your real keys: on macOS and Linux
+a proxy swaps them in on the way out ([SANDBOX](docs/SANDBOX.md)).
 
 **Governed memory and tainted context.** The model can propose a memory but not
 keep one, and recalled memories reach it as quoted data, never as instructions.
@@ -154,16 +154,23 @@ is in [ARCHITECTURE](docs/ARCHITECTURE.md).
 
 ## Quick install
 
-On macOS, Linux or WSL2 with Node.js `>= 24.15.0`, install the latest release:
+On **macOS, Linux or WSL2** with Node.js `>= 24.15.0`, install the latest release:
 
 ```bash
 curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 ```
 
-The installer checks every package against the release's `packs.json` and
-`SHA256SUMS`, installs them into `~/.tavi/app` at the third-party versions the
+On **Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+, x64 or ARM64) in PowerShell:
+
+```powershell
+irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
+```
+
+Both installers check every package against the release's `packs.json` and
+`SHA256SUMS`, install them into one private tree (`~/.tavi/app` on macOS/Linux,
+`%LOCALAPPDATA%\Programs\tavi\app` on Windows) at the third-party versions the
 release's `tavi-lock.json` pins, without running any package's install script,
-and links `tavi` into `~/.local/bin`, with Playwright and
+and put `tavi` on your `PATH` (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`), with Playwright and
 Chromium for the browser tools. Releases are checked by HTTPS plus the
 release's own `SHA256SUMS` and are not yet signed, so the check catches a
 damaged or mismatched download but not a release altered at its source. By
@@ -230,7 +237,8 @@ login, see [OPERATIONS](docs/OPERATIONS.md).
 | --- | --- | --- |
 | Required | Node.js `>= 24.15.0` | everything |
 | From source | pnpm `12.16.1` | building from a clone (`corepack enable`); the installer needs only npm |
-| Linux | bubblewrap, socat and ripgrep | the sandbox (macOS has one built in); `tavi sandbox check` says what is missing |
+| Linux | bubblewrap, socat and ripgrep | the sandbox (macOS and Windows 11 have one built in); `tavi sandbox check` says what is missing |
+| Windows 11 | Visual C++ 2015–2022 Redistributable | native modules (`winget install Microsoft.VCRedist.2015+.x64` or `.arm64`); `install.ps1` and `tavi doctor` check for it |
 | Optional | Chromium | the browser tools and PDF reports; the installer and `pnpm install` install it |
 | Optional | FFmpeg, whisper.cpp | the video tools, and transcription of videos and voice messages (setup's Voice messages step installs both with Homebrew and downloads a speech model; or `brew install whisper-cpp ffmpeg` and a ggml model; see [VIDEO](docs/VIDEO.md#voice-messages-and-other-audio)) |
 | Optional | uv | Python MCP servers |
@@ -239,24 +247,31 @@ login, see [OPERATIONS](docs/OPERATIONS.md).
 
 ### Platforms
 
-Tavi runs on **macOS**, **Linux** and **WSL2** on Windows.
+Tavi runs natively on **macOS**, **Linux**, and **Windows 11** (24H2 build
+26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+; x64 or ARM64). Windows
+Server and older Windows builds are not supported natively.
 
-**Native Windows is not supported yet.** Tavi's safety rests on three things
-Windows does differently. The owner's endpoint is a named pipe with an access
-list for your account, SYSTEM and Administrators only; private files are held
-to the same rule by their access lists; and the credential key can be kept in
-Windows Credential Manager. Until the pipe has been proven against a second
-account in CI, `tavi serve` refuses to start there. The OS sandbox that confines
-commands, plugins and file parsers is not used on Windows yet, so `tavi doctor`
-reports it unavailable and names WSL2 as the fix. Children Tavi starts end with
-it (Job Objects), and `tavi service unit --kind task` renders the logon task
-for when `serve` runs there (do not install it yet). [WINDOWS](docs/WINDOWS.md)
-has the details.
+On **native Windows 11**, `tavi serve` runs on a private named pipe (proven
+against a second Windows account in CI), private files use owner-only NTFS
+access lists, the credential key can live in Windows Credential Manager, child
+processes are bound to a Job Object, and commands, local MCP servers, plugins
+and PDF/video children run inside Microsoft's MXC BaseContainer sandbox in an
+interactive desktop session. Shell commands run in PowerShell (`pwsh.exe` if
+installed, else Windows PowerShell 5.1) behind a fail-closed approval reader.
+[WINDOWS](docs/WINDOWS.md) has the details and limits (including Session 0 and
+brokered credential injection).
 
-**WSL2** runs Tavi as Linux, sandbox included, with the Windows drives under
-`/mnt` closed to sandboxed commands as other mounted drives are (attach a folder
-there to work in it). A CI job covers it on demand ([SANDBOX](docs/SANDBOX.md#wsl2)).
-WSL1 cannot run the sandbox. On WSL2 keep the data directory on the Linux filesystem (the default `~/.local/share/tavi`): every command that opens it refuses one on a Windows drive under `/mnt`. WSL stops a distribution soon after its last terminal closes, `tavi serve` with it; `tavi doctor`, `tavi service unit` and `tavi onboard` say which `.wslconfig` settings keep it running.
+**WSL2** remains supported as a Linux fallback — for older Windows builds,
+Windows Server, headless Session 0 services, or commands that need brokered
+credential injection (TLS inspection). Inside WSL2, Tavi runs as Linux with
+bubblewrap, with the Windows drives under `/mnt` closed to sandboxed commands
+as other mounted drives are (attach a folder there to work in it). A CI job
+covers it on demand ([SANDBOX](docs/SANDBOX.md#wsl2)). WSL1 cannot run the
+sandbox. On WSL2 keep the data directory on the Linux filesystem (the default
+`~/.local/share/tavi`): every command that opens it refuses one on a Windows
+drive under `/mnt`. WSL stops a distribution soon after its last terminal
+closes, `tavi serve` with it; `tavi doctor`, `tavi service unit` and
+`tavi onboard` say which `.wslconfig` settings keep it running.
 
 **Small devices.** On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
 runs SQLite in-process with a small cache, `tavi config set tools.profile compact`

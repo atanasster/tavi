@@ -556,8 +556,10 @@ it again finishes.
 4. Start `tavi serve`; it applies new migrations.
 5. Restart `tavi ui` and any other long-running client.
 
-With the prebuilt installer (`install.sh`, [README](../README.md#quick-install)),
-step 3 is running it again with the same `TAVI_HOME`. It builds the new release
+With the prebuilt installer (`install.sh` on macOS/Linux/WSL2, `install.ps1` on
+Windows 11; [README](../README.md#quick-install)),
+step 3 is running it again with the same `TAVI_HOME` (default `~/.tavi` on
+POSIX, `%LOCALAPPDATA%\Programs\tavi` on Windows). It builds the new release
 in `$TAVI_HOME/app.new` and swaps it in only once it is complete, so a failed
 install leaves the one before it working; one install into a home runs at a
 time. It installs the packs `$TAVI_HOME/app/.tavi-install.json` lists (an

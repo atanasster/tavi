@@ -1167,6 +1167,16 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
 Model connections, provider keys and their roles are in
 [CONFIGURATION.md](CONFIGURATION.md).
 
+## Native Windows 11 security boundaries
+
+On native Windows 11 (24H2 build `26100.9278`+, 25H2 `26200.9278`+, or 26H2 `26300.9550`+), Tavi enforces the same single-user isolation model using Windows-native primitives:
+
+- **Owner IPC:** `tavi serve` creates a named pipe with an explicit DACL allowing only the owner SID, `SYSTEM`, and `Administrators`, and denying `NT AUTHORITY\NETWORK` (`(D;;GA;;;NU)`). Clients verify the pipe's owner SID before sending the auth cookie (proven against a second unprivileged Windows account in CI).
+- **Private files & secrets:** Data directories, cookies, keys, and databases require owner-only NTFS ACLs (refusing world-readable directories with the exact `icacls` fix command). Credential encryption keys can be stored in Windows Credential Manager (`tavi credentials key --to-keychain`).
+- **Process containment:** Child processes are assigned to a Windows Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+- **OS sandbox (MXC BaseContainer):** Shell commands, local MCP servers, plugin workers, `plugins.validate`, and PDF/video children run inside Microsoft's MXC BaseContainer in interactive desktop sessions (Session 1+). Session 0 (non-interactive services and SSH) is refused fail-closed. `.git/config` is pinned read-only and missing `.git/hooks` targets are materialized before spawning so the container cannot create them. Brokered credential injection (TLS inspection) is not supported under MXC and is refused fail-closed (use WSL2 when needed); per-filename write-only globs cannot be expressed in BaseContainer and are reported as warnings.
+- **PowerShell approval reader:** Shell lines run in PowerShell (`pwsh.exe` else Windows PowerShell 5.1) with `-NoLogo -NoProfile -NonInteractive`. A fail-closed PowerShell reader emits `pwsh:`-prefixed subjects (never matching bash allow rules), marks metacharacters/expansion/obfuscation opaque (`once` only), and hard-refuses `-EncodedCommand` in every prefix spelling.
+
 ## Architecture
 
 The security and governance pipeline spans `@tavi/contracts`, `@tavi/runtime`, `@tavi/agent-host`, and `@tavi/cli`:

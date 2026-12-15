@@ -273,7 +273,7 @@ with its fix:
 | running as root without `CAP_SETFCAP` | run Tavi as an ordinary user |
 | a container that blocks user namespaces (Docker's default seccomp profile) | run it with `--security-opt seccomp=unconfined`, then `--nested` if it masks `/proc`; or `--unsandboxed` |
 | a container that masks `/proc` | `--nested` |
-| Windows | WSL2, or a remote server |
+| Windows | MXC BaseContainer on Windows 11 (Session 1+; without brokered credential injection), WSL2, or a remote server |
 
 On Ubuntu, `tavi sandbox setup` prints the one-time root block: a Tavi-owned
 copy of the distribution's bubblewrap under its own AppArmor profile, which MCP
