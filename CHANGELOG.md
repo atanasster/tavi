@@ -4,7 +4,11 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
-## Unreleased
+## 0.6.0 — 2026-12-15
+
+Tavi runs natively on Windows 11 (x64 and ARM64) without WSL2, ships
+installable capability packs with rollback, and adds board/device sensors
+and model-server units.
 
 ### Upgrading
 
@@ -40,6 +44,24 @@ change behaviour or stored data.
 
 ### Added
 
+- Native Windows 11 support (24H2 build 26100.9278+, 25H2 26200.9278+, or
+  26H2 26300.9550+; x64 and ARM64), with no WSL2 or Ubuntu required:
+  - One-line PowerShell installer (`install.ps1`) that verifies every file
+    against `SHA256SUMS`, installs into `%LOCALAPPDATA%\Programs\tavi\app`,
+    writes `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`, and supports
+    `TAVI_INSTALL_PROFILE`, `TAVI_PACKS`, `TAVI_ROLLBACK=1`, and offline
+    installs (`tavi plugins install/remove`).
+  - Microsoft MXC BaseContainer sandbox (`@tavi/sandbox-windows`) for shell
+    commands, local MCP servers, plugin workers, and PDF/video children in
+    interactive desktop sessions (Session 1+), failing closed on unsupported
+    builds, Windows Server, Session 0, and brokered credential injection.
+  - Private named-pipe IPC for `tavi serve` proven against a second Windows
+    account in CI, owner-only NTFS ACLs, Windows Credential Manager key
+    storage, Job Object containment, and Task Scheduler logon tasks
+    (`tavi service unit --kind task`).
+  - PowerShell shell execution (`pwsh.exe` or Windows PowerShell 5.1) behind a
+    fail-closed approval reader with `pwsh:` subject isolation and
+    `-EncodedCommand` hard-deny. See [docs/WINDOWS.md](docs/WINDOWS.md).
 - `tavi service unit --model-server <llama|ollama>` renders a unit for the
   board's model server: its own account, on loopback at the port the setup
   preset reads, `Restart=always` (until 5 failed starts in 10 minutes), the
