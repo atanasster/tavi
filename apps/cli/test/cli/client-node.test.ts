@@ -1,12 +1,10 @@
 import { connectToOwner, type TaviClient } from "@tavi/client/node";
 import type { ClientEvent } from "@tavi/contracts";
-import { needsPosix, waitFor } from "@tavi/test-support";
+import { assertPipeOwnedHere, privacyProblem } from "@tavi/node-kit";
+import { waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ATTACHED, turns, useAttachedOwners } from "../support/attached-owner.js";
-
-/** Windows skips this file's POSIX cases (`POSIX_ONLY` says why). */
-const posixOnly = needsPosix(import.meta.url);
 
 /**
  * `@tavi/client/node` against a real `tavi serve`: the
@@ -21,11 +19,14 @@ afterEach(() => {
   while (clients.length > 0) clients.pop()?.close();
 });
 
-describe.skipIf(posixOnly)("@tavi/client/node against tavi serve", () => {
+describe("@tavi/client/node against tavi serve", () => {
   it("follows a run, and resumes from its cursor on the owner that replaced a restarted one", ATTACHED, async () => {
     const { handle, directory } = await owners.startOwner(turns([]));
     // The defaults: a restart is waited out for about 12 s.
-    const client = await connectToOwner(directory);
+    const client = await connectToOwner(directory, {
+      socket: { verify: assertPipeOwnedHere },
+      discovery: { privacyProblem },
+    });
     clients.push(client);
     expect(client.features).toEqual(expect.arrayContaining(["run", "subscribe", "approve"]));
 

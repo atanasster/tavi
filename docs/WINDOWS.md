@@ -37,9 +37,8 @@ wsl --install
 
 ### Install
 
-**Native Windows is not supported for daily use yet:** `tavi serve` refuses to
-start and sandboxed tools are refused (below). A single foreground command
-works; for everything else, use WSL2.
+**Native Windows is partially supported:** `tavi serve` runs natively, while
+sandboxed tools are still refused (below). For sandboxed tools, use WSL2.
 
 Tavi runs from a clone of this repository; there is no npm package or `winget`
 package yet. You need Node.js 24.15.0 or later (x64 or arm64), pnpm, Git, and the
@@ -64,8 +63,8 @@ The data directory is `%LOCALAPPDATA%\tavi` unless `--data-dir` or
 
 ### What works, and what is refused
 
-- **`tavi serve` refuses to start** until the owner's named pipe has been proven
-  against a second Windows account in CI. Until then, run the owner in WSL2.
+- **`tavi serve` runs natively** on a private named pipe proven against a second
+  Windows account in CI.
 - **The sandbox is not used on Windows yet.** Every tool that needs it (shell
   commands, MCP stdio servers, the PDF and video children) is refused, never run
   unconfined by default. `tavi doctor` reports the sandbox unavailable and names
@@ -95,10 +94,7 @@ The data directory is `%LOCALAPPDATA%\tavi` unless `--data-dir` or
 Scheduler task that starts the owner when you log on, as you, never elevated,
 with no console window, and restarts it after an error exit. Install it with
 `schtasks /Create /TN dev.tavi.serve /XML dev.tavi.serve.xml`
-([CLI](CLI.md#windows-a-logon-task)). **Do not install it yet:** it is for
-when `tavi serve` runs on Windows, and until then it would only start a
-refused owner at each logon (which then ends the task). Keep the owner running
-under WSL2 instead.
+([CLI](CLI.md#windows-a-logon-task)).
 
 ### Antivirus
 

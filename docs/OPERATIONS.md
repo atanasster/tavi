@@ -94,8 +94,8 @@ tavi service unit --kind systemd --scope user --out ~/.config/systemd/user/tavi.
 
 On WSL2 the distribution stops soon after its last terminal closes, and the
 unit with it, unless `.wslconfig` keeps it running ([SANDBOX](SANDBOX.md#wsl2)).
-On native Windows `tavi serve` does not run yet; `--kind task` renders the logon
-task for when it does ([CLI](CLI.md#windows-a-logon-task)).
+On native Windows `--kind task` renders a Task Scheduler logon task that starts
+the owner when you log on, as you, never elevated ([CLI](CLI.md#windows-a-logon-task)).
 
 The systemd unit runs `serve` as an ordinary user (`--user`, else the `sudo`
 user, else a `tavi` account it says how to create; root only with

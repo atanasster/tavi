@@ -469,20 +469,6 @@ export async function serve(
   io: CliIo,
   testing?: ServeTestingOverrides,
 ): Promise<ServeHandle> {
-  // No platform may serve attachment on an endpoint not proven private. The
-  // Windows named pipe is given its access list below, but the two-user proof
-  // (another account cannot open, squat or read it) has not yet run in CI, so
-  // serving is refused there until it has. Refused before ownership is taken,
-  // so nothing has to be released.
-  if (process.platform === "win32") {
-    throw new TaviError(
-      "UNAVAILABLE",
-      "tavi serve is not available on Windows yet: the named pipe's access list is not yet " +
-        "proven against a second account, and the bearer cookie is never released on an " +
-        "unproven endpoint. Use a single foreground command, or run the owner under WSL2.",
-    );
-  }
-
   // Ownership is acquired by composition, before any credential is minted.
   // Named as serve's, so a command run while it starts waits for it to answer (`findLiveOwner`).
   const runtime = await composeTaviRuntime(

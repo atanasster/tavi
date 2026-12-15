@@ -22,7 +22,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 16: the sandbox proxy's private folder (its mode and owner, which Windows does not have).
 // 17: two owners on one computer (each opens its device endpoint, a Unix socket).
 // 18: tavi device check-sidecar (it opens a device endpoint, a Unix socket with group modes).
-const MAX_POSIX_ONLY = 18;
+// 16: client-discovery and client-node brought over to native Windows with `tavi serve`.
+const MAX_POSIX_ONLY = 16;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

@@ -10,10 +10,8 @@ import { fileURLToPath } from "node:url";
  */
 export const POSIX_ONLY: readonly { readonly file: string; readonly reason: string }[] = [
   { file: "apps/cli/test/mcp/mcp-supervisor.test.ts", reason: "per-server networks run under srt, which has no Windows sandbox yet" },
-  { file: "apps/cli/test/cli/client-discovery.test.ts", reason: "the owner's endpoint is a Unix socket" },
-  { file: "apps/cli/test/cli/client-node.test.ts", reason: "the owner's endpoint is a Unix socket" },
   { file: "apps/cli/test/folders/fs-tools.test.ts", reason: "a FIFO (mkfifo) has no Windows equivalent" },
-  { file: "apps/cli/test/run/acceptance.test.ts", reason: "the owner's endpoint is a Unix socket, and a crash is a POSIX signal" },
+  { file: "apps/cli/test/run/acceptance.test.ts", reason: "POSIX mode-bit and SIGHUP cases have no Windows equivalent" },
   { file: "packages/runtime/test/temporary-files.test.ts", reason: "the staging directory is named by uid and held private by its mode" },
   { file: "packages/runtime/test/memory-upgrade.test.ts", reason: "an unreadable file is made by its mode" },
   {

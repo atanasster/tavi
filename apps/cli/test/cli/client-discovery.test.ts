@@ -1,14 +1,13 @@
-import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readOwner } from "@tavi/client/node";
 import { IPC_PROTOCOL_VERSION } from "@tavi/contracts";
+import { makePrivateDirectory, newPipeEndpoint, privacyProblem } from "@tavi/node-kit";
 import { ipcPaths, mintToken, readDiscovery, readToken } from "@tavi/runtime";
-import { needsPosix, temporaryDirectories } from "@tavi/test-support";
+import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
-
-/** Windows skips this file's POSIX cases (`POSIX_ONLY` says why). */
-const posixOnly = needsPosix(import.meta.url);
 
 /**
  * `@tavi/client/node` reads what an owner publishes with its own copy of the
@@ -21,17 +20,33 @@ const directories = temporaryDirectories({ prefix: "tavi-conformance-" });
 
 afterEach(() => directories.cleanup());
 
+function exposeToEveryone(path: string): void {
+  if (process.platform === "win32") {
+    execFileSync("icacls", [path, "/grant", "*S-1-1-0:(R)"], { stdio: "pipe" });
+  } else {
+    chmodSync(path, 0o644);
+  }
+}
+
+function exposeDirectoryToEveryone(path: string): void {
+  if (process.platform === "win32") {
+    execFileSync("icacls", [path, "/grant", "*S-1-1-0:(OI)(CI)(RX)"], { stdio: "pipe" });
+  } else {
+    chmodSync(path, 0o755);
+  }
+}
+
 /** Publish as an owner does: a private directory, a 0600 cookie, a record. */
 function publish(directory: string): void {
   const paths = ipcPaths(directory);
-  mkdirSync(paths.directory, { recursive: true, mode: 0o700 });
+  makePrivateDirectory(paths.directory);
   writeFileSync(paths.tokenPath, "cookie", { mode: 0o600 });
   writeFileSync(
     paths.discoveryPath,
     JSON.stringify({
       protocolVersion: IPC_PROTOCOL_VERSION,
       sessionId: "session-a",
-      endpoint: paths.socketPath,
+      endpoint: process.platform === "win32" ? newPipeEndpoint() : paths.socketPath,
       pid: process.pid,
       startedAt: "2026-09-18T12:00:00.000Z",
     }),
@@ -53,13 +68,13 @@ function ownerReads(directory: string): unknown {
 
 function clientReads(directory: string): unknown {
   try {
-    return readOwner(directory);
+    return readOwner(directory, { privacyProblem });
   } catch (error) {
     return { refused: (error as { code?: string }).code };
   }
 }
 
-describe.skipIf(posixOnly)("the client reads discovery as the owner does", () => {
+describe("the client reads discovery as the owner does", () => {
   const cases: readonly (readonly [string, (directory: string) => void])[] = [
     ["nothing published", () => undefined],
     ["a published owner", publish],
@@ -82,7 +97,7 @@ describe.skipIf(posixOnly)("the client reads discovery as the owner does", () =>
       "a cookie others can read",
       (directory) => {
         publish(directory);
-        chmodSync(ipcPaths(directory).tokenPath, 0o644);
+        exposeToEveryone(ipcPaths(directory).tokenPath);
       },
     ],
     [
@@ -106,9 +121,11 @@ describe.skipIf(posixOnly)("the client reads discovery as the owner does", () =>
   it("is stricter about a publication directory others can reach, which no owner publishes into", () => {
     const directory = directories.create();
     publish(directory);
-    chmodSync(ipcPaths(directory).directory, 0o755);
+    exposeDirectoryToEveryone(ipcPaths(directory).directory);
     expect(clientReads(directory)).toEqual({ refused: "NOT_AUTHORIZED" });
     // The owner refuses to mint a cookie there, so refusing to read one loses nothing.
-    expect(() => mintToken(directory, { dataDirectory: directory, sessionId: "s", released: false })).toThrow(/accessible to other users/);
+    expect(() => mintToken(directory, { dataDirectory: directory, sessionId: "s", released: false })).toThrow(
+      /accessible to other users|access list/,
+    );
   });
 });

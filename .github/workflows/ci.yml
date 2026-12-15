@@ -224,6 +224,9 @@ jobs:
         run: pnpm run knip
       - name: Repository gates (shard ${{ matrix.shard }}/4)
         run: pnpm exec vitest run --project tavi-monorepo --shard=${{ matrix.shard }}/4
+      - name: Windows owner two-user security proof
+        if: matrix.shard == 1
+        run: pnpm --filter @tavi/cli exec vitest run test/server/windows-serve-security.test.ts test/cli/client-discovery.test.ts test/cli/client-node.test.ts
       - name: Workspace unit tests (shard ${{ matrix.shard }}/4)
         continue-on-error: true
         run: pnpm exec vitest run --project "@tavi/*" --shard=${{ matrix.shard }}/4

@@ -170,7 +170,28 @@ function readRecordedOwner(directory: string): string {
   }
 }
 
-describe.skipIf(posixOnly)("acceptance: single owner and crash restart", () => {
+async function stopOwnerGracefully(
+  directory: string,
+  launcher: Launcher,
+): Promise<{ readonly code: number | null; readonly signal: string | null }> {
+  if (process.platform === "win32") {
+    const discovery = readDiscovery(directory);
+    const token = readToken(directory);
+    if (discovery !== undefined && token !== undefined) {
+      const client = await createIpcClient({ endpoint: discovery.endpoint, sessionId: discovery.sessionId, token });
+      try {
+        await client.request("shutdown", { reason: "acceptance test shutdown" }, "accept-shutdown");
+      } finally {
+        client.close();
+      }
+      return await launcher.exited;
+    }
+  }
+  launcher.child.kill("SIGTERM");
+  return await launcher.exited;
+}
+
+describe("acceptance: single owner and crash restart", () => {
   it("admits exactly one of four simultaneous launchers", async () => {
     const directory = directories.create();
     const launchers = [launchServe(directory), launchServe(directory), launchServe(directory), launchServe(directory)];
@@ -194,8 +215,7 @@ describe.skipIf(posixOnly)("acceptance: single owner and crash restart", () => {
 
     const owner = owners[0];
     if (owner === undefined) throw new Error("no owner");
-    owner.launcher.child.kill("SIGTERM");
-    const exit = await owner.launcher.exited;
+    const exit = await stopOwnerGracefully(directory, owner.launcher);
     expect(exit.code).toBe(0);
     // A clean stop removes the endpoint, the cookie and the discovery record.
     expect(existsSync(join(directory, "runtime", "ipc.sock"))).toBe(false);
@@ -226,87 +246,102 @@ describe.skipIf(posixOnly)("acceptance: single owner and crash restart", () => {
       }
       const owner = owners[0];
       if (owner === undefined) throw new Error("no owner");
-      owner.launcher.child.kill("SIGTERM");
-      expect((await owner.launcher.exited).code).toBe(0);
+      expect((await stopOwnerGracefully(directory, owner.launcher)).code).toBe(0);
     }
   }, 120_000);
 
-  it("restarts after SIGKILL over the stale socket and rotates the cookie", async () => {
-    const directory = directories.create();
-    const first = launchServe(directory);
-    await waitForServing(first);
-    const staleToken = readToken(directory);
-    if (staleToken === undefined) throw new Error("owner minted no cookie");
-    const endpoint = join(directory, "runtime", "ipc.sock");
-    expect(lstatSync(endpoint).isSocket()).toBe(true);
+  it.skipIf(posixOnly)(
+    "restarts after SIGKILL over the stale socket and rotates the cookie",
+    async () => {
+      const directory = directories.create();
+      const first = launchServe(directory);
+      await waitForServing(first);
+      const staleToken = readToken(directory);
+      if (staleToken === undefined) throw new Error("owner minted no cookie");
+      const endpoint = join(directory, "runtime", "ipc.sock");
+      expect(lstatSync(endpoint).isSocket()).toBe(true);
 
-    // A hard kill runs none of the shutdown path, so the socket file remains.
-    first.child.kill("SIGKILL");
-    await first.exited;
-    expect(existsSync(endpoint)).toBe(true);
+      // A hard kill runs none of the shutdown path, so the socket file remains.
+      first.child.kill("SIGKILL");
+      await first.exited;
+      expect(existsSync(endpoint)).toBe(true);
 
-    const second = launchServe(directory);
-    // The service manager's restart must not need a human to delete the artifact.
-    await waitForServing(second);
-    const rotated = readToken(directory);
-    expect(rotated).toBeDefined();
-    expect(rotated).not.toBe(staleToken);
+      const second = launchServe(directory);
+      // The service manager's restart must not need a human to delete the artifact.
+      await waitForServing(second);
+      const rotated = readToken(directory);
+      expect(rotated).toBeDefined();
+      expect(rotated).not.toBe(staleToken);
 
-    // The predecessor's cookie is not a key to the successor.
-    const discovery = readDiscovery(directory);
-    if (discovery === undefined) throw new Error("successor published no discovery");
-    await expect(
-      createIpcClient({
-        endpoint: discovery.endpoint,
-        sessionId: discovery.sessionId,
-        token: staleToken,
-      }),
-    ).rejects.toThrowError();
+      // The predecessor's cookie is not a key to the successor.
+      const discovery = readDiscovery(directory);
+      if (discovery === undefined) throw new Error("successor published no discovery");
+      await expect(
+        createIpcClient({
+          endpoint: discovery.endpoint,
+          sessionId: discovery.sessionId,
+          token: staleToken,
+        }),
+      ).rejects.toThrowError();
 
-    second.child.kill("SIGTERM");
-    expect((await second.exited).code).toBe(0);
-  }, 60_000);
+      second.child.kill("SIGTERM");
+      expect((await second.exited).code).toBe(0);
+    },
+    60_000,
+  );
 
-  it("refuses a data directory other accounts can read", async () => {
-    const directory = directories.create("tavi-accept-open-");
-    chmodSync(directory, 0o755);
-    const launcher = launchServe(directory);
-    const exit = await launcher.exited;
-    // The endpoint, cookie and database live under this directory, so a
-    // group/world-accessible directory is refused before anything is minted.
-    expect(exit.code).not.toBe(0);
-    expect(launcher.stderr()).toContain("accessible to other users");
-    expect(existsSync(join(directory, "runtime", "ipc.token"))).toBe(false);
-  }, 60_000);
+  it.skipIf(posixOnly)(
+    "refuses a data directory other accounts can read",
+    async () => {
+      const directory = directories.create("tavi-accept-open-");
+      chmodSync(directory, 0o755);
+      const launcher = launchServe(directory);
+      const exit = await launcher.exited;
+      // The endpoint, cookie and database live under this directory, so a
+      // group/world-accessible directory is refused before anything is minted.
+      expect(exit.code).not.toBe(0);
+      expect(launcher.stderr()).toContain("accessible to other users");
+      expect(existsSync(join(directory, "runtime", "ipc.token"))).toBe(false);
+    },
+    60_000,
+  );
 
-  it("creates the endpoint and credentials with private modes", async () => {
-    const directory = directories.create();
-    const launcher = launchServe(directory);
-    await waitForServing(launcher);
-    // Only the owning account may rebind the endpoint path, which is what makes
-    // a same-account trust boundary meaningful. The data
-    // directory's own mode is set by this fixture; the modes asserted of
-    // `runtime/` and its files are the product's.
-    const runtimeDirectory = join(directory, "runtime");
-    expect(lstatSync(runtimeDirectory).mode & 0o777).toBe(0o700);
-    expect(lstatSync(join(runtimeDirectory, "ipc.sock")).mode & 0o777).toBe(0o600);
-    expect(lstatSync(join(runtimeDirectory, "ipc.token")).mode & 0o777).toBe(0o600);
-    expect(lstatSync(join(runtimeDirectory, "ipc.json")).mode & 0o777).toBe(0o600);
-    launcher.child.kill("SIGTERM");
-    await launcher.exited;
-  }, 60_000);
+  it.skipIf(posixOnly)(
+    "creates the endpoint and credentials with private modes",
+    async () => {
+      const directory = directories.create();
+      const launcher = launchServe(directory);
+      await waitForServing(launcher);
+      // Only the owning account may rebind the endpoint path, which is what makes
+      // a same-account trust boundary meaningful. The data
+      // directory's own mode is set by this fixture; the modes asserted of
+      // `runtime/` and its files are the product's.
+      const runtimeDirectory = join(directory, "runtime");
+      expect(lstatSync(runtimeDirectory).mode & 0o777).toBe(0o700);
+      expect(lstatSync(join(runtimeDirectory, "ipc.sock")).mode & 0o777).toBe(0o600);
+      expect(lstatSync(join(runtimeDirectory, "ipc.token")).mode & 0o777).toBe(0o600);
+      expect(lstatSync(join(runtimeDirectory, "ipc.json")).mode & 0o777).toBe(0o600);
+      launcher.child.kill("SIGTERM");
+      await launcher.exited;
+    },
+    60_000,
+  );
 
-  it("drains on SIGHUP (its terminal closing) as on SIGTERM, leaving nothing behind", async () => {
-    const directory = directories.create();
-    const launcher = launchServe(directory);
-    await waitForServing(launcher);
-    launcher.child.kill("SIGHUP");
-    const exit = await launcher.exited;
-    expect(exit.code, launcher.stderr()).toBe(0);
-    expect(launcher.stderr()).toMatch(/shutting down: received SIGHUP/);
-    expect(existsSync(join(directory, "runtime", "ipc.json"))).toBe(false);
-    expect(readDiscovery(directory)).toBeUndefined();
-  }, 60_000);
+  it.skipIf(posixOnly)(
+    "drains on SIGHUP (its terminal closing) as on SIGTERM, leaving nothing behind",
+    async () => {
+      const directory = directories.create();
+      const launcher = launchServe(directory);
+      await waitForServing(launcher);
+      launcher.child.kill("SIGHUP");
+      const exit = await launcher.exited;
+      expect(exit.code, launcher.stderr()).toBe(0);
+      expect(launcher.stderr()).toMatch(/shutting down: received SIGHUP/);
+      expect(existsSync(join(directory, "runtime", "ipc.json"))).toBe(false);
+      expect(readDiscovery(directory)).toBeUndefined();
+    },
+    60_000,
+  );
 
   it("treats a killed owner's discovery record as stale and serves the command", async () => {
     const directory = directories.create();
