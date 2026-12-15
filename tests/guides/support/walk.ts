@@ -12,6 +12,7 @@ import {
   cleanUp,
   defaultKeyFile,
   keyFileProblem,
+  MODEL,
   openSession,
   type Session,
   settled,
@@ -433,7 +434,7 @@ export function walkGuide(path: string, options: WalkOptions): void {
     it(`walks ${path}`, { timeout: options.timeoutMs ?? 600_000 }, async (test) => {
       // The article is the list: every step it has is walked, and nothing else.
       expect(Object.keys(options.steps).sort(), "the walk's steps are the article's").toEqual(guide.steps.map((step) => step.key).sort());
-      if (options.model === true) {
+      if (options.model === true && !MODEL.localOnly) {
         const problem = keyFileProblem(keyFile);
         if (problem !== undefined) test.skip(problem);
       }

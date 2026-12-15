@@ -45,6 +45,8 @@ A chat that starts on a local model stays local: its replies, summaries, titles 
 
 ## Related
 
+- [Connect to a local model server on your network](lan-model-server.md)
+- [Combine a local server with per-chat model choices](hybrid-local-and-cloud.md)
 - [Add a provider and pick models per role](switch-models.md)
 - [Run Tavi on a small device](low-memory-devices.md): a compact tool list and prompt for an 8K–16K local model
 - [Turn on model routing](model-routing.md)

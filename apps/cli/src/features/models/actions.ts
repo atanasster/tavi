@@ -202,6 +202,7 @@ export async function connectionSummaries(service: ModelConfigService, workspace
     defaultModel: connection.defaultModel ?? (workspaceDefault?.connectionId === connection.connectionId ? workspaceDefault.model : null),
     workspaceDefault: workspaceDefault?.connectionId === connection.connectionId,
     ...(connection.videoModels === undefined ? {} : { videoModels: connection.videoModels }),
+    ...(connection.streamFirstByteSeconds === undefined ? {} : { streamFirstByteSeconds: connection.streamFirstByteSeconds }),
     // Sign in with ChatGPT's connection speaks the Responses API; the rest, Chat Completions.
     ...(connection.wireApi === undefined ? {} : { wireApi: connection.wireApi }),
   }));

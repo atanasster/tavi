@@ -109,12 +109,15 @@ export async function lastAnswer(page: Page): Promise<Locator> {
   return answer;
 }
 
+const TURN_TIMEOUT_MS = MODEL.localOnly ? 360_000 : 180_000;
+const SEND_TIMEOUT_MS = MODEL.localOnly ? 360_000 : 120_000;
+
 /** Sends `text` from the chat's composer and waits for the approval card it leads to, settled with its decision buttons. */
 export async function askForApproval(page: Page, text: string): Promise<void> {
   const composer = page.getByRole("textbox").last();
   await composer.fill(text);
   await composer.press("Enter");
-  await page.getByText("Needs your approval").last().waitFor({ timeout: 180_000 });
+  await page.getByText("Needs your approval").last().waitFor({ timeout: TURN_TIMEOUT_MS });
   await page.getByRole("button", { name: "Allow once" }).last().waitFor();
 }
 
@@ -124,13 +127,98 @@ export async function turnEnded(page: Page): Promise<void> {
     .locator("main .task-header")
     .getByText(/^(ready|completed)$/)
     .first()
-    .waitFor({ timeout: 180_000 });
+    .waitFor({ timeout: TURN_TIMEOUT_MS });
 }
 
 /** Allows the waiting card once, and waits for the turn it held to end. */
 export async function allowOnce(page: Page): Promise<void> {
   await page.locator("section.round").last().getByRole("button", { name: "Allow once" }).click();
   await turnEnded(page);
+}
+
+/**
+ * Clicks `decision` on the current approval card and waits for the turn's final answer,
+ * automatically approving any follow-up tool rounds the model requests in the same turn.
+ */
+export async function approveAndWaitForAnswer(page: Page, decision: "Allow once" | "Allow for this chat"): Promise<void> {
+  const answers = page.getByRole("button", { name: "Copy response" });
+  const before = await answers.count();
+  const box = page.locator(".composer-box textarea");
+  await page.locator("section.round").last().getByRole("button", { name: decision }).click();
+  const deadline = Date.now() + TURN_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const followUp = page.locator("section.round").last().getByRole("button", { name: "Allow once" });
+    if (await followUp.isVisible().catch(() => false)) {
+      await followUp.click().catch(() => undefined);
+    }
+    const count = await answers.count();
+    const placeholder = (await box.getAttribute("placeholder")) ?? "";
+    const pendingCard = await page
+      .getByText("Needs your approval")
+      .last()
+      .isVisible()
+      .catch(() => false);
+    if (count > before && !/^Queue/.test(placeholder) && !pendingCard) return;
+    await delay(1_000);
+  }
+  throw new Error(`Timed out after ${TURN_TIMEOUT_MS}ms waiting for answer after ${decision}`);
+}
+
+/**
+ * Sends `text` from the composer and waits in a single loop for either an `"Allow once"`
+ * approval card (clicking it as it appears) or a finished answer. Avoids stalling when a
+ * previous chat grant already covers the follow-up tool call.
+ */
+export async function sendAndApproveIfAsked(page: Page, text: string): Promise<void> {
+  const answers = page.getByRole("button", { name: "Copy response" });
+  const before = await answers.count();
+  const box = page.locator(".composer-box textarea");
+  await box.fill(text);
+  await box.press("Enter");
+  const deadline = Date.now() + TURN_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const allow = page.locator("section.round").last().getByRole("button", { name: "Allow once" });
+    if (await allow.isVisible().catch(() => false)) {
+      await allow.click().catch(() => undefined);
+    }
+    const count = await answers.count();
+    const placeholder = (await box.getAttribute("placeholder")) ?? "";
+    const pendingCard = await page
+      .getByText("Needs your approval")
+      .last()
+      .isVisible()
+      .catch(() => false);
+    if (count > before && !/^Queue/.test(placeholder) && !pendingCard) return;
+    await delay(1_000);
+  }
+  throw new Error(`Timed out after ${TURN_TIMEOUT_MS}ms waiting for answer to "${text}"`);
+}
+
+/** Attaches `folder` inside `~/code` as read-write via the canvas's folder panel. */
+export async function attachReadWrite(page: Page, folder: string): Promise<void> {
+  await page.locator(".folder-chip:visible").last().click();
+  const panel = page.locator(".folder-panel");
+  await panel.waitFor();
+  await panel.getByRole("button", { name: /^Attach a folder/ }).click();
+  await panel.getByRole("button", { name: "Open code" }).click();
+  await panel.getByRole("button", { name: `Attach read-write: ${folder}` }).click();
+  await panel.getByRole("button", { name: `Detach ${folder}` }).waitFor({ timeout: 15_000 });
+  await page.locator(".folder-chip:visible").last().click();
+}
+
+/**
+ * Matches a model's raw id or its catalog display name (e.g. `qwen4-35b` matches `Qwen4 35B-A3B`,
+ * `google/gemini-3.8-flash` matches `Gemini 3.8 Flash`).
+ */
+export function modelTextMatcher(modelId: string): RegExp {
+  const leaf = modelId.includes("/") ? modelId.slice(modelId.indexOf("/") + 1) : modelId;
+  const tokens = leaf
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const escapedId = modelId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (tokens.length === 0) return new RegExp(escapedId, "i");
+  return new RegExp(`${escapedId}|${tokens.join("[\\s\\-./]+")}`, "i");
 }
 
 /**
@@ -166,7 +254,7 @@ export async function send(page: Page, text: string): Promise<void> {
   await box.fill(text);
   await box.press("Enter");
   await expect
-    .poll(() => answers.count(), { timeout: 120_000, interval: 1_000 })
+    .poll(() => answers.count(), { timeout: SEND_TIMEOUT_MS, interval: 1_000 })
     .toBeGreaterThan(before)
     .catch(async (error: unknown) => {
       // An answer that never came because the turn stopped on an approval: say which, rather than only that time ran out.

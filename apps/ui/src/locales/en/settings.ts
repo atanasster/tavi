@@ -55,6 +55,7 @@ export const settings = {
   "settings.setup.badConnectionName": "Connection name must be a lowercase slug, at most 64 characters.",
   "settings.setup.badLabel": "Enter a label of at most 120 characters.",
   "settings.setup.badEndpoint": "Enter an HTTP(S) endpoint without credentials, query or fragment.",
+  "settings.setup.badFirstByteTimeout": "Enter a whole number of seconds between 1 and 3600, or leave blank for the default.",
   "settings.setup.needsKey": "Enter the provider key.",
   "settings.setup.refused": "Model action refused.",
   "settings.setup.saved": "Saved.",
@@ -663,6 +664,10 @@ export const settings = {
   "settings.connection.name": "Connection name",
   "settings.connection.requiresKey": "Server requires a key",
   "settings.connection.localOnly": "Operator-controlled local server",
+  "settings.connection.firstByteTimeout": "First-byte timeout (seconds)",
+  "settings.connection.firstByteTimeoutLabel": "First-byte timeout in seconds",
+  "settings.connection.firstByteTimeoutPlaceholder": "Default (60s cloud, 600s loopback)",
+  "settings.connection.saveSettings": "Save changes",
   "settings.connection.submit": "Connect and discover models",
   "settings.connection.managed":
     "Managed by plugin instance {instance}. Configure it in Plugins and store its keys in Credentials. Restart the owner after changes.",

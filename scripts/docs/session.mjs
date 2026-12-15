@@ -21,14 +21,29 @@ import { screenOf } from "./terminal-svg.mjs";
 
 export const cli = join(root, "apps/cli/dist/executable.mjs");
 
-/** The model every capture uses: one pinned main model and one fast one, on OpenRouter; `sight` drives acting by sight. */
-export const MODEL = {
-  connection: "openrouter",
-  baseUrl: "https://openrouter.ai/api/v1",
-  main: "google/gemini-3.8-flash",
-  fast: "anthropic/claude-haiku-5.5",
-  sight: "anthropic/claude-sonnet-5.5",
-};
+/** The model every capture uses: OpenRouter by default, or a local server when `TAVI_GUIDE_BASE_URL` is set. */
+const localBaseUrl = process.env["TAVI_GUIDE_BASE_URL"];
+const localMain = process.env["TAVI_GUIDE_MODEL"] ?? "qwen4-35b";
+export const MODEL =
+  localBaseUrl !== undefined && localBaseUrl !== ""
+    ? {
+        connection: process.env["TAVI_GUIDE_CONNECTION"] ?? "ser8",
+        baseUrl: localBaseUrl,
+        main: localMain,
+        fast: process.env["TAVI_GUIDE_FAST_MODEL"] ?? localMain,
+        sight: process.env["TAVI_GUIDE_SIGHT_MODEL"] ?? localMain,
+        localOnly: true,
+        embed: process.env["TAVI_GUIDE_EMBED_MODEL"] || undefined,
+      }
+    : {
+        connection: "openrouter",
+        baseUrl: "https://openrouter.ai/api/v1",
+        main: "google/gemini-3.8-flash",
+        fast: "anthropic/claude-haiku-5.5",
+        sight: "anthropic/claude-sonnet-5.5",
+        localOnly: false,
+        embed: undefined,
+      };
 
 /** Your own data directory, found as the CLI finds it: TAVI_DATA_DIR, an absolute XDG_DATA_HOME, then the platform's. */
 function userDataDir() {
@@ -390,11 +405,23 @@ export async function openSession({
   const dataDir = scratch("tavi-docs-");
   const run = (...rest) => tavi(dataDir, ...rest);
   if (configured) {
-    // With a model, the key goes into this throwaway directory's credential store, read from the file; it is never printed.
-    if (withModel) run("credentials", "set", MODEL.connection, "--file", keyFile);
-    run("models", "add", MODEL.connection, "--base-url", MODEL.baseUrl, "--model", main, "--credential", MODEL.connection);
-    run("models", "set-default", "--connection", MODEL.connection, "--model", main);
-    run("models", "set-role", "fast", "--connection", MODEL.connection, "--model", MODEL.fast);
+    if (MODEL.localOnly) {
+      run("models", "add", MODEL.connection, "--base-url", MODEL.baseUrl, "--model", main, "--local-only", "--first-byte-timeout", "600");
+      run("models", "set-default", "--connection", MODEL.connection, "--model", main);
+      for (const role of ["main", "extraction", "compaction", "fast"]) {
+        run("models", "set-role", role, "--connection", MODEL.connection, "--model", role === "fast" ? MODEL.fast : main);
+      }
+      if (MODEL.embed !== undefined) {
+        run("models", "set-role", "embedding", "--connection", MODEL.connection, "--model", MODEL.embed);
+      }
+      run("config", "set", "tools.profile", "compact");
+    } else {
+      // With a model, the key goes into this throwaway directory's credential store, read from the file; it is never printed.
+      if (withModel) run("credentials", "set", MODEL.connection, "--file", keyFile);
+      run("models", "add", MODEL.connection, "--base-url", MODEL.baseUrl, "--model", main, "--credential", MODEL.connection);
+      run("models", "set-default", "--connection", MODEL.connection, "--model", main);
+      run("models", "set-role", "fast", "--connection", MODEL.connection, "--model", MODEL.fast);
+    }
   }
   const searchKinds = configured ? storeSearchKeys(run, searchKeys) : [];
   const owner = start(

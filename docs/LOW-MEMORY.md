@@ -221,6 +221,7 @@ Add `--workload voice` with `--prefill-ms-per-token` and `--decode-ms-per-token`
 
 - [Run Tavi on a small device](use-cases/run-and-maintain/low-memory-devices.md)
 - [Run on a local model](use-cases/run-and-maintain/local-models.md)
+- [Connect to a local model server on your network](use-cases/run-and-maintain/lan-model-server.md)
 - [OPERATIONS.md](OPERATIONS.md#running-the-owner)
 - [CONFIGURATION.md](CONFIGURATION.md#workspace-settings)
 - [ARCHITECTURE.md](ARCHITECTURE.md#persistence)

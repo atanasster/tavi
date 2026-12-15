@@ -1,5 +1,13 @@
+import { MAX_STREAM_TIMEOUT_SECONDS } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
-import { addModelConnection, connectionProblem, rebindModel, type ConnectionForm } from "../../../src/features/settings/model-setup.js";
+import {
+  addModelConnection,
+  connectionProblem,
+  parseFirstByteTimeout,
+  rebindModel,
+  updateFirstByteTimeout,
+  type ConnectionForm,
+} from "../../../src/features/settings/model-setup.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 const form: ConnectionForm = {
   connectionId: "account",
@@ -70,6 +78,44 @@ describe("connection setup", () => {
   it("validates before any owner mutation", () => {
     expect(connectionProblem({ ...form, baseUrl: "https://user:password@example.test" })).toContain("HTTP(S)");
     expect(connectionProblem({ ...form, key: "" })).toContain("key");
+    expect(connectionProblem({ ...form, streamFirstByteSeconds: "0" })).toContain("3600");
+    expect(connectionProblem({ ...form, streamFirstByteSeconds: "3601" })).toContain("3600");
+    expect(connectionProblem({ ...form, streamFirstByteSeconds: "600" })).toBeUndefined();
+  });
+  it("parses first-byte timeout boundaries and forwards or resets them", async () => {
+    expect(parseFirstByteTimeout(undefined)).toEqual({ ok: true, value: undefined });
+    expect(parseFirstByteTimeout("")).toEqual({ ok: true, value: undefined });
+    expect(parseFirstByteTimeout("1")).toEqual({ ok: true, value: 1 });
+    expect(parseFirstByteTimeout(String(MAX_STREAM_TIMEOUT_SECONDS))).toEqual({ ok: true, value: MAX_STREAM_TIMEOUT_SECONDS });
+    expect(parseFirstByteTimeout("0")).toEqual({ ok: false });
+    expect(parseFirstByteTimeout(String(MAX_STREAM_TIMEOUT_SECONDS + 1))).toEqual({ ok: false });
+    expect(parseFirstByteTimeout("1.5")).toEqual({ ok: false });
+    expect(parseFirstByteTimeout("abc")).toEqual({ ok: false });
+
+    const added = owner();
+    await addModelConnection(added.client, { ...form, streamFirstByteSeconds: "600" });
+    expect(added.sent[3]?.payload).toMatchObject({ action: "add", streamFirstByteSeconds: 600 });
+
+    const summary = {
+      connectionId: "ser8",
+      label: "SER8",
+      kind: "openai-compatible" as const,
+      baseUrl: "http://ser8:9931/v1",
+      credentialRef: "ser8",
+      localOnly: true,
+      defaultModel: "qwen4-35b",
+    };
+    const updated = owner();
+    expect((await updateFirstByteTimeout(updated.client, summary, "300")).ok).toBe(true);
+    expect(updated.sent[0]?.payload).toMatchObject({ action: "add", connectionId: "ser8", streamFirstByteSeconds: 300 });
+
+    const reset = owner();
+    expect((await updateFirstByteTimeout(reset.client, summary, "")).ok).toBe(true);
+    expect(reset.sent[0]?.payload).toMatchObject({ action: "add", connectionId: "ser8", streamFirstByteSeconds: "default" });
+
+    const invalid = owner();
+    expect((await updateFirstByteTimeout(invalid.client, summary, "0")).ok).toBe(false);
+    expect(invalid.sent).toHaveLength(0);
   });
   it("surfaces the new-origin remedy and retains restart notes for rebinding", async () => {
     const refused = owner("rebind");

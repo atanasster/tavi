@@ -29,6 +29,8 @@ export interface ConnectionSummary {
   readonly providerBinding?: ModelConnection["providerBinding"];
   /** The models this connection sends whole videos to, each turned on with its disclosure. */
   readonly videoModels?: readonly string[];
+  /** Custom first-byte timeout in seconds, or undefined for the default. */
+  readonly streamFirstByteSeconds?: number;
 }
 
 /** One model the browser shows: a catalog entry, with its connection's label. */

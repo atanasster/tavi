@@ -1,10 +1,18 @@
 import { useId, useState, type FormEvent } from "react";
-import { MODEL_PROVIDER_PRESETS, presetNote, type ModelProviderPreset } from "@tavi/contracts";
+import { MAX_STREAM_TIMEOUT_SECONDS, MODEL_PROVIDER_PRESETS, presetNote, type ModelProviderPreset } from "@tavi/contracts";
 
 import { hostOf } from "../../lib/format.js";
 import { translateCore, useT } from "../../lib/i18n.js";
 import { withParts } from "../../ui/with-parts.js";
-import { addModelConnection, connectionProblem, isKeyProblem, modelWrite, rebindModel } from "./model-setup.js";
+import {
+  addModelConnection,
+  connectionProblem,
+  isKeyProblem,
+  modelWrite,
+  parseFirstByteTimeout,
+  rebindModel,
+  updateFirstByteTimeout,
+} from "./model-setup.js";
 import { SETTINGS_BOUNDS } from "./common.js";
 import type { ConnectionSummary } from "./models-api.js";
 import type { Outcome } from "../../lib/ipc.js";
@@ -115,12 +123,13 @@ function ConnectionDetails({
   const [baseUrl, setUrl] = useState(preset.baseUrl);
   const [localOnly, setLocal] = useState(preset.localOnly);
   const [requiresKey, setRequiresKey] = useState(preset.requiresKey);
+  const [streamFirstByteSeconds, setFirstByteTimeout] = useState("");
   const [key, setKey] = useState("");
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | undefined>();
   const keyId = useId();
-  const form = { connectionId, label, baseUrl, localOnly, key, requiresKey };
+  const form = { connectionId, label, baseUrl, localOnly, key, requiresKey, streamFirstByteSeconds };
   const problem = connectionProblem(form);
   // A problem in a folded field opens the fold, so the message points at something visible.
   const detailsProblem = problem !== undefined && !isKeyProblem(problem);
@@ -209,6 +218,19 @@ function ConnectionDetails({
                 onChange={(event) => setId(event.target.value)}
               />
             </label>
+            <label>
+              {t("settings.connection.firstByteTimeout")}
+              <input
+                aria-label={t("settings.connection.firstByteTimeoutLabel")}
+                type="number"
+                min={1}
+                max={MAX_STREAM_TIMEOUT_SECONDS}
+                step={1}
+                value={streamFirstByteSeconds}
+                placeholder={t("settings.connection.firstByteTimeoutPlaceholder")}
+                onChange={(event) => setFirstByteTimeout(event.target.value)}
+              />
+            </label>
             <div className="connection-flags">
               <label>
                 <input type="checkbox" checked={requiresKey} onChange={(event) => setRequiresKey(event.target.checked)} />{" "}
@@ -250,6 +272,8 @@ export function ManageConnectionModal({
   const t = useT();
   const { client } = useWorkspace();
   const [reference, setReference] = useState(connection.credentialRef);
+  const initialTimeout = connection.streamFirstByteSeconds === undefined ? "" : String(connection.streamFirstByteSeconds);
+  const [timeoutInput, setTimeoutInput] = useState(initialTimeout);
   const [key, setKey] = useState("");
   const [replace, setReplace] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -273,6 +297,9 @@ export function ManageConnectionModal({
     );
   }
   const newKey = key.trim() !== "";
+  const timeoutChanged = timeoutInput.trim() !== initialTimeout;
+  const timeoutValid = parseFirstByteTimeout(timeoutInput).ok;
+  const rebindChanged = newKey || reference !== connection.credentialRef;
   const keyField = (
     <>
       <label className="connection-key">
@@ -299,8 +326,22 @@ export function ManageConnectionModal({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (working || (newKey && !replace)) return;
-          act(() => rebindModel(client, connection.connectionId, reference, key));
+          if (working || (newKey && !replace) || (timeoutChanged && !timeoutValid)) return;
+          act(async () => {
+            if (rebindChanged) {
+              const rebound = await rebindModel(client, connection.connectionId, reference, key);
+              if (!rebound.ok) return rebound;
+              if (!timeoutChanged) return rebound;
+            }
+            if (timeoutChanged) {
+              return await updateFirstByteTimeout(
+                client,
+                rebindChanged ? { ...connection, credentialRef: reference } : connection,
+                timeoutInput,
+              );
+            }
+            return { ok: true, value: undefined };
+          });
         }}
       >
         <BusyFieldset busy={working} className="settings-fields connection-form">
@@ -319,6 +360,20 @@ export function ManageConnectionModal({
           ) : (
             keyField
           )}
+          <label>
+            {t("settings.connection.firstByteTimeout")}
+            <input
+              aria-label={t("settings.connection.firstByteTimeoutLabel")}
+              type="number"
+              min={1}
+              max={MAX_STREAM_TIMEOUT_SECONDS}
+              step={1}
+              value={timeoutInput}
+              placeholder={t("settings.connection.firstByteTimeoutPlaceholder")}
+              aria-invalid={timeoutChanged && !timeoutValid}
+              onChange={(event) => setTimeoutInput(event.target.value)}
+            />
+          </label>
           <details className="connection-advanced">
             <summary className="disclosure">{t("settings.connection.reference")}</summary>
             <div className="settings-fields">
@@ -358,11 +413,18 @@ export function ManageConnectionModal({
               </Button>
             )}
           </section>
+          {timeoutChanged && !timeoutValid ? <Failure alert={false}>{t("settings.setup.badFirstByteTimeout")}</Failure> : null}
           <FormFailure message={failure} />
           <FormActions
             saving={working}
-            disabled={newKey ? !replace : reference === connection.credentialRef}
-            label={newKey ? t("settings.connection.saveKey") : t("settings.connection.saveReference")}
+            disabled={(newKey && !replace) || (timeoutChanged && !timeoutValid) || (!rebindChanged && !timeoutChanged)}
+            label={
+              newKey
+                ? t("settings.connection.saveKey")
+                : timeoutChanged && !rebindChanged
+                  ? t("settings.connection.saveSettings")
+                  : t("settings.connection.saveReference")
+            }
             cancelLabel={t("settings.action.close")}
             onCancel={onClose}
           />

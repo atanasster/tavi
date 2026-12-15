@@ -8,6 +8,8 @@ export const MODEL: {
   readonly main: string;
   readonly fast: string;
   readonly sight: string;
+  readonly localOnly: boolean;
+  readonly embed: string | undefined;
 };
 export function withDataDir(rest: readonly string[], dataDir: string): string[];
 export function defaultKeyFile(): string;
