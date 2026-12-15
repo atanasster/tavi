@@ -145,7 +145,7 @@ export function clearLine(clear: DisplayClear): string {
 }
 
 /** What the person's preferences ask of the screen, as one transcript line. */
-export function prefsLine(prefs: DisplayPrefs): string {
+function prefsLine(prefs: DisplayPrefs): string {
   const parts = [
     prefs.textPx === undefined ? "text at its own size" : `text at ${String(prefs.textPx)} px`,
     prefs.nightMaxBacklightPct === undefined ? "its own night light" : `at most ${String(prefs.nightMaxBacklightPct)}% at night`,
