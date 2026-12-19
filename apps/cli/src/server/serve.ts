@@ -1,4 +1,5 @@
 import { emitJson } from "../cli/output.js";
+import { snapshotPluginState } from "../features/inspect/snapshot.js";
 import {
   routerCommand,
   routerProviderCandidate,
@@ -40,6 +41,7 @@ import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
+import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { openDeviceState } from "../features/device/state.js";
 import { OWNER_TIME, readSimulatedClock, removeSimulatedClock, writeSimulatedClock } from "../features/device/device-time.js";
@@ -109,6 +111,7 @@ import {
   discardStaleSocket,
   openDeviceEndpoint,
   socketPathTooLong,
+  deviceSocketTooLong,
 } from "./device-endpoint.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
@@ -469,6 +472,10 @@ export async function serve(
   io: CliIo,
   testing?: ServeTestingOverrides,
 ): Promise<ServeHandle> {
+  // A unix socket path is bounded by `sun_path`, and binding a longer one fails with a misleading error: refused
+  // before anything starts, rather than after the sandbox's probes and a device's voice warm-up have run.
+  const tooLong = socketPathsTooLong(options, runtimeOptions.deviceProfile === true);
+  if (tooLong !== undefined) throw tooLong;
   // Ownership is acquired by composition, before any credential is minted.
   // Named as serve's, so a command run while it starts waits for it to answer (`findLiveOwner`).
   const runtime = await composeTaviRuntime(
@@ -680,12 +687,6 @@ export async function serve(
 
   const endpoint = ownerEndpoint(options.dataDirectory);
   const pipe = isPipeEndpoint(endpoint);
-  // A unix socket path is bounded by `sun_path`, and binding a longer one fails with a misleading error.
-  const tooLong = pipe ? undefined : socketPathTooLong(endpoint, "Data directory", "--data-dir");
-  if (tooLong !== undefined) {
-    await runtime.close();
-    throw tooLong;
-  }
 
   const state: DispatchState = {
     // Absent (a test's owner): the runtime options' own target, fixed as flags are.
@@ -1039,6 +1040,9 @@ export async function serve(
   const server: IpcServer = bound;
 
   emitJson(io, { serving: true, sessionId: runtime.ownerSession, endpoint });
+  // Over SSH (a network logon) the pipe it just published refuses every client of this session: said now, not by each client.
+  const unreachable = pipe ? servePipeWarning(windowsLogonFacts()) : undefined;
+  if (unreachable !== undefined) runtime.logger.warn(unreachable);
   // Under a device's notify unit: READY=1 now, then WATCHDOG=1 at half its watchdog interval.
   startSystemdNotify({ env: process.env, onDiagnostic: (message, fields) => runtime.logger.warn(message, fields) }, state.shutdown.signal);
   // Its own memory, descriptors and children every 10 minutes (hourly on a device), in memory only, until shutdown begins.
@@ -2825,7 +2829,7 @@ function inspectSnapshotDependencies(
     plugins: async () =>
       (await runtime.plugins.registry.list()).map((plugin) => ({
         pluginId: plugin.id,
-        state: plugin.phase ?? (plugin.enabled ? "enabled" : "disabled"),
+        state: snapshotPluginState(plugin),
       })),
     modelCalls: async (runId) => await runtime.modelAccounting.list(runId),
     modelCallEvent: async (row) => await runtime.modelAccounting.feedEvent(row),
@@ -4658,3 +4662,19 @@ function taskNotFound(
   if (task !== undefined && (input.workspaceId === undefined || task.workspaceId === input.workspaceId)) return undefined;
   return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.taskId });
 }
+/**
+ * The error for an owner socket, or a device's, whose path is too long to bind, or undefined when both fit (and on
+ * Windows, where the owner binds a named pipe and a device has no socket).
+ */
+export function socketPathsTooLong(
+  options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">,
+  deviceProfile: boolean,
+  platform: NodeJS.Platform = process.platform,
+): TaviError | undefined {
+  if (platform === "win32") return undefined;
+  return (
+    socketPathTooLong(ipcPaths(options.dataDirectory).socketPath, "The data directory", "--data-dir") ??
+    (deviceProfile ? deviceSocketTooLong(deviceDirectoryOf(options)) : undefined)
+  );
+}
+

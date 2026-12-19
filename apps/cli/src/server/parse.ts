@@ -375,9 +375,10 @@ Options:
                            setting, enforce unless changed
   -h, --help               Show this help
 
-Platform: qualified on macOS and Linux only. On Windows the owner refuses to
-start, because the named-pipe ACL is not provisioned or tested and no bearer
-cookie may be released against an unqualified endpoint.
+Platform: macOS, Linux (and WSL2) and Windows 11. On Windows the owner listens
+on a private named pipe that admits only this account's local logons: start it
+from a desktop terminal or at logon (tavi service unit --kind task), not over
+SSH, where no client could reach it (docs/WINDOWS.md).
 `;
 
 /** A size flag of `serve`: `2GB`, `500M`, `1048576`; never 0 for a cap. */

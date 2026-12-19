@@ -118,9 +118,11 @@ describe("tavi.guard without the guard pack", () => {
     }
 
     const text = await tavi(["doctor", "--format", "text", "--data-dir", directory]);
+    // A warning of its own, marked ✗ (SER8 INST-20), and no raw JSON log line beside the report.
     expect(text.stdout).toContain(
-      "    tavi.guard: it is on but tavi.guard is not installed; until then every shell command asks first, or is refused where nobody can answer",
+      "✗ tavi.guard: it is on but tavi.guard is not installed; until then every shell command asks first, or is refused where nobody can answer",
     );
+    expect(`${text.stdout}${text.stderr}`).not.toContain('{"at":');
     expect(text.stdout).toContain("fix: tavi plugins install tavi.guard");
   });
 

@@ -9,6 +9,7 @@ import type { RuntimeFactory } from "../../cli/runtime-options.js";
 import { replacementsInWords, replacementsOf } from "../models/replacements.js";
 import { SANDBOX_OPTION_FLAGS } from "../sandbox/setup.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
+import { terminalText } from "../../shared/terminal-text.js";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
 /**
@@ -87,7 +88,8 @@ export async function doctor(
         credentials: {},
         defaultConnectionId: "unconfigured",
         defaultModel: "unconfigured",
-        logger: { level: "warn", sink: (line) => process.stderr.write(`${line}\n`) },
+        // A person reading the report reads a warning, not a JSON log line (SER8 INST-20); JSON output keeps the line.
+        logger: { level: "warn", sink: (line) => process.stderr.write(`${isTextOutput(io) ? readableLogLine(line) : line}\n`) },
         externalPlugins: "verify",
       },
       { requireModelTransport: false, inspectCheckpoints: true },
@@ -108,6 +110,18 @@ export async function doctor(
     return reportFailure(error, io, "doctor could not read the installation");
   } finally {
     await runtime.close();
+  }
+}
+
+/** A JSON log line as `warning: <message>` (its level and message); a line that is not one, as it is. */
+export function readableLogLine(line: string): string {
+  try {
+    const parsed = JSON.parse(line) as { readonly level?: unknown; readonly message?: unknown };
+    if (typeof parsed.message !== "string") return line;
+    const level = parsed.level === "error" ? "error" : "warning";
+    return `${level}: ${terminalText(parsed.message)}`;
+  } catch {
+    return line;
   }
 }
 
@@ -421,22 +435,28 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
 
 /**
  * The built-ins whose package this install left out, each with how to add it: a smaller install by choice, so not
- * a failure. Nothing from an owner too old to report it.
+ * a failure. One a person turned on (or whose saved connections it closes) is a warning of its own, marked ✗, before
+ * the rest (SER8 INST-20). Nothing from an owner too old to report it.
  */
-function pluginPackageLines(packages: Record<string, unknown>, t: CoreT): string[] {
+export function pluginPackageLines(packages: Record<string, unknown>, t: CoreT): string[] {
   if (!Array.isArray(packages["missing"])) return [];
   const missing = packages["missing"].map(recordOf);
   if (missing.length === 0) return [`✓ ${t("cli.doctor.packagesInstalled")}`];
+  // A pack the plugin needs is added by its own name; the plugin's own package, by the plugin's.
+  const fixLine = (entry: Record<string, unknown>) =>
+    `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(typeof entry["pack"] === "string" ? entry["pack"] : entry["pluginId"])}` })}`;
+  const warned = missing.filter((entry) => typeof entry["warning"] === "string");
+  const rest = missing.filter((entry) => typeof entry["warning"] !== "string");
   return [
-    `– ${t("cli.doctor.packagesMissing", {
-      plugins: missing.map((entry) => `${String(entry["pluginId"])} (${String(entry["package"])})`).join(", "),
-    })}`,
-    ...missing.flatMap((entry) => [
-      // One a person turned on: said, as it came, before how to add it.
-      ...(typeof entry["warning"] === "string" ? [`    ${String(entry["pluginId"])}: ${entry["warning"]}`] : []),
-      // A pack the plugin needs is added by its own name; the plugin's own package, by the plugin's.
-      `    ${t("cli.doctor.fix", { fix: `tavi plugins install ${String(typeof entry["pack"] === "string" ? entry["pack"] : entry["pluginId"])}` })}`,
-    ]),
+    ...warned.flatMap((entry) => [`✗ ${String(entry["pluginId"])}: ${String(entry["warning"])}`, fixLine(entry)]),
+    ...(rest.length === 0
+      ? []
+      : [
+          `– ${t("cli.doctor.packagesMissing", {
+            plugins: rest.map((entry) => `${String(entry["pluginId"])} (${String(entry["package"])})`).join(", "),
+          })}`,
+          ...rest.map(fixLine),
+        ]),
   ];
 }
 

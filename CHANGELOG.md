@@ -4,6 +4,32 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
+## Unreleased
+
+### Fixed
+
+- Under Bun, `tavi serve --low-memory` (and `--profile device`) no longer
+  refuses a data directory that was served before as "already owned by
+  another process": the `bun:sqlite` adapter finalizes its statements before
+  closing, so a released ownership lock is let go.
+- `tavi service unit` run as a normal user (not root, not under `sudo`) with
+  no `--user` renders a user unit that runs as you, and says so, instead of a
+  system unit for a `tavi` account whose set-up comment would hand your data
+  directory to it. A system unit whose data directory, Node.js or tavi lies in
+  another account's home warns instead; a user unit's `--after-unit` warns that
+  it cannot wait for the model server's system unit; `--model-server llama`
+  refuses a `--server-arg` of `--port` or `--host`, and warns of a model in a
+  home folder; the `.wslconfig` hint of `tavi doctor` and `tavi service unit`
+  is left out when the file already keeps WSL2 running.
+- On Windows over SSH, `tavi serve` says at start that no client in that
+  session can reach its pipe (it denies network logons), and a client refused
+  with `EPERM` names that cause. `sandbox.run` refused in Session 0 says
+  nothing ran, and its Windows description no longer suggests POSIX `mktemp`.
+- A data directory or device folder whose socket path is too long is refused
+  before the owner starts anything, naming the socket path.
+- `tavi serve --help` no longer says the owner refuses to start on Windows;
+  docs/WINDOWS.md says the `device` install profile is `core` only.
+
 ## 0.6.0 — 2026-12-15
 
 Tavi runs natively on Windows 11 (x64 and ARM64) without WSL2, ships
@@ -370,8 +396,8 @@ and model-server units.
   manager to start again. A source checkout answers that every pack
   is present (and refuses an id it does not name), a package manager's
   install which command to use, an install from before the installer's
-  marker to run the installer again, and Windows that packs change by
-  reinstalling for now. The installer now keeps the
+  marker to run the installer again. On Windows the same commands change
+  packs. The installer now keeps the
   packages it installed in `$TAVI_HOME/cache`, by digest, with the release's
   `packs.json` and `SHA256SUMS`, always the copy it just verified. A plugin
   folder named like a pack, here in the current directory, is installed as

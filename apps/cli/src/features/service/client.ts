@@ -11,6 +11,7 @@ import {
   DEFAULT_MODEL_ACCOUNT,
 } from "./device-unit.js";
 import {
+  foreignHomeWarnings,
   renderServiceUnit,
   runsAsDevice,
   SERVICE_LOG_FILES,
@@ -25,7 +26,8 @@ import type { ServiceCommandOptions } from "./parse.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { credentialKeyItemOf } from "../credentials/store.js";
-import { openNoFollowSync, WSL1_UNSUPPORTED, WSL_KEEP_RUNNING, wslVersion, type WslVersion } from "@tavi/node-kit";
+import { openNoFollowSync, WSL1_UNSUPPORTED, wslVersion, type WslVersion } from "@tavi/node-kit";
+import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
 import { assertLocalFilesystem } from "@tavi/runtime";
 
 /**
@@ -98,14 +100,20 @@ export interface ServiceHost {
   readonly localFilesystem?: (dataDirectory: string) => void;
   /** The account a Windows logon task is for (`DOMAIN\\user`): this one. */
   readonly windowsUser?: string;
+  /** The effective user id (root is 0); undefined off POSIX. A normal user's systemd unit is a user unit by default. */
+  readonly euid?: number;
+  /** On WSL2, what keeps it running, or undefined when `.wslconfig` already says it (`wslKeepRunningHint`). */
+  readonly wslKeepRunning?: () => string | undefined;
 }
 
 function thisHost(): ServiceHost {
   const wsl = wslVersion();
   const user = process.env["USERNAME"] ?? userInfo().username;
+  const euid = process.getuid?.();
   return {
     ...(wsl === undefined ? {} : { wsl }),
     windowsUser: `${process.env["USERDOMAIN"] ?? hostname()}\\${user}`,
+    ...(euid === undefined ? {} : { euid }),
   };
 }
 
@@ -116,8 +124,10 @@ function thisHost(): ServiceHost {
  * and WSL2 stops the distribution, the unit with it, once nothing uses it.
  */
 function noteHost(options: ResolvedDataDirectory<ServiceCommandOptions>, host: ServiceHost, io: CliIo): void {
-  if (options.kind === "systemd" && host.wsl !== undefined)
-    io.stderr(`\nwarning: ${host.wsl === 1 ? WSL1_UNSUPPORTED : WSL_KEEP_RUNNING}\n`);
+  if (options.kind === "systemd" && host.wsl !== undefined) {
+    const advice = host.wsl === 1 ? WSL1_UNSUPPORTED : (host.wslKeepRunning ?? wslKeepRunningHint)();
+    if (advice !== undefined) io.stderr(`\nwarning: ${advice}\n`);
+  }
   try {
     (host.localFilesystem ?? assertLocalFilesystem)(resolve(options.dataDirectory));
   } catch (error) {
@@ -138,6 +148,29 @@ function flagValues(args: readonly string[], flag: string): string[] {
     else if (arg === flag && args[index + 1] !== undefined) values.push(args[index + 1] as string);
   });
   return values;
+}
+
+/**
+ * Whether a systemd unit nobody named a scope for is a user unit: when a normal
+ * user (not root, not under `sudo`) renders it with nothing only a system unit
+ * carries (`--user`, `--group`, `--allow-root`, `--credential`, a device
+ * folder, `--after-unit`). A system unit would run as a `tavi` account to
+ * create, which cannot read the paths in this user's home it names, and whose
+ * set-up comment would hand this user's data directory to that account.
+ */
+export function userScopeByDefault(options: ServiceCommandOptions, host: Pick<ServiceHost, "euid">): boolean {
+  if (options.kind !== "systemd" || options.scope !== undefined) return false;
+  const sudoUser = process.env["SUDO_USER"];
+  if ((sudoUser !== undefined && sudoUser !== "") || host.euid === 0) return false;
+  return (
+    options.user === undefined &&
+    options.group === undefined &&
+    options.allowRoot !== true &&
+    (options.credentials ?? []).length === 0 &&
+    options.deviceDirectory === undefined &&
+    options.deviceGroup === undefined &&
+    (options.afterUnits ?? []).length === 0
+  );
 }
 
 /**
@@ -248,6 +281,28 @@ function printOrWriteUnit(options: ServiceCommandOptions, unit: string, io: CliI
   return EXIT.ok;
 }
 
+/**
+ * What a systemd unit's scope leaves undone: a user unit's `--after-unit` names
+ * units of the user's own manager, never a system unit such as the model
+ * server's; a system unit's account may not reach paths in another account's home.
+ */
+function scopeWarnings(options: ResolvedDataDirectory<ServiceCommandOptions>, executablePath: string): string[] {
+  const systemd = systemdOptionsOf(options);
+  if (systemd.scope === "user")
+    return (options.afterUnits ?? []).length === 0
+      ? []
+      : [
+          "warning: a user unit's --after-unit orders it only against units of your own user manager: a system unit, such as the model server's from --model-server, is neither waited for nor started by it. Render a system unit (--scope system --user <name>) to start after it.",
+        ];
+  const user = systemd.user;
+  if (user === undefined || user === "root") return [];
+  return foreignHomeWarnings(user, {
+    dataDirectory: resolve(options.dataDirectory),
+    executablePath,
+    nodePath: resolve(options.nodePath),
+  }).map((warning) => `warning: ${warning}`);
+}
+
 /** Whether a `serve` argument list names `flag`, in either the spaced or `=` form. */
 function hasFlag(args: readonly string[], flag: string): boolean {
   return args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
@@ -261,10 +316,13 @@ function hasFlag(args: readonly string[], flag: string): boolean {
  * would be doing something nobody asked it to do.
  */
 export async function serviceCommand(
-  options: ResolvedDataDirectory<ServiceCommandOptions>,
+  requested: ResolvedDataDirectory<ServiceCommandOptions>,
   io: CliIo,
   host: ServiceHost = thisHost(),
 ): Promise<number> {
+  // A normal user's unit runs as them, under their own manager, unless they asked for a system one.
+  const userScope = userScopeByDefault(requested, host);
+  const options: ResolvedDataDirectory<ServiceCommandOptions> = userScope ? { ...requested, scope: "user" } : requested;
   try {
     if (options.device !== undefined) return deviceSidecarUnit(options, options.device, io);
     if (options.display !== undefined) return displayUnit(options, options.display, io);
@@ -337,8 +395,17 @@ export async function serviceCommand(
       ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
       ...(options.kind === "task" && host.windowsUser !== undefined ? { windowsUser: host.windowsUser } : {}),
     });
+    const notes = [
+      ...(userScope
+        ? [
+            "note: this is a user unit (systemctl --user) that runs as you, because you are not root and named no --user. For a system unit, pass --scope system with --user <name>, or render it under sudo.",
+          ]
+        : []),
+      ...(options.kind === "systemd" ? scopeWarnings(options, resolve(executablePath)) : []),
+    ];
     if (options.out === undefined) {
       io.stdout(unit);
+      for (const note of notes) io.stderr(`\n${note}\n`);
       noteUndeliverableUnit(options.serveArgs ?? [], io);
       await noteKeychainKey(options, io);
       noteHost(options, host, io);
@@ -361,6 +428,7 @@ export async function serviceCommand(
     if (options.kind === "task") writeFileSync(options.out, `\ufeff${unit}`, { encoding: "utf16le", mode: 0o644 });
     else writeFileSync(options.out, unit, { mode: 0o644 });
     io.stdout(`${options.out}\n`);
+    for (const note of notes) io.stderr(`\n${note}\n`);
     noteUndeliverableUnit(options.serveArgs ?? [], io);
     await noteKeychainKey(options, io);
     noteHost(options, host, io);

@@ -8,6 +8,7 @@ import type { IpcClient } from "@tavi/runtime/owner-attach";
 import type { CliIo } from "./io.js";
 import type { EXIT } from "./exit.js";
 import { findLiveOwner } from "./live-owner.js";
+import { pipeAccessDenied, pipeRefusalCause, windowsLogonFacts, type WindowsLogonFacts } from "./windows-logon.js";
 
 /**
  * `tavi run` under a live owner, and `tavi run --attach <task-id>`.
@@ -87,16 +88,31 @@ export async function connectLiveOwner(dataDirectory: string, commands: readonly
     // A version mismatch is the owner answering correctly with the wrong
     // version: its message *is* the remedy, so it is reported unwrapped.
     if (isProtocolMismatch(error)) throw error;
-    throw new TaviError(
-      "UNAVAILABLE",
-      `An owner is running on ${dataDirectory} but did not answer at ${owner.endpoint} ` +
-        `(${errorMessage(error)}). Refusing to open its ` +
-        "database directly: a foreground command must attach to the owner or fail clearly. " +
-        "Check whether the owner is healthy, or stop it and retry.",
-      { details: { dataDirectory, endpoint: owner.endpoint } },
-    );
+    throw new TaviError("UNAVAILABLE", ownerUnansweredMessage(dataDirectory, owner.endpoint, error), {
+      details: { dataDirectory, endpoint: owner.endpoint },
+    });
   }
   return requireCommands(client, commands);
+}
+
+/**
+ * Why a client could not use the owner the probe found. A Windows pipe that
+ * refused this logon (`EPERM`) is not an unhealthy owner: the message names
+ * the likely cause, a network logon such as OpenSSH, rather than send the
+ * operator to check an owner that is fine.
+ */
+export function ownerUnansweredMessage(
+  dataDirectory: string,
+  endpoint: string,
+  error: unknown,
+  facts: WindowsLogonFacts = windowsLogonFacts(),
+): string {
+  const refusedHere = facts.platform === "win32" && isPipeEndpoint(endpoint) && pipeAccessDenied(error);
+  return (
+    `An owner is running on ${dataDirectory} but did not answer at ${endpoint} (${errorMessage(error)}). ` +
+    "Refusing to open its database directly: a foreground command must attach to the owner or fail clearly. " +
+    (refusedHere ? pipeRefusalCause(facts) : "Check whether the owner is healthy, or stop it and retry.")
+  );
 }
 
 type OwnerRecord = NonNullable<Awaited<ReturnType<typeof findLiveOwner>>>;

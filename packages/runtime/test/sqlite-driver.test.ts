@@ -149,4 +149,50 @@ describe("SQLite driver loader & bun:sqlite adapter", () => {
     expect(instances[beforeCount + 1]?.opts).toEqual({ readonly: true, create: false, strict: true });
     roFallback.close();
   });
+
+  it("finalizes every statement it prepared before closing, so a lazy close cannot keep the connection and its lock (INST-6)", () => {
+    const log: string[] = [];
+    class StatementTrackingDatabase {
+      readonly filename = "/tmp/owner.lock";
+      inTransaction = false;
+      #next = 0;
+      exec(sql: string) {
+        log.push(`exec ${sql}`);
+      }
+      query(sql: string) {
+        return this.prepare(sql);
+      }
+      prepare(sql: string) {
+        const id = (this.#next += 1);
+        return {
+          get: () => undefined,
+          all: () => [],
+          run: () => ({ changes: 1, lastInsertRowid: 1 }),
+          *iterate() {},
+          finalize: () => log.push(`finalize ${String(id)} ${sql}`),
+        };
+      }
+      transaction<F extends (...args: unknown[]) => unknown>(fn: F) {
+        const invoke = (...args: Parameters<F>): ReturnType<F> => fn(...args) as ReturnType<F>;
+        return Object.assign(invoke, { deferred: invoke, immediate: invoke, exclusive: invoke });
+      }
+      close() {
+        log.push("close");
+      }
+    }
+    const Compat = createBunSqliteConstructor(StatementTrackingDatabase);
+    const db = new Compat("/tmp/owner.lock");
+    // A pragma's statement is finalized at once.
+    db.pragma("locking_mode = EXCLUSIVE");
+    expect(log).toContain("finalize 1 PRAGMA locking_mode = EXCLUSIVE");
+    // The ownership record's INSERT, never finalized by its caller (better-sqlite3 has no finalize), is finalized at close.
+    db.prepare("INSERT INTO tavi_owner (session_id, pid, acquired_at) VALUES (?, ?, ?)").run("s", 1, "now");
+    db.close();
+    const insert = log.findIndex((line) => line.startsWith("finalize 2 INSERT INTO tavi_owner"));
+    expect(insert).toBeGreaterThan(-1);
+    expect(insert).toBeLessThan(log.indexOf("close"));
+    // Closed once only.
+    db.close();
+    expect(log.filter((line) => line === "close")).toHaveLength(1);
+  });
 });

@@ -33,13 +33,13 @@ irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | ie
 `SHA256SUMS` using `Get-FileHash`, installs into `%LOCALAPPDATA%\Programs\tavi\app`
 with `--ignore-scripts`, writes `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`
 (never a `.ps1` shim, so stock PowerShell execution policy does not block it),
-and adds `bin` to your user `PATH`.
+and adds `bin` to your user `PATH` when no `PATH` has it yet (`TAVI_NO_PATH=1` leaves it alone).
 
 Environment variables mirror `install.sh`:
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `TAVI_INSTALL_PROFILE` | `full` | `full` (all packs) or `device` (core + `sandbox-windows`) |
+| `TAVI_INSTALL_PROFILE` | `full` | `full` (all packs) or `device` (`core` only; on Windows `core` brings the MXC sandbox, `@tavi/sandbox-windows`, with it) |
 | `TAVI_PACKS` | — | Comma-separated packs to add (`pdf,telegram`) |
 | `TAVI_VERSION` | latest | Release version (e.g. `0.5.0`) |
 | `TAVI_HOME` | `%LOCALAPPDATA%\Programs\tavi` | Install root (`app`, `app.old`, `cache`) |
@@ -48,6 +48,7 @@ Environment variables mirror `install.sh`:
 | `TAVI_RELEASE_BASE` | GitHub Releases | Custom URL or local release folder |
 | `TAVI_ROLLBACK` | `0` | `1` swaps back to `app.old`, downloading nothing |
 | `TAVI_NO_PROMPT` | `0` | `1` disables interactive `winget` prompts |
+| `TAVI_NO_PATH` | `0` | `1` leaves your user `PATH` unchanged |
 
 Then verify the sandbox and set up a model:
 
@@ -131,8 +132,14 @@ See [CLI](CLI.md#windows-a-logon-task) and
 2. **Interactive session only (no Session 0):** MXC BaseContainer and Tavi's
    named-pipe DACL require an interactive desktop logon session (Session 1+).
    Non-interactive Windows Services and SSH sessions land in Session 0, where
-   `tavi sandbox check` refuses with an explicit Session 0 message. Use the
-   logon task (`--kind task`) rather than a Windows Service.
+   `tavi sandbox check` refuses with an explicit Session 0 message, and
+   `sandbox.run` is refused before anything runs. Use the
+   logon task (`--kind task`) rather than a Windows Service. Over SSH the
+   owner's pipe is also out of reach: it denies network logons, which every
+   OpenSSH logon is, so `tavi serve` started there warns at start that no
+   client in that session can connect (each gets `EPERM`, and says why), and
+   it stops when the SSH session ends. Start it on the desktop or at logon,
+   or run Tavi in WSL2 on a headless SSH server.
 3. **No brokered credential injection (TLS inspection):** MXC BaseContainer
    does not support TLS-terminating credential injection yet. Commands or MCP
    servers that require brokered credential masks are refused with a clear

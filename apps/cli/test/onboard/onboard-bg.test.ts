@@ -47,7 +47,7 @@ function step(t: CoreT, overrides: Partial<StepSystem> = {}, attached = false) {
   const said: string[] = [];
   const prompter = partialFake<Prompter>({ say: (text: string) => void said.push(text), words: () => t });
   const transport = partialFake<OnboardTransport>({ attached, request: async () => ({}) });
-  const system = partialFake<StepSystem>({ platform: "darwin", home: "/home/test", ...overrides });
+  const system = partialFake<StepSystem>({ platform: "darwin", home: "/home/test", dataDirectory: "/home/test/tavi", ...overrides });
   const context: StepContext = { transport, prompter, system, workspaceId: "default", mode: "onboard", status: STATUS };
   return { context, said };
 }

@@ -30,6 +30,7 @@ import {
   voiceMissingWords,
 } from "@tavi/contracts";
 import { DEFAULT_LOCALE, LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from "@tavi/contracts/i18n";
+import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
 import { sleep, WSL1_UNSUPPORTED, WSL_KEEP_RUNNING, wslVersion, type WslVersion } from "@tavi/node-kit";
 
 import { FAST_MODEL_FAILED } from "@tavi/agent-host/onboarding-host";
@@ -725,7 +726,9 @@ export async function serviceStep(context: StepContext): Promise<void> {
     return;
   }
   // However serve is kept running, WSL stops it with the distribution.
-  if (system.wsl === 2) say(context, said === coreEnglish ? WSL_KEEP_RUNNING : said("onboard.say.wslKeepRunning"));
+  // Only while .wslconfig does not already keep WSL running (SER8 INST-17).
+  if (system.wsl === 2 && wslKeepRunningHint() !== undefined)
+    say(context, said === coreEnglish ? WSL_KEEP_RUNNING : said("onboard.say.wslKeepRunning"));
   const existing = await system.readText(place.path);
   const ours = existing !== undefined && own === place.label && unitNamesDataDirectory(existing, system.dataDirectory);
   if (ours && context.mode === "setup") {

@@ -982,6 +982,10 @@ describe("workflow: model → tool → model round trip", () => {
       hint: expect.stringMatching(/may have run/),
     });
     expect(failureOutput(undefined, "down", new TaviError("UNAVAILABLE", "down"))).toMatchObject({ retryable: true });
+    // A failure that says no retry helps until it is fixed (a sandbox Session 0 cannot start).
+    expect(
+      failureOutput(undefined, "no sandbox", new TaviError("UNAVAILABLE", "no sandbox", { details: { retryable: false } })),
+    ).toMatchObject({ error: "UNAVAILABLE", retryable: false, hint: expect.stringMatching(/will not help/) });
     const timeout = Object.assign(new Error("slow"), { name: "TimeoutError" });
     expect(failureOutput(undefined, "slow", timeout)).toMatchObject({ error: "TIMEOUT", retryable: true });
     const stopped = Object.assign(new Error("stop"), { name: "AbortError" });

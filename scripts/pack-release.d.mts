@@ -11,6 +11,10 @@ export function packRelease(out: string, options?: { readonly lock?: boolean }):
 export const RELEASE_LOCK_FILE: string;
 /** A full install's dependencies as install.sh writes them: each pack's packages by `file:../cache/<sha256>.tgz`, its third-party packages by range, Playwright left out. */
 export function releaseDependencies(manifest: PackManifest): Record<string, string>;
+/** Packages only Windows loads, marked optional and win32-only in the release lock. */
+export const WINDOWS_ONLY_PACKAGES: readonly string[];
+/** `lock` with every copy of a {@link WINDOWS_ONLY_PACKAGES} package marked optional and `os: ["win32"]`. */
+export function windowsOnlyInLock<Lock extends { readonly packages?: Record<string, object> }>(lock: Lock): Lock;
 /** `tavi-lock.json` in `out`: npm's lockfile for an install of every pack, resolved through `npm(cwd, args)`. Returns its file name. */
 export function writeReleaseLock(out: string, manifest: PackManifest, npm?: (cwd: string, args: readonly string[]) => void): string;
 /** The folders under `docs/` the schemas archive carries. */

@@ -179,6 +179,10 @@ describe("tavi service unit", () => {
     const wsl2 = capture();
     expect(await serviceCommand(options, wsl2.io, { wsl: 2, localFilesystem: local })).toBe(EXIT.ok);
     expect(wsl2.stderr()).toContain("vmIdleTimeout=-1");
+    // A .wslconfig that already keeps WSL2 running needs no hint (INST-17).
+    const configured = capture();
+    expect(await serviceCommand(options, configured.io, { wsl: 2, localFilesystem: local, wslKeepRunning: () => undefined })).toBe(EXIT.ok);
+    expect(configured.stderr()).not.toMatch(/WSL/);
     const wsl1 = capture();
     expect(await serviceCommand(options, wsl1.io, { wsl: 1, localFilesystem: local })).toBe(EXIT.ok);
     expect(wsl1.stderr()).toContain("WSL1 is not supported");
@@ -525,7 +529,18 @@ describe("the systemd unit's account and hardening", () => {
     try {
       expect(
         await main(
-          ["service", "unit", "--kind", "systemd", "--data-dir", "/var/lib/tavi", "--serve-arg=--fs-root", "--serve-arg=/srv/projects"],
+          [
+            "service",
+            "unit",
+            "--kind",
+            "systemd",
+            "--scope",
+            "system",
+            "--data-dir",
+            "/var/lib/tavi",
+            "--serve-arg=--fs-root",
+            "--serve-arg=/srv/projects",
+          ],
           { io: printed.io },
         ),
       ).toBe(EXIT.ok);
@@ -545,6 +560,86 @@ describe("the systemd unit's account and hardening", () => {
       if (previous === undefined) delete process.env["SUDO_USER"];
       else process.env["SUDO_USER"] = previous;
     }
+  });
+});
+
+describe("tavi service unit for a normal user (INST-15, DEV-19)", () => {
+  const options = {
+    action: "unit" as const,
+    kind: "systemd" as const,
+    dataDirectory: "/home/atana/tavi-qa/data-inst-dev",
+    executablePath: "/home/atana/tavi-qa/bin-inst-dev/tavi",
+    nodePath: "/usr/bin/node",
+    label: DEFAULT_SERVICE_LABEL,
+  };
+  const local = (): void => undefined;
+  const withoutSudo = async <T>(work: () => Promise<T>): Promise<T> => {
+    const previous = process.env["SUDO_USER"];
+    delete process.env["SUDO_USER"];
+    try {
+      return await work();
+    } finally {
+      if (previous !== undefined) process.env["SUDO_USER"] = previous;
+    }
+  };
+
+  it("renders a user unit that runs as them, says why, and hands no data directory to a tavi account", async () => {
+    const printed = capture();
+    expect(await withoutSudo(() => serviceCommand(options, printed.io, { euid: 1000, localFilesystem: local }))).toBe(EXIT.ok);
+    expect(printed.stdout()).toContain("WantedBy=default.target");
+    expect(printed.stdout()).not.toMatch(/^User=/m);
+    expect(printed.stdout()).not.toContain("install -d -o");
+    // A user manager has no network-online.target.
+    expect(printed.stdout()).not.toContain("network-online.target");
+    expect(printed.stderr()).toContain("note: this is a user unit (systemctl --user) that runs as you");
+    // Root, or a run under sudo, still renders a system unit.
+    const root = capture();
+    expect(
+      await withoutSudo(() =>
+        serviceCommand({ ...options, dataDirectory: "/var/lib/tavi/data" }, root.io, { euid: 0, localFilesystem: local }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(root.stdout()).toContain("User=tavi");
+    expect(root.stdout()).toContain("After=network-online.target\n");
+    expect(root.stderr()).not.toContain("note: this is a user unit");
+  });
+
+  it("keeps a system unit when the command line asks for one, and warns of paths in another account's home", async () => {
+    for (const extra of [{ user: "tavi" }, { scope: "system" as const }, { afterUnits: ["dev.tavi.llama.service"] }]) {
+      const printed = capture();
+      expect(await withoutSudo(() => serviceCommand({ ...options, ...extra }, printed.io, { euid: 1000, localFilesystem: local }))).toBe(
+        EXIT.ok,
+      );
+      expect(printed.stdout(), JSON.stringify(extra)).toContain("User=tavi");
+      // Never the step that would chown atana's data directory to tavi.
+      expect(printed.stdout()).not.toContain("sudo install -d -o tavi -m 0700 /home/atana");
+      expect(printed.stdout()).toContain("# WARNING: the data directory /home/atana/tavi-qa/data-inst-dev is in atana's home");
+      expect(printed.stdout()).toContain("--data-dir /var/lib/tavi/data");
+      expect(printed.stderr()).toContain(
+        "warning: /home/atana/tavi-qa/bin-inst-dev/tavi is in atana's home, where tavi usually cannot read it",
+      );
+    }
+    // A data directory of the account's own takes the ordinary step, and no warning.
+    const own = renderServiceUnit({ ...BASE, kind: "systemd", dataDirectory: "/var/lib/tavi/data", systemd: { user: "tavi" } });
+    expect(own).toContain("sudo install -d -o tavi -m 0700 /var/lib/tavi/data");
+    expect(own).not.toContain("WARNING");
+    // The account's own home is its own.
+    const home = renderServiceUnit({ ...BASE, kind: "systemd", dataDirectory: "/home/op/.tavi", systemd: { user: "op" } });
+    expect(home).toContain("sudo install -d -o op -m 0700 /home/op/.tavi");
+  });
+
+  it("warns that a user unit's --after-unit cannot order it against the model server's system unit", async () => {
+    const printed = capture();
+    expect(
+      await withoutSudo(() =>
+        serviceCommand({ ...options, scope: "user", afterUnits: ["dev.tavi.llama.service"] }, printed.io, {
+          euid: 1000,
+          localFilesystem: local,
+        }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(printed.stdout()).toContain("After=dev.tavi.llama.service\nWants=dev.tavi.llama.service");
+    expect(printed.stderr()).toContain("a user unit's --after-unit orders it only against units of your own user manager");
   });
 });
 

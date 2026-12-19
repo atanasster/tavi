@@ -28,6 +28,14 @@ import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 /** Days of site usage kept. */
 const SITE_USAGE_KEEP_DAYS = 30;
 
+/**
+ * The level the "canvas is not installed" note is logged at: `warn` in a composition that opens the saved channels
+ * (an owner, or a foreground run, whose log a person reads), `info` in any other.
+ */
+export function canvasNoteLevel(options: { readonly openSavedChannels?: boolean }): "warn" | "info" {
+  return options.openSavedChannels === true ? "warn" : "info";
+}
+
 /** The plugin registry, the MCP host, the dev plugins and the plugins resolved to load. */
 export async function composePlugins(composed: AccessContext) {
   const {
@@ -50,10 +58,14 @@ export async function composePlugins(composed: AccessContext) {
   } = composed;
   late.withdrawExternal = async () => undefined;
   // UI built-ins carry the hash of the files the canvas build ships. Without the `web-ui` pack there is no canvas: no
-  // UI built-in is offered, which an install may choose, so it is said once, not warned.
+  // UI built-in is offered, which an install may choose, so it is said once. An owner logs at `warn` and above (it
+  // runs quiet), so there it is said at `warn`, or its log would never say it (SER8 INST-22); a one-off composition
+  // (doctor, a check) says it at `info`.
   const canvasDirectory = builtCanvasDirectory();
   if (canvasDirectory === undefined)
-    logger.info("the web canvas is not installed: no UI plugin is offered and `tavi ui` is unavailable", { package: "@tavi/canvas" });
+    logger[canvasNoteLevel(options)]("the web canvas is not installed: no UI plugin is offered and `tavi ui` is unavailable", {
+      package: "@tavi/canvas",
+    });
   const builtinPluginInfos = builtinPluginsWithUi(canvasDirectory);
   const pluginRegistry = new PluginRegistry({
     client: store,

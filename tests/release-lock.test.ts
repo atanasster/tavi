@@ -5,7 +5,7 @@ import type { PackManifest } from "@tavi/contracts";
 import { removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { RELEASE_LOCK_FILE, releaseDependencies, writeReleaseLock } from "../scripts/pack-release.mjs";
+import { RELEASE_LOCK_FILE, releaseDependencies, windowsOnlyInLock, writeReleaseLock } from "../scripts/pack-release.mjs";
 
 /**
  * The lockfile a release ships (`tavi-lock.json`, `scripts/pack-release.mjs`), which install.sh installs from: what it
@@ -69,6 +69,30 @@ describe("the release's lockfile", () => {
     expect(JSON.parse(readFileSync(join(out, RELEASE_LOCK_FILE), "utf8"))).toEqual({ lockfileVersion: 3, name: "tavi-app" });
     // The layout it resolved in is gone.
     expect(existsSync(asked[0]?.cwd ?? "")).toBe(false);
+  });
+
+  it("marks Windows-only packages optional and win32-only, wherever npm put them, and nothing else (SER8 INST-7)", () => {
+    const mxc = { version: "0.4.0", resolved: "https://registry.example/mxc.tgz", peer: true };
+    const lock = {
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "tavi-app" },
+        "node_modules/@microsoft/mxc-sdk": mxc,
+        "node_modules/@anthropic-ai/sandbox-runtime/node_modules/@microsoft/mxc-sdk": mxc,
+        "node_modules/@microsoft/mxc-sdk-extra": { version: "1.0.0" },
+        "node_modules/node-pty": { version: "1.0.0" },
+      },
+    };
+    const marked = windowsOnlyInLock(lock).packages;
+    expect(marked["node_modules/@microsoft/mxc-sdk"]).toEqual({ ...mxc, optional: true, os: ["win32"] });
+    expect(marked["node_modules/@anthropic-ai/sandbox-runtime/node_modules/@microsoft/mxc-sdk"]).toEqual({
+      ...mxc,
+      optional: true,
+      os: ["win32"],
+    });
+    expect(marked["node_modules/@microsoft/mxc-sdk-extra"]).toEqual({ version: "1.0.0" });
+    expect(marked["node_modules/node-pty"]).toEqual({ version: "1.0.0" });
+    expect(marked[""]).toEqual({ name: "tavi-app" });
   });
 
   it("fails the pack, with npm's word, when it cannot be resolved", () => {

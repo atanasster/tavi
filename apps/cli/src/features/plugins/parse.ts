@@ -277,6 +277,12 @@ export function parsePlugins(argv: readonly string[]): ParsedCommand {
           : action === "approve" || action === "reject"
             ? "a plugin id and a version"
             : "a plugin id";
+    // More than one pack named: one change at a time, said as such (SER8 INST-26).
+    if ((action === "install" || action === "remove") && expected === 1 && positionals.length > 1)
+      throw new UsageError(
+        `plugins ${given} takes one pack or plugin at a time: run it once for each of ${positionals.join(", ")}`,
+        PLUGINS_USAGE,
+      );
     throw new UsageError(
       expected === 0 ? `plugins ${given}${rollback ? " --rollback" : ""} takes no positional arguments` : `plugins ${given} needs ${what}`,
       PLUGINS_USAGE,

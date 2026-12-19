@@ -18,6 +18,7 @@ export const errors = {
   "error.routine.ownerRevoked": `{owner} is no longer allowed in this workspace: their routine can be viewed or archived, not {action}. Allow them again in ${navPathIn(nav, "nav.route.settings", "nav.settings.people")} to use it.`,
   "error.plugin.noCommand": "no plugin adds /{name}",
   "error.plugin.notInstalled": "{pluginId} is not installed. Install it with: tavi plugins install {pluginId}",
+  "error.plugin.notHere": "{pluginId} runs only on {platforms}, not on this computer.",
   "error.plugin.authoringNotInstalled": "Plugin authoring is not installed. Install it with: tavi plugins install authoring",
   "error.plugin.terminalUiNotInstalled": "The terminal UI is not installed. Install it with: tavi plugins install terminal-ui",
   "error.plugin.webUiNotInstalled": "The web UI is not installed. Install it with: tavi plugins install web-ui",

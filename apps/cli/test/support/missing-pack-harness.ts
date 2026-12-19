@@ -98,7 +98,7 @@ export function missingPackHarness(options: { readonly prefix: string; readonly 
         expect((await tavi(["plugins", "show", pluginId, ...at])).stdout, pluginId).toContain("not installed");
       }
       const enabled = await tavi(["plugins", "enable", pluginId, ...at]);
-      expect(enabled.code, pluginId).toBe(EXIT.usage);
+      expect(enabled.code, pluginId).toBe(EXIT.unavailable);
       expect(enabled.stderr, pluginId).toContain(refusal);
     },
   };

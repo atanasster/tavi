@@ -15,6 +15,8 @@ import {
   setupPlan,
   verifyBwrapCopy,
 } from "../../src/features/sandbox/setup.js";
+import { wslconfigKeepsRunning, wslKeepRunningHint } from "../../src/features/sandbox/wsl-keep-running.js";
+import { WSL_KEEP_RUNNING } from "@tavi/node-kit";
 
 /** `tavi sandbox setup` and the doctor's section. */
 
@@ -221,7 +223,46 @@ describe("the root blocks are valid shell", () => {
   });
 
   it("on WSL2 says what keeps the distribution, and serve, running", () => {
-    expect(hardeningHints(ubuntu("24.04", { wsl: 2 }), () => "2")).toEqual([expect.stringContaining("instanceIdleTimeout=-1")]);
+    expect(
+      hardeningHints(
+        ubuntu("24.04", { wsl: 2 }),
+        () => "2",
+        () => WSL_KEEP_RUNNING,
+      ),
+    ).toEqual([expect.stringContaining("instanceIdleTimeout=-1")]);
+    // A .wslconfig that already keeps it running: no hint.
+    expect(
+      hardeningHints(
+        ubuntu("24.04", { wsl: 2 }),
+        () => "2",
+        () => undefined,
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads the Windows user's .wslconfig before hinting what keeps WSL2 running", () => {
+    const configured = "[general]\r\ninstanceIdleTimeout=-1\r\n\r\n[wsl2]\r\nmemory=8GB\r\nvmIdleTimeout = -1  # never\r\n";
+    expect(wslconfigKeepsRunning(configured)).toBe(true);
+    // Under the wrong section, or only one of the two, it still stops.
+    expect(wslconfigKeepsRunning("[wsl2]\ninstanceIdleTimeout=-1\nvmIdleTimeout=-1\n")).toBe(false);
+    expect(wslconfigKeepsRunning("[wsl2]\nvmIdleTimeout=-1\n")).toBe(false);
+    const files: Record<string, string> = {
+      "/mnt/c/Users/atana/.wslconfig": configured,
+      "/mnt/c/Users/other/.wslconfig": "[wsl2]\nmemory=4GB\n",
+    };
+    const read = (path: string): string | undefined => files[path];
+    const users = (): string[] => ["atana", "other", "Public", "Default"];
+    // %USERPROFILE% passed on by WSLENV names the file.
+    expect(wslKeepRunningHint({ env: { USERPROFILE: "C:\\Users\\atana" }, users, read })).toBeUndefined();
+    expect(wslKeepRunningHint({ env: { USERPROFILE: "C:\\Users\\other" }, users, read })).toBe(WSL_KEEP_RUNNING);
+    // Or already in WSL's form (WSLENV's `/p`).
+    expect(wslKeepRunningHint({ env: { USERPROFILE: "/mnt/c/Users/atana" }, users, read })).toBeUndefined();
+    // Else the Windows folder named as the Linux user, in any case.
+    expect(wslKeepRunningHint({ env: { USER: "Atana" }, users, read })).toBeUndefined();
+    // Else every Windows user's must say it; none found is a hint.
+    expect(wslKeepRunningHint({ env: { USER: "pi" }, users, read })).toBe(WSL_KEEP_RUNNING);
+    expect(wslKeepRunningHint({ env: { USER: "pi" }, users: () => ["atana"], read })).toBeUndefined();
+    expect(wslKeepRunningHint({ env: {}, users: () => [], read })).toBe(WSL_KEEP_RUNNING);
   });
 
   it("makes the copy's folders root-owned and checks the source against its package", () => {

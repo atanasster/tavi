@@ -52,8 +52,9 @@ describe("a built-in plugin that is not installed", () => {
     expect(shown.stdout).toContain("not installed");
 
     const enabled = await tavi(["plugins", "enable", "tavi.pdf", ...at]);
-    expect(enabled.code).toBe(EXIT.usage);
-    expect(enabled.stderr).toContain("tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf");
+    // Exit 4, its line alone, as every other "not installed" refusal (SER8 INST-18).
+    expect(enabled.code).toBe(EXIT.unavailable);
+    expect(enabled.stderr).toBe("tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf\n");
     // One that is installed still switches as before.
     expect((await tavi(["plugins", "disable", "tavi.browser", ...at])).code).toBe(EXIT.ok);
     expect((await tavi(["plugins", "enable", "tavi.browser", ...at])).code).toBe(EXIT.ok);

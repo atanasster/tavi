@@ -155,8 +155,8 @@ describe("plugin authoring tools", () => {
   it("says when only the manifest was checked", async () => {
     const base = realpathSync(directories.create("tavi-authoring-"));
     const registry = new ToolRegistry();
-    // macOS and Linux run the register in the sandbox; elsewhere only the manifest is checked.
-    registerAuthoringTools(registry, { resolve: fsRootResolver({}), validate: { sandbox: direct, platform: "win32" } });
+    // macOS, Linux and Windows run the register in the sandbox; elsewhere only the manifest is checked.
+    registerAuthoringTools(registry, { resolve: fsRootResolver({}), validate: { sandbox: direct, platform: "freebsd" } });
     writeFileSync(join(base, "tavi-plugin.json"), blocks("json")[0] ?? "");
     writeFileSync(join(base, "index.mjs"), blocks("js")[0] ?? "");
     expect(

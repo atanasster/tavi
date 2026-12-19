@@ -84,7 +84,7 @@ export async function routerProviderCandidate(registry: PluginRegistry, provider
   try {
     const view = await registry.show(providerId);
     // A built-in whose package this install left out (its pack's): refused with how to add it.
-    if (view.installed === false) throw keyedError("INVALID_INPUT", "error.plugin.notInstalled", { pluginId: providerId });
+    if (view.installed === false) throw keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: providerId });
     enabled = view.enabled;
   } catch (error) {
     if (error instanceof TaviError && error.code === "NOT_FOUND") return { ok: false, reason: `${providerId} is not installed` };

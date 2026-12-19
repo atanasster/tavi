@@ -990,9 +990,10 @@ describe("tavi serve through the CLI", () => {
     const captured = capture();
     await main(["--help"], { io: captured.io });
     expect(captured.stdout()).toContain("tavi serve");
-    // The platform limit must be where an operator looks for it: serving is
-    // refused on Windows.
-    expect(captured.stdout()).toContain("qualified on macOS and Linux only");
+    // The platforms, and Windows's limit, where an operator looks for them: the pipe refuses a client over SSH.
+    expect(captured.stdout()).toContain("Platform: macOS, Linux (and WSL2) and Windows 11.");
+    expect(captured.stdout()).not.toContain("owner refuses to\nstart");
+    expect(captured.stdout()).toMatch(/not over\nSSH, where no client could reach it/);
     expect(captured.stdout()).toContain("$TAVI_DATA_DIR");
   });
 });

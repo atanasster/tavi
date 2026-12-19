@@ -267,12 +267,12 @@ describe("tavi plugins validate", () => {
     });
   });
 
-  it("checks only the manifest off macOS and Linux, and says register was not run", async () => {
-    const report = await validatePlugin(join(repo, "examples/mods/acme-guard"), { sandbox: direct, platform: "win32" });
+  it("checks only the manifest off macOS, Linux and Windows, and says register was not run", async () => {
+    const report = await validatePlugin(join(repo, "examples/mods/acme-guard"), { sandbox: direct, platform: "freebsd" });
     expect(report).toMatchObject({
       pluginId: "acme.guard",
       problems: [],
-      skipped: "register runs in the sandbox on macOS and Linux; on win32 the manifest was checked",
+      skipped: "register runs in the sandbox on macOS, Linux and Windows 11; on freebsd the manifest was checked",
     });
     expect(report.registered).toBeUndefined();
   });

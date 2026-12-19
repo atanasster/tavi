@@ -9,6 +9,7 @@ import {
   type WorkspaceSettingsRepositoryPort,
   workerRefusal,
   englishOf,
+  keyedError,
   navPath,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
@@ -17,8 +18,9 @@ import type { PluginLiveStatus, PluginRegistry } from "@tavi/runtime";
 import { builtCanvasDirectory } from "../../canvas-directory.js";
 import { inProcessAudit, type PluginAuditEntry } from "./audit.js";
 import { coreIn } from "@tavi/contracts/locales/core-server";
-import { BUILTIN_CHANNELS, builtinViewIn } from "./catalog.js";
+import { BUILTIN_CHANNELS, builtinMissing, builtinViewIn } from "./catalog.js";
 import { builtinUiViewIn, localizedUiEntries } from "./localized.js";
+import { builtinPlatforms, builtinRunsOn } from "./packs-install.js";
 
 /**
  * One `plugins` action, shared by the owner's IPC handler and the
@@ -96,6 +98,15 @@ async function allowMcpServer(
   });
 }
 
+/**
+ * The plugins a listing shows: all but a built-in not installed whose pack cannot run on this computer (the
+ * macOS-only `tavi.desktop` on Linux or Windows), which no command could install here. `plugins show` still finds it,
+ * and enabling it says why it cannot be (SER8 INST-8, UI-26).
+ */
+export function offeredHere(views: readonly PluginView[], runsHere: (pluginId: string) => boolean = builtinRunsOn): PluginView[] {
+  return views.filter((view) => view.kind !== "builtin" || view.installed !== false || runsHere(view.id));
+}
+
 export type PluginAnswer =
   | { readonly plugins: readonly PluginView[] }
   | { readonly plugin: PluginView }
@@ -113,7 +124,11 @@ export async function runPluginAction(
   switch (input.action) {
     case "list":
       return {
-        plugins: inLocale(await registry.list(live, context?.locale), context?.locale, context?.canvasDirectory ?? builtCanvasDirectory()),
+        plugins: inLocale(
+          offeredHere(await registry.list(live, context?.locale)),
+          context?.locale,
+          context?.canvasDirectory ?? builtCanvasDirectory(),
+        ),
       };
     case "audit": {
       // Every enabled plugin whose code runs in the owner's process, read from its approved files.
@@ -192,6 +207,21 @@ export async function runPluginAction(
       if (mcp) await context?.mcpBudget?.(input.pluginId, input.version, workspaceId);
       // A version that was running code stays loaded until a restart, whatever replaces it.
       const before = await registry.show(input.pluginId);
+      // A built-in whose pack cannot run on this computer is never advised to be installed (SER8 INST-8).
+      if (before.kind === "builtin" && before.installed === false && !builtinRunsOn(input.pluginId))
+        throw keyedError("UNAVAILABLE", "error.plugin.notHere", {
+          pluginId: input.pluginId,
+          platforms: (builtinPlatforms(input.pluginId) ?? []).join(", "),
+        });
+      // Not installed: refused here, unavailable (exit 4) with the line that says how to add it, as every other
+      // "not installed" refusal (SER8 INST-18). The registry's own refusal may cross the database worker, which
+      // keeps its code and words but not its key.
+      if (before.kind === "builtin" && before.installed === false) {
+        const missing = builtinMissing(input.pluginId);
+        throw missing?.pack === undefined
+          ? keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId: input.pluginId })
+          : keyedError("UNAVAILABLE", "error.plugin.needsPack", { pluginId: input.pluginId, pack: missing.pack });
+      }
       const wasRunning = before.enabled && (await runsOwnerCode(registry, input.pluginId, before.activeVersion));
       const result = await registry.enable(input.pluginId, actor, input.version);
       if (mcp && context?.workspaceSettings !== undefined)

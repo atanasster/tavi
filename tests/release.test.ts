@@ -1,5 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import type { AddressInfo, Socket } from "node:net";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1256,6 +1258,156 @@ describe("the prebuilt installer", () => {
       expect(existsSync(join(home, "tavi", ".install.lock"))).toBe(true);
     });
 
+    it("takes over a lock whose installer is gone, and not one whose installer runs", () => {
+      const release = standInRelease([{ id: "core" }]);
+      const locked = (pid: string): string => {
+        const home = temporaryDirectory("tavi-installer-home-");
+        mkdirSync(join(home, "tavi", ".install.lock"), { recursive: true });
+        writeFileSync(join(home, "tavi", ".install.lock", "pid"), `${pid}\n`);
+        return home;
+      };
+      // A process that has exited: its id names no installer any more.
+      const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+      const stale = install(release, { npm_config_offline: "true" }, locked(String(gone)));
+      expect(stale.output).toContain("an install that stopped left its lock; taking it over");
+      expect(chosenPacks(stale.output)).toBe("core");
+      expect(existsSync(join(stale.home, "tavi", ".install.lock"))).toBe(false);
+      // This test's own process stands for an installer still running: refused, its lock left in place.
+      const running = install(release, {}, locked(String(process.pid)));
+      expect(running.status).toBe(1);
+      expect(running.output).toContain("another install into");
+      expect(existsSync(join(running.home, "tavi", ".install.lock", "pid"))).toBe(true);
+    });
+
+    it("cleans up after itself when its terminal closes or its reader goes, stopping the npm it started", async () => {
+      // A real package, so npm gets past it, and a third-party one from a registry that never answers: npm waits
+      // there, inside the installer's npm install, until the signal.
+      const release = temporaryDirectory("tavi-installer-release-");
+      const packed = temporaryDirectory("tavi-installer-package-");
+      mkdirSync(join(packed, "package"));
+      writeFileSync(join(packed, "package", "package.json"), JSON.stringify({ name: "@tavi/core", version: "0.0.1" }));
+      const file = "tavi-core-0.0.1.tgz";
+      expect(spawnSync("tar", ["-czf", join(release, file), "-C", packed, "package"]).status).toBe(0);
+      const digest = (name: string) =>
+        createHash("sha256")
+          .update(readFileSync(join(release, name)))
+          .digest("hex");
+      const manifest = {
+        schema: 1,
+        version: "0.0.1",
+        profiles: { device: ["core"], full: ["core"] },
+        packs: [
+          {
+            id: "core",
+            packages: [{ name: "@tavi/core", version: "0.0.1", file, sha256: digest(file) }],
+            external: [{ name: "tavi-registry-never-answers", range: "1.0.0" }],
+            needs: [],
+            uses: [],
+            platforms: null,
+          },
+        ],
+      };
+      writeFileSync(join(release, "packs.json"), JSON.stringify(manifest));
+      writeFileSync(join(release, "SHA256SUMS"), [file, "packs.json"].map((name) => `${digest(name)}  ${name}\n`).join(""));
+
+      for (const signal of ["SIGHUP", "SIGPIPE"] as const) {
+        const sockets = new Set<Socket>();
+        let asked: () => void = () => {};
+        const reached = new Promise<void>((resolveReached) => {
+          asked = resolveReached;
+        });
+        const registry = createServer(() => {});
+        registry.on("connection", (socket) => {
+          sockets.add(socket);
+          socket.on("close", () => sockets.delete(socket));
+          asked();
+        });
+        await new Promise<void>((listening) => registry.listen(0, "127.0.0.1", listening));
+        const { port } = registry.address() as AddressInfo;
+        const home = temporaryDirectory("tavi-installer-home-");
+        const temporary = temporaryDirectory("tavi-installer-tmp-");
+        const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, TAVI_SKIP_CHROMIUM, TAVI_ROLLBACK, ...inherited } =
+          process.env;
+        const running = spawn("sh", [installer], {
+          stdio: "ignore",
+          env: {
+            ...inherited,
+            PATH: `${dirname(process.execPath)}${delimiter}${process.env["PATH"] ?? ""}`,
+            TAVI_RELEASE_BASE: release,
+            TAVI_HOME: join(home, "tavi"),
+            TAVI_BIN_DIR: join(home, "bin"),
+            TMPDIR: temporary,
+            npm_config_cache: join(home, ".npm-cache"),
+            npm_config_registry: `http://127.0.0.1:${port}/`,
+            npm_config_proxy: "",
+            npm_config_https_proxy: "",
+            npm_config_noproxy: "127.0.0.1",
+            npm_config_fetch_retries: "0",
+            npm_config_update_notifier: "false",
+          },
+        });
+        const exited = new Promise<number | null>((done) => running.on("exit", (code) => done(code)));
+        try {
+          await reached;
+          expect(existsSync(join(home, "tavi", "app.new")), signal).toBe(true);
+          running.kill(signal);
+          expect(await exited, signal).toBe(1);
+          expect(existsSync(join(home, "tavi", ".install.lock")), `${signal}: the lock`).toBe(false);
+          expect(existsSync(join(home, "tavi", "app.new")), `${signal}: app.new`).toBe(false);
+          expect(
+            readdirSync(temporary).filter((name) => name.startsWith("tavi-install.")),
+            `${signal}: the download folder`,
+          ).toEqual([]);
+          // npm is stopped with it: its connection to the registry closes.
+          for (let waited = 0; sockets.size > 0 && waited < 100; waited += 1) await new Promise((later) => setTimeout(later, 100));
+          expect(sockets.size, `${signal}: npm's connections`).toBe(0);
+        } finally {
+          running.kill("SIGKILL");
+          for (const socket of sockets) socket.destroy();
+          await new Promise((closed) => registry.close(closed));
+        }
+      }
+    }, 120_000);
+
+    it("leaves out other operating systems' binaries: the Windows sandbox's executables, node-pty's foreign prebuilds", () => {
+      // The installer's own lines, run on a tree laid out as npm leaves it.
+      const script = readFileSync(installer, "utf8");
+      const prune = /^platform="\$\(node -p 'process\.platform'\)"\n(?:find .*\n){2}/m.exec(script)?.[0];
+      expect(prune, "the pruning lines").toBeDefined();
+      const staging = temporaryDirectory("tavi-installer-prune-");
+      const files = [
+        "node_modules/@microsoft/mxc-sdk/bin/x64/wxc-exec.exe",
+        "node_modules/@microsoft/mxc-sdk/dist/index.js",
+        "node_modules/node-pty/prebuilds/win32-x64/pty.node",
+        `node_modules/node-pty/prebuilds/${process.platform}-arm64/pty.node`,
+        `node_modules/node-pty/prebuilds/${process.platform}-x64/pty.node`,
+        "node_modules/node-pty/lib/index.js",
+        "node_modules/@anthropic-ai/sandbox-runtime/node_modules/@microsoft/mxc-sdk/bin/arm64/mxc_ffi.dll",
+        "node_modules/other/node_modules/node-pty/prebuilds/win32-arm64/pty.node",
+        // Another package's folders of the same names are not node-pty's or the sandbox's: left alone.
+        "node_modules/other/prebuilds/win32-x64/addon.node",
+        "node_modules/other/bin/tool.exe",
+      ];
+      for (const file of files) {
+        mkdirSync(dirname(join(staging, file)), { recursive: true });
+        writeFileSync(join(staging, file), "");
+      }
+      const ran = spawnSync("sh", ["-euf", "-c", prune ?? "exit 9"], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${dirname(process.execPath)}${delimiter}${process.env["PATH"] ?? ""}`, staging },
+      });
+      expect(ran.status, ran.stderr).toBe(0);
+      const left = files.filter((file) => existsSync(join(staging, file)));
+      expect(left).toEqual([
+        "node_modules/@microsoft/mxc-sdk/dist/index.js",
+        `node_modules/node-pty/prebuilds/${process.platform}-arm64/pty.node`,
+        `node_modules/node-pty/prebuilds/${process.platform}-x64/pty.node`,
+        "node_modules/node-pty/lib/index.js",
+        "node_modules/other/prebuilds/win32-x64/addon.node",
+        "node_modules/other/bin/tool.exe",
+      ]);
+    });
+
     it("refuses a SHA256SUMS that names a file outside the release", () => {
       const release = temporaryDirectory("tavi-installer-release-");
       writeFileSync(join(release, "SHA256SUMS"), `${"0".repeat(64)}  ../elsewhere.tgz\n`);
@@ -1317,8 +1469,41 @@ describe("the prebuilt installer", () => {
       // A marker that cannot be read stops the upgrade rather than guess, leaving the install before as it was.
       const unreadable = install(release, offline, homeWithApp("{"));
       expect(unreadable.status).toBe(1);
-      expect(unreadable.output).toContain("could not be read; set TAVI_INSTALL_PROFILE or TAVI_PACKS to choose the packs");
+      expect(unreadable.output).toContain("could not be read; set TAVI_INSTALL_PROFILE (device or full) or TAVI_PACKS to choose the packs");
       expect(readFileSync(join(unreadable.home, "tavi", "app", "before"), "utf8")).toBe("the install before");
+      // Either of the two it names repairs it: TAVI_PACKS installs core and those packs, as a fresh install would.
+      const repaired = install(release, { ...offline, TAVI_PACKS: "pdf" }, homeWithApp("{"));
+      expect(repaired.output).toContain("could not be read: installing core and TAVI_PACKS's packs, which repairs it");
+      expect(chosenPacks(repaired.output)).toBe("core, pdf");
+      expect(chosenPacks(install(release, { ...offline, TAVI_INSTALL_PROFILE: "device" }, homeWithApp("{")).output)).toBe("core");
+    });
+
+    it("install.ps1 chooses packs as install.sh does when the marker cannot be read", () => {
+      // install.ps1's resolver is plain Node, run here as install.ps1 runs it: `node resolve.cjs <work> <marker> …`.
+      const script = readFileSync(join(repositoryRoot, "scripts", "install.ps1"), "utf8");
+      const resolver = /\$resolverScript = @'\r?\n([\s\S]*?)\r?\n'@/.exec(script)?.[1];
+      expect(resolver, "install.ps1's resolver").toBeDefined();
+      const release = standInRelease(STAND_IN_PACKS);
+      const resolve_ = (packs: string | undefined) => {
+        const work = temporaryDirectory("tavi-installer-work-");
+        for (const name of ["packs.json", "SHA256SUMS"]) writeFileSync(join(work, name), readFileSync(join(release, name)));
+        writeFileSync(join(work, "resolve.cjs"), resolver ?? "");
+        const app = temporaryDirectory("tavi-installer-app-");
+        writeFileSync(join(app, ".tavi-install.json"), "{not json");
+        const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, ...inherited } = process.env;
+        const ran = spawnSync(process.execPath, [join(work, "resolve.cjs"), work, join(app, ".tavi-install.json"), "1", release], {
+          encoding: "utf8",
+          env: packs === undefined ? inherited : { ...inherited, TAVI_PACKS: packs },
+        });
+        return { status: ran.status, output: `${ran.stdout}${ran.stderr}` };
+      };
+      const stopped = resolve_(undefined);
+      expect(stopped.status).toBe(1);
+      expect(stopped.output).toContain("could not be read; set TAVI_INSTALL_PROFILE (device or full) or TAVI_PACKS to choose the packs");
+      const repaired = resolve_("pdf");
+      expect(repaired.status, repaired.output).toBe(0);
+      expect(repaired.output).toContain("could not be read: installing core and TAVI_PACKS's packs, which repairs it");
+      expect(chosenPacks(repaired.output)).toBe("core, pdf");
     });
 
     it("finishes a swap that stopped with the new install complete, and undoes one that stopped before", () => {

@@ -413,7 +413,7 @@ describe("plugin registry", () => {
       refused = error;
     }
     expect(refused).toMatchObject({
-      code: "INVALID_INPUT",
+      code: "UNAVAILABLE",
       i18n: { key: "error.plugin.notInstalled", params: { pluginId: "tavi.video" } },
     });
     // Disabling stays possible, and the setting is kept for when the package is back.
@@ -458,7 +458,7 @@ describe("plugin registry", () => {
       refused = error;
     }
     expect(refused).toMatchObject({
-      code: "INVALID_INPUT",
+      code: "UNAVAILABLE",
       message: "tavi.flights needs the mcp pack, which is not installed. Install it with: tavi plugins install mcp",
       i18n: { key: "error.plugin.needsPack", params: { pluginId: "tavi.flights", pack: "mcp" } },
     });

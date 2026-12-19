@@ -694,10 +694,13 @@ export const terminal = {
   "cli.packs.enabledYes": "включен",
   "cli.packs.enabledNo": "изключен",
   "cli.packs.enabledNone": "без добавки",
+  "cli.packs.enabledUnknown": "дали е включен: неизвестно",
+  "cli.packs.enabledCore": "винаги включен",
   "cli.packs.enabledOnceInstalled": "включен, щом се инсталира",
   "cli.packs.disabledOnceInstalled": "изключен, щом се инсталира",
   "cli.packs.list.pluginCount": { one: "{n} добавка", other: "{n} добавки" },
   "cli.packs.size": "{size} на диска",
+  "cli.packs.sizeWithChromium": "{size} на диска, плюс изтеглянето на Chromium (няколкостотин MB)",
   "cli.packs.sizeUnknown": "мястото на диска не е измерено",
   "cli.packs.list.plugins": "добавки: {plugins}",
   "cli.packs.list.needs": "нуждае се от: {packs}",
@@ -712,6 +715,7 @@ export const terminal = {
   "cli.packs.cost.start": "стартиране {value}",
   "cli.packs.cost.tokens": "схеми на инструментите {value}",
   "cli.packs.notMeasured": "не е измерено",
+  "cli.packs.withinNoise": "≈0 (в рамките на шума)",
   "cli.packs.tokens": { one: "{n} токен", other: "{n} токена" },
   "cli.packs.list.footer": "Добави пакет с `tavi plugins install <пакет>`, а махни пакет с `tavi plugins remove <пакет>`.",
   "cli.packs.unknown":
@@ -728,8 +732,10 @@ export const terminal = {
     "Този Tavi е инсталиран с пакетен мениджър, а не с инсталатора на Tavi, затова не сменя сам пакетите си. Ползвай този мениджър, например: {command}. Или инсталирай Tavi с инсталатора му и TAVI_PACKS={pack}.",
   "cli.packs.packageManagerRollback":
     "Този Tavi е инсталиран с пакетен мениджър, а не с инсталатора на Tavi: няма предишна инсталация, към която да се върне.",
-  "cli.packs.markerUnreadable": "{path} не може да се прочете; пусни инсталатора на Tavi отново, за да поправи инсталацията.",
+  "cli.packs.markerUnreadable":
+    "{path} не може да се прочете. Поправи инсталацията, като пуснеш инсталатора на Tavi отново с пакетите, които да останат: TAVI_PACKS=<пакет,…> (ядрото и тези пакети) или TAVI_INSTALL_PROFILE=full (всички пакети) или device (само ядрото).",
   "cli.packs.locked": "Друга инсталация в {home} още работи (ако няма такава, изтрий {lock}).",
+  "cli.packs.staleLock": "Спряла инсталация е оставила заключването си; поемам го.",
   "cli.packs.recoverFinish": "Довършвам инсталация, спряла по време на смяната с новата.",
   "cli.packs.recoverUndo": "Инсталация е спряла по време на смяната с новата: предишната е върната.",
   "cli.packs.ownerRunning":
@@ -764,6 +770,7 @@ export const terminal = {
   "cli.packs.tarballDigest": "{file} не съвпада със своя SHA-256; нищо не е инсталирано.",
   "cli.packs.notHere": "Пакетът {id} работи само на {platforms}, не и на този компютър.",
   "cli.packs.already": "Вече са инсталирани: {packs}.",
+  "cli.packs.repairing": "Файлове на {packs} липсват в инсталацията; инсталирам ги отново.",
   "cli.packs.installing": "Инсталирам {packs} (npm install; може да отнеме минута).",
   "cli.packs.installed":
     "Инсталирани: {packs}. Предишната инсталация е запазена: `tavi plugins install --rollback` връща към нея. Рестартирай `tavi serve`, за да ги зареди.",

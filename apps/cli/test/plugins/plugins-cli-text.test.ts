@@ -93,6 +93,12 @@ describe("tavi plugins show", () => {
     expect(pluginDetail({ ...base, enabled: true })).toContain("state: enabled, not loaded yet (restart `tavi serve` to load it)\n");
   });
 
+  it("says a built-in not installed is not installed, with no phase for what stands in for it (SER8 INST-19)", () => {
+    const missing = { ...base, kind: "builtin" as const, installed: false, enabled: true, phase: "ready" as const };
+    expect(pluginDetail(missing)).toContain("state: not installed\n");
+    expect(pluginDetail(missing)).not.toContain("ready");
+  });
+
   it("wraps a long description and the network domains at word boundaries to the terminal's columns", () => {
     const description = "Watches Hacker News, Bluesky, Mastodon and Reddit for the topics you name, and tells you whether one is spiking.";
     const domains = Array.from({ length: 12 }, (_, index) => `api${String(index)}.example.org`);

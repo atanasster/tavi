@@ -36,7 +36,7 @@ describe("tavi.router without the router pack", () => {
     expect(JSON.parse(status.stdout)).toMatchObject({ provider: { id: "tavi.router", state: "not-installed" } });
 
     const selected = await tavi(["router", "set-provider", "tavi.router", "--revision", "0", ...at]);
-    expect(selected.code).toBe(EXIT.usage);
+    expect(selected.code).toBe(EXIT.unavailable);
     expect(selected.stderr).toContain(HINT);
   });
 

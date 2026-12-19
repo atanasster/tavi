@@ -560,7 +560,8 @@ const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["UNAVAILABLE", "TIMEOUT
  * `uncertain` — it may have reached the provider — is never called retryable:
  * a retry under a new call id could do the same thing twice. A handler whose
  * provider answered with a refusal says so (`details.refused`): nothing ran,
- * so it is not uncertain; `details.rateLimited` says to wait before a retry.
+ * so it is not uncertain; `details.rateLimited` says to wait before a retry, and `details.retryable: false` that no
+ * retry helps until something changes (a sandbox Windows Session 0 cannot start).
  */
 export function failureOutput(
   signIn: ReturnType<typeof signInFailure>,
@@ -580,6 +581,8 @@ export function failureOutput(
   if (code === "INVALID_INPUT") return { ...invalidInputOutput(detail), retryable: false, hint: "fix the arguments before calling again" };
   if (options.uncertain === true && RETRYABLE_FAILURES.has(code))
     return { error: code, detail, retryable: false, hint: "the call may have run: check whether it did before calling it again" };
+  if (error instanceof TaviError && error.details?.["retryable"] === false && RETRYABLE_FAILURES.has(code))
+    return { error: code, detail, retryable: false, hint: "retrying will not help until what the detail names is fixed: say so" };
   const retryable = RETRYABLE_FAILURES.has(code);
   // A rate limit says when to come back, not that the arguments are wrong.
   const hint = !retryable

@@ -859,8 +859,8 @@ export class PluginRegistry {
       // Its own package first; then a pack it needs, named, since installing the plugin alone would not do.
       const pack = this.#missingPack(builtin);
       if (builtin.package !== undefined && this.#missingPackages.has(builtin.package))
-        throw keyedError("INVALID_INPUT", "error.plugin.notInstalled", { pluginId });
-      if (pack !== undefined) throw keyedError("INVALID_INPUT", "error.plugin.needsPack", { pluginId, pack });
+        throw keyedError("UNAVAILABLE", "error.plugin.notInstalled", { pluginId });
+      if (pack !== undefined) throw keyedError("UNAVAILABLE", "error.plugin.needsPack", { pluginId, pack });
       const setting = this.#repository.getSetting(pluginId);
       return this.#put(pluginId, { enabled: true, config: setting?.config ?? {} }, by);
     }

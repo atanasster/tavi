@@ -482,18 +482,19 @@ describe("configuration commands under an owner", () => {
       ["extraction", "workspace-default", "running-conn"],
       ["compaction", "role-override", "other-conn"],
       ["fast", "workspace-default", "running-conn"],
-      // Only its own binding serves embedding, never the default.
+      // Only its own binding serves embedding and vision, never the default.
       ["embedding", null, undefined],
+      ["vision", null, undefined],
     ]);
     const team = (await client.request("models", { action: "roles", workspaceId: "team" }, "roles-team")).result as typeof roles;
     expect(
       team.resolved
-        .filter((entry) => entry.role !== "embedding")
+        .filter((entry) => entry.role !== "embedding" && entry.role !== "vision")
         .every((entry) => entry.source === "workspace-default" && entry.target?.connectionId === "other-conn"),
     ).toBe(true);
     // A workspace with no default of its own resolves no role — role resolution does not borrow the default workspace's.
     const bare = (await client.request("models", { action: "roles", workspaceId: "bare" }, "roles-bare")).result as typeof roles;
-    expect(bare.resolved.map((entry) => entry.source)).toEqual(Array(5).fill(null));
+    expect(bare.resolved.map((entry) => entry.source)).toEqual(Array(6).fill(null));
 
     // Validated by the contract before the store.
     for (const [payload, requestId] of [

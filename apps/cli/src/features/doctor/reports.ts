@@ -76,6 +76,7 @@ import { memoryVectorsDoctor, workspacePrincipals } from "../memory/vectors.js";
 import { pluginUiEntries } from "../plugins/actions.js";
 import { scheduledWorkThisMonth } from "../schedules/actions.js";
 import { inProcessAudit } from "../plugins/audit.js";
+import { builtinRunsOn } from "../plugins/packs-install.js";
 import { checkpointContextLabel, readCheckpointValues, taskHistory } from "../tasks/history.js";
 
 import type { BrowserBoundary, TaviRuntime } from "../../runtime/types.js";
@@ -370,9 +371,10 @@ function closedWhileMissing(pluginId: string, saved: SavedOnChannel | undefined)
  * The built-ins of `views` whose package an install may leave out, as installed or not. One off by default that a
  * person turned on is warned about when missing: they asked for it, and it is not there.
  */
-function pluginPackagesReport(
+export function pluginPackagesReport(
   views: readonly PluginView[],
   savedOnChannels: ReadonlyMap<string, SavedOnChannel> = new Map(),
+  runsHere: (pluginId: string) => boolean = builtinRunsOn,
 ): PluginPackagesReport {
   const installed: string[] = [];
   const missing: PluginPackageMissing[] = [];
@@ -383,6 +385,9 @@ function pluginPackagesReport(
       installed.push(builtin.id);
       continue;
     }
+    // A pack that cannot run on this computer (the macOS-only desktop pack elsewhere) is not missing: no install
+    // here could add it, so a full install looks complete (SER8 INST-8).
+    if (!runsHere(builtin.id)) continue;
     const turnedOn = builtin.enabledByDefault === false && view.enabled;
     const closed = closedWhileMissing(builtin.id, savedOnChannels.get(builtin.id));
     // Its own package, or a pack it needs (flight search's MCP client): the fix adds what is missing.

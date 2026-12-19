@@ -258,7 +258,9 @@ function pluginLine(plugin: PluginView, t: CoreT = coreEnglish): string {
     `${codeWord("cli.plugins.kind", plugin.kind, t)}${plugin.core ? t("cli.plugins.list.core") : ""}${plugin.dev === true ? t("cli.plugins.list.dev") : ""}`,
     state,
     version,
-    ...(plugin.phase === undefined ? [] : [phaseWord(plugin.phase, t)]),
+    // A plugin not installed has no phase worth naming: what stands in for its missing code (tavi.guard's fail-closed
+    // check) is not the plugin running (SER8 INST-19).
+    ...(plugin.phase === undefined || plugin.installed === false ? [] : [phaseWord(plugin.phase, t)]),
     ...(pending.length === 0 ? [] : [t("cli.plugins.list.awaiting", { versions: pending.join(", ") })]),
     ...(plugin.error === undefined ? [] : [t("cli.plugins.error", { error: plugin.error })]),
     ...isolationTag(plugin, t),
@@ -268,7 +270,7 @@ function pluginLine(plugin: PluginView, t: CoreT = coreEnglish): string {
 
 /** The owner's phase for `show`, in words: one not composed says whether a restart would load it. */
 function phaseText(plugin: PluginView, t: CoreT): string {
-  if (plugin.phase === undefined) return "";
+  if (plugin.phase === undefined || plugin.installed === false) return "";
   if (plugin.phase !== "not_composed") return t("cli.plugins.phase.running", { phase: phaseWord(plugin.phase, t) });
   return t(plugin.enabled ? "cli.plugins.phase.notLoadedYet" : "cli.plugins.phase.notLoaded");
 }
@@ -590,6 +592,8 @@ export async function pluginsCommand(options: ResolvedDataDirectory<PluginsComma
         io.stderr(`tavi plugins ${options.action}: ${errorMessage(error)}\n`);
         return EXIT.unavailable;
       }
+      // A built-in not installed, or not for this computer: its words alone, exit 4, as under an owner (SER8 INST-18).
+      if (TaviError.from(error).code === "UNAVAILABLE") return refusalExit(io, TaviError.from(error));
       return reportCommandFailure(error, io, `tavi plugins ${options.action}`);
     },
   });
@@ -770,8 +774,13 @@ const megabytes = (bytes: number): string => `${(bytes / 1_000_000).toFixed(1)} 
 
 /** `tavi plugins available`'s text: each pack, what it is and costs, in `t`'s words. */
 export function packsText(packs: readonly PackListing[], t: CoreT = coreEnglish): string {
+  // A delta below zero is the measurement's noise (a pack adds no negative memory), so it reads as such (SER8 INST-25).
   const signed = (value: number | null, unit: string): string =>
-    value === null ? t("cli.packs.notMeasured") : `${value > 0 ? "+" : ""}${String(value)} ${unit}`;
+    value === null
+      ? t("cli.packs.notMeasured")
+      : value < 0
+        ? t("cli.packs.withinNoise")
+        : `${value > 0 ? "+" : ""}${String(value)} ${unit}`;
   const blocks = packs.map((pack) => {
     const lines = [
       t("cli.packs.list.title", { id: pack.id, title: pack.title }),
@@ -779,18 +788,26 @@ export function packsText(packs: readonly PackListing[], t: CoreT = coreEnglish)
         kind: pack.kind,
         installed: t(pack.installed ? "cli.packs.installedYes" : "cli.packs.installedNo"),
         // A pack not installed runs nothing: its plugins' setting is what applies once it is.
+        // Core is Tavi itself: always on. A pack with plugins whose settings could not be read says so, not "no plugins".
         enabled: t(
-          pack.enabled === null
-            ? "cli.packs.enabledNone"
-            : pack.installed
-              ? pack.enabled
-                ? "cli.packs.enabledYes"
-                : "cli.packs.enabledNo"
-              : pack.enabled
-                ? "cli.packs.enabledOnceInstalled"
-                : "cli.packs.disabledOnceInstalled",
+          pack.id === "core"
+            ? "cli.packs.enabledCore"
+            : pack.enabled === null
+              ? pack.plugins.length === 0
+                ? "cli.packs.enabledNone"
+                : "cli.packs.enabledUnknown"
+              : pack.installed
+                ? pack.enabled
+                  ? "cli.packs.enabledYes"
+                  : "cli.packs.enabledNo"
+                : pack.enabled
+                  ? "cli.packs.enabledOnceInstalled"
+                  : "cli.packs.disabledOnceInstalled",
         ),
-        size: pack.installedBytes === null ? t("cli.packs.sizeUnknown") : t("cli.packs.size", { size: megabytes(pack.installedBytes) }),
+        size:
+          pack.installedBytes === null
+            ? t("cli.packs.sizeUnknown")
+            : t(pack.downloadsChromium ? "cli.packs.sizeWithChromium" : "cli.packs.size", { size: megabytes(pack.installedBytes) }),
       })}`,
     ];
     // Core's many are counted; a pack's few are named.

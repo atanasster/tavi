@@ -263,6 +263,40 @@ describe("tavi service unit for the board's model server", () => {
     expect(owner.out).toContain("After=network-online.target dev.tavi.llama.service");
   });
 
+  it("refuses a --server-arg that moves the port or host the unit and the setup preset name (INST-16)", async () => {
+    for (const args of [
+      ["--server-arg=--port", "--server-arg=1234"],
+      ["--server-arg=--host", "--server-arg=0.0.0.0"],
+      ["--server-arg=--port=1234"],
+    ]) {
+      const { code, err } = await unitOf("--model-server", "llama", "--model-file", "/var/lib/models/m.gguf", ...args);
+      expect(code, args.join(" ")).toBe(EXIT.usage);
+      expect(err).toMatch(/--server-arg --(?:port|host) is refused: the unit listens on 127\.0\.0\.1:9931/);
+    }
+    // A port-shaped argument of another flag is the operator's.
+    expect(
+      (await unitOf("--model-server", "llama", "--model-file", "/var/lib/models/m.gguf", "--server-arg=--parallel", "--server-arg=2")).code,
+    ).toBe(EXIT.ok);
+  });
+
+  it("warns of a model in a home folder its account cannot read, and names the projector a vision model needs (DEV-19)", async () => {
+    const home = await unitOf("--model-server", "llama", "--model-file", "/home/atana/models/qwen.gguf");
+    expect(home.code).toBe(EXIT.ok);
+    expect(home.out).toContain("# WARNING: /home/atana/models/qwen.gguf is in a home folder, which tavi-model usually cannot read");
+    expect(home.out).toContain("--server-arg=--mmproj");
+    const placed = await unitOf("--model-server", "llama", "--model-file", "/var/lib/models/qwen.gguf");
+    expect(placed.out).not.toContain("WARNING");
+    // A path given as a flag's value counts too.
+    const projector = await unitOf(
+      "--model-server",
+      "llama",
+      "--model-file",
+      "/var/lib/models/qwen.gguf",
+      "--server-arg=--mmproj=/home/atana/models/mmproj.gguf",
+    );
+    expect(projector.out).toContain("# WARNING: /home/atana/models/mmproj.gguf is in a home folder");
+  });
+
   it("renders Ollama's: its models in its own state folder, the network it pulls them over, and the owner it starts before", async () => {
     const { code, out, err } = await unitOf("--model-server", "ollama", "--owner-label", "dev.tavi.kitchen", "--label", "ollama-kitchen");
     expect(code, err).toBe(EXIT.ok);

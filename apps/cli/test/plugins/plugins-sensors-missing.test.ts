@@ -45,7 +45,7 @@ describe("tavi.sensors without the home-sensors pack", () => {
     expect(listed.stdout).toContain("tavi.sensors\tbuiltin\tnot installed\tbuilt-in");
 
     const enabled = await tavi(["plugins", "enable", "tavi.sensors", ...at]);
-    expect(enabled.code).toBe(EXIT.usage);
+    expect(enabled.code).toBe(EXIT.unavailable);
     expect(enabled.stderr).toContain("tavi.sensors is not installed. Install it with: tavi plugins install tavi.sensors");
   });
 

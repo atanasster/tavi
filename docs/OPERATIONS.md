@@ -562,16 +562,27 @@ step 3 is running it again with the same `TAVI_HOME` (default `~/.tavi` on
 POSIX, `%LOCALAPPDATA%\Programs\tavi` on Windows). It builds the new release
 in `$TAVI_HOME/app.new` and swaps it in only once it is complete, so a failed
 install leaves the one before it working; one install into a home runs at a
-time. It installs the packs `$TAVI_HOME/app/.tavi-install.json` lists (an
+time. An install that is stopped (Ctrl-C, a closed terminal or SSH session,
+`kill`) stops the npm it started and removes its unfinished `app.new`, its
+download folder and its lock; a lock whose installer is gone (killed outright,
+or the machine went down) is taken over by the next run, which says so. It installs the packs `$TAVI_HOME/app/.tavi-install.json` lists (an
 install from before that file gets every pack), and every one of them at the
 new version: packs of two releases are never mixed. `TAVI_PACKS` adds packs,
 and `TAVI_INSTALL_PROFILE` starts again from a profile (`device` is core
 alone); `TAVI_PROFILE`, the runtime's device preset, does not change them. A
-marker that cannot be read stops the upgrade until you set one of the two. An
+marker that cannot be read stops the upgrade until you set one of the two:
+`TAVI_PACKS` then installs core and those packs, and either repairs the marker. An
 install stopped between its two renames, leaving no `app`, is finished or
 undone by the next run before it does anything else. On a device, `TAVI_HOME`
 and `TAVI_BIN_DIR` are all it needs, with the Node it runs on first on `PATH`.
 The install it replaced is kept in `$TAVI_HOME/app.old`, one generation.
+Binaries npm brings for other operating systems are left out: on macOS and
+Linux the Windows sandbox engine's executables (`@microsoft/mxc-sdk`, about
+117 MB, used only on Windows) and node-pty's Windows prebuilds (about 58 MB);
+on Windows node-pty's macOS ones. `install.ps1` adds `$TAVI_BIN_DIR` to your
+user `PATH` only when no `PATH` has it yet, and says so when it does;
+`TAVI_NO_PATH=1` leaves `PATH` alone (for a test install, say). To take the
+entry out again, edit `Path` in your account's environment variables.
 A release that ships `tavi-lock.json` (checked against `SHA256SUMS` like
 every other file) is installed from it: the third-party packages are the
 versions resolved when the release was packed, not the newest ones on the day

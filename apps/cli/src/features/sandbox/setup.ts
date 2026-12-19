@@ -10,7 +10,8 @@ import type {
   SandboxPort,
   SandboxStatus,
 } from "@tavi/contracts";
-import { sha256Hex, WSL_KEEP_RUNNING } from "@tavi/node-kit";
+import { sha256Hex } from "@tavi/node-kit";
+import { wslKeepRunningHint } from "./wsl-keep-running.js";
 
 import { TAVI_BWRAP, WORKLOAD_DEFAULTS } from "./host.js";
 import { redactedUrl } from "./parent-proxy.js";
@@ -342,11 +343,17 @@ export function verifyBwrapCopy(read: CopyReader = nodeCopyReader, facts?: Pick<
 }
 
 /** Host hardening and upkeep `doctor` may suggest, never require (on WSL2, what keeps it running); `ioUringDisabled` reads the kernel's setting. */
-export function hardeningHints(facts: HostFacts, ioUringDisabled: () => string | undefined = readIoUringDisabled): readonly string[] {
+export function hardeningHints(
+  facts: HostFacts,
+  ioUringDisabled: () => string | undefined = readIoUringDisabled,
+  keepRunning: () => string | undefined = wslKeepRunningHint,
+): readonly string[] {
   if (facts.platform !== "linux") return [];
+  // On WSL2, only while `.wslconfig` does not already keep the distribution running.
+  const wsl = facts.wsl === 2 ? keepRunning() : undefined;
   return [
     ...(ioUringDisabled() === "0" ? ["sysctl kernel.io_uring_disabled=2 closes io_uring to the whole host; Node falls back to epoll"] : []),
-    ...(facts.wsl === 2 ? [WSL_KEEP_RUNNING] : []),
+    ...(wsl === undefined ? [] : [wsl]),
   ];
 }
 

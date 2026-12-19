@@ -103,11 +103,32 @@ export function writeReleaseLock(out, manifest, npm = runNpm) {
       json({ name: "tavi-app", private: true, version: "0.0.0", dependencies: releaseDependencies(manifest) }),
     );
     npm(app, ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"]);
-    copyFileSync(join(app, "package-lock.json"), join(out, RELEASE_LOCK_FILE));
+    const lock = JSON.parse(readFileSync(join(app, "package-lock.json"), "utf8"));
+    writeFileSync(join(out, RELEASE_LOCK_FILE), json(windowsOnlyInLock(lock)));
     return RELEASE_LOCK_FILE;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * Packages only Windows loads, which npm would otherwise install everywhere: `@microsoft/mxc-sdk`, an optional peer of
+ * the sandbox runtime that it and Tavi load on win32 only, is 117 MB of Windows binaries on a Linux device (SER8
+ * INST-7). Each is marked optional and win32-only in the lock, so npm leaves it out elsewhere.
+ */
+export const WINDOWS_ONLY_PACKAGES = ["@microsoft/mxc-sdk"];
+
+/** `lock` with every copy of a {@link WINDOWS_ONLY_PACKAGES} package marked optional and `os: ["win32"]`. */
+export function windowsOnlyInLock(lock) {
+  if (lock.packages === undefined) return lock;
+  const windowsOnly = (path) =>
+    WINDOWS_ONLY_PACKAGES.some((name) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`));
+  return {
+    ...lock,
+    packages: Object.fromEntries(
+      Object.entries(lock.packages).map(([path, entry]) => [path, windowsOnly(path) ? { ...entry, optional: true, os: ["win32"] } : entry]),
+    ),
+  };
 }
 
 /** `npm <args>` in `cwd`; a failure throws with its output. */

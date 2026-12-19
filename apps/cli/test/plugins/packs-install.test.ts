@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import {
   PackError,
   changePacks,
   flushWithin,
+  fsyncPath,
   fsyncTrees,
   interruptedCleanup,
   isServiceManaged,
@@ -22,10 +23,13 @@ import {
   mayStop,
   ownersInListing,
   packListings,
+  processAlive,
+  pruneForeignBinaries,
   recoverSwap,
   releaseBaseFor,
   servingFrom,
   stopProcess,
+  takeInstallLock,
   unmanagedAnswer,
   type Kill,
   type Installation,
@@ -334,9 +338,52 @@ describe("installing a pack", () => {
     const { installation } = home();
     await refused(
       changePacks(installation, install("elsewhere", { from: folder }), { cliVersion: VERSION, embedded: undefined }, fakes(folder).deps),
-      "usage",
+      "unavailable",
       "runs only on no-such-platform",
     );
+  });
+
+  it("says how to repair an install whose marker cannot be read: the installer with the packs named (SER8 INST-5)", () => {
+    const { installation } = home();
+    writeFileSync(join(installation.app, INSTALL_MARKER), "{not json");
+    let failure: unknown;
+    try {
+      locateInstallation(installation.cliPackage);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(PackError);
+    expect((failure as PackError).exit).toBe("failed");
+    expect((failure as PackError).message).toContain("could not be read. Repair the install by running Tavi's installer again");
+    expect((failure as PackError).message).toContain("TAVI_PACKS=<pack,…>");
+    expect((failure as PackError).message).toContain("TAVI_INSTALL_PROFILE=full");
+  });
+
+  it("installs again a pack the marker names whose package was deleted by hand (SER8 INST-10)", async () => {
+    const folder = release();
+    const { home: root, installation } = home();
+    const context = { cliVersion: VERSION, embedded: embedded(folder) };
+    await changePacks(installation, install("pdf", { from: folder }), context, fakes(folder).deps);
+    rmSync(join(root, "app", "node_modules", "@tavi", "plugin-pdf"), { recursive: true, force: true });
+    const repair = fakes(folder);
+    const outcome = await changePacks(installation, install("tavi.pdf", { from: folder }), context, repair.deps);
+    expect(outcome).toEqual({ packs: ["core", "pdf"], changed: true });
+    expect(repair.lines.join("\n")).toContain("Files of pdf are missing from the install; installing them again.");
+    expect(repair.lines.join("\n")).not.toContain("Already installed");
+    expect(existsSync(join(root, "app", "node_modules", "@tavi", "plugin-pdf", "package.json"))).toBe(true);
+  });
+
+  it("leaves out the binaries for other platforms before it writes the marker", async () => {
+    const folder = release();
+    const { home: root, installation } = home();
+    const modules = join(root, "app", "node_modules");
+    mkdirSync(join(modules, "@microsoft", "mxc-sdk", "bin"), { recursive: true });
+    for (const build of ["linux-x64", "darwin-arm64", "win32-x64"])
+      mkdirSync(join(modules, "node-pty", "prebuilds", build), { recursive: true });
+    await changePacks(installation, install("pdf", { from: folder }), { cliVersion: VERSION, embedded: undefined }, fakes(folder).deps);
+    expect(existsSync(join(modules, "@microsoft", "mxc-sdk", "bin"))).toBe(false);
+    expect(existsSync(join(modules, "@microsoft", "mxc-sdk"))).toBe(true);
+    expect(readdirSync(join(modules, "node-pty", "prebuilds"))).toEqual(["linux-x64"]);
   });
 
   it("refuses a tarball or a packs.json that does not match its digest, installing nothing", async () => {
@@ -476,10 +523,100 @@ describe("installing a pack", () => {
     mkdirSync(join(root, ".install.lock"));
     await refused(
       changePacks(installation, install("pdf", { from: folder }), { cliVersion: VERSION, embedded: undefined }, fakes(folder).deps),
-      "owned",
+      "unavailable",
       "Another install into",
     );
     untouched(root);
+  });
+
+  it("takes over a lock whose install stopped, and keeps to a live one or one that names no process", async () => {
+    const root = dirs.create("tavi-packs-lock-");
+    const lock = join(root, ".install.lock");
+    const lines: string[] = [];
+    // No pid: taken as live.
+    mkdirSync(lock);
+    await refused(
+      takeInstallLock(
+        root,
+        (line) => lines.push(line),
+        () => false,
+      ),
+      "unavailable",
+      "Another install into",
+    );
+    // A pid that is gone: said, and taken.
+    writeFileSync(join(lock, "pid"), "424242");
+    await takeInstallLock(
+      root,
+      (line) => lines.push(line),
+      () => false,
+    );
+    expect(lines).toEqual(["An install that stopped left its lock; taking it over."]);
+    expect(readFileSync(join(lock, "pid"), "utf8")).toBe(String(process.pid));
+    expect(readdirSync(root).filter((name) => name.includes(".stale-"))).toEqual([]);
+    // Another run took the stale lock over between this one's look and its move: its lock is put back, not removed.
+    writeFileSync(join(lock, "pid"), "424242");
+    await refused(
+      takeInstallLock(
+        root,
+        () => undefined,
+        () => {
+          writeFileSync(join(lock, "pid"), "515151");
+          return false;
+        },
+      ),
+      "unavailable",
+      "Another install into",
+    );
+    expect(readFileSync(join(lock, "pid"), "utf8")).toBe("515151");
+    expect(readdirSync(root).filter((name) => name.includes(".stale-"))).toEqual([]);
+    // A pid that is running: refused.
+    writeFileSync(join(lock, "pid"), "424242");
+    await refused(
+      takeInstallLock(
+        root,
+        () => undefined,
+        () => true,
+      ),
+      "unavailable",
+      "Another install into",
+    );
+    // Only ESRCH says a process is gone.
+    const failing = (code: string) => () => {
+      throw Object.assign(new Error(code), { code });
+    };
+    expect(processAlive(1, failing("ESRCH"))).toBe(false);
+    expect(processAlive(1, failing("EPERM"))).toBe(true);
+    expect(processAlive(1, () => true)).toBe(true);
+  });
+});
+
+describe("leaving out other platforms' binaries", () => {
+  it("removes mxc-sdk's bin off Windows and node-pty's prebuilds for other platforms, nothing else", async () => {
+    const tree = dirs.create("tavi-packs-prune-");
+    const modules = join(tree, "node_modules");
+    const nested = join(modules, "@anthropic-ai", "sandbox-runtime", "node_modules");
+    for (const base of [modules, nested]) {
+      mkdirSync(join(base, "@microsoft", "mxc-sdk", "bin"), { recursive: true });
+      writeFileSync(join(base, "@microsoft", "mxc-sdk", "package.json"), "{}");
+    }
+    for (const build of ["linux-x64", "linux-arm64", "darwin-arm64", "win32-x64"])
+      mkdirSync(join(modules, "node-pty", "prebuilds", build), { recursive: true });
+    mkdirSync(join(modules, "other", "bin"), { recursive: true });
+    await pruneForeignBinaries(tree, "linux");
+    for (const base of [modules, nested]) {
+      expect(existsSync(join(base, "@microsoft", "mxc-sdk", "bin"))).toBe(false);
+      expect(existsSync(join(base, "@microsoft", "mxc-sdk", "package.json"))).toBe(true);
+    }
+    expect(readdirSync(join(modules, "node-pty", "prebuilds")).sort()).toEqual(["linux-arm64", "linux-x64"]);
+    expect(existsSync(join(modules, "other", "bin"))).toBe(true);
+
+    const windows = dirs.create("tavi-packs-prune-");
+    mkdirSync(join(windows, "node_modules", "@microsoft", "mxc-sdk", "bin"), { recursive: true });
+    mkdirSync(join(windows, "node_modules", "node-pty", "prebuilds", "darwin-x64"), { recursive: true });
+    await pruneForeignBinaries(windows, "win32");
+    expect(existsSync(join(windows, "node_modules", "@microsoft", "mxc-sdk", "bin"))).toBe(true);
+    expect(readdirSync(join(windows, "node_modules", "node-pty", "prebuilds"))).toEqual([]);
   });
 });
 
@@ -520,6 +657,28 @@ describe("flushing a changed install to disk", () => {
     ]);
     // The real fsync, on this filesystem.
     await fsyncTrees([tree]);
+  });
+
+  it("on Windows skips folders and passes over a file it may not open for writing, silently (SER8 INST-13)", async () => {
+    const parent = dirs.create("tavi-packs-flush-");
+    const file = join(parent, "read-only.js");
+    writeFileSync(file, "");
+    // A folder is never opened there: one that does not exist is no error.
+    await fsyncPath(join(parent, "no-such-folder"), true, "win32");
+    await fsyncPath(file, false, "win32");
+    chmodSync(file, 0o444);
+    try {
+      if (process.getuid?.() !== 0) {
+        await fsyncPath(file, false, "win32");
+        // Elsewhere a file is opened read-only, which it may be.
+        await fsyncPath(file, false, "linux");
+      }
+      const warnings: string[] = [];
+      await flushWithin([parent], { warn: (line) => warnings.push(line), fsync: (path, folder) => fsyncPath(path, folder, "win32") });
+      expect(warnings).toEqual([]);
+    } finally {
+      chmodSync(file, 0o644);
+    }
   });
 
   it("goes on with a warning when the flush outlasts its deadline or fails, and the change completes", async () => {
@@ -999,6 +1158,45 @@ describe("tavi plugins available", () => {
     expect(parsePlugins(["add", "pdf", "--offline", "--restart"])).toMatchObject({
       plugins: { action: "install", path: "pdf", offline: true, restart: true },
     });
+    // Two packs at once: one change at a time, said as such (SER8 INST-26).
+    expect(() => parsePlugins(["install", "guard", "telegram"])).toThrow(
+      "plugins install takes one pack or plugin at a time: run it once for each of guard, telegram",
+    );
+    expect(() => parsePlugins(["remove", "guard", "telegram"])).toThrow("plugins remove takes one pack or plugin at a time");
+  });
+
+  it("lists a pack for this platform that core brings with it as installed with core (SER8 INST-14)", () => {
+    const folder = release({
+      edit: (manifest) => {
+        const elsewhere = manifest.packs.find((pack) => pack.id === "elsewhere");
+        if (elsewhere !== undefined) elsewhere.platforms = ["win32"];
+      },
+    });
+    const { installation } = home(["core"]);
+    const present = (name: string) => name === "@tavi/cli" || name === "@tavi/plugin-elsewhere";
+    const on = (platform: string, resolves = present) =>
+      packListings(embedded(folder), installation, resolves, undefined, platform).find((pack) => pack.id === "elsewhere")?.installed;
+    expect(on("win32")).toBe(true);
+    // Not on another platform, nor when its package is not there.
+    expect(on("linux")).toBe(false);
+    expect(on("win32", (name) => name === "@tavi/cli")).toBe(false);
+    // A pack every platform has is installed only as the marker names it.
+    expect(packListings(embedded(folder), installation, () => true, undefined, "win32").find((pack) => pack.id === "pdf")?.installed).toBe(
+      false,
+    );
+  });
+
+  it("says a pack that downloads Chromium counts it out of its size", () => {
+    const folder = release({
+      edit: (manifest) => {
+        const mcp = manifest.packs.find((pack) => pack.id === "mcp");
+        if (mcp !== undefined) mcp.external = [{ name: "playwright", range: "1.0.0", installedBytes: 5 }];
+      },
+    });
+    const listed = packListings(embedded(folder), home().installation, () => true, undefined, "linux");
+    expect(listed.find((pack) => pack.id === "mcp")?.downloadsChromium).toBe(true);
+    expect(listed.find((pack) => pack.id === "pdf")?.downloadsChromium).toBe(false);
+    expect(packsText(listed)).toContain("0.0 MB on disk, plus the Chromium download (several hundred MB)");
   });
 
   it("lists every pack, installed by the marker, and says a cost not measured, never zero", () => {
@@ -1037,7 +1235,7 @@ describe("tavi plugins available", () => {
     const listed = packListings(
       embedded(folder),
       installation,
-      () => false,
+      (name) => name === "@tavi/cli" || name === "@tavi/plugin-pdf",
       (id) => id === "tavi.pdf",
       "linux",
     );
@@ -1050,7 +1248,20 @@ describe("tavi plugins available", () => {
     expect(text).toContain(
       "cost on docker-arm64 (linux-arm64), measured 2026-12-01: heap +3.5 MB, memory not measured, start +40 ms, tool schemas 1200 tokens",
     );
-    expect(text).toContain("cost on darwin-arm64, measured 2026-12-02 (noisy): heap +0.1 MB, memory -2 MB, start not measured");
+    // A delta below zero is noise, said so, never negative memory.
+    expect(text).toContain(
+      "cost on darwin-arm64, measured 2026-12-02 (noisy): heap +0.1 MB, memory ≈0 (within the noise), start not measured",
+    );
+    // Core is always on; a pack's plugins whose settings could not be read are unknown, not "no plugins".
+    expect(text).toContain("core: The core pack\n  core · installed · always on");
+    expect(packsText(packListings(embedded(folder), installation, () => true, undefined, "linux"))).toContain(
+      "pdf: The pdf pack\n  plugin · installed · enabled or not: unknown",
+    );
+    // The marker names it, but its package was deleted by hand: not installed (SER8 INST-10).
+    expect(
+      packListings(embedded(folder), installation, (name) => name === "@tavi/cli", undefined, "linux").find((pack) => pack.id === "pdf")
+        ?.installed,
+    ).toBe(false);
     expect(text).toContain("ocr: The ocr pack\n  plugin · not installed · no plugins · 0.0 MB on disk\n  needs: pdf\n  cost: not measured");
     expect(text).toContain("runs on: no-such-platform (not this computer)");
     // Not installed, a pack's plugins run nothing: their setting is what applies once it is.

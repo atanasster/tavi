@@ -138,7 +138,16 @@ one is missing, `tavi plugins list` and `show` say
 command that adds it and no switch or settings, `tavi doctor` lists it under
 `pluginPackages.missing`, and setup does not offer what needs it (its channel,
 or voice messages without the video plugin). Enabling it is refused with
-`tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf`.
+`tavi.pdf is not installed. Install it with: tavi plugins install tavi.pdf`
+(exit `4`, as every "not installed" refusal; one whose missing piece is a pack it
+needs names that pack). A built-in whose pack cannot run on this computer (the
+macOS-only `tavi.desktop` on Linux or Windows) is never offered: `tavi plugins
+list` and Settings → Plugins leave it out, `tavi doctor` does not count it as
+missing, and enabling it says `tavi.desktop runs only on darwin, not on this
+computer.` (exit `4`). `tavi plugins list` shows no owner phase for a plugin
+that is not installed: what stands in for the guard's missing code is not the
+guard running. A pack whose package was deleted by hand is `not installed` in
+`tavi plugins available`, and `tavi plugins install` installs it again.
 Its enabled or disabled setting is kept, and applies again once the package is
 back. A core built-in's code ships with every install. Only Node's "cannot find
 package" for the plugin's own package counts as missing: a package that is

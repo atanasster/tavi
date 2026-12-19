@@ -123,7 +123,7 @@ describe.skipIf(needsPosix(import.meta.url))("two owners on one computer", () =>
     const folder = join(directories.create(), "d".repeat(120));
     mkdirSync(folder, { mode: 0o750 });
     await expect(startOwner(directories.create(), folder)).rejects.toThrow(
-      /Device folder path is too long for a unix socket \(\d+ bytes, limit 100\): choose a shorter TAVI_DEVICE_DIR/,
+      /The device folder's socket \S+device\.sock would be \d+ bytes, longer than a unix socket path may be \(100\): choose a shorter TAVI_DEVICE_DIR/,
     );
     expect(existsSync(join(folder, DEVICE_TOKEN_FILE))).toBe(false);
   }, 30_000);

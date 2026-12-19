@@ -203,6 +203,11 @@ any system library Chromium lacks (a stock WSL Ubuntu has none of `libnss3`), wi
 `sudo npx playwright install-deps chromium` ([BROWSER](docs/BROWSER.md)). The install
 before an upgrade is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading
 nothing ([Going back](docs/OPERATIONS.md#going-back-to-the-release-before)).
+An install that is interrupted (Ctrl-C, a closed terminal or SSH session) cleans
+up after itself, and the next run takes over a lock an installer killed outright
+left behind; a marker that cannot be read is repaired by `TAVI_PACKS`. An install
+carries no other operating system's binaries, and on Windows `install.ps1` adds
+to your user `PATH` only when no `PATH` has `bin` yet (`TAVI_NO_PATH=1` leaves it alone).
 
 To build from source instead:
 
@@ -279,13 +284,17 @@ sandbox. On WSL2 keep the data directory on the Linux filesystem (the default
 `~/.local/share/tavi`): every command that opens it refuses one on a Windows
 drive under `/mnt`. WSL stops a distribution soon after its last terminal
 closes, `tavi serve` with it; `tavi doctor`, `tavi service unit` and
-`tavi onboard` say which `.wslconfig` settings keep it running.
+`tavi onboard` say which `.wslconfig` settings keep it running, until your
+`.wslconfig` has them. On Windows, a `tavi serve` started over SSH says that clients
+in that session cannot reach it: start it from the desktop or the logon task.
 
 **Small devices.** On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
 runs SQLite in-process with a small cache, `tavi config set tools.profile compact`
 keeps a short tool list for an 8K–16K local model, `tavi serve --profile device`
 suits a board that speaks its replies (it answers under the voice prompt), `tavi service unit --model-server llama`
-keeps the board's `llama-server` (or Ollama) running and started before the owner, and Tavi also runs under Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
+keeps the board's `llama-server` (or Ollama) running and started before the owner (run as a normal user,
+`tavi service unit` renders a `systemctl --user` unit that runs as you; `--scope system --user <name>` for a
+system one), and Tavi also runs under Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
 walks through it.
 
 **Physical agent.** A small board with a microphone and a speaker becomes
@@ -369,7 +378,7 @@ owner with `--simulate` and force the board's load with `tavi device simulate-qo
 | `tavi remote connect` | Use the owner on another computer (a Mac mini, a server) from this one, over SSH |
 | `tavi needs` / `approvals` / `answer` | What waits on you, and how to answer it |
 | `tavi schedules` / `reminders` / `heartbeat` | Unattended work |
-| `tavi channels` / `apps` / `mcp` / `plugins` | Channels, connected apps, MCP servers and plugins; `tavi plugins list` and `tavi doctor` also say which built-in plugins this install left out (`not installed`), and a routine or skill naming a tool of one says which pack to install. In a prebuilt install, `tavi plugins available` lists every pack with its size and its cost as measured on each machine (marked `(noisy)` when that machine was busy), `tavi plugins install <pack>` adds one with the packs it needs, `tavi plugins remove <pack>` takes one out, and `tavi plugins install --rollback` goes back to the install before |
+| `tavi channels` / `apps` / `mcp` / `plugins` | Channels, connected apps, MCP servers and plugins; `tavi plugins list` and `tavi doctor` also say which built-in plugins this install left out (`not installed`), and a routine or skill naming a tool of one says which pack to install. In a prebuilt install, `tavi plugins available` lists every pack with its size and its cost as measured on each machine (marked `(noisy)` when that machine was busy), `tavi plugins install <pack>` adds one with the packs it needs, `tavi plugins remove <pack>` takes one out, and `tavi plugins install --rollback` goes back to the install before. A pack whose files were deleted by hand is installed again, a lock a stopped install left is taken over, a plugin this computer cannot run (the macOS-only desktop one on Linux or Windows) is neither listed nor advised, and every "not installed" refusal says `Install it with: tavi plugins install …` and exits `4` |
 | `tavi memory` / `skills` | What Tavi remembers and the procedures it knows |
 | `tavi models replace <connection>/<model> --with <model>` | Move every use of a model (defaults, roles, routines, heartbeats, chats) to another, after listing them and asking (chats that ran on a local connection stay put when the new model is remote); Settings → Models has a Replace button for models that retire |
 | `tavi models sync` | With a free [Rhumb](https://rhumbdata.com) key (`RHUMB_KEY`), say which models in use retire or change, and what could replace them; `serve` checks daily, and `tavi doctor`, Settings → Models, the chat's model picker and `/models` show it |

@@ -685,10 +685,13 @@ export const terminal = {
   "cli.packs.enabledYes": "enabled",
   "cli.packs.enabledNo": "disabled",
   "cli.packs.enabledNone": "no plugins",
+  "cli.packs.enabledUnknown": "enabled or not: unknown",
+  "cli.packs.enabledCore": "always on",
   "cli.packs.enabledOnceInstalled": "on once installed",
   "cli.packs.disabledOnceInstalled": "off once installed",
   "cli.packs.list.pluginCount": { one: "{n} plugin", other: "{n} plugins" },
   "cli.packs.size": "{size} on disk",
+  "cli.packs.sizeWithChromium": "{size} on disk, plus the Chromium download (several hundred MB)",
   "cli.packs.sizeUnknown": "size on disk not measured",
   "cli.packs.list.plugins": "plugins: {plugins}",
   "cli.packs.list.needs": "needs: {packs}",
@@ -703,6 +706,7 @@ export const terminal = {
   "cli.packs.cost.start": "start {value}",
   "cli.packs.cost.tokens": "tool schemas {value}",
   "cli.packs.notMeasured": "not measured",
+  "cli.packs.withinNoise": "≈0 (within the noise)",
   "cli.packs.tokens": { one: "{n} token", other: "{n} tokens" },
   "cli.packs.list.footer": "Add a pack with `tavi plugins install <pack>`; remove one with `tavi plugins remove <pack>`.",
   "cli.packs.unknown":
@@ -719,8 +723,10 @@ export const terminal = {
     "This Tavi was installed by a package manager, not by Tavi's installer, so it does not change its own packs. Use that package manager instead, such as: {command}. Or install Tavi with its installer and TAVI_PACKS={pack}.",
   "cli.packs.packageManagerRollback":
     "This Tavi was installed by a package manager, not by Tavi's installer: there is no install before to go back to.",
-  "cli.packs.markerUnreadable": "{path} could not be read; run Tavi's installer again to repair the install.",
+  "cli.packs.markerUnreadable":
+    "{path} could not be read. Repair the install by running Tavi's installer again with the packs to keep: TAVI_PACKS=<pack,…> (core and those packs) or TAVI_INSTALL_PROFILE=full (every pack) or device (core alone).",
   "cli.packs.locked": "Another install into {home} is running (if none is, remove {lock}).",
+  "cli.packs.staleLock": "An install that stopped left its lock; taking it over.",
   "cli.packs.recoverFinish": "Finishing an install that stopped while swapping in the new one.",
   "cli.packs.recoverUndo": "An install stopped while swapping in the new one: the one before it is back.",
   "cli.packs.ownerRunning":
@@ -755,6 +761,7 @@ export const terminal = {
   "cli.packs.tarballDigest": "{file} does not match its SHA-256; nothing was installed.",
   "cli.packs.notHere": "The {id} pack runs only on {platforms}, not on this computer.",
   "cli.packs.already": "Already installed: {packs}.",
+  "cli.packs.repairing": "Files of {packs} are missing from the install; installing them again.",
   "cli.packs.installing": "Installing {packs} (npm install; this can take a minute).",
   "cli.packs.installed":
     "Installed {packs}. The install before is kept: `tavi plugins install --rollback` goes back to it. Restart `tavi serve` to load them.",

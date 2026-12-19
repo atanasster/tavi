@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
-import { cp, mkdir, open, readFile, readdir, rename, rm } from "node:fs/promises";
+import { cp, mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -101,19 +101,63 @@ type AnyPack = AnyManifest["packs"][number];
  * In a checkout, which has no `dist/packs.json` until a release is packed, the packs as `scripts/packs.config.json`
  * names them (their ids and plugins); `undefined` when it cannot be read.
  */
-export function checkoutPacks(cliPackage: string): readonly { readonly id: string; readonly plugins: readonly string[] }[] | undefined {
+export function checkoutPacks(
+  cliPackage: string,
+): readonly { readonly id: string; readonly plugins: readonly string[]; readonly platforms: readonly string[] | null }[] | undefined {
   try {
     const config = JSON.parse(readFileSync(join(cliPackage, "..", "..", "scripts", "packs.config.json"), "utf8")) as {
-      readonly packs?: readonly { readonly id?: unknown; readonly plugins?: unknown }[];
+      readonly packs?: readonly { readonly id?: unknown; readonly plugins?: unknown; readonly platforms?: unknown }[];
     };
+    const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
     return (config.packs ?? []).flatMap((pack) =>
       typeof pack.id === "string"
-        ? [{ id: pack.id, plugins: Array.isArray(pack.plugins) ? pack.plugins.filter((id): id is string => typeof id === "string") : [] }]
+        ? [{ id: pack.id, plugins: strings(pack.plugins), platforms: Array.isArray(pack.platforms) ? strings(pack.platforms) : null }]
         : [],
     );
   } catch {
     return undefined;
   }
+}
+
+/** The packs this Tavi knows, with their platforms: its release's `dist/packs.json`, else a checkout's config. */
+let knownPacks:
+  | readonly { readonly id: string; readonly plugins: readonly string[]; readonly platforms: readonly string[] | null }[]
+  | undefined;
+function packsKnownHere(): typeof knownPacks {
+  if (knownPacks !== undefined) return knownPacks;
+  try {
+    const cliPackage = cliPackageDirectory();
+    knownPacks = embeddedManifest(cliPackage)?.packs ?? checkoutPacks(cliPackage) ?? [];
+  } catch {
+    knownPacks = [];
+  }
+  return knownPacks;
+}
+
+/**
+ * The platforms a built-in plugin's pack runs on when that is not every one (`tavi.desktop`'s `darwin`), or
+ * `undefined` when it runs anywhere or no pack brings it. Advice to install it is given only where it runs (SER8 INST-8).
+ */
+export function builtinPlatforms(
+  pluginId: string,
+  packs: readonly {
+    readonly id: string;
+    readonly plugins: readonly string[];
+    readonly platforms: readonly string[] | null;
+  }[] = packsKnownHere() ?? [],
+): readonly string[] | undefined {
+  const pack = packs.find((candidate) => candidate.plugins.includes(pluginId));
+  return pack?.platforms ?? undefined;
+}
+
+/** Whether a built-in plugin's pack runs on `platform` (one no pack brings runs everywhere). */
+export function builtinRunsOn(
+  pluginId: string,
+  platform: string = process.platform,
+  packs?: Parameters<typeof builtinPlatforms>[1],
+): boolean {
+  const platforms = builtinPlatforms(pluginId, packs);
+  return platforms === undefined || platforms.includes(platform);
 }
 
 /** The pack `target` names: a pack's id, or a built-in plugin id it brings; `undefined` for neither. */
@@ -221,27 +265,113 @@ export function interruptedCleanup(home: string): void {
   rmSync(at.lock, { recursive: true, force: true });
 }
 
-/** The installer's lock on `home`, held while `work` runs; Ctrl-C or SIGTERM cleans up and exits 130. */
-async function withInstallLock<T>(home: string, work: () => Promise<T>): Promise<T> {
-  const { lock } = paths(home);
+/** Whether process `pid` is there: only ESRCH says it is gone (EPERM is another user's, still running). */
+export function processAlive(pid: number, kill: (pid: number, signal: 0) => unknown = (id, signal) => process.kill(id, signal)): boolean {
   try {
-    await mkdir(lock);
-  } catch {
-    throw new PackError("owned", say("cli.packs.locked", { home, lock }));
+    kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: unknown }).code !== "ESRCH";
   }
+}
+
+/**
+ * Takes the installer's lock on `home`: the folder, with this process's id in `pid` (as `install.sh` writes it). A
+ * lock whose `pid` names a process that is gone was left by an install that stopped: said, removed and taken, once.
+ * One with no readable `pid` is taken as live.
+ */
+export async function takeInstallLock(
+  home: string,
+  say_: (line: string) => void,
+  alive: (pid: number) => boolean = processAlive,
+): Promise<void> {
+  const { lock } = paths(home);
+  // Busy, not owned: exit 5 is only ever about the data directory's owner (CLI.md, SER8 INST-18).
+  const locked = () => new PackError("unavailable", say("cli.packs.locked", { home, lock }));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await mkdir(lock);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const holder = await lockHolder(lock);
+      if (attempt > 0 || holder === undefined || holder === process.pid || alive(holder)) throw locked();
+      // Moved aside in one step, then checked: of two runs that saw the same dead holder, only one moves its lock, and
+      // a lock a live run made meanwhile is put back rather than removed.
+      const aside = `${lock}.stale-${process.pid}`;
+      try {
+        await rename(lock, aside);
+      } catch {
+        throw locked();
+      }
+      if ((await lockHolder(aside)) !== holder) {
+        await rename(aside, lock).catch(() => undefined);
+        throw locked();
+      }
+      say_(say("cli.packs.staleLock"));
+      await rm(aside, { recursive: true, force: true });
+      continue;
+    }
+    // The lock is ours from here: one whose holder could not be written would never be taken over, so it goes.
+    try {
+      await writeFile(join(lock, "pid"), String(process.pid));
+      return;
+    } catch (error) {
+      await rm(lock, { recursive: true, force: true });
+      throw error;
+    }
+  }
+}
+
+/** The process id a lock's `pid` file names; none when it is absent or not a number. */
+async function lockHolder(lock: string): Promise<number | undefined> {
+  try {
+    const text = (await readFile(join(lock, "pid"), "utf8")).trim();
+    return /^[0-9]+$/.test(text) ? Number(text) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The installer's lock on `home`, held while `work` runs; Ctrl-C, SIGTERM or SIGHUP cleans up and exits 130. */
+async function withInstallLock<T>(home: string, say_: (line: string) => void, work: () => Promise<T>): Promise<T> {
+  const { lock } = paths(home);
+  await takeInstallLock(home, say_);
   const interrupted = () => {
     interruptedCleanup(home);
     process.exit(130);
   };
   process.once("SIGINT", interrupted);
   process.once("SIGTERM", interrupted);
+  process.once("SIGHUP", interrupted);
   try {
     return await work();
   } finally {
     process.removeListener("SIGINT", interrupted);
     process.removeListener("SIGTERM", interrupted);
+    process.removeListener("SIGHUP", interrupted);
     await rm(lock, { recursive: true, force: true });
   }
+}
+
+/**
+ * Removes the binaries `tree`'s `node_modules` holds for other platforms, as `install.sh` does before it writes the
+ * marker: off Windows, `@microsoft/mxc-sdk/bin` (the Windows sandbox's), and every `node-pty/prebuilds/<dir>` not
+ * named for `platform`. Only those well-known paths are touched.
+ */
+export async function pruneForeignBinaries(tree: string, platform: NodeJS.Platform): Promise<void> {
+  const modules = join(tree, "node_modules");
+  if (!existsSync(modules)) return;
+  const entries = await readdir(modules, { recursive: true, withFileTypes: true });
+  const doomed: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const path = join(entry.parentPath, entry.name);
+    if (platform !== "win32" && entry.name === "mxc-sdk" && basename(entry.parentPath) === "@microsoft") doomed.push(join(path, "bin"));
+    if (entry.name === "node-pty" && existsSync(join(path, "prebuilds")))
+      for (const build of await readdir(join(path, "prebuilds"), { withFileTypes: true }))
+        if (build.isDirectory() && !build.name.startsWith(`${platform}-`)) doomed.push(join(path, "prebuilds", build.name));
+  }
+  for (const path of new Set(doomed)) await rm(path, { recursive: true, force: true });
 }
 
 const isUrl = (base: string): boolean => /^https?:\/\//.test(base);
@@ -268,17 +398,28 @@ const FLUSH_AT_ONCE = 32;
 /** What some filesystems answer to an fsync of a folder, which they cannot do: passed over. */
 const FOLDER_FSYNC_UNSUPPORTED = new Set(["EINVAL", "ENOTSUP", "EISDIR", "EPERM", "EBADF"]);
 
-/** One file's or folder's `fsync`; a folder its filesystem cannot fsync is passed over. */
-async function fsyncPath(path: string, folder: boolean): Promise<void> {
+/** What Windows answers to an fsync of a file it would not open for writing (one marked read-only): passed over. */
+const WINDOWS_FILE_FSYNC_REFUSED = new Set(["EPERM", "EACCES"]);
+
+/**
+ * One file's or folder's `fsync`; a folder its filesystem cannot fsync is passed over. Windows cannot fsync a folder
+ * at all, nor a file opened read-only (`FlushFileBuffers` needs write access): there a folder is skipped, a file is
+ * opened for writing, and one it refuses is passed over, silently, as the installer does (SER8 INST-13).
+ */
+export async function fsyncPath(path: string, folder: boolean, platform: NodeJS.Platform = process.platform): Promise<void> {
+  const windows = platform === "win32";
+  if (windows && folder) return;
   try {
-    const handle = await open(path, "r");
+    const handle = await open(path, windows ? "r+" : "r");
     try {
       await handle.sync();
     } finally {
       await handle.close();
     }
   } catch (error) {
-    if (!folder || !FOLDER_FSYNC_UNSUPPORTED.has(String((error as { code?: unknown }).code))) throw error;
+    const code = String((error as { code?: unknown }).code);
+    if (windows && WINDOWS_FILE_FSYNC_REFUSED.has(code)) return;
+    if (!folder || !FOLDER_FSYNC_UNSUPPORTED.has(code)) throw error;
   }
 }
 
@@ -517,6 +658,7 @@ async function rebuild(
     for (const name of expected)
       if (!existsSync(join(at.next, "node_modules", ...name.split("/"), "package.json")))
         throw new PackError("failed", say("cli.packs.checkFailed", { detail: say("cli.packs.missingAfter", { name }) }));
+    await pruneForeignBinaries(at.next, deps.platform);
     await writeAtomically(join(at.next, INSTALL_MARKER), `${JSON.stringify(marker, null, 2)}\n`);
     owners = await ownersToRestart(at.app, restart, deps);
     await deps.sync([at.next]);
@@ -599,7 +741,7 @@ export async function changePacks(
 ): Promise<PackOutcome> {
   const { home } = installation;
   const at = paths(home);
-  return await withInstallLock(home, async () => {
+  return await withInstallLock(home, deps.say, async () => {
     await recoverSwap(home, deps);
     const marker = readMarker(at.app) ?? installation.marker;
     if (request.action === "rollback") {
@@ -631,6 +773,11 @@ function completeTree(tree: string): boolean {
   return existsSync(join(tree, "node_modules", "@tavi", "cli", "package.json"));
 }
 
+/** Whether each of `pack`'s own packages is in `app` (an external-only pack is taken as there: npm keeps those). */
+export function packagesPresent(app: string, pack: { readonly packages: readonly { readonly name: string }[] }): boolean {
+  return pack.packages.every((entry) => existsSync(join(app, "node_modules", ...entry.name.split("/"), "package.json")));
+}
+
 /** The marker in `app`, or `undefined` when it is not there or cannot be read. */
 function readMarker(app: string): InstallMarker | undefined {
   try {
@@ -658,9 +805,16 @@ async function installPack(
   const wanted = withNeeds(release.manifest.packs, [target.id]);
   for (const pack of wanted)
     if (!runsOn(pack, deps.platform))
-      throw new PackError("usage", say("cli.packs.notHere", { id: pack.id, platforms: (pack.platforms ?? []).join(", ") }));
-  const installed = new Set(marker.packs);
+      throw new PackError("unavailable", say("cli.packs.notHere", { id: pack.id, platforms: (pack.platforms ?? []).join(", ") }));
+  // A pack the marker names whose packages were deleted by hand is not installed: it is installed again, so
+  // `doctor`'s fix repairs it rather than answering "Already installed" (SER8 INST-10).
+  const broken = new Set(
+    release.manifest.packs.filter((pack) => marker.packs.includes(pack.id) && !packagesPresent(at.app, pack)).map((pack) => pack.id),
+  );
+  const installed = new Set(marker.packs.filter((id) => !broken.has(id)));
   const adding = wanted.filter((pack) => !installed.has(pack.id));
+  const repairing = adding.filter((pack) => broken.has(pack.id)).map((pack) => pack.id);
+  if (repairing.length > 0) deps.say(say("cli.packs.repairing", { packs: listed(repairing) }));
   if (adding.length === 0) {
     deps.say(say("cli.packs.already", { packs: listed(wanted.map((pack) => pack.id)) }));
     return { packs: marker.packs, changed: false };
@@ -1040,12 +1194,14 @@ export interface PackListing {
   readonly uses: readonly string[];
   readonly platforms: readonly string[] | null;
   readonly runsHere: boolean;
+  /** Whether installing it downloads Chromium too (Playwright's), which `installedBytes` does not count. */
+  readonly downloadsChromium: boolean;
   readonly cost: AnyPack["cost"];
 }
 
 /**
- * Every pack of `manifest`: installed (the marker's, in a managed install; else whether its packages resolve here),
- * enabled (whether any of its plugins is, by `enabled`), and the rest as the manifest says it.
+ * Every pack of `manifest`: installed (the marker's whose packages resolve, in a managed install; else whether its
+ * packages resolve here), enabled (whether any of its plugins is, by `enabled`), and the rest as the manifest says it.
  */
 export function packListings(
   manifest: AnyManifest,
@@ -1056,9 +1212,21 @@ export function packListings(
 ): readonly PackListing[] {
   return manifest.packs.map((pack) => {
     const names = pack.packages.length > 0 ? pack.packages.map((entry) => entry.name) : pack.external.map((entry) => entry.name);
+    // In a managed install the marker names it and its own packages are there: one deleted by hand is not installed.
+    // A pack only for this platform that core brings with it (`sandbox-windows` on Windows), its packages there, is
+    // installed with core though the marker may not name it (SER8 INST-14).
+    const ownPresent = pack.packages.every((entry) => resolves(entry.name));
+    const broughtByCore =
+      installation.kind === "managed" &&
+      installation.marker.packs.includes("core") &&
+      pack.platforms !== null &&
+      runsOn(pack, platform) &&
+      pack.needs.includes("core") &&
+      pack.packages.length > 0 &&
+      ownPresent;
     const installed =
       installation.kind === "managed"
-        ? installation.marker.packs.includes(pack.id)
+        ? (installation.marker.packs.includes(pack.id) && ownPresent) || broughtByCore
         : pack.id === "core" || names.every((name) => resolves(name));
     return {
       id: pack.id,
@@ -1072,6 +1240,7 @@ export function packListings(
       uses: pack.uses,
       platforms: pack.platforms,
       runsHere: runsOn(pack, platform),
+      downloadsChromium: pack.external.some((entry) => entry.name === "playwright"),
       cost: pack.cost,
     };
   });

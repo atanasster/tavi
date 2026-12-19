@@ -2,7 +2,7 @@ import { InspectSnapshotSchema, type ProviderAttempt, type TaskRecord } from "@t
 import { inspectTurnContext } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
-import { inspectSnapshot, type InspectSnapshotDependencies } from "../../src/features/inspect/snapshot.js";
+import { inspectSnapshot, snapshotPluginState, type InspectSnapshotDependencies } from "../../src/features/inspect/snapshot.js";
 
 const task = (taskId: string, status: TaskRecord["status"]): TaskRecord => ({ taskId, workspaceId: "default", status }) as TaskRecord;
 const row = (callId: string, runId: string, startedAt: string): ProviderAttempt => ({ callId, runId, startedAt }) as ProviderAttempt;
@@ -134,5 +134,15 @@ describe("inspect snapshot", () => {
     const taken = InspectSnapshotSchema.parse(await inspectSnapshot(deps({ label: async () => titled })));
     expect(taken.tasks[0]?.label?.refs).toEqual([{ source: "web", ref: "call-1", host: "example.com", at: "2026-12-06T10:00:00.000Z" }]);
     expect(JSON.stringify(taken)).not.toContain("own words");
+  });
+});
+
+describe("a plugin's state in the snapshot", () => {
+  it("names a built-in whose package is not installed not_installed, never enabled or ready (SER8 INST-19)", () => {
+    expect(snapshotPluginState({ installed: false, enabled: true })).toBe("not_installed");
+    expect(snapshotPluginState({ installed: false, phase: "ready", enabled: true })).toBe("not_installed");
+    expect(snapshotPluginState({ phase: "ready", enabled: true })).toBe("ready");
+    expect(snapshotPluginState({ installed: true, enabled: true })).toBe("enabled");
+    expect(snapshotPluginState({ enabled: false })).toBe("disabled");
   });
 });

@@ -18,6 +18,7 @@
 #   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
 #   TAVI_ROLLBACK         1 goes back to the install before the last one ($TAVI_HOME\app.old), downloading nothing
 #   TAVI_NO_PROMPT        1 disables interactive prerequisite prompts
+#   TAVI_NO_PATH          1 leaves your user PATH as it is (by default $TAVI_BIN_DIR is added when no PATH has it)
 
 $scriptFile = $MyInvocation.MyCommand.Path
 $exitCode = 0
@@ -155,6 +156,8 @@ try {
       return $shimPath
     }
 
+    # The user PATH is changed only when it is needed: when neither it, the machine's PATH nor this session's has $Dir
+    # already, and TAVI_NO_PATH is not set. What it adds is said, with how to take it out again.
     function Add-UserPath([string]$Dir) {
       $current = [Environment]::GetEnvironmentVariable("Path", "User")
       $entries = @()
@@ -162,8 +165,19 @@ try {
         $entries = @($current.Split(";") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
       }
       $normalized = $Dir.TrimEnd("\")
-      $exists = @($entries | Where-Object { $_.TrimEnd("\").Equals($normalized, [System.StringComparison]::OrdinalIgnoreCase) })
-      if ($exists.Count -eq 0) {
+      $onPath = {
+        param([string]$List)
+        if ([string]::IsNullOrWhiteSpace($List)) { return $false }
+        $found = @($List.Split(";") | Where-Object { $_.TrimEnd("\").Equals($normalized, [System.StringComparison]::OrdinalIgnoreCase) })
+        return $found.Count -gt 0
+      }
+      $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
+      $noPath = if ($null -ne $env:TAVI_NO_PATH) { $env:TAVI_NO_PATH.Trim() } else { "" }
+      if ((& $onPath $current) -or (& $onPath $machine) -or (& $onPath $env:PATH)) {
+        # Already found: nothing to change.
+      } elseif ($noPath -ne "" -and $noPath -ne "0" -and $noPath -ne "false") {
+        Say "your user PATH is left as it is (TAVI_NO_PATH); run $(Join-Path $Dir 'tavi.cmd'), or add $Dir to your PATH"
+      } else {
         $updated = (@($entries) + @($Dir)) -join ";"
         [Environment]::SetEnvironmentVariable("Path", $updated, "User")
         try {
@@ -180,7 +194,7 @@ public static extern System.IntPtr SendMessageTimeout(
         } catch {
           # Non-fatal if WM_SETTINGCHANGE cannot be broadcast (e.g. headless session)
         }
-        Say "added $Dir to your user PATH (open a new terminal if 'tavi' is not found immediately)"
+        Say "added $Dir to your user PATH (open a new terminal if 'tavi' is not found immediately; to take it out, edit Path in your account's environment variables; TAVI_NO_PATH=1 leaves PATH alone)"
       }
       $procEntries = @(($env:PATH -split ";") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
       $inProc = @($procEntries | Where-Object { $_.TrimEnd("\").Equals($normalized, [System.StringComparison]::OrdinalIgnoreCase) })
@@ -190,12 +204,39 @@ public static extern System.IntPtr SendMessageTimeout(
     }
 
     New-Item -ItemType Directory -Force -Path $taviHome | Out-Null
+    # One install into a home at a time. The lock holds the installer's process id, as install.sh's does, so a lock
+    # whose installer is gone (its window or SSH session closed, the machine down) is taken over.
     $lockDir = Join-Path $taviHome ".install.lock"
     try {
       New-Item -ItemType Directory -Path $lockDir -ErrorAction Stop | Out-Null
     } catch {
-      Fail "another install into $taviHome is running (if none is, remove $lockDir)"
+      $holder = (Get-Content -LiteralPath (Join-Path $lockDir "pid") -Raw -ErrorAction SilentlyContinue)
+      $holder = if ($null -ne $holder) { $holder.Trim() } else { "" }
+      if ($holder -notmatch "^[0-9]+$" -or $null -ne (Get-Process -Id ([int]$holder) -ErrorAction SilentlyContinue)) {
+        Fail "another install into $taviHome is running (if none is, remove $lockDir)"
+      }
+      # Moved aside in one step, then checked: of two runs that saw the same dead holder only one moves its lock, and
+      # a lock a live run made meanwhile is put back rather than removed.
+      $aside = "$lockDir.stale-$PID"
+      try {
+        Move-Item -LiteralPath $lockDir -Destination $aside -ErrorAction Stop
+      } catch {
+        Fail "another install into $taviHome is running (if none is, remove $lockDir)"
+      }
+      $moved = (Get-Content -LiteralPath (Join-Path $aside "pid") -Raw -ErrorAction SilentlyContinue)
+      if ($null -eq $moved -or $moved.Trim() -ne $holder) {
+        Move-Item -LiteralPath $aside -Destination $lockDir -ErrorAction SilentlyContinue
+        Fail "another install into $taviHome is running (if none is, remove $lockDir)"
+      }
+      Say "an install that stopped left its lock; taking it over"
+      Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
+      try {
+        New-Item -ItemType Directory -Path $lockDir -ErrorAction Stop | Out-Null
+      } catch {
+        Fail "another install into $taviHome is running (if none is, remove $lockDir)"
+      }
     }
+    [System.IO.File]::WriteAllText((Join-Path $lockDir "pid"), "$PID`n", $utf8NoBom)
 
     $work = $null
     try {
@@ -341,12 +382,16 @@ else if (fs.existsSync(previous)) {
   try {
     before = JSON.parse(fs.readFileSync(previous, "utf8")).packs;
   } catch {}
-  if (!Array.isArray(before) || !before.every((id) => typeof id === "string"))
-    stop(`${previous} could not be read; set TAVI_INSTALL_PROFILE or TAVI_PACKS to choose the packs`);
-  const gone = before.filter((id) => !byId.has(id));
-  if (gone.length > 0) note(`no longer in this release, so left out: ${gone.join(", ")}`);
-  base = before.filter((id) => byId.has(id));
-  note("keeping the packs installed before (TAVI_PACKS adds to them; TAVI_INSTALL_PROFILE starts again from a profile)");
+  if (Array.isArray(before) && before.every((id) => typeof id === "string")) {
+    const gone = before.filter((id) => !byId.has(id));
+    if (gone.length > 0) note(`no longer in this release, so left out: ${gone.join(", ")}`);
+    base = before.filter((id) => byId.has(id));
+    note("keeping the packs installed before (TAVI_PACKS adds to them; TAVI_INSTALL_PROFILE starts again from a profile)");
+  } else if (asked.length > 0) {
+    // The packs asked for repair it: core and those, as on a fresh install with TAVI_PACKS.
+    note(`${previous} could not be read: installing core and TAVI_PACKS's packs, which repairs it`);
+    base = [];
+  } else stop(`${previous} could not be read; set TAVI_INSTALL_PROFILE (${profiles.join(" or ")}) or TAVI_PACKS to choose the packs`);
 } else if (hadApp === "1") {
   note("the install before kept every pack: so does this one");
   base = manifest.profiles.full;
@@ -419,7 +464,8 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       [System.IO.File]::WriteAllText($resolverFile, $resolverScript, $utf8NoBom)
       $hadApp = if (Test-Path -LiteralPath $appDir) { "1" } else { "0" }
       & node $resolverFile $work (Join-Path $appDir $marker) $hadApp $releaseBase
-      if ($LASTEXITCODE -ne 0) { Fail "pack resolution failed" }
+      # The resolver has said why; nothing was installed.
+      if ($LASTEXITCODE -ne 0) { Fail "nothing was installed" }
 
       $packagesSha = Join-Path $work "packages.sha256"
       $pkgLines = @(Get-Content -LiteralPath $packagesSha | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -530,13 +576,16 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-              & node (Join-Path $appNew "node_modules\playwright\cli.js") install chromium 2>&1 | Out-Null
+              $pwOutput = @(& node (Join-Path $appNew "node_modules\playwright\cli.js") install chromium 2>&1 | ForEach-Object { "$_" })
               $pwExit = $LASTEXITCODE
             } finally {
               $ErrorActionPreference = $prevEap
             }
             if ($pwExit -ne 0) {
-              Say "Chromium could not be downloaded now; later: cd `"$appDir`" && npx playwright install chromium"
+              # Its last line says why, such as a PLAYWRIGHT_BROWSERS_PATH on a drive this session does not have.
+              $pwReason = @($pwOutput | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1)
+              $pwWhy = if ($pwReason.Count -gt 0) { " ($($pwReason[0].Trim()))" } else { "" }
+              Say "Chromium could not be downloaded now$pwWhy; later: cd `"$appDir`" && npx playwright install chromium"
             }
           } else {
             Say "Playwright could not be installed now; the browser tools stay off until: $browserLater"
@@ -544,6 +593,15 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
         } else {
           Say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browserLater"
         }
+      }
+
+      # Binaries for another operating system go: npm installs every platform's. node-pty keeps only Windows' prebuilt
+      # addons; only its own prebuilds folder is touched.
+      $nodeModules = Join-Path $appNew "node_modules"
+      foreach ($where in @("node-pty", "*\node_modules\node-pty", "@*\*\node_modules\node-pty")) {
+        Get-Item -Path (Join-Path $nodeModules "$where\prebuilds\*") -ErrorAction SilentlyContinue |
+          Where-Object { $_.PSIsContainer -and -not $_.Name.StartsWith("win32-") } |
+          ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
       }
 
       # Write marker last (atomic rename)
@@ -575,12 +633,18 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       Say "installed $($verOut.Trim()) in $appDir"
       Say "next: tavi setup"
     } finally {
+      # What a stopped run leaves goes: app.new unless it is complete (its marker written, which the next run's
+      # recovery then finishes), the download folder and the lock.
+      if ((Test-Path -LiteralPath $appNew) -and -not (Test-Path -LiteralPath (Join-Path $appNew $marker))) {
+        Remove-Item -LiteralPath $appNew -Recurse -Force -ErrorAction SilentlyContinue
+      }
       if (Test-Path -LiteralPath $lockDir) { Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue }
       if ($null -ne $work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     }
   }
 } catch {
-  Write-Error $_.Exception.Message -ErrorAction Continue
+  # The message alone, as install.sh says it: not PowerShell's error record with its script position.
+  [Console]::Error.WriteLine($_.Exception.Message)
   $exitCode = 1
 }
 

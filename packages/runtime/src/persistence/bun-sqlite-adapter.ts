@@ -1,5 +1,8 @@
 import type BetterSqlite3 from "better-sqlite3";
 
+/** How many statements a connection keeps weak hold of before dropping the ones already collected. */
+const STATEMENT_SWEEP_AT = 1_024;
+
 /** `better-sqlite3`'s `timeout` when an opener names none. */
 const BETTER_SQLITE3_DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -76,6 +79,14 @@ export function createBunSqliteConstructor(BunDatabase: BunDatabaseCtor): typeof
     readonly #readonly: boolean;
     readonly #name: string;
     #open = true;
+    /**
+     * Every statement `prepare` made, finalized at `close`. `bun:sqlite` finalizes one only when it is collected, and
+     * closes a connection that still has one lazily (`sqlite3_close_v2`): the connection, and the lock it holds, stay
+     * open. The ownership lock is held with `locking_mode = EXCLUSIVE`, so its own INSERT statement kept the data
+     * directory locked against this same process after a clean release (INST-6). Held weakly: a long-lived
+     * connection's statements are still collected as they were.
+     */
+    readonly #statements = new Set<WeakRef<BunStatement>>();
 
     constructor(filename: string, options?: BetterSqlite3.Options) {
       const readonly = options?.readonly === true;
@@ -132,11 +143,22 @@ export function createBunSqliteConstructor(BunDatabase: BunDatabaseCtor): typeof
     }
 
     prepare(sql: string): BetterSqlite3.Statement {
-      return wrapStatement(this.#db.prepare(sql));
+      const statement = this.#db.prepare(sql);
+      if (this.#statements.size >= STATEMENT_SWEEP_AT)
+        for (const held of this.#statements) if (held.deref() === undefined) this.#statements.delete(held);
+      this.#statements.add(new WeakRef(statement));
+      return wrapStatement(statement);
     }
 
     pragma(source: string, options?: BetterSqlite3.PragmaOptions): unknown {
-      const rows = this.#db.query(`PRAGMA ${source}`).all();
+      // Prepared and finalized here, not cached by `query`: a pragma statement left open would keep the connection too.
+      const statement = this.#db.prepare(`PRAGMA ${source}`);
+      let rows: unknown[];
+      try {
+        rows = statement.all();
+      } finally {
+        statement.finalize();
+      }
       if (options?.simple === true) {
         const first = rows[0];
         if (first === undefined || first === null) return undefined;
@@ -159,6 +181,14 @@ export function createBunSqliteConstructor(BunDatabase: BunDatabaseCtor): typeof
     close(): this {
       if (this.#open) {
         this.#open = false;
+        for (const held of this.#statements) {
+          try {
+            held.deref()?.finalize();
+          } catch {
+            // Already finalized: nothing of it holds the connection.
+          }
+        }
+        this.#statements.clear();
         this.#db.close(false);
       }
       return this;

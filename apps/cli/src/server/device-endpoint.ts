@@ -79,7 +79,7 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
   const endpoint = join(directory, DEVICE_SOCKET_FILE);
   const tokenPath = join(directory, DEVICE_TOKEN_FILE);
   const discoveryPath = join(directory, DEVICE_DISCOVERY_FILE);
-  const tooLong = socketPathTooLong(endpoint, "Device folder", "TAVI_DEVICE_DIR");
+  const tooLong = deviceSocketTooLong(directory);
   if (tooLong !== undefined) throw tooLong;
   // Before anything in the folder is touched: another owner serving a device here keeps its cookie and its sidecar.
   await discardStaleSocket(
@@ -210,9 +210,14 @@ export function socketPathTooLong(endpoint: string, what: string, remedy: string
   if (bytes <= MAX_SOCKET_PATH_BYTES) return undefined;
   return new TaviError(
     "INVALID_INPUT",
-    `${what} path is too long for a unix socket (${String(bytes)} bytes, limit ${String(MAX_SOCKET_PATH_BYTES)}): choose a shorter ${remedy}`,
+    `${what}'s socket ${endpoint} would be ${String(bytes)} bytes, longer than a unix socket path may be (${String(MAX_SOCKET_PATH_BYTES)}): choose a shorter ${remedy}`,
     { details: { endpoint } },
   );
+}
+
+/** The error for a device folder whose `device.sock` is too long to bind, or undefined when it fits. */
+export function deviceSocketTooLong(directory: string): TaviError | undefined {
+  return socketPathTooLong(join(directory, DEVICE_SOCKET_FILE), "The device folder", "TAVI_DEVICE_DIR");
 }
 
 /**

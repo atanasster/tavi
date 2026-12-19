@@ -72,17 +72,46 @@ home="${TAVI_HOME:-$HOME/.tavi}"
 bin="${TAVI_BIN_DIR:-$HOME/.local/bin}"
 marker=".tavi-install.json"
 
-# One install into a home at a time: a second would remove the first one's trees.
+# One install into a home at a time: a second would remove the first one's trees. The lock holds the installer's
+# process id, so a lock whose installer is gone (killed outright, or a machine that went down) is taken over.
 mkdir -p "$home"
 lock="$home/.install.lock"
-mkdir "$lock" 2>/dev/null || fail "another install into $home is running (if none is, remove $lock)"
+if ! mkdir "$lock" 2>/dev/null; then
+  holder="$(cat "$lock/pid" 2>/dev/null || true)"
+  case "$holder" in
+  "" | *[!0-9]*) fail "another install into $home is running (if none is, remove $lock)" ;;
+  esac
+  kill -0 "$holder" 2>/dev/null && fail "another install into $home is running (if none is, remove $lock)"
+  # Moved aside in one step, then checked: of two runs that saw the same dead holder only one moves its lock, and a lock
+  # a live run made meanwhile is put back rather than removed.
+  aside="$lock.stale-$$"
+  mv "$lock" "$aside" 2>/dev/null || fail "another install into $home is running (if none is, remove $lock)"
+  if [ "$(cat "$aside/pid" 2>/dev/null || true)" != "$holder" ]; then
+    mv "$aside" "$lock" 2>/dev/null || true
+    fail "another install into $home is running (if none is, remove $lock)"
+  fi
+  say "an install that stopped left its lock; taking it over"
+  rm -rf "$aside"
+  mkdir "$lock" 2>/dev/null || fail "another install into $home is running (if none is, remove $lock)"
+fi
+echo "$$" >"$lock/pid"
+# What a stopped run leaves goes with it, however it stops (Ctrl-C, a closed terminal or SSH session, a reader that
+# went away, kill): the npm it started, app.new unless it is complete (its marker written, which the next run's
+# recovery then finishes), the download folder and the lock.
 work=""
+staging=""
+child=""
 cleanup() {
-  rm -rf "$lock"
+  if [ -n "$child" ]; then
+    kill "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  if [ -n "$staging" ] && [ -d "$staging" ] && [ ! -f "$staging/$marker" ]; then rm -rf "$staging"; fi
   if [ -n "$work" ]; then rm -rf "$work"; fi
+  rm -rf "$lock"
 }
 trap cleanup EXIT
-trap 'exit 1' INT TERM
+trap 'exit 1' HUP INT PIPE TERM
 
 # An install stopped between its two renames (app → app.old, app.new → app) leaves no app. The new tree is complete
 # once its marker is written, the last thing an install does in it: then it is finished, else the one before is back.
@@ -204,12 +233,16 @@ node -e '
     try {
       before = JSON.parse(fs.readFileSync(previous, "utf8")).packs;
     } catch {}
-    if (!Array.isArray(before) || !before.every((id) => typeof id === "string"))
-      stop(`${previous} could not be read; set TAVI_INSTALL_PROFILE or TAVI_PACKS to choose the packs`);
-    const gone = before.filter((id) => !byId.has(id));
-    if (gone.length > 0) note(`no longer in this release, so left out: ${gone.join(", ")}`);
-    base = before.filter((id) => byId.has(id));
-    note("keeping the packs installed before (TAVI_PACKS adds to them; TAVI_INSTALL_PROFILE starts again from a profile)");
+    if (Array.isArray(before) && before.every((id) => typeof id === "string")) {
+      const gone = before.filter((id) => !byId.has(id));
+      if (gone.length > 0) note(`no longer in this release, so left out: ${gone.join(", ")}`);
+      base = before.filter((id) => byId.has(id));
+      note("keeping the packs installed before (TAVI_PACKS adds to them; TAVI_INSTALL_PROFILE starts again from a profile)");
+    } else if (asked.length > 0) {
+      // The packs asked for repair it: core and those, as on a fresh install with TAVI_PACKS.
+      note(`${previous} could not be read: installing core and TAVI_PACKS'"'"'s packs, which repairs it`);
+      base = [];
+    } else stop(`${previous} could not be read; set TAVI_INSTALL_PROFILE (${profiles.join(" or ")}) or TAVI_PACKS to choose the packs`);
   } else if (hadApp === "1") {
     note("the install before kept every pack: so does this one");
     base = manifest.profiles.full;
@@ -314,8 +347,14 @@ for name in SHA256SUMS packs.json; do
   mv "$cache/$name.tmp" "$cache/$name"
 done
 
+# In the background and waited for, so a signal reaches the trap while npm runs, and the trap stops npm too.
 npm_install() {
-  (cd "$staging" && npm_config_update_notifier=false npm install --no-audit --no-fund --ignore-scripts --loglevel=error "$@")
+  (cd "$staging" && npm_config_update_notifier=false exec npm install --no-audit --no-fund --ignore-scripts --loglevel=error "$@") &
+  child=$!
+  npm_status=0
+  wait "$child" || npm_status=$?
+  child=""
+  return "$npm_status"
 }
 
 # Built beside the current app, then swapped in: a failed install leaves the one before it working.
@@ -368,8 +407,8 @@ if grep -qx browser "$work/packs.txt"; then
   "" | 0 | false)
     say "adding Playwright and Chromium for the browser tools"
     if [ -n "$wanted" ] && npm_install "playwright@$wanted"; then
-      node "$staging/node_modules/playwright/cli.js" install chromium >/dev/null 2>&1 ||
-        say "Chromium could not be downloaded now; later: cd $home/app && npx playwright install chromium"
+      node "$staging/node_modules/playwright/cli.js" install chromium >"$work/chromium.log" 2>&1 ||
+        say "Chromium could not be downloaded now ($(grep -v '^[[:space:]]*$' "$work/chromium.log" | tail -n 1)); later: cd $home/app && npx playwright install chromium"
     else
       say "Playwright could not be installed now; the browser tools stay off until: $browser_later"
     fi
@@ -377,6 +416,14 @@ if grep -qx browser "$work/packs.txt"; then
   *) say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browser_later" ;;
   esac
 fi
+
+# Binaries for another operating system go: npm installs every platform's, and on a small device they are much of the
+# install. The Windows sandbox's engine (@microsoft/mxc-sdk, which the sandbox runtime loads only on Windows) keeps its
+# code but not its 117 MB of executables, and node-pty keeps only this platform's prebuilt addons. Only these two
+# packages' own folders are touched.
+platform="$(node -p 'process.platform')"
+find "$staging/node_modules" -type d -path '*/node_modules/@microsoft/mxc-sdk/bin' -prune -exec rm -rf {} + 2>/dev/null || true
+find "$staging/node_modules" -type d -path '*/node_modules/node-pty/prebuilds/*' -prune ! -name "$platform-*" -exec rm -rf {} + 2>/dev/null || true
 
 # The marker last, whole or not at all: it is what makes app.new complete. Everything is on disk before the swap:
 # app.new's files, its folders deepest first, then the home holding it, flushed by Node on this filesystem alone. Never

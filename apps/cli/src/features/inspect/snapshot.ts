@@ -34,6 +34,15 @@ export interface InspectSnapshotDependencies {
 }
 
 /**
+ * A plugin's state as `inspect snapshot` names it: `not_installed` for a built-in whose package is not installed
+ * (its setting would say "enabled" while nothing runs, SER8 INST-19), else its phase, else its setting.
+ */
+export function snapshotPluginState(plugin: { readonly installed?: boolean; readonly phase?: string; readonly enabled: boolean }): string {
+  if (plugin.installed === false) return "not_installed";
+  return plugin.phase ?? (plugin.enabled ? "enabled" : "disabled");
+}
+
+/**
  * `inspect snapshot`: what can be read without having watched. The live tasks (or the one asked for) with their labels,
  * the plugins' states, those tasks' newest ledger rows as `model.call` events, the newest turn contexts the feed sent
  * while some watch was open (a turn's context is stored nowhere else), the last heartbeat tick, and on a device its load.

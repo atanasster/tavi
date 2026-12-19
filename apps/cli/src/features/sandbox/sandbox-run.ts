@@ -47,6 +47,32 @@ function isGrantedHost(domain: string, granted: readonly string[]): boolean {
   }
 }
 
+/**
+ * Where a run keeps scratch files, as its shell writes it: `mktemp -p` under `/bin/sh`; on Windows, where shell lines
+ * run as PowerShell, a path under `$env:TMPDIR`.
+ */
+export function scratchFilesHint(platform: NodeJS.Platform): string {
+  return platform === "win32"
+    ? "For scratch files use a path under `$env:TMPDIR` (`Join-Path $env:TMPDIR name`), the run's own temporary folder."
+    : 'For scratch files use `mktemp -p "$TMPDIR"` (a bare `mktemp` ignores `$TMPDIR`).';
+}
+
+/**
+ * A run the sandbox refused before starting anything (no tier here: Windows session 0, an unsupported host, the sandbox
+ * pinned off), said as such: marked `refused`, so the call is recorded as rejected rather than as one that may have
+ * run, with the fix the host check named. Undefined for any other failure.
+ */
+export function sandboxRefusal(error: unknown): TaviError | undefined {
+  if (!(error instanceof TaviError) || error.code !== "UNAVAILABLE" || error.details?.["tier"] !== "unavailable") return undefined;
+  if (error.details["refused"] === true) return error;
+  const fix = typeof error.details["fix"] === "string" ? error.details["fix"] : undefined;
+  return new TaviError("UNAVAILABLE", `${error.message}. Nothing ran${fix === undefined ? "" : `; to fix it, ${fix}`}.`, {
+    // The runtime is not there to start: no retry helps until the fix is made.
+    details: { ...error.details, refused: true, retryable: false },
+    cause: error,
+  });
+}
+
 /** Why `requestDomains` is refused where the workspace's shell may not ask for a host. */
 const NO_ASKING =
   "this workspace's shell reaches only the granted domains (sandbox.network is granted): run without requestDomains, or ask the person to grant them (tavi config set sandbox.domains)";
@@ -75,7 +101,7 @@ export function registerSandboxRun(registry: ToolRegistry, sandbox: SandboxPort,
     id: "sandbox.run",
     sink: "none",
     version: "1.0.0",
-    description: `Run a program inside the sandboxed execution environment: \`command\` is the program (${process.platform === "win32" ? "python, git" : "python3, ls"}), \`args\` its arguments (["-c", "print(1)"]). A whole command line in \`command\` is split for you, and one that needs a shell (pipes, redirects, &&, globs, variables) runs as ${process.platform === "win32" ? "PowerShell (`pwsh` / `powershell.exe`)" : "`/bin/sh -c '<line>'`"} (\`ranAs\` says how it ran). \`stdin\` is text given to the program on standard input. A run stops after ${Math.round(base.resources.timeoutMs / 1000)} seconds, or \`timeoutMs\` up to ${Math.round(base.maxTimeoutMs / 1000)}, and keeps ${Math.round(base.resources.maxOutputBytes / 1024)} KiB of each of stdout and stderr, the first and last halves of a longer one, with how much was left out between them (\`truncated\` says when). \`HOME\` is a folder kept across turns, so caches and \`pip install --user\` persist. It runs in your working folder (\`cwd\` defaults to it, and a relative \`cwd\` or path resolves there) and may write only there and in folders attached read-write; the rest of the host is closed, and the network is off but for the domains the operator granted, reached through the run's own proxy (\`HTTPS_PROXY\` is set for you); \`networkRefused\` says when \`requestDomains\` may ask the person for more. For scratch files use \`mktemp -p "$TMPDIR"\` (a bare \`mktemp\` ignores \`$TMPDIR\`). When a run hits a limit the result says which and what to do next: \`timedOut\`, \`writeRefused\`, \`networkRefused\`, \`limits\` (processes or CPU), \`askedEveryTime\`. The shell cannot write a repository's .git/hooks or .git/config, shell profiles or .vscode/.idea settings anywhere, though \`git init\`/\`git clone\` into a subfolder of your own folder work (no git hook runs), nor package managers' config (.npmrc, .yarnrc.yml, …) in a host or attached folder (use fs.edit); a run that changes a file the host runs on purpose (package.json, a Makefile, CLAUDE.md) names it in \`hostRunsChanged\`; in a host or attached folder it cannot write any \`.git\` at all, so \`git commit\` fails there too. Filesystem/network access is the operator's policy; only a person widens it, call by call.`,
+    description: `Run a program inside the sandboxed execution environment: \`command\` is the program (${process.platform === "win32" ? "python, git" : "python3, ls"}), \`args\` its arguments (["-c", "print(1)"]). A whole command line in \`command\` is split for you, and one that needs a shell (pipes, redirects, &&, globs, variables) runs as ${process.platform === "win32" ? "PowerShell (`pwsh` / `powershell.exe`)" : "`/bin/sh -c '<line>'`"} (\`ranAs\` says how it ran). \`stdin\` is text given to the program on standard input. A run stops after ${Math.round(base.resources.timeoutMs / 1000)} seconds, or \`timeoutMs\` up to ${Math.round(base.maxTimeoutMs / 1000)}, and keeps ${Math.round(base.resources.maxOutputBytes / 1024)} KiB of each of stdout and stderr, the first and last halves of a longer one, with how much was left out between them (\`truncated\` says when). \`HOME\` is a folder kept across turns, so caches and \`pip install --user\` persist. It runs in your working folder (\`cwd\` defaults to it, and a relative \`cwd\` or path resolves there) and may write only there and in folders attached read-write; the rest of the host is closed, and the network is off but for the domains the operator granted, reached through the run's own proxy (\`HTTPS_PROXY\` is set for you); \`networkRefused\` says when \`requestDomains\` may ask the person for more. ${scratchFilesHint(process.platform)} When a run hits a limit the result says which and what to do next: \`timedOut\`, \`writeRefused\`, \`networkRefused\`, \`limits\` (processes or CPU), \`askedEveryTime\`. The shell cannot write a repository's .git/hooks or .git/config, shell profiles or .vscode/.idea settings anywhere, though \`git init\`/\`git clone\` into a subfolder of your own folder work (no git hook runs), nor package managers' config (.npmrc, .yarnrc.yml, …) in a host or attached folder (use fs.edit); a run that changes a file the host runs on purpose (package.json, a Makefile, CLAUDE.md) names it in \`hostRunsChanged\`; in a host or attached folder it cannot write any \`.git\` at all, so \`git commit\` fails there too. Filesystem/network access is the operator's policy; only a person widens it, call by call.`,
     effect: "external",
     requiredPermissions: ["tools.invoke"],
     requiresSandbox: true,
@@ -182,7 +208,7 @@ export function registerSandboxRun(registry: ToolRegistry, sandbox: SandboxPort,
           // A run that failed after a request got through (out of memory, say) still left what it fetched in the chat's folder.
           if (error instanceof TaviError && error.details?.[SANDBOX_REACHED_NETWORK_DETAIL] === true)
             await options.markFolderTainted?.(context);
-          throw error;
+          throw sandboxRefusal(error) ?? error;
         })
         .finally(() => options.space?.forgetFolder(folder.managed));
       // A request that got through brought in what a host sent: the output is untrusted, and so is what the run left in
