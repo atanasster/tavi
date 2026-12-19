@@ -1263,6 +1263,7 @@ Inspect task history or view a specific task's complete durable timeline. Attach
 
 ```bash
 tavi tasks [task-id] [options]
+tavi tasks list [options]          # the same list as a bare tavi tasks
 tavi tasks folder <task-id> [show|set <path>|attach <path> [--rw]|detach <label>|reset] [--workspace <id>]
 tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <id>] [--dry-run] [--yes]
 ```
@@ -3360,7 +3361,7 @@ tavi display <action> [options]
 
 #### Actions
 - `pair <name>`: A one-time code of six digits for a screen of this name (lowercase letters, digits and dashes, at most 32), for ten minutes; type it on the face page a tablet opens (`/display/` on the canvas's address), or a board sends it on `/display/socket`. Five wrong codes void every code waiting. Pairing a name again gives it a new token, and the old one stops working; what it was set to show stays. At most sixteen screens are paired.
-- `list`: The screens paired, whether each is attached now, and what it shows.
+- `list`: The screens paired, whether each is attached now, and what it shows. A screen whose pairing code still waits to be typed is named, with the minutes the code has left (never the code itself).
 - `remove <name>`: Unpair a screen: it is let go at once, and its token no longer attaches it.
 - `set <name>`: What a screen shows beside the face and the state, with `--captions` and `--cards`; attached, it is sent the scene again as it now is.
 
