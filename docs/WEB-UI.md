@@ -112,10 +112,10 @@ list is compact, its rows at its search field's size.
 
 ### The chats list
 
-Chats are grouped by **Needs you**, **Working**, then **Stopped** and
+Chats are grouped by **Needs you**, **Working**, then **Stopped**, **Failed** and
 **Completed** by day, newest day first, in the workspace's time zone: what a
 fleet is read for is which one needs you, not which is newest. A chat you
-stopped is not done, so it has a heading of its own, and a reply goes on in it. A pen marks a chat with instructions of its own, and a
+stopped is not done, so it has a heading of its own, and a reply goes on in it; so does one that failed. A pen marks a chat with instructions of its own, and a
 bookmark with a count the notes it keeps.
 
 - Each chat can be pinned to the top or archived out of the list (the
@@ -1241,7 +1241,7 @@ tabs above the page. It has these views:
   **Replace** in that dialog, as `tavi models replace` does (chats that ran
   on a local connection are left where they are when the new model is
   remote, and listed with that reason); a place that
-  failed or could not be read is said as a failure. Each connection's line counts its models that are. **Model retirements**
+  failed or could not be read is said as a failure. Each connection's line counts its models that are. **Model retirements** (shown unless every connection is local, which Rhumb does not cover)
   stores a free [Rhumb](https://rhumbdata.com/sign-up) key (as the
   credential `rhumb`), after which the owner checks daily which models in use
   retire, are redirected or change price; with one stored, **Check now** runs
@@ -1317,7 +1317,8 @@ tabs above the page. It has these views:
   core ones, which cannot be turned off, under **Core (always on)**. A plugin
   with more than three tools folds them under **Tools · N**. An enabled
   plugin the owner has not loaded yet is badged **loads at next start**; one
-  that only adds to the canvas applies at once and gets no such badge. Each
+  that only adds to the canvas applies at once, and `tavi.sensors`, which the
+  owner loads when it is first wanted, gets no such badge either. Each
   **Approve** button is named by its visible words first (**Approve 1.0.0 of
   acme.units**). **Hook activity** gives each decision's time in the
   workspace's zone and each hook's median and worst time over its last calls.
@@ -1480,7 +1481,7 @@ page follows it again.
 | **Loopback UI Bridge & Plugin Route** | `apps/cli/src/server/ui-bridge.ts`, `apps/cli/src/server/plugin-ui-route.ts` | Binds `127.0.0.1`, exchanges one-time fragment tokens for a 12-hour session cookie + tab secret, proxies authorized IPC commands and WebSocket event streams to the owner, and serves CSP-isolated plugin UI assets at `/plugin-ui/<plugin-id>/<content-hash>/<path>`. |
 | **Browser Client (`@tavi/client/browser`)** | `packages/client/src/browser.ts`, `packages/client/src/browser/*`, `packages/client/src/reduce-run.ts` | Browser-safe HTTP + WebSocket client (`websocket.ts`), run-event state reducer, and cursor management. |
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
-| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Completed**), composer + model picker, Markdown/KaTeX transcript, Trajectory/Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
+| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript, Trajectory/Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
 | **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 
