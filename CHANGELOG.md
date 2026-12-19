@@ -11,6 +11,24 @@ change behaviour or stored data.
 - Welcome's "Understand voice messages" step works on Linux again: its seven
   setup commands no longer fail the owner's answer (which allowed four), so the
   page lists them instead of "The owner's models answer could not be read".
+- `tavi setup` run again after its model check timed out or the provider
+  failed reuses the connection it made, instead of adding `custom-2` beside it;
+  the timeout it reports is the connection's own first-byte wait (15 s when you
+  set 15), not 20 s.
+- `tavi setup voice` on Linux, with FFmpeg and whisper.cpp already there, asks
+  only to fetch the speech model: no more "Homebrew installs what is missing".
+- A reply that is not an event stream (an HTML page, bytes) is reported as
+  unreadable, naming how it began, instead of "the model returned nothing,
+  which usually means it declined"; a stream that sends its headers and then
+  nothing ends with "accepted the request and then sent nothing until the
+  connection timed out" instead of "Failed to process successful response".
+- A `sandbox.run` card names a credential file the command reads (Tavi's own
+  `credentials/`, `~/.ssh`, `~/.aws/credentials`, `~/.netrc` and the like)
+  beside "reaches the network".
+- llama.cpp calls report their reasoning tokens (counted from the streamed
+  reasoning, which llama-server reports no count of); they were always 0.
+- A local embedding model's first memory recall after the owner starts waits
+  up to 20 s for the model to load, instead of falling back to words at 5 s.
 - Ideas word their cards on the default model when Fast is left on "Uses
   default", as Settings says, instead of "Until a fast model is set…".
 - A picture sent to a model on this machine is shrunk to 1,024 px on its longer

@@ -999,6 +999,63 @@ describe("the recall deadline", () => {
     expect(await search({ actor: TURN, query: "lisbon", semantic: "x".repeat(1_200) })).not.toHaveProperty("reducedReason");
   });
 
+  it("a local embedder's first query waits for its model to load; once warm, it has the shorter deadline (SER8 AIR-2)", async () => {
+    const delayMs = 150;
+    const search = hybridSearch(async () => ({ hits: [], coverage: "complete" }), {
+      memorySettings: async () => ({ ...effectiveMemorySettings(undefined), retrieval: "hybrid" }),
+      embeddings: {
+        role: async () => ({ target: { connectionId: "box", model: "qwen3-embed" }, locality: "local" }),
+        embed: (call) =>
+          new Promise((resolve, reject) => {
+            const timer = setTimeout(
+              () =>
+                resolve({
+                  target: { connectionId: "box", model: "qwen3-embed" },
+                  locality: "local",
+                  vectors: [Float32Array.from([1, 0])],
+                  usage: {} as never,
+                }),
+              delayMs,
+            );
+            call.signal.addEventListener("abort", () => {
+              clearTimeout(timer);
+              reject(new TaviError("ABORTED", "The operation was aborted due to timeout"));
+            });
+          }),
+      },
+      chatIsLocal: async () => true,
+      localDeadlinesMs: { warm: 50, cold: 2_000 },
+    });
+    // Cold: past the warm deadline, the model loading on its first call.
+    expect(await search({ actor: TURN, query: "lisbon", semantic: "where do I live?" })).not.toHaveProperty("reducedReason");
+    // Warm: a later turn as slow is past its deadline.
+    expect(await search({ actor: { ...TURN, runId: "run-later" }, query: "lisbon", semantic: "and my dentist?" })).toMatchObject({
+      reducedReason: "the embedding call took too long",
+    });
+  });
+
+  it("gives a local embedder that never answers its longer first wait once, not on every turn", async () => {
+    const search = hybridSearch(async () => ({ hits: [], coverage: "complete" }), {
+      memorySettings: async () => ({ ...effectiveMemorySettings(undefined), retrieval: "hybrid" }),
+      embeddings: {
+        role: async () => ({ target: { connectionId: "box", model: "qwen3-embed" }, locality: "local" }),
+        embed: (call) =>
+          new Promise((_resolve, reject) => {
+            call.signal.addEventListener("abort", () => reject(new TaviError("ABORTED", "The operation was aborted due to timeout")));
+          }),
+      },
+      chatIsLocal: async () => true,
+      localDeadlinesMs: { warm: 30, cold: 300 },
+    });
+    const timed = async (runId: string) => {
+      const started = Date.now();
+      await search({ actor: { ...TURN, runId }, query: "lisbon", semantic: "where do I live?" });
+      return Date.now() - started;
+    };
+    expect(await timed("first")).toBeGreaterThanOrEqual(250);
+    expect(await timed("second")).toBeLessThan(200);
+  });
+
   it("a turn's text is embedded once however many model calls the turn makes, a failure too; another turn embeds its own", async () => {
     let embedded = 0;
     let failing = false;

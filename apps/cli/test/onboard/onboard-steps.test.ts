@@ -690,6 +690,22 @@ describe("the voice step", () => {
     expect(written()).toContain("Voice messages: transcribed on this computer");
   });
 
+  it("asks only to fetch the model when the tools are here, with no word of Homebrew (SER8 re-test AI-5, Linux)", async () => {
+    const modelOnly = { ...missing, whisper: true, missing: ["a speech model"], commands: [] };
+    const owner = scripted({ "models:voice-status": modelOnly });
+    const { context: step, written } = context(owner.transport, ["n"], system());
+    await voiceStep(step);
+    expect(written()).toContain(
+      "Missing: a speech model. Whisper's base model (148 MB, MIT) downloads from Hugging Face; nothing is installed.",
+    );
+    expect(written()).not.toContain("Homebrew");
+    // With a tool missing, Homebrew is what installs it.
+    const tools = scripted({ "models:voice-status": missing });
+    const asked = context(tools.transport, ["n"], system());
+    await voiceStep(asked.context);
+    expect(asked.written()).toContain("Homebrew installs what is missing");
+  });
+
   it("names the missing speech model in Bulgarian when it asks in Bulgarian", async () => {
     const owner = scripted({ "models:voice-status": missing });
     const { context: step, written } = context(owner.transport, ["n"], system());

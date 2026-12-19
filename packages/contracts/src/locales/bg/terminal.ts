@@ -1201,6 +1201,8 @@ export const terminal = {
     "Да настроя ли гласовите съобщения? Липсват: {missing}. Tavi не може да ги инсталира тук: изпълняваш командите, които дава.",
   "cli.onboard.ask.voice":
     "Да настроя ли гласовите съобщения? Липсват: {missing}. Homebrew инсталира липсващото от твое име, а основният модел на Whisper ({mb}\u00a0МБ, {licence}) се изтегля от Hugging Face.",
+  "cli.onboard.ask.voiceModelOnly":
+    "Да настроя ли гласовите съобщения? Липсват: {missing}. Основният модел на Whisper ({mb}\u00a0МБ, {licence}) се изтегля от Hugging Face; нищо не се инсталира.",
   "cli.onboard.ask.search": "Да настроя ли търсенето в мрежата?",
   "cli.onboard.ask.searchProvider": "Кой доставчик на търсене?",
   "cli.onboard.ask.searxngHint": "твоя собствена инсталация, по адреса ѝ",

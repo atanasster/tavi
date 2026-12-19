@@ -37,7 +37,7 @@ const KEY = "sk-test-onboard-7f3a9c";
 
 /** The onboarding stub, accepting only `KEY`; `chat.unknown` makes generation answer 404 for the model. */
 async function stub(
-  chat: { unknown: boolean } = { unknown: false },
+  chat: { unknown: boolean; failing?: boolean } = { unknown: false },
 ): Promise<{ readonly baseUrl: string; readonly requests: readonly OpenAiStubRequest[] }> {
   const started = await startOnboardingStub(KEY, chat);
   cleanups.push(() => started.close());
@@ -282,6 +282,26 @@ describe("tavi setup --non-interactive on a model that does not pass", () => {
     expect(verifyMissingFlag(false, "model_unavailable")).toBe("--model");
     expect(verifyMissingFlag(false, "auth")).toBe("--key-file");
     expect(verifyMissingFlag(false, undefined)).toBe("--key-file");
+  });
+
+  it("reuses its own connection on a retry after a provider error, never adding custom-2 (SER8 re-test AI-1)", async () => {
+    const chat = { unknown: false, failing: true };
+    const { baseUrl } = await stub(chat);
+    const directory = directories.create("tavi-onboard-");
+    const keyFile = join(directory, "stub.key");
+    writeFileSync(keyFile, `${KEY}\n`, { mode: 0o600 });
+    const headless = ["setup", "--non-interactive", "--preset", "custom", "--base-url", baseUrl, "--key-file", keyFile];
+    const rest = ["--model", "m1", "--local-only", "--first-byte-timeout", "600", "--json", "--data-dir", directory];
+    const failed = await tavi([...headless, ...rest]);
+    expect(failed.exit, failed.out + failed.err).toBe(3);
+    chat.failing = false;
+    const retried = await tavi([...headless, ...rest]);
+    expect(retried.exit, retried.out + retried.err).toBe(0);
+    expect(retried.err).not.toContain("custom-2");
+    const listed = JSON.parse((await tavi(["models", "list", "--format", "json", "--data-dir", directory])).out) as readonly {
+      readonly connectionId: string;
+    }[];
+    expect(listed.map((connection) => connection.connectionId)).toEqual(["custom"]);
   });
 
   it("names the flag that would change it, holds the connection as asked, and a retry reuses it (SER8 AI-1)", async () => {

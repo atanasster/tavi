@@ -370,6 +370,9 @@ export function connectionTestDeadlineMs(connection: ModelConnection, modelId: s
   const provider = providerConnectionOf(connection);
   if (provider.streamFirstByteSeconds == null && connectionLocality(connection) !== "local") return DEFAULT_TEST_TIMEOUT_MS;
   const firstByteMs = streamDeadlinesOf(provider, { model: modelId }).firstByteMs;
+  // A first-byte timeout the connection names is the wait: the call stops there whatever the test's own deadline,
+  // and the advice quotes the test's (SER8 AI-1: "within 20 seconds" for a 15 s connection).
+  if (provider.streamFirstByteSeconds != null) return Math.min(CONNECTION_TEST_MAX_MS, firstByteMs);
   return Math.min(CONNECTION_TEST_MAX_MS, Math.max(DEFAULT_TEST_TIMEOUT_MS, firstByteMs));
 }
 

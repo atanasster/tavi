@@ -147,6 +147,7 @@ export const safety = {
   "approval.reason.shellFunction": "дефинира функция на обвивката",
   "approval.reason.shellComment": "съдържа коментар на обвивката",
   "approval.reason.reach": "иска достъп до {domains} за това изпълнение",
+  "approval.reason.credentialFile": "чете файл с идентификационни данни ({files})",
   "approval.reason.httpDelete": "изпраща заявка DELETE, която премахва отдалечени данни",
   "approval.reason.httpChange": "изпраща заявка {method}, която може да промени отдалечени данни",
   "approval.reason.credential": "влиза с данните за достъп {credential}",

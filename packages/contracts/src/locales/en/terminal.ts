@@ -1179,6 +1179,8 @@ export const terminal = {
   "cli.onboard.ask.voiceByHand": "Set up voice messages? Missing: {missing}. Tavi cannot install them here: you run the commands it gives.",
   "cli.onboard.ask.voice":
     "Set up voice messages? Missing: {missing}. Homebrew installs what is missing as your user, and Whisper's base model ({mb} MB, {licence}) downloads from Hugging Face.",
+  "cli.onboard.ask.voiceModelOnly":
+    "Set up voice messages? Missing: {missing}. Whisper's base model ({mb} MB, {licence}) downloads from Hugging Face; nothing is installed.",
   "cli.onboard.ask.search": "Set up web search?",
   "cli.onboard.ask.searchProvider": "Which search provider?",
   "cli.onboard.ask.searxngHint": "your own instance, by its address",

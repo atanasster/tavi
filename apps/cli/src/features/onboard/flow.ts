@@ -599,16 +599,19 @@ async function modelStep(
     choice = chosen;
   }
   const baseUrl = choice.baseUrl ?? choice.preset.baseUrl;
-  // What works now stays until its replacement is proven: the default's connection is never rebound, and moves only after a pass.
-  const working = current.steps.find((step) => step.kind === "model")?.state === "done";
   const inUse = (
     await deps.transport.request<{ readonly workspaceDefault: { readonly target: { readonly connectionId: string } } | null }>("models", {
       action: "roles",
       workspaceId: run.workspaceId,
     })
   ).workspaceDefault?.target.connectionId;
-  // A default setup itself made on a run that did not pass (`proveRoles` binds it so the checklist says why) is no
-  // working default to protect: the retry reuses that connection, never adds `-2` beside it (SER8 AI-1).
+  // What works now stays until its replacement is proven: the default's connection is never rebound, and moves only
+  // after a pass. A default on setup's own connection that never passed a verify (a timeout, a provider error) is no
+  // working default: `proveRoles` bound it only so the checklist says why (SER8 AI-1, still failing in the re-test).
+  const stepNow = current.steps.find((step) => step.kind === "model");
+  const ownUnproven = modelUnverified(stepNow) && stepNow?.createdRef !== undefined && stepNow.createdRef === inUse;
+  const working = stepNow?.state === "done" && !ownUnproven;
+  // The retry then reuses that connection, never adds `-2` beside it.
   const { connectionId, exists } = await connectionIdFor(deps, current, choice, baseUrl, working ? inUse : undefined);
   // Beside one that is already there: said, so a second connection is never a surprise.
   if (connectionId !== choice.preset.id)

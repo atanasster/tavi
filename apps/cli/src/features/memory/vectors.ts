@@ -56,6 +56,11 @@ const MEMORY_RECALL_DEADLINE_MS = 1_500;
  * 1,200 characters), and the turn's model call on the same box takes longer still, so the wait is small beside it.
  */
 const MEMORY_RECALL_LOCAL_DEADLINE_MS = 5_000;
+/**
+ * A local embedding model's deadline until it has answered once in this owner: a server that loads models on demand
+ * (llama-swap) loads it on the first call, which took longer than 5 s on a busy box (SER8 AIR-2).
+ */
+const MEMORY_RECALL_LOCAL_COLD_DEADLINE_MS = 20_000;
 /** Texts one embedding call carries at most (the port's own bound). */
 const MEMORY_VECTOR_BATCH = 64;
 /** Texts the backfill embeds a minute at most, across the owner. */
@@ -166,6 +171,8 @@ export interface HybridRecallDependencies {
   readonly workspacePrincipal?: (workspaceId: string) => string | undefined;
   readonly times?: MemoryRecallTimes;
   readonly deadlineMs?: number;
+  /** A local embedding model's deadlines, warm and on its first query (`MEMORY_RECALL_LOCAL_*`): a test's own. */
+  readonly localDeadlinesMs?: { readonly warm: number; readonly cold: number };
   readonly now?: () => number;
 }
 
@@ -232,6 +239,11 @@ export function hybridSearch(
   deps: HybridRecallDependencies,
 ): (input: SearchInput) => Promise<MemorySearchResult> {
   const now = deps.now ?? (() => performance.now());
+  /**
+   * The local embedding models (`memoryVectorModelKey`) given their first, longer wait here: once, answered or not, so
+   * one that never answers holds a turn up 20 s only the first time.
+   */
+  const warm = new Set<string>();
   /** Each turn's query vector by workspace, run, model, locality and text: a turn's later model calls reuse it (one query a turn). */
   const memo = new Map<string, Promise<EmbeddedQuery>>();
   const remember = (key: string, embedded: Promise<EmbeddedQuery>): void => {
@@ -245,8 +257,14 @@ export function hybridSearch(
   return async (input) => {
     // The recall deadline runs from here, so the lookups before the call count against it too.
     const begun = performance.now();
-    const left = (local: boolean): number =>
-      (deps.deadlineMs ?? (local ? MEMORY_RECALL_LOCAL_DEADLINE_MS : MEMORY_RECALL_DEADLINE_MS)) - (performance.now() - begun);
+    const left = (local: boolean, modelKey: string): number =>
+      (deps.deadlineMs ??
+        (local
+          ? warm.has(modelKey)
+            ? (deps.localDeadlinesMs?.warm ?? MEMORY_RECALL_LOCAL_DEADLINE_MS)
+            : (deps.localDeadlinesMs?.cold ?? MEMORY_RECALL_LOCAL_COLD_DEADLINE_MS)
+          : MEMORY_RECALL_DEADLINE_MS)) -
+      (performance.now() - begun);
     // `semantic` stays on the words-only search: with blank words (a turn with no keyword) it answers no hits, not a refusal.
     const { queryVector: _ignored, ...lexical } = input;
     const semantic = input.semantic;
@@ -276,7 +294,9 @@ export function hybridSearch(
       const key = JSON.stringify([input.actor.workspaceId, runId, memoryVectorModelKey(role.target), local, text]);
       let embedded = memo.get(key);
       if (embedded === undefined) {
-        const remaining = left(role.locality === "local");
+        const modelKey = memoryVectorModelKey(role.target);
+        const remaining = left(role.locality === "local", modelKey);
+        warm.add(modelKey);
         if (remaining <= 0) return wordsOnly(await search(lexical), TOO_LONG);
         const deadline = AbortSignal.timeout(Math.ceil(remaining));
         const context: InvocationContext = {

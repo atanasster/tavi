@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { scrubCredentialText } from "@tavi/contracts";
 /**
  * OpenAI-compatible transport compatibility shim.
  *
@@ -117,15 +118,33 @@ export interface WireObservation {
    */
   promptEval?: { readonly tokens: number; readonly ms: number };
   /**
+   * How many streamed chunks carried reasoning (`reasoning_content`): counted on `llama-server` only
+   * (`cachePrompt`), which streams one token per chunk and reports no reasoning count of its own (SER8 AI-20).
+   */
+  reasoningChunks?: number;
+  /**
    * When the stream last carried a `data:` line (not a keep-alive comment): what the call's deadlines count, since
    * the SDK reads a line of reasoning in a field it does not know, such as Ollama's `reasoning`, as no output at all.
    */
   lastDataAt?: number;
   /** How many `data:` lines the stream carried, reasoning the SDK drops among them; told to `onDataLine` as each arrives. */
   dataLines?: number;
+  /**
+   * The first line the stream carried that is no server-sent event field (`data:`, `event:`, `id:`, `retry:`, a `:`
+   * comment): a reply that is not a stream at all (an HTML page, binary bytes), which the SDK reads as no answer.
+   */
+  unreadableLine?: string;
   onDataLine?: (lines: number) => void;
   /** The prompt's text as sent, in characters: its messages' words and the tool definitions, never an image's bytes. */
   promptChars?: { readonly weighted: number; readonly raw: number };
+}
+
+/** How much of an unreadable reply's first line is kept (`WireObservation.unreadableLine`). */
+const UNREADABLE_LINE_CHARS = 200;
+
+/** Whether `line` is part of a server-sent event stream: blank, a `:` comment, or one of its fields. */
+function sseFieldLine(line: string): boolean {
+  return line.trim() === "" || line.startsWith(":") || /^(data|event|id|retry)(:|$)/u.test(line);
 }
 
 /**
@@ -207,6 +226,21 @@ function streamedUsage(line: string): unknown {
     return parsed !== null && typeof parsed === "object" ? (parsed as { readonly usage?: unknown }).usage : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Whether a streamed `data:` line carries a piece of reasoning (`reasoning_content`, or Ollama's `reasoning`). */
+export function streamedReasoning(line: string): boolean {
+  if (!line.includes('"reasoning')) return false;
+  try {
+    const parsed = JSON.parse(line.slice(5).trim()) as {
+      readonly choices?: readonly { readonly delta?: { readonly reasoning_content?: unknown; readonly reasoning?: unknown } }[];
+    } | null;
+    const delta = parsed?.choices?.[0]?.delta;
+    const piece = delta?.reasoning_content ?? delta?.reasoning;
+    return typeof piece === "string" && piece !== "";
+  } catch {
+    return false;
   }
 }
 
@@ -621,7 +655,9 @@ export function createOpenAiCompatibleTransport(
     };
     const outgoing = finalBody === undefined ? (init === undefined ? undefined : plainInit) : { ...plainInit, body: finalBody };
     const response = await inner(input, outgoing);
-    if (!isEventStream(response) || response.body === null) return response;
+    // A model call's successful answer that is no event stream (an HTML page at a wrong address) is read as one all the
+    // same, so its first line is observed: the SDK finds no events in it and would report the model as declining.
+    if (response.body === null || (!isEventStream(response) && (observation === undefined || !response.ok))) return response;
     /** Notes whether a streamed usage object reports the provider's cache, and a local server's prompt timings. */
     const observeUsage = (line: string): void => {
       if (observation === undefined) return;
@@ -631,6 +667,11 @@ export function createOpenAiCompatibleTransport(
       if (promptEval !== undefined) observation.promptEval = promptEval;
     };
 
+    /** The first line that is no event-stream field, scrubbed and bounded: it is said in an error that goes everywhere. */
+    const noteUnreadable = (line: string): void => {
+      if (observation === undefined || observation.unreadableLine !== undefined || sseFieldLine(line)) return;
+      observation.unreadableLine = scrubCredentialText(line.slice(0, UNREADABLE_LINE_CHARS));
+    };
     const decoder = new TextDecoder();
     const encoder = new TextEncoder();
     let buffered = "";
@@ -654,7 +695,9 @@ export function createOpenAiCompatibleTransport(
               observation.lastDataAt = Date.now();
               observation.dataLines = (observation.dataLines ?? 0) + 1;
               observation.onDataLine?.(observation.dataLines);
-            }
+              if (observation.cachePrompt === true && streamedReasoning(body))
+                observation.reasoningChunks = (observation.reasoningChunks ?? 0) + 1;
+            } else noteUnreadable(body);
             observeUsage(body);
             const replaced = patchToolCallIndexes(body, extras, pending);
             out.push(`${replaced ?? body}${hasCr ? "\r" : ""}`);
@@ -663,6 +706,8 @@ export function createOpenAiCompatibleTransport(
         },
         flush(controller) {
           if (buffered === "") return;
+          // The last line, with no newline after it: a body that ends without one is still read.
+          if (!buffered.startsWith("data:")) noteUnreadable(buffered);
           observeUsage(buffered);
           const replaced = patchToolCallIndexes(buffered, extras, pending);
           controller.enqueue(encoder.encode(replaced ?? buffered));

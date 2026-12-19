@@ -878,7 +878,8 @@ export async function voiceStep(context: StepContext): Promise<void> {
     for (const command of voice.commands) say(context, `  ${command}`);
     return;
   }
-  const question = t("cli.onboard.ask.voice", {
+  // FFmpeg and whisper.cpp here already (Linux, where Homebrew installs nothing): only the model is fetched (SER8 AI-5).
+  const question = t(voice.ffmpeg && voice.whisper ? "cli.onboard.ask.voiceModelOnly" : "cli.onboard.ask.voice", {
     missing,
     mb: String(voice.modelInfo.megabytes),
     licence: voice.modelInfo.licence,

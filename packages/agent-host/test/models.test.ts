@@ -564,6 +564,37 @@ describe("what the transport saw, in a call's usage", () => {
     expect(outcome.usage.cacheUsageReported).toBe(true);
     expect(outcome.usage.inputCacheReadTokens).toBe(8);
   });
+
+  it("counts llama-server's reasoning chunks as its reasoning tokens, which it reports none of (SER8 AI-20)", async () => {
+    const reasoned = (baseUrl: string) =>
+      createAiSdkModelAdapter({
+        connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl, credentialRef: "k" }],
+        readSecret: async () => "k",
+        fetch: fakeFetch(
+          async () =>
+            new Response(
+              sse([
+                ...["The", " user", " asks"].map((piece) => ({
+                  id: "x",
+                  object: "chat.completion.chunk",
+                  choices: [{ index: 0, delta: { reasoning_content: piece }, finish_reason: null }],
+                })),
+                textChunk("391", null),
+                {
+                  ...(textChunk("", "stop") as Record<string, unknown>),
+                  usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 },
+                },
+              ]),
+              { status: 200, headers: { "content-type": "text/event-stream" } },
+            ),
+        ),
+      }).stream(request(), { signal: new AbortController().signal, onEvent: () => {} });
+    const local = await reasoned("http://127.0.0.1:9931/v1");
+    expect(local.text).toBe("391");
+    expect(local.usage.outputReasoningTokens).toBe(3);
+    // Elsewhere a chunk is no token: only the provider's own count is reported (none, read as 0).
+    expect((await reasoned("http://localhost:11434/v1")).usage.outputReasoningTokens).toBe(0);
+  });
 });
 
 describe("the device profile's locality", () => {
@@ -613,6 +644,67 @@ describe("toModelError scrubbing", () => {
     const text = error.message;
     expect(text).not.toContain("sk-live-abcdef123456");
     expect(text).toContain("[redacted]");
+  });
+});
+
+describe("a reply that is no answer (SER8 AI-10)", () => {
+  const adapterAnswering = (answer: () => Response) =>
+    createAiSdkModelAdapter({
+      connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://127.0.0.1:18232/v1", credentialRef: "k" }],
+      readSecret: async () => "k",
+      fetch: fakeFetch(async () => answer()),
+    });
+
+  it("calls bytes that are no event stream an unreadable reply, not a model that declined", async () => {
+    const outcome = await adapterAnswering(
+      () => new Response("\u0000\u00ff<html>this is not sse</html>\n\n", { headers: { "content-type": "text/event-stream" } }),
+    ).stream(request(), { signal: new AbortController().signal, onEvent: () => {} });
+    expect(outcome.status).toBe("failed");
+    expect(outcome.error).toMatchObject({
+      code: "provider",
+      message:
+        "The provider's reply was not a readable event stream (it began: <html>this is not sse</html>): check the connection's address",
+      retryable: false,
+    });
+  });
+
+  it("reads an HTML page at a wrong address, with no newline at its end, as unreadable too, its line scrubbed", async () => {
+    const outcome = await adapterAnswering(
+      () =>
+        new Response("<!doctype html><title>Router login</title> Bearer sk-live-abcdef1234567890", {
+          headers: { "content-type": "text/html" },
+        }),
+    ).stream(request(), { signal: new AbortController().signal, onEvent: () => {} });
+    expect(outcome.status).toBe("failed");
+    expect(outcome.error?.message).toMatch(
+      /^The provider's reply was not a readable event stream \(it began: <!doctype html><title>Router login/u,
+    );
+    expect(outcome.error?.message).not.toContain("sk-live-abcdef1234567890");
+  });
+
+  it("reads an ordinary stream, comments and events included, as a reply", async () => {
+    const outcome = await adapterAnswering(
+      () =>
+        new Response(`: keep-alive\nevent: message\n${sse([textChunk("hi", null), textChunk("", "stop")])}`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    ).stream(request(), { signal: new AbortController().signal, onEvent: () => {} });
+    expect(outcome).toMatchObject({ status: "completed", text: "hi" });
+  });
+
+  it("says a connection that timed out in silence did so, not 'Failed to process successful response'", () => {
+    // The SDK's wrapper around undici's body timeout, as a stream that sent headers and then nothing ends after 300 s.
+    const timeout = Object.assign(new Error("Body Timeout Error"), { code: "UND_ERR_BODY_TIMEOUT" });
+    const wrapped = new Error("Failed to process successful response", { cause: new TypeError("terminated", { cause: timeout }) });
+    expect(toModelError(wrapped)).toEqual({
+      code: "provider",
+      message: "The provider accepted the request and then sent nothing until the connection timed out",
+      retryable: true,
+    });
+    const headers = Object.assign(new Error("Headers Timeout Error"), { code: "UND_ERR_HEADERS_TIMEOUT" });
+    expect(toModelError(new TypeError("fetch failed", { cause: headers })).message).toBe(
+      "The provider sent no response headers before the connection timed out",
+    );
   });
 });
 

@@ -61,6 +61,10 @@ describe("testAndRecord", () => {
     // A stalled remote model still fails fast, unless its connection sets a first-byte wait of its own.
     expect(connectionTestDeadlineMs(remote, "m")).toBe(20_000);
     expect(connectionTestDeadlineMs({ ...remote, streamFirstByteSeconds: 120 }, "m")).toBe(120_000);
+    // A shorter first-byte wait the connection names is the test's wait too: its call stops there, and the advice
+    // quotes the test's (SER8 re-test AI-1: "within 20 seconds" for a 15 s connection).
+    expect(connectionTestDeadlineMs({ ...connection, streamFirstByteSeconds: 15 }, "m")).toBe(15_000);
+    expect(connectionTestDeadlineMs({ ...remote, streamFirstByteSeconds: 5 }, "m")).toBe(5_000);
   });
 
   it("records a model unavailable on a lasting refusal — its key — but not on a rate limit", async () => {

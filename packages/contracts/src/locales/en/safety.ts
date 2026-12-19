@@ -143,6 +143,7 @@ export const safety = {
   "approval.reason.shellFunction": "defines a shell function",
   "approval.reason.shellComment": "holds a shell comment",
   "approval.reason.reach": "asks to reach {domains} for this run",
+  "approval.reason.credentialFile": "reads a credential file ({files})",
   "approval.reason.httpDelete": "sends a DELETE request that removes remote data",
   "approval.reason.httpChange": "sends a {method} request that may change remote state",
   "approval.reason.credential": "authenticates with credential {credential}",

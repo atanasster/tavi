@@ -987,6 +987,24 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     if (streamError !== undefined) {
       return failure(request, streamError, joinText(text), toolCalls, usage);
     }
+    // Bytes that were no event stream, and nothing else: an unreadable reply, not a model that declined (SER8 AI-10).
+    if ((wire.dataLines ?? 0) === 0 && wire.unreadableLine !== undefined && joinText(text) === "" && toolCalls.length === 0) {
+      const began = wire.unreadableLine
+        .replace(/[^\x20-\x7e]/gu, "")
+        .trim()
+        .slice(0, 80);
+      return failure(
+        request,
+        {
+          code: "provider",
+          message: `The provider's reply was not a readable event stream${began === "" ? "" : ` (it began: ${began})`}: check the connection's address`,
+          retryable: false,
+        },
+        "",
+        toolCalls,
+        usage,
+      );
+    }
     // A provider that reports more cache reads than input (Gemini through OpenRouter) counts them apart: the prompt
     // it read is both. One that counts them inside its input is read as it says.
     const cacheReads = usage.inputCacheReadTokens ?? 0;
@@ -1843,8 +1861,15 @@ function cachePolicyOf(site: ModelCallSite | undefined, cacheTtl: "1h" | undefin
  * local server read of the prompt past its cache, and how long it took.
  */
 function withWireObservation(usage: ModelUsage, wire: WireObservation): ModelUsage {
+  // `llama-server` counts no reasoning tokens: its chunks of reasoning are them, one token each, within the output.
+  const counted = wire.reasoningChunks ?? 0;
+  const reasoning =
+    counted > 0 && (usage.outputReasoningTokens ?? 0) === 0
+      ? { outputReasoningTokens: Math.min(counted, usage.outputTokens ?? counted) }
+      : {};
   return {
     ...usage,
+    ...reasoning,
     ...(wire.prefixHash === undefined ? {} : { wirePrefixHash: wire.prefixHash }),
     ...(wire.cacheUsageReported === undefined ? {} : { cacheUsageReported: wire.cacheUsageReported }),
     ...(wire.promptEval === undefined ? {} : { promptEvalTokens: wire.promptEval.tokens, promptEvalMs: wire.promptEval.ms }),
@@ -2024,6 +2049,18 @@ export function toModelError(error: unknown, now: () => number = Date.now): Mode
   return affordable > 0 ? { ...classified, affordableTokens: affordable } : classified;
 }
 
+/** Whether undici's own body or headers timeout ended the request, anywhere in `error`'s chain of causes. */
+function httpClientTimeoutOf(error: unknown): "body" | "headers" | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current !== null && typeof current === "object"; depth += 1) {
+    const code = (current as { readonly code?: unknown }).code;
+    if (code === "UND_ERR_BODY_TIMEOUT") return "body";
+    if (code === "UND_ERR_HEADERS_TIMEOUT") return "headers";
+    current = (current as { readonly cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
 function classifyModelError(error: unknown, now: () => number): ModelError {
   // Scrubbed at the source, because this message goes everywhere: `finalText` on a
   // durable task row, `tavi tasks`, and (for a tool failure) the model's own
@@ -2036,6 +2073,18 @@ function classifyModelError(error: unknown, now: () => number): ModelError {
   if (name === "AbortError" || name === "TimeoutError") {
     return { code: "aborted", message, retryable: false };
   }
+  // The HTTP client's own wait ran out (undici: 300 s with no byte), which the SDK reports as "Failed to process
+  // successful response": said as the silence it was (SER8 AI-10, the `hang` server).
+  const clientTimeout = httpClientTimeoutOf(error);
+  if (clientTimeout !== undefined)
+    return {
+      code: "provider",
+      message:
+        clientTimeout === "body"
+          ? "The provider accepted the request and then sent nothing until the connection timed out"
+          : "The provider sent no response headers before the connection timed out",
+      retryable: true,
+    };
   const retryAfterMs = readRetryAfterMs(error, now);
   const later = retryAfterMs === undefined ? {} : { retryAfterMs };
   // A ChatGPT plan's own refusals (OpenAI's SIWC codes), whatever their status says.

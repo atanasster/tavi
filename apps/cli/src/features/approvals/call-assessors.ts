@@ -152,6 +152,24 @@ const RISKY: readonly { readonly pattern: RegExp; readonly risk: RiskLevel; read
 ];
 
 /**
+ * Files that hold keys, named on a command line: Tavi's own `credentials/` (its data folder's, read by a path; a
+ * source or document file in a folder of that name is no key), SSH keys (not a public key, `known_hosts`,
+ * `authorized_keys` or `config`), cloud and Git credentials. An injected instruction's command that sends one off reads as "reaches the
+ * network" alone, so the card names the file (SER8 AI-19).
+ */
+const CREDENTIAL_FILE =
+  /(?:^|[\s='"@:<(])((?:[^\s'"<>|;&()]*\/)?(?:credentials\/(?![^\s'"<>|;&()/]*\.(?:[cm]?[jt]sx?|json|md|py|go|rs|ya?ml|txt|html|css|sh)(?=$|[\s'"<>|;&()]))[^\s'"<>|;&()/]+|\.ssh\/(?![^\s'"<>|;&()/]*\.pub(?=$|[\s'"<>|;&()])|known_hosts|authorized_keys|config(?=$|[\s'"<>|;&()]))[^\s'"<>|;&()/]+|\.aws\/credentials|\.netrc|\.git-credentials|\.config\/gh\/hosts\.yml|\.docker\/config\.json|\.kube\/config))(?=$|[\s'"<>|;&()])/g;
+
+/** The credential files `line` names (`CREDENTIAL_FILE`), each as its last two path parts, at most three. */
+export function credentialFilesNamed(line: string): readonly string[] {
+  const named = [...line.matchAll(CREDENTIAL_FILE)].map((match) => (match[1] ?? "").split("/").slice(-2).join("/"));
+  return [...new Set(named)].slice(0, 3).map((file) => clip(file, 60));
+}
+
+/** The English reason for credential files a command names; the card says it with `approval.reason.credentialFile`. */
+const CREDENTIAL_FILE_REASON = "reads a credential file: ";
+
+/**
  * The script a shell's arguments give it with `-c`: the first operand after
  * its options, where `-c` may be bundled (`-lc`, `-ce`) and `-o`/`+o`,
  * `--rcfile` and `--init-file` take a value. `undefined` without `-c`.
@@ -1245,6 +1263,12 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
     risk = maxRisk(risk, "high");
     reasons.push("nests shells too deeply to read");
   }
+  // The line itself: a shell script given on stdin is assessed as its own line below, and says its own.
+  const credentialFiles = credentialFilesNamed(whole);
+  if (credentialFiles.length > 0) {
+    risk = maxRisk(risk, "high");
+    reasons.push(`${CREDENTIAL_FILE_REASON}${credentialFiles.join(", ")}`);
+  }
   // What no rule can read: the card shows every time, with why.
   const derived = readings.flatMap((reading) => reading.forms.slice(1));
   // A nested `sh -c` body is read as closely as the line itself.
@@ -1430,7 +1454,13 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
     // Deny and ask rules also match what runs as it would be spelled bare: `env curl x` as `curl x`.
     ...(spellings.length > 0 ? { forms: spellings } : {}),
     risk,
-    reasons: reasons.map((reason) => (reason === reach ? t("approval.reason.reach", { domains: reaching }) : cardReason(reason, t))),
+    reasons: reasons.map((reason) =>
+      reason === reach
+        ? t("approval.reason.reach", { domains: reaching })
+        : reason.startsWith(CREDENTIAL_FILE_REASON)
+          ? t("approval.reason.credentialFile", { files: reason.slice(CREDENTIAL_FILE_REASON.length) })
+          : cardReason(reason, t),
+    ),
     // A host nobody granted is a person's to approve, for this call alone: no rule, chat grant or unattended run answers it.
     ...(requested.length > 0 ? { attendedOnly: true } : {}),
     ...(denied === undefined
