@@ -83,6 +83,10 @@ export interface VideoToolOptions {
   ) => Promise<{ readonly chats: readonly string[]; readonly marked: boolean }>;
   /** `video.enabled` (absent: on). */
   readonly enabled: (workspaceId: string) => Promise<boolean>;
+  /** The language speech is heard in when a call names none (`spokenLanguage`). */
+  readonly defaultLanguage?: (workspaceId: string) => Promise<string | undefined>;
+  /** Reads the analysers again when `analyzers.json` changed under the running owner (`ReloadableAnalyzers.freshen`). */
+  readonly freshen?: () => Promise<void>;
   /** A font for a sheet's time labels, where the person's FFmpeg can draw them (`drawtext`): the PDF engine's core font. */
   readonly font?: () => Uint8Array;
   readonly now?: () => number;
@@ -334,6 +338,21 @@ function analyzerError(
   );
 }
 
+/**
+ * The language a transcription is asked in: the call's own, else the workspace's (`defaultLanguage`), with a note
+ * saying so — auto-detection on a short clip took Bulgarian speech for Romanian (SER8 AIR-7) — else none (detected).
+ */
+export async function spokenLanguage(
+  given: string | undefined,
+  defaultLanguage: ((workspaceId: string) => Promise<string | undefined>) | undefined,
+  workspaceId: string,
+): Promise<{ readonly language?: string; readonly note?: string }> {
+  if (given !== undefined) return { language: given };
+  const language = await defaultLanguage?.(workspaceId);
+  if (language === undefined) return {};
+  return { language, note: `heard as ${language}, the workspace's language: pass \`language\` if the speech is in another` };
+}
+
 /** One window of speech as a transcription chain heard it: its segments on the source's clock, and who heard it. */
 export interface HeardWindow {
   readonly segments: { readonly startSec: number; readonly endSec: number; readonly text: string }[];
@@ -456,6 +475,7 @@ export function registerVideoTools(registry: ToolRegistryPort, options: VideoToo
 
   const requireEnabled = async (context: InvocationContext): Promise<void> => {
     if (!(await options.enabled(context.workspaceId))) throw keyedError("UNAVAILABLE", "error.video.turnedOff");
+    await options.freshen?.();
   };
 
   /** A source video, read once: an approved, model-visible video artifact of this workspace, or a file of the chat's folders. */
@@ -1256,11 +1276,13 @@ export function registerVideoTools(registry: ToolRegistryPort, options: VideoToo
         const out = mkdtempSync(join(run.directory, "audio-"));
         try {
           const audio = valueOf(await decoder.audio(run.input, { from, to: windowEnd }, out));
+          const spoken = await spokenLanguage(parsed.language, options.defaultLanguage, context.workspaceId);
+          if (spoken.note !== undefined) notes.push(spoken.note);
           const heard = await hearWindow({
             analyzers,
             audio,
             runDirectory: run.directory,
-            language: parsed.language,
+            language: spoken.language,
             from,
             windowEnd,
             context,

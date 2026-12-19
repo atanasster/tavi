@@ -40,6 +40,7 @@ import { loadVideoHost } from "../features/video/load-host.js";
 import {
   noVideoAnalyzers,
   reloadableAnalyzers,
+  analyzerConfigStamp,
   transcribeSetupNote,
   type ReloadableAnalyzers,
   type VideoAnalyzers,
@@ -126,6 +127,11 @@ export async function composeTools(composed: ChannelsContext) {
   const readsImages = async (target: ModelTarget): Promise<boolean> =>
     await readsImagesOf(persistencePort.repositories.modelConfig, target);
   /** A vision loop's prompt layout: the workspace's `models.promptLayout`, as the agent loop's. */
+  /** Speech's language when a transcription names none: the workspace's, when one other than English is set (SER8 AIR-7). */
+  const spokenLanguageOf = async (workspaceId: string): Promise<string | undefined> => {
+    const locale = (await readMemos.workspaceSettings.get(workspaceId)).settings.locale;
+    return locale === undefined || locale === "en" ? undefined : locale;
+  };
   /** What a workspace's text is read in: its locale's language, with English beside Bulgarian. */
   const ocrLanguageOf = async (workspaceId: string): Promise<OcrLanguage> =>
     ocrLanguageFor(localeOf((await readMemos.workspaceSettings.get(workspaceId)).settings));
@@ -419,7 +425,7 @@ export async function composeTools(composed: ChannelsContext) {
   };
   const videoAnalyzers: ReloadableAnalyzers =
     overrides.videoAnalyzersOverride === undefined
-      ? reloadableAnalyzers(await readAnalyzers(), readAnalyzers)
+      ? reloadableAnalyzers(await readAnalyzers(), readAnalyzers, () => analyzerConfigStamp(options.dataDirectory))
       : reloadableAnalyzers({ registry: overrides.videoAnalyzersOverride, chains: {}, close: async () => undefined });
   if (videoOffered) {
     registerVideoTools(tools, {
@@ -431,6 +437,8 @@ export async function composeTools(composed: ChannelsContext) {
       artifacts: persistencePort.repositories.artifacts,
       readFile: folderFileReader(fsToolOptions),
       fileTaint: folderFileTaint(fsToolOptions),
+      defaultLanguage: spokenLanguageOf,
+      freshen: () => videoAnalyzers.freshen(),
       enabled: async (workspaceId) => videoToolsOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
       // A sheet's time labels, where the person's FFmpeg can draw text: the PDF engine's core font. Without the engine
       // (the `pdf` pack left out), sheets are drawn without labels.
@@ -451,6 +459,10 @@ export async function composeTools(composed: ChannelsContext) {
   // how to turn it on or install it.
   registerAudioTools(tools, {
     ...(videoUnavailable === undefined ? {} : { disabled: videoUnavailable }),
+    readFile: folderFileReader(fsToolOptions),
+    fileTaint: folderFileTaint(fsToolOptions),
+    defaultLanguage: spokenLanguageOf,
+    freshen: () => videoAnalyzers.freshen(),
     decoder: async () => {
       // A decoder made before FFmpeg was installed is the missing one: made again now that it is found.
       const made = await videoDecoderOf();
@@ -473,6 +485,7 @@ export async function composeTools(composed: ChannelsContext) {
     whisperFound: async () => (await videoHost?.findWhisperCli()) !== undefined,
     transcriberReady: () => videoAnalyzers.registry.for("transcribe").length > 0,
     reload: () => videoAnalyzers.reload(),
+    freshen: () => videoAnalyzers.freshen(),
   });
   /** The text in one picture held in memory, read by the PDF engine's confined OCR child (`readPictureText`). */
   const readImageText = async (image: Uint8Array, language: OcrLanguage): Promise<string> =>

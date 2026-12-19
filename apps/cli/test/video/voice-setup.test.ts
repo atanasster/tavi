@@ -97,6 +97,33 @@ describe("createVoiceSetup", () => {
     expect((await createVoiceSetup(base(data, { platform: "win32" })).status()).supported).toBe(false);
   });
 
+  it("gives Linux runnable commands: apt, a whisper.cpp build as your user, the model's folder and its checksum (SER8 UI-10, AI-5)", () => {
+    const models = "/data/video/models";
+    const all = voiceSetupCommands("linux", models, MODEL);
+    expect(all[0]).toBe("sudo apt install -y ffmpeg build-essential cmake git");
+    expect(all.some((line) => line.startsWith("git clone --depth 1 https://github.com/ggml-org/whisper.cpp"))).toBe(true);
+    expect(all.some((line) => line.includes("~/.local/bin/") && !line.includes("sudo"))).toBe(true);
+    expect(all.at(-3)).toBe(`mkdir -p '${models}'`);
+    expect(all.at(-1)).toBe(`echo "${MODEL.sha256}  "'${models}/${MODEL.file}' | sha256sum -c -`);
+    // No prose inside a command, and no Homebrew on Linux.
+    expect(all.join("\n")).not.toMatch(/#|brew/u);
+    // Only what is missing: FFmpeg here, so neither the build nor its packages.
+    expect(voiceSetupCommands("linux", models, MODEL, { ffmpeg: false, whisper: false, model: true })).toEqual([
+      `mkdir -p '${models}'`,
+      `curl -L -o '${models}/${MODEL.file}' ${MODEL.url}`,
+      `echo "${MODEL.sha256}  "'${models}/${MODEL.file}' | sha256sum -c -`,
+    ]);
+    // A Mac's default data folder has a space: each path stays one word (review FINDING-001).
+    const mac = "/Users/me/Library/Application Support/tavi/video/models";
+    expect(voiceSetupCommands("darwin", mac, MODEL, { ffmpeg: false, whisper: false, model: true })[0]).toBe(`mkdir -p '${mac}'`);
+    expect(voiceSetupCommands("linux", "/data/it's/models", MODEL, { ffmpeg: false, whisper: false, model: true })[0]).toBe(
+      `mkdir -p '/data/it'\\''s/models'`,
+    );
+    // Nothing to run where voice messages are not set up (FINDING-003).
+    expect(voiceSetupCommands("win32", models, MODEL)).toEqual([]);
+    expect(voiceSetupCommands("darwin", models, MODEL, { ffmpeg: true, whisper: false, model: false })).toEqual(["brew install ffmpeg"]);
+  });
+
   it("installs the missing tools with Homebrew, keeps the pinned model, names it in analyzers.json and reloads", async () => {
     const data = directories.create("tavi-voice-");
     let installed = false;

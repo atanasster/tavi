@@ -39,12 +39,14 @@ const ENCODERS = `Encoders:
 describe("the person's FFmpeg", () => {
   it("is found by the owner's path, then PATH, then the usual prefixes", () => {
     const present = new Set(["/opt/tools/ffmpeg", "/opt/tools/ffprobe", "/usr/local/bin/ffmpeg", "/usr/local/bin/ffprobe"]);
+    // Nothing here is a link: the host's own files are never read.
     const exists = (path: string): boolean => present.has(path);
-    expect(findFfmpeg({ ffmpeg: "/opt/tools/ffmpeg", ffprobe: "/opt/tools/ffprobe", path: "", exists })).toEqual({
+    const realpath = (path: string): string => path;
+    expect(findFfmpeg({ ffmpeg: "/opt/tools/ffmpeg", ffprobe: "/opt/tools/ffprobe", path: "", exists, realpath })).toEqual({
       ffmpeg: "/opt/tools/ffmpeg",
       ffprobe: "/opt/tools/ffprobe",
     });
-    expect(findFfmpeg({ path: "/nowhere:relative", exists })).toEqual({
+    expect(findFfmpeg({ path: "/nowhere:relative", exists, realpath })).toEqual({
       ffmpeg: "/usr/local/bin/ffmpeg",
       ffprobe: "/usr/local/bin/ffprobe",
     });
@@ -56,6 +58,24 @@ describe("the person's FFmpeg", () => {
     });
     // A named binary that is not there is not replaced by another.
     expect(findFfmpeg({ ffmpeg: "/gone/ffmpeg", path: "", exists })).toMatchObject({ missing: expect.stringContaining("/gone/ffmpeg") });
+  });
+
+  it("is the file itself, every link followed, so a confined run can start it (SER8 AI-13)", () => {
+    const links: Record<string, string> = {
+      "/home/me/bin/ffmpeg": "/home/me/build/ffmpeg",
+      "/home/me/bin/ffprobe": "/home/me/build/ffprobe",
+    };
+    const found = findFfmpeg({ path: "/home/me/bin", exists: (path) => path in links, realpath: (path) => links[path] ?? path });
+    expect(found).toEqual({ ffmpeg: "/home/me/build/ffmpeg", ffprobe: "/home/me/build/ffprobe" });
+    // A link that cannot be followed is kept as it was found.
+    const broken = findFfmpeg({
+      path: "/home/me/bin",
+      exists: (path) => path in links,
+      realpath: () => {
+        throw new Error("ELOOP");
+      },
+    });
+    expect(broken).toEqual({ ffmpeg: "/home/me/bin/ffmpeg", ffprobe: "/home/me/bin/ffprobe" });
   });
 
   it("reads its build: version, the decoders Tavi needs, and the features a build may lack", () => {

@@ -95,7 +95,7 @@ describe("audio.transcribe with nothing installed", () => {
   it("names the analyser alone when FFmpeg is there, and says when analyzers.json names none", () => {
     expect(transcribeSetupNote({ chains: {} })).toMatch(/no transcription analyser .* is named in analyzers\.json/);
     expect(transcribeSetupNote({ chains: { transcribe: [{ id: "whisper-cpp", type: "builtin", status: "ready" }] } })).toBeUndefined();
-    expect(noTranscriberMessage("art-1", ["no transcription analyser"])).toMatch(
+    expect(noTranscriberMessage("artifact art-1", ["no transcription analyser"])).toMatch(
       /^The audio arrived .* no transcription analyser\. To read voice messages, finish the Voice messages step of setup \(Home's setup checklist, or `tavi setup voice`\), or install it with `brew install whisper-cpp ffmpeg`/,
     );
   });
@@ -212,6 +212,67 @@ describe.skipIf("missing" in found)("audio.transcribe on FFmpeg itself", () => {
     expect(result[TOOL_LABEL_KEY]).toEqual({
       stored: expect.objectContaining({ integrity: "untrusted", sources: ["attachment"] }),
     });
+  });
+
+  it("reads a recording in the chat's folders by its path, labelled as that file (SER8 AI-12)", async () => {
+    const tools = new ToolRegistry();
+    const read: string[] = [];
+    registerAudioTools(tools, {
+      decoder: async () => decoder,
+      analyzers: createAnalyzerRegistry({ transcribe: [stubTranscriber("the meeting moved to Thursday")] }),
+      artifacts: createInMemoryArtifactRepository(),
+      enabled: async () => true,
+      readFile: (path) => {
+        read.push(path);
+        return {
+          absolute: `/work/${path}`,
+          shown: path,
+          name: path,
+          bytes: Buffer.from(ogg),
+          sha256: "0".repeat(64),
+          identity: { dev: "1", ino: "2" },
+        };
+      },
+      fileTaint: async () => ({ chats: [], marked: false }),
+    });
+    const result = await call(tools, { path: "note.ogg" });
+    expect(read).toEqual(["note.ogg"]);
+    expect(result).toMatchObject({ audio: { path: "note.ogg", codec: "opus" }, text: "the meeting moved to Thursday" });
+    expect(result[TOOL_LABEL_KEY]).toEqual({ stored: expect.objectContaining({ integrity: expect.any(String) }) });
+    // Exactly one of the two names it.
+    await expect(call(tools, { path: "note.ogg", artifactId: "a" })).rejects.toThrow("exactly one of artifactId or path");
+    await expect(call(tools, {})).rejects.toThrow("exactly one of artifactId or path");
+  });
+
+  it("hears speech in the workspace's language when the call names none, and says so (SER8 AIR-7)", async () => {
+    const artifacts = createInMemoryArtifactRepository();
+    const note = await voiceNote(artifacts, ogg);
+    const languages: (string | undefined)[] = [];
+    const heard = stubTranscriber("среща в четвъртък");
+    const tools = new ToolRegistry();
+    registerAudioTools(tools, {
+      decoder: async () => decoder,
+      analyzers: createAnalyzerRegistry({
+        transcribe: [
+          {
+            ...heard,
+            analyze: (async (request: AnalyzeRequest<"transcribe">) => {
+              languages.push(request.options?.language);
+              return await heard.analyze(request);
+            }) as VideoAnalyzerPort["analyze"],
+          },
+        ],
+      }),
+      artifacts,
+      enabled: async () => true,
+      defaultLanguage: async () => "bg",
+    });
+    const defaulted = await call(tools, { artifactId: note.artifactId });
+    expect(String(defaulted["note"])).toContain("heard as bg, the workspace's language");
+    // The call's own language stands, with nothing said.
+    const given = await call(tools, { artifactId: note.artifactId, language: "en" });
+    expect(given["note"]).toBeUndefined();
+    expect(languages).toEqual(["bg", "en"]);
   });
 
   it("names the missing transcriber when FFmpeg alone is installed", async () => {

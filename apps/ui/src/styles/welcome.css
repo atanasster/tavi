@@ -221,6 +221,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  min-width: 0;
+}
+/* A command with a long address (the model's download) scrolls within the card, never past its edge, and still
+   copies as one line (SER8 UI-10). */
+.welcome-voice-commands .command {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .welcome .button-link {
   color: hsl(var(--primary));

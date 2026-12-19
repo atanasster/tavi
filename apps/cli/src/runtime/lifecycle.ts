@@ -352,6 +352,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       // Without its pack, `tavi.video` is said as not installed.
       const { videoFfmpeg } = await requireVideoHost();
       const found = videoFfmpeg(videoOptions);
+      // An analyzers.json written by hand since it was read is read now: doctor says what the next call will use.
+      await videoAnalyzers.freshen();
       return {
         ...videoDoctorFacts(
           "missing" in found && overrides.videoDecoderOverride === undefined ? found : (await videoDecoderOf()).facts(),

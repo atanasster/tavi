@@ -716,7 +716,14 @@ describe("the voice step", () => {
     const { context: alone, written: said } = context(offline.transport, [], system());
     await voiceStep(alone);
     expect(said()).toContain("start tavi serve, then tavi setup voice");
+    expect(said()).toContain("brew install whisper-cpp ffmpeg");
     expect(offline.sent).toEqual([]);
+    // On Linux, no owner: this platform's commands, never Homebrew's (SER8 INST-21).
+    const { context: linux, written: linuxSaid } = context(scripted({}, false).transport, [], system({ platform: "linux" }));
+    await voiceStep(linux);
+    expect(linuxSaid()).toContain("sudo apt install -y ffmpeg");
+    expect(linuxSaid()).toContain("mkdir -p '/data/mine/video/models'");
+    expect(linuxSaid()).not.toContain("brew");
   });
 });
 

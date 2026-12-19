@@ -69,8 +69,7 @@ export const setup = {
     "An owner answers, but not as the service: another tavi serve holds this data directory. Stop it, and the service takes over.",
   "onboard.say.noOwnerAnswered": "The service was started, but no owner answered within 10 seconds. Its log says why: {log}",
   "onboard.say.voiceUnavailable": "Voice messages — {detail}",
-  "onboard.say.voiceNeedsOwner":
-    "Voice messages — set up by the running owner: start tavi serve, then tavi setup voice (or by hand: brew install whisper-cpp ffmpeg)",
+  "onboard.say.voiceNeedsOwner": "Voice messages — set up by the running owner: start tavi serve, then tavi setup voice.",
   "onboard.say.voiceReady": "Voice messages: transcribed on this computer",
   "onboard.say.runThese": "Run these, then tavi setup voice again:",
   "onboard.say.voiceStill": "Voice messages — still setting up on the owner; tavi doctor says when it is ready",

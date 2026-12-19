@@ -81,7 +81,17 @@ Add-ons are installed where `tavi` is installed. A model file must be in
 
 Send a voice message (or an audio file) in a chat, and the chat's model reads
 what is said in it with **`audio.transcribe`**: the words, and when each part
-is said. A long recording is read in five-minute parts, as a video is.
+is said. A long recording is read in five-minute parts, as a video is. A
+recording in the chat's working or an attached folder is read by its `path`
+too, under the same confinement as a file the chat reads, labelled as that
+file; an attachment is named by its `artifactId`.
+
+- **Language.** A call names the speech's language when the model knows it.
+  When it names none, a workspace whose language is set to one other than
+  English (`workspace.locale` `bg`) hears speech in that language, and the
+  result's `note` says so (detection on a short clip took Bulgarian for
+  Romanian); in an English workspace, or one with no language set, whisper.cpp
+  detects it. The same goes for `video.transcribe`.
 
 - It runs on this machine, on the same path as `video.transcribe`: your FFmpeg
   turns the audio into 16 kHz mono WAV in a sandboxed run of its own, and your
@@ -123,15 +133,27 @@ FFmpeg, whisper.cpp and a speech model are here, and on your yes the owner:
   the step says so);
 - reloads its analysers: no restart.
 
-Without Homebrew (or on Linux), the step gives the commands instead:
+Without Homebrew, the step gives the commands instead, only for what is
+missing: on a Mac `brew install whisper-cpp ffmpeg`; on Linux, FFmpeg and a
+whisper.cpp build as your user (only the distribution's packages take `sudo`):
 
 ```bash
-brew install whisper-cpp ffmpeg
+sudo apt install -y ffmpeg build-essential cmake git
+git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/whisper.cpp
+cmake -S ~/whisper.cpp -B ~/whisper.cpp/build -DBUILD_SHARED_LIBS=OFF && cmake --build ~/whisper.cpp/build -j --config Release --target whisper-cli
+mkdir -p ~/.local/bin && cp ~/whisper.cpp/build/bin/whisper-cli ~/.local/bin/
 ```
 
-then the model into `<data>/video/models` (`curl -L -o …`). *Check again* then
+then the model into `<data>/video/models`: `mkdir -p` the folder, `curl -L -o …`,
+and a `sha256sum -c` (`shasum -a 256 -c` on a Mac) line that checks it against
+the pinned checksum. With no owner running, `tavi setup voice` prints the same
+commands for this platform. *Check again* then
 offers the last part, naming the model in `analyzers.json`; by hand, name it
-under `transcribe` (see *Analysers*) and restart `tavi serve`.
+under `transcribe` (see *Analysers*): a running owner reads the changed file at
+the next `tavi doctor`, voice-setup check or transcription, with no restart.
+FFmpeg and whisper.cpp found on `PATH` through a link (a build of your own,
+linked into `~/bin`) are run as the files the links point to, as the sandboxed
+run can start them.
 
 Until then, a voice message is still received and kept: `audio.transcribe`
 answers that it arrived, which of FFmpeg and a transcription analyser is

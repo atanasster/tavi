@@ -73,8 +73,7 @@ export const setup = {
     "Сървърът на Tavi отговаря, но не като услугата: друг tavi serve държи тази папка с данни. Спри го и услугата ще поеме.",
   "onboard.say.noOwnerAnswered": "Услугата е пусната, но сървърът на Tavi не отговори до 10 секунди. Дневникът ѝ казва защо: {log}",
   "onboard.say.voiceUnavailable": "Гласови съобщения — {detail}",
-  "onboard.say.voiceNeedsOwner":
-    "Гласови съобщения — настройва ги работещият сървър на Tavi: пусни tavi serve, после tavi setup voice (или на ръка: brew install whisper-cpp ffmpeg)",
+  "onboard.say.voiceNeedsOwner": "Гласови съобщения — настройва ги работещият сървър на Tavi: пусни tavi serve, после tavi setup voice.",
   "onboard.say.voiceReady": "Гласови съобщения: превеждат се в текст на този компютър",
   "onboard.say.runThese": "Пусни тези команди, после пак tavi setup voice:",
   "onboard.say.voiceStill": "Гласови съобщения — още се настройват на сървъра на Tavi; tavi doctor казва кога са готови",

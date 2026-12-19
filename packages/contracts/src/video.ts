@@ -320,7 +320,7 @@ export const VideoTranscribeInputSchema = z.strictObject({
   from: SecondsSchema.optional(),
   to: SecondsSchema.optional(),
   language: LanguageCodeSchema.optional().describe(
-    "The spoken language, as an ISO 639 code (two letters, or three where it has no two-letter one, e.g. yue); detected when absent",
+    "The spoken language, as an ISO 639 code (two letters, or three where it has no two-letter one, e.g. yue); the workspace's language when absent and it is set to one other than English, else detected",
   ),
 });
 export type VideoTranscribeInput = z.infer<typeof VideoTranscribeInputSchema>;
@@ -357,11 +357,14 @@ export type VoiceSetupStatus = z.infer<typeof VoiceSetupStatusSchema>;
 
 /** `audio.transcribe`: a voice note or other audio attachment's speech, by its artifact. */
 export const AudioTranscribeInputSchema = z.strictObject({
-  artifactId: z.string().min(1).max(128).describe("An audio artifact, e.g. a voice message's attachment"),
+  artifactId: z.string().min(1).max(128).optional().describe("An audio artifact, e.g. a voice message's attachment"),
+  // Exactly one of the two, checked by the tool (a model-facing schema has no refinement). A recording in the
+  // chat's folders, as `video.*`'s `source.path` (SER8 AI-12).
+  path: z.string().min(1).max(4_096).optional().describe("An audio file in your working folder or an attached folder"),
   from: SecondsSchema.optional(),
   to: SecondsSchema.optional(),
   language: LanguageCodeSchema.optional().describe(
-    "The spoken language, as an ISO 639 code (two letters, or three where it has no two-letter one, e.g. yue); detected when absent",
+    "The spoken language, as an ISO 639 code (two letters, or three where it has no two-letter one, e.g. yue); the workspace's language when absent and it is set to one other than English, else detected",
   ),
 });
 export type AudioTranscribeInput = z.infer<typeof AudioTranscribeInputSchema>;

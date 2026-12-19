@@ -853,9 +853,13 @@ describe.skipIf("missing" in found)("the video tools on FFmpeg itself", () => {
     })) as VideoAnalyzerPort["analyze"],
     close: async () => undefined,
   });
-  const toolsWith = (analyzers: Parameters<typeof createAnalyzerRegistry>[0]): ToolRegistry => {
+  const toolsWith = (
+    analyzers: Parameters<typeof createAnalyzerRegistry>[0],
+    defaultLanguage?: (workspaceId: string) => Promise<string | undefined>,
+  ): ToolRegistry => {
     const local = new ToolRegistry();
     registerVideoTools(local, {
+      ...(defaultLanguage === undefined ? {} : { defaultLanguage }),
       decoder: async () => decoder,
       analyzers: createAnalyzerRegistry(analyzers),
       artifacts,
@@ -1057,6 +1061,27 @@ describe.skipIf("missing" in found)("the video tools on FFmpeg itself", () => {
     expect(last["segments"]).toEqual([{ startSec: 301, endSec: 302, text: "hello" }]);
     expect(last["nextFrom"]).toBeUndefined();
   }, 120_000);
+
+  it("hears a video's speech in the workspace's language when the call names none, and notes it (SER8 AIR-7)", async () => {
+    files.set("spoken.mp4", new Uint8Array(readFileSync(join(root, "spoken.mp4"))));
+    const asked: (string | undefined)[] = [];
+    const tools = toolsWith(
+      {
+        transcribe: [
+          speaker((request) => {
+            asked.push(request.options?.language);
+            return { language: "bg", segments: [{ startSec: 0, endSec: 1, text: "среща" }] };
+          }),
+        ],
+      },
+      async () => "bg",
+    );
+    const defaulted = await run(tools, "video.transcribe", { source: { path: "spoken.mp4" } });
+    expect(String(defaulted["note"])).toContain("heard as bg, the workspace's language");
+    const given = await run(tools, "video.transcribe", { source: { path: "spoken.mp4" }, language: "en" });
+    expect(String(given["note"] ?? "")).not.toContain("workspace's language");
+    expect(asked).toEqual(["bg", "en"]);
+  });
 
   it("labels a channel video's transcript untrusted, as the video is", async () => {
     const attachment = await artifacts.putArtifact({

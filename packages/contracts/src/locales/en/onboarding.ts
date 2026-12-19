@@ -30,8 +30,10 @@ export const onboarding = {
   "onboarding.voice.unchecked": "Checked by the running tavi serve",
   "onboarding.voice.unavailable": "Not available on this computer",
   "onboarding.voice.unsupportedPlatform": "Set up on macOS and Linux only",
-  "onboarding.voice.pluginOff": "The video plugin ({plugin}) is turned off",
-  "onboarding.voice.pluginNotInstalled": "The video plugin ({plugin}) is not installed",
+  "onboarding.voice.pluginOff":
+    "The video plugin ({plugin}) is turned off: turn it on with tavi plugins enable {plugin}, then restart tavi serve",
+  "onboarding.voice.pluginNotInstalled":
+    "The video plugin ({plugin}) is not installed: install it with tavi plugins install {plugin}, then restart tavi serve",
   "onboarding.voice.ready": "Transcribed on this computer",
   "onboarding.voice.missing": { one: "Missing: {missing}", other: "Missing: {missing}" },
   "onboarding.voice.part.model": "{before}a speech model{after}",

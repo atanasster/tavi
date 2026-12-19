@@ -1,6 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import {
   TaviError,
@@ -40,6 +40,7 @@ import { OnboardCancelled, type ChoiceOption, type Prompter } from "./prompter.j
 import { attachedTransport, type OnboardTransport } from "./transport.js";
 import { connectLiveOwner } from "../../cli/owner-connection.js";
 import { GLYPHS } from "../../tui/theme.js";
+import { voiceSetupCommands } from "../video/voice-setup.js";
 import { loadedWordsIn } from "../../shared/terminal-words.js";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
@@ -856,7 +857,14 @@ export async function voiceStep(context: StepContext): Promise<void> {
   const t = wordsOf(context);
   if (step?.state === "unavailable")
     return say(context, `${GLYPHS.unavailable} ${t("onboard.say.voiceUnavailable", { detail: step.detail })}`);
-  if (!context.transport.attached) return say(context, `${GLYPHS.todo} ${t("onboard.say.voiceNeedsOwner")}`);
+  if (!context.transport.attached) {
+    // This platform's commands, as the owner would give them: never Homebrew's on Linux (SER8 INST-21).
+    say(context, `${GLYPHS.todo} ${t("onboard.say.voiceNeedsOwner")}`);
+    const commands = voiceSetupCommands(context.system.platform, join(context.system.dataDirectory, "video", "models"));
+    if (commands.length > 0) say(context, `  ${t("onboard.say.byHand")}`);
+    for (const command of commands) say(context, `  ${command}`);
+    return;
+  }
   const voice = await context.transport.request<VoiceSetupStatus>("models", { action: "voice-status" });
   if (voice.ready) return say(context, `${GLYPHS.done} ${t("onboard.say.voiceReady")}`);
   const missing = voiceMissingWords(voice.missing, t);

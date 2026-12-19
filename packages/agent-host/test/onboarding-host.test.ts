@@ -551,8 +551,14 @@ describe("onboarding in the workspace's language", () => {
         }),
       ).steps.find((entry) => entry.kind === "voice");
     const off = voiceOf({ key: "onboarding.voice.pluginOff", params: { plugin: "tavi.video" } });
-    expect(off).toMatchObject({ state: "unavailable", detail: "The video plugin (tavi.video) is turned off" });
-    expect(onboardingStepDetail(off ?? { detail: "" }, coreIn("bg"))).toBe("Плъгинът за видео (tavi.video) е изключен");
+    // With how to turn it on (SER8 INST-21).
+    expect(off).toMatchObject({
+      state: "unavailable",
+      detail: "The video plugin (tavi.video) is turned off: turn it on with tavi plugins enable tavi.video, then restart tavi serve",
+    });
+    expect(onboardingStepDetail(off ?? { detail: "" }, coreIn("bg"))).toBe(
+      "Плъгинът за видео (tavi.video) е изключен: включи го с tavi plugins enable tavi.video, после рестартирай tavi serve",
+    );
     const platform = voiceOf({ key: "onboarding.voice.unsupportedPlatform" });
     expect(platform?.detail).toBe("Set up on macOS and Linux only");
     expect(onboardingStepDetail(platform ?? { detail: "" }, coreIn("bg"))).toBe("Настройва се само на macOS и Linux");

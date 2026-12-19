@@ -35,8 +35,10 @@ export const onboarding = {
   "onboarding.voice.unchecked": "Проверява го работещият tavi serve",
   "onboarding.voice.unavailable": "Не е налично на този компютър",
   "onboarding.voice.unsupportedPlatform": "Настройва се само на macOS и Linux",
-  "onboarding.voice.pluginOff": "Плъгинът за видео ({plugin}) е изключен",
-  "onboarding.voice.pluginNotInstalled": "Плъгинът за видео ({plugin}) не е инсталиран",
+  "onboarding.voice.pluginOff":
+    "Плъгинът за видео ({plugin}) е изключен: включи го с tavi plugins enable {plugin}, после рестартирай tavi serve",
+  "onboarding.voice.pluginNotInstalled":
+    "Плъгинът за видео ({plugin}) не е инсталиран: инсталирай го с tavi plugins install {plugin}, после рестартирай tavi serve",
   "onboarding.voice.ready": "Превръщат се в текст на този компютър",
   "onboarding.voice.missing": { one: "Липсва: {missing}", other: "Липсват: {missing}" },
   "onboarding.voice.part.model": "{before}модел за реч{after}",

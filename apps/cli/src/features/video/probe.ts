@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -86,6 +87,12 @@ export function videoDoctorFacts(
 /** Where the owner's analyser configuration lives: host configuration, never a workspace setting. */
 export function analyzerConfigPath(dataDirectory: string): string {
   return join(dataDirectory, "video", "analyzers.json");
+}
+
+/** `analyzers.json`'s modification time and size, as one exact stamp; undefined while there is none. */
+export function analyzerConfigStamp(dataDirectory: string): string | undefined {
+  const stat = statSync(analyzerConfigPath(dataDirectory), { throwIfNoEntry: false });
+  return stat === undefined ? undefined : `${String(stat.mtimeMs)}:${String(stat.size)}`;
 }
 
 /** The most an `analyzers.json` may hold. */
@@ -236,6 +243,12 @@ export function noVideoAnalyzers(): VideoAnalyzers {
 /** The owner's analysers, whose chains can be read again from `analyzers.json` while it runs (voice setup writes it). */
 export interface ReloadableAnalyzers extends VideoAnalyzers {
   reload(): Promise<void>;
+  /**
+   * Reads them again when `analyzers.json` changed since they were read (its stamp differs): a file written by hand
+   * under a running owner is used from the next doctor, voice status or transcription, never only after a restart
+   * (SER8 AIR-6).
+   */
+  freshen(): Promise<void>;
 }
 
 /** How long a replaced set of analysers lives on: a call already running on one finishes before it is closed. */
@@ -245,8 +258,15 @@ const REPLACED_ANALYZERS_CLOSE_MS = 10 * 60_000;
  * `initial`, behind a registry that always asks the latest: `reload` reads them again with `read` (absent: nothing to
  * read again, as for a test's own registry) and closes the ones replaced once a running call has had time to end.
  */
-export function reloadableAnalyzers(initial: VideoAnalyzers, read?: () => Promise<VideoAnalyzers>): ReloadableAnalyzers {
+export function reloadableAnalyzers(
+  initial: VideoAnalyzers,
+  read?: () => Promise<VideoAnalyzers>,
+  stamp?: () => string | undefined,
+): ReloadableAnalyzers {
   let current = initial;
+  let readStamp = stamp?.();
+  // One read at a time: calls that find the file changed together wait on the same read.
+  let reading: Promise<void> | undefined;
   return {
     registry: {
       for: (capability) => current.registry.for(capability),
@@ -260,11 +280,25 @@ export function reloadableAnalyzers(initial: VideoAnalyzers, read?: () => Promis
       return current.configError;
     },
     close: async () => await current.close(),
-    reload: async () => {
-      if (read === undefined) return;
-      const replaced = current;
-      current = await read();
-      setTimeout(() => void replaced.close().catch(() => undefined), REPLACED_ANALYZERS_CLOSE_MS).unref();
+    reload: async () => await reload(),
+    freshen: async () => {
+      if (read === undefined || stamp === undefined || stamp() === readStamp) return;
+      await reload();
     },
   };
+  async function reload(): Promise<void> {
+    if (read === undefined) return;
+    reading ??= (async () => {
+      try {
+        const replaced = current;
+        // Stamped before the read: a write while it reads is read again next time.
+        readStamp = stamp?.();
+        current = await read();
+        setTimeout(() => void replaced.close().catch(() => undefined), REPLACED_ANALYZERS_CLOSE_MS).unref();
+      } finally {
+        reading = undefined;
+      }
+    })();
+    await reading;
+  }
 }

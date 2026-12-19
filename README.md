@@ -246,7 +246,7 @@ login, see [OPERATIONS](docs/OPERATIONS.md).
 | Linux | bubblewrap, socat and ripgrep | the sandbox (macOS and Windows 11 have one built in); `tavi sandbox check` says what is missing |
 | Windows 11 | Visual C++ 2015–2022 Redistributable | native modules (`winget install Microsoft.VCRedist.2015+.x64` or `.arm64`); `install.ps1` and `tavi doctor` check for it |
 | Optional | Chromium | the browser tools and PDF reports; the installer and `pnpm install` install it |
-| Optional | FFmpeg, whisper.cpp | the video tools, and transcription of videos and voice messages (setup's Voice messages step installs both with Homebrew and downloads a speech model; or `brew install whisper-cpp ffmpeg` and a ggml model; see [VIDEO](docs/VIDEO.md#voice-messages-and-other-audio)) |
+| Optional | FFmpeg, whisper.cpp | the video tools, and transcription of videos and voice messages (setup's Voice messages step installs both with Homebrew and downloads a speech model; or `brew install whisper-cpp ffmpeg` and a ggml model; on Linux the step prints the apt and whisper.cpp build commands; a recording in a chat's folder is transcribed by its path, in the workspace's language unless the chat names another; see [VIDEO](docs/VIDEO.md#voice-messages-and-other-audio)) |
 | Optional | uv | Python MCP servers |
 
 [DEVELOPMENT](docs/DEVELOPMENT.md) has the install commands for each.

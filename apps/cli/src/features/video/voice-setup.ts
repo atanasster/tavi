@@ -55,6 +55,8 @@ export interface VoiceSetupOptions {
   readonly transcriberReady: () => boolean;
   /** Reads `analyzers.json` again and rebuilds the chains. */
   readonly reload: () => Promise<void>;
+  /** Reads the analysers again when `analyzers.json` changed by hand under the running owner: status reads the latest. */
+  readonly freshen?: () => Promise<void>;
   /** Homebrew, when it is installed; tests name another. */
   readonly brew?: () => string | undefined;
   /** Runs Homebrew: its exit code and the tail of its output. */
@@ -122,13 +124,55 @@ export function brewReason(output: string): string {
   return reason === undefined ? "" : `: ${reason.slice(0, 200)}`;
 }
 
-/** The commands that set voice messages up by hand, for where the step cannot (no Homebrew, Linux). */
-export function voiceSetupCommands(platform: NodeJS.Platform, modelsDirectory: string, model: typeof VOICE_MODEL = VOICE_MODEL): string[] {
-  const tools =
-    platform === "darwin"
-      ? "brew install whisper-cpp ffmpeg"
-      : "sudo apt install ffmpeg   # and build whisper.cpp (https://github.com/ggml-org/whisper.cpp), with whisper-cli on PATH";
-  return [tools, `curl -L -o ${join(modelsDirectory, model.file)} ${model.url}`];
+/** `text` as one shell word, in single quotes (a quote inside closed, escaped and reopened). */
+function shellQuoted(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
+/** What is still missing, for the commands that add only that: everything, unless said. */
+export interface VoiceNeeds {
+  readonly ffmpeg: boolean;
+  readonly whisper: boolean;
+  readonly model: boolean;
+}
+
+const EVERYTHING: VoiceNeeds = { ffmpeg: true, whisper: true, model: true };
+
+/**
+ * The commands that set voice messages up by hand, for where the step cannot (no Homebrew, Linux): each runnable as
+ * it is, in order, adding only what `needs` says is missing (SER8 UI-10, AI-5). The tools come first — the first line
+ * is what a refused install names — and on Linux whisper.cpp is built as your user into `~/.local/bin` (on `PATH` in
+ * a stock Ubuntu login); only the distribution's packages take `sudo`. The model's folder is made first, and the
+ * download is checked against the pinned SHA-256 as the step's own download is.
+ */
+export function voiceSetupCommands(
+  platform: NodeJS.Platform,
+  modelsDirectory: string,
+  model: typeof VOICE_MODEL = VOICE_MODEL,
+  needs: VoiceNeeds = EVERYTHING,
+): string[] {
+  // Voice messages are set up on macOS and Linux only: elsewhere there is nothing to run (SER8 review FINDING-003).
+  if (platform !== "darwin" && platform !== "linux") return [];
+  const tools: string[] = [];
+  if (platform === "darwin") {
+    const formulae = [...(needs.whisper ? ["whisper-cpp"] : []), ...(needs.ffmpeg ? ["ffmpeg"] : [])];
+    if (formulae.length > 0) tools.push(`brew install ${formulae.join(" ")}`);
+  } else {
+    const packages = [...(needs.ffmpeg ? ["ffmpeg"] : []), ...(needs.whisper ? ["build-essential", "cmake", "git"] : [])];
+    if (packages.length > 0) tools.push(`sudo apt install -y ${packages.join(" ")}`);
+    if (needs.whisper)
+      tools.push(
+        "git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/whisper.cpp",
+        "cmake -S ~/whisper.cpp -B ~/whisper.cpp/build -DBUILD_SHARED_LIBS=OFF && cmake --build ~/whisper.cpp/build -j --config Release --target whisper-cli",
+        "mkdir -p ~/.local/bin && cp ~/whisper.cpp/build/bin/whisper-cli ~/.local/bin/",
+      );
+  }
+  if (!needs.model) return tools;
+  // Quoted: the default data folder on a Mac (`~/Library/Application Support/tavi`) has a space.
+  const folder = shellQuoted(modelsDirectory);
+  const target = shellQuoted(join(modelsDirectory, model.file));
+  const check = platform === "darwin" ? "shasum -a 256 -c -" : "sha256sum -c -";
+  return [...tools, `mkdir -p ${folder}`, `curl -L -o ${target} ${model.url}`, `echo "${model.sha256}  "${target} | ${check}`];
 }
 
 /** The model the transcription entry names, when `analyzers.json` names one for the built-in whisper.cpp. */
@@ -188,6 +232,7 @@ export function createVoiceSetup(options: VoiceSetupOptions): VoiceSetup {
   };
 
   const status = async (): Promise<VoiceSetupStatus> => {
+    await options.freshen?.();
     const supported = platform === "darwin" || platform === "linux";
     // Without the video plugin there is no decoder to turn a voice message into audio: nothing here to install.
     if (options.unavailable !== undefined)
@@ -223,7 +268,7 @@ export function createVoiceSetup(options: VoiceSetupOptions): VoiceSetup {
       // Homebrew installs the tools; the model and the configuration need no tool at all.
       automatic: supported && configured.error === undefined && (brew || (ffmpeg && whisper)),
       missing: ready ? [] : missing,
-      commands: ready ? [] : voiceSetupCommands(platform, modelsDirectory, model),
+      commands: ready ? [] : voiceSetupCommands(platform, modelsDirectory, model, { ffmpeg: !ffmpeg, whisper: !whisper, model: !hasModel }),
       modelInfo: { file: model.file, megabytes: Math.round(model.bytes / 1_000_000), licence: model.licence },
       ...(job === undefined ? {} : { job }),
     };
@@ -289,7 +334,13 @@ export function createVoiceSetup(options: VoiceSetupOptions): VoiceSetup {
       if (formulae.length > 0) {
         const brew = platform === "darwin" ? brewOf() : undefined;
         if (brew === undefined)
-          throw new Error(`install ${formulae.join(" and ")} yourself: ${voiceSetupCommands(platform, modelsDirectory, model)[0]}`);
+          throw new Error(
+            `install ${formulae.join(" and ")} yourself: ${voiceSetupCommands(platform, modelsDirectory, model, {
+              ffmpeg: !before.ffmpeg,
+              whisper: !before.whisper,
+              model: false,
+            }).join(" && ")}`,
+          );
         job = { state: "running", phase: "install", message: `Installing ${formulae.join(" and ")} with Homebrew` };
         const installed = await runBrew(brew, ["install", ...formulae]);
         if (installed.code !== 0)

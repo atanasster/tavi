@@ -18,7 +18,14 @@ import {
   namedVideoAddOns,
   videoBuiltins,
 } from "../../src/features/video/host.js";
-import { analyzerConfigPath, loadAnalyzerConfig, videoAnalyzerFacts } from "../../src/features/video/probe.js";
+import {
+  analyzerConfigPath,
+  analyzerConfigStamp,
+  loadAnalyzerConfig,
+  noVideoAnalyzers,
+  reloadableAnalyzers,
+  videoAnalyzerFacts,
+} from "../../src/features/video/probe.js";
 import { analyzerAssessment, approvedRemoteAnalyzer, unattendedHint } from "../../src/features/video/tools.js";
 import { CONFORMANCE_CASES, runAnalyzerConformance } from "../../../../tests/support/video-analyzer-conformance.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
@@ -531,5 +538,30 @@ describe("the PDF engine's OCR as a video analyser", () => {
     expect(missing.chains.ocr).toEqual([
       { id: "pdf-ocr", type: "builtin", status: "not-installed", note: expect.stringContaining("@tavi/pdf-ocr") },
     ]);
+  });
+});
+
+describe("analyzers.json changed under a running owner", () => {
+  it("is read again at the next freshen once its stamp changes, and only then (SER8 AIR-6)", async () => {
+    const data = roots.create("tavi-analyzers-");
+    let reads = 0;
+    const analyzers = reloadableAnalyzers(
+      noVideoAnalyzers(),
+      async () => {
+        reads += 1;
+        return { ...noVideoAnalyzers(), chains: { transcribe: [{ id: "whisper-cpp", type: "builtin", status: "ready" }] } };
+      },
+      () => analyzerConfigStamp(data),
+    );
+    await analyzers.freshen();
+    expect(reads).toBe(0);
+    mkdirSync(join(data, "video"), { recursive: true });
+    writeFileSync(analyzerConfigPath(data), '{ "transcribe": [] }\n');
+    await analyzers.freshen();
+    expect(reads).toBe(1);
+    expect(analyzers.chains.transcribe?.[0]?.status).toBe("ready");
+    // Unchanged since: nothing is read again.
+    await analyzers.freshen();
+    expect(reads).toBe(1);
   });
 });

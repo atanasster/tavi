@@ -41,21 +41,34 @@ export interface FindFfmpegOptions {
   /** `PATH`, by default the process's. */
   readonly path?: string;
   readonly exists?: (path: string) => boolean;
+  /** Follows every link to the file itself: `realpathSync`, by default. */
+  readonly realpath?: (path: string) => string;
 }
 
 /** Each binary, by the owner's path, `PATH`, or a known prefix; `missing` names what was not found and how to install it. */
 export function findFfmpeg(options: FindFfmpegOptions = {}): FfmpegPaths | { readonly missing: string } {
   const exists = options.exists ?? existsSync;
+  const real = options.realpath ?? realpathSync;
+  // The file itself, every link followed: the confined run exposes the binary's own directory, so a link on `PATH`
+  // into another one (a build of your own, linked into `~/bin`) failed every video tool while doctor, unconfined, ran
+  // it fine (SER8 AI-13). Whisper's CLI is found the same way (`findWhisper`).
+  const resolved = (path: string): string => {
+    try {
+      return real(path);
+    } catch {
+      return path;
+    }
+  };
   const directories = [
     ...(options.path ?? process.env["PATH"] ?? "").split(delimiter).filter((entry) => isAbsolute(entry)),
     ...FFMPEG_PREFIXES,
   ];
   const find = (name: string, given: string | undefined): string | undefined => {
     // Absolute only: a run starts in its own directory, so a relative path would name another file there.
-    if (given !== undefined) return isAbsolute(given) && exists(given) ? given : undefined;
+    if (given !== undefined) return isAbsolute(given) && exists(given) ? resolved(given) : undefined;
     for (const directory of directories) {
       const candidate = join(directory, name);
-      if (exists(candidate)) return candidate;
+      if (exists(candidate)) return resolved(candidate);
     }
     return undefined;
   };

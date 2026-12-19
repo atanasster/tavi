@@ -92,7 +92,7 @@ export const plugins = {
   "plugins.onboarding.channels.body": "Reach Tavi from a chat app. You pair yourself with a one-time code; strangers are never answered.",
   "plugins.onboarding.voice.title": "Understand voice messages",
   "plugins.onboarding.voice.body":
-    "Send Tavi a voice message and it is turned into text on this computer: nothing you say leaves it. That takes FFmpeg and whisper.cpp, which Homebrew installs as your user (never with sudo), and Whisper's base speech model (about 148 MB, MIT licence) from Hugging Face, kept only when its checksum matches.",
+    "Send Tavi a voice message and it is turned into text on this computer: nothing you say leaves it. That takes FFmpeg and whisper.cpp (on a Mac, Homebrew installs them as your user; on Linux, this step gives the commands to run), and Whisper's base speech model (about 148 MB, MIT licence) from Hugging Face, kept only when its checksum matches.",
   "plugins.onboarding.search.title": "Web search",
   "plugins.onboarding.search.body":
     "A search provider lets Tavi look things up. Most need a key of their own; Tavily can start without one, and SearXNG needs only its address.",
