@@ -134,6 +134,19 @@ function localFramesOnly(resolve: AiSdkModelAdapterOptions["resolveMedia"], loca
   return withheld;
 }
 
+/** `resolve`, each image made fit by `fit` (`fitLocalImage`) for a connection on this machine; as it is elsewhere. */
+function fittedForLocal(
+  resolve: AiSdkModelAdapterOptions["resolveMedia"],
+  local: boolean,
+  fit: AiSdkModelAdapterOptions["fitLocalImage"],
+): AiSdkModelAdapterOptions["resolveMedia"] {
+  if (resolve === undefined || !local || fit === undefined) return resolve;
+  return async (artifactId) => {
+    const image = await resolve(artifactId);
+    return image === undefined ? undefined : await fit(image, artifactId);
+  };
+}
+
 /** The resolvers `localFramesOnly` made for a remote connection: a camera frame there was never going to be shown. */
 const FRAMES_WITHHELD = new WeakSet<NonNullable<AiSdkModelAdapterOptions["resolveMedia"]>>();
 
@@ -279,6 +292,18 @@ export interface AiSdkModelAdapterOptions {
    * sees the result's text alone.
    */
   readonly resolveMedia?: (
+    artifactId: string,
+  ) =>
+    | { readonly mediaType: string; readonly data: Uint8Array }
+    | undefined
+    | Promise<{ readonly mediaType: string; readonly data: Uint8Array } | undefined>;
+  /**
+   * An image `resolveMedia` gave, made fit for a model on a local connection: a small local vision model's context
+   * is short, and a stored photo at full size overflows it (`LOCAL_IMAGE_LONG_EDGE`). `undefined`: it is not sent.
+   * Absent: images go as stored.
+   */
+  readonly fitLocalImage?: (
+    image: { readonly mediaType: string; readonly data: Uint8Array },
     artifactId: string,
   ) =>
     | { readonly mediaType: string; readonly data: Uint8Array }
@@ -561,6 +586,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     if (ready === "aborted") return abortedOutcome(request);
     if ("error" in ready) return failure(request, ready.error);
     const { connection, credential } = ready;
+    const local = (await localityOf(connection)) === "local";
 
     // What this call's transport sees of its prefix and of the provider's cache usage, for its usage record.
     const cachePolicy = cachePolicyOf(streamOptions.site, streamOptions.cacheTtl);
@@ -575,8 +601,14 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       // llama-server: a call reuses the prefix its slot holds (the server picks the slot whose cache matches best).
       ...(capabilities.cachePrompt === true ? { cachePrompt: true } : {}),
       // llama-server: a spoken call, or one that wants little reasoning, asks the chat template not to think (Qwen3.5
-      // thinks unasked, and spends a short cap on it).
-      ...(capabilities.cachePrompt === true && (request.spoken === true || request.reasoningEffort === "low") ? { thinkingOff: true } : {}),
+      // thinks unasked, and spends a short cap on it). So does a local OpenAI-compatible server that is no preset, as
+      // `tavi setup vision`'s llama-server on its own port is (SER8 re-test RT-UI-4: the Vision role's 700 tokens all
+      // went on reasoning); a known one that is not llama-server (Ollama, LM Studio) is left as it is.
+      ...((capabilities.cachePrompt === true ||
+        (local && connection.kind === "openai-compatible" && presetOf(connection.baseUrl) === undefined)) &&
+      (request.spoken === true || request.reasoningEffort === "low")
+        ? { thinkingOff: true }
+        : {}),
       ...openrouterReasoning(connection.baseUrl, request),
     };
     // Sign in with ChatGPT's connection speaks the Responses API, and so does OpenAI's native computer tool.
@@ -662,7 +694,6 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     // Native video, for a model its owner turned it on for: a model that reads video reads images.
     const videoOn = options.resolveVideo !== undefined && (connection.videoModels ?? []).includes(request.model);
     const readsImages = videoOn || (await (options.supportsImages ?? modelReadsImages)(request.model, request.connectionId));
-    const local = (await localityOf(connection)) === "local";
     const sentinels: string[] = [];
     const resolveVideo = videoOn ? options.resolveVideo : undefined;
     const videoSending: VideoSending | undefined =
@@ -738,7 +769,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
         messages: await toSdkMessages(
           native ? nativeBreakpoints(request.messages, cachePolicy) : request.messages,
           idToProviderName,
-          readsImages ? localFramesOnly(options.resolveMedia, local) : undefined,
+          readsImages ? fittedForLocal(localFramesOnly(options.resolveMedia, local), local, options.fitLocalImage) : undefined,
           connection.pdfInput === "openai-file" && (readsImages || presetOf(connection.baseUrl)?.id === "openrouter")
             ? options.resolveDocument
             : undefined,
@@ -1598,7 +1629,8 @@ function withoutMedia(output: unknown): unknown {
 }
 
 /** What an image says in its place when the model does not read images, or the image is gone. */
-const NOT_SHOWN = "not shown: this model does not read images, or the image is no longer available";
+const NOT_SHOWN =
+  "not shown: this model does not read images, or the image is too large for it in a format that cannot be shrunk here, or it is no longer available";
 
 /**
  * `models.promptLayout` `v2`'s words for every image, shown or not: a result's words never change as its image

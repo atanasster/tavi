@@ -3,8 +3,9 @@
  * desktop's and the browser's screenshots and a video's stills take these constants, and the web UI asks
  * `imageBudgetOf`. A screenshot (the browser's, the desktop's) is at most `SCREENSHOT_BUDGET`; a photo is
  * shrunk to `longEdge` on its longer side where the pixels are (the web UI's canvas, the device's sidecar, a video's
- * frames). A cloud provider resizes a larger picture itself, and `llama-server` caps an image's tokens, so a picture
- * sent as stored is safe, only dearer.
+ * frames). A cloud provider resizes a larger picture itself; a local model is not sent one larger than
+ * `LOCAL_IMAGE_LONG_EDGE`: the owner shrinks a stored picture for it (`fitLocalImage`), since `llama-server` turns a
+ * full photo into tens of thousands of tokens (SER8 UI-35).
  */
 
 /** The size a screenshot is taken at for a model: what computer-use models are trained on. */

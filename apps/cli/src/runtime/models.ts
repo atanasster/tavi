@@ -37,6 +37,7 @@ import {
   isModelVisibleArtifact,
   type ModelTarget,
   ProviderFailureLog,
+  LOCAL_IMAGE_LONG_EDGE,
 } from "@tavi/contracts";
 import { fileURLToPath } from "node:url";
 import { builtinImplementationHash, builtinModelResolver, liveProviderConnection } from "../features/models/provider-bindings.js";
@@ -47,7 +48,8 @@ import { createEmbeddingRole } from "../features/memory/embedding-role.js";
 import { createAiSdkModelAdapter, createModelScheduler, type ProviderConnection } from "@tavi/agent-host/models";
 import { readsImagesOf } from "../features/models/reads-images.js";
 import { join } from "node:path";
-import { MAX_VIEW_IMAGE_BYTES, unviewableImage, VIEWABLE_IMAGE_TYPES } from "../features/tools/assistant.js";
+import { imageDimensionsOf, MAX_VIEW_IMAGE_BYTES, unviewableImage, VIEWABLE_IMAGE_TYPES } from "../features/tools/assistant.js";
+import { fitImage, type ModelImage } from "../features/artifacts/fit-image.js";
 import { attendedVideoResolver } from "../features/video/tools.js";
 import { createLocalCredentialStore, serializeCredentialAction } from "../features/credentials/store.js";
 import { chatGptAwareResolver, revisionValue } from "../features/onboard/chatgpt.js";
@@ -59,7 +61,12 @@ import { ArtifactBodyCache, artifactBodyWrite } from "../features/models/artifac
 import type { PluginsContext } from "./plugins.js";
 
 /** Secrets and credentials, model accounting, the router and task routing, the model transport, fetch and embeddings. */
+/** How many pictures fitted for a local model are kept between steps. */
+const FITTED_IMAGES_KEPT = 16;
+
 export async function composeModels(composed: PluginsContext) {
+  /** Pictures made fit for a local model (`fitImage`), by artifact: decoding a photo every step would be slow. */
+  const fittedImages = new Map<string, ModelImage | undefined>();
   const {
     access,
     clock,
@@ -378,11 +385,24 @@ export async function composeModels(composed: PluginsContext) {
     for (const target of await defaultChain(workspaceId)) if (await isLocalTarget(target)) return target;
     return undefined;
   };
-  /** The workspace's `fast` model when it is a local one. */
+  /**
+   * The workspace's fast model as Settings shows it: the `fast` role's binding, else the default chain's first
+   * ("Uses default"). Ideas word their cards on it (SER8 UI-29: an unbound Fast left Ideas without a model).
+   */
+  const fastModel = async (workspaceId: string): Promise<ModelTarget | undefined> => {
+    const bound = (await persistencePort.repositories.modelConfig.listRoleBindings(workspaceId)).find((binding) => binding.role === "fast");
+    if (bound !== undefined) return bound.target;
+    const first = (await defaultChain(workspaceId))[0];
+    // An owner started with no model runs a placeholder default: that is no model to word ideas on.
+    const placeholder =
+      options.modelTargetUnconfigured === true &&
+      first?.connectionId === options.defaultConnectionId &&
+      first.model === options.defaultModel;
+    return placeholder ? undefined : first;
+  };
+  /** The workspace's fast model (`fastModel`) when it is a local one. */
   const localFast = async (workspaceId: string): Promise<ModelTarget | undefined> => {
-    const fast = (await persistencePort.repositories.modelConfig.listRoleBindings(workspaceId)).find(
-      (binding) => binding.role === "fast",
-    )?.target;
+    const fast = await fastModel(workspaceId);
     return (await isLocalTarget(fast)) ? fast : undefined;
   };
   /**
@@ -436,6 +456,7 @@ export async function composeModels(composed: PluginsContext) {
     runsLocal: chatRunsLocal,
     locality: modelConnectionLocality,
     localTargetOf,
+    fastModel,
     localFast,
     defaultIsLocal,
     ideaModel,
@@ -611,6 +632,20 @@ export async function composeModels(composed: PluginsContext) {
               // A picture the provider would refuse is left out, not sent: one refused image fails the
               // whole request, and the chat that still carries it would fail on every turn after.
               return data === undefined || unviewableImage(data) !== undefined ? undefined : { mediaType: artifact.contentType, data };
+            },
+            // A picture for a local model, made fit for its short context (SER8 UI-35); kept, since every step resends it.
+            fitLocalImage: (image, artifactId) => {
+              const key = `${artifactId}@${LOCAL_IMAGE_LONG_EDGE}`;
+              if (fittedImages.has(key)) return fittedImages.get(key);
+              const size = imageDimensionsOf(image.data);
+              const fitted = size === undefined ? undefined : fitImage(image, LOCAL_IMAGE_LONG_EDGE, size);
+              fittedImages.set(key, fitted);
+              // The oldest goes first: a chat shows a few pictures at a time.
+              for (const oldest of fittedImages.keys()) {
+                if (fittedImages.size <= FITTED_IMAGES_KEPT) break;
+                fittedImages.delete(oldest);
+              }
+              return fitted;
             },
             // `pdf.view`'s document, for a connection that takes PDFs: an approved,
             // model-visible PDF within `pdf.view`'s cap (under the provider's request size), its record read again here on every step.

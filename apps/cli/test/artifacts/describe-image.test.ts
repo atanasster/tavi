@@ -64,9 +64,13 @@ describe("describing a picture for a chat that cannot see", () => {
     expect(await describeImageFor(deps({ readsImages: async () => false }), context, image, undefined)).toEqual({
       unseen: expect.stringContaining("no bound model reads images"),
     });
-    expect(await describeImageFor(deps({ answer: "  " }), context, image, undefined)).toEqual({
+    const empty = await describeImageFor(deps({ answer: "  " }), context, image, undefined);
+    expect(empty).toEqual({
       unseen: expect.stringContaining("vision/qwen3.5-2b, which reads images, gave no description (an empty answer)"),
     });
+    // The model is bound already: the person is not told to bind one (SER8 re-test RT-UI-4).
+    expect(empty).toEqual({ unseen: expect.stringContaining("is already set to describe pictures") });
+    expect(empty).toEqual({ unseen: expect.not.stringContaining("they can bind a model that reads images to a role") });
     const failing = deps({
       models: {
         stream: async () => {

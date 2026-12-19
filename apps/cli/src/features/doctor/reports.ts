@@ -1447,8 +1447,8 @@ async function ideasDoctor(runtime: TaviRuntime): Promise<Record<string, unknown
   }
   const entry = runtime.ideas.providers.list().find((provider) => provider.id === settings.provider);
   const lastRun = await ideas.lastRun(DEFAULT_WORKSPACE_ID);
-  const repositories = runtime.store.asPort().repositories;
-  const fastModel = (await repositories.modelConfig.listRoleBindings(DEFAULT_WORKSPACE_ID)).some((binding) => binding.role === "fast");
+  // The model Ideas word on: Fast, else the default (SER8 UI-29); none only when neither is set.
+  const fastModel = (await runtime.localChats.fastModel(DEFAULT_WORKSPACE_ID)) !== undefined;
   const principalId = runtime.access.resolveWorkspace(DEFAULT_WORKSPACE_ID)?.principalId;
   const digestReachable =
     settings.digest === undefined || principalId === undefined
@@ -1457,7 +1457,7 @@ async function ideasDoctor(runtime: TaviRuntime): Promise<Record<string, unknown
   const dayAgo = new Date(Date.parse(runtime.clock.now()) - 24 * 60 * 60_000).toISOString();
   const warnings = [
     ...(settings.enabled && settings.dailyTokens > 0 && !fastModel
-      ? ["no fast model is set: ideas keep their plain wording (tavi models roles set fast …)"]
+      ? ["no model is set for ideas (neither Fast nor the default): ideas keep their plain wording (tavi models set-role fast …)"]
       : []),
     ...(digestReachable === false
       ? [`the weekly ideas digest has no chat of yours on connection ${settings.digest?.channel ?? ""} to go to: it is skipped every week`]

@@ -54,7 +54,6 @@ export function composeHosts(composed: FoldersContext) {
     messaging,
     modelAccounting,
     modelAdapter,
-    modelConnectionLocality,
     overrides,
     persistencePort,
     pluginRegistry,
@@ -114,12 +113,7 @@ export function composeHosts(composed: FoldersContext) {
   // Which provider's idea each prepared step runs: that plugin's hooks pass the step over.
   const preparedProviders = new Map<string, string>();
   // Ideas are written on the `fast` model: on a remote one they read no local chat, nor anything a local chat wrote.
-  const ideasFastIsLocal = async (workspaceId: string): Promise<boolean> => {
-    const fast = (await persistencePort.repositories.modelConfig.listRoleBindings(workspaceId)).find(
-      (binding) => binding.role === "fast",
-    )?.target;
-    return fast !== undefined && (await modelConnectionLocality(fast.connectionId)) === "local";
-  };
+  const ideasFastIsLocal = async (workspaceId: string): Promise<boolean> => (await localChatModels.localFast(workspaceId)) !== undefined;
   const ideasHost = new IdeasHost({
     repositories: persistencePort.repositories,
     providers: ideasProviders,
@@ -167,8 +161,7 @@ export function composeHosts(composed: FoldersContext) {
     // ideas run. Its words are the person's memory and chats read again, so the ledger keeps its usage only.
     turn: ideasModelTurn({
       principalOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
-      fastTarget: async (workspaceId) =>
-        (await persistencePort.repositories.modelConfig.listRoleBindings(workspaceId)).find((binding) => binding.role === "fast")?.target,
+      fastTarget: localChatModels.fastModel,
       models: modelAdapter,
       newId: () => clock.newId("attempt"),
       now: () => new Date(clock.now()).toISOString(),

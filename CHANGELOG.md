@@ -11,6 +11,20 @@ change behaviour or stored data.
 - Welcome's "Understand voice messages" step works on Linux again: its seven
   setup commands no longer fail the owner's answer (which allowed four), so the
   page lists them instead of "The owner's models answer could not be read".
+- Ideas word their cards on the default model when Fast is left on "Uses
+  default", as Settings says, instead of "Until a fast model is set…".
+- A picture sent to a model on this machine is shrunk to 1,024 px on its longer
+  side by the owner (turned upright from its EXIF orientation), wherever it was
+  stored from: a full photo no longer overflows a small local vision model's
+  context. A larger GIF or WebP the owner cannot shrink is not sent to it.
+- The Vision role's description no longer comes back empty with a thinking
+  model such as Qwen3.5-2B: `tavi setup vision`'s server, and llama.cpp written
+  as `127.0.0.1` rather than `localhost`, are asked not to think, as the
+  llama.cpp preset was. When the bound model still gives nothing, the chat says
+  that model answered nothing instead of asking you to bind one.
+- A device camera's picture is described as "taken by this look", with a note
+  that an earlier look's picture is not shown again, instead of "now": a few
+  looks later a small model read the old "now" as a picture it could not see.
 - A model no longer names itself in replies nobody asked about ("I'm
   GPT‑OSS‑20B."): each call's note of which model it runs is now a fact to look
   up when asked, and a spoken turn is not given it at all.

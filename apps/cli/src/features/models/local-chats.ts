@@ -228,7 +228,9 @@ export interface LocalChatModels {
   readonly locality: (connectionId: string) => Promise<"local" | "remote" | undefined>;
   /** The local model a local chat goes on with: its own when local, else the default chain's first local one. */
   readonly localTargetOf: (workspaceId: string, taskId: string) => Promise<ModelTarget | undefined>;
-  /** The workspace's `fast` model when it is local. */
+  /** The workspace's fast model: the `fast` role's binding, else the default chain's first. */
+  readonly fastModel: (workspaceId: string) => Promise<ModelTarget | undefined>;
+  /** The workspace's fast model (`fastModel`) when it is local. */
   readonly localFast: (workspaceId: string) => Promise<ModelTarget | undefined>;
   /** Whether the default chain starts on a local connection. */
   readonly defaultIsLocal: (workspaceId: string) => Promise<boolean>;

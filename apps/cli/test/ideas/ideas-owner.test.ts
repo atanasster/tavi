@@ -21,14 +21,18 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-async function compose(): Promise<TaviRuntime> {
+/** An owner on the fixture model; `unconfigured`: one started with no model, running a placeholder default. */
+async function compose(unconfigured = false): Promise<TaviRuntime> {
   const dataDirectory = directories.create("tavi-ideas-owner-");
   const runtime = await composeTaviRuntime(
-    fixtureRuntimeOptions(dataDirectory, {
-      workspaces: [{ workspaceId: "default", principalId: "alice", permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
-      providers: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "fixture" }],
-      approvalRequiredFor: ["mutating", "external"],
-    }),
+    {
+      ...fixtureRuntimeOptions(dataDirectory, {
+        workspaces: [{ workspaceId: "default", principalId: "alice", permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
+        providers: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "fixture" }],
+        approvalRequiredFor: ["mutating", "external"],
+      }),
+      ...(unconfigured ? { modelTargetUnconfigured: true } : {}),
+    },
     { modelOverride: createFixtureModel({ turns: [] }) },
   );
   runtimes.push(runtime);
@@ -51,12 +55,19 @@ describe("ideas in tavi doctor", () => {
       volume: 12,
       dailyTokens: 20_000,
       hours: { start: "08:00", end: "22:00" },
-      fastModel: false,
+      // Fast is unset: Ideas word on the default (SER8 UI-29).
+      fastModel: true,
       digest: { channel: "tg-nowhere", weekday: 5 },
       prepared: { count: 0, tokens: 0 },
     });
     const warning = String((doctor["ideas"] as { warning?: string }).warning);
-    expect(warning).toContain("no fast model is set");
+    expect(warning).not.toContain("no model is set for ideas");
     expect(warning).toContain("no chat of yours on connection tg-nowhere");
+  });
+
+  it("warns that ideas keep their plain wording only when neither Fast nor the default is set", async () => {
+    const doctor = await buildDoctorDocument(await compose(true), { integrity: "skip" });
+    expect(doctor["ideas"]).toMatchObject({ fastModel: false });
+    expect(String((doctor["ideas"] as { warning?: string }).warning)).toContain("no model is set for ideas (neither Fast nor the default)");
   });
 });

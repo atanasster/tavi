@@ -22,7 +22,8 @@ export interface DescribeImageDependencies {
 export type ImageDescription = { readonly description: string; readonly describedBy: string } | { readonly unseen: string };
 
 /** A description's cap: a few paragraphs, the picture's text word for word included. */
-export const DESCRIBE_MAX_OUTPUT_TOKENS = 700;
+/** Room for the description after any reasoning a model does that cannot be turned off (SER8 re-test RT-UI-4). */
+export const DESCRIBE_MAX_OUTPUT_TOKENS = 1_500;
 /** How long a description may take: a remote model's, then a local one's, which may be loading the model first. */
 export const DESCRIBE_TIMEOUT_MS = 60_000;
 export const DESCRIBE_LOCAL_TIMEOUT_MS = 300_000;
@@ -41,6 +42,11 @@ const DESCRIBE_SYSTEM = [
 /** Why a picture went unseen, as the chat's model reads it: what the person can do about it. */
 function unseenNote(reason: string): string {
   return `not shown: this chat's model does not read images, and ${reason}. Tell the person so: they can bind a model that reads images to a role (tavi models set-role vision --connection <id> --model <id>) or pick one for this chat`;
+}
+
+/** Why a picture went undescribed when a model that reads images was asked: that model, not a missing binding. */
+function undescribedNote(describer: string, reason: string): string {
+  return `not shown: this chat's model does not read images, and ${describer}, which reads images, ${reason}. Tell the person so: ${describer} is already set to describe pictures, so check that it is running, or bind another model to the vision role, or pick one that reads images for this chat`;
 }
 
 /**
@@ -113,16 +119,15 @@ export async function describeImageFor(
     const text = outcome.status === "completed" ? outcome.text.trim() : "";
     if (text === "")
       return {
-        unseen: unseenNote(
-          `${target.connectionId}/${target.model}, which reads images, gave no description (${outcome.status === "completed" ? "an empty answer" : (outcome.error?.message ?? outcome.status).slice(0, 200)})`,
+        unseen: undescribedNote(
+          `${target.connectionId}/${target.model}`,
+          `gave no description (${outcome.status === "completed" ? "an empty answer" : (outcome.error?.message ?? outcome.status).slice(0, 200)})`,
         ),
       };
     return { description: text, describedBy: `${target.connectionId}/${target.model}` };
   } catch (error) {
     return {
-      unseen: unseenNote(
-        `${target.connectionId}/${target.model}, which reads images, failed (${TaviError.from(error).message.slice(0, 200)})`,
-      ),
+      unseen: undescribedNote(`${target.connectionId}/${target.model}`, `failed (${TaviError.from(error).message.slice(0, 200)})`),
     };
   }
 }

@@ -3946,8 +3946,7 @@ async function dispatchCommand(
               throw error;
             }
           },
-          modelSet: async (workspaceId) =>
-            (await repositories.modelConfig.listRoleBindings(workspaceId)).some((binding) => binding.role === "fast"),
+          modelSet: async (workspaceId) => (await runtime.localChats.fastModel(workspaceId)) !== undefined,
           fromBridge: connection?.viaBridge() === true,
         },
         value,

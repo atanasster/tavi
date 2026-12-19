@@ -512,6 +512,12 @@ describe("prompt-cache routing by preset", () => {
       undefined,
       { enable_thinking: false },
     ]);
+    // `tavi setup vision`'s server (no preset, on this machine), and llama.cpp's preset written with 127.0.0.1 (SER8 RT-UI-4).
+    for (const baseUrl of ["http://127.0.0.1:9941/v1", "http://127.0.0.1:9931/v1"]) {
+      const own: Record<string, unknown>[] = [];
+      await adapterOn(baseUrl, own).stream(request({ reasoningEffort: "low" }), { signal, onEvent: () => {} });
+      expect(own[0]?.["chat_template_kwargs"], baseUrl).toEqual({ enable_thinking: false });
+    }
     for (const baseUrl of ["http://localhost:11434/v1", "https://openrouter.ai/api/v1", "https://api.openai.com/v1"]) {
       const elsewhere: Record<string, unknown>[] = [];
       await adapterOn(baseUrl, elsewhere).stream(request({ spoken: true }), { signal, onEvent: () => {} });
@@ -1743,6 +1749,36 @@ describe("an image only for a model that reads one", () => {
     }
   });
 
+  it("makes an image fit for a model on this machine, and sends one elsewhere as stored (SER8 UI-35)", async () => {
+    for (const [baseUrl, local] of [
+      ["http://127.0.0.1:9941/v1", true],
+      ["https://fixture.invalid/v1", false],
+    ] as const) {
+      const bodies: string[] = [];
+      const fitLocalImage = vi.fn(() => ({ mediaType: "image/jpeg", data: new Uint8Array([7, 7, 7]) }));
+      const adapter = createAiSdkModelAdapter({
+        connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl, credentialRef: "fixture.apiKey" }],
+        readSecret: async () => "key",
+        resolveMedia: () => ({ mediaType: "image/png", data: new Uint8Array([1, 2]) }),
+        fitLocalImage,
+        supportsImages: () => true,
+        fetch: fakeFetch(async (_url, init) => {
+          bodies.push(String(init?.body ?? ""));
+          return new Response("{}", { status: 400 });
+        }),
+      });
+      await adapter.stream(request({ model: "my-vision-model", messages: viewed }), {
+        signal: new AbortController().signal,
+        onEvent: () => {},
+      });
+      expect(fitLocalImage.mock.calls.length > 0, baseUrl).toBe(local);
+      // The fitted bytes are what is sent; elsewhere, the stored ones.
+      expect(bodies.join(""), baseUrl).toContain(
+        local ? Buffer.from([7, 7, 7]).toString("base64") : Buffer.from([1, 2]).toString("base64"),
+      );
+    }
+  });
+
   it("shows a device camera's frame, or a listed home camera's snapshot, only to a model on this machine", async () => {
     const frame = "camera-frame:00000000-0000-4000-8000-000000000001";
     /** A look whose result names the frame: the device's own (no input), or a listed camera's, labelled untrusted. */
@@ -2172,7 +2208,8 @@ describe("an image only for a model that reads one", () => {
         return new Response("{}", { status: 400 });
       }),
     });
-    const notShown = "not shown: this model does not read images, or the image is no longer available";
+    const notShown =
+      "not shown: this model does not read images, or the image is too large for it in a format that cannot be shrunk here, or it is no longer available";
     await adapter.stream(request({ model: "gpt-4o", messages }), { signal: new AbortController().signal, onEvent: () => {} });
     expect((bodies[0] ?? "").replaceAll('\\"', '"')).toContain(`"images":["shown in the next message","${notShown}"]`);
     await adapter.stream(request({ model: "gpt-3.5-turbo", messages }), { signal: new AbortController().signal, onEvent: () => {} });

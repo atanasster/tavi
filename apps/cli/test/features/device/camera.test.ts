@@ -276,6 +276,14 @@ describe("camera.look", () => {
     expect((await look({ zone: "left" }, "normal", ["left"])).asks).toEqual([{ maxEdge: 448, cameraId: "cam0", zone: "left" }]);
     expect((await look({ zone: "left" })).note).toContain("does not crop the left: this is the whole picture");
   });
+
+  it("ties a picture to its own look, not to 'now', and says an earlier one is not shown again (SER8 DEV-6)", async () => {
+    // A `v2` request keeps an old result's words for its cache: they must still be true once the picture is dropped.
+    const { note } = await look({});
+    expect(note).toContain("taken by this look");
+    expect(note).toContain("an earlier look's picture is not shown again");
+    expect(note).not.toMatch(/\bnow\.\s/);
+  });
 });
 
 describe("the simulated camera's picture size", () => {

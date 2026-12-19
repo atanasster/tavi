@@ -235,10 +235,20 @@ export function normaliseBaseUrl(baseUrl: string): string {
   return parts === null ? trimmed : `${(parts[1] ?? "").toLowerCase()}${(parts[2] ?? "").toLowerCase()}${parts[3] ?? ""}`;
 }
 
-/** The preset an endpoint is, by its base URL (`normaliseBaseUrl`); undefined for any other. */
-export function presetOf(baseUrl: string): ModelProviderPreset | undefined {
+/** This machine's names for itself, as a preset's `localhost` is matched: `127.0.0.1` and `[::1]` are the same server. */
+const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(?=:|$)/;
+
+/** `normaliseBaseUrl`, with a loopback host written as `localhost`. */
+function presetComparable(baseUrl: string): string {
   const normalised = normaliseBaseUrl(baseUrl);
-  return MODEL_PROVIDER_PRESETS.find((preset) => preset.baseUrl !== "" && normaliseBaseUrl(preset.baseUrl) === normalised);
+  const parts = /^([a-z][a-z0-9+.-]*:\/\/)(.*)$/.exec(normalised);
+  return parts === null ? normalised : `${parts[1] ?? ""}${(parts[2] ?? "").replace(LOOPBACK_HOST, "localhost")}`;
+}
+
+/** The preset an endpoint is, by its base URL (`normaliseBaseUrl`, any loopback host as `localhost`); undefined for any other. */
+export function presetOf(baseUrl: string): ModelProviderPreset | undefined {
+  const comparable = presetComparable(baseUrl);
+  return MODEL_PROVIDER_PRESETS.find((preset) => preset.baseUrl !== "" && presetComparable(preset.baseUrl) === comparable);
 }
 
 /** What an endpoint's prompt cache takes beyond a plain request, by its preset; none for an unknown endpoint. */
