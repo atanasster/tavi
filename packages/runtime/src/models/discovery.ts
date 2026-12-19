@@ -287,6 +287,8 @@ export interface ConnectionTestResult {
   readonly providerRequestId?: string;
   /** Safe failure summary; never a credential or a raw request dump. */
   readonly message?: string;
+  /** How long the test waited, on a failure: a timeout's advice names it (a local server's first-byte wait, not 20 s). */
+  readonly timeoutMs?: number;
 }
 
 export const DEFAULT_TEST_TIMEOUT_MS = 20_000;
@@ -416,6 +418,7 @@ async function probeConnection(
       ...(typeof modelCode === "string" ? { failureCode: modelCode } : {}),
       // Bounded and scrubbed here, because a provider can echo the request body.
       message: sanitizeFailureMessage(`${taviError.code}: ${taviError.message}`),
+      timeoutMs,
     };
   } finally {
     clearTimeout(timer);

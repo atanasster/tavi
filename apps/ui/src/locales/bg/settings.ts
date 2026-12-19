@@ -668,7 +668,7 @@ export const settings = {
   "settings.connection.labelLabel": "Име на връзката за показване",
   "settings.connection.name": "Име на връзката",
   "settings.connection.requiresKey": "Сървърът иска ключ",
-  "settings.connection.localOnly": "Локален сървър под твой контрол",
+  "settings.connection.localOnly": "Само локално: чатовете на този сървър никога не отиват при облачен модел",
   "settings.connection.firstByteTimeout": "Изчакване за първи отговор (секунди)",
   "settings.connection.firstByteTimeoutLabel": "Изчакване за първи отговор в секунди",
   "settings.connection.firstByteTimeoutPlaceholder": "По подразбиране (60 сек облак, 600 сек локално)",
@@ -691,7 +691,7 @@ export const settings = {
   "settings.connection.remove": "Премахни връзката",
   "settings.connection.removeOpen": "Премахни тази връзка…",
   "settings.connection.saveKey": "Запази новия ключ",
-  "settings.connection.saveReference": "Запази името",
+  "settings.connection.saveReference": "Запази името на ключа",
 
   "settings.editor.saved": "Запазено. Промените важат от следващото съобщение в това работно пространство.",
   "settings.editor.cleared": "Изчистено. От следващото съобщение това работно пространство пак следва вградените инструкции.",

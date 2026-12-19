@@ -227,7 +227,9 @@ key in your environment or a local Ollama, and can sign you in to OpenRouter. It
 `tavi serve` running, it installs whisper.cpp and FFmpeg with Homebrew and
 downloads a speech model, so a voice message is transcribed on this computer.
 For servers and scripts, `tavi setup --non-interactive`
-does the same from flags ([ONBOARDING](docs/ONBOARDING.md)). To start Tavi at
+does the same from flags, including `--local-only` and `--first-byte-timeout`
+for a model server on your own network; a failed run is retried on the same
+connection ([ONBOARDING](docs/ONBOARDING.md)). To start Tavi at
 login, see [OPERATIONS](docs/OPERATIONS.md).
 
 <picture>

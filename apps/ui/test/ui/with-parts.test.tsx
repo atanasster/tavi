@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
-import { withParts } from "../../src/ui/with-parts.js";
+import { withCodeSpans, withParts } from "../../src/ui/with-parts.js";
 import { translateNow } from "../../src/lib/i18n.js";
 import { mount, unmountAll } from "../support/dom.js";
 
@@ -61,5 +61,11 @@ describe("withParts", () => {
     );
     expect(root.querySelector("p")?.textContent).toBe("Send ABC123 to the bot within 04:59.");
     expect(root.querySelector("code")?.textContent).toBe("ABC123");
+  });
+
+  it("withCodeSpans renders a note's backticked spans as code (SER8 UI-5)", async () => {
+    const root = await mount(<p>{withCodeSpans("Start it with `llama-server -c 65536`, then connect.")}</p>);
+    expect(root.querySelector("p")?.textContent).toBe("Start it with llama-server -c 65536, then connect.");
+    expect(root.querySelector("code")?.textContent).toBe("llama-server -c 65536");
   });
 });

@@ -150,7 +150,8 @@ Options:
   --idle-timeout <s>       Seconds a reply may go quiet between chunks before
                            it fails over (default 90), or default
   --fallback <conn/model>  Ordered fallback target (repeatable, max 3)
-  --credential-file <path> Credential file for discover/test (0600, explicit)
+  --credential-file <path> Credential file for discover/test/probe/bench (0600,
+                           explicit); a keyless local connection needs none
   --data-dir <path>        Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help               Show this help
 

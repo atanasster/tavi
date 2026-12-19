@@ -662,7 +662,7 @@ export const settings = {
   "settings.connection.labelLabel": "Connection label",
   "settings.connection.name": "Connection name",
   "settings.connection.requiresKey": "Server requires a key",
-  "settings.connection.localOnly": "Operator-controlled local server",
+  "settings.connection.localOnly": "Local only: chats on this server never go to a cloud model",
   "settings.connection.firstByteTimeout": "First-byte timeout (seconds)",
   "settings.connection.firstByteTimeoutLabel": "First-byte timeout in seconds",
   "settings.connection.firstByteTimeoutPlaceholder": "Default (60s cloud, 600s loopback)",
@@ -687,7 +687,7 @@ export const settings = {
   "settings.connection.remove": "Remove connection",
   "settings.connection.removeOpen": "Remove this connection…",
   "settings.connection.saveKey": "Save new key",
-  "settings.connection.saveReference": "Save reference",
+  "settings.connection.saveReference": "Save credential name",
 
   "settings.editor.saved": "Saved. Changes apply from the next message in this workspace.",
   "settings.editor.cleared": "Cleared. From the next message, this workspace follows the shipped default again.",

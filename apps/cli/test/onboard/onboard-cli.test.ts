@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
 import { offerFirstRun } from "../../src/features/onboard/first-run.js";
+import { verifyMissingFlag } from "../../src/features/onboard/flow.js";
 import type { CliIo } from "../../src/cli/io.js";
 import type { OwnerModelTarget } from "../../src/features/run/owner.js";
 import { serve } from "../../src/server/serve.js";
@@ -270,6 +271,72 @@ describe("tavi setup", () => {
     expect(missing.err).toContain("--key-file");
     expect((await tavi(["setup", "--key-file", "/tmp/k", "--data-dir", directory])).exit).toBe(2);
     expect((await tavi(["setup", "--non-interactive", "--key", "sk-or-v1-x", "--data-dir", directory])).exit).toBe(2);
+  });
+});
+
+describe("tavi setup --non-interactive on a model that does not pass", () => {
+  it("names the flag that would change a failed verify, by where the server is and why it failed", () => {
+    expect(verifyMissingFlag(true, "timeout")).toBe("--first-byte-timeout");
+    expect(verifyMissingFlag(true, "model_unavailable")).toBe("--model");
+    expect(verifyMissingFlag(true, "auth")).toBe("--model");
+    expect(verifyMissingFlag(false, "model_unavailable")).toBe("--model");
+    expect(verifyMissingFlag(false, "auth")).toBe("--key-file");
+    expect(verifyMissingFlag(false, undefined)).toBe("--key-file");
+  });
+
+  it("names the flag that would change it, holds the connection as asked, and a retry reuses it (SER8 AI-1)", async () => {
+    const chat = { unknown: true };
+    const { baseUrl } = await stub(chat);
+    const directory = directories.create("tavi-onboard-");
+    const keyFile = join(directory, "stub.key");
+    writeFileSync(keyFile, `${KEY}\n`, { mode: 0o600 });
+    const headless = [
+      "setup",
+      "--non-interactive",
+      "--preset",
+      "custom",
+      "--base-url",
+      baseUrl,
+      "--key-file",
+      keyFile,
+      "--model",
+      "m1",
+      "--local-only",
+      "--first-byte-timeout",
+      "600",
+      "--json",
+      "--data-dir",
+      directory,
+    ];
+    const failed = await tavi(headless);
+    expect(failed.exit, failed.out + failed.err).toBe(3);
+    // The model is the matter, not a key.
+    expect(JSON.parse(failed.out)).toMatchObject({ exit: 3, missing: "--model" });
+    chat.unknown = false;
+    const retried = await tavi(headless);
+    expect(retried.exit, retried.out + retried.err).toBe(0);
+    expect(retried.err).not.toContain("custom-2");
+    const listed = JSON.parse((await tavi(["models", "list", "--format", "json", "--data-dir", directory])).out) as readonly {
+      readonly connectionId: string;
+      readonly localOnly?: boolean;
+      readonly streamFirstByteSeconds?: number;
+    }[];
+    expect(listed.map((connection) => connection.connectionId)).toEqual(["custom"]);
+    expect(listed[0]).toMatchObject({ localOnly: true, streamFirstByteSeconds: 600 });
+    expect((await tavi(["setup", "--local-only", "--data-dir", directory])).exit).toBe(2);
+    // A fixed local preset whose server is not running names another preset: its address is no flag.
+    const down = await tavi([
+      "setup",
+      "--non-interactive",
+      "--preset",
+      "llamacpp",
+      "--json",
+      "--data-dir",
+      directories.create("tavi-onboard-"),
+    ]);
+    expect(down.exit, down.out + down.err).toBe(3);
+    expect(JSON.parse(down.out)).toMatchObject({ missing: "--preset" });
+    expect((await tavi(["setup", "--non-interactive", "--first-byte-timeout", "0", "--data-dir", directory])).exit).toBe(2);
   });
 });
 

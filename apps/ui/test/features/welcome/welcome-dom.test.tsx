@@ -226,6 +226,8 @@ describe("Welcome", () => {
       model: "gpt-5",
     });
     expect(sent.find((entry) => entry.payload["action"] === "set-role")?.payload).toMatchObject({ role: "fast", model: "gpt-5-mini" });
+    // After a pass the button tests again: "Retry" beside a green result read as a failure (SER8 UI-8).
+    expect(button(page, "Test again")).toBeDefined();
     // The key went once, in connect-key, and is on the page nowhere.
     expect(page.innerHTML).not.toContain("sk-test-welcome");
     expect(page.querySelector("h1")?.textContent).toBe("Choose the model Tavi thinks with");
@@ -263,6 +265,9 @@ describe("Welcome", () => {
     const page = await mount(<Routed client={client} seen={() => {}} />);
     await click(button(page, "Ollama is running with 3 models"));
     expect(page.textContent).toContain("Use qwen3-embed for meaning search");
+    // A found server says what its connection is: local-only, and how long a call waits (SER8 UI-4).
+    expect(page.textContent).toContain("Tavi keeps chats on this server local");
+    expect(page.textContent).toContain("up to 600 s");
     // A reranker is neither a chat model nor one that makes embeddings.
     expect([...page.querySelectorAll("option")].map((option) => option.textContent)).not.toContain("bge-reranker-v2");
     await click(button(page, "Verify"));

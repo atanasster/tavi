@@ -1,4 +1,4 @@
-import { ONBOARDING_STEP_KINDS, VISION_TIERS, type OnboardingStepKind, type VisionTier } from "@tavi/contracts";
+import { MAX_STREAM_TIMEOUT_SECONDS, ONBOARDING_STEP_KINDS, VISION_TIERS, type OnboardingStepKind, type VisionTier } from "@tavi/contracts";
 import { UsageError, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
@@ -84,6 +84,10 @@ export interface OnboardCommandOptions {
   readonly keyStdin?: boolean;
   readonly model?: string;
   readonly fastModel?: string;
+  /** `--local-only`: the connection is held local (a server on your own network), as `tavi models add --local-only`. */
+  readonly localOnly?: boolean;
+  /** `--first-byte-timeout`: seconds a call waits for a slow local server's first output, as `tavi models add`. */
+  readonly firstByteSeconds?: number;
   /** Headless about you, search and channels: a secret only as a file's path. */
   readonly name?: string;
   readonly timezone?: string;
@@ -154,7 +158,8 @@ command that changes a step that is done. See also: tavi onboard.
 Headless (no prompt at all):
   tavi setup --non-interactive --preset <id> [--base-url <url>]
              (--key-file <path> | --key-stdin)
-             [--model <id>] [--fast-model <id>] [--name <text>]
+             [--model <id>] [--fast-model <id>] [--local-only]
+             [--first-byte-timeout <s>] [--name <text>]
              [--timezone <iana>] [--active-hours 08:00-22:00]
              [--search <kind> [--search-key-file <path> | --search-url <url>]]
              [--channel-secret <channel>:<field>=<path>]... [--json]
@@ -166,6 +171,9 @@ Headless (no prompt at all):
   a person, so the answer names \`tavi channels pair <channel>\` as next.
 
   --base-url goes with --preset custom: its OpenAI-compatible endpoint.
+  --local-only holds the connection local (a server on your own network);
+  --first-byte-timeout <s> is how long a call waits for its first output
+  (a local model may load first: 600 is usual), as tavi models add takes them.
   A key is read only from a file or standard input, never from an argument.
   A required step that stays open exits 3, naming the flag it needs.
 
@@ -246,6 +254,7 @@ export function parseSetup(argv: readonly string[]): ParsedCommand {
       "--key-file",
       "--model",
       "--fast-model",
+      "--first-byte-timeout",
       "--name",
       "--timezone",
       "--active-hours",
@@ -256,7 +265,7 @@ export function parseSetup(argv: readonly string[]): ParsedCommand {
       "--format",
     ],
     lists: ["--channel-secret"],
-    switches: ["--plain", "--json", "--non-interactive", "--key-stdin", "--paste"],
+    switches: ["--plain", "--json", "--non-interactive", "--key-stdin", "--paste", "--local-only"],
   });
   if (parsed === "help") return { command: "help", usage };
   const [step, ...extra] = parsed.positionals;
@@ -273,6 +282,7 @@ export function parseSetup(argv: readonly string[]): ParsedCommand {
     "--key-file",
     "--model",
     "--fast-model",
+    "--first-byte-timeout",
     "--name",
     "--timezone",
     "--active-hours",
@@ -280,6 +290,14 @@ export function parseSetup(argv: readonly string[]): ParsedCommand {
     "--search-key-file",
     "--search-url",
   ].filter((flag) => parsed.flags.has(flag));
+  if (parsed.switches.has("--local-only")) headlessOnly.push("--local-only");
+  const firstByte = parsed.flags.get("--first-byte-timeout");
+  const firstByteSeconds = firstByte === undefined ? undefined : /^\d+$/u.test(firstByte) ? Number(firstByte) : Number.NaN;
+  if (firstByteSeconds !== undefined && !(firstByteSeconds >= 1 && firstByteSeconds <= MAX_STREAM_TIMEOUT_SECONDS))
+    throw new UsageError(
+      `--first-byte-timeout takes whole seconds from 1 to ${String(MAX_STREAM_TIMEOUT_SECONDS)}, not ${JSON.stringify(firstByte)}`,
+      usage,
+    );
   const secretFiles = parsed.lists.get("--channel-secret") ?? [];
   if (secretFiles.length > 0) headlessOnly.push("--channel-secret");
   if (!nonInteractive && (headlessOnly.length > 0 || parsed.switches.has("--key-stdin")))
@@ -301,6 +319,8 @@ export function parseSetup(argv: readonly string[]): ParsedCommand {
       ...(parsed.switches.has("--key-stdin") ? { keyStdin: true } : {}),
       ...(parsed.flags.get("--model") === undefined ? {} : { model: parsed.flags.get("--model") as string }),
       ...(parsed.flags.get("--fast-model") === undefined ? {} : { fastModel: parsed.flags.get("--fast-model") as string }),
+      ...(parsed.switches.has("--local-only") ? { localOnly: true } : {}),
+      ...(firstByteSeconds === undefined ? {} : { firstByteSeconds }),
       ...(parsed.flags.get("--name") === undefined ? {} : { name: parsed.flags.get("--name") as string }),
       ...(parsed.flags.get("--timezone") === undefined ? {} : { timezone: parsed.flags.get("--timezone") as string }),
       ...(parsed.flags.get("--active-hours") === undefined ? {} : { activeHours: parsed.flags.get("--active-hours") as string }),

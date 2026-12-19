@@ -195,6 +195,27 @@ describe("tavi models", () => {
     expect(catalog.find((entry) => entry.modelId === "llama3")?.state).toBe("capable");
   });
 
+  it("tests and discovers a keyless local connection offline with no --credential-file (SER8 AI-3)", async () => {
+    const directory = directories.create();
+    const added = capture();
+    expect(
+      await main(["models", "add", "box", "--base-url", baseUrl(), "--model", "llama3", "--local-only", "--data-dir", directory], {
+        io: added.io,
+      }),
+    ).toBe(EXIT.ok);
+    const tested = capture();
+    expect(await main(["models", "test", "box", "--model", "llama3", "--data-dir", directory], { io: tested.io })).toBe(EXIT.ok);
+    expect(JSON.parse(tested.stdout())).toMatchObject({ ok: true });
+    const discovered = capture();
+    expect(await main(["models", "discover", "box", "--data-dir", directory], { io: discovered.io })).toBe(EXIT.ok);
+    expect((JSON.parse(discovered.stdout()) as { models: { modelId: string }[] }).models.map((model) => model.modelId)).toContain("llama3");
+    // A connection with a real key of its own still needs the explicit file.
+    await addConnection(directory);
+    const keyed = capture();
+    await main(["models", "test", "local", "--model", "llama3", "--data-dir", directory], { io: keyed.io });
+    expect(keyed.stdout() + keyed.stderr()).toContain("--credential-file is required");
+  });
+
   it("records a failed connection test as unusable and never prints the credential", async () => {
     const directory = directories.create();
     await addConnection(directory);

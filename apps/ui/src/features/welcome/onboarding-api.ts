@@ -100,7 +100,13 @@ export const verifyTarget = (
   connectionId: string,
   model: string,
 ): Promise<Outcome<OnboardingVerifyAnswer>> =>
-  onboarding(client, { action: "verify", workspaceId, role, target: { connectionId, model } }, OnboardingVerifyAnswerSchema, 60_000);
+  // As long as the owner's test may wait: a local server's first-byte timeout, up to five minutes (SER8 AI-1).
+  onboarding(
+    client,
+    { action: "verify", workspaceId, role, target: { connectionId, model } },
+    OnboardingVerifyAnswerSchema,
+    CONNECTION_TEST_CLIENT_MS,
+  );
 
 /** The funnel's "reached": Welcome showed the step. Nothing waits on it. */
 export const reachedStep = (

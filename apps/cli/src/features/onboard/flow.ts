@@ -1,5 +1,6 @@
 import { CLOUD_PROVIDERS, rhumbKeyOf, rhumbProviderOf } from "../models/rhumb-client.js";
 import {
+  CONNECTION_TEST_CLIENT_MS,
   keyPageOf,
   LOCAL_NO_KEY_CREDENTIAL,
   MODEL_PROVIDER_PRESETS,
@@ -87,6 +88,10 @@ interface HeadlessModel {
   readonly keyStdin?: boolean;
   readonly model?: string;
   readonly fastModel?: string;
+  /** `--local-only`: the connection is held local, as `tavi models add --local-only`. */
+  readonly localOnly?: boolean;
+  /** `--first-byte-timeout`: seconds a call waits for its first output (a local model may load first). */
+  readonly firstByteSeconds?: number;
   /** `--preset custom`'s OpenAI-compatible endpoint. */
   readonly baseUrl?: string;
 }
@@ -444,11 +449,11 @@ async function verified(
 ): Promise<OnboardingVerifyAnswer["results"][number] | undefined> {
   const payload = { action: "verify", workspaceId, role, target: { connectionId, model } } as const;
   try {
-    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, 60_000)).results[0];
+    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, CONNECTION_TEST_CLIENT_MS)).results[0];
   } catch (error) {
     if (!(error instanceof TaviError) || error.details?.["code"] !== "RATE_LIMITED") throw error;
     await (deps.sleep ?? sleep)(5_000);
-    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, 60_000)).results[0];
+    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, CONNECTION_TEST_CLIENT_MS)).results[0];
   }
 }
 
@@ -538,7 +543,7 @@ async function checkModel(deps: OnboardDependencies, workspaceId: string, step: 
   if (!(await deps.prompter.confirm({ label: t("cli.onboard.ask.checkModel", { name }), default: true }))) return;
   deps.prompter.say(t("cli.onboard.say.checking"));
   const answer = await deps.transport
-    .request<OnboardingVerifyAnswer>("onboarding", { action: "verify", workspaceId, role: "main" }, 60_000)
+    .request<OnboardingVerifyAnswer>("onboarding", { action: "verify", workspaceId, role: "main" }, CONNECTION_TEST_CLIENT_MS)
     .catch((error: unknown) => error);
   const result =
     answer instanceof Error || answer === null || typeof answer !== "object" ? undefined : (answer as OnboardingVerifyAnswer).results[0];
@@ -602,7 +607,9 @@ async function modelStep(
       workspaceId: run.workspaceId,
     })
   ).workspaceDefault?.target.connectionId;
-  const { connectionId, exists } = await connectionIdFor(deps, current, choice, baseUrl, inUse);
+  // A default setup itself made on a run that did not pass (`proveRoles` binds it so the checklist says why) is no
+  // working default to protect: the retry reuses that connection, never adds `-2` beside it (SER8 AI-1).
+  const { connectionId, exists } = await connectionIdFor(deps, current, choice, baseUrl, working ? inUse : undefined);
   // Beside one that is already there: said, so a second connection is never a surprise.
   if (connectionId !== choice.preset.id)
     deps.prompter.say(wordsOf(deps)("onboard.say.besideIt", { id: choice.preset.id, connection: connectionId }));
@@ -610,7 +617,9 @@ async function modelStep(
   let key = await keyFor(deps, choice, headless);
   const store = async () => {
     // The connection at its endpoint first, then its key: the key is bound to that origin before it is stored.
-    if (exists) await deps.transport.request("models", { action: "rebind", connectionId, credentialRef: connectionId });
+    // A connection setup made itself is replaced when a flag changes how it is held; otherwise only rebound.
+    const held = headless?.localOnly === true || headless?.firstByteSeconds !== undefined;
+    if (exists && !held) await deps.transport.request("models", { action: "rebind", connectionId, credentialRef: connectionId });
     else
       await deps.transport.request("models", {
         action: "add",
@@ -621,7 +630,8 @@ async function modelStep(
             : `${choice.preset.name} ${connectionId.slice(choice.preset.id.length + 1)}`,
         baseUrl,
         credentialRef: connectionId,
-        localOnly: choice.preset.localOnly,
+        localOnly: choice.preset.localOnly || headless?.localOnly === true,
+        ...(headless?.firstByteSeconds === undefined ? {} : { streamFirstByteSeconds: headless.firstByteSeconds }),
       });
     await deps.transport.request("credentials", { action: "set", reference: connectionId, value: key });
   };
@@ -645,7 +655,12 @@ async function modelStep(
         attempt > 2 ||
         !(await deps.prompter.confirm({ label: wordsOf(deps)("cli.onboard.ask.anotherKey"), default: true }))
       )
-        throw new StepOpen("The model step is not done: its models could not be listed", "--key-file");
+        // The flag a script can change: a custom endpoint's address, another preset for a fixed local one (whose
+        // address is refused as a flag), or a cloud provider's key.
+        throw new StepOpen(
+          "The model step is not done: its models could not be listed",
+          choice.preset.baseUrl === "" ? "--base-url" : choice.preset.localOnly ? "--preset" : "--key-file",
+        );
       key = await keyFor(deps, choice, headless, true);
       await deps.transport.request("credentials", { action: "set", reference: connectionId, value: key });
       continue;
@@ -657,7 +672,11 @@ async function modelStep(
       if (headless === undefined && CLOUD_PROVIDERS.has(rhumbProviderOf(baseUrl) ?? "")) await offerRhumbKey(deps);
       return;
     }
-    if (headless !== undefined) throw new StepOpen(`The model step is not done: ${main?.advice ?? "verify failed"}`, "--key-file");
+    if (headless !== undefined)
+      throw new StepOpen(
+        `The model step is not done: ${main?.advice ?? "verify failed"}`,
+        verifyMissingFlag(choice.preset.localOnly || headless.localOnly === true, main?.errorCode),
+      );
     if (working) say(wordsOf(deps)("onboard.say.previousDefault"));
     const options: ChoiceOption[] = [
       // A local server takes no key: there is none to change.
@@ -1030,4 +1049,14 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
     }
     throw error;
   }
+}
+
+/**
+ * The flag a headless run names after a failed verify, the one that would change the outcome: a local server (a local
+ * preset, or one held local by `--local-only`) takes no key, so its timeout or its model; a cloud provider its model
+ * when the model is the matter, else its key.
+ */
+export function verifyMissingFlag(localServer: boolean, errorCode: string | undefined): string {
+  if (localServer) return errorCode === "timeout" ? "--first-byte-timeout" : "--model";
+  return errorCode === "model_unavailable" ? "--model" : "--key-file";
 }

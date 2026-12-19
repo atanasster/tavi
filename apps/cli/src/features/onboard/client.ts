@@ -269,9 +269,11 @@ export async function onboardCliCommand(
                       ...(options.keyFile === undefined ? {} : { keyFile: options.keyFile }),
                       ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
                       ...(options.keyStdin === true ? { keyStdin: true } : {}),
+                      ...(options.localOnly === true ? { localOnly: true } : {}),
                       ...definedOnly({
                         model: options.model,
                         fastModel: options.fastModel,
+                        firstByteSeconds: options.firstByteSeconds,
                         name: options.name,
                         timezone: options.timezone,
                         activeHours: options.activeHours,

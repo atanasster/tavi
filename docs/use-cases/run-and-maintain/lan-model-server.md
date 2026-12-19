@@ -13,9 +13,9 @@ Open **Settings → Models**, choose **Add connection**, and pick **Custom**. An
 
 ## 2. Enter your server address as local-only
 
-Uncheck **Server requires a key** if your server is keyless, and check **Operator-controlled local server** so Tavi treats every chat on this host as local-only. Fill in **Endpoint** (`http://ser8:9931/v1`), **Label** (`SER8`), **Connection name** (`ser8`), and **First-byte timeout (seconds)** (`600` so cold loads and large-prompt prefill never time out), then choose **Connect and discover models**.
+Uncheck **Server requires a key** if your server is keyless, and check **Local only: chats on this server never go to a cloud model** so Tavi treats every chat on this host as local-only. Fill in **Endpoint** (`http://ser8:9931/v1`), **Label** (`SER8`), **Connection name** (`ser8`), and **First-byte timeout (seconds)** (`600` so cold loads and large-prompt prefill never time out), then choose **Connect and discover models**.
 
-![Connect Custom form filled with the LAN endpoint, label, connection name, first-byte timeout, and Operator-controlled local server checked](../../assets/use-cases/run-and-maintain/lan-model-server/02-enter-your-server-address-as-local-only.webp)
+![Connect Custom form filled with the LAN endpoint, label, connection name, first-byte timeout, and Local only checked](../../assets/use-cases/run-and-maintain/lan-model-server/02-enter-your-server-address-as-local-only.webp)
 
 ## 3. Pick your chat model and bind local embeddings
 
@@ -32,7 +32,7 @@ Open **Home**, send a short prompt, and check the model line under Tavi's reply.
 
 ## What Tavi will and won't do
 
-Checking **Operator-controlled local server** (or passing `--local-only`) stamps every chat and memory created on this connection as local-only: Tavi never routes those chats to a cloud provider, never falls back to a remote model, and never lets a remote chat recall memories written on your local server ([PRIVACY.md](../../PRIVACY.md#model-calls-and-local-connections)).
+Checking **Local only** (or passing `--local-only`; the connection's own dialog shows and changes it later) stamps every chat and memory created on this connection as local-only: Tavi never routes those chats to a cloud provider, never falls back to a remote model, and never lets a remote chat recall memories written on your local server ([PRIVACY.md](../../PRIVACY.md#model-calls-and-local-connections)).
 
 ## Related
 

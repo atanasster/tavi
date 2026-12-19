@@ -3,7 +3,7 @@ import { MAX_STREAM_TIMEOUT_SECONDS, MODEL_PROVIDER_PRESETS, presetNote, type Mo
 
 import { hostOf } from "../../lib/format.js";
 import { translateCore, useT } from "../../lib/i18n.js";
-import { withParts } from "../../ui/with-parts.js";
+import { withCodeSpans, withParts } from "../../ui/with-parts.js";
 import {
   addModelConnection,
   connectionProblem,
@@ -155,7 +155,7 @@ function ConnectionDetails({
           <Button variant="ghost" size="sm" onClick={onBack}>
             {t("settings.connection.allProviders")}
           </Button>
-          {preset.note === undefined ? null : <span>{presetNote(preset, translateCore)}</span>}{" "}
+          {preset.note === undefined ? null : <span>{withCodeSpans(presetNote(preset, translateCore) ?? "")}</span>}{" "}
           <a href={preset.docsUrl} target="_blank" rel="noreferrer">
             {t("settings.connection.docs", { name: preset.name })}
           </a>
@@ -274,6 +274,7 @@ export function ManageConnectionModal({
   const [reference, setReference] = useState(connection.credentialRef);
   const initialTimeout = connection.streamFirstByteSeconds === undefined ? "" : String(connection.streamFirstByteSeconds);
   const [timeoutInput, setTimeoutInput] = useState(initialTimeout);
+  const [localOnly, setLocalOnly] = useState(connection.localOnly);
   const [key, setKey] = useState("");
   const [replace, setReplace] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -297,7 +298,8 @@ export function ManageConnectionModal({
     );
   }
   const newKey = key.trim() !== "";
-  const timeoutChanged = timeoutInput.trim() !== initialTimeout;
+  // The timeout and local-only are saved together: both are the connection's own settings, rewritten as one.
+  const settingsChanged = timeoutInput.trim() !== initialTimeout || localOnly !== connection.localOnly;
   const timeoutValid = parseFirstByteTimeout(timeoutInput).ok;
   const rebindChanged = newKey || reference !== connection.credentialRef;
   const keyField = (
@@ -326,18 +328,19 @@ export function ManageConnectionModal({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (working || (newKey && !replace) || (timeoutChanged && !timeoutValid)) return;
+          if (working || (newKey && !replace) || (settingsChanged && !timeoutValid)) return;
           act(async () => {
             if (rebindChanged) {
               const rebound = await rebindModel(client, connection.connectionId, reference, key);
               if (!rebound.ok) return rebound;
-              if (!timeoutChanged) return rebound;
+              if (!settingsChanged) return rebound;
             }
-            if (timeoutChanged) {
+            if (settingsChanged) {
               return await updateFirstByteTimeout(
                 client,
                 rebindChanged ? { ...connection, credentialRef: reference } : connection,
                 timeoutInput,
+                localOnly,
               );
             }
             return { ok: true, value: undefined };
@@ -370,9 +373,14 @@ export function ManageConnectionModal({
               step={1}
               value={timeoutInput}
               placeholder={t("settings.connection.firstByteTimeoutPlaceholder")}
-              aria-invalid={timeoutChanged && !timeoutValid}
+              aria-invalid={settingsChanged && !timeoutValid}
               onChange={(event) => setTimeoutInput(event.target.value)}
             />
+          </label>
+          {/* Shown and changed here, as `tavi models add --local-only` sets it (SER8 UI-20). */}
+          <label>
+            <input type="checkbox" checked={localOnly} onChange={(event) => setLocalOnly(event.target.checked)} />{" "}
+            {t("settings.connection.localOnly")}
           </label>
           <details className="connection-advanced">
             <summary className="disclosure">{t("settings.connection.reference")}</summary>
@@ -413,15 +421,15 @@ export function ManageConnectionModal({
               </Button>
             )}
           </section>
-          {timeoutChanged && !timeoutValid ? <Failure alert={false}>{t("settings.setup.badFirstByteTimeout")}</Failure> : null}
+          {settingsChanged && !timeoutValid ? <Failure alert={false}>{t("settings.setup.badFirstByteTimeout")}</Failure> : null}
           <FormFailure message={failure} />
           <FormActions
             saving={working}
-            disabled={(newKey && !replace) || (timeoutChanged && !timeoutValid) || (!rebindChanged && !timeoutChanged)}
+            disabled={(newKey && !replace) || (settingsChanged && !timeoutValid) || (!rebindChanged && !settingsChanged)}
             label={
               newKey
                 ? t("settings.connection.saveKey")
-                : timeoutChanged && !rebindChanged
+                : settingsChanged && !rebindChanged
                   ? t("settings.connection.saveSettings")
                   : t("settings.connection.saveReference")
             }

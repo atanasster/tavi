@@ -118,11 +118,12 @@ export async function rebindModel(
     : result;
 }
 
-/** Updates a connection's first-byte timeout (blank resets to the default). */
+/** Updates a connection's first-byte timeout (blank resets to the default) and whether it is local-only. */
 export async function updateFirstByteTimeout(
   client: SettingsClient,
   connection: ConnectionSummary,
   raw: string,
+  localOnly: boolean = connection.localOnly,
 ): Promise<Outcome<string | undefined>> {
   const parsed = parseFirstByteTimeout(raw);
   if (!parsed.ok) return { ok: false, message: translateNow("settings.setup.badFirstByteTimeout") };
@@ -131,7 +132,7 @@ export async function updateFirstByteTimeout(
     connectionId: connection.connectionId,
     label: connection.label,
     baseUrl: connection.baseUrl,
-    localOnly: connection.localOnly,
+    localOnly,
     credentialRef: connection.credentialRef,
     streamFirstByteSeconds: parsed.value ?? "default",
   });

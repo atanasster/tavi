@@ -669,12 +669,6 @@ async function verifyRole(
       advice: coreIn(await localeFor(deps, workspaceId))("onboard.say.providedBy", { provider: target.providedBy }),
     };
   const preset = presetOf(target.baseUrl)?.id;
-  const context = {
-    ...(preset === undefined ? {} : { preset }),
-    model: target.model,
-    baseUrl: target.baseUrl,
-    timeoutMs: DEFAULT_TEST_TIMEOUT_MS,
-  };
   const answer = await config.models({ action: "test", connectionId: target.connectionId, model: target.model, workspaceId });
   // The command refused to test (a guard, a gone connection): its own reason, and nothing recorded of the model.
   if (!answer.ok)
@@ -685,6 +679,14 @@ async function verifyRole(
     readonly transient?: boolean;
     readonly failureCode?: string;
     readonly message?: string;
+    readonly timeoutMs?: number;
+  };
+  // The wait the test itself had: a local server's first-byte timeout, not a fixed 20 s (SER8 AI-1).
+  const context = {
+    ...(preset === undefined ? {} : { preset }),
+    model: target.model,
+    baseUrl: target.baseUrl,
+    timeoutMs: tested.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS,
   };
   const at = deps.now().toISOString();
   const record = async (ok: boolean, extra: { readonly toolsOk?: boolean; readonly errorCode?: string }) =>

@@ -1221,7 +1221,9 @@ tabs above the page. It has these views:
   since vectors from two models cannot be compared, and its **Test** sends one
   embedding rather than a chat. Below, the
   connections, each with its model count, **Rediscover**, and **Manage**
-  (replace its key, rebind its credential, remove it). Each connection has
+  (replace its key, rebind its credential, change its first-byte timeout,
+  turn **Local only** on or off as `tavi models add --local-only` does, remove
+  it). Each connection has
   **Native video**, except a provider-managed one or an endpoint that takes no
   video: a switch for each model that reads video, which sends it whole clips
   in an attended chat instead of frames once you confirm what leaves the

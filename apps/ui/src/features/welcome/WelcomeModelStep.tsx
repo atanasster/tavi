@@ -7,6 +7,7 @@ import {
   MODEL_PROVIDER_PRESETS,
   ONBOARDING_ENV_KEYS,
   presetNote,
+  STREAM_LOCAL_FIRST_BYTE_SECONDS,
   type ModelProviderPreset,
   type OnboardingConnectAnswer,
   type OnboardingDetectAnswer,
@@ -31,7 +32,7 @@ import {
   verifyTarget,
 } from "./onboarding-api.js";
 import { type StepProps, useFocusOnEnter, Working } from "./WelcomeStepParts.js";
-import { withParts } from "../../ui/with-parts.js";
+import { withCodeSpans, withParts } from "../../ui/with-parts.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
@@ -284,7 +285,7 @@ function KeyForm(
   };
   return (
     <div className="welcome-key" ref={entered}>
-      {props.preset.note === undefined ? null : <Notice>{presetNote(props.preset, translateCore)}</Notice>}
+      {props.preset.note === undefined ? null : <Notice>{withCodeSpans(presetNote(props.preset, translateCore) ?? "")}</Notice>}
       {props.preset.id === "openrouter" && !pasting ? (
         <div className="actions">
           <Button variant="ghost" onClick={props.onBack}>
@@ -510,6 +511,9 @@ function RolePicker(
   const keyRefused = mainResult?.ok === false && mainResult.errorCode === "auth";
   return (
     <div className="welcome-roles" ref={entered}>
+      {/* What a local server's connection is — local-only, and how long a call waits — said whether it was found or
+          typed (SER8 UI-4). */}
+      {props.preset.localOnly ? <p>{t("welcome.key.localHeld", { seconds: String(STREAM_LOCAL_FIRST_BYTE_SECONDS) })}</p> : null}
       <p>
         <Field id={mainId} label={t("welcome.roles.main")}>
           <Select value={main} onChange={(event) => setMain(event.target.value)}>
@@ -551,7 +555,8 @@ function RolePicker(
           </Button>
         ) : null}
         <Button variant="primary" disabled={working !== undefined || main === ""} onClick={() => void verify()}>
-          {mainResult === undefined ? t("welcome.roles.verify") : t("welcome.roles.retry")}
+          {/* After a pass it tests again; "Retry" read as a failure beside a green result (SER8 UI-8). */}
+          {mainResult === undefined ? t("welcome.roles.verify") : mainResult.ok ? t("welcome.roles.testAgain") : t("welcome.roles.retry")}
         </Button>
       </div>
       {working === undefined ? null : <Working>{working}</Working>}

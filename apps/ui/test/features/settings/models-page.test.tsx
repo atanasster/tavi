@@ -535,4 +535,23 @@ describe("the Models page", () => {
     await click(byText("Remove connection"));
     expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "remove", connectionId: "local" });
   });
+
+  it("shows whether a connection is local-only and changes it, as tavi models add --local-only does (SER8 UI-20)", async () => {
+    const fake = owner({ connections: [local], roles: { workspaceDefault: null, resolved: [], roles: [] } });
+    await mount(
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser />
+      </InWorkspace>,
+    );
+    await click(byLabel("Manage Local"));
+    const box = [...document.querySelectorAll("label")]
+      .find((label) => label.textContent?.includes("Local only: chats on this server never go to a cloud model"))
+      ?.querySelector("input");
+    expect(box?.checked).toBe(true);
+    // Nothing changed: the save names what it would save, and is off.
+    expect(byText("Save credential name")?.disabled).toBe(true);
+    await click(box ?? null);
+    await click(byText("Save changes"));
+    expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "add", connectionId: "local", localOnly: false });
+  });
 });

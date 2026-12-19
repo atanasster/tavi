@@ -78,7 +78,7 @@ export const plugins = {
   "plugins.onboarding.title": "Welcome to Tavi",
   "plugins.onboarding.model.title": "Choose the model Tavi thinks with",
   "plugins.onboarding.model.body":
-    "Tavi needs one model to answer you. A cloud provider takes a key and bills per use; OpenRouter is one key for many models. A model on this computer (Ollama, LM Studio) is free and private, but small ones handle agent work less well.\nThe key is stored in Tavi's credentials file on this computer, never in a chat.",
+    "Tavi needs one model to answer you. A cloud provider takes a key and bills per use; OpenRouter is one key for many models. A model on this computer (Ollama, llama.cpp, LM Studio) is free and private, but small ones handle agent work less well.\nThe key is stored in Tavi's credentials file on this computer, never in a chat.",
   "plugins.onboarding.about.title": "About you",
   "plugins.onboarding.about.body":
     "Your name and time zone, so Tavi addresses you and says times in your zone. They are saved in this workspace's settings and, when memory is on, as two preferences you can see and forget.",

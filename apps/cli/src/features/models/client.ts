@@ -1,7 +1,14 @@
 import { createLocalCredentialStore } from "../credentials/store.js";
 import { emitJson, isTextOutput } from "../../cli/output.js";
 import { EXIT, reportRefusal } from "../../cli/exit.js";
-import { CONNECTION_TEST_CLIENT_MS, TaviError, type ModelsWriteResult, type ModelRole, DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
+import {
+  CONNECTION_TEST_CLIENT_MS,
+  LOCAL_NO_KEY_CREDENTIAL,
+  TaviError,
+  type ModelsWriteResult,
+  type ModelRole,
+  DEFAULT_WORKSPACE_ID,
+} from "@tavi/contracts";
 import { ENCRYPTED_SECRET_FAMILY, ModelConfigService, createSessionSecretStore } from "@tavi/runtime";
 import {
   connectionDocument,
@@ -169,10 +176,7 @@ export async function modelsCommand(
           return printModelsResult(options.action, connectionRecord(connection), io);
         }
         case "discover": {
-          const credentialFile = requireFlag(options.credentialFile, "--credential-file");
-          const discovered = await discoverAndRecord(service, requireConnection(options), (credentialRef) =>
-            credentialResolver(credentialFile, credentialRef)(),
-          );
+          const discovered = await discoverAndRecord(service, requireConnection(options), offlineCredential(options));
           return printModelsResult(options.action, discovered, io);
         }
         case "video": {
@@ -184,8 +188,7 @@ export async function modelsCommand(
           return printModelsResult(options.action, result, io);
         }
         case "probe": {
-          const resolve = (credentialRef: string) =>
-            credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)();
+          const resolve = offlineCredential(options);
           if (options.probe === "video") {
             // The decoder's host is loaded for this probe alone: the other model commands never load `@tavi/plugin-video`.
             // Without its pack, the probe is refused with how to install it.
@@ -212,7 +215,7 @@ export async function modelsCommand(
             service,
             requireConnection(options),
             options.model,
-            (credentialRef) => credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)(),
+            offlineCredential(options),
             options.dataDirectory,
             {
               budgetMs: await glanceBudgetMsOf(store.asPort().repositories, DEFAULT_WORKSPACE_ID),
@@ -223,9 +226,7 @@ export async function modelsCommand(
         case "test": {
           // Resolved lazily, inside the generation: a missing `--credential-file`
           // is a failed test to record, not a usage error before it.
-          const result = await testAndRecord(service, requireConnection(options), options.model, (credentialRef) =>
-            credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)(),
-          );
+          const result = await testAndRecord(service, requireConnection(options), options.model, offlineCredential(options));
           return printModelsResult(options.action, result, io);
         }
         case "roles":
@@ -385,6 +386,21 @@ function parseFallback(value: string): { connectionId: string; model: string } {
     throw new TaviError("INVALID_INPUT", `--fallback expects connection/model, received ${value}`);
   }
   return { connectionId: value.slice(0, separator), model: value.slice(separator + 1) };
+}
+
+/**
+ * The credential an offline discover, test, probe or bench sends: `--credential-file`'s, or — for a keyless local
+ * connection, whose stored credential is the placeholder `models add` gave it — that placeholder, so
+ * `tavi models test local` needs no file (SER8 AI-3). Any real key still needs the explicit file.
+ */
+function offlineCredential(options: { readonly credentialFile?: string; readonly dataDirectory: string }) {
+  return async (credentialRef: string): Promise<string | null> => {
+    if (options.credentialFile !== undefined) return await credentialResolver(options.credentialFile, credentialRef)();
+    // A store that cannot be read fails as itself, not as a missing flag.
+    const stored = await createLocalCredentialStore(options.dataDirectory).getSecret(credentialRef);
+    if (stored === LOCAL_NO_KEY_CREDENTIAL) return stored;
+    return await credentialResolver(requireFlag(options.credentialFile, "--credential-file"), credentialRef)();
+  };
 }
 
 /**
