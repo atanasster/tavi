@@ -11,6 +11,7 @@ import {
   joinLabels,
   labelSummary,
   type ContentLabel,
+  type SourceKind,
 } from "./content-label.js";
 import { isKnownNavigation, isKnownUrl, navigationKeyOf, normalizeUrl, KNOWN_URL_LIMITS } from "./known-url.js";
 import { hostAndPathOf } from "./url-text.js";
@@ -1179,8 +1180,41 @@ function coversAll(matchers: readonly (string | undefined)[], subjects: readonly
 /** The reason a verdict carries when its card text held characters that would hide or reorder what is shown. */
 const HIDDEN_CHARACTERS_REASON = "the call's text holds hidden or control characters, shown as ⟨…⟩ marks";
 
-/** The reason a verdict carries when the conversation is tainted; front ends show taint their own way. */
-const TAINT_REASON = "the conversation contains untrusted content from the web or a document";
+/** How every taint reason begins: front ends show taint their own way, and know the reason by it (`isTaintReason`). */
+const TAINT_REASON_PREFIX = "the conversation contains untrusted content";
+
+/** Where untrusted content came from, as a taint reason says it, by the label's source. */
+const TAINT_SOURCE_WORDS: Readonly<Record<SourceKind, string>> = {
+  web: "from the web",
+  search: "from a web search",
+  email: "from an email",
+  "chat-other": "from someone else in a chat",
+  "chat-forward": "from a forwarded message",
+  attachment: "from an attachment",
+  download: "from a download",
+  mcp: "from an MCP server",
+  plugin: "from a plugin",
+  agent: "from another agent",
+  "past-chat": "from a past chat",
+  "routine-output": "from a routine's output",
+  heartbeat: "from a heartbeat check",
+  sandbox: "from a sandbox run",
+  webhook: "from a webhook",
+  device: "from what the device's camera read",
+  "unknown-source": "from the web or a document",
+};
+
+/**
+ * The reason a verdict carries when the conversation is tainted, naming where the content came from (at most three
+ * sources): a camera read is not "the web or a document" (SER8 DEV-5). A label with no named source keeps those words.
+ */
+export function taintReasonOf(label: ContentLabel | undefined): string {
+  const named = (label?.sources ?? []).filter((source) => source !== "unknown-source");
+  if (named.length === 0) return `${TAINT_REASON_PREFIX} ${TAINT_SOURCE_WORDS["unknown-source"]}`;
+  const words = named.slice(0, 3).map((source) => TAINT_SOURCE_WORDS[source]);
+  const listed = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  return `${TAINT_REASON_PREFIX} ${listed}${named.length > 3 ? " and more" : ""}`;
+}
 
 /**
  * The reason an injection-detector hit adds:
@@ -1223,7 +1257,7 @@ export function withInjectionWarning(verdict: GateVerdict, reasons: readonly str
 
 /** Whether a verdict reason is the taint reason, which front ends show as their own line. */
 export function isTaintReason(reason: string): boolean {
-  return reason === TAINT_REASON;
+  return reason.startsWith(`${TAINT_REASON_PREFIX} from `);
 }
 
 /** What an unattended run reads of one approval request entry to decide whether its own policy may answer it. */
@@ -1492,7 +1526,7 @@ export function evaluateGate(given: GateEvaluationInput): GateVerdict {
   const assessment = input.assessment;
   const subjects = assessment?.subjects ?? [];
   const reasons = [...(assessment?.reasons ?? [])];
-  if (input.tainted) reasons.push(TAINT_REASON);
+  if (input.tainted) reasons.push(taintReasonOf(input.label));
   // A card that would hide part of what is approved — a terminal control, a bidi override, an invisible
   // character — is shown with each one marked, says so, and is asked about as high risk.
   const hides = displayHides(assessment?.display, assessment?.reasons ?? []);

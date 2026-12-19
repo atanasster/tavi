@@ -13,7 +13,8 @@ import {
   windowsCommandLine,
 } from "../../src/features/service/unit.js";
 import { WINDOWLESS_FINAL, WINDOWLESS_RESTART_MS, runWindowless } from "../../src/server/windowless.js";
-import { serviceCommand } from "../../src/features/service/client.js";
+import { modelServerPortNote, serviceCommand } from "../../src/features/service/client.js";
+import { createServer, type AddressInfo } from "node:net";
 import { planningReferences } from "../support/planning-reference.js";
 
 /**
@@ -602,6 +603,52 @@ describe("tavi service unit for a normal user (INST-15, DEV-19)", () => {
     expect(root.stdout()).toContain("User=tavi");
     expect(root.stdout()).toContain("After=network-online.target\n");
     expect(root.stderr()).not.toContain("note: this is a user unit");
+  });
+
+  it("says why a device's owner is a system unit running as tavi when nobody named --user (SER8 DEV-19)", async () => {
+    const printed = capture();
+    expect(
+      await withoutSudo(() =>
+        serviceCommand({ ...options, deviceDirectory: "/run/tavi-device" }, printed.io, { euid: 1000, localFilesystem: local }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(printed.stdout()).toContain("User=tavi");
+    expect(printed.stderr()).toContain("note: this is a system unit that runs as the tavi account");
+    expect(printed.stderr()).toContain("the device folder (--device-dir) is made by the system's service manager");
+    // Named, nothing to explain.
+    const named = capture();
+    expect(
+      await withoutSudo(() =>
+        serviceCommand({ ...options, deviceDirectory: "/run/tavi-device", user: "tavi" }, named.io, { euid: 1000, localFilesystem: local }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(named.stderr()).not.toContain("note: this is a system unit");
+    // With --allow-root and no --user, the device folder has no account: refused, with no note of the tavi account.
+    const root = capture();
+    expect(
+      await withoutSudo(() =>
+        serviceCommand({ ...options, dataDirectory: "/var/lib/tavi/data", deviceDirectory: "/run/tavi-device", allowRoot: true }, root.io, {
+          euid: 1000,
+          localFilesystem: local,
+        }),
+      ),
+    ).toBe(EXIT.usage);
+    expect(root.stderr()).toContain("--device-dir is for a system unit with its own --user");
+    expect(root.stderr()).not.toContain("note: this is a system unit that runs as the tavi account");
+  });
+
+  it("warns when the model server's port is already taken on this computer (SER8 DEV-19)", async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      expect(await modelServerPortNote(port, "llama")).toBe(
+        `something on this computer already listens on 127.0.0.1:${String(port)}, where this unit's llama server would: it would fail to start and restart again and again. Stop what holds the port first, or run this server by hand.`,
+      );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    expect(await modelServerPortNote(port, "llama")).toBeUndefined();
   });
 
   it("keeps a system unit when the command line asks for one, and warns of paths in another account's home", async () => {

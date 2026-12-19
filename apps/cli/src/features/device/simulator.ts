@@ -247,6 +247,8 @@ export interface SimulatorOptions {
   readonly utterances: readonly (string | SimulatedStep)[];
   /** Where the device's speech is written: `00-start.wav`, then one `NN-reply.wav` per utterance, and `transcript.txt`. */
   readonly outDirectory: string;
+  /** Aborted by Ctrl-C or a stop: the run ends there, its transcript written with what it got to (SER8 DEV-1). */
+  readonly stopped?: AbortSignal;
   readonly approve?: SimulatedApproval;
   /**
    * Barge in: once a reply has said this many chunks, the next WAV is spoken
@@ -366,7 +368,23 @@ export async function simulateDevice(
 ): Promise<SimulatedRun> {
   const log: string[] = [];
   try {
-    return await simulateTurns(client, options, engines, log);
+    const turns = simulateTurns(client, options, engines, log);
+    const { stopped } = options;
+    if (stopped === undefined) return await turns;
+    // Left behind once stopped: its calls fail as the connection closes, with nobody to tell.
+    turns.catch(() => undefined);
+    const ended = new Promise<never>((_resolve, reject) => {
+      const stop = () =>
+        reject(
+          new TaviError(
+            "ABORTED",
+            `stopped before the run ended: what was heard and said so far is in ${join(options.outDirectory, "transcript.txt")}`,
+          ),
+        );
+      if (stopped.aborted) stop();
+      else stopped.addEventListener("abort", stop, { once: true });
+    });
+    return await Promise.race([turns, ended]);
   } catch (error) {
     log.push(`! ${error instanceof Error ? error.message : String(error)}`);
     throw error;
@@ -437,6 +455,11 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
     });
     await reconnecting;
   };
+  /**
+   * How long to wait for the owner's next event: `--within`, else the default, raised to the reply wait the owner's
+   * settings give for a local chat model, which may load first (SER8 DEV-1).
+   */
+  let waitMs = options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS;
   let requests = 0;
   /** The owner's answer to `payload`: sent again once connected again when the owner's close cut it off. */
   const answerOf = async (payload: unknown, onResponse?: (result: unknown) => void, reconnectsOwn = false) => {
@@ -445,7 +468,7 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
     for (let attempt = 0; ; attempt += 1) {
       if (reconnectsOwn)
         return await current.request("device", payload, requestId, {
-          timeoutMs: options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS,
+          timeoutMs: waitMs,
           ...(onResponse === undefined ? {} : { onResponse: (response) => onResponse(response.result) }),
         });
       if (reconnecting !== undefined) await reconnecting;
@@ -453,7 +476,7 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
       // A call the close cut off is answered as refused, or throws: either way, sent again once connected again.
       try {
         const answer = await current.request("device", payload, requestId, {
-          timeoutMs: options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS,
+          timeoutMs: waitMs,
           ...(onResponse === undefined ? {} : { onResponse: (response) => onResponse(response.result) }),
         });
         if (answer.ok || !dropped || options.reconnect === undefined || attempt > 0) return answer;
@@ -488,6 +511,7 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
   };
   const picture = options.camera === undefined ? undefined : cameraPictureOf(options.camera);
   const settings = await ask<DeviceSettingsResult>({ action: "settings" });
+  if (options.eventTimeoutMs === undefined && settings.replyWithinMs !== undefined) waitMs = Math.max(waitMs, settings.replyWithinMs);
   let looks = 0;
   // The simulated sidecar listens as a real one does: for the board's load always, for the camera when it has a picture.
   // It holds one camera that crops every zone: it answers with the same picture, and says which zone it was asked for.
@@ -603,7 +627,7 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
     log.push(sensor === undefined ? `> ${heard.text}` : `* ${sensor}`);
     const audio: Int16Array[] = [];
     const utteranceId = `sim-${run}-u${String(index)}`;
-    const events = new EventQueue(options.eventTimeoutMs ?? DEFAULT_EVENT_TIMEOUT_MS, time);
+    const events = new EventQueue(waitMs, time);
     queues.add(events);
     const off = onEvent((frame) => {
       if (frame.subscriptionId !== undefined && frame.subscriptionId === events.subscriptionId) events.push(frame.event);

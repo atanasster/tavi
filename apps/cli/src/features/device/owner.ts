@@ -97,6 +97,8 @@ export interface DeviceCommandDependencies {
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
   /** The workspace's turn-taking settings (`voiceTurnTakingOf`). */
   readonly turnTakingOf: (workspaceId: string) => Promise<VoiceTurnTaking>;
+  /** How long a reply may take to begin on the workspace's local chat model (`DeviceSettingsResult.replyWithinMs`). */
+  readonly replyWithinMsOf?: (workspaceId: string) => Promise<number | undefined>;
   /** The model-call scheduler's state, when one runs (`DeviceSettingsResult.scheduler`). */
   readonly schedulerStatus?: () => NonNullable<DeviceSettingsResult["scheduler"]> | undefined;
   /** The motion controller's line, when the owner has one (`DeviceSettingsResult.motion`). */
@@ -362,6 +364,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     }
     const hints = await deps.hintsOf?.();
     const scheduler = deps.schedulerStatus?.();
+    const replyWithinMs = await deps.replyWithinMsOf?.(workspaceId);
     return {
       ok: true,
       result: {
@@ -374,6 +377,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         sensors: await sensorStatus(deps),
         ...(deps.reflexesOf === undefined ? {} : { reflexes: await deps.reflexesOf() }),
         ...(deps.simulateQos === undefined ? {} : { simulated: true }),
+        ...(replyWithinMs === undefined ? {} : { replyWithinMs }),
         ...(deps.qosStatus === undefined ? {} : { qos: deps.qosStatus() }),
         ...(deps.motionStatus === undefined ? {} : { motion: deps.motionStatus() }),
         // No hints, none sent: a sidecar takes an answer without them as an empty list.

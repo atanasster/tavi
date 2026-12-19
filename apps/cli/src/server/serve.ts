@@ -64,6 +64,7 @@ import {
 } from "../features/device/world.js";
 import { deviceStateEvent, inspectDeviceLine, inspectDeviceState } from "../features/inspect/device.js";
 import { heartbeatTickEvent } from "@tavi/agent-host/heartbeat-host";
+import { providerConnectionOf, streamDeadlinesOf, type ProviderConnection } from "@tavi/agent-host/models";
 import { inspectSnapshot, type InspectSnapshotDependencies } from "../features/inspect/snapshot.js";
 import { createDeviceCamera, type CaptureRequest, type DeviceCamera } from "../features/device/camera.js";
 import {
@@ -696,6 +697,7 @@ export async function serve(
       model: runtimeOptions.defaultModel,
       workspaceId: DEFAULT_WORKSPACE_ID,
     },
+    startupConnections: runtimeOptions.providers,
     startupProviders: runtimeOptions.providers.map((provider) => ({
       baseUrl: provider.baseUrl,
       credentialRef: provider.credentialRef,
@@ -1235,6 +1237,8 @@ const DISPATCHED_IPC_COMMANDS = [
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
 interface DispatchState {
+  /** The model connections the command line configured, whole: a device's reply wait reads one (`localReplyWithinMs`). */
+  readonly startupConnections: readonly ProviderConnection[];
   /** Set once shutdown begins: no new command is started after it. */
   stopping: boolean;
   /** A device owner's log of its spoken turns' stages (`stages.jsonl` in its state folder), set once it opens. */
@@ -4138,6 +4142,7 @@ async function dispatchCommand(
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
         localeOf: workspaceLocaleOf(repositories.workspaceSettings),
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
+        replyWithinMsOf: async (workspace) => await localReplyWithinMs(runtime, state.startupConnections, workspace),
         // The person's own sectors, then those approved memories learned (`DEVICE_PREFERENCE_KEYS`).
         voiceDirectionsOf: async (workspace) =>
           withLearnedSectors(
@@ -4833,4 +4838,27 @@ function taskNotFound(
 ): IpcRefusal | undefined {
   if (task !== undefined && (input.workspaceId === undefined || task.workspaceId === input.workspaceId)) return undefined;
   return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.taskId });
+}
+
+/**
+ * How long a device reply may take to begin (`DeviceSettingsResult.replyWithinMs`): the first-byte timeout of the
+ * workspace's chat model when its connection is local, which may load the model first; undefined for a remote one,
+ * which answers within the simulator's own default (SER8 DEV-1).
+ */
+async function localReplyWithinMs(
+  runtime: TaviRuntime,
+  startupProviders: readonly ProviderConnection[],
+  workspaceId: string,
+): Promise<number | undefined> {
+  const target = await runtime.localChats.chatModelOf(workspaceId, undefined);
+  if (target === undefined || (await runtime.localChats.locality(target.connectionId)) !== "local") return undefined;
+  // The stored connection first, as the runtime reads it; else the one the command line configured.
+  const stored = (await runtime.store.asPort().repositories.modelConfig.listConnections()).find(
+    (entry) => entry.connectionId === target.connectionId,
+  );
+  const connection =
+    stored === undefined
+      ? startupProviders.find((provider) => provider.connectionId === target.connectionId)
+      : providerConnectionOf(stored);
+  return connection === undefined ? undefined : streamDeadlinesOf(connection, { model: target.model }).firstByteMs;
 }

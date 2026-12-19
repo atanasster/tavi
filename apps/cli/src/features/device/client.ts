@@ -47,6 +47,7 @@ import { checkSidecar, sidecarReportText } from "./sidecar-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SIMULATED_SCREEN_CAPABILITIES, touchOf } from "./display-sim.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
+import { onInterrupt } from "../../shared/interrupt.js";
 
 /** What `tavi device` reaches beyond its options; a test passes its own. */
 export interface DeviceCliHost {
@@ -376,8 +377,11 @@ function stageLines(stages: ReturnType<typeof stageSummary>): readonly string[] 
   if (stages.turns === 0) return ["spoken turns: none logged yet"];
   const of = (name: string, stage: { readonly p50: number; readonly p95: number } | undefined) =>
     stage === undefined ? [] : [`  ${name}: p50 ${String(stage.p50)} ms, p95 ${String(stage.p95)} ms`];
+  const models = stages.turns - stages.intents;
   return [
-    `spoken turns (the last ${String(stages.turns)}):`,
+    // Fast intents apart from the model's turns: they answer in milliseconds, and would hide a slow model (SER8 DEV-10).
+    `spoken turns (the last ${String(stages.turns)}): ${String(models)} answered by the model, ${String(stages.intents)} fast intent${stages.intents === 1 ? "" : "s"}`,
+    ...of("a fast intent's answer", stages.intentDone),
     ...of("silence that ended the utterance (device)", stages.endpoint),
     ...of("end of speech to first audio (device)", stages.firstAudio),
     ...of("transcript after end of speech (device)", stages.stt),
@@ -510,11 +514,15 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
   let screenClient: IpcClient | undefined;
   /** The connections made again after the owner closed one: each is closed at the end, as the first is. */
   const reconnected: IpcClient[] = [];
+  // Ctrl-C or a stop ends the run with its transcript written, not silently (SER8 DEV-1).
+  const stopping = new AbortController();
+  const stopListening = onInterrupt(() => stopping.abort());
   try {
     if (options.display !== undefined) screenClient = await host.connect(deviceDirectoryOf(options), "display");
     const run = await simulateDevice(client, {
       utterances,
       outDirectory,
+      stopped: stopping.signal,
       ...(options.approve === undefined ? {} : { approve: options.approve }),
       ...definedOnly({
         interruptAfter: options.interruptAfter,
@@ -550,6 +558,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
     );
     return run.turns.some((turn) => turn.ended === "failed") ? EXIT.unavailable : EXIT.ok;
   } finally {
+    stopListening();
     await screenClient?.close();
     for (const again of reconnected) again.close();
     await client.close();

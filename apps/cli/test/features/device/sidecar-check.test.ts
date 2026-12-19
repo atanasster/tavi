@@ -11,7 +11,7 @@ import {
 } from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { wavOf } from "../../../src/features/device/audio.js";
 import { SIMULATED_SCREEN_CAPABILITIES } from "../../../src/features/device/display-sim.js";
@@ -414,5 +414,41 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
     expect(reconnects).toBe(0);
     // The transcript is written however the run ends, with why it ended.
     expect(readFileSync(join(out, "transcript.txt"), "utf8")).toContain("! the owner refused: not now");
+  });
+
+  it("waits as long as the owner's local model may take, and a stop ends the run with its transcript (SER8 DEV-1)", async () => {
+    const waits: (number | undefined)[] = [];
+    const actions: string[] = [];
+    const slow = {
+      request: async (_command: string, payload: { readonly action: string }, _id: string, options?: { readonly timeoutMs?: number }) => {
+        actions.push(payload.action);
+        waits.push(options?.timeoutMs);
+        if (payload.action !== "settings") return await new Promise(() => {});
+        return {
+          ok: true,
+          result: {
+            language: "en",
+            followUpMs: 5_000,
+            endpointMs: 700,
+            questionEndpointMs: 1_200,
+            phrases: { startingUp: "Starting up." },
+            fillers: {},
+            resumeWithinMs: 1_500,
+            replyWithinMs: 600_000,
+          },
+        };
+      },
+      onEvent: () => () => {},
+      onClose: () => () => {},
+    } as unknown as IpcClient;
+    const out = join(directories.create(), "out");
+    const stopping = new AbortController();
+    const run = simulateDevice(slow, { utterances: script(join(out, "..")), outDirectory: out, stopped: stopping.signal });
+    await vi.waitFor(() => expect(actions.length).toBeGreaterThan(1));
+    stopping.abort();
+    await expect(run).rejects.toThrow(`stopped before the run ended: what was heard and said so far is in ${join(out, "transcript.txt")}`);
+    // The settings' own call waits the default; every call after them, the local model's first-byte wait.
+    expect(waits.slice(1).every((wait) => wait === 600_000)).toBe(true);
+    expect(readFileSync(join(out, "transcript.txt"), "utf8")).toContain("! stopped before the run ended");
   });
 });

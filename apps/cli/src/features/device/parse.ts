@@ -187,8 +187,8 @@ Options:
                              utterance before it ends (device partial)
   --within <ms>              (check-sidecar) How long each step is waited for
                              (default: 30000); (simulate) how long the owner
-                             may send nothing in a turn (default: 60000; a
-                             local model on a CPU may need longer)
+                             may send nothing in a turn (default: 60000, or
+                             the first-byte wait of a local chat model)
   --unattended               (check-sidecar) Nobody is at the device: what needs
                              a person is skipped unless the sidecar does it of
                              itself, as tavi device simulate does

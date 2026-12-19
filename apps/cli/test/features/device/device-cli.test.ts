@@ -381,13 +381,16 @@ describe("tavi device", () => {
     }));
     // The owner's log is in its state folder, under the data directory.
     mkdirSync(join(data, "device-state"), { mode: 0o700 });
-    writeFileSync(join(data, "device-state", "stages.jsonl"), `${turns.map((turn) => JSON.stringify(turn)).join("\n")}\n`);
+    // A fast intent, answered with no model (SER8 DEV-10): counted apart, its quick answer kept out of the turns' end.
+    const intent = { at: "2026-12-03T08:00:03.000Z", doneMs: 30, end: "task.completed", intent: true };
+    writeFileSync(join(data, "device-state", "stages.jsonl"), `${[...turns, intent].map((turn) => JSON.stringify(turn)).join("\n")}\n`);
     const host = hostWith({
       board: async () => ({ clockSynced: false, power: { now: ["under-voltage"], sinceBoot: ["under-voltage", "throttled"] } }),
     });
     const io = capture();
     expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, host)).toBe(EXIT.ok);
-    expect(io.out()).toContain("spoken turns (the last 3):");
+    expect(io.out()).toContain("spoken turns (the last 4): 3 answered by the model, 1 fast intent");
+    expect(io.out()).toContain("a fast intent's answer: p50 30 ms, p95 30 ms");
     expect(io.out()).toContain("to the first word said: p50 800 ms, p95 1200 ms");
     expect(io.out()).toContain("to the end: p50 2400 ms, p95 3600 ms");
     expect(io.out()).toContain("clock: not synchronised");
@@ -395,7 +398,7 @@ describe("tavi device", () => {
     const json = capture();
     expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), json.io, host)).toBe(EXIT.ok);
     expect(JSON.parse(json.out())).toMatchObject({
-      stages: { turns: 3, firstSpeech: { p50: 800, p95: 1_200 }, done: { p50: 2_400, p95: 3_600 } },
+      stages: { turns: 4, intents: 1, intentDone: { p50: 30, p95: 30 }, firstSpeech: { p50: 800, p95: 1_200 }, done: { p50: 2_400, p95: 3_600 } },
       board: { clockSynced: false, power: { now: ["under-voltage"] } },
     });
   });

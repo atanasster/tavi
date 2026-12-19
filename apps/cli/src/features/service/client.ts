@@ -9,6 +9,7 @@ import {
   renderDisplayUnit,
   renderModelServerUnit,
   DEFAULT_MODEL_ACCOUNT,
+  MODEL_SERVER_DEFAULTS,
 } from "./device-unit.js";
 import {
   foreignHomeWarnings,
@@ -20,6 +21,7 @@ import {
   type SystemdServiceOptions,
 } from "./unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { hostname, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import type { ServiceCommandOptions } from "./parse.js";
@@ -104,6 +106,8 @@ export interface ServiceHost {
   readonly euid?: number;
   /** On WSL2, what keeps it running, or undefined when `.wslconfig` already says it (`wslKeepRunningHint`). */
   readonly wslKeepRunning?: () => string | undefined;
+  /** What `--model-server` says of its port when something already listens there (`modelServerPortNote`). */
+  readonly modelServerPort?: (port: number, server: string) => Promise<string | undefined>;
 }
 
 function thisHost(): ServiceHost {
@@ -171,6 +175,14 @@ export function userScopeByDefault(options: ServiceCommandOptions, host: Pick<Se
     options.deviceGroup === undefined &&
     (options.afterUnits ?? []).length === 0
   );
+}
+
+/** Whether a normal user's systemd unit is a system one only for its device folder (`userScopeByDefault`'s exception). */
+function deviceSystemUnitByDefault(options: ServiceCommandOptions, host: Pick<ServiceHost, "euid">): boolean {
+  if (options.kind !== "systemd" || options.scope !== undefined || options.user !== undefined || options.allowRoot === true) return false;
+  const sudoUser = process.env["SUDO_USER"];
+  if ((sudoUser !== undefined && sudoUser !== "") || host.euid === 0) return false;
+  return options.deviceDirectory !== undefined;
 }
 
 /**
@@ -246,12 +258,34 @@ function displayUnit(options: ServiceCommandOptions, display: NonNullable<Servic
   return printOrWriteUnit(options, unit, io);
 }
 
+/**
+ * What `service unit --model-server` says when something on this computer already listens where the unit's server
+ * would: started, it fails to bind and restarts again and again (SER8 DEV-19: llama-swap held 9931). Undefined when the
+ * port is free, or was not answered within a moment.
+ */
+export async function modelServerPortNote(port: number, server: string): Promise<string | undefined> {
+  const listening = await new Promise<boolean>((resolve) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    const done = (answer: boolean) => {
+      socket.destroy();
+      resolve(answer);
+    };
+    socket.setTimeout(500, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+  return listening
+    ? `something on this computer already listens on 127.0.0.1:${String(port)}, where this unit's ${server} server would: it would fail to start and restart again and again. Stop what holds the port first, or run this server by hand.`
+    : undefined;
+}
+
 /** `tavi service unit --model-server`: the model server's unit, printed or written as the owner's is. */
-function modelServerUnit(
+async function modelServerUnit(
   options: ServiceCommandOptions,
   modelServer: NonNullable<ServiceCommandOptions["modelServer"]>,
   io: CliIo,
-): number {
+  host: ServiceHost,
+): Promise<number> {
   const unit = renderModelServerUnit({
     server: modelServer.server,
     label: options.label,
@@ -261,6 +295,9 @@ function modelServerUnit(
     ...(modelServer.modelFile === undefined ? {} : { modelFile: modelServer.modelFile }),
     ...(modelServer.serverArgs === undefined ? {} : { serverArgs: modelServer.serverArgs }),
   });
+  // Only for a unit that rendered: a refused command says nothing of the port.
+  const taken = await (host.modelServerPort ?? modelServerPortNote)(MODEL_SERVER_DEFAULTS[modelServer.server].port, modelServer.server);
+  if (taken !== undefined) io.stderr(`warning: ${taken}\n`);
   return printOrWriteUnit(options, unit, io);
 }
 
@@ -326,7 +363,7 @@ export async function serviceCommand(
   try {
     if (options.device !== undefined) return deviceSidecarUnit(options, options.device, io);
     if (options.display !== undefined) return displayUnit(options, options.display, io);
-    if (options.modelServer !== undefined) return modelServerUnit(options, options.modelServer, io);
+    if (options.modelServer !== undefined) return await modelServerUnit(options, options.modelServer, io, host);
     // `process.argv[1]` is the entry point the operator actually ran, which is
     // what a service must re-run; falling back to it rather than to a hardcoded
     // path keeps a globally-installed `tavi` working.
@@ -399,6 +436,12 @@ export async function serviceCommand(
       ...(userScope
         ? [
             "note: this is a user unit (systemctl --user) that runs as you, because you are not root and named no --user. For a system unit, pass --scope system with --user <name>, or render it under sudo.",
+          ]
+        : []),
+      // A device's owner is a system unit even for a normal user who named no --user: said, with why (SER8 DEV-19).
+      ...(deviceSystemUnitByDefault(options, host)
+        ? [
+            "note: this is a system unit that runs as the tavi account, although you are not root and named no --user: the device folder (--device-dir) is made by the system's service manager, which a user unit cannot ask. Name the account with --user <name>, or render it under sudo.",
           ]
         : []),
       ...(options.kind === "systemd" ? scopeWarnings(options, resolve(executablePath)) : []),

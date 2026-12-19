@@ -8,6 +8,19 @@ change behaviour or stored data.
 
 ### Fixed
 
+- `tavi device simulate` waits as long as the workspace's local chat model
+  may take to begin a reply (its connection's first-byte wait), not 60 s,
+  when no `--within` is given; Ctrl-C ends it with the transcript written.
+- An approval card in a chat that read untrusted content says where it came
+  from: "from what the device's camera read" for a camera picture, not "from
+  the web or a document"; the untrusted mark itself is unchanged.
+- `tavi device status` counts fast intents apart from the model's turns, with
+  how long their answers took.
+- `tavi service unit --model-server` warns when something already listens on
+  the server's port; a device owner's unit rendered with `--device-dir` and
+  no `--user` says why it is a system unit running as `tavi`.
+- DEVICE.md lists `decide` among the checks an unattended `check-sidecar`
+  run against `tavi device simulate` skips.
 - `tavi doctor` over SSH on Windows names the OpenSSH logon as the reason it
   cannot reach the owner, as `tavi run` does.
 - `tavi serve` with a data folder (or `TAVI_DEVICE_DIR`) whose socket path is

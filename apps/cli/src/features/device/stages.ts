@@ -262,6 +262,9 @@ export function percentile(values: readonly number[], share: number): number | u
 /** Each stage's p50 and p95 over `turns`, in milliseconds: what `tavi device status` prints. */
 export function stageSummary(turns: readonly DeviceTurnStages[]): {
   readonly turns: number;
+  /** Of `turns`, the fast intents answered with no model (SER8 DEV-10), and how long their answers took. */
+  readonly intents: number;
+  readonly intentDone?: { readonly p50: number; readonly p95: number };
   readonly firstSpeech?: { readonly p50: number; readonly p95: number };
   readonly firstFiller?: { readonly p50: number; readonly p95: number };
   readonly endpoint?: { readonly p50: number; readonly p95: number };
@@ -283,6 +286,7 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   const firstSpeech = of(turns.flatMap((turn) => (turn.firstSpeechMs === undefined ? [] : [turn.firstSpeechMs])));
   // A fast intent's answer takes milliseconds: a turn's end is a model turn's.
   const done = of(turns.flatMap((turn) => (turn.intent === true ? [] : [turn.doneMs])));
+  const intentDone = of(turns.flatMap((turn) => (turn.intent === true ? [turn.doneMs] : [])));
   const firstFiller = of(turns.flatMap((turn) => (turn.firstFillerMs === undefined ? [] : [turn.firstFillerMs])));
   const endpoint = measured("endpointMs");
   const firstAudio = measured("firstAudioMs");
@@ -293,6 +297,7 @@ export function stageSummary(turns: readonly DeviceTurnStages[]): {
   const lookTokens = of(turns.flatMap((turn) => (turn.lookTokens === undefined ? [] : [turn.lookTokens])));
   return {
     turns: turns.length,
-    ...definedOnly({ firstSpeech, firstFiller, endpoint, done, firstAudio, stt, flush, capture, lookPrompt, lookTokens }),
+    intents: turns.filter((turn) => turn.intent === true).length,
+    ...definedOnly({ intentDone, firstSpeech, firstFiller, endpoint, done, firstAudio, stt, flush, capture, lookPrompt, lookTokens }),
   };
 }

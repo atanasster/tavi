@@ -151,6 +151,7 @@ describe("a spoken turn's stages", () => {
     expect(readFileSync(join(directory, DEVICE_STAGES_FILE), "utf8").trim().split("\n").length).toBeLessThan(DEVICE_STAGES_KEPT * 2);
     expect(stageSummary(turns)).toEqual({
       turns: DEVICE_STAGES_KEPT,
+      intents: 0,
       firstSpeech: { p50: total - DEVICE_STAGES_KEPT + 24, p95: total - 3 },
       done: { p50: (total - DEVICE_STAGES_KEPT + 24) * 2, p95: (total - 3) * 2 },
     });
@@ -201,6 +202,8 @@ describe("a spoken turn's stages", () => {
     ]);
     expect(stageSummary(turns)).toEqual({
       turns: 2,
+      intents: 1,
+      intentDone: { p50: 4, p95: 4 },
       firstSpeech: { p50: 900, p95: 900 },
       done: { p50: 3_000, p95: 3_000 },
       endpoint: { p50: 400, p95: 400 },

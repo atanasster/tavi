@@ -2732,6 +2732,16 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     return JSON.parse(io.out()) as SimulatedRun;
   };
 
+  it("tells the device how long a reply may take to begin when Home's model is local (SER8 DEV-1)", async () => {
+    const directory = directories.create();
+    const { model } = lookingModel("Hello.");
+    await startDevice(directory, model, true, [], undefined, localVision);
+    const device = await attachDevice(directory);
+    const settings = (await device.request("device", { action: "settings" }, "s1")).result as { readonly replyWithinMs?: number };
+    // The local connection's first-byte wait, which may include loading the model: longer than the simulator's 60 s.
+    expect(settings.replyWithinMs).toBeGreaterThan(60_000);
+  });
+
   it("looks before the first model step when Home's model is local and reads images: one model call, with the picture", async () => {
     const directory = directories.create();
     const said = "A cup on the table.";

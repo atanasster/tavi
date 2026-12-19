@@ -256,6 +256,11 @@ export const DeviceSettingsResultSchema = z.object({
   /** Present, and true, when the owner was started with `--simulate`: a test may force the board's load (`device simulate`). */
   simulated: z.literal(true).optional(),
   /**
+   * How long a reply's first words may take: the chat model's first-byte timeout when it runs on a local connection
+   * (which may load the model first). `tavi device simulate` waits that long by default; a sidecar ignores it.
+   */
+  replyWithinMs: z.number().int().positive().optional(),
+  /**
    * The board's load in force, as the watching sidecar is told it (`device.qos`), and whether a test forced it
    * (`tavi device simulate-qos`). For `tavi device status`; a sidecar ignores it.
    */
