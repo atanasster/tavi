@@ -8493,8 +8493,8 @@ describe("task-local routing dispatch", () => {
     // after the conversation, while the system text stays the same for both (SER8 UI-22).
     for (const request of f.model.calls) {
       const last = request.messages.at(-1)?.text ?? "";
-      expect(last).toContain(`This response comes from the model m, reached through the connection ${request.connectionId}:`);
-      expect(request.messages[0]?.text).not.toContain("This response comes from the model");
+      expect(last).toContain(`The model behind this response is m (connection ${request.connectionId});`);
+      expect(request.messages[0]?.text).not.toContain("The model behind this response");
     }
   });
 });

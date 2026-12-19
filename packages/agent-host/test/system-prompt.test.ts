@@ -223,7 +223,7 @@ describe("renderRuntimeFacts", () => {
 
   it("names the model a call goes to in one line of that call's facts", () => {
     expect(modelIdentityFact({ connectionId: "box", model: "gpt-oss-20b" })).toBe(
-      "- This response comes from the model gpt-oss-20b, reached through the connection box: asked which model you are, say so.",
+      "- The model behind this response is gpt-oss-20b (connection box); name it only when the person asks which model you are.",
     );
   });
 

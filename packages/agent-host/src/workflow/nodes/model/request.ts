@@ -81,10 +81,12 @@ function requestMessages(
   ctx: ModelCall,
   attempt: string,
   target: { readonly connectionId: string; readonly model: string },
+  spoken: boolean,
 ): ModelMessage[] {
   const { step, turnPerson, turnChannels } = ctx;
   // The model this call goes to, said in its own facts: the system text was built before the route was final.
-  const stepFacts = `${ctx.stepFacts}\n${modelIdentityFact(target)}`;
+  // A spoken turn leaves it out: a reply read aloud is short, and a small model tends to say what its facts hold.
+  const stepFacts = spoken ? ctx.stepFacts : `${ctx.stepFacts}\n${modelIdentityFact(target)}`;
   const { current, layout } = step;
   const { now } = step.scope;
   const system: ModelMessage = { id: `sys-${current.runId}`, role: "system", text: ctx.systemPromptText, createdAt: now() };
@@ -147,7 +149,7 @@ export function callModel(
       // Which call of the turn, for the ledger's cache-hit measurement.
       step: turnStepsSoFar + 1,
       ...(outputCap === undefined ? {} : { maxOutputTokens: outputCap }),
-      messages: requestMessages(ctx, attempt, target),
+      messages: requestMessages(ctx, attempt, target, voice === true),
       tools: ctx.descriptors,
       // `v2` asks the transport to keep media stable for the prompt cache.
       ...(layout === "v2" ? { promptLayout: "v2" as const } : {}),

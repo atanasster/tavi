@@ -8,6 +8,12 @@ change behaviour or stored data.
 
 ### Fixed
 
+- Welcome's "Understand voice messages" step works on Linux again: its seven
+  setup commands no longer fail the owner's answer (which allowed four), so the
+  page lists them instead of "The owner's models answer could not be read".
+- A model no longer names itself in replies nobody asked about ("I'm
+  GPT‑OSS‑20B."): each call's note of which model it runs is now a fact to look
+  up when asked, and a spoken turn is not given it at all.
 - Under Bun, `tavi serve --low-memory` (and `--profile device`) no longer
   refuses a data directory that was served before as "already owned by
   another process": the `bun:sqlite` adapter finalizes its statements before

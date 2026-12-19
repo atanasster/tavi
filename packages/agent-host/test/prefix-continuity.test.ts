@@ -917,7 +917,10 @@ describe("prefix continuity across a chat's model calls", () => {
       expect(spoken.bodies[1]).toContain("the notes aloud");
       expect(spoken.bodies[0]).toContain("A call refused, denied or left undecided is final");
       expect(spoken.bodies[0]).not.toContain("Independent read-only calls");
+      // A reply read aloud is not told its model: gpt-oss-20b opened spoken replies with its name (SER8 RT-DEV-2).
+      expect(spoken.bodies[0]).not.toContain("The model behind this response");
       const full = await turn("full");
+      expect(full.bodies[0]).toContain("The model behind this response");
       expect(full.tools(full.bodies[0]!)).not.toContain("notes_spoken");
       expect(full.bodies[1]).toContain("Only a spoken chat uses this tool");
       expect(full.bodies[0]).toContain("Independent read-only calls");

@@ -340,8 +340,11 @@ export const VoiceSetupStatusSchema = z.strictObject({
   /** The step can add what is missing itself (Homebrew for the tools; the model and configuration need none). */
   automatic: z.boolean(),
   missing: z.array(z.string().max(300)).max(8),
-  /** What to run by hand where the step cannot. */
-  commands: z.array(z.string().max(400)).max(4),
+  /**
+   * What to run by hand where the step cannot. Bounded for the longest platform's list (Linux: packages, the
+   * whisper.cpp build, the model's folder, download and check), each line room for a data folder's full path.
+   */
+  commands: z.array(z.string().max(4_608)).max(12),
   modelInfo: z.strictObject({ file: z.string().max(100), megabytes: z.number().int().nonnegative(), licence: z.string().max(64) }),
   job: z
     .strictObject({

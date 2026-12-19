@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { VoiceSetupStatusSchema } from "@tavi/contracts";
 import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -122,6 +123,14 @@ describe("createVoiceSetup", () => {
     // Nothing to run where voice messages are not set up (FINDING-003).
     expect(voiceSetupCommands("win32", models, MODEL)).toEqual([]);
     expect(voiceSetupCommands("darwin", models, MODEL, { ffmpeg: true, whisper: false, model: false })).toEqual(["brew install ffmpeg"]);
+  });
+
+  // The owner's answer is parsed with the schema by the Welcome page; tests run on one platform, so every platform's
+  // list is built here (SER8 re-test RT-UI-1: Linux's 7 lines failed a bound of 4).
+  it.each(["linux", "darwin", "win32"] as const)("fits the status schema on %s, with a long data folder", (platform) => {
+    const long = join("/data", "d".repeat(1_000), "video", "models");
+    const commands = voiceSetupCommands(platform, long, MODEL);
+    expect(VoiceSetupStatusSchema.shape.commands.safeParse(commands).success).toBe(true);
   });
 
   it("installs the missing tools with Homebrew, keeps the pinned model, names it in analyzers.json and reloads", async () => {
