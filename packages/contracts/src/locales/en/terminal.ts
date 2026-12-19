@@ -773,6 +773,9 @@ export const terminal = {
   "cli.packs.removed":
     "Removed the {id} pack. Its plugins' settings are kept for when it is back; `tavi plugins install --rollback` goes back to the install before.",
   "cli.packs.noRollback": "There is no install to go back to ({old} is not there).",
+  "cli.packs.noRollbackIncomplete": "There is no install to go back to: {old} holds no complete install.",
+  "cli.packs.rolledBackBeforePacks":
+    "Back to the install before, from before packs: it carries every pack. Running this again returns to the one replaced.",
   "cli.packs.rolledBack": "Back to the install before, with {packs}. Running this again returns to the one replaced.",
   "cli.schedules.show.title": "schedule {id} ({name})",
   "cli.schedules.label.fires": "fires",

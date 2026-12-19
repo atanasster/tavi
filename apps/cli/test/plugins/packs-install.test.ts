@@ -635,6 +635,38 @@ describe("removing a pack", () => {
     expect((await changePacks(installation, remove("pdf"), context, fakes(folder).deps)).changed).toBe(false);
   });
 
+  it("goes back to an install from before packs, which wrote no marker", async () => {
+    const folder = release();
+    const { home: root, installation } = home(["core", "pdf"]);
+    // 0.5.0's tree: its CLI, no marker.
+    const old = join(root, "app.old");
+    mkdirSync(join(old, "node_modules", "@tavi", "cli"), { recursive: true });
+    writeFileSync(join(old, "node_modules", "@tavi", "cli", "package.json"), JSON.stringify({ name: "@tavi/cli", version: "0.5.0" }));
+    const rolled = fakes(folder);
+    const said: string[] = [];
+    const outcome = await changePacks(
+      installation,
+      { action: "rollback", restart: false },
+      { cliVersion: VERSION, embedded: undefined },
+      { ...rolled.deps, say: (line: string) => void said.push(line) },
+    );
+    expect(outcome).toEqual({ packs: [], changed: true, beforePacks: true });
+    expect(existsSync(join(root, "app", INSTALL_MARKER))).toBe(false);
+    expect(markerOf(join(root, "app.old")).packs).toEqual(["core", "pdf"]);
+    expect(said.join("\n")).toContain("from before packs");
+  });
+
+  it("says app.old is there but incomplete, rather than missing", async () => {
+    const folder = release();
+    const { home: root, installation } = home();
+    mkdirSync(join(root, "app.old"));
+    await refused(
+      changePacks(installation, { action: "rollback", restart: false }, { cliVersion: VERSION, embedded: undefined }, fakes(folder).deps),
+      "usage",
+      "holds no complete install",
+    );
+  });
+
   it("has nothing to roll back to without app.old", async () => {
     const folder = release();
     const { installation } = home();

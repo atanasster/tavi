@@ -219,7 +219,9 @@ public static extern System.IntPtr SendMessageTimeout(
       # Rollback mode (TAVI_ROLLBACK=1)
       $rollback = if ($null -ne $env:TAVI_ROLLBACK) { $env:TAVI_ROLLBACK.Trim() } else { "" }
       if ($rollback -ne "" -and $rollback -ne "0" -and $rollback -ne "false") {
-        if (-not (Test-Path -LiteralPath (Join-Path $appOld $marker))) {
+        # A complete tree: its marker written, or an install from before packs (0.5.0 and earlier wrote none) with its CLI.
+        $oldCli = Join-Path $appOld "node_modules\@tavi\cli\package.json"
+        if (-not (Test-Path -LiteralPath (Join-Path $appOld $marker)) -and -not (Test-Path -LiteralPath $oldCli)) {
           Fail "there is no earlier install in $appOld to go back to"
         }
         if (Test-Path -LiteralPath $appNew) { Remove-Item -LiteralPath $appNew -Recurse -Force }

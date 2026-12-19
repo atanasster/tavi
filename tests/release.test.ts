@@ -1361,6 +1361,20 @@ describe("the prebuilt installer", () => {
       expect(readFileSync(join(home, "tavi", "app", "before"), "utf8")).toBe("the install before");
     });
 
+    it("goes back to an install from before packs, which wrote no marker, but not to an incomplete one", () => {
+      const home = homeWithApp(["core"]);
+      const old = join(home, "tavi", "app.old");
+      mkdirSync(old);
+      writeFileSync(join(old, "before"), "0.5.0");
+      // A folder with no CLI is not an install.
+      expect(install("/no/such/release", { TAVI_ROLLBACK: "1" }, home).status).toBe(1);
+      mkdirSync(join(old, "node_modules", "@tavi", "cli"), { recursive: true });
+      writeFileSync(join(old, "node_modules", "@tavi", "cli", "package.json"), JSON.stringify({ name: "@tavi/cli", version: "0.5.0" }));
+      const back = install("/no/such/release", { TAVI_ROLLBACK: "1" }, home);
+      expect(back.status, back.output).toBe(0);
+      expect(readFileSync(join(home, "tavi", "app", "before"), "utf8")).toBe("0.5.0");
+    });
+
     describe("installing the packed release", () => {
       /** The full install's run and the npm cache it filled, which every later install here reads offline. */
       let full: ReturnType<typeof install> | undefined;

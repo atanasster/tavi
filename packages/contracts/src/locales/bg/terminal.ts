@@ -783,6 +783,9 @@ export const terminal = {
   "cli.packs.removed":
     "Пакетът {id} е махнат. Настройките на добавките му се пазят за когато се върне; `tavi plugins install --rollback` връща предишната инсталация.",
   "cli.packs.noRollback": "Няма инсталация, към която да се върнеш ({old} липсва).",
+  "cli.packs.noRollbackIncomplete": "Няма инсталация, към която да се върнеш: в {old} няма цяла инсталация.",
+  "cli.packs.rolledBackBeforePacks":
+    "Върнах предишната инсталация, отпреди пакетите: тя носи всички пакети. Ако пуснеш това отново, се връща заменената.",
   "cli.packs.rolledBack": "Върнах предишната инсталация с {packs}. Ако пуснеш това отново, се връща заменената.",
   "cli.schedules.show.title": "график {id} ({name})",
   "cli.schedules.label.fires": "кога",

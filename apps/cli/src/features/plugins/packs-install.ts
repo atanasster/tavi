@@ -586,6 +586,8 @@ async function restartOwners(owners: readonly OwnerProcess[], deps: PackDeps): P
 export interface PackOutcome {
   readonly packs: readonly string[];
   readonly changed: boolean;
+  /** A rollback to an install from before packs: it carries every pack, though no marker lists them. */
+  readonly beforePacks?: true;
 }
 
 /** One change of a managed install's packs: install (with its needs), remove, or roll back. */
@@ -601,8 +603,10 @@ export async function changePacks(
     await recoverSwap(home, deps);
     const marker = readMarker(at.app) ?? installation.marker;
     if (request.action === "rollback") {
-      // Only a complete tree, its marker written, is one to go back to.
-      if (!existsSync(join(at.old, INSTALL_MARKER))) throw new PackError("usage", say("cli.packs.noRollback", { old: at.old }));
+      // Only a complete tree is one to go back to: its marker written, or an install from before packs (0.5.0 and
+      // earlier wrote no marker), whose CLI is in place.
+      if (!completeTree(at.old))
+        throw new PackError("usage", say(existsSync(at.old) ? "cli.packs.noRollbackIncomplete" : "cli.packs.noRollback", { old: at.old }));
       const owners = await ownersToRestart(at.app, request.restart, deps);
       // The installer's renames: the tree being replaced is app.new (complete, its marker in it) until app.old is app.
       await rm(at.next, { recursive: true, force: true });
@@ -610,14 +614,21 @@ export async function changePacks(
       await deps.rename(at.app, at.next);
       await deps.rename(at.old, at.app);
       await deps.rename(at.next, at.old);
-      const packs = readMarker(at.app)?.packs ?? [];
-      deps.say(say("cli.packs.rolledBack", { packs: listed(packs) }));
+      const restored = readMarker(at.app);
+      const packs = restored?.packs ?? [];
+      deps.say(restored === undefined ? say("cli.packs.rolledBackBeforePacks") : say("cli.packs.rolledBack", { packs: listed(packs) }));
       await restartOwners(owners, deps);
-      return { packs, changed: true };
+      return { packs, changed: true, ...(restored === undefined ? { beforePacks: true as const } : {}) };
     }
     if (request.action === "remove") return await removePack(home, marker, request, context.embedded, deps);
     return await installPack(home, marker, request, context.cliVersion, deps);
   });
+}
+
+/** Whether `tree` is a whole install to go back to: its marker written, or (from before packs) its CLI in place. */
+function completeTree(tree: string): boolean {
+  if (existsSync(join(tree, INSTALL_MARKER))) return true;
+  return existsSync(join(tree, "node_modules", "@tavi", "cli", "package.json"));
 }
 
 /** The marker in `app`, or `undefined` when it is not there or cannot be read. */

@@ -104,7 +104,9 @@ fi
 case "${TAVI_ROLLBACK:-}" in
 "" | 0 | false) ;;
 *)
-  [ -f "$home/app.old/$marker" ] || fail "there is no earlier install in $home/app.old to go back to"
+  # A complete tree: its marker written, or an install from before packs (0.5.0 and earlier wrote none) with its CLI.
+  [ -f "$home/app.old/$marker" ] || [ -f "$home/app.old/node_modules/@tavi/cli/package.json" ] ||
+    fail "there is no earlier install in $home/app.old to go back to"
   rm -rf "$home/app.new"
   mv "$home/app" "$home/app.new"
   mv "$home/app.old" "$home/app"
