@@ -111,12 +111,13 @@ Actions:
                              normal, conserve or minimal, or board to go back
                              to the board's own reading. Only an owner started
                              with --simulate (or TAVI_SIMULATE=1) takes it
-  simulate-clock --set <time> | --advance <ms>
+  simulate-clock --set <time> | --advance <ms> | --reset
                              Step the owner's clock: set it to an ISO time
                              with its offset, or move it forward. Quiet hours,
                              the prompt's local time, debounce and caps
-                             follow; timers keep real time. Only an owner
-                             started with --simulate takes it
+                             follow; timers keep real time. --reset goes
+                             back to real time and forgets the step. Only an
+                             owner started with --simulate takes it
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -283,6 +284,8 @@ export interface DeviceCliOptions {
   readonly clockSet?: string;
   /** (simulate-clock) How far to move the owner's clock forward, in milliseconds. */
   readonly clockAdvanceMs?: number;
+  /** `simulate-clock --reset`: back to real time, the step forgotten. */
+  readonly clockReset?: true;
   /** (check-sidecar) How long each step is waited for, and whether nobody is at the device. */
   readonly withinMs?: number;
   readonly unattended?: true;
@@ -378,7 +381,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
               ? ["--unattended"]
               : action === "simulate-controller"
                 ? ["--screen-only", "--touch"]
-                : [],
+                : action === "simulate-clock"
+                  ? ["--reset"]
+                  : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       action === "check-controller" || action === "check-display"
@@ -484,8 +489,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   const clockSet = flags.get("--set");
   const advanceFlag = flags.get("--advance");
   if (action === "simulate-clock") {
-    if ((clockSet === undefined) === (advanceFlag === undefined))
-      throw new UsageError("device simulate-clock takes one of --set <time> and --advance <ms>", DEVICE_USAGE);
+    if ([clockSet, advanceFlag, switches.has("--reset") ? true : undefined].filter((one) => one !== undefined).length !== 1)
+      throw new UsageError("device simulate-clock takes one of --set <time>, --advance <ms> and --reset", DEVICE_USAGE);
     // The owner's own rule, so a time the CLI takes is one the owner takes.
     if (clockSet !== undefined && !DeviceClockTimeSchema.safeParse(clockSet).success)
       throw new UsageError("--set takes an ISO time with its offset, such as 2026-03-02T02:10:00+02:00", DEVICE_USAGE);
@@ -529,6 +534,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,
         clockAdvanceMs: action === "simulate-clock" ? clockAdvanceMs : undefined,
+        clockReset: action === "simulate-clock" && switches.has("--reset") ? (true as const) : undefined,
         baud: baudFlag === undefined ? undefined : Number(baudFlag),
         reboot: switches.has("--reboot") ? (true as const) : undefined,
         outDirectory,

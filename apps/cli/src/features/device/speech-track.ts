@@ -60,16 +60,21 @@ export function derivedLevels(text: string, frameMs: number = SPEECH_FRAME_MS): 
     .join("");
 }
 
-/** A chunk's id on the wire: the turn and the chunk, in the characters a cue id allows. */
-export function speechChunkId(taskId: string, chunkIndex: number): string {
-  const turn = taskId.replace(/[^A-Za-z0-9]/g, "").slice(-16);
-  return `${turn}-${String(chunkIndex)}`.slice(0, 32);
+/**
+ * A chunk's id on the wire: the task, its spoken turn and the chunk, in the characters a cue id allows. Home's task
+ * never changes, so `turn` (counted per task as each reply's first chunk is sent) keeps one turn's chunk 1 from being
+ * taken for another's (SER8 DEV-4); 0, the first turn or none counted, adds nothing.
+ */
+export function speechChunkId(taskId: string, chunkIndex: number, turn = 0): string {
+  const task = taskId.replace(/[^A-Za-z0-9]/g, "").slice(-16);
+  return `${task}${turn > 0 ? `-${turn.toString(36)}` : ""}-${String(chunkIndex)}`.slice(0, 32);
 }
 
 /** The derived track of a chunk, that began to sound `ageMs` ago (negative: it will, that much later). */
 export function derivedSpeechTrack(input: {
   readonly taskId: string;
   readonly chunkIndex: number;
+  readonly turn?: number;
   readonly text: string;
   readonly ageMs: number;
 }): SpeechTrack {
@@ -78,10 +83,10 @@ export function derivedSpeechTrack(input: {
 
 /** A chunk's track on the wire, from its levels (derived or measured): its id, and its age held to what a frame carries. */
 export function speechTrackOf(
-  input: MeasuredSpeech & { readonly taskId: string; readonly chunkIndex: number; readonly ageMs: number },
+  input: MeasuredSpeech & { readonly taskId: string; readonly chunkIndex: number; readonly ageMs: number; readonly turn?: number },
 ): SpeechTrack {
   return {
-    chunkId: speechChunkId(input.taskId, input.chunkIndex),
+    chunkId: speechChunkId(input.taskId, input.chunkIndex, input.turn),
     frameMs: input.frameMs,
     levels: input.levels,
     // No more shapes than levels: past the last level there is nothing to shape.

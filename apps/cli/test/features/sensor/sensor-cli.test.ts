@@ -8,7 +8,6 @@ import { EXIT } from "../../../src/cli/exit.js";
 import { parseArgs } from "../../../src/cli/parse.js";
 import { DEVICE_DECISIONS_FILE, type SensorDecisionLine } from "../../../src/features/device/decisions.js";
 import { writeSimulatedClock } from "../../../src/features/device/device-time.js";
-import { deviceDirectoryOf } from "../../../src/features/device/folder.js";
 import { deviceStateDirectoryOf } from "../../../src/features/device/state.js";
 import { DEVICE_LEARNED_FILE, learnedWeights, readLearned, relearn } from "../../../src/features/device/learned.js";
 import { sensorCliCommand } from "../../../src/features/sensor/client.js";
@@ -119,9 +118,8 @@ describe("tavi sensor review", () => {
     await relearn(folder, new Date("2026-12-03T12:00:00.000Z"));
     // The owner's clock was set a month on (`device simulate-clock`): a reset made now hides the decisions of that month.
     const stepped = Date.parse("2027-01-15T09:00:00.000Z") - Date.now();
-    const deviceFolder = deviceDirectoryOf({ dataDirectory }, {});
-    mkdirSync(deviceFolder, { recursive: true });
-    writeSimulatedClock(deviceFolder, stepped);
+    // Kept with the owner's state, not in the device folder (SER8 DEV-9).
+    writeSimulatedClock(folder, stepped);
     expect(await sensorCliCommand({ action: "review", dataDirectory, reset: "all" }, capture().io)).toBe(EXIT.ok);
     const stamped = Date.parse((await readLearned(folder)).resets["presence.entered@early"] ?? "");
     expect(Math.abs(stamped - Date.parse("2027-01-15T09:00:00.000Z"))).toBeLessThan(60_000);

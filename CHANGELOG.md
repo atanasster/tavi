@@ -29,6 +29,27 @@ change behaviour or stored data.
   before the owner starts anything, naming the socket path.
 - `tavi serve --help` no longer says the owner refuses to start on Windows;
   docs/WINDOWS.md says the `device` install profile is `core` only.
+- Device: "mute yourself" mutes the owner too, so the next utterance is
+  refused even when the sidecar does not report `mute.on`; "unmute yourself"
+  says the microphone is already on rather than "I'm listening.".
+- Device: after a barge-in or a stop, the screen and the head no longer go
+  back to speaking for a chunk of the stopped turn, and each turn's chunk ids
+  differ (Home's task never changes).
+- Device: `/display/` is served to a browser or board that sends no Fetch
+  Metadata; `simulated-clock.json` lives in `<data-dir>/device-state`, not the
+  device folder, and `tavi device simulate-clock --reset` goes back to real time.
+- Device: `tavi device status` shows the mute switch, the board's load (and
+  whether a test forced it) and the controller's taps, tilts and pickups; a
+  sensor reading whose data its kind does not carry is `bad-data`, apart from
+  an `unknown-kind`; speech ignored for its direction is counted once per
+  thing said; a turn's logged end is never before its first words, and a
+  "Still working on it." phrase is not taken for them.
+- Device: a motion approval says the move ("Turn 30° to the right"), not
+  "Run motion.turn"; what the camera reads (a QR code) is labelled as the
+  device's, not "a download"; no empty chunk is sent; arrivals read "the
+  device's sensors noticed", whichever sensor it was.
+- Device: recognition-hint updates reach a sidecar at device protocol 10 again
+  (the push carried a field its schema refuses).
 
 ## 0.6.0 — 2026-12-15
 

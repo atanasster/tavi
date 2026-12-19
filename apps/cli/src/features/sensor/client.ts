@@ -28,7 +28,6 @@ import { configCommand } from "../config/client.js";
 import { listCredentialRefs } from "../credentials/store.js";
 import { readAllDeviceDecisions } from "../device/decisions.js";
 import { deviceNow } from "../device/device-time.js";
-import { deviceDirectoryOf } from "../device/folder.js";
 import { deviceStateDirectoryOf } from "../device/state.js";
 import { parseAdoptedShifts, readLearned, relearn, writeLearned, type LearnedFile, type RelearnResult } from "../device/learned.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
@@ -50,7 +49,7 @@ interface SensorStatement {
 export async function sensorCliCommand(
   options: ResolvedDataDirectory<SensorCliOptions>,
   io: CliIo,
-  now: () => Date = () => deviceNow(deviceDirectoryOf(options)),
+  now: () => Date = () => deviceNow(deviceStateDirectoryOf(options)),
 ): Promise<number> {
   if (options.action === "source") return await sourceCommand(options, io);
   return options.action === "report" ? await reportCommand(options, io, now) : await reviewCommand(options, io, now);

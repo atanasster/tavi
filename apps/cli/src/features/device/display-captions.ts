@@ -32,7 +32,8 @@ interface HeardChunk {
 
 export interface DisplayCaptions {
   /** A chunk of `taskId`'s reply went to the device: remembered, shown once it sounds. */
-  sent(taskId: string, chunkIndex: number, text: string, lang: Locale): void;
+  /** `turn`: the task's spoken turn (`speechChunkId`), so a caption names the same chunk as its speech track. */
+  sent(taskId: string, chunkIndex: number, text: string, lang: Locale, turn?: number): void;
   /** The chunk began to sound: its caption is shown. */
   started(taskId: string, chunkIndex: number): void;
   /** The person's words: as heard so far (`final` false) or as said. Private. */
@@ -59,10 +60,12 @@ export function heardPart(text: string, chars: number): string {
 }
 
 export function createDisplayCaptions(hub: DisplayHub): DisplayCaptions {
-  const pending = new Map<string, { readonly text: string; readonly lang: Locale }>();
-  let shown: { readonly taskId: string; readonly chunkIndex: number; readonly text: string; readonly lang: Locale } | undefined;
+  const pending = new Map<string, { readonly text: string; readonly lang: Locale; readonly turn: number }>();
+  let shown:
+    | { readonly taskId: string; readonly chunkIndex: number; readonly text: string; readonly lang: Locale; readonly turn: number }
+    | undefined;
 
-  const show = (taskId: string, chunkIndex: number, text: string, lang: Locale, ttlMs: number) => {
+  const show = (taskId: string, chunkIndex: number, text: string, lang: Locale, ttlMs: number, turn: number) => {
     hub.dispatch({
       kind: "caption",
       atMs: hub.now(),
@@ -71,14 +74,14 @@ export function createDisplayCaptions(hub: DisplayHub): DisplayCaptions {
       lang,
       final: true,
       ttlMs,
-      chunkId: speechChunkId(taskId, chunkIndex),
+      chunkId: speechChunkId(taskId, chunkIndex, turn),
     });
   };
 
   return {
-    sent(taskId, chunkIndex, text, lang) {
+    sent(taskId, chunkIndex, text, lang, turn = 0) {
       if (text.trim() === "") return;
-      pending.set(keyOf(taskId, chunkIndex), { text, lang });
+      pending.set(keyOf(taskId, chunkIndex), { text, lang, turn });
       if (pending.size > REMEMBERED_CHUNKS) pending.delete(pending.keys().next().value as string);
     },
     started(taskId, chunkIndex) {
@@ -87,7 +90,7 @@ export function createDisplayCaptions(hub: DisplayHub): DisplayCaptions {
       if (chunk === undefined) return;
       pending.delete(key);
       shown = { taskId, chunkIndex, ...chunk };
-      show(taskId, chunkIndex, chunk.text, chunk.lang, captionTtlMs(chunk.text));
+      show(taskId, chunkIndex, chunk.text, chunk.lang, captionTtlMs(chunk.text), chunk.turn);
     },
     person(text, lang, final) {
       const said = text.trim();
@@ -111,11 +114,11 @@ export function createDisplayCaptions(hub: DisplayHub): DisplayCaptions {
       if (current === undefined || heard === undefined) return;
       if (heard.taskId !== current.taskId || heard.chunkIndex !== current.chunkIndex) return;
       // The person's own words may stand in its place already: they stay.
-      if (hub.state.caption?.shown.chunkId !== speechChunkId(current.taskId, current.chunkIndex)) return;
+      if (hub.state.caption?.shown.chunkId !== speechChunkId(current.taskId, current.chunkIndex, current.turn)) return;
       const part = heard.chars === undefined ? current.text : heardPart(current.text, heard.chars);
       if (part === current.text) return;
       if (part === "") hub.dispatch({ kind: "clearCaption", atMs: hub.now() });
-      else show(current.taskId, current.chunkIndex, part, current.lang, CAPTION_LINGER_MS);
+      else show(current.taskId, current.chunkIndex, part, current.lang, CAPTION_LINGER_MS, current.turn);
     },
   };
 }

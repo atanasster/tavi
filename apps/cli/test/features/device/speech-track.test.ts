@@ -47,6 +47,9 @@ describe("the derived speech track", () => {
     expect(SpeechTrackSchema.parse(track)).toEqual(track);
     expect(track).toMatchObject({ chunkId: "task01JDX7abcdef-3", frameMs: 50, ageMs: -412 });
     expect(speechChunkId("x".repeat(64), 12)).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+    expect(speechChunkId("x".repeat(64), 12, 1295)).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+    expect(speechChunkId("task-1", 2, 0)).toBe("task1-2");
+    expect(speechChunkId("task-1", 2, 11)).toBe("task1-b-2");
   });
 
   it("carries the mouth shapes a voice engine timed with its measured levels", () => {

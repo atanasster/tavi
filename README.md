@@ -366,7 +366,8 @@ numbers Tavi relies on, how fast it stops and how soon it stops on its own when 
 ([DEVICE.md](docs/DEVICE.md#writing-a-display)), asking you to tap or hold its cards and reading what comes back. A sidecar you write yourself, in any language, is checked the same way:
 `tavi device check-sidecar` stands in for the owner on the device endpoint and checks the handshake, a turn, a
 reconnect and an approval ([DEVICE.md](docs/DEVICE.md#conformance)). To see how a sidecar eases off under load, start the
-owner with `--simulate` and force the board's load with `tavi device simulate-qos minimal`.
+owner with `--simulate` and force the board's load with `tavi device simulate-qos minimal` (`tavi device status` shows the
+load in force, the mute switch and what the controller reported); `tavi device simulate-clock --reset` puts a stepped clock back.
 
 ## Commands
 

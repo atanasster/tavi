@@ -1,6 +1,9 @@
-import { evaluateGate, type MotionOutcome, type ToolRule } from "@tavi/contracts";
+import { type CallAssessment, evaluateGate, type InvocationContext, type MotionOutcome, type ToolRule } from "@tavi/contracts";
+import type { CoreT } from "@tavi/contracts/locales/core";
 import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
+
+import { cardWords } from "../approvals/card-words.js";
 
 import type { GoalRequest, MotionLink } from "./motion.js";
 
@@ -42,55 +45,91 @@ const NOTES: Readonly<Record<MotionOutcome, string>> = {
   stopped: "It was stopped before it finished.",
 };
 
-const goalTool = (
-  tools: ToolRegistry,
-  link: MotionLink,
-  id: string,
-  description: string,
-  inputSchema: z.ZodType,
-  goalOf: (input: never) => GoalRequest,
-) =>
+/**
+ * What a move's approval card says, and what the device says aloud when it asks: the move in words ("Turn 30° to the
+ * right"), not the tool's id (SER8 DEV-15). Moves are always asked, never weighed lighter for it.
+ */
+function motionCard(title: string): CallAssessment {
+  return { subjects: [], risk: "medium", reasons: [], display: { title: title.slice(0, 300) } };
+}
+
+const side = (t: CoreT, value: number, negative: "left" | "down" | "back", positive: "right" | "up" | "forward") =>
+  t(`approval.card.motion.${value < 0 ? negative : positive}`);
+
+/** A goal tool: its input, the goal it sends, and its card's words from that input. */
+interface MotionGoalTool<T> {
+  readonly id: string;
+  readonly description: string;
+  readonly inputSchema: z.ZodType<T>;
+  readonly goalOf: (input: T) => GoalRequest;
+  readonly card: (input: T, t: CoreT) => string;
+}
+const goal = <T>(tool: MotionGoalTool<T>): MotionGoalTool<unknown> => tool as MotionGoalTool<unknown>;
+
+const MOTION_GOAL_TOOLS: readonly MotionGoalTool<unknown>[] = [
+  goal({
+    id: "motion.look_at",
+    description:
+      "Point the device's head or camera: panDeg left (negative) or right (positive) of straight ahead, tiltDeg down (negative) or up (positive).",
+    inputSchema: z.strictObject({ panDeg: z.number().min(-180).max(180), tiltDeg: z.number().min(-90).max(90) }),
+    goalOf: (input) => ({ goal: "look_at", panDeg: input.panDeg, tiltDeg: input.tiltDeg }),
+    card: (input, t) =>
+      t("approval.card.motion.lookAt", {
+        pan: String(Math.abs(input.panDeg)),
+        panSide: side(t, input.panDeg, "left", "right"),
+        tilt: String(Math.abs(input.tiltDeg)),
+        tiltSide: side(t, input.tiltDeg, "down", "up"),
+      }),
+  }),
+  goal({
+    id: "motion.turn",
+    description: "Turn the device on the spot: degrees left (negative) or right (positive).",
+    inputSchema: z.strictObject({ degrees: z.number().min(-360).max(360) }),
+    goalOf: (input) => ({ goal: "turn", degrees: input.degrees }),
+    card: (input, t) =>
+      t("approval.card.motion.turn", { degrees: String(Math.abs(input.degrees)), side: side(t, input.degrees, "left", "right") }),
+  }),
+  goal({
+    id: "motion.move",
+    description: "Drive the device forward (positive) or back (negative), in centimetres. It stops when something is in the way.",
+    inputSchema: z.strictObject({ distanceCm: z.number().min(-1000).max(1000) }),
+    goalOf: (input) => ({ goal: "move", distanceCm: input.distanceCm }),
+    card: (input, t) =>
+      t("approval.card.motion.move", {
+        distance: String(Math.abs(input.distanceCm)),
+        direction: side(t, input.distanceCm, "back", "forward"),
+      }),
+  }),
+];
+
+/** A move's assessment, for its approval card and the device's spoken ask; a call that does not parse is "Move the device". */
+export function assessMotion(toolId: string, input: unknown, context?: InvocationContext): CallAssessment {
+  const t = cardWords(context);
+  const tool = MOTION_GOAL_TOOLS.find((candidate) => candidate.id === toolId);
+  const parsed = tool?.inputSchema.safeParse(input);
+  return motionCard(tool !== undefined && parsed?.success === true ? tool.card(parsed.data, t) : t("approval.card.motion.any"));
+}
+
+const goalTool = (tools: ToolRegistry, link: MotionLink, tool: MotionGoalTool<unknown>) =>
   tools.register({
-    id,
+    id: tool.id,
     sink: "none",
     version: "1.0.0",
-    description,
+    description: tool.description,
     effect: "mutating",
     requiredPermissions: ["tools.invoke"],
     offered: () => link.moves !== false,
-    inputSchema,
+    inputSchema: tool.inputSchema,
+    assess: (input, context) => assessMotion(tool.id, input, context),
     handler: async ({ input, signal }) => {
-      const outcome = await link.goal(goalOf(inputSchema.parse(input) as never), { timeoutMs: MOTION_GOAL_TIMEOUT_MS, signal });
+      const outcome = await link.goal(tool.goalOf(tool.inputSchema.parse(input)), { timeoutMs: MOTION_GOAL_TIMEOUT_MS, signal });
       return { outcome, note: NOTES[outcome] };
     },
   });
 
 /** Offered while the board that last said hello has something to move, or before any has: a screen alone has none. */
 export function registerMotionTools(tools: ToolRegistry, link: MotionLink): void {
-  goalTool(
-    tools,
-    link,
-    "motion.look_at",
-    "Point the device's head or camera: panDeg left (negative) or right (positive) of straight ahead, tiltDeg down (negative) or up (positive).",
-    z.strictObject({ panDeg: z.number().min(-180).max(180), tiltDeg: z.number().min(-90).max(90) }),
-    (input: { panDeg: number; tiltDeg: number }) => ({ goal: "look_at", panDeg: input.panDeg, tiltDeg: input.tiltDeg }),
-  );
-  goalTool(
-    tools,
-    link,
-    "motion.turn",
-    "Turn the device on the spot: degrees left (negative) or right (positive).",
-    z.strictObject({ degrees: z.number().min(-360).max(360) }),
-    (input: { degrees: number }) => ({ goal: "turn", degrees: input.degrees }),
-  );
-  goalTool(
-    tools,
-    link,
-    "motion.move",
-    "Drive the device forward (positive) or back (negative), in centimetres. It stops when something is in the way.",
-    z.strictObject({ distanceCm: z.number().min(-1000).max(1000) }),
-    (input: { distanceCm: number }) => ({ goal: "move", distanceCm: input.distanceCm }),
-  );
+  for (const tool of MOTION_GOAL_TOOLS) goalTool(tools, link, tool);
   tools.register({
     id: "motion.stop",
     sink: "none",

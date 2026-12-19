@@ -5,7 +5,7 @@ import { createWorldState, type StampedObservation } from "@tavi/sensors";
 
 import { matchDeviceCommand } from "../../../src/features/device/commands.js";
 import { worldAnswer } from "../../../src/features/device/owner.js";
-import { motionAllowedBy } from "../../../src/features/device/motion-tools.js";
+import { assessMotion, motionAllowedBy } from "../../../src/features/device/motion-tools.js";
 
 describe("the device command model", () => {
   it("reads a command's directions and numbers", async () => {
@@ -106,5 +106,16 @@ describe("a spoken motion command's permission", () => {
     expect(motionAllowedBy([...SHIPPED_TOOL_RULES, allow("motion.look_at")], "motion.look_at")).toBe(true);
     expect(motionAllowedBy([...SHIPPED_TOOL_RULES, allow("motion.look_at")], "motion.move")).toBe(false);
     expect(motionAllowedBy([allow("motion.*"), allow("motion.move", "ask")], "motion.move")).toBe(false);
+  });
+});
+
+describe("a move's approval card", () => {
+  it("says the move in words, not the tool's id, in the workspace's language (SER8 DEV-15)", () => {
+    expect(assessMotion("motion.turn", { degrees: 30 }).display?.title).toBe("Turn 30° to the right");
+    expect(assessMotion("motion.turn", { degrees: -90 }).display?.title).toBe("Turn 90° to the left");
+    expect(assessMotion("motion.move", { distanceCm: -20 }).display?.title).toBe("Drive 20 cm back");
+    expect(assessMotion("motion.look_at", { panDeg: -15, tiltDeg: 10 }).display?.title).toBe("Look 15° left and 10° up");
+    expect(assessMotion("motion.turn", { degrees: "far" }).display?.title).toBe("Move the device");
+    expect(assessMotion("motion.turn", { degrees: 30 }, { locale: "bg" } as never).display?.title).toBe("Завърти се на 30° надясно");
   });
 });

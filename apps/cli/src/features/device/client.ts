@@ -251,6 +251,11 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
           `language: ${settings.language}`,
           `turn-taking: listens ${String(settings.followUpMs)} ms after speaking; an utterance ends after ${String(settings.endpointMs)} ms of silence (${String(settings.questionEndpointMs)} ms after a question)`,
           ...(settings.simulated === true ? ["simulating: started with --simulate, so a test may force the board's load"] : []),
+          ...(settings.qos === undefined
+            ? []
+            : [
+                `board's load: ${settings.qos.level}${settings.qos.forced === true ? " (forced by tavi device simulate-qos; board lets it go)" : ""}`,
+              ]),
         ]),
     ...models.map((model) => `model ${model.name}: ${MODEL_STATE_LINES[model.state]}`),
     ...(logged.ok ? stageLines(logged.summary) : [`spoken turns: the owner's log could not be read (${logged.error})`]),
@@ -290,11 +295,17 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
 /** The motion controller's line as `tavi device status` prints it: attached, its version, and on version 3 its liveness. */
 export function motionLine(motion: DeviceMotionStatus): string {
   const lost = motion.lostFrames > 0 ? `; ${String(motion.lostFrames)} of its frames lost` : "";
-  if (!motion.attached) return `motion controller: not attached${lost}`;
+  if (!motion.attached) return [`motion controller: not attached${lost}`, ...motionEventLines(motion.events)].join("\n");
   const parts = [`protocol version ${String(motion.version)}`];
   if (motion.roundTripMs !== undefined) parts.push(`a beat answered in ${String(motion.roundTripMs)} ms`);
   if (motion.deadmanMs !== undefined) parts.push(`stops on its own after ${String(motion.deadmanMs)} ms of silence`);
-  return `motion controller: attached, ${parts.join(", ")}${lost}`;
+  return [`motion controller: attached, ${parts.join(", ")}${lost}`, ...motionEventLines(motion.events)].join("\n");
+}
+
+/** What the controller reported of being touched, a line under the controller's: each event, how often, when last. */
+function motionEventLines(events: DeviceMotionStatus["events"]): readonly string[] {
+  if (events === undefined || events.length === 0) return [];
+  return [`  reported: ${events.map(({ event, count, last }) => `${event} ${String(count)}× (last ${last})`).join(", ")}`];
 }
 
 /** How many of the owner's last sensor decisions `tavi device status --decisions` shows. */
@@ -320,13 +331,16 @@ export function sensorLines(sensors: DeviceSensorStatus, clockSynced: boolean | 
       : `sensors: quiet ${sensors.quietHours.start}-${sensors.quietHours.end}${clockSynced === false ? " (the clock is not synchronised, so these hours may be off)" : ""}`;
   return [
     quiet,
+    ...(sensors.muted === true
+      ? ["  muted: the owner hears nothing until the sidecar reports mute.off (the switch, or tavi device simulate sensor:mute.off)"]
+      : []),
     ...(sensors.paused === true ? ["  paused: only an alarm starts anything until you say to resume the sensors"] : []),
     ...(sensors.capabilities === undefined ? [] : [`  the sidecar reports: ${sensors.capabilities.join(", ") || "nothing"}`]),
     ...(sensors.sources.length === 0
       ? ["  nothing received yet"]
       : sensors.sources.map(
           (counts) =>
-            `  ${counts.source}: ${String(counts.received)} received, ${String(counts.started)} started; held back: ${String(counts.debounced)} too soon, ${String(counts.rateLimited)} too often, ${String(counts.quiet)} quiet hours, ${String(counts.notWanted)} not wanted, ${String(counts.flooded)} flooded, ${String(counts.unknown)} unknown${counts.lastSeen === undefined ? "" : `; last ${counts.lastSeen}`}`,
+            `  ${counts.source}: ${String(counts.received)} received, ${String(counts.started)} started; held back: ${String(counts.debounced)} too soon, ${String(counts.rateLimited)} too often, ${String(counts.quiet)} quiet hours, ${String(counts.notWanted)} not wanted, ${String(counts.flooded)} flooded, ${String(counts.unknown)} unknown${(counts.badData ?? 0) > 0 ? `, ${String(counts.badData)} with data their kind does not carry` : ""}${counts.lastSeen === undefined ? "" : `; last ${counts.lastSeen}`}`,
         )),
     ...ignoredSpeechLines(sensors.ignoredSpeech),
   ];
@@ -549,7 +563,12 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
         ? `started nothing (${turn.ignored})`
         : turn.effects !== undefined
           ? `answered with no turn${turn.effects.length === 0 ? "" : ` (${turn.effects.join(", ")})`}`
-          : `noted, ${turn.muted === true ? "muted" : "listening"}`
+          : turn.muted === true
+            ? "noted, muted"
+            : // Listening is news only when the switch was turned off; a door contact or a reading is only noted (SER8 DEV-18).
+              turn.heard === "mute.off"
+              ? "noted, listening"
+              : "noted"
       : turn.kind === "intent"
         ? `answered at once (${turn.intent ?? "intent"})`
         : turn.kind === "muted"
@@ -687,10 +706,17 @@ async function simulateQos(options: ResolvedDataDirectory<DeviceCliOptions>, io:
   return EXIT.unavailable;
 }
 
-/** `tavi device simulate-clock --set <time> | --advance <ms>`: steps the clock of an owner started with `--simulate`. */
+/** `tavi device simulate-clock --set <time> | --advance <ms> | --reset`: steps the clock of an owner started with `--simulate`. */
 async function simulateClock(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): Promise<number> {
-  const { clockSet, clockAdvanceMs } = options;
-  const step = clockSet !== undefined ? { set: clockSet } : clockAdvanceMs !== undefined ? { advanceMs: clockAdvanceMs } : undefined;
+  const { clockSet, clockAdvanceMs, clockReset } = options;
+  const step =
+    clockReset === true
+      ? { reset: true as const }
+      : clockSet !== undefined
+        ? { set: clockSet }
+        : clockAdvanceMs !== undefined
+          ? { advanceMs: clockAdvanceMs }
+          : undefined;
   if (step === undefined) return EXIT.usage;
   const answered = await attachToOwner(
     options.dataDirectory,

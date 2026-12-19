@@ -896,6 +896,10 @@
                               {
                                 "rule": "utf8-bytes",
                                 "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                              },
+                              {
+                                "rule": "device.hints.phrase",
+                                "text": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders."
                               }
                             ]
                           },
@@ -911,6 +915,10 @@
                                 {
                                   "rule": "utf8-bytes",
                                   "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                                },
+                                {
+                                  "rule": "device.hints.mishearing",
+                                  "text": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop."
                                 }
                               ]
                             }
@@ -2201,7 +2209,7 @@
                           ]
                         },
                         "sources": {
-                          "maxItems": 16,
+                          "maxItems": 17,
                           "type": "array",
                           "items": {
                             "type": "string",
@@ -2221,6 +2229,7 @@
                               "heartbeat",
                               "sandbox",
                               "webhook",
+                              "device",
                               "unknown-source"
                             ]
                           }
@@ -2265,6 +2274,7 @@
                                   "heartbeat",
                                   "sandbox",
                                   "webhook",
+                                  "device",
                                   "unknown-source"
                                 ]
                               },
@@ -2568,7 +2578,7 @@
                       "additionalProperties": false
                     },
                     "sources": {
-                      "maxItems": 16,
+                      "maxItems": 17,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -2588,6 +2598,7 @@
                           "heartbeat",
                           "sandbox",
                           "webhook",
+                          "device",
                           "unknown-source"
                         ]
                       }
@@ -2624,6 +2635,7 @@
                               "heartbeat",
                               "sandbox",
                               "webhook",
+                              "device",
                               "unknown-source"
                             ]
                           },
@@ -2693,6 +2705,7 @@
                               "heartbeat",
                               "sandbox",
                               "webhook",
+                              "device",
                               "unknown-source"
                             ]
                           },

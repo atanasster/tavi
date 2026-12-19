@@ -446,6 +446,16 @@ describe("tavi device status's motion controller line", () => {
     );
     expect(motionLine({ attached: false, lostFrames: 0 })).toBe("motion controller: not attached");
   });
+
+  it("lists what the controller reported of being touched (SER8 DEV-10)", () => {
+    const events = [
+      { event: "tap" as const, count: 2, last: "2026-12-18T10:00:00.000Z" },
+      { event: "pickup" as const, count: 1, last: "2026-12-18T10:00:09.000Z" },
+    ];
+    expect(motionLine({ attached: true, version: 3, lostFrames: 0, events })).toBe(
+      "motion controller: attached, protocol version 3\n  reported: tap 2× (last 2026-12-18T10:00:00.000Z), pickup 1× (last 2026-12-18T10:00:09.000Z)",
+    );
+  });
 });
 
 describe("tavi device status's sensor lines", () => {
@@ -465,6 +475,11 @@ describe("tavi device status's sensor lines", () => {
       "  device:cam0: 4 received, 1 started; held back: 1 too soon, 0 too often, 1 quiet hours, 0 not wanted, 0 flooded, 1 unknown; last 2026-12-03T10:00:00.000Z",
     ]);
     expect(sensorLines({ sources: [] }, true)).toEqual(["sensors: no quiet hours", "  nothing received yet"]);
+    expect(sensorLines({ sources: [], muted: true }, true)).toEqual([
+      "sensors: no quiet hours",
+      "  muted: the owner hears nothing until the sidecar reports mute.off (the switch, or tavi device simulate sensor:mute.off)",
+      "  nothing received yet",
+    ]);
   });
 
   it("checks a controller's firmware, printing what it measured, and fails one that does not conform", async () => {
@@ -543,7 +558,9 @@ describe("tavi device simulate-clock", () => {
       clockAdvanceMs: 600_000,
       format: "json",
     });
-    expect(() => parseArgs(["device", "simulate-clock"])).toThrow("one of --set <time> and --advance <ms>");
+    expect(() => parseArgs(["device", "simulate-clock"])).toThrow("one of --set <time>, --advance <ms> and --reset");
+    expect(parseArgs(["device", "simulate-clock", "--reset"]).device).toMatchObject({ clockReset: true });
+    expect(() => parseArgs(["device", "simulate-clock", "--reset", "--advance", "1"])).toThrow("one of");
     expect(() => parseArgs(["device", "simulate-clock", "--set", "2026-03-02T02:10:00Z", "--advance", "1"])).toThrow("one of");
     expect(() => parseArgs(["device", "simulate-clock", "--set", "2026-03-02T02:10:00"])).toThrow("with its offset");
     expect(() => parseArgs(["device", "simulate-clock", "--advance", "-5"])).toThrow("--advance must be");

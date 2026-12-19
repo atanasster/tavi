@@ -175,6 +175,12 @@ describe("a mood tag", () => {
     ]);
   });
 
+  it("sends no chunk for a reply that is a tag alone (SER8 DEV-13)", () => {
+    const stream = tagged(true);
+    const out = [...said(stream(delta("[happy]"))), ...said(stream(event({ ...ids, kind: "task.completed", finalText: "" })))];
+    expect(out.filter((line) => line.startsWith("b1:") && line.slice(3).trim() === "")).toEqual([]);
+  });
+
   it("leaves the tag in the reply when the workspace has it off", () => {
     const stream = tagged(false);
     const out = stream(delta("[sad] I'm so sorry. "));

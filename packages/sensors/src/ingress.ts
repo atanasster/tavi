@@ -24,7 +24,7 @@ export interface StampedObservation extends SensorObservation {
 
 export type IngressResult =
   | { readonly ok: true; readonly observation: StampedObservation }
-  | { readonly ok: false; readonly reason: "flooded" | "unknown-kind" };
+  | { readonly ok: false; readonly reason: "flooded" | "unknown-kind" | "bad-data" };
 
 /** What became of an admitted observation further on, beside being received: the rules' and the decision's. */
 export type SensorOutcome = "started" | "debounced" | "rateLimited" | "quiet" | "notWanted";
@@ -34,7 +34,7 @@ export interface SensorIngress {
    * An observation arrives: counted as received for its source; refused `flooded` when its source has sent more
    * than the owner takes (`SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`), unless it is the
    * mute switch or an alarm, which are always taken and spend nothing; refused `unknown-kind` when its kind is not
-   * in the registry or its data is not its kind's. `at` is the wall-clock time it arrived, for `lastSeen`.
+   * in the registry, and `bad-data` when its data is not its kind's (SER8 DEV-11). `at` is the wall-clock time it arrived, for `lastSeen`.
    */
   accept(input: SensorObservation, at: string): IngressResult;
   /** What became of an admitted observation from `source`. */
@@ -60,7 +60,18 @@ export function createSensorIngress(options: { readonly monotonicMs: () => numbe
     const key = counts.has(source) || counts.size < MAX_COUNTED_SOURCES ? source : OTHER_SOURCES;
     let known = counts.get(key);
     if (known === undefined) {
-      known = { source: key, received: 0, started: 0, debounced: 0, rateLimited: 0, quiet: 0, notWanted: 0, flooded: 0, unknown: 0 };
+      known = {
+        source: key,
+        received: 0,
+        started: 0,
+        debounced: 0,
+        rateLimited: 0,
+        quiet: 0,
+        notWanted: 0,
+        flooded: 0,
+        unknown: 0,
+        badData: 0,
+      };
       counts.set(key, known);
     }
     return known;
@@ -85,9 +96,13 @@ export function createSensorIngress(options: { readonly monotonicMs: () => numbe
         counted.flooded += 1;
         return { ok: false, reason: "flooded" };
       }
-      if (!isSensorKind(input.kind) || sensorDataProblem(input.kind, input.data) !== undefined) {
+      if (!isSensorKind(input.kind)) {
         counted.unknown += 1;
         return { ok: false, reason: "unknown-kind" };
+      }
+      if (sensorDataProblem(input.kind, input.data) !== undefined) {
+        counted.badData = (counted.badData ?? 0) + 1;
+        return { ok: false, reason: "bad-data" };
       }
       return { ok: true, observation: { ...input, arrivedMs: nowMs, observedMs: nowMs - (input.ageMs ?? 0) } };
     },

@@ -12,6 +12,7 @@ import {
 } from "./sensor-kinds.js";
 import { DisplayCapabilitiesSchema, DisplayInputSchema } from "./display.js";
 import { MeasuredSpeechSchema } from "./embodiment.js";
+import { MOTION_TELEMETRY_EVENTS } from "./motion-protocol.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { RecognitionHintsSchema } from "./recognition-hints.js";
 
@@ -113,6 +114,19 @@ export const DeviceDecideResultSchema = z.object({
 });
 export type DeviceDecideResult = z.infer<typeof DeviceDecideResultSchema>;
 
+/**
+ * How hard the board is pressed, as the owner tells the sidecar (`device.qos`): `normal`; `conserve`, the board
+ * throttled or short of memory, when the sidecar runs its detector less often and drops sound events; `minimal`, very
+ * short of memory, when it keeps only the wake word and the safety kinds.
+ */
+export const DEVICE_QOS_LEVELS = ["normal", "conserve", "minimal"] as const;
+export type DeviceQosLevel = (typeof DEVICE_QOS_LEVELS)[number];
+
+/** What the controller reported of itself being touched (`tap`, `tilt`, `pickup`) since the owner started: how often, and when last. */
+const MotionEventCountsSchema = z
+  .array(z.object({ event: z.enum(MOTION_TELEMETRY_EVENTS), count: z.number().int().positive(), last: z.string() }))
+  .readonly();
+
 /** How the owner's line to its motion controller is: attached or not, and on a version 3 line its liveness. */
 export const DeviceMotionStatusSchema = z.discriminatedUnion("attached", [
   z.object({
@@ -125,8 +139,9 @@ export const DeviceMotionStatusSchema = z.discriminatedUnion("attached", [
     deadmanMs: z.number().nonnegative().optional(),
     /** The controller's frames that never arrived, since the owner started. */
     lostFrames: z.number().int().nonnegative(),
+    events: MotionEventCountsSchema.optional(),
   }),
-  z.object({ attached: z.literal(false), lostFrames: z.number().int().nonnegative() }),
+  z.object({ attached: z.literal(false), lostFrames: z.number().int().nonnegative(), events: MotionEventCountsSchema.optional() }),
 ]);
 export type DeviceMotionStatus = z.infer<typeof DeviceMotionStatusSchema>;
 
@@ -145,6 +160,8 @@ export const SensorSourceCountsSchema = z.object({
   notWanted: count,
   flooded: count,
   unknown: count,
+  /** A known kind with data it does not carry (`bad-data`), apart from an unknown kind; absent from an older owner. */
+  badData: count.optional(),
   lastSeen: z.string().optional(),
 });
 export type SensorSourceCounts = z.infer<typeof SensorSourceCountsSchema>;
@@ -158,6 +175,8 @@ export const DeviceSensorStatusSchema = z.object({
   capabilities: z.array(z.string()).readonly().optional(),
   /** The person paused the sensors ("pause the sensors"): only an alarm starts anything until they resume them. */
   paused: z.literal(true).optional(),
+  /** The mute switch is on (or the person said "mute yourself"): the owner hears nothing until it is off (SER8 DEV-10). */
+  muted: z.literal(true).optional(),
   /**
    * Speech not acted on since the owner started, for coming from a sector the person marked: in all, and per sector
    * and beam set (`voice.ignoreDirections`, `voice.ignoreBeams`). Absent while there is none.
@@ -236,6 +255,11 @@ export const DeviceSettingsResultSchema = z.object({
   reflexes: z.object({ faceVoice: z.boolean(), stopOnPickup: z.boolean(), expressive: z.boolean() }).optional(),
   /** Present, and true, when the owner was started with `--simulate`: a test may force the board's load (`device simulate`). */
   simulated: z.literal(true).optional(),
+  /**
+   * The board's load in force, as the watching sidecar is told it (`device.qos`), and whether a test forced it
+   * (`tavi device simulate-qos`). For `tavi device status`; a sidecar ignores it.
+   */
+  qos: z.object({ level: z.enum(DEVICE_QOS_LEVELS), forced: z.literal(true).optional() }).optional(),
   /** The motion controller, when the owner was started with one. For `tavi device status`; a sidecar ignores it. */
   motion: DeviceMotionStatusSchema.optional(),
   /**
@@ -341,7 +365,8 @@ export const SENSOR_TURNS_PER_HOUR = 6;
  * `rate-limited` (too soon, too often), `busy` (Home is in a turn: a sensor never talks over the person), `muted`
  * (the device's switch is off), `paused` (the person said to pause the sensors; alarms still pass), `quiet-hours` (`sensor.quietHours`), `not-wanted` (the decision model judged it
  * not worth an interruption), `deferred` (held until the person is free), `flooded` (its source sent more than the
- * owner takes in a second), `unknown-kind` (a kind not in `SENSOR_KINDS`, or `data` its kind does not carry).
+ * owner takes in a second), `unknown-kind` (a kind not in `SENSOR_KINDS`), `bad-data` (a known kind whose `data` it
+ * does not carry: `env.reading` takes `{"quantity": "pressureHpa", "value": 1013}`, not `{"pressureHpa": 1013}`).
  */
 export const SENSOR_IGNORED_REASONS = [
   "no-rule",
@@ -355,19 +380,13 @@ export const SENSOR_IGNORED_REASONS = [
   "deferred",
   "flooded",
   "unknown-kind",
+  "bad-data",
 ] as const;
 export type SensorIgnoredReason = (typeof SENSOR_IGNORED_REASONS)[number];
 
 /** The largest frame a device sends (`device frame`), in bytes: a small vision model's 768-pixel JPEG is far less, and it fits one IPC frame. */
 export const DEVICE_MAX_FRAME_BYTES = 512 * 1024;
 
-/**
- * How hard the board is pressed, as the owner tells the sidecar (`device.qos`): `normal`; `conserve`, the board
- * throttled or short of memory, when the sidecar runs its detector less often and drops sound events; `minimal`, very
- * short of memory, when it keeps only the wake word and the safety kinds.
- */
-export const DEVICE_QOS_LEVELS = ["normal", "conserve", "minimal"] as const;
-export type DeviceQosLevel = (typeof DEVICE_QOS_LEVELS)[number];
 /** Why the board is pressed: its CPU throttled or capped, or too little memory available. */
 export const DEVICE_QOS_REASONS = ["throttled", "memory"] as const;
 export type DeviceQosReason = (typeof DEVICE_QOS_REASONS)[number];
@@ -742,6 +761,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     action: z.literal("clock"),
     set: DeviceClockTimeSchema.optional(),
     advanceMs: z.number().int().min(0).max(DEVICE_CLOCK_ADVANCE_MAX_MS).optional(),
+    /** Back to real time, the step forgotten (`tavi device simulate-clock --reset`). */
+    reset: z.literal(true).optional(),
   }),
 ]);
 export type DevicePayload = z.infer<typeof DevicePayloadSchema>;

@@ -4,7 +4,7 @@ import { z } from "zod";
  * What a sensor may report, by kind: the registry every observation is checked against. Each kind names what its
  * `data` carries (a schema of numbers, booleans and short strings, never a frame or a name), its class, and whether
  * a person's own automation may report it (`tavi sensor report`). An observation of a kind not listed here, or whose
- * `data` fails its kind's schema, is counted and starts nothing (`unknown-kind`).
+ * `data` fails its kind's schema, is counted and starts nothing (`unknown-kind`, `bad-data`).
  *
  * The five events a sidecar sent before kinds existed (`SENSOR_EVENTS`) stay valid: each is an alias of a kind
  * (`SENSOR_EVENT_KINDS`).

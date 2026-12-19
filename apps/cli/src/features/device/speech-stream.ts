@@ -271,24 +271,27 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   const chunks = (event: ClientEvent, pieces: readonly SpeechPiece[]): SpeechChunkEvent[] => {
     const block = open;
     if (block === undefined) return [];
-    return pieces.map((piece) => {
-      const end = block.tag === undefined ? piece.end : block.tag.blockOffset(piece.end);
-      const chunkIndex = spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + end }) ?? replyChunks;
-      replyChunks = chunkIndex + 1;
-      return {
-        protocolVersion: event.protocolVersion,
-        epoch: event.epoch,
-        sequence: event.sequence,
-        runId: event.runId,
-        attemptId: event.attemptId,
-        at: event.at,
-        kind: "speech.chunk",
-        blockId: block.blockId,
-        text: piece.text,
-        lang: isLocale(piece.language) ? piece.language : language,
-        chunkIndex,
-      } satisfies SpeechChunkEvent;
-    });
+    // A piece with nothing to say (a mood tag alone, spaces) is no chunk: a sidecar refuses to say empty text (SER8 DEV-13).
+    return pieces
+      .filter((piece) => piece.text.trim() !== "")
+      .map((piece) => {
+        const end = block.tag === undefined ? piece.end : block.tag.blockOffset(piece.end);
+        const chunkIndex = spoken?.chunk({ attemptId: block.attemptId, spoken: piece.text, attemptEnd: block.base + end }) ?? replyChunks;
+        replyChunks = chunkIndex + 1;
+        return {
+          protocolVersion: event.protocolVersion,
+          epoch: event.epoch,
+          sequence: event.sequence,
+          runId: event.runId,
+          attemptId: event.attemptId,
+          at: event.at,
+          kind: "speech.chunk",
+          blockId: block.blockId,
+          text: piece.text,
+          lang: isLocale(piece.language) ? piece.language : language,
+          chunkIndex,
+        } satisfies SpeechChunkEvent;
+      });
   };
   const flush = (event: ClientEvent): SpeechChunkEvent[] => {
     if (open === undefined) return [];

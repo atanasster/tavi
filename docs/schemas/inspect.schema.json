@@ -753,7 +753,7 @@
                   ]
                 },
                 "sources": {
-                  "maxItems": 16,
+                  "maxItems": 17,
                   "type": "array",
                   "items": {
                     "type": "string",
@@ -773,6 +773,7 @@
                       "heartbeat",
                       "sandbox",
                       "webhook",
+                      "device",
                       "unknown-source"
                     ]
                   }
@@ -817,6 +818,7 @@
                           "heartbeat",
                           "sandbox",
                           "webhook",
+                          "device",
                           "unknown-source"
                         ]
                       },
@@ -1190,7 +1192,7 @@
                         ]
                       },
                       "sources": {
-                        "maxItems": 16,
+                        "maxItems": 17,
                         "type": "array",
                         "items": {
                           "type": "string",
@@ -1210,6 +1212,7 @@
                             "heartbeat",
                             "sandbox",
                             "webhook",
+                            "device",
                             "unknown-source"
                           ]
                         }
@@ -1254,6 +1257,7 @@
                                 "heartbeat",
                                 "sandbox",
                                 "webhook",
+                                "device",
                                 "unknown-source"
                               ]
                             },

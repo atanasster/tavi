@@ -242,11 +242,17 @@ export interface DeviceCommandDependencies {
    * throttled). Present only on an owner started with `--simulate`, and only on its own endpoint.
    */
   readonly simulateQos?: (level: DeviceQosLevel | null) => Promise<DeviceSimulateResult>;
+  /** The board's load in force and whether a test forced it (`DeviceSettingsResult.qos`), when the owner watches it. */
+  readonly qosStatus?: () => NonNullable<DeviceSettingsResult["qos"]>;
   /**
    * Steps the owner's clock (`device clock`): sets it to a time, or moves it forward. Present only on an owner started
    * with `--simulate`, and only on its own endpoint.
    */
-  readonly stepClock?: (step: { readonly setMs?: number; readonly advanceMs?: number }) => Promise<DeviceClockResult>;
+  readonly stepClock?: (step: {
+    readonly setMs?: number;
+    readonly advanceMs?: number;
+    readonly reset?: true;
+  }) => Promise<DeviceClockResult>;
   /**
    * The `device.sock` protocol version this connection agreed (`deviceProtocolVersionOf`): an answer kind, an event or
    * a payload field a later version added is used only with a connection at that version or later.
@@ -358,6 +364,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         sensors: await sensorStatus(deps),
         ...(deps.reflexesOf === undefined ? {} : { reflexes: await deps.reflexesOf() }),
         ...(deps.simulateQos === undefined ? {} : { simulated: true }),
+        ...(deps.qosStatus === undefined ? {} : { qos: deps.qosStatus() }),
         ...(deps.motionStatus === undefined ? {} : { motion: deps.motionStatus() }),
         // No hints, none sent: a sidecar takes an answer without them as an empty list.
         ...(hints === undefined || hints.phrases.length === 0 ? {} : { hints: { revision: hints.revision, phrases: hints.phrases } }),
@@ -446,10 +453,12 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "clock") {
     if (deps.stepClock === undefined)
       return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the owner was not started with --simulate (or TAVI_SIMULATE=1)" } };
-    const { set, advanceMs } = input;
-    if (set !== undefined && advanceMs === undefined) return { ok: true, result: await deps.stepClock({ setMs: Date.parse(set) }) };
-    if (set === undefined && advanceMs !== undefined) return { ok: true, result: await deps.stepClock({ advanceMs }) };
-    return { ok: false, error: { code: "INVALID_INPUT", message: "device clock takes one of set and advanceMs" } };
+    const { set, advanceMs, reset } = input;
+    const asked = [set, advanceMs, reset].filter((one) => one !== undefined).length;
+    if (asked !== 1) return { ok: false, error: { code: "INVALID_INPUT", message: "device clock takes one of set, advanceMs and reset" } };
+    if (set !== undefined) return { ok: true, result: await deps.stepClock({ setMs: Date.parse(set) }) };
+    if (advanceMs !== undefined) return { ok: true, result: await deps.stepClock({ advanceMs }) };
+    return { ok: true, result: await deps.stepClock({ reset: true }) };
   }
   if (input.action === "simulate")
     return deps.simulateQos === undefined
@@ -647,15 +656,23 @@ async function commandOnDevice(
     case "volume.set":
       answer = { text: t("command.volumeSet", { level: String(command.level) }), effects: [{ kind: "volume.set", level: command.level }] };
       break;
-    case "mute":
-    case "unmute": {
-      const phrases = devicePhrasesIn(locale);
-      answer = {
-        text: command.kind === "mute" ? phrases.muted : phrases.unmuted,
-        effects: [{ kind: "mute", on: command.kind === "mute" }],
-      };
+    case "mute": {
+      // The owner mutes itself as the switch does, so the next utterance is refused whether or not the sidecar acts
+      // on the effect and reports `mute.on` (SER8 DEV-3).
+      deps.sensors.muted = true;
+      deps.embody?.({ kind: "mute", on: true });
+      // As the switch does: what a sensor just said is dismissed.
+      await noteDismissal(deps);
+      await deps.saveSwitches?.({ muted: true, paused: deps.sensors.paused });
+      await deps.refreshReflexes?.();
+      answer = { text: devicePhrasesIn(locale).muted, effects: [{ kind: "mute", on: true }] };
       break;
     }
+    case "unmute":
+      // Heard, so the microphone is on: nothing to switch, and nothing is claimed to have changed (a muted device
+      // refuses the utterance before it is read).
+      answer = { text: t("command.alreadyListening"), effects: [] };
+      break;
     case "sensors.pause":
     case "sensors.resume":
       deps.sensors.paused = command.kind === "sensors.pause";
@@ -724,6 +741,7 @@ async function sensorStatus(deps: DeviceCommandDependencies): Promise<DeviceSens
     ...(quietHours === undefined ? {} : { quietHours }),
     ...(capabilities === undefined ? {} : { capabilities }),
     ...(deps.sensors.paused ? { paused: true } : {}),
+    ...(deps.sensors.muted ? { muted: true } : {}),
     ...(deps.sensors.ignoredSpeech.total === 0 ? {} : { ignoredSpeech: ignoredSpeechStatus(deps.sensors.ignoredSpeech) }),
   };
 }
@@ -739,7 +757,8 @@ function ignoredSpeechStatus(counts: IgnoredSpeechCounts): NonNullable<DeviceSen
 
 /**
  * Whether speech from `source` is not acted on (`ignoredSpeechOf`): counted, and logged as numbers only, when it is
- * not. A wake, an utterance or an interruption: partials, many to an utterance, are neither counted nor logged.
+ * not. An utterance or an interruption is counted, one for each thing said; its wake, which comes before the same
+ * words, is logged only (SER8 DEV-14). Partials, many to an utterance, are neither counted nor logged.
  */
 async function ignoredSpeech(
   deps: DeviceCommandDependencies,
@@ -750,14 +769,16 @@ async function ignoredSpeech(
   if (source === undefined || deps.voiceDirectionsOf === undefined) return undefined;
   const ignored = ignoredSpeechOf(source, await deps.voiceDirectionsOf(deps.workspaceId));
   if (ignored === undefined || speech === "partial") return ignored;
-  const counts = deps.sensors.ignoredSpeech;
-  counts.total += 1;
-  if (ignored.by === "beam") counts.beams += 1;
-  else {
-    const name = formatVoiceSector(ignored.sector);
-    const known = counts.sectors.get(name);
-    if (known === undefined) counts.sectors.set(name, { sector: ignored.sector, count: 1 });
-    else known.count += 1;
+  if (speech !== "wake") {
+    const counts = deps.sensors.ignoredSpeech;
+    counts.total += 1;
+    if (ignored.by === "beam") counts.beams += 1;
+    else {
+      const name = formatVoiceSector(ignored.sector);
+      const known = counts.sectors.get(name);
+      if (known === undefined) counts.sectors.set(name, { sector: ignored.sector, count: 1 });
+      else known.count += 1;
+    }
   }
   deps.logStages?.({
     at: deps.now().toISOString(),
@@ -865,7 +886,7 @@ async function partialOnDevice(
 
 /**
  * A sensor observation: one of a kind the owner does not know is counted and
- * dropped (`unknown-kind`); the mute switch is noted, and so is a kind that only
+ * dropped (`unknown-kind`, or `bad-data` for data its kind does not carry); the mute switch is noted, and so is a kind that only
  * informs. A kind that answers (`sensorResponseOf`) is put to the hard rules —
  * muted, quiet hours, Home busy (a sensor never talks over a person), too soon
  * or too often — and to the decision model (`decideSensor`, `sensor.decide`): a
@@ -1272,11 +1293,17 @@ function turnAnswer(answer: DeviceTurnAnswer): DeviceAnswer {
 /** A frame the sidecar took: handed to the `camera.look` waiting on it, when it is the image it says it is. */
 function frameFromDevice(camera: DeviceCamera, input: Extract<DevicePayload, { action: "frame" }>): DeviceAnswer {
   const data = new Uint8Array(Buffer.from(input.data, "base64"));
-  if (data.length === 0 || data.length > DEVICE_MAX_FRAME_BYTES || !isFrameOf(input.mediaType, data))
+  // Each refusal says its own reason: a wrong image is not refused for its size (SER8 DEV-18).
+  if (data.length === 0 || data.length > DEVICE_MAX_FRAME_BYTES)
     return {
       ok: false,
-      error: { code: "INVALID_INPUT", message: `a frame is a ${input.mediaType} of at most ${String(DEVICE_MAX_FRAME_BYTES)} bytes` },
+      error: {
+        code: "INVALID_INPUT",
+        message: `a frame is 1 to ${String(DEVICE_MAX_FRAME_BYTES)} bytes; this one is ${String(data.length)}`,
+      },
     };
+  if (!isFrameOf(input.mediaType, data))
+    return { ok: false, error: { code: "INVALID_INPUT", message: `the frame's data is not the ${input.mediaType} its mediaType says` } };
   const frame: CameraFrame = {
     mediaType: input.mediaType,
     data,

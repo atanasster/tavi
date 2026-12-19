@@ -39,14 +39,16 @@ describe("the sensor ingress", () => {
     expect(accepted).toMatchObject({ ok: true, observation: { arrivedMs: 50_000, observedMs: 49_700 } });
   });
 
-  it("refuses an unknown kind or data its kind does not carry, and counts it", () => {
+  it("refuses an unknown kind, and apart from it data its kind does not carry, and counts each (SER8 DEV-11)", () => {
     const ingress = createSensorIngress(clock());
     expect(ingress.accept(observation("radar.blip"), AT)).toEqual({ ok: false, reason: "unknown-kind" });
     expect(ingress.accept(observation("audio.direction", { data: { azimuthDeg: "left" } }), AT)).toEqual({
       ok: false,
-      reason: "unknown-kind",
+      reason: "bad-data",
     });
-    expect(ingress.sources()).toEqual([expect.objectContaining({ source: "device:cam0", received: 2, unknown: 2, lastSeen: AT })]);
+    expect(ingress.sources()).toEqual([
+      expect.objectContaining({ source: "device:cam0", received: 2, unknown: 1, badData: 1, lastSeen: AT }),
+    ]);
   });
 
   it("drops what a source floods, refills at its sustained rate, and never drops the mute switch or an alarm", () => {

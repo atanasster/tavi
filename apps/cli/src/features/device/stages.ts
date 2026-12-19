@@ -85,9 +85,10 @@ export function timedSpeech(
   const note = (spoken: SpokenEvents): void => {
     for (const out of spoken.events) {
       if (out.kind !== "speech.chunk") continue;
-      // A filler is not the reply: the first substantive chunk is timed on its own.
+      // A filler is not the reply: the first substantive chunk is timed on its own. Nor is a phrase ("Still working on
+      // it.", "Sorry, something went wrong."): it is said while no reply comes (SER8 DEV-14).
       if (out.filler !== undefined) firstFillerMs ??= now() - admitted;
-      else firstSpeechMs ??= now() - admitted;
+      else if (out.phrase === undefined) firstSpeechMs ??= now() - admitted;
     }
   };
   const timed = (event: ClientEvent): SpokenEvents => {
@@ -100,7 +101,8 @@ export function timedSpeech(
       record({
         at: new Date(admitted).toISOString(),
         ...definedOnly({ key, firstSpeechMs, firstFillerMs, captureMs, lookTokens, lookPromptMs }),
-        doneMs: now() - admitted,
+        // Never before its own first words: the stages read in order (SER8 DEV-14).
+        doneMs: Math.max(now() - admitted, firstSpeechMs ?? 0, firstFillerMs ?? 0),
         end,
       });
     }

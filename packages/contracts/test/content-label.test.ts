@@ -276,7 +276,7 @@ describe("schema bounds", () => {
   });
 
   it("bounds a label's lists and rejects unknown keys", () => {
-    expect(SourceKindSchema.options).toHaveLength(16);
+    expect(SourceKindSchema.options).toHaveLength(CONTENT_LABEL_LIMITS.maxSources);
     const base = { ...TRUSTED_PUBLIC };
     expect(ContentLabelSchema.safeParse({ ...base, principals: Array(16).fill("p") }).success).toBe(true);
     expect(ContentLabelSchema.safeParse({ ...base, principals: Array(17).fill("p") }).success).toBe(false);
@@ -284,7 +284,7 @@ describe("schema bounds", () => {
     const refs = Array.from({ length: 33 }, (_, i) => ({ source: "web", ref: `r${i}`, at }));
     expect(ContentLabelSchema.safeParse({ ...base, refs: refs.slice(0, 32) }).success).toBe(true);
     expect(ContentLabelSchema.safeParse({ ...base, refs }).success).toBe(false);
-    expect(ContentLabelSchema.safeParse({ ...base, sources: Array(17).fill("web") }).success).toBe(false);
+    expect(ContentLabelSchema.safeParse({ ...base, sources: Array(18).fill("web") }).success).toBe(false);
     expect(ContentLabelSchema.safeParse({ ...base, tainted: true }).success).toBe(false);
   });
 });
@@ -348,7 +348,7 @@ describe("labelSummary", () => {
     expect(labelSummaryBytes(summary)).toBeLessThanOrEqual(CONTENT_LABEL_LIMITS.summaryMaxBytes);
     expect(new TextEncoder().encode(JSON.stringify(summary)).length).toBe(labelSummaryBytes(summary));
     expect(summary).toMatchObject({ integrity: "untrusted", confidentiality: "secret", truncated: true });
-    expect(summary.sources).toHaveLength(16);
+    expect(summary.sources).toHaveLength(CONTENT_LABEL_LIMITS.maxSources);
     // Refs went from the oldest, then principals from the greatest.
     const canonical = normalizeLabel(label);
     expect(summary.refs).toEqual(canonical.refs.slice(0, summary.refs.length).map(({ title: _t, ...rest }) => rest));

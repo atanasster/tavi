@@ -54,6 +54,7 @@ const SOURCE_KEYS: Readonly<Record<SourceKind, CanvasCoreKey>> = {
   heartbeat: "provenance.source.heartbeat",
   sandbox: "provenance.source.sandbox",
   webhook: "provenance.source.webhook",
+  device: "provenance.source.device",
   "unknown-source": "provenance.source.unknownSource",
 };
 

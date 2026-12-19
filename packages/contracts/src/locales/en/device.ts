@@ -20,6 +20,7 @@ export const device = {
   "intent.volumeDown": "Quieter.",
   /** What a command read with no model says as the device does it (`commands.ts`). */
   "command.volumeSet": "Volume {level}.",
+  "command.alreadyListening": "My microphone is already on.",
   "command.sensorsPaused": "Sensors paused.",
   "command.sensorsResumed": "Sensors on.",
   /** What "is anyone there?" and "is the door open?" are answered with, from the world state. */
@@ -79,8 +80,8 @@ export const device = {
   "filler.letMeSee": "Let me see.",
   "filler.justASecond": "Just a second.",
   /** What a sensor event's turn in Home starts with, before the workspace's instruction for it (`sensor.on*`). */
-  "sensor.person.appeared": "(The device's camera saw someone arrive.)",
-  "sensor.person.left": "(The device's camera saw someone leave.)",
+  "sensor.person.appeared": "(The device's sensors noticed someone arrive.)",
+  "sensor.person.left": "(The device's sensors noticed someone leave.)",
   "sensor.gesture.wave": "(Someone waved at the device's camera.)",
   "sensor.motion.tap": "(Someone tapped the device.)",
   /** Added to a sensor's turn when more than one person is there. */

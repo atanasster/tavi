@@ -31,7 +31,7 @@ import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, Inspec
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
-import { RECOGNITION_HINTS_BYTES_MESSAGE, RECOGNITION_HINTS_MAX_BYTES } from "./recognition-hints.js";
+import { HintMishearing, HintPhrase, RECOGNITION_HINTS_BYTES_MESSAGE, RECOGNITION_HINTS_MAX_BYTES } from "./recognition-hints.js";
 import { RANGE_DISTANCE_MESSAGE, SENSOR_KINDS, SensorDataSchema, VISUAL_OBJECTS_MAX } from "./sensor-kinds.js";
 import { TEXT_REF_DEPTH_MAX, TEXT_REF_PARAMS_MAX, TextRefSchema } from "./text-ref.js";
 import { STALE_WEB_PATTERN_MESSAGE } from "./tool-policy.js";
@@ -76,6 +76,16 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     rule: "device.hints.bytes",
     text: `The recognition hints are at most ${String(RECOGNITION_HINTS_MAX_BYTES)} bytes as JSON.`,
     message: RECOGNITION_HINTS_BYTES_MESSAGE,
+  },
+  {
+    rule: "device.hints.phrase",
+    text: "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders.",
+    schema: HintPhrase,
+  },
+  {
+    rule: "device.hints.mishearing",
+    text: "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop.",
+    schema: HintMishearing,
   },
   { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },
   {

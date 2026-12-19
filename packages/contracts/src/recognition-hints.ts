@@ -161,11 +161,13 @@ const HintText = z
   .regex(/^\S(?:[^\n\r\t]*\S)?$/u)
   .refine((text) => utf8Bytes(text) <= RECOGNITION_HINT_BYTES, `at most ${String(RECOGNITION_HINT_BYTES)} bytes`);
 
-const HintPhrase = HintText.superRefine((text, context) => {
+/** A hint's phrase: a name, not an instruction (`hintRefusal`). Exported for its schema rule. */
+export const HintPhrase = HintText.superRefine((text, context) => {
   const reason = hintRefusal(text);
   if (reason !== undefined) context.addIssue({ code: "custom", message: `not a name: ${reason}` });
 });
-const HintMishearing = HintText.superRefine((text, context) => {
+/** One way a phrase is misheard: not an everyday word (`mishearingRefusal`). Exported for its schema rule. */
+export const HintMishearing = HintText.superRefine((text, context) => {
   const reason = mishearingRefusal(text);
   if (reason !== undefined) context.addIssue({ code: "custom", message: `not a mishearing: ${reason}` });
 });

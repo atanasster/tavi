@@ -43,7 +43,7 @@ import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { openDeviceState } from "../features/device/state.js";
+import { deviceStateDirectoryOf, openDeviceState } from "../features/device/state.js";
 import { OWNER_TIME, readSimulatedClock, removeSimulatedClock, writeSimulatedClock } from "../features/device/device-time.js";
 import {
   loadedSensorHub,
@@ -886,14 +886,17 @@ export async function serve(
       // its folder's clock was stepped to, and one started without the flag reads real time and forgets the step.
       OWNER_TIME.reset();
       // A test may force the board's load (`device simulate`) and step the clock (`device clock`), only when asked for.
+      // The step is the owner's own state, in its state folder: the device folder holds the sidecar's three files and
+      // nothing else of the owner's (SER8 DEV-9). One an older owner left there goes.
+      removeSimulatedClock(deviceDirectoryOf(options));
+      const clockFolder = deviceStateDirectoryOf(options);
       if (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1") {
         simulatingOwners.add(runtime);
-        const folder = deviceDirectoryOf(options);
-        simulatedClockFolders.set(runtime, folder);
-        const stepped = readSimulatedClock(folder);
+        simulatedClockFolders.set(runtime, clockFolder);
+        const stepped = readSimulatedClock(clockFolder);
         if (stepped !== undefined) OWNER_TIME.set(Date.now() + stepped);
         runtime.logger.warn("simulating: a test may force the board's load the sidecar is told and step the clock (--simulate)");
-      } else removeSimulatedClock(deviceDirectoryOf(options));
+      } else removeSimulatedClock(clockFolder);
       const rescoring = setInterval(() => {
         rescoreHeldNotices(runtime).catch((error: unknown) =>
           runtime.logger.warn("held sensor notices could not be scored again", { error: errorMessage(error) }),
@@ -1391,6 +1394,8 @@ function openSubscription(
     for (const id of ended) connection.dropSubscription(id);
     ended.clear();
   }
+  /** How many turns were cut (a barge-in, a stop) before this one began: once that moves, this turn was cut. */
+  const cutBefore = turnsCutOf(runtime);
   /** The device turn's task, once the subscription is attached: what its chunks are timed under. */
   let spokenTask: string | undefined;
   /** The last chunk of words the turn sent the device: what it has said all of once it reports that chunk done. */
@@ -1398,13 +1403,17 @@ function openSubscription(
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
+    // A turn talked over or stopped: the words it still sends the device flushes, so they are neither timed, captioned
+    // nor shown, and the bodies are not sent back to speaking for them (SER8 DEV-4). Only its end is told.
+    const cut = turnsCutOf(runtime) !== cutBefore;
     // When each chunk of the reply went to the device: it sounds a little later (`playback.ts`).
     for (const out of spoken.events)
-      if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
+      if (!cut && out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
         notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text, out.lang);
     for (const out of spoken.events)
-      if (out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined) lastChunk = out.chunkIndex;
+      if (!cut && out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined) lastChunk = out.chunkIndex;
     for (const event of embodimentOfSpeech(spoken)) {
+      if (cut && (event.kind === "replyStarted" || event.kind === "replyMood")) continue;
       // The turn is over, but its last words may still be queued on the device: the bodies go idle as they end.
       if ((event.kind === "spoken" || event.kind === "turnFailed") && spokenTask !== undefined && lastChunk !== undefined)
         holdUntilSaid(runtime, spokenTask, lastChunk, event);
@@ -1826,6 +1835,10 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
 
 /** Each owner's cap on its controller's telemetry frames. */
 const telemetryGates = new WeakMap<object, TelemetryGate>();
+/** What each owner's controller reported of being touched (`tap`, `tilt`, `pickup`), for `tavi device status` (SER8 DEV-10). */
+const controllerEvents = new WeakMap<object, Map<NonNullable<MotionTelemetry["event"]>, { count: number; last: string }>>();
+/** The owners whose board's load a test forced (`tavi device simulate-qos`), until it is let go. */
+const forcedQos = new WeakSet<object>();
 
 /** How long after the controller's line dropped the owner opens it again, so its telemetry comes back with it. */
 const MOTION_RECONNECT_MS = 5_000;
@@ -1884,6 +1897,24 @@ function refreshPlaybackLag(runtime: TaviRuntime): void {
 }
 const playbackLogWarned = new WeakSet<object>();
 
+/** How many spoken turns each owner saw cut (a barge-in, a stop): a turn that began before the count moved was cut. */
+const turnsCut = new WeakMap<object, number>();
+function turnsCutOf(runtime: object): number {
+  return turnsCut.get(runtime) ?? 0;
+}
+
+/** Each owner's spoken turns per task, counted as each reply's first chunk is sent: what keeps chunk ids apart. */
+const spokenTurns = new WeakMap<object, Map<string, number>>();
+function spokenTurnOf(runtime: object, taskId: string): number {
+  return spokenTurns.get(runtime)?.get(taskId) ?? 0;
+}
+
+/** The turn each sent chunk belonged to, per task: a report on a chunk that lags into the next turn keeps its own id. */
+const chunkTurns = new WeakMap<object, Map<string, Map<number, number>>>();
+function chunkTurnOf(runtime: object, taskId: string, chunkIndex: number): number {
+  return chunkTurns.get(runtime)?.get(taskId)?.get(chunkIndex) ?? spokenTurnOf(runtime, taskId);
+}
+
 /**
  * A chunk of `taskId`'s reply went to the device now: its loudness track, derived from its words (`speech-track.ts`),
  * goes to every body at once, timed by when it will begin to sound.
@@ -1891,9 +1922,32 @@ const playbackLogWarned = new WeakSet<object>();
 function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number, text: string, lang: Locale): void {
   const clock = playbackOf(runtime);
   const now = monotonicMs();
+  if (chunkIndex === 0) {
+    const turns = spokenTurns.get(runtime) ?? new Map<string, number>();
+    spokenTurns.set(runtime, turns);
+    // The task's first turn is 0, which its chunk ids do not show.
+    const known = turns.get(taskId);
+    const turn = known === undefined ? 0 : known + 1;
+    // Set afresh, so the task speaking now is the last one forgotten.
+    turns.delete(taskId);
+    turns.set(taskId, turn);
+    // A few tasks speak (Home, a private chat): the oldest are forgotten past that.
+    if (turns.size > 64) {
+      const oldest = turns.keys().next().value as string;
+      turns.delete(oldest);
+      chunkTurns.get(runtime)?.delete(oldest);
+    }
+  }
+  const turn = spokenTurnOf(runtime, taskId);
+  const byTask = chunkTurns.get(runtime) ?? new Map<string, Map<number, number>>();
+  chunkTurns.set(runtime, byTask);
+  // The previous turn's chunks keep their turn until this one sends a chunk of the same index.
+  const sentChunks = byTask.get(taskId) ?? new Map<number, number>();
+  byTask.set(taskId, sentChunks);
+  sentChunks.set(chunkIndex, turn);
   clock.sent(taskId, chunkIndex, now, text);
   // Its caption is shown as it begins to sound.
-  captionsOf(runtime).sent(taskId, chunkIndex, text, lang);
+  captionsOf(runtime).sent(taskId, chunkIndex, text, lang, turn);
   if (chunkIndex === 0) refreshPlaybackLag(runtime);
   dispatchSpeechTrack(runtime, taskId, chunkIndex);
 }
@@ -1928,12 +1982,13 @@ function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, no
   const ageMs = nowMs - start.atMs;
   const measured = clock.measuredOf(taskId, chunkIndex);
   const text = clock.textOf(taskId, chunkIndex);
+  const turn = chunkTurnOf(runtime, taskId, chunkIndex);
   const track =
     measured !== undefined
-      ? speechTrackOf({ taskId, chunkIndex, ageMs, ...measured })
+      ? speechTrackOf({ taskId, chunkIndex, ageMs, turn, ...measured })
       : text === undefined
         ? undefined
-        : derivedSpeechTrack({ taskId, chunkIndex, text, ageMs });
+        : derivedSpeechTrack({ taskId, chunkIndex, text, ageMs, turn });
   if (track !== undefined && track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
 }
 
@@ -2241,6 +2296,14 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
   telemetryGates.set(runtime, gate);
   if (!gate(telemetry, monotonicMs())) return;
   (await sensorHubOf(runtime)).world.note({ kind: "telemetry", telemetry });
+  if (telemetry.event !== undefined) {
+    const events = controllerEvents.get(runtime) ?? new Map<NonNullable<MotionTelemetry["event"]>, { count: number; last: string }>();
+    controllerEvents.set(runtime, events);
+    events.set(telemetry.event, {
+      count: (events.get(telemetry.event)?.count ?? 0) + 1,
+      last: new Date(runtime.clock.now()).toISOString(),
+    });
+  }
   // Said on its own, so a settings read that fails never keeps a pickup from stopping the turn below.
   void sayMotionFault(runtime, workspace, telemetry).catch((error: unknown) =>
     runtime.logger.warn("the motion controller's fault could not be said", { error: errorMessage(error) }),
@@ -2766,7 +2829,8 @@ function watchDeviceHints(runtime: TaviRuntime, workspaceId: string, send: (hint
     state.timer = setTimeout(() => {
       void (async () => {
         if (!(await state.hints.refresh())) return;
-        const { cut: _cut, ...hints } = await state.hints.current();
+        // The counts are for `tavi device status`; the event carries the list alone (its schema is strict).
+        const { cut: _cut, refused: _refused, ...hints } = await state.hints.current();
         for (const watcher of state.watchers) watcher(hints);
       })().catch((error: unknown) => runtime.logger.warn("the device's hints could not be compiled", { error: errorMessage(error) }));
     }, DEVICE_HINTS_SETTLE_MS);
@@ -4057,6 +4121,8 @@ async function dispatchCommand(
               simulateQos: async (level: DeviceQosLevel | null) => {
                 const qos = deviceQosOf(runtime);
                 qos.readWith(level === null ? async () => await readBoard() : async () => SIMULATED_QOS_READINGS[level]);
+                if (level === null) forcedQos.delete(runtime);
+                else forcedQos.add(runtime);
                 await qos.check({ immediately: true });
                 return { qos: qos.current.level, forced: level !== null };
               },
@@ -4064,16 +4130,31 @@ async function dispatchCommand(
           : {}),
         ...(simulatingOwners.has(runtime)
           ? {
-              stepClock: async (step: { readonly setMs?: number; readonly advanceMs?: number }) => {
-                if (step.setMs !== undefined) OWNER_TIME.set(step.setMs);
+              stepClock: async (step: { readonly setMs?: number; readonly advanceMs?: number; readonly reset?: true }) => {
+                if (step.reset === true) OWNER_TIME.reset();
+                else if (step.setMs !== undefined) OWNER_TIME.set(step.setMs);
                 else OWNER_TIME.advance(step.advanceMs ?? 0);
                 const folder = simulatedClockFolders.get(runtime);
-                if (folder !== undefined) writeSimulatedClock(folder, OWNER_TIME.offsetMs());
+                if (folder !== undefined && step.reset === true) removeSimulatedClock(folder);
+                else if (folder !== undefined) writeSimulatedClock(folder, OWNER_TIME.offsetMs());
                 return { now: runtime.clock.now(), offsetMs: Math.round(OWNER_TIME.offsetMs()) };
               },
             }
           : {}),
-        ...(motionLink === undefined ? {} : { motionStatus: () => motionLink.status() }),
+        qosStatus: () => ({ level: deviceQosOf(runtime).current.level, ...(forcedQos.has(runtime) ? { forced: true as const } : {}) }),
+        ...(motionLink === undefined
+          ? {}
+          : {
+              motionStatus: () => {
+                const events = controllerEvents.get(runtime);
+                return {
+                  ...motionLink.status(),
+                  ...(events === undefined || events.size === 0
+                    ? {}
+                    : { events: [...events].map(([event, { count, last }]) => ({ event, count, last })) }),
+                };
+              },
+            }),
         zoneOf: workspaceZoneOf(repositories.workspaceSettings),
         now: () => new Date(runtime.clock.now()),
         monotonicMs,
@@ -4193,6 +4274,7 @@ async function dispatchCommand(
         embody: (event) => {
           // A new turn, or the person over the voice: the last turn's end, still waiting on its words, comes first.
           if (TURN_OPENERS.has(event.kind)) releaseSaid(runtime);
+          if (event.kind === "bargeIn" || event.kind === "stop") turnsCut.set(runtime, turnsCutOf(runtime) + 1);
           embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event);
         },
         playback: playbackDepsOf(runtime),
@@ -4630,6 +4712,22 @@ async function dispatchCommand(
 }
 
 /**
+ * The error for an owner socket, or a device's, whose path is too long to bind, or undefined when both fit (and on
+ * Windows, where the owner binds a named pipe and a device has no socket).
+ */
+export function socketPathsTooLong(
+  options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">,
+  deviceProfile: boolean,
+  platform: NodeJS.Platform = process.platform,
+): TaviError | undefined {
+  if (platform === "win32") return undefined;
+  return (
+    socketPathTooLong(ipcPaths(options.dataDirectory).socketPath, "The data directory", "--data-dir") ??
+    (deviceProfile ? deviceSocketTooLong(deviceDirectoryOf(options)) : undefined)
+  );
+}
+
+/**
  * Where the owner binds: a socket file in the private `runtime/` directory; on
  * Windows a named pipe under a fresh random name, published through discovery
  * as the socket is.
@@ -4662,19 +4760,3 @@ function taskNotFound(
   if (task !== undefined && (input.workspaceId === undefined || task.workspaceId === input.workspaceId)) return undefined;
   return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.taskId });
 }
-/**
- * The error for an owner socket, or a device's, whose path is too long to bind, or undefined when both fit (and on
- * Windows, where the owner binds a named pipe and a device has no socket).
- */
-export function socketPathsTooLong(
-  options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">,
-  deviceProfile: boolean,
-  platform: NodeJS.Platform = process.platform,
-): TaviError | undefined {
-  if (platform === "win32") return undefined;
-  return (
-    socketPathTooLong(ipcPaths(options.dataDirectory).socketPath, "The data directory", "--data-dir") ??
-    (deviceProfile ? deviceSocketTooLong(deviceDirectoryOf(options)) : undefined)
-  );
-}
-

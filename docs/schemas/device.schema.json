@@ -1138,6 +1138,10 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 31622400000
+            },
+            "reset": {
+              "type": "boolean",
+              "const": true
             }
           },
           "required": [
@@ -1537,6 +1541,11 @@
                     "minimum": 0,
                     "maximum": 9007199254740991
                   },
+                  "badData": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "lastSeen": {
                     "type": "string"
                   }
@@ -1576,6 +1585,10 @@
               }
             },
             "paused": {
+              "type": "boolean",
+              "const": true
+            },
+            "muted": {
               "type": "boolean",
               "const": true
             },
@@ -1654,6 +1667,26 @@
           "type": "boolean",
           "const": true
         },
+        "qos": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "conserve",
+                "minimal"
+              ]
+            },
+            "forced": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "level"
+          ]
+        },
         "motion": {
           "oneOf": [
             {
@@ -1680,6 +1713,35 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string",
+                        "enum": [
+                          "pickup",
+                          "tap",
+                          "tilt"
+                        ]
+                      },
+                      "count": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "last": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "event",
+                      "count",
+                      "last"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -1699,6 +1761,35 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string",
+                        "enum": [
+                          "pickup",
+                          "tap",
+                          "tilt"
+                        ]
+                      },
+                      "count": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "last": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "event",
+                      "count",
+                      "last"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -1731,6 +1822,10 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "device.hints.phrase",
+                        "text": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders."
                       }
                     ]
                   },
@@ -1746,6 +1841,10 @@
                         {
                           "rule": "utf8-bytes",
                           "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                        },
+                        {
+                          "rule": "device.hints.mishearing",
+                          "text": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop."
                         }
                       ]
                     }
@@ -1781,6 +1880,11 @@
           "type": "boolean"
         },
         "hintsCut": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "hintsRefused": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
@@ -1909,7 +2013,8 @@
                 "not-wanted",
                 "deferred",
                 "flooded",
-                "unknown-kind"
+                "unknown-kind",
+                "bad-data"
               ]
             }
           },
@@ -2767,6 +2872,10 @@
                           {
                             "rule": "utf8-bytes",
                             "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                          },
+                          {
+                            "rule": "device.hints.phrase",
+                            "text": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders."
                           }
                         ]
                       },
@@ -2782,6 +2891,10 @@
                             {
                               "rule": "utf8-bytes",
                               "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                            },
+                            {
+                              "rule": "device.hints.mishearing",
+                              "text": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop."
                             }
                           ]
                         }
@@ -4072,7 +4185,7 @@
                       ]
                     },
                     "sources": {
-                      "maxItems": 16,
+                      "maxItems": 17,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -4092,6 +4205,7 @@
                           "heartbeat",
                           "sandbox",
                           "webhook",
+                          "device",
                           "unknown-source"
                         ]
                       }
@@ -4136,6 +4250,7 @@
                               "heartbeat",
                               "sandbox",
                               "webhook",
+                              "device",
                               "unknown-source"
                             ]
                           },
@@ -4439,7 +4554,7 @@
                   "additionalProperties": false
                 },
                 "sources": {
-                  "maxItems": 16,
+                  "maxItems": 17,
                   "type": "array",
                   "items": {
                     "type": "string",
@@ -4459,6 +4574,7 @@
                       "heartbeat",
                       "sandbox",
                       "webhook",
+                      "device",
                       "unknown-source"
                     ]
                   }
@@ -4495,6 +4611,7 @@
                           "heartbeat",
                           "sandbox",
                           "webhook",
+                          "device",
                           "unknown-source"
                         ]
                       },
@@ -4564,6 +4681,7 @@
                           "heartbeat",
                           "sandbox",
                           "webhook",
+                          "device",
                           "unknown-source"
                         ]
                       },

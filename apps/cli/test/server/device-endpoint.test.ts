@@ -518,6 +518,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       sensors: { sources: [], quietHours: { start: "22:00", end: "08:00" } },
       // For the sidecar's own body, with no motion controller too.
       reflexes: { faceVoice: false, stopOnPickup: true, expressive: true },
+      // The board's load, read and not forced (SER8 DEV-10).
+      qos: { level: "normal" },
     });
     const repositories = handle.runtime.store.asPort().repositories;
     await setSettings(repositories, { voiceFollowUpMs: 0, voiceEndpointMs: 1_000, locale: "bg" });
@@ -535,6 +537,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(status.out()).toContain("listens 0 ms after speaking");
     expect(status.out()).toContain("spoken turns: none logged yet");
     expect(status.out()).toContain("model scheduler: background calls wait 30 s after a chat; 0 waiting");
+    expect(status.out()).toContain("board's load: normal");
   });
 
   it("answers a fast intent at once, and says it again on request after a turn", async () => {
@@ -1052,6 +1055,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(clock.textOf(home, 0)).toBe("Rain later, take an umbrella.");
     expect(clock.startOf(home, 0)).toMatchObject({ reported: false });
     expect(clock.measuredOf(home, 0)).toBeUndefined();
+    // Its chunks are this turn's on the wire: a late track of the last reply's chunk 0 is not taken for this one's (SER8 DEV-4).
+    expect(tracks.at(-1)?.chunkId).toBe(speechChunkId(home, 0, 1));
+    expect(speechChunkId(home, 0, 1)).not.toBe(speechChunkId(home, 0));
     // This device says when its words sound: the turn's end waits for its last chunk to be said, and the face speaks on.
     const lastOf = (events: readonly ClientEvent[]) =>
       events.flatMap((event) => (event.kind === "speech.chunk" && event.filler === undefined ? [event.chunkIndex] : [])).at(-1) ?? 0;
@@ -1684,7 +1690,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const principal = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
     const home = (await repositories.tasks.homeOf("default", principal)) ?? "";
     const saved = (await repositories.transcripts.page(home, { limit: 1 })).entries.at(-1)?.turn;
-    expect(JSON.stringify(saved)).toContain("(The device's camera saw someone arrive.) Greet whoever came in, briefly.");
+    expect(JSON.stringify(saved)).toContain("(The device's sensors noticed someone arrive.) Greet whoever came in, briefly.");
   });
 
   it("hears nothing while muted, not even a fast intent, and stays muted across a restart until the switch is off", async () => {
@@ -1717,6 +1723,28 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
   });
 
+  it("mutes itself on 'mute yourself', and says the microphone is already on for 'unmute yourself' (SER8 DEV-3)", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const device = await attachDevice(directory);
+    expect((await device.request("device", utterance("unmute yourself", "v0"), "v0")).result).toMatchObject({
+      kind: "intent",
+      intent: "unmute",
+      text: "My microphone is already on.",
+      effects: [],
+    });
+    expect((await device.request("device", utterance("mute yourself", "v1"), "v1")).result).toMatchObject({
+      kind: "intent",
+      intent: "mute",
+      text: "Microphone off.",
+      effects: [{ kind: "mute", on: true }],
+    });
+    // With no `mute.on` from the sidecar, the next utterance is refused all the same.
+    expect((await device.request("device", utterance("what time is it", "v2"), "v2")).result).toEqual({ kind: "muted" });
+    await device.request("device", { action: "sensor", event: "mute.off", eventId: "m1" }, "m1");
+    expect((await device.request("device", utterance("what time is it", "v3"), "v3")).result).toMatchObject({ intent: "time" });
+  });
+
   it("takes sensor kinds as the five events' aliases, notes the ones that only inform, and counts the unknown", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
@@ -1738,8 +1766,8 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
         "01 sensed presence.entered: a turn that completed",
         '   said "Sure."',
         '   said "It is sunny today, about twenty-one degrees Celsius."',
-        "02 sensed audio.direction: noted, listening",
-        "03 sensed audio.direction: started nothing (unknown-kind)",
+        "02 sensed audio.direction: noted",
+        "03 sensed audio.direction: started nothing (bad-data)",
       ].join("\n"),
     );
     // A kind the owner does not know starts nothing, whatever the sidecar meant by it.
@@ -1772,10 +1800,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(before.out()).toContain(
       [
         "01 sensed motion.tap: started nothing (no-rule)",
-        "02 sensed range.distance: noted, listening",
-        "03 sensed motion.tilt: noted, listening",
-        "04 sensed presence.targets: noted, listening",
-        "05 sensed power.battery: noted, listening",
+        "02 sensed range.distance: noted",
+        "03 sensed motion.tilt: noted",
+        "04 sensed presence.targets: noted",
+        "05 sensed power.battery: noted",
       ].join("\n"),
     );
     await setSettings(repositories, { sensorOnTap: "Say what time it is." });
@@ -1839,12 +1867,13 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await device.request("device", { ...utterance("Stop", "t5"), source: tv }, "t5")).result).toEqual({ kind: "muted" });
     const settings = (await device.request("device", { action: "settings" }, "s1")).result;
     expect(settings).toMatchObject({
-      sensors: { ignoredSpeech: { total: 4, sectors: [{ fromDeg: 130, toDeg: 160, label: "tv", count: 3 }], beams: 1 } },
+      // One for each thing said: the wake before "Stop" is logged, not counted again (SER8 DEV-14).
+      sensors: { ignoredSpeech: { total: 3, sectors: [{ fromDeg: 130, toDeg: 160, label: "tv", count: 2 }], beams: 1 } },
     });
     const status = capture();
     expect(await deviceCliCommand({ action: "status", dataDirectory: directory }, status.io)).toBe(EXIT.ok);
     expect(status.out()).toContain(
-      "speech ignored for its direction: 4 since the owner started (3 from 130°..160° (tv), 1 on ignored beams)",
+      "speech ignored for its direction: 3 since the owner started (2 from 130°..160° (tv), 1 on ignored beams)",
     );
     // The log keeps numbers, never the words.
     const stages = join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
@@ -1863,7 +1892,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     ]);
     expect(JSON.stringify(timings)).not.toContain("the news");
     await waitFor(() => states.some((state) => state.world?.["muted"] === true));
-    expect(states.find((state) => state.world?.["muted"] === true)?.world).toMatchObject({ ignoredSpeech: 4 });
+    expect(states.find((state) => state.world?.["muted"] === true)?.world).toMatchObject({ ignoredSpeech: 3 });
   });
 
   it("refuses a speech source from a sidecar that agreed device protocol 9", async () => {
@@ -2625,10 +2654,10 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // The look ran first: the model was asked once, and its one request already held the frame.
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatch(/camera-frame:[0-9a-f-]{36}/);
-    // Timed: the camera's answer is in the turn's stages.
-    const stages = JSON.parse(
-      readFileSync(join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl"), "utf8").split("\n")[0] ?? "",
-    );
+    // Timed: the camera's answer is in the turn's stages, which the log writes after the turn ends.
+    const stagesPath = join(deviceStateDirectoryOf({ dataDirectory: directory }), "stages.jsonl");
+    await waitFor(() => existsSync(stagesPath) && readFileSync(stagesPath, "utf8").includes("\n"));
+    const stages = JSON.parse(readFileSync(stagesPath, "utf8").split("\n")[0] ?? "");
     expect(stages).toHaveProperty("captureMs");
   });
 
@@ -2869,6 +2898,11 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await owner.request("device", { action: "simulate", qos: "minimal" }, "s1")).result).toEqual({ qos: "minimal", forced: true });
     await waitFor(() => told.length === 1);
     expect(told).toEqual([{ level: "minimal", reasons: ["throttled", "memory"] }]);
+    // The settings say it is forced, which tavi device status reads (SER8 DEV-10).
+    expect(((await sidecar.request("device", { action: "settings" }, "g0")).result as { qos?: unknown }).qos).toEqual({
+      level: "minimal",
+      forced: true,
+    });
     // Back to the board's own reading, at once rather than after it eases.
     const back = (await owner.request("device", { action: "simulate", qos: null }, "s2")).result as { qos: string; forced: boolean };
     expect(back.forced).toBe(false);
@@ -2929,9 +2963,12 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     // Moved on past the quiet hours, it greets.
     const later = (await owner.request("device", { action: "clock", advanceMs: 6 * 60 * 60 * 1000 }, "c3")).result as { now: string };
     expect(later.now).toMatch(/^2026-03-02T08:1/u);
-    // The folder keeps the step, for `sensor review` and for the owner started again.
-    expect(readSimulatedClock(deviceDirectoryOf({ dataDirectory: directory }))).toBeTypeOf("number");
-    expect(deviceNow(deviceDirectoryOf({ dataDirectory: directory })).toISOString()).toMatch(/^2026-03-02T08:1/u);
+    // The owner's state folder keeps the step, for `sensor review` and for the owner started again; the device folder
+    // holds nothing of it (SER8 DEV-9).
+    const stateFolder = deviceStateDirectoryOf({ dataDirectory: directory });
+    expect(readSimulatedClock(stateFolder)).toBeTypeOf("number");
+    expect(readSimulatedClock(deviceDirectoryOf({ dataDirectory: directory }))).toBeUndefined();
+    expect(deviceNow(stateFolder).toISOString()).toMatch(/^2026-03-02T08:1/u);
     // Stopped, the process reads real time again; started again under --simulate, it goes on from the step.
     await handle.shutdown("test restart");
     expect(OWNER_TIME.offsetMs()).toBe(0);
@@ -2943,11 +2980,17 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       vi.unstubAllEnvs();
     }
     expect(again.runtime.clock.now()).toMatch(/^2026-03-02T08:1/u);
+    // --reset goes back to real time and forgets the step.
+    const reattached = await createIpcClient({ ...((await findLiveOwner(directory)) ?? live), maxAttempts: 1 });
+    running.push(() => reattached.close());
+    const reset = (await reattached.request("device", { action: "clock", reset: true }, "c4")).result as { offsetMs: number };
+    expect(reset.offsetMs).toBe(0);
+    expect(readSimulatedClock(stateFolder)).toBeUndefined();
     // Started without the flag, it reads real time and forgets the step.
     await again.shutdown("test restart");
     const plain = await startDevice(directory, model);
     expect(Math.abs(Date.parse(plain.runtime.clock.now()) - Date.now())).toBeLessThan(60_000);
-    expect(readSimulatedClock(deviceDirectoryOf({ dataDirectory: directory }))).toBeUndefined();
+    expect(readSimulatedClock(stateFolder)).toBeUndefined();
   });
 
   it("refuses a forced load on an owner not started with --simulate", async () => {
@@ -3110,6 +3153,48 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(captions.at(-1)).toMatchObject({ speaker: "agent" });
     await waitFor(() => ended(turn.events));
     turn.off();
+  });
+
+  it("sends a stopped turn's flushed words to the device but neither captions nor tracks them (SER8 DEV-4)", async () => {
+    const directory = directories.create();
+    const fixture = createFixtureModel({ turns: [] });
+    const model: ModelPort = {
+      ...fixture,
+      stream: async (request, options): Promise<ModelOutcome> =>
+        await saysUntilAborted(request.attemptId, options, "Sure. It is sunny today. And it stays"),
+    };
+    const handle = await startDevice(directory, model);
+    const screen = await attachDevice(directory);
+    const captions: { text: string; speaker: string }[] = [];
+    screen.onEvent(({ event }) => {
+      if (event.kind === "display.caption") captions.push(event.caption);
+    });
+    await screen.request("device", { action: "display", capabilities: SCREEN }, "d1");
+    const tracks: string[] = [];
+    embodimentOf(handle.runtime).attach((output) => {
+      if (output.kind === "speech") tracks.push(output.track.chunkId);
+    });
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("What is the weather like?", "c1"), "c1");
+    await waitFor(() => turn.events.filter((event) => event.kind === "speech.chunk").length === 2);
+    const home = (turn.response.result as { taskId: string }).taskId;
+    const interrupt = { action: "interrupt", speechMs: 900, transcript: "Wait", heard: { taskId: home, chunkIndex: 1, chars: 6 } };
+    expect((await device.request("device", interrupt, "c2")).result).toEqual({ interrupted: true });
+    await waitFor(() => ended(turn.events));
+    turn.off();
+    const late = turn.events.flatMap((event) => (event.kind === "speech.chunk" && event.chunkIndex > 1 ? [event] : []));
+    expect(late.map((event) => event.text)).toEqual(["And it stays"]);
+    const shown = captions.length;
+    const trackCount = tracks.length;
+    for (const chunk of late)
+      await device.request(
+        "device",
+        { action: "spoken", taskId: home, chunkIndex: chunk.chunkIndex, chars: 0, done: false, started: true },
+        `s${chunk.chunkIndex}`,
+      );
+    await delay(50);
+    expect(captions).toHaveLength(shown);
+    expect(tracks).toHaveLength(trackCount);
   });
 
   it("asks a question on a screen, ended once by the first answer, a tap or a word, and offers it only with a screen", async () => {
@@ -3667,6 +3752,28 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(told).toEqual(["Something is in my way.", "I couldn't finish that move."]);
   });
 
+  it("counts the taps the motion controller reports, for tavi device status (SER8 DEV-18)", async () => {
+    const directory = directories.create();
+    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
+    running.push(() => controller.close());
+    await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
+    const device = await attachDevice(directory);
+    await device.request("device", { action: "watch", camera: false }, "w");
+    const eventsOf = async (id: string) =>
+      ((await device.request("device", { action: "settings" }, id)).result as { motion?: { events?: { event: string; count: number }[] } })
+        .motion?.events;
+    await waitFor(
+      async () =>
+        ((await device.request("device", { action: "settings" }, "a")).result as { motion?: { attached?: boolean } }).motion?.attached ===
+        true,
+    );
+    controller.felt("tap");
+    await waitFor(async () => (await eventsOf("e1"))?.some((entry) => entry.event === "tap") === true);
+    controller.felt("tap");
+    await waitFor(async () => (await eventsOf("e2"))?.find((entry) => entry.event === "tap")?.count === 2);
+    expect((await eventsOf("e3"))?.map((entry) => entry.event)).toEqual(["tap"]);
+  });
+
   it("says a fault the motion controller reports once, and again only after it cleared", async () => {
     const directory = directories.create();
     const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
@@ -3802,6 +3909,9 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
       text: "Microphone off.",
       effects: [{ kind: "mute", on: true }],
     });
+    // Muted by voice, the owner hears nothing until the switch is off (SER8 DEV-3).
+    expect(await say("pause the sensors", "p0")).toEqual({ kind: "muted" });
+    await device.request("device", { action: "sensor", event: "mute.off", eventId: "m2" }, "m2");
     expect(await say("pause the sensors", "p1")).toMatchObject({ intent: "sensors.pause", text: "Sensors paused." });
     const arrived = await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1");
     expect(arrived.result).toEqual({ kind: "ignored", reason: "paused" });

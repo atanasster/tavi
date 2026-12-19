@@ -314,5 +314,11 @@ describe("a screen on the LAN", () => {
       expect(answer.body, path).toContain("<title>face</title>");
       expect(answer.csp, path).toContain("script-src 'self'");
     }
+    // An older tablet's browser, or a board, fetching it with no Fetch Metadata gets the page too (SER8 DEV-8).
+    for (const path of ["/display/", "/display"]) {
+      const plain = await fetch(`http://127.0.0.1:${String(bridge.port)}${path}`);
+      expect(plain.status, path).toBe(200);
+      expect(await plain.text(), path).toContain("<title>face</title>");
+    }
   });
 });

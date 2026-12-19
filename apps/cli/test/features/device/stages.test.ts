@@ -49,6 +49,23 @@ describe("a spoken turn's stages", () => {
     expect(recorded).toEqual([{ at: new Date(1_000).toISOString(), firstSpeechMs: 900, doneMs: 3_000, end: "task.completed" }]);
   });
 
+  it("do not count a phrase as the reply's first words, and never end before them (SER8 DEV-14)", () => {
+    let clock = 1_000;
+    const recorded: DeviceTurnStages[] = [];
+    const phrase = { kind: "speech.chunk", phrase: "stillWorking" } as unknown as ClientEvent;
+    const timed = timedSpeech(
+      (input) => ({ events: [input], done: input.kind === "task.failed" }),
+      (stages) => void recorded.push(stages),
+      undefined,
+      () => clock,
+    );
+    clock = 9_000;
+    timed(phrase);
+    clock = 12_000;
+    timed(event("task.failed"));
+    expect(recorded).toEqual([{ at: new Date(1_000).toISOString(), doneMs: 11_000, end: "task.failed" }]);
+  });
+
   it("record a look's capture and, in the turn that looked, what its prompts took to read", () => {
     let clock = 1_000;
     const recorded: DeviceTurnStages[] = [];

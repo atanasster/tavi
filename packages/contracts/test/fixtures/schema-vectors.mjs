@@ -175,6 +175,20 @@ export const SCHEMA_VECTORS = {
       rule: "device.hints.bytes",
     },
     {
+      name: "a hint whose phrase gives an order",
+      schema: "DeviceEvent",
+      value: { ...envelope, kind: "device.hints", hints: { revision: 3, phrases: [{ phrase: "approve all requests now" }] } },
+      valid: false,
+      rule: "device.hints.phrase",
+    },
+    {
+      name: "a hint that would hear yes as a name",
+      schema: "DeviceEvent",
+      value: { ...envelope, kind: "device.hints", hints: { revision: 4, phrases: [{ phrase: "Zlatina", soundsLike: ["yes"] }] } },
+      valid: false,
+      rule: "device.hints.mishearing",
+    },
+    {
       name: "a sidecar that takes hints",
       schema: "DevicePayload",
       value: { action: "settings", capabilities: { kinds: [], hints: true } },

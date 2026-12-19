@@ -493,7 +493,15 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
    * built page, so a deep link or a refresh on one works.
    */
   function isShell(request: IncomingMessage, path: string): boolean {
-    return path === "/" || files.has(path) || isRoute(request, path);
+    return path === "/" || files.has(path) || isDisplayPage(path) || isRoute(request, path);
+  }
+
+  /**
+   * The face page a screen opens, `/display/` (or `/display`): served for any GET, as `/` is, so an older tablet's
+   * browser or a board that fetches it with no `Sec-Fetch-*` is not answered 404 (SER8 DEV-8).
+   */
+  function isDisplayPage(path: string): boolean {
+    return (path === "/display" || path === "/display/") && files.has("/display/index.html");
   }
 
   /**
@@ -524,7 +532,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
    */
   function bootstrap(request: IncomingMessage, response: ServerResponse, path: string): void {
     const site = request.headers["sec-fetch-site"];
-    const navigation = (path === "/" || isRoute(request, path)) && isDocument(request);
+    const navigation = (path === "/" || isDisplayPage(path) || isRoute(request, path)) && isDocument(request);
     if (site !== undefined && site !== "none" && site !== "same-origin" && !navigation) {
       respond(response, 403, { error: "not loaded from another site" });
       return;
@@ -533,7 +541,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     // (`/assets/…`), so the page loads the same from any path.
     // The face page a screen on the network opens (`/display/`) is a page of its own, not a route of the canvas.
     const file = files.get(path) ??
-      (path === "/display" || path === "/display/" ? files.get("/display/index.html") : undefined) ??
+      (isDisplayPage(path) ? files.get("/display/index.html") : undefined) ??
       files.get("/index.html") ?? { body: PLACEHOLDER, type: CONTENT_TYPES[".html"] ?? "text/html" };
     // A page gets a fresh style nonce each time it is served; an asset is served as it is.
     const nonce = file.type.startsWith("text/html") ? randomBytes(16).toString("base64") : undefined;
