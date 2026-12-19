@@ -1300,6 +1300,44 @@ interface DispatchState {
   readonly deviceAsked: Set<string>;
 }
 
+/** The find-or-open of each person's sensor chat running, by its person: the next waits its turn. */
+const sensorChatOpening = new Map<string, Promise<unknown>>();
+
+/** Runs `work` after the work already running under `key`, one at a time. */
+async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const before = sensorChatOpening.get(key) ?? Promise.resolve();
+  const mine = before.then(work, work);
+  const settled = mine.catch(() => undefined);
+  sensorChatOpening.set(key, settled);
+  try {
+    return await mine;
+  } finally {
+    if (sensorChatOpening.get(key) === settled) sensorChatOpening.delete(key);
+  }
+}
+
+/**
+ * Home's side chat the person's sensor turns run in (`sensor.chat`), by the title it was given: the newest such, if the
+ * person kept it. One they renamed is theirs, and the next sensor turn opens another.
+ */
+async function sideChatTitled(
+  runtime: TaviRuntime,
+  workspaceId: string,
+  principalId: string,
+  home: string,
+  title: string,
+): Promise<string | undefined> {
+  const page = await runtime.store.listTaskSessions({
+    workspaceId,
+    principalId,
+    chatKinds: ["side"],
+    parentChatId: home,
+    query: title,
+    limit: 50,
+  });
+  return page.rows.find((row) => row.titleSource === "reader" && row.title === title)?.taskId;
+}
+
 function spokenEndedOf(state: DispatchState, connection: IpcConnection): Set<string> {
   let ended = state.spokenEnded.get(connection);
   if (ended === undefined) {
@@ -4183,29 +4221,65 @@ async function dispatchCommand(
           );
         },
         startTurn: async (turn) => {
-          const answer = await dispatchCommand(
-            runtime,
-            "run",
-            {
-              prompt: turn.prompt,
-              workspaceId: turn.workspaceId,
-              principal: turn.principalId,
-              operationKey: turn.operationKey,
-              // A round waits for a person: on the device (`device decide`) or on the web UI.
-              approval: "client",
-              target: "home",
-            } satisfies IpcPayload<"run">,
-            connection,
-            requestId,
-            requestShutdown,
-            state,
-            turn.locale,
-            // A new utterance moves past a round left waiting (a turn the person walked away from): never refused for it.
-            { supersedeRound: true, ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }) },
-          );
-          return answer.ok
-            ? { ok: true, result: answer.result as RunResult }
-            : { ok: false, error: answer.error ?? { code: "INTERNAL", message: "the turn was not admitted" } };
+          const admit = async (into: Partial<IpcPayload<"run">>, intoChat?: string) => {
+            const answer = await dispatchCommand(
+              runtime,
+              "run",
+              {
+                prompt: turn.prompt,
+                workspaceId: turn.workspaceId,
+                principal: turn.principalId,
+                operationKey: turn.operationKey,
+                // A round waits for a person: on the device (`device decide`) or on the web UI.
+                approval: "client",
+                ...into,
+              } satisfies IpcPayload<"run">,
+              connection,
+              requestId,
+              requestShutdown,
+              state,
+              turn.locale,
+              // A new utterance moves past a round left waiting (a turn the person walked away from): never refused for it.
+              {
+                supersedeRound: true,
+                ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }),
+                ...(intoChat === undefined ? {} : { intoChat }),
+              },
+            );
+            return answer.ok
+              ? ({ ok: true, result: answer.result as RunResult } as const)
+              : ({ ok: false, error: answer.error ?? { code: "INTERNAL", message: "the turn was not admitted" } } as const);
+          };
+          const chat = turn.chat;
+          if (chat === undefined) return await admit({ target: "home" });
+          if (chat.taskId !== undefined) return await admit({}, chat.taskId);
+          // A sensor's side chat opened once: two events close together wait their turn here, so the second finds
+          // the chat the first opened and titled. With no Home yet, this turn begins Home and the next opens it.
+          return await oneAtATime(`${turn.workspaceId}\u0000${turn.principalId}`, async () => {
+            const home = await repositories.tasks.homeOf(turn.workspaceId, turn.principalId);
+            if (home === undefined) return await admit({ target: "home" });
+            const side = await sideChatTitled(runtime, turn.workspaceId, turn.principalId, home, chat.title);
+            if (side !== undefined) return await admit({}, side);
+            const answer = await admit({ parentChatId: home });
+            // Titled whether this admission made it or a retry found it: the title is how the next turn finds it.
+            // A title not given leaves the turn running; the next sensor turn opens another.
+            if (answer.ok) {
+              await repositories.taskSummaries.rename({ taskId: answer.result.taskId, title: chat.title }).catch((error: unknown) => {
+                runtime.logger.warn("a sensor's side chat could not be given its title", {
+                  taskId: answer.result.taskId,
+                  reason: errorMessage(error),
+                });
+              });
+            }
+            return answer;
+          });
+        },
+        sensorChatOf: async (workspace, principal) => {
+          const title = (await repositories.workspaceSettings.get(workspace)).settings.sensorChat;
+          if (title === undefined) return undefined;
+          const home = await repositories.tasks.homeOf(workspace, principal);
+          const taskId = home === undefined ? undefined : await sideChatTitled(runtime, workspace, principal, home, title);
+          return taskId === undefined ? { title } : { title, taskId };
         },
         followTurn: async ({ home, operationKey, locale }) => {
           const admission = await repositories.tasks.getAdmission(home, operationKey);

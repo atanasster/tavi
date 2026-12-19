@@ -359,6 +359,11 @@ export interface OwnerRunRequest {
    * not run (`SUPERSEDED_CALL_OUTPUT`). A spoken device's, whose person may never open the web UI to decide it.
    */
   readonly supersedeRound?: true;
+  /**
+   * The person's side chat this message continues, as a message to Home continues Home: a device's sensor chat
+   * (`sensor.chat`). Only an owner continues a side chat by its id; a client opens one with `parentChatId`.
+   */
+  readonly intoChat?: string;
 }
 
 export async function startRun(deps: RunDependencies, request: RunPayload, owner: OwnerRunRequest = {}): Promise<IpcAnswer<RunResult>> {
@@ -595,9 +600,33 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   }
   /** What the answer says of the new chat's folder; set once the run created its chat. */
   let folderResult: RunFolderResult | undefined;
-  const homeTaskId = toHome && homeOf !== undefined ? await homeOf(request.workspaceId, request.principal) : undefined;
+  // A side chat the owner continues: the person's own, in this workspace; any other is not found.
+  let intoChat: TaskRecord | undefined;
+  if (owner.intoChat !== undefined) {
+    if (request.target !== undefined || request.parentChatId !== undefined) {
+      return refuse("INVALID_INPUT", "a message into a side chat takes no target and opens no other side chat");
+    }
+    const chat = await deps.repositories.tasks.get(owner.intoChat);
+    if (
+      chat === undefined ||
+      chat.workspaceId !== request.workspaceId ||
+      chat.principalId !== request.principal ||
+      chat.chatKind !== "side"
+    ) {
+      return refuse("NOT_FOUND", `side chat ${owner.intoChat} was not found in workspace ${request.workspaceId}`);
+    }
+    intoChat = chat;
+  }
+  // The chat this message is the next turn of, Home's or a side chat's: its earlier turns are not this message's.
+  const homeTaskId = toHome && homeOf !== undefined ? await homeOf(request.workspaceId, request.principal) : intoChat?.taskId;
   if (homeTaskId !== undefined) {
-    const refusal = await homeRefusal(deps, homeTaskId, request.operationKey, owner.supersedeRound === true);
+    const refusal = await homeRefusal(
+      deps,
+      homeTaskId,
+      request.operationKey,
+      owner.supersedeRound === true,
+      intoChat === undefined ? "Home" : "this side chat",
+    );
     if (refusal !== undefined) return refusal;
   }
 
@@ -605,7 +634,8 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   // known before the task is, on the workspace's local connection — where
   // `operator.ask_user` replies, and where `reply` answers it. A Home's is one
   // fixed id per person, whichever message began it.
-  const conversationId = toHome ? homeConversationId(request.principal) : request.operationKey;
+  // A side chat continued keeps the conversation its first message named, as front ends reply into it.
+  const conversationId = toHome ? homeConversationId(request.principal) : (intoChat?.creationOperationKey ?? request.operationKey);
   const local = deps.conversations?.connectionFor(request.workspaceId);
   // A new chat whose message opens with `@name` runs as that agent, the mention taken off, as a channel's message
   // does; a Home turn, a side chat and an owner's own run (a heartbeat item, a device turn) keep theirs.
@@ -954,14 +984,15 @@ async function homeRefusal(
   homeTaskId: string,
   operationKey: string,
   supersedeRound = false,
+  chat = "Home",
 ): Promise<IpcRefusal | undefined> {
   if ((await deps.repositories.tasks.getAdmission(homeTaskId, operationKey)) !== undefined) {
     return refuse(
       "CONFLICT",
-      `operation key ${operationKey} was already sent to Home; nothing was sent again — follow it with \`tavi run --attach ${homeTaskId}\``,
+      `operation key ${operationKey} was already sent to ${chat}; nothing was sent again — follow it with \`tavi run --attach ${homeTaskId}\``,
     );
   }
-  return supersedeRound ? undefined : pendingRoundRefusal(deps.repositories.tasks, homeTaskId, `Home (task ${homeTaskId})`);
+  return supersedeRound ? undefined : pendingRoundRefusal(deps.repositories.tasks, homeTaskId, `${chat} (task ${homeTaskId})`);
 }
 
 /**

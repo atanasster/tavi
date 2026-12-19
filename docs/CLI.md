@@ -2623,6 +2623,10 @@ Keys:
   448, 560 and 768 pixels on its longer side that fits, by what
   `tavi models bench --vision` measured of Home's model; 448 with no
   measurement. Unset: 4000.
+- `sensor.chat`: one line, up to 80 characters — the side chat of Home a
+  device's sensor turns run in, by its title (`Garage`): opened by the first,
+  continued by each after, with a notice in Home as it settles. Unset: they
+  run in Home.
 - `sensor.quietHours`: `HH:MM-HH:MM` or `off` — when a device's sensors start
   nothing but a smoke, CO or water alarm, in the workspace's time zone. Unset:
   the hours outside the heartbeat's active hours when it is on, else 22:00-08:00.

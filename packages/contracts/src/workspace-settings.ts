@@ -151,6 +151,11 @@ export const SENSOR_PROMPT_SETTINGS = {
   "motion.tap": "sensorOnTap",
 } as const satisfies { readonly [Name in SensorTurnName]: string };
 
+/** `sensor.chat`'s longest name: a chat's title, kept short enough to read in the list. */
+export const SENSOR_CHAT_MAX = 80;
+/** The side chat a device's sensor turns run in: its title, one line of plain text. */
+export const SensorChatSchema = plainTextSchema(SENSOR_CHAT_MAX, false);
+
 /**
  * What drives `browser.vision_act`: Tavi's own function-tool loop, or the
  * model's native computer-use tool on a connection that offers one (a native
@@ -555,6 +560,12 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorOnWave: SensorPromptSchema.optional(),
   sensorOnTap: SensorPromptSchema.optional(),
   /**
+   * `sensor.chat`: the side chat of Home a sensor's turns run in, by its title (`Garage`), opened from Home by the
+   * first and continued by each after; Home is told of each as the side chat settles. Keeps a room's sensor turns
+   * out of Home's own conversation. Absent: they run in Home.
+   */
+  sensorChat: SensorChatSchema.optional(),
+  /**
    * `sensor.quietHours`: when a sensor's observation starts nothing but a safety kind's, in the workspace's zone
    * (`22:00`–`08:00`), or `off`. Absent: the hours outside the heartbeat's active hours when a heartbeat is on,
    * else `DEFAULT_SENSOR_QUIET_HOURS` (`sensorQuietHoursOf`).
@@ -704,6 +715,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorOnLeave",
   "sensorOnWave",
   "sensorOnTap",
+  "sensorChat",
   "sensorQuietHours",
   "sensorDebounceMs",
   "sensorTurnsPerHour",

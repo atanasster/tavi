@@ -61,7 +61,9 @@ import {
   LocaleSchema,
   OPERATOR_NAME_MAX,
   OperatorNameSchema,
+  SENSOR_CHAT_MAX,
   SENSOR_PROMPT_MAX,
+  SensorChatSchema,
   SensorPromptSchema,
   taintModeOf,
   taintModeRank,
@@ -619,6 +621,11 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const prompt = SensorPromptSchema.safeParse(value);
       if (!prompt.success) throw refused("error.settings.sensorPrompt", { max: String(SENSOR_PROMPT_MAX) }, key);
       return prompt.data;
+    }
+    case "sensorChat": {
+      const chat = SensorChatSchema.safeParse(value);
+      if (!chat.success) throw refused("error.settings.sensorChat", { max: String(SENSOR_CHAT_MAX) }, key);
+      return chat.data;
     }
     case "voiceIgnoreDirections": {
       const sectors = parseVoiceIgnoreDirections(value);

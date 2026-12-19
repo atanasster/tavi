@@ -104,6 +104,7 @@ const CONFIG_KEY_TO_SETTING: Readonly<Record<ConfigKey, WorkspaceSettingKey>> = 
   "sensor.onLeave": "sensorOnLeave",
   "sensor.onWave": "sensorOnWave",
   "sensor.onTap": "sensorOnTap",
+  "sensor.chat": "sensorChat",
   "sensor.quietHours": "sensorQuietHours",
   "sensor.debounceMs": "sensorDebounceMs",
   "sensor.turnsPerHour": "sensorTurnsPerHour",
@@ -168,6 +169,7 @@ const SETTING_TO_CONFIG_KEY: Readonly<Record<WorkspaceSettingKey, ConfigKey>> = 
   sensorOnLeave: "sensor.onLeave",
   sensorOnWave: "sensor.onWave",
   sensorOnTap: "sensor.onTap",
+  sensorChat: "sensor.chat",
   sensorQuietHours: "sensor.quietHours",
   sensorDebounceMs: "sensor.debounceMs",
   sensorTurnsPerHour: "sensor.turnsPerHour",
@@ -205,7 +207,7 @@ function configLine(answer: WorkspaceSettingsAnswer, key: WorkspaceSettingKey): 
       ? answer.effective.timezone
       : key === "operatorName"
         ? (answer.settings.operatorName ?? "unset")
-        : key === "sensorOnArrive" || key === "sensorOnLeave" || key === "sensorOnWave" || key === "sensorOnTap"
+        : key === "sensorOnArrive" || key === "sensorOnLeave" || key === "sensorOnWave" || key === "sensorOnTap" || key === "sensorChat"
           ? (answer.settings[key] ?? "unset")
           : key === "sensorQuietHours"
             ? answer.settings.sensorQuietHours === undefined

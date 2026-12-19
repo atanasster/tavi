@@ -60,6 +60,7 @@ const CONFIG_KEYS = [
   "sensor.onLeave",
   "sensor.onWave",
   "sensor.onTap",
+  "sensor.chat",
   "sensor.quietHours",
   "sensor.debounceMs",
   "sensor.turnsPerHour",
@@ -268,6 +269,10 @@ Keys:
   sensor.onWave              taps the device: one line, such as "Greet
   sensor.onTap               whoever came in, briefly". Default: unset (the
                              event starts no turn; config unset clears it)
+  sensor.chat                The side chat of Home those turns run in, by its
+                             title ("Garage"): opened by the first, continued
+                             by each after, Home told as it settles. Default:
+                             unset (they run in Home)
   sensor.quietHours          HH:MM-HH:MM or off: when a device's sensors start
                              nothing but a smoke, CO or water alarm, in the
                              workspace's time zone. Default: the hours outside

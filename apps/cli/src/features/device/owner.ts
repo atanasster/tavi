@@ -113,7 +113,8 @@ export interface DeviceCommandDependencies {
   };
   /**
    * Admits `prompt` as a turn in Home, its subscription spoken in `locale`; `firstCalls`, run before its first model
-   * step (`AdmitInput.firstCalls`): a look the words already asked for.
+   * step (`AdmitInput.firstCalls`): a look the words already asked for. With `chat`, in Home's side chat of that
+   * title instead (`sensor.chat`): the one `sensorChatOf` found, else found again or opened from Home.
    */
   readonly startTurn: (input: {
     readonly prompt: string;
@@ -122,7 +123,16 @@ export interface DeviceCommandDependencies {
     readonly operationKey: string;
     readonly locale: Locale;
     readonly firstCalls?: readonly FirstCall[];
+    readonly chat?: { readonly title: string; readonly taskId?: string };
   }) => Promise<DeviceTurnAnswer>;
+  /**
+   * The side chat a sensor's turns run in (`sensor.chat`): its title, and its task once it has been opened from the
+   * person's Home. Undefined: they run in Home.
+   */
+  readonly sensorChatOf?: (
+    workspaceId: string,
+    principalId: string,
+  ) => Promise<{ readonly title: string; readonly taskId?: string } | undefined>;
   /**
    * Whether Home's model sees the camera's frames: on a local connection, and one that reads images. Absent: it
    * does not, and a look is the model's own call.
@@ -949,8 +959,11 @@ async function sensorOnDevice(
   // A retry follows the turn the event started, whatever changed since.
   const operationKey = sensorOperationKey(input.eventId);
   const home = await deps.homeOf(workspaceId, principalId);
+  // Where a sensor's turns run: Home, or its side chat for them (`sensor.chat`).
+  const chat = response.kind === "turn" ? await deps.sensorChatOf?.(workspaceId, principalId) : undefined;
+  const turnsIn = chat === undefined ? home : chat.taskId;
   if (response.kind === "turn") {
-    const followed = home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale });
+    const followed = turnsIn === undefined ? undefined : await deps.followTurn({ home: turnsIn, operationKey, locale });
     if (followed !== undefined) return turnAnswer(followed);
   }
   if (response.kind === "none") return ignored(sensors.muted ? "muted" : "no-rule");
@@ -965,7 +978,8 @@ async function sensorOnDevice(
     nowMs,
     rules,
     zone,
-    busy: response.kind === "turn" && home !== undefined && deps.homeBusy(home),
+    // One voice at a time: a person's turn in Home, or the side chat's own last one, holds the next.
+    busy: response.kind === "turn" && [home, turnsIn].some((chat) => chat !== undefined && deps.homeBusy(chat)),
   });
   const weights = await learnedWeightsOf(deps, rules, local.hour);
   const decision = hub.decide(
@@ -1042,7 +1056,14 @@ async function sensorOnDevice(
   // More than one person there: the turn asks for nothing personal.
   const crowd = (world.presence().count ?? 0) > 1 ? ` ${coreIn(locale)("sensor.crowd")}` : "";
   const prompt = `${coreIn(locale)(`sensor.${response.event}`)}${crowd} ${response.instruction}`;
-  const answer = await deps.startTurn({ prompt, workspaceId, principalId, operationKey, locale });
+  const answer = await deps.startTurn({
+    prompt,
+    workspaceId,
+    principalId,
+    operationKey,
+    locale,
+    ...(chat === undefined ? {} : { chat }),
+  });
   // Counted once it started: a turn Home refused leaves the next event free to try.
   log(answer.ok ? "started" : "refused");
   if (answer.ok) {
@@ -1339,6 +1360,12 @@ async function stopAll(deps: DeviceCommandDependencies, home: string | undefined
   if (home !== undefined) {
     await cutReply(deps, home, undefined);
     await deps.stopTurn(home);
+  }
+  // A sensor's turn in its own side chat (`sensor.chat`) is the device's voice too.
+  const sensor = deps.sensors.lastTurn?.home;
+  if (sensor !== undefined && sensor !== home) {
+    await cutReply(deps, sensor, undefined);
+    await deps.stopTurn(sensor);
   }
 }
 

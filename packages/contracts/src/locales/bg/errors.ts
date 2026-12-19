@@ -396,6 +396,7 @@ export const errors = {
   "error.settings.notSender":
     "{identity} не е идентификатор на подател във връзка на чат канал, позната на тази папка с данни; използвай <connection>:<sender id>, например my-chat:123456789, с връзка, запазена в настройките, или такава, от която човекът е писал",
   "error.settings.timezone": "{value} не е часова зона по IANA; използвай име като Europe/Berlin или America/New_York",
+  "error.settings.sensorChat": "sensor.chat приема заглавие на чат, един ред с до {max} знака, например „Гараж“",
   "error.settings.sensorPrompt": "указанието за сензор е един ред с до {max} знака, например „Поздрави който влезе, накратко“",
   "error.settings.sensorQuietHours": "{value} не са тихи часове: напишете ЧЧ:ММ-ЧЧ:ММ, например 22:00-08:00, или off",
   "error.settings.sensorLimits":

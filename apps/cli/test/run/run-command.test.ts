@@ -467,7 +467,8 @@ describe("a side chat", () => {
     extra: {
       readonly principalId?: string;
       readonly workspaceId?: string;
-      readonly chatKind?: "worker" | "home";
+      readonly chatKind?: "worker" | "home" | "side";
+      readonly parentChatId?: string;
       readonly origin?: "messaging";
     } = {},
   ) =>
@@ -480,12 +481,46 @@ describe("a side chat", () => {
       intent: { prompt: "earlier" },
       checkpointNamespace: "",
       ...(extra.chatKind === undefined ? {} : { chatKind: extra.chatKind }),
+      ...(extra.parentChatId === undefined ? {} : { parentChatId: extra.parentChatId }),
       ...(extra.origin === undefined ? {} : { origin: extra.origin }),
       newTaskId: taskId,
       newAdmissionId: `adm-${taskId}`,
       newThreadId: `thread-${taskId}`,
       now: now(),
     });
+
+  it("takes the owner's next turn into the person's own side chat, in the conversation its first message opened", async () => {
+    const { deps, tasks, admitted } = harness(() => ({ status: "completed", finalText: "ok" }));
+    await recorded(tasks, "home-1", { chatKind: "home" });
+    await recorded(tasks, "side-1", { chatKind: "side", parentChatId: "home-1" });
+    const local = conversations({ local: "local-default" });
+    const answer = await startRun({ ...deps, conversations: local.fake }, plain, { intoChat: "side-1" });
+    expect(answer).toMatchObject({ ok: true, result: { conversationId: "op-side-1" } });
+    expect(admitted[0]).toMatchObject({ kind: "reply", taskId: "side-1" });
+    // The same key again is a retry, refused before anything is sent twice, and named for the side chat.
+    expect(await startRun(deps, plain, { intoChat: "side-1" })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT", message: expect.stringContaining("already sent to this side chat") },
+    });
+    expect(admitted).toHaveLength(1);
+  });
+
+  it("never takes a turn into a chat that is not the person's own side chat, or with a target", async () => {
+    const { deps, tasks, admitted } = harness(() => ({ status: "completed", finalText: "ok" }));
+    await recorded(tasks, "home-1", { chatKind: "home" });
+    await recorded(tasks, "theirs", { chatKind: "side", parentChatId: "home-1", principalId: "someone-else" });
+    await recorded(tasks, "elsewhere", { chatKind: "side", parentChatId: "home-1", workspaceId: "other" });
+    for (const chat of ["home-1", "theirs", "elsewhere", "missing"]) {
+      expect(await startRun(deps, plain, { intoChat: chat })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    }
+    await recorded(tasks, "side-1", { chatKind: "side", parentChatId: "home-1" });
+    expect(await startRun(deps, { ...plain, parentChatId: "home-1" }, { intoChat: "side-1" })).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT" },
+    });
+    expect(await startRun(deps, { ...plain, target: "home" }, { intoChat: "side-1" })).toMatchObject({ ok: false });
+    expect(admitted).toEqual([]);
+  });
 
   it("is admitted as a side chat of its parent, with the parent's seed ahead of its prompt", async () => {
     const { deps, tasks, admitted } = harness(() => ({ status: "completed", finalText: "ok" }));

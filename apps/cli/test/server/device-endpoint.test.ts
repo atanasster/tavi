@@ -262,6 +262,17 @@ function speaksThenWaits(first: string): ModelPort {
   };
 }
 
+/** Answers its first call as a fixture does, then says `then` on each after until it is stopped. */
+function answersOnceThenWaits(first: string, then: string): ModelPort {
+  const fixture = createFixtureModel({ turns: [{ text: first }] });
+  let calls = 0;
+  return {
+    ...fixture,
+    stream: async (request, options): Promise<ModelOutcome> =>
+      calls++ === 0 ? await fixture.stream(request, options) : await saysUntilAborted(request.attemptId, options, then),
+  };
+}
+
 /** Says `text` and runs until the call is aborted, then answers as the aborted call that wrote it. */
 async function saysUntilAborted(
   attemptId: string,
@@ -2475,6 +2486,85 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     await waitFor(async () => (await handle.runtime.store.asPort().repositories.transcripts.page(home, { limit: 10 })).entries.length > 0);
     const page = await handle.runtime.store.asPort().repositories.transcripts.page(home, { limit: 10 });
     expect(JSON.stringify(page)).toContain("More than one person is here");
+  });
+
+  it("runs a sensor's turns in their own side chat when sensor.chat names one, and tells Home as it settles", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await setSettings(repositories, {
+      sensorOnArrive: "Greet them.",
+      sensorChat: "Garage",
+      sensorDebounceMs: { "presence.entered": 0 },
+      sensorTurnsPerHour: { "presence.entered": 60 },
+    });
+    const device = await attachDevice(directory);
+    const principal = handle.runtime.access.resolveWorkspace("default")?.principalId ?? "";
+    // Over, and no longer the device's voice: the next sensor turn is not held behind it.
+    const settled = async (taskId: string) =>
+      await waitFor(
+        async () =>
+          !["queued", "running"].includes((await repositories.tasks.get(taskId))?.status ?? "queued") &&
+          !handle.runtime.abortRegistry.has(taskId),
+      );
+    const arrive = async (eventId: string) => {
+      const arrived = await device.request("device", { action: "sensor", event: "person.appeared", eventId }, eventId);
+      expect(arrived.result).toMatchObject({ kind: "turn" });
+      const taskId = (arrived.result as { taskId: string }).taskId;
+      await settled(taskId);
+      return taskId;
+    };
+    // No Home yet: the first begins it, and the side chat opens from it.
+    const first = await arrive("a1");
+    const home = await repositories.tasks.homeOf("default", principal);
+    expect(first).toBe(home);
+    const side = await arrive("a2");
+    expect(side).not.toBe(home);
+    expect(await repositories.tasks.get(side)).toMatchObject({ chatKind: "side", parentChatId: home });
+    const listed = await handle.runtime.store.listTaskSessions({ workspaceId: "default", chatKinds: ["side"], parentChatId: home });
+    expect(listed.rows.find((row) => row.taskId === side)).toMatchObject({ title: "Garage", titleSource: "reader" });
+    // The next is the same side chat's next turn, and Home is told of it, not given it.
+    expect(await arrive("a3")).toBe(side);
+    const turns = await repositories.transcripts.page(home ?? "", { limit: 50 });
+    expect(JSON.stringify(turns).match(/Greet them\./g)).toHaveLength(1);
+    await waitFor(async () => (await repositories.transcripts.notices(home ?? "", { limit: 10 })).some((n) => n.sourceTaskId === side));
+    expect(await repositories.transcripts.notices(home ?? "", { limit: 10 })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "side-chat-settled", sourceTaskId: side, title: expect.stringContaining("Garage") }),
+      ]),
+    );
+  });
+
+  it("holds the next sensor event while the sensor's side chat is in a turn, and a spoken stop stops it", async () => {
+    const directory = directories.create();
+    const handle = await startDevice(directory, answersOnceThenWaits("Hello. ", "Hello again. "));
+    const repositories = handle.runtime.store.asPort().repositories;
+    await setSettings(repositories, {
+      sensorOnArrive: "Greet them.",
+      sensorChat: "Garage",
+      sensorDebounceMs: { "presence.entered": 0 },
+      sensorTurnsPerHour: { "presence.entered": 60 },
+    });
+    const device = await attachDevice(directory);
+    // The first begins Home; the side chat opens from it on the next.
+    const home = (await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a1" }, "a1")).result as {
+      taskId: string;
+    };
+    await waitFor(
+      async () => (await repositories.tasks.get(home.taskId))?.status === "completed" && !handle.runtime.abortRegistry.has(home.taskId),
+    );
+    const side = await requestWithSubscription(device, "device", { action: "sensor", event: "person.appeared", eventId: "a2" }, "a2");
+    expect(side.response.result).toMatchObject({ kind: "turn" });
+    expect((side.response.result as { taskId: string }).taskId).not.toBe(home.taskId);
+    await waitFor(() => chunksOf(side.events).length > 0);
+    expect((await device.request("device", { action: "sensor", event: "person.appeared", eventId: "a3" }, "a3")).result).toMatchObject({
+      kind: "ignored",
+      reason: "busy",
+    });
+    await device.request("device", utterance("stop", "halt"), "halt");
+    await waitFor(() => ended(side.events));
+    expect(side.events.at(-1)?.kind).toBe("task.stopped");
+    side.off();
   });
 
   it("stops a sensor's turn when a person speaks, so they never wait behind it", async () => {
