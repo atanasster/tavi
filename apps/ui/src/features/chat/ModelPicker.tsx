@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from "react";
 
+import { isEmbeddingModel } from "@tavi/contracts";
+
 import { Icon } from "../../ui/Icon.js";
 import { StatusNote } from "../../ui/Parts.js";
 import { Popover } from "../../ui/Popover.js";
@@ -72,7 +74,8 @@ export function ModelPicker({
   const [infoOpen, setInfoOpen] = useState(false);
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
-  const models = data?.models ?? [];
+  // An embedding model answers no chat: picking one would break every turn.
+  const models = (data?.models ?? []).filter((model) => !isEmbeddingModel(model.modelId));
   // Models from more than one place say where each is from: a local server's beside a gateway's hundreds.
   const connections = new Set(models.map((model) => model.connectionId));
   const known = models.some((model) => `${model.connectionId}/${model.modelId}` === target);

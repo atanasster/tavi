@@ -31,6 +31,7 @@ import {
   MEMORY_VECTOR_PER_MINUTE,
   memoryVectorsDoctor,
   MemoryRecallTimes,
+  reindexBlocked,
 } from "../../src/features/memory/vectors.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
@@ -901,6 +902,25 @@ describe("the embedding connection's disclosure (invariant 14)", () => {
     await backfill.tick();
     await runtime.memory.search({ actor: TURN, query: "lisbon", match: "any", semantic: "where do I live?" });
     expect(sent.map((request) => request.model)).toEqual(["embed-local", "embed-1", "embed-1"]);
+  });
+});
+
+describe("why indexing now can index nothing", () => {
+  it("names an override, a pause, no model and a refused remote connection; nothing under lexical recall", async () => {
+    const hybrid: EffectiveMemorySettings = { ...effectiveMemorySettings(undefined), retrieval: "hybrid", retrievalConnection: "cloud" };
+    const local = async () => ({ target: { connectionId: "box", model: "qwen3-embed" }, locality: "local" as const });
+    const remote = async () => ({ target: { connectionId: "other", model: "embed" }, locality: "remote" as const });
+    const blocked = (over: Partial<Parameters<typeof reindexBlocked>[0]>) =>
+      reindexBlocked({ overridden: false, settings: hybrid, model: "box/qwen3-embed", role: local, ...over });
+    // Tavi's tables hold none of an override's records, whatever recall is set to.
+    expect(await blocked({ overridden: true, settings: effectiveMemorySettings(undefined) })).toBe(
+      "memory is served by an override, which keeps its own index",
+    );
+    expect(await blocked({ settings: effectiveMemorySettings(undefined) })).toBeUndefined();
+    expect(await blocked({ settings: { ...hybrid, enabled: false } })).toBe("memory is paused");
+    expect(await blocked({ model: null })).toMatch(/^no embedding model is bound/u);
+    expect(await blocked({ role: remote })).toMatch(/other has no accepted disclosure/u);
+    expect(await blocked({})).toBeUndefined();
   });
 });
 

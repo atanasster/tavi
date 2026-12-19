@@ -87,6 +87,22 @@ function owner(
       const body = payload as Record<string, unknown>;
       if (command === "memory") {
         if (body["action"] === "provider") return Promise.resolve({ ok: true, result: provider } as never);
+        if (body["action"] === "reindex")
+          return Promise.resolve({
+            ok: true,
+            result: {
+              workspaceId: "default",
+              retrieval: "hybrid",
+              model: "cloud/embed",
+              embedded: 3,
+              failed: 0,
+              limited: false,
+              backingOff: true,
+              indexed: 41,
+              missing: 2,
+              failedTotal: 1,
+            },
+          } as never);
         providerWrites.push(body);
         const widens = body["action"] === "set-provider" ? body["providerId"] !== "tavi.memoryprovider" : body["on"] === true;
         if (widens && body["confirmed"] !== true)
@@ -187,6 +203,20 @@ describe("the memory Settings card", () => {
     expect(switchNamed(page, "Memory").checked).toBe(false);
     expect(page.textContent).toContain("Paused");
     expect(announced()).toContain("Memory is paused");
+  });
+
+  it("under meaning search, indexes now on request and says how many memories have their vectors", async () => {
+    const { client } = owner({ retrieval: "hybrid", retrievalConnection: "cloud" });
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <MemorySettingsCard />
+      </InWorkspace>,
+    );
+    const index = [...page.querySelectorAll("button")].find((button) => button.textContent === "Index now");
+    await act(async () => index?.click());
+    await settle();
+    expect(page.textContent).toContain("41 memories indexed for meaning search, 2 waiting, 1 failed");
+    expect(page.textContent).toContain("indexing waits an hour");
   });
 
   it("turns learning from chats off, keeping what else is set", async () => {

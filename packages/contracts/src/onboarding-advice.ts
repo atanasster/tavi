@@ -249,12 +249,34 @@ export function stepKinds(flow: OnboardingFlow, surface: OnboardingSurface): rea
  * verify step's tool probe is what proves a model works.
  */
 
-/** Embedding models answer no chat: never proposed, never counted as tool-capable. */
-const EMBEDDING = [/embed/iu, /^bge[-:]/iu, /^all-minilm/iu, /(^|\/)text-embedding/iu, /rerank/iu];
+/**
+ * Embedding and reranking models by name (`…embed…`, BGE, MiniLM, OpenAI's, E5, GTE and Voyage's): they answer no
+ * chat, so they are never proposed and never counted as tool-capable.
+ */
+const EMBEDDING = [
+  /embed/iu,
+  /(^|\/)bge[-:]/iu,
+  /(^|\/)all-minilm/iu,
+  /(^|\/)text-embedding/iu,
+  /(^|[/-])e5[-_:]/iu,
+  /(^|\/)gte[-_:]/iu,
+  /(^|\/)voyage-/iu,
+  /rerank/iu,
+];
 
-/** Whether `model` is an embedding (or reranking) model. */
+/** Whether `model` is an embedding (or reranking) model: either answers no chat. */
 export function isEmbeddingModel(model: string): boolean {
   return EMBEDDING.some((pattern) => pattern.test(model));
+}
+
+/** Whether `model` is a reranking model: it answers no chat, and no `/embeddings` either. */
+export function isRerankModel(model: string): boolean {
+  return /rerank/iu.test(model);
+}
+
+/** Whether `model` makes embeddings: an embedding model, never a reranker. */
+export function makesEmbeddings(model: string): boolean {
+  return isEmbeddingModel(model) && !isRerankModel(model);
 }
 
 /**

@@ -1,4 +1,5 @@
 import {
+  CONNECTION_TEST_CLIENT_MS,
   HeartbeatGetAnswerSchema,
   MemoryListAnswerSchema,
   OnboardingConnectAnswerSchema,
@@ -25,6 +26,7 @@ import {
 } from "@tavi/contracts";
 
 import { translateNow } from "../../lib/i18n.js";
+import { loadMemorySettings, saveMemorySettings } from "../center/memory-api.js";
 import { ask, mapOutcome, read, type Outcome, type SettingsClient } from "../../lib/ipc.js";
 
 /**
@@ -141,6 +143,42 @@ export async function setRole(
         { action: "set-role", workspaceId, role: "fast", connectionId, model },
         { refused: translateNow("welcome.roles.fastRefused") },
       );
+}
+
+/** Why Welcome's meaning-search offer stopped, for its message: the model's test, the role, or memory's setting. */
+export type MeaningSearchStop = "test" | "role" | "retrieval";
+
+/**
+ * Welcome's meaning-search offer, for a local connection only (a remote one's embedding needs a disclosure Welcome does
+ * not show): `model` tested with one embedding, bound as the `embedding` role, then memory's search quality set to
+ * hybrid. An embedding role already bound is left as it is.
+ */
+export async function bindMeaningSearch(
+  client: SettingsClient,
+  workspaceId: string,
+  connectionId: string,
+  model: string,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly stop: MeaningSearchStop; readonly message: string }> {
+  const roles = await ask<{ readonly roles?: readonly { readonly role: string }[] }>(client, "models", { action: "roles", workspaceId });
+  if (roles.ok && roles.value.roles?.some((binding) => binding.role === "embedding") === true) return { ok: true };
+  const tested = await ask<{ readonly ok: boolean; readonly message?: string }>(
+    client,
+    "models",
+    { action: "test", workspaceId, connectionId, model },
+    { timeoutMs: CONNECTION_TEST_CLIENT_MS },
+  );
+  if (!tested.ok) return { ok: false, stop: "test", message: tested.message };
+  if (!tested.value.ok) return { ok: false, stop: "test", message: tested.value.message ?? "" };
+  const bound = await ask(
+    client,
+    "models",
+    { action: "set-role", workspaceId, role: "embedding", connectionId, model },
+    { refused: translateNow("welcome.roles.embeddingRefused") },
+  );
+  if (!bound.ok) return { ok: false, stop: "role", message: bound.message };
+  const current = await loadMemorySettings(client, workspaceId);
+  const saved = current.ok ? await saveMemorySettings(client, workspaceId, current.value, [["retrieval", "hybrid"]]) : current;
+  return saved.ok ? { ok: true } : { ok: false, stop: "retrieval", message: saved.message };
 }
 
 // ------------------------------------------------------------------ voice messages

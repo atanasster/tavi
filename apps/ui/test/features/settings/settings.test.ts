@@ -183,6 +183,28 @@ describe("the model browser's data", () => {
     expect(browse(models, { ...all, toolsOnly: true }, "name").map((entry) => entry.modelId)).toEqual(["a-large"]);
   });
 
+  it("keeps embedding models out of a chat picker and shows only them for the embedding role", () => {
+    const models = [
+      model({ modelId: "gpt-oss-20b" }),
+      model({ modelId: "qwen3-embed" }),
+      model({ modelId: "bge-m3" }),
+      model({ modelId: "intfloat/multilingual-e5-large" }),
+      model({ modelId: "my-vectors", capabilities: ["embedding"] }),
+      model({ modelId: "bge-reranker-v2-m3" }),
+    ];
+    const all = { search: "", connectionId: "", state: "", toolsOnly: false };
+    expect(browse(models, { ...all, purpose: "chat" }, "name").map((entry) => entry.modelId)).toEqual(["gpt-oss-20b"]);
+    // By name, or a test that embedded; never a reranker.
+    expect(browse(models, { ...all, purpose: "embedding" }, "name").map((entry) => entry.modelId)).toEqual([
+      "bge-m3",
+      "intfloat/multilingual-e5-large",
+      "my-vectors",
+      "qwen3-embed",
+    ]);
+    // The models page lists every model.
+    expect(browse(models, all, "name")).toHaveLength(6);
+  });
+
   it("names the roles a model serves, and notes a write the owner applies after a restart", async () => {
     const roles: RolesDocument = {
       workspaceDefault: { target: { connectionId: "openai", model: "gpt-5" } },

@@ -74,6 +74,12 @@ export const welcome = {
   "welcome.roles.notDefault": "{model} answered, but it was not made the default: {message}",
   "welcome.roles.fastNotChecked": "The fast model was not checked: {message}",
   "welcome.roles.fastNotSet": "It answered, but it was not made the fast model: {message}",
+  "welcome.roles.meaning": "Use {model} for meaning search: memory finds what you mean, not only the words you used",
+  "welcome.roles.embeddingRefused": "The embedding model was not set.",
+  "welcome.roles.embeddingNotSet": "{model} was not set for meaning search: {message}. Set it in Settings → Models → Embedding.",
+  "welcome.roles.embeddingFailed": "{model} failed its test, so it was not set for meaning search: {message}.",
+  "welcome.roles.meaningNotOn":
+    "{model} is the embedding model, but meaning search is not on: {message}. Turn it on under Search quality in the memory settings.",
   "welcome.roles.main": "Main model",
   "welcome.roles.fast": "Fast model (summaries and ideas)",
   "welcome.roles.sameAsMain": "The main model",

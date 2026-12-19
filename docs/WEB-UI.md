@@ -1212,7 +1212,10 @@ tabs above the page. It has these views:
   searchable picker for the primary model and up to three ordered fallbacks,
   with a test before saving; **Use default** returns a role to the default
   (Embedding, which never uses the default, has **Clear** instead, which unbinds
-  it: memory search then matches words only). Below, the
+  it: memory search then matches words only). A chat role's picker leaves
+  embedding models out; Embedding's lists only them and offers no fallbacks,
+  since vectors from two models cannot be compared, and its **Test** sends one
+  embedding rather than a chat. Below, the
   connections, each with its model count, **Rediscover**, and **Manage**
   (replace its key, rebind its credential, remove it). Each connection has
   **Native video**, except a provider-managed one or an endpoint that takes no

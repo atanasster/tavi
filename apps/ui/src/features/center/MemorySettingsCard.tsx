@@ -18,7 +18,8 @@ import { Select } from "../../ui/Select.js";
 import { LoadError } from "../settings/FormParts.js";
 import { AppLink } from "../shell/AppLink.js";
 import { settingsPath } from "../shell/route.js";
-import { loadMemorySettings, saveMemorySettings } from "./memory-api.js";
+import type { MemoryReindexAnswer } from "@tavi/contracts";
+import { loadMemorySettings, reindexMemory, saveMemorySettings } from "./memory-api.js";
 import { MEMORY_LIMIT_FIELDS } from "./memory-model.js";
 import { MemoryProviderSettings } from "./MemoryProviderSettings.js";
 import { Button } from "../../ui/Button.js";
@@ -86,6 +87,12 @@ export function MemorySettingsCard({
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [indexing, setIndexing] = useState<"working" | { readonly answer?: MemoryReindexAnswer; readonly message?: string }>();
+  const indexNow = async (): Promise<void> => {
+    setIndexing("working");
+    const outcome = await reindexMemory(client, workspaceId);
+    setIndexing(outcome.ok ? { answer: outcome.value } : { message: outcome.message });
+  };
   const [drafts, setDrafts] = useState<Partial<Record<MemoryLimitName, string>>>({});
   /** Hybrid recall's disclosure, waiting for the person's yes: what the owner said is sent where, and the connection it named. */
   const [disclosure, setDisclosure] = useState<Disclosure>();
@@ -306,6 +313,37 @@ export function MemorySettingsCard({
             </Select>
           </Field>
         </p>
+        {/* Whether meaning search has its vectors: the backfill runs in the background, and this says how far it got. */}
+        {effective.retrieval === "hybrid" ? (
+          <p className="meta-sm">
+            <Button variant="ghost" disabled={indexing === "working"} onClick={() => void indexNow()}>
+              {indexing === "working" ? t("center.memorySettings.indexing") : t("center.memorySettings.indexNow")}
+            </Button>{" "}
+            {indexing === undefined || indexing === "working" ? null : indexing.message !== undefined ? (
+              <span role="status">{indexing.message}</span>
+            ) : indexing.answer?.blocked !== undefined ? (
+              // No model bound is said in the page's language; the owner's other reasons name what it found, as it says them.
+              <span role="status">
+                {indexing.answer.model === null
+                  ? t("center.memorySettings.indexNoModel")
+                  : t("center.memorySettings.indexBlocked", { reason: indexing.answer.blocked })}
+              </span>
+            ) : (
+              <span role="status">
+                {t("center.memorySettings.indexCounts", {
+                  indexed: indexing.answer?.indexed ?? 0,
+                  missing: indexing.answer?.missing ?? 0,
+                  failed: indexing.answer?.failedTotal ?? 0,
+                })}
+                {indexing.answer?.backingOff === true
+                  ? ` ${t("center.memorySettings.indexBackingOff")}`
+                  : indexing.answer?.limited === true
+                    ? ` ${t("center.memorySettings.indexLimited")}`
+                    : ""}
+              </span>
+            )}
+          </p>
+        ) : null}
         {disclosure === undefined ? null : (
           <InlineConfirm
             className="memory-confirm"

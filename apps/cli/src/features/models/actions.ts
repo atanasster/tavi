@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   CONNECTION_TEST_MAX_MS,
+  makesEmbeddings,
   MODEL_ROLES,
   TOOL_DOCUMENT_KEY,
   TOOL_VIDEO_KEY,
@@ -32,6 +33,7 @@ import {
   OBSERVED_CAPABILITIES,
   sanitizeFailureMessage,
   testConnection,
+  testEmbedding,
 } from "@tavi/runtime";
 
 /**
@@ -300,7 +302,12 @@ export async function discoverAndRecord(
         provenance: entry.provenance,
         state: known?.state === "capable" ? "capable" : entry.state,
         // The catalog's own tokens (`video`) are this listing's, set or cleared; a test's and a probe's are kept.
-        capabilities: withOwnedCapabilities(known?.capabilities ?? [], DISCOVERY_CAPABILITIES, entry.capabilities),
+        // The listing's `tools` is added to a row no test has spoken for (a test's own answer replaces it).
+        capabilities: withListedTools(
+          withOwnedCapabilities(known?.capabilities ?? [], DISCOVERY_CAPABILITIES, entry.capabilities),
+          entry.capabilities,
+          known?.state === "capable",
+        ),
         ...definedOnly({
           displayName,
           contextWindow: entry.contextWindow,
@@ -341,6 +348,16 @@ export async function discoverLocalAfterAdd(
       `run \`tavi models discover ${connection.connectionId}\` once the server is up, so Tavi knows each model's context window`
     );
   }
+}
+
+/**
+ * `capabilities` with `tools` as the listing says, for a row no test has recorded: added when it says the model calls
+ * tools, taken away when it stops saying so. A tested row keeps its test's answer.
+ */
+function withListedTools(capabilities: readonly string[], listed: readonly string[], tested: boolean): string[] {
+  if (tested) return [...capabilities];
+  const rest = capabilities.filter((capability) => capability !== "tools");
+  return listed.includes("tools") ? [...rest, "tools"] : rest;
 }
 
 /**
@@ -385,49 +402,77 @@ export async function testAndRecord(
   assertModelSpecification();
   const modelId = modelIdFor(connection, model, "models test");
   const deadline = timeoutMs ?? connectionTestDeadlineMs(connection, modelId);
-  const result = await testConnection({
-    connection,
-    modelId,
-    timeoutMs: deadline,
-    generate: async (input) => {
-      const adapter = createAiSdkModelAdapter({
-        // The connection as serve sends on it; the probe names no document, so its PDF input changes nothing here.
-        connections: [providerConnectionOf(connection)],
-        readSecret,
-        ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+  const adapterOf = () =>
+    createAiSdkModelAdapter({
+      connections: [providerConnectionOf(connection)],
+      readSecret,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    });
+  // An embedding model is tested with an embedding: it answers no chat, so a generation timed out and called it broken.
+  const result = makesEmbeddings(modelId)
+    ? await testEmbedding({
+        connection,
+        modelId,
+        timeoutMs: deadline,
+        embed: async (input) => {
+          const attempt = randomUUID();
+          const adapter = adapterOf();
+          if (adapter.embed === undefined) throw new TaviError("CAPABILITY_MISSING", "this install cannot send an embedding");
+          const outcome = await adapter.embed(
+            {
+              connectionId: connection.connectionId,
+              model: modelId,
+              runId: `models-test-${attempt}`,
+              attemptId: `models-test-${attempt}`,
+              texts: [...input.texts],
+            },
+            { signal: input.signal },
+          );
+          if (outcome.status !== "completed" || outcome.vectors.length === 0)
+            throw new TaviError("MODEL_FAILED", outcome.error?.message ?? "the test embedding answered no vector", {
+              details: { code: outcome.error?.code ?? "unknown" },
+            });
+        },
+      })
+    : await testConnection({
+        connection,
+        modelId,
+        timeoutMs: deadline,
+        generate: async (input) => {
+          // The connection as serve sends on it; the probe names no document, so its PDF input changes nothing here.
+          const adapter = adapterOf();
+          let streamed = false;
+          // Unique per attempt: an owner is long-lived and may run tests concurrently.
+          const attempt = randomUUID();
+          const outcome = await adapter.stream(
+            {
+              connectionId: connection.connectionId,
+              model: modelId,
+              runId: `models-test-${attempt}`,
+              attemptId: `models-test-${attempt}`,
+              attemptNumber: 1,
+              messages: [{ id: "probe", role: "user", text: input.prompt, createdAt: nowTimestamp() }],
+              // The probe tool, so a model that can call tools is recorded as able to.
+              tools: [...input.tools],
+              maxOutputTokens: input.maxOutputTokens,
+            },
+            {
+              // The test's own deadline: a provider that accepts and then stalls
+              // cannot hold the command — or, under an owner, a request — open.
+              signal: input.signal,
+              onEvent: (event) => {
+                if (event.type === "text.delta") streamed = true;
+              },
+            },
+          );
+          if (outcome.status !== "completed") {
+            throw new TaviError("MODEL_FAILED", outcome.error?.message ?? "the test generation failed", {
+              details: { code: outcome.error?.code ?? "unknown" },
+            });
+          }
+          return { text: outcome.text, toolCallNames: outcome.toolCalls.map((call) => call.name), streamed };
+        },
       });
-      let streamed = false;
-      // Unique per attempt: an owner is long-lived and may run tests concurrently.
-      const attempt = randomUUID();
-      const outcome = await adapter.stream(
-        {
-          connectionId: connection.connectionId,
-          model: modelId,
-          runId: `models-test-${attempt}`,
-          attemptId: `models-test-${attempt}`,
-          attemptNumber: 1,
-          messages: [{ id: "probe", role: "user", text: input.prompt, createdAt: nowTimestamp() }],
-          // The probe tool, so a model that can call tools is recorded as able to.
-          tools: [...input.tools],
-          maxOutputTokens: input.maxOutputTokens,
-        },
-        {
-          // The test's own deadline: a provider that accepts and then stalls
-          // cannot hold the command — or, under an owner, a request — open.
-          signal: input.signal,
-          onEvent: (event) => {
-            if (event.type === "text.delta") streamed = true;
-          },
-        },
-      );
-      if (outcome.status !== "completed") {
-        throw new TaviError("MODEL_FAILED", outcome.error?.message ?? "the test generation failed", {
-          details: { code: outcome.error?.code ?? "unknown" },
-        });
-      }
-      return { text: outcome.text, toolCallNames: outcome.toolCalls.map((call) => call.name), streamed };
-    },
-  });
   // A transient failure is not recorded: marked unavailable, the model would be skipped by every run until tested again.
   if (!result.ok && result.transient === true) return result;
   // The test's own tokens are replaced; the catalog's `video` and a probe's `video-probed` stay.

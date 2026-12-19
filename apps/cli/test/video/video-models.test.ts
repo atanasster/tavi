@@ -107,6 +107,33 @@ describe("the video tokens as discovery and a test write them", () => {
   const answers: typeof fetch = async () =>
     new Response(sse([textChunk("ok", "stop")]), { status: 200, headers: { "content-type": "text/event-stream" } });
 
+  it("takes the listing's tools for a row no test recorded, and leaves a tested row's own answer", async () => {
+    const { models } = await open();
+    const tools = async () =>
+      new Response(JSON.stringify({ data: [{ id: "gemma4", capabilities: { function_calling: true } }] }), {
+        headers: { "content-type": "application/json" },
+      });
+    await discoverAndRecord(models, "router", async () => "key", { fetch: tools });
+    const row = async () => (await models.listCatalog("router")).find((entry) => entry.modelId === "gemma4");
+    expect((await row())?.capabilities).toEqual(["tools"]);
+    // A listing that stops saying it takes it away again, on an untested row.
+    await discoverAndRecord(models, "router", async () => "key", {
+      fetch: async () => new Response(JSON.stringify({ data: [{ id: "gemma4" }] }), { headers: { "content-type": "application/json" } }),
+    });
+    expect((await row())?.capabilities).toEqual([]);
+    await discoverAndRecord(models, "router", async () => "key", { fetch: tools });
+    // A test found no tool call: its answer stands, the listing does not put tools back.
+    await models.putCatalogEntry({
+      connectionId: "router",
+      modelId: "gemma4",
+      provenance: "live",
+      state: "capable",
+      capabilities: ["chat"],
+    });
+    await discoverAndRecord(models, "router", async () => "key", { fetch: tools });
+    expect((await row())?.capabilities).toEqual(["chat"]);
+  });
+
   it("sets and clears the catalog's video token, keeps a probe's, and a test keeps both and the listing's facts", async () => {
     const { models } = await open();
     await discoverAndRecord(models, "router", async () => "key", { fetch: listing(true) });

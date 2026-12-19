@@ -75,6 +75,26 @@ describe("model discovery", () => {
     expect(listed[0]?.capabilities).toEqual(["image"]);
   });
 
+  it("reads that a model calls tools from llama-swap's capabilities and OpenRouter's supported parameters", async () => {
+    const listed = await discoverModels({
+      connection,
+      readSecret,
+      fetch: async () =>
+        jsonResponse({
+          data: [
+            { id: "gemma4-26b", capabilities: { function_calling: true }, context_length: 65536 },
+            { id: "cloud-gpt", supported_parameters: ["tools", "tool_choice"] },
+            { id: "plain", capabilities: { function_calling: false } },
+          ],
+        }),
+    });
+    expect(listed.map((entry) => [entry.modelId, entry.capabilities])).toEqual([
+      ["gemma4-26b", ["tools"]],
+      ["cloud-gpt", ["tools"]],
+      ["plain", []],
+    ]);
+  });
+
   it("reads Sign in with ChatGPT's account catalogue: each listed model by its slug and name", async () => {
     const models = await discoverModels({
       connection: { ...connection, connectionId: "chatgpt", wireApi: "responses" },

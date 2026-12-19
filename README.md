@@ -80,7 +80,8 @@ time, with the real screens.
   OpenAI-compatible endpoint, with separate roles for a main and a fast model.
   A local model needs a context of 48K tokens or more (64K to spare): Ollama's default is 4K
   ([CONFIGURATION](docs/CONFIGURATION.md#failover)). On a local model, connection tests,
-  heartbeat checks, the ideas run, meaning search and chat titles allow for its slower pace.
+  heartbeat checks, the ideas run, meaning search and chat titles allow for its slower pace, and an
+  embedding model is kept out of chat pickers and offered for meaning search instead.
 - **Safe by default.** Risky tool calls wait for your approval. Content from
   the web or from other people marks a chat as untrusted, so its next outward
   action asks you first. Commands, plugins and file parsers run in an OS

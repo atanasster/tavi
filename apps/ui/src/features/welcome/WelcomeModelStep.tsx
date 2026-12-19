@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import {
+  isEmbeddingModel,
   keyPageOf,
+  makesEmbeddings,
   MODEL_PROVIDER_PRESETS,
   ONBOARDING_ENV_KEYS,
   presetNote,
@@ -25,6 +27,7 @@ import {
   signInStatus,
   startChatGptSignIn,
   startSignIn,
+  bindMeaningSearch,
   verifyTarget,
 } from "./onboarding-api.js";
 import { type StepProps, useFocusOnEnter, Working } from "./WelcomeStepParts.js";
@@ -441,7 +444,11 @@ function RolePicker(
   const entered = useFocusOnEnter();
   const mainId = useId();
   const fastId = useId();
-  const models = props.connection.models;
+  // An embedding model answers no chat: it is offered for meaning search instead.
+  const models = props.connection.models.filter((model) => !isEmbeddingModel(model));
+  // Offered on a local server only: a remote connection's embedding is set in Settings, after its disclosure.
+  const embedding = props.preset.localOnly ? props.connection.models.find((model) => makesEmbeddings(model)) : undefined;
+  const [meaning, setMeaning] = useState(embedding !== undefined);
   const [main, setMain] = useState(props.connection.suggested?.main ?? models[0] ?? "");
   const [fast, setFast] = useState(props.connection.suggested?.fast ?? "");
   const [working, setWorking] = useState<string>();
@@ -478,6 +485,20 @@ function RolePicker(
           );
         } else if (fastResult !== undefined) done.push(fastResult);
       }
+      if (embedding !== undefined && meaning) {
+        const used = await bindMeaningSearch(props.client, props.workspaceId, props.connection.connectionId, embedding);
+        if (!used.ok)
+          setProblem(
+            t(
+              used.stop === "test"
+                ? "welcome.roles.embeddingFailed"
+                : used.stop === "role"
+                  ? "welcome.roles.embeddingNotSet"
+                  : "welcome.roles.meaningNotOn",
+              { model: embedding, message: used.message.replace(/\.+$/u, "") },
+            ),
+          );
+      }
       props.onModelsChanged?.();
       const status = await loadStatus(props.client, props.workspaceId);
       if (status.ok) props.onStatus(status.value);
@@ -512,6 +533,14 @@ function RolePicker(
           </Select>
         </Field>
       </p>
+      {embedding === undefined ? null : (
+        <p>
+          <label className="toggle">
+            <input type="checkbox" checked={meaning} onChange={(event) => setMeaning(event.target.checked)} />{" "}
+            {t("welcome.roles.meaning", { model: embedding })}
+          </label>
+        </p>
+      )}
       <div className="actions">
         <Button variant="ghost" onClick={props.onAnother}>
           {t("welcome.roles.another")}

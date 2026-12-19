@@ -228,6 +228,7 @@ export {
   hashDraft,
   isDiscoveryStale,
   testConnection,
+  testEmbedding,
   sanitizeFailureMessage,
   DISCOVERY_CAPABILITIES,
   DEFAULT_TEST_TIMEOUT_MS,

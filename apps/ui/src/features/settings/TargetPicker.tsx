@@ -33,6 +33,7 @@ export function TargetPicker({
   initial,
   initialConnection = "",
   allowFallbacks,
+  purpose = "chat",
   onTest,
   onSave,
   onClose,
@@ -45,6 +46,8 @@ export function TargetPicker({
   readonly initial: { readonly primary?: TargetRef | undefined; readonly fallback: readonly TargetRef[] };
   readonly initialConnection?: string;
   readonly allowFallbacks: boolean;
+  /** Chat models for the default and a chat role, embedding models for the embedding role. */
+  readonly purpose?: "chat" | "embedding";
   readonly onTest: (target: TargetRef) => Promise<Outcome<string | undefined>>;
   readonly onSave: (primary: TargetRef, fallback: readonly TargetRef[]) => Promise<Outcome<string | undefined>>;
   readonly onClose: () => void;
@@ -60,7 +63,7 @@ export function TargetPicker({
   const [result, setResult] = useState<{ readonly ok: boolean; readonly message: string } | undefined>();
   const listId = useId();
 
-  const matching = browse(data.models, { search: deferredSearch, connectionId, state: "", toolsOnly }, "state");
+  const matching = browse(data.models, { search: deferredSearch, connectionId, state: "", toolsOnly, purpose }, "state");
   const shown = matching.slice(0, SHOWN);
   const choose = (model: BrowsedModel): void => {
     const target = refOf(model);
@@ -174,10 +177,13 @@ export function TargetPicker({
               ))}
             </Select>
           ) : null}
-          <label className="toggle">
-            <input type="checkbox" checked={toolsOnly} onChange={(event) => setToolsOnly(event.target.checked)} />{" "}
-            {t("settings.picker.toolsOnly")}
-          </label>
+          {/* An embedding model calls no tools: the filter would empty the embedding role's list. */}
+          {purpose === "chat" ? (
+            <label className="toggle">
+              <input type="checkbox" checked={toolsOnly} onChange={(event) => setToolsOnly(event.target.checked)} />{" "}
+              {t("settings.picker.toolsOnly")}
+            </label>
+          ) : null}
         </div>
 
         {matching.length === 0 ? (

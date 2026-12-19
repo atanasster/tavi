@@ -184,6 +184,23 @@ export function embeddingRefusal(
   return `the embedding connection ${role.target.connectionId} has no accepted disclosure; accept it with \`tavi memory config retrieval hybrid --yes\``;
 }
 
+/**
+ * Why `memory reindex` can index nothing here, or undefined when it can. Under a memoryOverride Tavi's tables hold
+ * none of its records, so their counts would say nothing; under lexical recall nothing is asked of the model.
+ */
+export async function reindexBlocked(input: {
+  readonly overridden: boolean;
+  readonly settings: EffectiveMemorySettings;
+  readonly model: string | null;
+  readonly role: () => Promise<{ readonly target: ModelTarget; readonly locality: "local" | "remote" }>;
+}): Promise<string | undefined> {
+  if (input.overridden) return "memory is served by an override, which keeps its own index";
+  if (input.settings.retrieval !== "hybrid") return undefined;
+  if (!input.settings.enabled) return "memory is paused";
+  if (input.model === null) return "no embedding model is bound (tavi models set-role embedding --connection <id> --model <id>)";
+  return embeddingRefusal(input.settings, await input.role());
+}
+
 /** A query embedded, or why it was not. */
 type EmbeddedQuery = { readonly modelKey: string; readonly vector: readonly number[] } | { readonly failure: string };
 

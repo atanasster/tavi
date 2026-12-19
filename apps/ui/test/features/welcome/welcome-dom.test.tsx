@@ -233,6 +233,50 @@ describe("Welcome", () => {
     expect(onDone).toHaveBeenLastCalledWith("about", false);
   });
 
+  it("leaves an embedding model out of the chat choices and, on a local server, tests it and offers it for meaning search", async () => {
+    let verified = false;
+    const { client, sent } = owner({
+      ...base(),
+      "onboarding:detect": { env: [], local: [{ preset: "ollama", models: 3, toolCapableModels: 1 }], existing: [] },
+      "onboarding:connect-detected": {
+        connectionId: "box",
+        models: ["qwen3-embed", "bge-reranker-v2", "gpt-oss-20b"],
+        suggested: { main: "gpt-oss-20b" },
+      },
+      "onboarding:verify": (payload: Record<string, unknown>) => {
+        verified = true;
+        return {
+          results: [
+            { role: payload["role"], connectionId: "box", model: (payload["target"] as { model: string }).model, ok: true, toolsOk: true },
+          ],
+          status: status("done"),
+        };
+      },
+      "onboarding:status": () => status(verified ? "done" : "todo"),
+      "models:set-default": {},
+      "models:set-role": {},
+      "models:roles": { roles: [], workspaceDefault: null, resolved: [] },
+      "models:test": { ok: true, capabilities: ["embedding"] },
+      "workspace-settings:get": { workspaceId: "default", revision: 3, settings: {}, effective: { timezone: "UTC" }, hostTimezone: "UTC" },
+      "workspace-settings:set": { workspaceId: "default", revision: 4, settings: {}, effective: { timezone: "UTC" }, hostTimezone: "UTC" },
+    });
+    const page = await mount(<Routed client={client} seen={() => {}} />);
+    await click(button(page, "Ollama is running with 3 models"));
+    expect(page.textContent).toContain("Use qwen3-embed for meaning search");
+    // A reranker is neither a chat model nor one that makes embeddings.
+    expect([...page.querySelectorAll("option")].map((option) => option.textContent)).not.toContain("bge-reranker-v2");
+    await click(button(page, "Verify"));
+    expect(sent.find((entry) => entry.payload["action"] === "set-default")?.payload).toMatchObject({ model: "gpt-oss-20b" });
+    expect(sent.find((entry) => entry.payload["action"] === "set-role")?.payload).toMatchObject({
+      role: "embedding",
+      model: "qwen3-embed",
+    });
+    const saved = sent.find((entry) => entry.command === "workspace-settings" && entry.payload["action"] === "set")?.payload;
+    expect(saved).toMatchObject({ key: "memory", expectedRevision: 3 });
+    expect(JSON.parse(String(saved?.["value"]))).toMatchObject({ retrieval: "hybrid" });
+    expect(sent.find((entry) => entry.payload["action"] === "test")?.payload).toMatchObject({ model: "qwen3-embed" });
+  });
+
   it("offers the owner's found key and a running Ollama as one-click choices, and says a service sees no shell keys", async () => {
     const { client, sent } = owner({
       ...base(),

@@ -93,6 +93,37 @@ describe("testAndRecord", () => {
     expect(await service.listCatalog("probe")).toEqual([expect.objectContaining({ modelId: "m", state: "unavailable" })]);
   });
 
+  it("tests an embedding model with an embedding, not a chat, and records it able to embed", async () => {
+    const paths: string[] = [];
+    const endpoint: HttpServer = createHttpServer((request, response) => {
+      paths.push(request.url ?? "");
+      request.resume();
+      request.on("end", () => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({
+            object: "list",
+            data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2, 0.3] }],
+            model: "qwen3-embed",
+            usage: { prompt_tokens: 2, total_tokens: 2 },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => endpoint.listen(0, "127.0.0.1", () => resolve()));
+    closers.push(() => new Promise<void>((resolve) => endpoint.close(() => resolve())));
+    const address = endpoint.address();
+    if (address === null || typeof address === "string") throw new Error("did not bind");
+    const service = await serviceWith(`http://127.0.0.1:${address.port}/v1`);
+
+    const result = await testAndRecord(service, "probe", "qwen3-embed", async () => "sk-probe");
+    expect(result).toMatchObject({ ok: true, capabilities: ["embedding"] });
+    expect(paths).toEqual(["/v1/embeddings"]);
+    expect(await service.listCatalog("probe")).toEqual([
+      expect.objectContaining({ modelId: "qwen3-embed", state: "capable", capabilities: ["embedding"] }),
+    ]);
+  });
+
   it("offers the probe tool, so a tool-calling model can be recorded as one", async () => {
     const bodies: string[] = [];
     const endpoint: HttpServer = createHttpServer((request, response) => {

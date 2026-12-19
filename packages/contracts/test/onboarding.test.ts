@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   IdeaChipSchema,
+  isEmbeddingModel,
+  isRerankModel,
+  makesEmbeddings,
   keyPageOf,
   MODEL_PROVIDER_PRESETS,
   ONBOARDING_ENV_VARIABLES,
@@ -142,6 +145,31 @@ describe("onboarding contracts", () => {
     expect(WorkspaceSettingsSchema.safeParse({ operatorName: "" }).success).toBe(false);
     expect(WorkspaceSettingsSchema.safeParse({ operatorName: "A‮B" }).success).toBe(false);
     expect(WorkspaceSettingsSchema.safeParse({ operatorName: "x".repeat(81) }).success).toBe(false);
+  });
+});
+
+describe("embedding models by name", () => {
+  it("knows the common embedders and rerankers, and leaves chat models alone", () => {
+    for (const name of [
+      "qwen3-embed",
+      "nomic-embed-text",
+      "bge-m3",
+      "BAAI/bge-large-en",
+      "all-minilm",
+      "text-embedding-3-small",
+      "intfloat/multilingual-e5-large",
+      "e5-mistral-7b",
+      "gte-large",
+      "voyage-3",
+    ])
+      expect([name, makesEmbeddings(name)]).toEqual([name, true]);
+    for (const name of ["bge-reranker-v2-m3", "jina-reranker-v2"]) {
+      expect(isEmbeddingModel(name)).toBe(true);
+      expect(isRerankModel(name)).toBe(true);
+      expect(makesEmbeddings(name)).toBe(false);
+    }
+    for (const name of ["gpt-oss-20b", "gemma4-26b", "qwen3-8b", "llama3.3", "gpt-5", "phi4"])
+      expect([name, isEmbeddingModel(name)]).toEqual([name, false]);
   });
 });
 

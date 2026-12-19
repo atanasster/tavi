@@ -69,6 +69,21 @@ interface ListingEntry {
   readonly top_provider?: { readonly max_completion_tokens?: unknown } | null;
   /** OpenRouter's: what the model takes in, e.g. `["text", "image", "video"]`. */
   readonly architecture?: { readonly input_modalities?: unknown } | null;
+  /** llama-swap's and some gateways': `{ function_calling: true }` for a model that calls tools. */
+  readonly capabilities?: { readonly function_calling?: unknown } | null;
+  /** OpenRouter's: the request parameters the model takes, `tools` among them for one that calls tools. */
+  readonly supported_parameters?: unknown;
+}
+
+/**
+ * Whether the listing says the model calls tools (llama-swap's `capabilities.function_calling`, OpenRouter's
+ * `supported_parameters`): `tools` is a test's token, so this only adds it until a test says otherwise.
+ */
+export function listedToolCalling(raw: Pick<ListingEntry, "capabilities" | "supported_parameters">): boolean {
+  const parameters = raw.supported_parameters;
+  return (
+    raw.capabilities?.function_calling === true || (Array.isArray(parameters) && parameters.some((parameter) => parameter === "tools"))
+  );
 }
 
 /**
@@ -80,7 +95,11 @@ function listedCapabilities(raw: ListingEntry): string[] {
   const modalities = raw.architecture?.input_modalities;
   const has = (wanted: string): boolean =>
     Array.isArray(modalities) && modalities.some((modality) => typeof modality === "string" && modality.toLowerCase() === wanted);
-  return [...(has("video") ? [VIDEO_CATALOG_CAPABILITY] : []), ...(has("image") ? [IMAGE_CATALOG_CAPABILITY] : [])];
+  return [
+    ...(has("video") ? [VIDEO_CATALOG_CAPABILITY] : []),
+    ...(has("image") ? [IMAGE_CATALOG_CAPABILITY] : []),
+    ...(listedToolCalling(raw) ? ["tools"] : []),
+  ];
 }
 
 /** The capability tokens discovery owns: it replaces these on a row, and keeps the rest. */
@@ -239,7 +258,7 @@ async function withServerContext(
 }
 
 /** Capability tokens a connection test can observe. */
-export const OBSERVED_CAPABILITIES = ["chat", "streaming", "tools"] as const;
+export const OBSERVED_CAPABILITIES = ["chat", "streaming", "tools", "embedding"] as const;
 export type ObservedCapability = (typeof OBSERVED_CAPABILITIES)[number];
 
 export interface ConnectionTestResult {
@@ -317,6 +336,47 @@ export interface ConnectionTestOptions {
  * connection test is a diagnostic, not a task.
  */
 export async function testConnection(options: ConnectionTestOptions): Promise<ConnectionTestResult> {
+  return await probeConnection(options, async (signal) => {
+    const generated = await options.generate({
+      // One synthetic call with a 512-token output limit: enough room for a
+      // reasoning model's thinking tokens before calling the probe tool.
+      prompt: "Call the probe_noop tool with no arguments. If you cannot call tools, reply with the single word: ok",
+      maxOutputTokens: 512,
+      signal,
+      tools: [PROBE_TOOL],
+    });
+    const capabilities: ObservedCapability[] = ["chat"];
+    if (generated.streamed) capabilities.push("streaming");
+    if (generated.toolCallNames.length > 0) capabilities.push("tools");
+    return capabilities;
+  });
+}
+
+export interface EmbeddingTestOptions {
+  readonly connection: ModelConnection;
+  readonly modelId: string;
+  /** One embedding of `texts` through the connection's `/embeddings`; throws when it fails. Aborted at the deadline. */
+  readonly embed: (input: { readonly texts: readonly string[]; readonly signal: AbortSignal }) => Promise<void>;
+  readonly now?: () => string;
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Test an embedding model with what it does: one embedding of a short text. A chat generation, which an embedding
+ * model cannot answer, timed out and called a working model broken.
+ */
+export async function testEmbedding(options: EmbeddingTestOptions): Promise<ConnectionTestResult> {
+  return await probeConnection(options, async (signal) => {
+    await options.embed({ texts: ["hello world"], signal });
+    return ["embedding"];
+  });
+}
+
+/** One bounded probe: what it observed, or a typed failure instead of an exception (a test is a diagnostic, not a task). */
+async function probeConnection(
+  options: Pick<ConnectionTestOptions, "connection" | "modelId" | "now" | "timeoutMs">,
+  probe: (signal: AbortSignal) => Promise<ObservedCapability[]>,
+): Promise<ConnectionTestResult> {
   const now = options.now ?? nowTimestamp;
   const draftHash = hashDraft(options.connection, options.modelId);
   const started = Date.now();
@@ -324,17 +384,7 @@ export async function testConnection(options: ConnectionTestOptions): Promise<Co
   const timeoutMs = options.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const generated = await options.generate({
-      // One synthetic call with a 512-token output limit: enough room for a
-      // reasoning model's thinking tokens before calling the probe tool.
-      prompt: "Call the probe_noop tool with no arguments. If you cannot call tools, reply with the single word: ok",
-      maxOutputTokens: 512,
-      signal: controller.signal,
-      tools: [PROBE_TOOL],
-    });
-    const capabilities: ObservedCapability[] = ["chat"];
-    if (generated.streamed) capabilities.push("streaming");
-    if (generated.toolCallNames.length > 0) capabilities.push("tools");
+    const capabilities = await probe(controller.signal);
     return {
       connectionId: options.connection.connectionId,
       modelId: options.modelId,

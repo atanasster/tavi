@@ -2,6 +2,7 @@ import {
   CONNECTION_TEST_CLIENT_MS,
   ChatModelSchema,
   isEmbeddingModel,
+  isRerankModel,
   lifecycleWarnings,
   lifecycleWarningText,
   MODEL_ROLES,
@@ -411,6 +412,15 @@ export interface ModelFilter {
   readonly purpose?: "chat" | "embedding";
 }
 
+/**
+ * Whether `model` can serve `purpose`: an embedding model (by its name, or a test that embedded) serves the
+ * embedding role and no chat; a reranker serves neither.
+ */
+function servesPurpose(model: BrowsedModel, purpose: "chat" | "embedding"): boolean {
+  const embeds = isEmbeddingModel(model.modelId) || model.capabilities.includes("embedding");
+  return purpose === "chat" ? !embeds : embeds && !isRerankModel(model.modelId);
+}
+
 /** The models `filter` keeps, in `sort`'s order (Meggy's FilterBar, over tavi's catalog). */
 export function browse(models: readonly BrowsedModel[], filter: ModelFilter, sort: SortKey): BrowsedModel[] {
   const needle = filter.search.trim().toLowerCase();
@@ -419,7 +429,7 @@ export function browse(models: readonly BrowsedModel[], filter: ModelFilter, sor
     .filter((model) => filter.connectionId === "" || model.connectionId === filter.connectionId)
     .filter((model) => filter.state === "" || model.state === filter.state)
     .filter((model) => !filter.toolsOnly || model.capabilities.includes("tools"))
-    .filter((model) => filter.purpose === undefined || isEmbeddingModel(model.modelId) === (filter.purpose === "embedding"))
+    .filter((model) => filter.purpose === undefined || servesPurpose(model, filter.purpose))
     .filter(
       (model) =>
         needle === "" ||

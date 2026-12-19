@@ -8,6 +8,8 @@ import {
   MemoryListAnswerSchema,
   MemoryUsageAnswerSchema,
   MemoryProviderAnswerSchema,
+  MemoryReindexAnswerSchema,
+  type MemoryReindexAnswer,
   type MemoryEgressField,
   type MemoryProviderAnswer,
   WorkspaceSettingsAnswerSchema,
@@ -73,6 +75,11 @@ export async function saveMemorySettings(
     },
     WorkspaceSettingsAnswerSchema,
   );
+}
+
+/** One indexing pass now, on a running owner, and the counts after it: whether meaning search has its vectors. */
+export function reindexMemory(client: SettingsClient, workspaceId: string): Promise<Outcome<MemoryReindexAnswer>> {
+  return read(client, "memory", { action: "reindex", workspaceId }, MemoryReindexAnswerSchema, { timeoutMs: 120_000 });
 }
 
 /** The workspace's memory provider: selected, serving, its egress and the providers installed. */

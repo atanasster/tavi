@@ -99,7 +99,7 @@ import { SITE_SKILLS_PLUGIN_ID } from "../features/browser/site-skills-ids.js";
 import { dirname } from "node:path";
 import { WEB_SEARCH_ENDPOINTS, createWebSearchAdapter } from "../features/search/web-search.js";
 import { sweepVideoRetention } from "../features/video/retention.js";
-import { createMemoryVectorBackfill, embeddingRefusal, memoryVectorsDoctor, workspacePrincipals } from "../features/memory/vectors.js";
+import { createMemoryVectorBackfill, memoryVectorsDoctor, reindexBlocked, workspacePrincipals } from "../features/memory/vectors.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { freeBytesAt } from "../shared/disk.js";
 import { optionalImport } from "../shared/optional-import.js";
@@ -1660,13 +1660,12 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                         embeddings,
                         now: new Date(clock.now()).toISOString(),
                       });
-                      let blocked: string | undefined;
-                      if (settings.retrieval === "hybrid") {
-                        if (!settings.enabled) blocked = "memory is paused";
-                        else if (counts.model === null)
-                          blocked = "no embedding model is bound (tavi models set-role embedding --connection <id> --model <id>)";
-                        else blocked = embeddingRefusal(settings, await embeddings.role(workspaceId));
-                      }
+                      const blocked = await reindexBlocked({
+                        overridden: overrides.memoryOverride !== undefined,
+                        settings,
+                        model: counts.model,
+                        role: async () => await embeddings.role(workspaceId),
+                      });
                       return {
                         workspaceId,
                         retrieval: settings.retrieval,

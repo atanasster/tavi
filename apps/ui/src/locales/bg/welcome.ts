@@ -78,6 +78,12 @@ export const welcome = {
   "welcome.roles.notDefault": "{model} отговори, но не стана основен модел: {message}",
   "welcome.roles.fastNotChecked": "Не успях да проверя бързия модел: {message}",
   "welcome.roles.fastNotSet": "Отговори, но не стана бърз модел: {message}",
+  "welcome.roles.meaning": "Използвай {model} за търсене по смисъл: паметта намира какво имате предвид, не само думите",
+  "welcome.roles.embeddingRefused": "Моделът за вграждане не беше зададен.",
+  "welcome.roles.embeddingNotSet": "{model} не беше зададен за търсене по смисъл: {message}. Задайте го в Настройки → Модели → Вграждане.",
+  "welcome.roles.embeddingFailed": "{model} не издържа проверката и не беше зададен за търсене по смисъл: {message}.",
+  "welcome.roles.meaningNotOn":
+    "{model} е моделът за вграждане, но търсенето по смисъл не е включено: {message}. Включете го от „Качество на търсенето“ в настройките на паметта.",
   "welcome.roles.main": "Основен модел",
   "welcome.roles.fast": "Бърз модел (обобщения и идеи)",
   "welcome.roles.sameAsMain": "Основният модел",

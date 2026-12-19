@@ -355,7 +355,9 @@ function RolePicker({
       data={data}
       loading={loading}
       initial={{ primary: binding?.target, fallback: binding?.fallback ?? [] }}
-      allowFallbacks
+      // Embeddings are never failed over: vectors from two models cannot be compared.
+      allowFallbacks={picking.role !== "embedding"}
+      purpose={picking.role === "embedding" ? "embedding" : "chat"}
       onTest={onTest}
       onSave={onSave}
       onClose={onClose}
