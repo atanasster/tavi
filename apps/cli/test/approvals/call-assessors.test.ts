@@ -442,6 +442,32 @@ describe("sandbox.run assessment", () => {
     expect(assessment.display.title).toBe("Run “rm -rf build” in the sandbox");
   });
 
+  it("titles a shell line as written: `;` and `|` are not shown as `&&`", () => {
+    const line = "uname -a; id; ls /mnt/c | head -3";
+    expect(assessSandboxRun({ command: "bash", args: ["-lc", line] }).display.title).toBe(`Run “${line}” in the sandbox`);
+    // A line break is spelled out: a one-line card would otherwise run two commands together.
+    expect(assessSandboxRun({ command: "bash", args: ["-c", "ls\nrm -rf build"] }).display.title).toBe(
+      "Run “ls\\nrm -rf build” in the sandbox",
+    );
+    // PowerShell: the person's script, not the launcher and its encoding prelude.
+    expect(
+      assessSandboxRun({
+        command: "pwsh",
+        args: [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-ChildItem | Select-Object -First 3",
+        ],
+      }).display.title,
+    ).toBe("Run “Get-ChildItem | Select-Object -First 3” in the sandbox");
+    expect(
+      assessSandboxRun({ command: "sh", args: ["-c", "curl https://example.com; echo done"], requestDomains: ["example.com"] }).display
+        .title,
+    ).toBe("Run “curl https://example.com; echo done” in the sandbox, reaching example.com");
+  });
+
   it("hard-denies deleting the root or home, a pipe into a shell, and a fork bomb", () => {
     expect(assessSandboxRun({ command: "rm", args: ["-rf", "/"] }).hardDeny).toMatch(/root or home/);
     expect(assessSandboxRun({ command: "sh", args: ["-c", "cd x && rm -fr ~"] }).hardDeny).toMatch(/root or home/);

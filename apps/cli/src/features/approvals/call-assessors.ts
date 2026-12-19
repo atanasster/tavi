@@ -637,9 +637,12 @@ function startsStartupShell(form: string): boolean {
 
 /** An argv as the card shows it: each word quoted as the shell needs it, with newlines, tabs and long runs of spaces spelled out. */
 function shownArgv(words: readonly string[]): string {
-  return words
-    .map(quoteWord)
-    .join(" ")
+  return shownLine(words.map(quoteWord).join(" "));
+}
+
+/** A command line for one line of a card: its line breaks, tabs and long runs of spaces spelled out, never hidden. */
+function shownLine(line: string): string {
+  return line
     .replace(/\r/g, "\\r")
     .replace(/\n/g, "\\n")
     .replace(/\t/g, "\\t")
@@ -1396,9 +1399,13 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
     display: {
       title: clip(
         // A card's title is plain text: the command in quotes, not Markdown backticks.
+        // The line as written, its operators as they are: `;` and `|` are not `&&`, and the person approves what runs.
         requested.length === 0
-          ? t("approval.card.sandbox.run", { command: clip(commands.join(" && "), 120) })
-          : t("approval.card.sandbox.runReaching", { command: clip(commands.join(" && "), 120), domains: requested.join(", ") }),
+          ? t("approval.card.sandbox.run", { command: clip(shownLine(script ?? psScript ?? whole), 120) })
+          : t("approval.card.sandbox.runReaching", {
+              command: clip(shownLine(script ?? psScript ?? whole), 120),
+              domains: requested.join(", "),
+            }),
         300,
       ),
       command: clip(shownArgv([command, ...args]), 4_000),
