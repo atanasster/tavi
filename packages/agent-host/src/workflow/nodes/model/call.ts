@@ -340,7 +340,9 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   // Still too long after the one fold (or nothing could be folded): said with what gets the chat going again.
   if (outcome.status === "failed" && outcome.error?.contextOverflow === true && !signal.aborted) {
     const target = targetAt(step, targetIndex);
-    const message = `${outcome.error.message} — ${contextFullNotice(`${target.connectionId}/${target.model}`)}`;
+    const model = `${target.connectionId}/${target.model}`;
+    // A picture the request carries may be what does not fit: /compact or a fresh context would not help (SER8 RT-UI-5).
+    const message = `${outcome.error.message} — ${outcome.error.imageInRequest === true ? pictureTooLargeNotice(model) : contextFullNotice(model)}`;
     return { outcome: { ...outcome, error: { ...outcome.error, message: message.slice(0, 2000) } }, targetIndex, failedOver, signal };
   }
   return { outcome, targetIndex, failedOver, signal };
@@ -352,6 +354,11 @@ const WINDOW_FULL_SHARE = 0.95;
 /** What to do when a chat no longer fits its model's window. */
 export function contextFullNotice(model: string): string {
   return `this chat is longer than ${model}'s context window: send /compact, or start a fresh context, to continue`;
+}
+
+/** What to do when a request that carries a picture does not fit its model's window: the picture, not the chat's length. */
+export function pictureTooLargeNotice(model: string): string {
+  return `a picture in this chat is too large for ${model}'s context window: pick a model with a larger context, or remove the picture and send a smaller one, to continue`;
 }
 
 /** A turn's answer when the model gave none, twice: what happened and what to do, never silence. */

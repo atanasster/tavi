@@ -4,7 +4,17 @@ import { readsVideo } from "@tavi/contracts";
 
 import { IconButton } from "../../ui/IconButton.js";
 import { Select } from "../../ui/Select.js";
-import { browse, capacityLabel, describeTarget, sameTarget, type BrowsedModel, type ModelsData, type TargetRef } from "./models-api.js";
+import {
+  browse,
+  capacityLabel,
+  describeTarget,
+  readsImages,
+  sameTarget,
+  type BrowsedModel,
+  type ModelPurpose,
+  type ModelsData,
+  type TargetRef,
+} from "./models-api.js";
 import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Modal } from "../../ui/Modal.js";
@@ -46,8 +56,8 @@ export function TargetPicker({
   readonly initial: { readonly primary?: TargetRef | undefined; readonly fallback: readonly TargetRef[] };
   readonly initialConnection?: string;
   readonly allowFallbacks: boolean;
-  /** Chat models for the default and a chat role, embedding models for the embedding role. */
-  readonly purpose?: "chat" | "embedding";
+  /** Chat models for the default and a chat role, embedding models for the embedding role, models that read images for the vision role. */
+  readonly purpose?: ModelPurpose;
   readonly onTest: (target: TargetRef) => Promise<Outcome<string | undefined>>;
   readonly onSave: (primary: TargetRef, fallback: readonly TargetRef[]) => Promise<Outcome<string | undefined>>;
   readonly onClose: () => void;
@@ -64,6 +74,8 @@ export function TargetPicker({
   const listId = useId();
 
   const matching = browse(data.models, { search: deferredSearch, connectionId, state: "", toolsOnly, purpose }, "state");
+  // What the search narrows: the models this picker lists before a word is typed, not every discovered one (SER8 RT-UI-3).
+  const searchable = browse(data.models, { search: "", connectionId, state: "", toolsOnly, purpose }, "state").length;
   const shown = matching.slice(0, SHOWN);
   const choose = (model: BrowsedModel): void => {
     const target = refOf(model);
@@ -158,7 +170,7 @@ export function TargetPicker({
         <div className="picker-filters" role="search">
           <input
             aria-label={t("settings.picker.search")}
-            placeholder={t("settings.picker.searchCount", { count: data.models.length, n: String(data.models.length) })}
+            placeholder={t("settings.picker.searchCount", { count: searchable, n: String(searchable) })}
             value={search}
             autoComplete="off"
             onChange={(event) => setSearch(event.target.value)}
@@ -177,7 +189,7 @@ export function TargetPicker({
               ))}
             </Select>
           ) : null}
-          {/* An embedding model calls no tools: the filter would empty the embedding role's list. */}
+          {/* An embedding model, or one that only describes a picture, needs no tools: the filter would only empty the list. */}
           {purpose === "chat" ? (
             <label className="toggle">
               <input type="checkbox" checked={toolsOnly} onChange={(event) => setToolsOnly(event.target.checked)} />{" "}
@@ -219,6 +231,7 @@ export function TargetPicker({
                     </span>
                     <span className="picker-badges">
                       {model.capabilities.includes("tools") ? <span className="badge">{t("settings.badge.tools")}</span> : null}
+                      {readsImages(model) ? <span className="badge">{t("settings.badge.image")}</span> : null}
                       {readsVideo(model.capabilities) ? <span className="badge">{t("settings.badge.video")}</span> : null}
                       {model.state === "unavailable" ? <span className="badge badge-bad">{t("settings.badge.unavailable")}</span> : null}
                       {model.stale ? <span className="badge badge-stale">{t("settings.badge.stale")}</span> : null}

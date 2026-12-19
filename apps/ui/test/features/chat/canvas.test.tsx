@@ -212,7 +212,7 @@ describe("the canvas", () => {
     ]);
     const failed = render({ connection: "ready", runs: [run("f", "p", failover)] });
     expect(failed).toContain('class="text discarded"');
-    expect(failed).toContain("Retried on another model: rate limit on main");
+    expect(failed).toContain("Retried: rate limit on main");
 
     const unknown = { ...initialRunState(), status: "unknown" as const };
     expect(render({ connection: "ready", runs: [run("u", "p", unknown)] })).toContain(

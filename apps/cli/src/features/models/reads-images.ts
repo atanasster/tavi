@@ -1,4 +1,4 @@
-import { IMAGE_CATALOG_CAPABILITY, type ModelCatalogEntry, type ModelTarget } from "@tavi/contracts";
+import { catalogedModelReadsImages, type ModelCatalogEntry, type ModelTarget } from "@tavi/contracts";
 import { modelReadsImages } from "@tavi/agent-host/models";
 
 /**
@@ -11,6 +11,6 @@ export async function readsImagesOf(
 ): Promise<boolean> {
   if (modelReadsImages(target.model)) return true;
   return (await catalog.listCatalog(target.connectionId)).some(
-    (entry) => entry.modelId === target.model && entry.capabilities.includes(IMAGE_CATALOG_CAPABILITY),
+    (entry) => entry.modelId === target.model && catalogedModelReadsImages(entry),
   );
 }

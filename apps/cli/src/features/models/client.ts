@@ -27,6 +27,7 @@ import {
   storeLocalPlaceholder,
   storedCredentialRefs,
   testAndRecord,
+  roleModelProblem,
   unlistedModelWarning,
 } from "./actions.js";
 import { definedOnly } from "@tavi/contracts/util";
@@ -242,13 +243,18 @@ export async function modelsCommand(
         }
         case "set-role": {
           const target = { connectionId: requireConnection(options), ...(options.model === undefined ? {} : { model: options.model }) };
+          const role = requireRole(options);
+          // The rules the web UI's role dialogs choose by (SER8 RT-AI-2).
+          const problem = await roleModelProblem(service, role, target, options.fallback?.length ?? 0);
+          if (problem.refusal !== undefined) throw new TaviError("INVALID_INPUT", problem.refusal);
           const binding = await service.setRoleBinding({
             workspaceId: DEFAULT_WORKSPACE_ID,
-            role: requireRole(options),
+            role,
             target,
             ...(options.fallback === undefined ? {} : { fallback: options.fallback.map(parseFallback) }),
           });
-          return printModelsResult(options.action, binding, io, await unlistedModelWarning(service, target));
+          const warnings = [await unlistedModelWarning(service, target), problem.warning].filter((line) => line !== undefined);
+          return printModelsResult(options.action, binding, io, warnings.length === 0 ? undefined : warnings.join("\n"));
         }
         case "clear-role": {
           await service.clearRoleBinding(DEFAULT_WORKSPACE_ID, requireRole(options));

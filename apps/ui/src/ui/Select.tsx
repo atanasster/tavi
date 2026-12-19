@@ -36,6 +36,7 @@ export function Select({
   contentClassName,
   searchable,
   searchPlaceholder: searchPlaceholderGiven,
+  focusSearch = false,
   side = "bottom",
   ...props
 }: {
@@ -51,6 +52,11 @@ export function Select({
   contentClassName?: string;
   searchable?: boolean;
   searchPlaceholder?: string;
+  /**
+   * Open on the search field rather than the chosen option, so typing filters at once: for a long list one finds an
+   * entry in by name (the time zones, SER8 RT-UI-2), not one browsed from the current pick with the arrow keys.
+   */
+  focusSearch?: boolean;
   /** Where the list opens, when there is room: `top` for a control at the foot of the page, so a search does not move it. */
   side?: "top" | "bottom";
 }) {
@@ -63,6 +69,7 @@ export function Select({
 
   const options = optionsIn(children);
   const isSearchable = searchable ?? options.length > 7;
+  const searchFirst = isSearchable && focusSearch;
   const listId = useId();
   /** What the list is, for the search field's and the list's names: the trigger's own name, or what the search finds. */
   const listName = props["aria-label"] ?? searchPlaceholder.replace(/…$/, "");
@@ -72,14 +79,17 @@ export function Select({
       setSearch("");
       return undefined;
     }
-    // When opened, ensure the currently selected item is visible, centered, and focused
+    // When opened, ensure the currently selected item is visible and centered, and focus it (or the search field, `focusSearch`)
     const scrollToSelected = () => {
       const content = contentRef.current;
       if (!content) return;
       const selectedItem =
         content.querySelector<HTMLElement>('[role="option"][data-state="checked"], [role="option"][aria-selected="true"]') ??
         content.querySelector<HTMLElement>('[role="option"]:not([data-disabled="true"]):not([aria-disabled="true"])');
-      if (!selectedItem) return;
+      if (!selectedItem) {
+        if (searchFirst) searchInputRef.current?.focus({ preventScroll: true });
+        return;
+      }
 
       // If focus has already moved to something else inside the content (e.g. user typed into search), don't steal it
       if (document.activeElement && document.activeElement !== selectedItem && content.contains(document.activeElement)) {
@@ -92,7 +102,10 @@ export function Select({
       } else {
         selectedItem.scrollIntoView({ block: "center", inline: "nearest" });
       }
-      selectedItem.focus({ preventScroll: true });
+      // Opened on its search field, typing filters at once; the chosen option is still scrolled into view, and
+      // ArrowDown moves into the list.
+      if (searchFirst && searchInputRef.current) searchInputRef.current.focus({ preventScroll: true });
+      else selectedItem.focus({ preventScroll: true });
     };
 
     let again: ReturnType<typeof setTimeout> | undefined;
@@ -104,7 +117,7 @@ export function Select({
       cancelAnimationFrame(id);
       clearTimeout(again);
     };
-  }, [open]);
+  }, [open, searchFirst]);
 
   const query = search.trim().toLowerCase();
   const tokens = query.split(/\s+/).filter(Boolean);

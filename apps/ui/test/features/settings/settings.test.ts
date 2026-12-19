@@ -13,6 +13,7 @@ import {
   modelActions,
   targetNotice,
   type OwnerTarget,
+  readsImages,
   rolesOf,
   type BrowsedModel,
   type RolesDocument,
@@ -204,6 +205,21 @@ describe("the model browser's data", () => {
     ]);
     // The models page lists every model.
     expect(browse(models, all, "name")).toHaveLength(6);
+  });
+
+  it("lists only models that read images for the vision role (SER8 RT-UI-8)", () => {
+    const models = [
+      model({ modelId: "gpt-oss-20b", capabilities: ["tools"] }),
+      model({ modelId: "qwen4-35b", capabilities: ["tools"] }),
+      // A name the owner knows reads images, and one whose endpoint said so (llama-server's loaded projector).
+      model({ modelId: "qwen3.5-2b", capabilities: ["video"] }),
+      model({ modelId: "my-local-eyes", capabilities: ["image"] }),
+      model({ modelId: "qwen3-embed", capabilities: ["embedding"] }),
+    ];
+    const all = { search: "", connectionId: "", state: "", toolsOnly: false };
+    expect(browse(models, { ...all, purpose: "vision" }, "name").map((entry) => entry.modelId)).toEqual(["my-local-eyes", "qwen3.5-2b"]);
+    expect(readsImages(models[2] as BrowsedModel)).toBe(true);
+    expect(readsImages(models[0] as BrowsedModel)).toBe(false);
   });
 
   it("names the roles a model serves, and notes a write the owner applies after a restart", async () => {

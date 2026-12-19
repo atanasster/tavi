@@ -96,6 +96,7 @@ import {
   parseSensorKindNumbers,
   parseSensorQuietHours,
   parseVoiceHints,
+  voiceHintsRefusal,
   parseVoiceIgnoreBeams,
   parseVoiceIgnoreDirections,
   VoiceDirectionMinConfidenceSchema,
@@ -634,7 +635,13 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     }
     case "voiceHints": {
       const hints = parseVoiceHints(value);
-      if (hints === undefined) throw refused("error.settings.voiceHints", { value: JSON.stringify(value) }, key);
+      if (hints === undefined) {
+        // A well-formed hint the screen refused is named, with why; else the format is what is wrong.
+        const refusal = voiceHintsRefusal(value);
+        throw refusal === undefined
+          ? refused("error.settings.voiceHints", { value: JSON.stringify(value) }, key)
+          : refused(`error.settings.voiceHint.${refusal.reason}`, { hint: JSON.stringify(refusal.hint) }, key);
+      }
       return hints;
     }
     case "voiceIgnoreBeams": {

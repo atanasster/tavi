@@ -8,6 +8,30 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A device says the first turn it starts in Home after the owner restarts.
+  The turn ran and was saved, but the device was told nothing of it and
+  `tavi device simulate` waited out `--within`.
+- The time zone picker (Welcome, and Settings → General) opens on its
+  search box, so typing a city filters the list at once.
+- Settings → Models role dialogs count in their search box the models
+  they list ("Search 1 model"), not every model the connections found.
+- A chat's retry after its conversation was folded says "Retried:" and the
+  reason, not "Retried on another model" for the same model; and a request
+  too long for the model's window because of a picture says so, and to use
+  a model with a larger context or send a smaller picture, not /compact.
+- The note "Only this chat runs …" after picking a model in a chat's
+  composer stays under that chat; other chats and New chat no longer show it.
+- "Read aloud" under a reply reads its words, not its Markdown: no
+  asterisks, backticks, code fences, link addresses or heading marks.
+- The Vision role picker in Settings → Models lists only models that read
+  images, each marked "image", not the text-only chat models.
+- `tavi config set voice.hints` names the hint it refused and why (an
+  everyday word as a mishearing, words that give orders, a phrase given
+  twice), instead of the format's message for a list that is well formed.
+- `tavi models set-role` checks the model against the role as the web UI
+  does: the embedding role refuses a chat model and any `--fallback`, the
+  other roles refuse an embedding model, and `vision` warns on a model with
+  no sign it reads images.
 - `tavi device simulate` waits as long as the workspace's local chat model
   may take to begin a reply (its connection's first-byte wait), not 60 s,
   when no `--within` is given; Ctrl-C ends it with the transcript written.

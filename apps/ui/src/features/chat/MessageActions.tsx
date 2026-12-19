@@ -4,6 +4,7 @@ import { useCopied } from "../../hooks/page.js";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/Button.js";
 import { useT } from "../../lib/i18n.js";
+import { speechText } from "../../lib/speech-text.js";
 
 /** The copy button's name, by what it copies. */
 const COPY_KEYS = { prompt: "chat.actions.copyPrompt", response: "chat.actions.copyResponse" } as const;
@@ -74,8 +75,9 @@ export function MessageActions({
     window.speechSynthesis.cancel();
     window.dispatchEvent(new Event("tavi:speech"));
     if (stop) return;
-    // Short utterances keep long responses readable on browser speech engines.
-    const chunks = text.match(/[\s\S]{1,240}(?:\s|$)|[\s\S]{1,240}/g) ?? [];
+    // Short utterances keep long responses readable on browser speech engines; said as the page shows the text,
+    // its Markdown markup taken off (SER8 RT-UI-7).
+    const chunks = speechText(text).match(/[\s\S]{1,240}(?:\s|$)|[\s\S]{1,240}/g) ?? [];
     const nextChunk = () => {
       const chunk = chunks.shift();
       if (!chunk) {

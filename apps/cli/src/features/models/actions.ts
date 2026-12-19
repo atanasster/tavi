@@ -4,6 +4,9 @@ import { join } from "node:path";
 
 import {
   CONNECTION_TEST_MAX_MS,
+  catalogedModelEmbeds,
+  catalogedModelReadsImages,
+  isRerankModel,
   makesEmbeddings,
   MODEL_ROLES,
   TOOL_DOCUMENT_KEY,
@@ -90,6 +93,41 @@ export async function unlistedModelWarning(
     (near === undefined ? ` (it lists ${shown}).` : `; did you mean ${near}?`) +
     ` Check it with \`tavi models test ${target.connectionId} --model ${target.model}\``
   );
+}
+
+/**
+ * `set-role`'s model checked against the role, as the web UI's role dialogs choose (SER8 RT-AI-2): the embedding
+ * role takes an embedding model and no fallback, a chat role no embedding model. A model the catalog does not list,
+ * and whose name says nothing, is let through (`unlistedModelWarning` says so). `refusal` stops the command;
+ * `warning` is said beside its result: a vision role on a listed model with no sign it reads images, which a
+ * projector loaded later may change.
+ */
+export async function roleModelProblem(
+  service: ModelConfigService,
+  role: ModelRole,
+  target: { readonly connectionId: string; readonly model?: string | undefined },
+  fallbacks: number,
+): Promise<{ readonly refusal?: string; readonly warning?: string }> {
+  if (role === "embedding" && fallbacks > 0)
+    return {
+      refusal:
+        "the embedding role takes no --fallback: what is remembered is indexed by one model, and another would index it apart (or send it off this computer)",
+    };
+  const model = target.model;
+  if (model === undefined) return {};
+  const listed = (await service.listCatalog(target.connectionId)).find((entry) => entry.modelId === model);
+  const cataloged = { modelId: model, capabilities: listed?.capabilities ?? [] };
+  const embeds = catalogedModelEmbeds(cataloged);
+  if (role === "embedding") {
+    if (isRerankModel(model)) return { refusal: `${model} is a reranker: the embedding role takes an embedding model` };
+    return embeds || listed === undefined ? {} : { refusal: `${model} is a chat model: the embedding role takes an embedding model` };
+  }
+  if (embeds) return { refusal: `${model} is an embedding model: the ${role} role takes a chat model` };
+  if (role === "vision" && listed !== undefined && !catalogedModelReadsImages(cataloged))
+    return {
+      warning: `warning: ${target.connectionId} does not say ${model} reads images: the vision role describes pictures with it. Check it with \`tavi models bench ${target.connectionId} --vision\``,
+    };
+  return {};
 }
 
 /** `models add` or `rebind` with no `--credential` on a connection that is not local. */

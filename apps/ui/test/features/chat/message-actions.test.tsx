@@ -48,6 +48,24 @@ it("reads a response, stops it, and cancels speech on unmount", async () => {
   expect(speech.cancel.mock.calls.length).toBe(before + 1);
 });
 
+it("reads a reply's words, not its Markdown markup (SER8 RT-UI-7)", async () => {
+  class Utterance {
+    readonly text: string;
+    constructor(text: string) {
+      this.text = text;
+    }
+  }
+  const speech = { speak: vi.fn(), cancel: vi.fn() };
+  vi.stubGlobal("SpeechSynthesisUtterance", Utterance);
+  vi.stubGlobal("speechSynthesis", speech);
+  const reply = "I'm the **gpt-oss-20b** model.\n\nRunning the shell command produced:\n\n```\n42\n```\n\nThe `rm -f nothing.txt` part.";
+  const host = await mount(<MessageActions text={reply} kind="response" readAloud />);
+  await act(async () => host.querySelectorAll<HTMLButtonElement>("button")[1]!.click());
+  expect(speech.speak.mock.calls[0]?.[0].text).toBe(
+    "I'm the gpt-oss-20b model.\n\nRunning the shell command produced:\n\n42\n\nThe rm -f nothing.txt part.",
+  );
+});
+
 it("submits attachment contents and clears the file chip after sending", async () => {
   const submit = vi.fn();
   const noop = () => {};

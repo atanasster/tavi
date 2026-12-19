@@ -138,6 +138,8 @@ export interface ReservedSubscription {
     from?: IpcCursor | "beginning",
   ): { readonly replayed: number; readonly resync: boolean; readonly truncated: boolean };
   release(): void;
+  /** The run's admission was claimed: what its task's stream carries from here is this run's (`SpeechTransform.claimed`). */
+  claimed?(): void;
 }
 
 export interface RunDependencies {
@@ -924,6 +926,8 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
           }
         },
         onClaimed: (claimed) => {
+          // A reply to a task this process never saw run publishes no boundary at its claim: a device turn starts here.
+          subscription.claimed?.();
           if (deferred) answer(ok(claimed.taskId, false, false));
         },
       })

@@ -1492,6 +1492,7 @@ function openSubscription(
       connection.dropSubscription(subscriptionId);
       release();
     },
+    claimed: () => transform?.claimed?.(),
     attach(taskId, from) {
       spokenTask = taskId;
       try {

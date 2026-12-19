@@ -1841,6 +1841,29 @@ describe("an image only for a model that reads one", () => {
     }
   });
 
+  it("marks a context overflow whose request carried a picture, and only that one (SER8 RT-UI-5)", async () => {
+    const overflow = JSON.stringify({ error: { message: "request (42329 tokens) exceeds the available context size (16384 tokens)" } });
+    for (const [model, carries] of [
+      ["gpt-4o", true],
+      ["text-only-model", false],
+    ] as const) {
+      const adapter = createAiSdkModelAdapter({
+        connections: [
+          { connectionId: "fixture", kind: "openai-compatible", baseUrl: "https://fixture.invalid/v1", credentialRef: "fixture.apiKey" },
+        ],
+        readSecret: async () => "key",
+        resolveMedia: () => ({ mediaType: "image/jpeg", data: new Uint8Array([1, 2]) }),
+        fetch: fakeFetch(async () => new Response(overflow, { status: 400, headers: { "content-type": "application/json" } })),
+      });
+      const outcome = await adapter.stream(request({ model, messages: viewed }), {
+        signal: new AbortController().signal,
+        onEvent: () => {},
+      });
+      expect(outcome.error?.contextOverflow, model).toBe(true);
+      expect(outcome.error?.imageInRequest, model).toBe(carries ? true : undefined);
+    }
+  });
+
   it("makes an image fit for a model on this machine, and sends one elsewhere as stored (SER8 UI-35)", async () => {
     for (const [baseUrl, local] of [
       ["http://127.0.0.1:9941/v1", true],

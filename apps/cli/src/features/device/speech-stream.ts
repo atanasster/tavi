@@ -54,6 +54,11 @@ export interface SpokenEvents {
  */
 export type SpeechTransform = ((event: ClientEvent) => SpokenEvents) & {
   readonly later?: (send: (spoken: SpokenEvents) => void) => void;
+  /**
+   * The turn's admission holds its task now: what the stream carries from here is the turn's own. Its start, for a
+   * Home turn whose boundary was never published (a task this owner process never saw run publishes none).
+   */
+  readonly claimed?: () => void;
 };
 
 export interface SpeechStreamOptions {
@@ -375,6 +380,9 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
   return Object.assign(transform, {
     later: (send: (spoken: SpokenEvents) => void) => {
       sendLater = send;
+    },
+    claimed: () => {
+      if (waitingOn === undefined) started = true;
     },
   });
 }

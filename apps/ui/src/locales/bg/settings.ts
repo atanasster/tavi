@@ -544,6 +544,7 @@ export const settings = {
 
   "settings.badge.tools": "инструменти",
   "settings.badge.video": "видео",
+  "settings.badge.image": "изображения",
   "settings.badge.unavailable": "недостъпен",
   "settings.badge.stale": "неактуален",
 

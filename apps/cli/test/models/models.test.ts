@@ -158,6 +158,38 @@ describe("tavi models", () => {
     expect(listed.stderr()).toBe("");
   });
 
+  it("sets a role only on a model it can be, as the web UI's role dialogs choose (SER8 RT-AI-2)", async () => {
+    const directory = directories.create();
+    await addConnection(directory);
+    const key = credentialFile(directory);
+    expect(await main(["models", "discover", "local", "--credential-file", key, "--data-dir", directory], { io: capture().io })).toBe(
+      EXIT.ok,
+    );
+    const setRole = async (...args: string[]) => {
+      const io = capture();
+      const code = await main(["models", "set-role", ...args, "--connection", "local", "--data-dir", directory], { io: io.io });
+      return { code, err: io.stderr() };
+    };
+    // A chat model the catalog lists is not an embedding model.
+    const chat = await setRole("embedding", "--model", "llama3");
+    expect(chat.code).toBe(EXIT.usage);
+    expect(chat.err).toContain("llama3 is a chat model: the embedding role takes an embedding model");
+    // An embedding model, by its name, is no chat role's.
+    const embed = await setRole("main", "--model", "nomic-embed-text");
+    expect(embed.code).toBe(EXIT.usage);
+    expect(embed.err).toContain("nomic-embed-text is an embedding model: the main role takes a chat model");
+    // The embedding role takes no fallback.
+    const fallback = await setRole("embedding", "--model", "nomic-embed-text", "--fallback", "local/small");
+    expect(fallback.code).toBe(EXIT.usage);
+    expect(fallback.err).toContain("the embedding role takes no --fallback");
+    // Nothing was saved by a refusal; an embedding model on the embedding role is.
+    expect((await setRole("embedding", "--model", "nomic-embed-text")).code).toBe(EXIT.ok);
+    // A listed chat model with no sign it reads images is the vision role's with a warning.
+    const vision = await setRole("vision", "--model", "small");
+    expect(vision.code).toBe(EXIT.ok);
+    expect(vision.err).toContain("warning: local does not say small reads images");
+  });
+
   it("shows one connection with its catalog", async () => {
     const directory = directories.create();
     await addConnection(directory);

@@ -538,6 +538,7 @@ export const settings = {
 
   "settings.badge.tools": "tools",
   "settings.badge.video": "video",
+  "settings.badge.image": "image",
   "settings.badge.unavailable": "unavailable",
   "settings.badge.stale": "stale",
 
@@ -551,7 +552,7 @@ export const settings = {
   "settings.picker.later": "Move {name} later",
   "settings.picker.removeFallback": "Remove {name} from fallbacks",
   "settings.picker.search": "Search models",
-  "settings.picker.searchCount": { other: "Search {n} models" },
+  "settings.picker.searchCount": { one: "Search {n} model", other: "Search {n} models" },
   "settings.picker.connection": "Connection",
   "settings.picker.allConnections": "All connections",
   "settings.picker.toolsOnly": "Tool calling only",

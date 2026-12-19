@@ -1,7 +1,8 @@
 import {
   CONNECTION_TEST_CLIENT_MS,
   ChatModelSchema,
-  isEmbeddingModel,
+  catalogedModelEmbeds,
+  catalogedModelReadsImages,
   isRerankModel,
   lifecycleWarnings,
   lifecycleWarningText,
@@ -392,18 +393,31 @@ export interface ModelFilter {
   readonly toolsOnly: boolean;
   /**
    * What the models are picked for: a chat role's picker leaves embedding models out (one answers no chat), the
-   * embedding role's shows only them. Absent: every model, as the models page lists them.
+   * embedding role's shows only them, the vision role's only chat models that read images. Absent: every model,
+   * as the models page lists them.
    */
-  readonly purpose?: "chat" | "embedding";
+  readonly purpose?: ModelPurpose;
+}
+
+/** What a picker's models are for: a chat role, the embedding role, or the vision role. */
+export type ModelPurpose = "chat" | "embedding" | "vision";
+
+/**
+ * Whether `model` reads images, as the owner judges it (`readsImagesOf`): by its name, or because its endpoint
+ * said so when it was discovered (a listing's input modalities, `llama-server`'s loaded projector).
+ */
+export function readsImages(model: Pick<BrowsedModel, "modelId" | "capabilities">): boolean {
+  return catalogedModelReadsImages(model);
 }
 
 /**
  * Whether `model` can serve `purpose`: an embedding model (by its name, or a test that embedded) serves the
- * embedding role and no chat; a reranker serves neither.
+ * embedding role and no chat; a reranker serves neither; the vision role takes only a chat model that reads images.
  */
-function servesPurpose(model: BrowsedModel, purpose: "chat" | "embedding"): boolean {
-  const embeds = isEmbeddingModel(model.modelId) || model.capabilities.includes("embedding");
-  return purpose === "chat" ? !embeds : embeds && !isRerankModel(model.modelId);
+function servesPurpose(model: BrowsedModel, purpose: ModelPurpose): boolean {
+  const embeds = catalogedModelEmbeds(model);
+  if (purpose === "embedding") return embeds && !isRerankModel(model.modelId);
+  return !embeds && (purpose === "chat" || readsImages(model));
 }
 
 /** The models `filter` keeps, in `sort`'s order (Meggy's FilterBar, over tavi's catalog). */

@@ -112,6 +112,7 @@ export function GeneralSettings({
           aria-label={t("settings.general.timezoneLabel")}
           value={draft}
           searchable
+          focusSearch
           searchPlaceholder={t("settings.general.searchZones")}
           onChange={(event) => setDraft(event.target.value)}
           disabled={busy !== undefined}

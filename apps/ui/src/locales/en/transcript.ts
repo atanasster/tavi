@@ -5,7 +5,8 @@ export const transcript = {
   "transcript.entry.steerHeading": "You, during this turn",
   "transcript.entry.steerSaid": "you, during this turn: ",
 
-  "transcript.tool.retriedOn": "Retried on another model: {reason}",
+  // The reason names the model that answers next: the same one after a fold, another after a failover (SER8 RT-UI-5).
+  "transcript.tool.retriedOn": "Retried: {reason}",
   "transcript.tool.input": "What the tool was given",
   "transcript.tool.output": "What the tool answered",
   "transcript.tool.status.running": "running",

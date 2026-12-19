@@ -54,6 +54,7 @@ function lifecycleSuffix(model: BrowsedModel): string {
  */
 export function ModelPicker({
   target,
+  chat,
   onPick,
   onManage,
   onLocal,
@@ -61,6 +62,8 @@ export function ModelPicker({
 }: {
   /** The chat's model as the strip names it: `connection/model`. */
   readonly target: string | undefined;
+  /** Which chat the picker is under (its session's key, or what a chat not started yet is): a pick's note stays with it. */
+  readonly chat?: string | undefined;
   /** A model was picked: its note, or why it was not saved. */
   readonly onPick: (connectionId: string, model: string) => Promise<Outcome<string | undefined>>;
   readonly onManage: () => void;
@@ -75,10 +78,15 @@ export function ModelPicker({
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   const { data, error, reload } = useLoaded(() => loadModels(client, workspaceId));
-  // A pick's note, with the model the chat had and the one picked: shown while the chat holds either (a refused
-  // pick leaves the old one), never on another chat's model.
-  const [picked, setPicked] = useState<{ readonly from: string | undefined; readonly to: string; readonly note: string | undefined }>();
-  const note = picked !== undefined && (picked.from === target || picked.to === target) ? picked.note : undefined;
+  // A pick's note, with the chat it was made in, the model the chat had and the one picked: shown while that chat is
+  // open and holds either (a refused pick leaves the old one), never under another chat or a new one (SER8 RT-UI-6).
+  const [picked, setPicked] = useState<{
+    readonly chat: string | undefined;
+    readonly from: string | undefined;
+    readonly to: string;
+    readonly note: string | undefined;
+  }>();
+  const note = picked !== undefined && picked.chat === chat && (picked.from === target || picked.to === target) ? picked.note : undefined;
   const [saving, setSaving] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const infoButtonRef = useRef<HTMLButtonElement>(null);
@@ -127,7 +135,7 @@ export function ModelPicker({
     const notice = written.ok ? lifecycleNotice(model) : undefined;
     const warns = notice !== undefined && notice.level !== "info" ? translateNow("chat.model.lifecycle", { what: notice.text }) : undefined;
     const said = written.ok ? written.value : written.message;
-    setPicked({ from: target, to: value, note: said === undefined ? warns : warns === undefined ? said : `${said} ${warns}` });
+    setPicked({ chat, from: target, to: value, note: said === undefined ? warns : warns === undefined ? said : `${said} ${warns}` });
     reload();
   };
 

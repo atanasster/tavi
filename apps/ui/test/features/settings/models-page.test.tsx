@@ -69,6 +69,8 @@ function owner(start: {
   storeFails?: boolean;
   /** An owner whose sync finds no key. */
   syncNoKey?: boolean;
+  /** What each connection's catalog holds, when not models a (tools), b and c. */
+  catalog?: { modelId: string; capabilities: string[] }[];
 }) {
   const writes: { command: string; payload: Record<string, unknown> }[] = [];
   const connections = [...start.connections];
@@ -125,14 +127,16 @@ function owner(start: {
         return {
           ok: true,
           result: {
-            catalog: ["a", "b", "c"].map((modelId) => ({
-              connectionId: payload["connectionId"],
-              modelId,
-              provenance: "live",
-              state: "available",
-              capabilities: modelId === "a" ? ["tools"] : [],
-              ...(start.lifecycle?.[modelId] === undefined ? {} : { lifecycle: start.lifecycle[modelId] }),
-            })),
+            catalog: (start.catalog ?? ["a", "b", "c"].map((modelId) => ({ modelId, capabilities: modelId === "a" ? ["tools"] : [] }))).map(
+              ({ modelId, capabilities }) => ({
+                connectionId: payload["connectionId"],
+                modelId,
+                provenance: "live",
+                state: "available",
+                capabilities,
+                ...(start.lifecycle?.[modelId] === undefined ? {} : { lifecycle: start.lifecycle[modelId] }),
+              }),
+            ),
           },
         };
       writes.push({ command, payload });
@@ -404,6 +408,44 @@ describe("the Models page", () => {
     expect(reset?.textContent).toBe("Use default");
     await click(reset);
     expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "clear-role", role: "main" });
+  });
+
+  it("lists only models that read images for the vision role, tagged image, and counts in its search what it lists (SER8 RT-UI-3, RT-UI-8)", async () => {
+    const fake = owner({
+      connections: [local],
+      roles: { workspaceDefault: { target: { connectionId: "local", model: "gpt-oss-20b" } }, resolved: [], roles: [] },
+      catalog: [
+        { modelId: "gpt-oss-20b", capabilities: ["tools"] },
+        { modelId: "gemma-4-26b-a4b-text", capabilities: ["tools"] },
+        { modelId: "qwen4-35b", capabilities: ["tools"] },
+        { modelId: "qwen3-embed", capabilities: ["embedding"] },
+        { modelId: "qwen3.5-2b", capabilities: ["video"] },
+      ],
+    });
+    await mount(
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser />
+      </InWorkspace>,
+    );
+    const listed = () => [...document.querySelectorAll(".picker-row .picker-model-name")].map((name) => name.textContent);
+    const search = () => document.querySelector<HTMLInputElement>('.picker-filters input[aria-label="Search models"]')?.placeholder;
+
+    await click(byLabel("Set the model for vision"));
+    // gemma-4-26b-a4b-text is a Gemma 4, which the owner counts as reading images by its name.
+    expect(listed()).toEqual(["gemma-4-26b-a4b-text", "qwen3.5-2b"]);
+    expect(search()).toBe("Search 2 models");
+    const qwen = [...document.querySelectorAll(".picker-row")].find((row) => row.textContent?.includes("qwen3.5-2b"));
+    expect([...(qwen?.querySelectorAll(".badge") ?? [])].map((badge) => badge.textContent)).toEqual(["image", "video"]);
+    await click(byText("Cancel"));
+
+    await click(byLabel("Set the model for embedding"));
+    expect(listed()).toEqual(["qwen3-embed"]);
+    expect(search()).toBe("Search 1 model");
+    await click(byText("Cancel"));
+
+    await click(byLabel("Set the model for main"));
+    expect(listed()).toHaveLength(4);
+    expect(search()).toBe("Search 4 models");
   });
 
   it("stores a Rhumb key from Model retirements, then checks the models in use on demand", async () => {

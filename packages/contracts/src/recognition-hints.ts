@@ -134,24 +134,45 @@ const HINT_EVERYDAY_WORDS = new Set([
   "добре",
 ]);
 
-/** Why `text` is not a phrase a hint may hold, if it is not. */
-export function hintRefusal(text: string): string | undefined {
-  if (text.split(/\s+/u).filter((word) => word !== "").length > HINT_MOST_WORDS) return "more words than a name";
-  if (HINT_CODE_MARKS.test(text)) return "the marks of a sentence or of code";
+/** Why `voice.hints` refused one hint that is well formed: its locale message is `error.settings.voiceHint.<reason>`. */
+export type VoiceHintRefusalReason = "words" | "marks" | "orders" | "everyday" | "twice" | "mishearsPhrase";
+
+/** The screen's reasons, as its schema rules say them. */
+const SCREEN_REASON_WORDS: Readonly<Record<"words" | "marks" | "orders" | "everyday", string>> = {
+  words: "more words than a name",
+  marks: "the marks of a sentence or of code",
+  orders: "words that give orders",
+  everyday: "a spelling everyday speech is full of",
+};
+
+/** Why `text` is not a phrase a hint may hold, as a reason code (`hintRefusal`). */
+function hintRefusalCode(text: string): "words" | "marks" | "orders" | undefined {
+  if (text.split(/\s+/u).filter((word) => word !== "").length > HINT_MOST_WORDS) return "words";
+  if (HINT_CODE_MARKS.test(text)) return "marks";
   const words = text
     .toLowerCase()
     .split(/[^\p{L}\p{N}']+/u)
     .filter((word) => word !== "");
-  if (words.some((word) => HINT_ORDER_WORDS.has(word) || HINT_ORDER_STEMS.some((stem) => word.startsWith(stem))))
-    return "words that give orders";
+  if (words.some((word) => HINT_ORDER_WORDS.has(word) || HINT_ORDER_STEMS.some((stem) => word.startsWith(stem)))) return "orders";
   return undefined;
+}
+
+/** Why `heard` cannot stand for a mishearing, as a reason code (`mishearingRefusal`). */
+function mishearingRefusalCode(heard: string): "words" | "marks" | "orders" | "everyday" | undefined {
+  if ([...heard].filter((char) => /\p{L}/u.test(char)).length < 3 || HINT_EVERYDAY_WORDS.has(heard.toLowerCase())) return "everyday";
+  return hintRefusalCode(heard);
+}
+
+/** Why `text` is not a phrase a hint may hold, if it is not. */
+export function hintRefusal(text: string): string | undefined {
+  const code = hintRefusalCode(text);
+  return code === undefined ? undefined : SCREEN_REASON_WORDS[code];
 }
 
 /** Why `heard` cannot stand for a mishearing, if it cannot: too short, or a word everyday speech is full of. */
 export function mishearingRefusal(heard: string): string | undefined {
-  if ([...heard].filter((char) => /\p{L}/u.test(char)).length < 3 || HINT_EVERYDAY_WORDS.has(heard.toLowerCase()))
-    return "a spelling everyday speech is full of";
-  return hintRefusal(heard);
+  const code = mishearingRefusalCode(heard);
+  return code === undefined ? undefined : SCREEN_REASON_WORDS[code];
 }
 
 /** A phrase as it is written: no line break, nothing but spaces around it, at most `RECOGNITION_HINT_BYTES`. */
@@ -215,6 +236,14 @@ export const formatRecognitionHint = (hint: RecognitionHint): string =>
 export const formatVoiceHints = (hints: readonly RecognitionHint[]): string =>
   hints.length === 0 ? "none" : hints.map(formatRecognitionHint).join(",");
 
+/** One hint as typed (`Zlatina~Slatina@bg`), split into its parts and not checked yet. */
+function splitVoiceHint(part: string): { readonly phrase: string | undefined; readonly soundsLike?: string[]; readonly lang?: string } {
+  const at = part.lastIndexOf("@");
+  const lang = at === -1 ? undefined : part.slice(at + 1).trim();
+  const [phrase, ...soundsLike] = (at === -1 ? part : part.slice(0, at)).split("~").map((one) => one.trim());
+  return { phrase, ...(soundsLike.length === 0 ? {} : { soundsLike }), ...(lang === undefined ? {} : { lang }) };
+}
+
 /**
  * `voice.hints` as typed: `Zlatina~Slatina,Пирин@bg` (a phrase, then how it is misheard, each after `~`, and its
  * language after `@`), or `none`; undefined when it is neither, or names a phrase twice.
@@ -222,18 +251,40 @@ export const formatVoiceHints = (hints: readonly RecognitionHint[]): string =>
 export function parseVoiceHints(value: string): readonly RecognitionHint[] | undefined {
   const trimmed = value.trim();
   if (trimmed === "none") return [];
-  const hints: unknown[] = [];
-  for (const part of trimmed.split(",")) {
-    const at = part.lastIndexOf("@");
-    const lang = at === -1 ? undefined : part.slice(at + 1).trim();
-    const [phrase, ...soundsLike] = (at === -1 ? part : part.slice(0, at)).split("~").map((one) => one.trim());
-    hints.push({ phrase, ...(soundsLike.length === 0 ? {} : { soundsLike }), ...(lang === undefined ? {} : { lang }) });
-  }
+  const hints = trimmed.split(",").map(splitVoiceHint);
   const parsed = TypedVoiceHintsSchema.safeParse(hints);
   if (!parsed.success) return undefined;
   const phrases = parsed.data.map((hint) => hint.phrase.toLowerCase());
   if (new Set(phrases).size !== phrases.length) return undefined;
   return mishearsAnotherPhrase(parsed.data) ? undefined : parsed.data;
+}
+
+/**
+ * Which hint of a well-formed `voice.hints` value `parseVoiceHints` refused, and why (SER8 RT-DEV-1: the format's
+ * message sent a person looking for a syntax error that was not there). Undefined when the value is not well formed
+ * (its format's message says what is wrong) or nothing in it is refused.
+ */
+export function voiceHintsRefusal(value: string): { readonly hint: string; readonly reason: VoiceHintRefusalReason } | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "none") return undefined;
+  const parts = trimmed.split(",").map((part) => part.trim());
+  const hints: z.infer<typeof StoredRecognitionHintSchema>[] = [];
+  for (const part of parts) {
+    const shaped = StoredRecognitionHintSchema.safeParse(splitVoiceHint(part));
+    if (!shaped.success) return undefined;
+    hints.push(shaped.data);
+  }
+  if (hints.length > RECOGNITION_HINTS_MAX) return undefined;
+  for (const [index, hint] of hints.entries()) {
+    const reason = hintRefusalCode(hint.phrase) ?? (hint.soundsLike ?? []).map(mishearingRefusalCode).find((one) => one !== undefined);
+    if (reason !== undefined) return { hint: parts[index] ?? hint.phrase, reason };
+  }
+  const phrases = hints.map((hint) => hint.phrase.toLowerCase());
+  const twice = phrases.findIndex((phrase, index) => phrases.indexOf(phrase) !== index);
+  if (twice !== -1) return { hint: parts[twice] ?? "", reason: "twice" };
+  const known = new Set(phrases);
+  const mishears = hints.findIndex((hint) => (hint.soundsLike ?? []).some((heard) => known.has(heard.toLowerCase())));
+  return mishears === -1 ? undefined : { hint: parts[mishears] ?? "", reason: "mishearsPhrase" };
 }
 
 /**

@@ -241,6 +241,7 @@ export function ChatMain({
           <ModelPicker
             key={workspaceId}
             target={shownModel}
+            chat={current?.key ?? next.kind}
             onPick={pickModel}
             onManage={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
             onLocal={setLocalModel}

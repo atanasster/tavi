@@ -698,7 +698,27 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
     // request internals) to the console. Tavi reports one bounded typed
     // outcome instead, so the raw dump is captured here and never printed.
     let reportedError: unknown;
+    /** Whether the request carries a picture: a context overflow then names it, not /compact (SER8 RT-UI-5). */
+    let carriesImage = false;
     try {
+      // An image only for a model that reads one; any other sees the result's text.
+      // A document only on a connection that takes one, and only to a model that can read it: OpenAI
+      // reads a PDF with its vision models alone, while OpenRouter parses one for any model. Its page images anywhere else.
+      const sdkMessages = await toSdkMessages(
+        native ? nativeBreakpoints(request.messages, cachePolicy) : request.messages,
+        idToProviderName,
+        readsImages ? fittedForLocal(localFramesOnly(options.resolveMedia, local), local, options.fitLocalImage) : undefined,
+        connection.pdfInput === "openai-file" && (readsImages || presetOf(connection.baseUrl)?.id === "openrouter")
+          ? options.resolveDocument
+          : undefined,
+        videoSending,
+        // The Responses wire is sent no part markers: the Chat Completions transport is what turns them into a provider's own.
+        native ? "anthropic" : !responses,
+        request.model,
+        request.promptLayout === "v2",
+        imageWindowOf({ deviceProfile: options.deviceProfile === true, local, stable: request.promptLayout === "v2" }),
+      );
+      carriesImage = sdkMessages.some((message) => holdsImage(message.content));
       const result = streamText({
         // `.chat(...)` targets the Chat Completions API, which is what an
         // OpenAI-compatible endpoint (including a local server) implements.
@@ -734,23 +754,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
           : anthropicEffort !== undefined
             ? { providerOptions: { anthropic: { effort: anthropicEffort } } }
             : {}),
-        // An image only for a model that reads one; any other sees the result's text.
-        // A document only on a connection that takes one, and only to a model that can read it: OpenAI
-        // reads a PDF with its vision models alone, while OpenRouter parses one for any model. Its page images anywhere else.
-        messages: await toSdkMessages(
-          native ? nativeBreakpoints(request.messages, cachePolicy) : request.messages,
-          idToProviderName,
-          readsImages ? fittedForLocal(localFramesOnly(options.resolveMedia, local), local, options.fitLocalImage) : undefined,
-          connection.pdfInput === "openai-file" && (readsImages || presetOf(connection.baseUrl)?.id === "openrouter")
-            ? options.resolveDocument
-            : undefined,
-          videoSending,
-          // The Responses wire is sent no part markers: the Chat Completions transport is what turns them into a provider's own.
-          native ? "anthropic" : !responses,
-          request.model,
-          request.promptLayout === "v2",
-          imageWindowOf({ deviceProfile: options.deviceProfile === true, local, stable: request.promptLayout === "v2" }),
-        ),
+        messages: sdkMessages,
         onError: ({ error }) => {
           reportedError = error;
         },
@@ -946,7 +950,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
           error: { code: "aborted", message: "Generation was aborted", retryable: false },
         };
       }
-      return failure(request, toModelError(error, clock), joinText(text), toolCalls, usage);
+      return failure(request, withImageNoted(toModelError(error, clock), carriesImage), joinText(text), toolCalls, usage);
     } finally {
       // This call's videos go with it; an SDK retry happened inside it, and a workflow retry makes new ones.
       for (const sentinel of sentinels) videos.delete(sentinel);
@@ -956,7 +960,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       streamError = toModelError(reportedError, clock);
     }
     if (streamError !== undefined) {
-      return failure(request, streamError, joinText(text), toolCalls, usage);
+      return failure(request, withImageNoted(streamError, carriesImage), joinText(text), toolCalls, usage);
     }
     // Bytes that were no event stream, and nothing else: an unreadable reply, not a model that declined (SER8 AI-10).
     if ((wire.dataLines ?? 0) === 0 && wire.unreadableLine !== undefined && joinText(text) === "" && toolCalls.length === 0) {
@@ -1948,6 +1952,26 @@ function nextWithin<T>(
       },
     );
   });
+}
+
+/** A context overflow's error, marked when its request carried a picture: the picture may be what does not fit. */
+function withImageNoted(error: ModelError, carriesImage: boolean): ModelError {
+  return carriesImage && error.contextOverflow === true ? { ...error, imageInRequest: true } : error;
+}
+
+/**
+ * Whether a message's content holds a picture anywhere: a part, or a tool result's part, whose media type is an
+ * image, or an image's data URL (a computer screenshot sent as JSON).
+ */
+export function holdsImage(content: unknown, depth = 0): boolean {
+  if (depth > 6) return false;
+  if (typeof content === "string") return content.startsWith("data:image/");
+  if (Array.isArray(content)) return content.some((item) => holdsImage(item, depth + 1));
+  if (content === null || typeof content !== "object" || content instanceof Uint8Array) return false;
+  const record = content as Record<string, unknown>;
+  if (record["type"] === "image") return true;
+  if (typeof record["mediaType"] === "string" && record["mediaType"].startsWith("image/")) return true;
+  return Object.entries(record).some(([key, value]) => key !== "data" && holdsImage(value, depth + 1));
 }
 
 function failure(

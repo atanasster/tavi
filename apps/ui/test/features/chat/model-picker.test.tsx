@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import axe from "axe-core";
-import { act, type ComponentProps, type ReactNode } from "react";
+import { act, useState, type ComponentProps, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import { ModelPicker } from "../../../src/features/chat/ModelPicker.js";
@@ -365,6 +365,38 @@ describe("the composer's model picker", () => {
     });
     expect(picked).toEqual(["openrouter/gpt-4.1-mini"]);
     expect(page.querySelector(".model-note")?.textContent).toBe("This chat and new chats run gpt-4.1-mini.");
+  });
+
+  it("keeps a pick's note under the chat it was made in, not another chat or a new one (SER8 RT-UI-6)", async () => {
+    const { client } = owner();
+    let open: (chat: string | undefined) => void = () => undefined;
+    function Chats() {
+      const [chat, setChat] = useState<string | undefined>("chat-a");
+      open = setChat;
+      // Chat B, and a new chat, run the default the picked chat ran before its pick.
+      return picker(client, "openrouter/other", {
+        chat,
+        onPick: async (_connectionId, model) => ({ ok: true, value: `Only this chat runs ${model}.` }),
+      });
+    }
+    const page = await mount(<Chats />);
+    radixShims();
+    await openList(page);
+    const item = [...document.querySelectorAll<HTMLElement>(".select-option")].find((node) => node.textContent?.includes("GPT-4.1 mini"))!;
+    await act(async () => {
+      item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const note = () => page.querySelector(".model-note")?.textContent ?? "";
+    expect(note()).toBe("Only this chat runs gpt-4.1-mini.");
+    await act(async () => open("chat-b"));
+    expect(note()).toBe("");
+    await act(async () => open("new"));
+    expect(note()).toBe("");
+    await act(async () => open("chat-a"));
+    expect(note()).toBe("Only this chat runs gpt-4.1-mini.");
   });
 
   it("shows incremental search when models exceed dropdown capacity and filters options", async () => {

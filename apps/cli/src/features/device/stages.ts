@@ -108,16 +108,19 @@ export function timedSpeech(
     }
     return spoken;
   };
-  const later = transform.later;
-  return later === undefined
-    ? timed
-    : Object.assign(timed, {
-        later: (send: (spoken: SpokenEvents) => void) =>
-          later((spoken) => {
-            note(spoken);
-            send(spoken);
-          }),
-      });
+  const { later, claimed } = transform;
+  return Object.assign(timed, {
+    ...(later === undefined
+      ? {}
+      : {
+          later: (send: (spoken: SpokenEvents) => void) =>
+            later((spoken) => {
+              note(spoken);
+              send(spoken);
+            }),
+        }),
+    ...(claimed === undefined ? {} : { claimed }),
+  });
 }
 
 /**

@@ -9,7 +9,7 @@ export const transcript = {
   "transcript.entry.steerHeading": "Ти, по време на този ход",
   "transcript.entry.steerSaid": "ти, по време на този ход: ",
 
-  "transcript.tool.retriedOn": "Опитах отново с друг модел: {reason}",
+  "transcript.tool.retriedOn": "Опитах отново: {reason}",
   "transcript.tool.input": "Какво получи инструментът",
   "transcript.tool.output": "Какво отговори инструментът",
   "transcript.tool.status.running": "работи",

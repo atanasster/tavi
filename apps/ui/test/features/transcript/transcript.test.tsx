@@ -235,7 +235,25 @@ describe("the rendered transcript", () => {
       />,
     );
     expect(retried).toContain("retried");
-    expect(retried).toContain("Retried on another model: m1 answered rate_limited");
+    expect(retried).toContain("Retried: m1 answered rate_limited");
+    // A retry on the same model after a fold is not called another model's (SER8 RT-UI-5).
+    const folded = renderToStaticMarkup(
+      <Transcript
+        entries={[
+          {
+            kind: "boundary",
+            key: "b",
+            attemptId: "a2",
+            supersededAttemptId: "a1",
+            reason:
+              "vision/qwen3.5-2b said the request is longer than its context window; the conversation was folded into an epoch summary and the same model answers",
+            discarded: true,
+          },
+        ]}
+      />,
+    );
+    expect(folded).toContain("Retried: vision/qwen3.5-2b said the request is longer");
+    expect(folded).not.toContain("another model");
   });
 
   it("escapes what a model or a tool wrote, never interpreting it", () => {

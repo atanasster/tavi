@@ -702,6 +702,33 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     });
   });
 
+  it("says the first turn into a Home an earlier owner made, which this owner never saw start", async () => {
+    // Home's earlier turns ran under another owner process: this one remembers no attempt of Home, so the new turn's
+    // claim publishes no boundary (`run.started`, `attempt.replaced`) for the device's speech to start on.
+    const directory = directories.create();
+    const first = await startDevice(directory, createFixtureModel({ turns: [{ text: "First answer." }] }));
+    const before = await attachDevice(directory);
+    const earlier = await requestWithSubscription(before, "device", utterance("Tell me one thing", "r1"), "r1");
+    await waitFor(() => ended(earlier.events));
+    earlier.off();
+    await before.close();
+    await first.shutdown("restart");
+
+    const handle = await startDevice(directory, createFixtureModel({ turns: [{ text: "Second answer." }] }));
+    const device = await attachDevice(directory);
+    const turn = await requestWithSubscription(device, "device", utterance("Tell me another", "r2"), "r2");
+    // Home's next turn, not a new Home.
+    const homeId = (earlier.response.result as { taskId: string }).taskId;
+    expect(turn.response.result).toMatchObject({ kind: "turn", taskId: homeId, replay: false });
+    // The turn ran to its end in Home either way; what matters is that the device was told it.
+    const repositories = handle.runtime.store.asPort().repositories;
+    await waitFor(async () => (await repositories.transcripts.page(homeId, { limit: 5 })).entries.length === 2);
+    await waitFor(() => ended(turn.events), 5_000);
+    turn.off();
+    expect(chunksOf(turn.events)).toEqual(["Second answer."]);
+    expect(turn.events.at(-1)?.kind).toBe("task.completed");
+  });
+
   it('follows a running turn on a retry, and stops it on "stop"', async () => {
     const directory = directories.create();
     await startDevice(directory, speaksThenWaits("Let me think about that. "));

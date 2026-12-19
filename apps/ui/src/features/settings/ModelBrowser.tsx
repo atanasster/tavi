@@ -361,7 +361,8 @@ function RolePicker({
       initial={{ primary: binding?.target, fallback: binding?.fallback ?? [] }}
       // Embeddings are never failed over: vectors from two models cannot be compared.
       allowFallbacks={picking.role !== "embedding"}
-      purpose={picking.role === "embedding" ? "embedding" : "chat"}
+      // The vision role describes pictures for a chat that cannot see them: only a model that reads images serves it.
+      purpose={picking.role === "embedding" ? "embedding" : picking.role === "vision" ? "vision" : "chat"}
       onTest={onTest}
       onSave={onSave}
       onClose={onClose}

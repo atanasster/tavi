@@ -319,6 +319,11 @@ export const ModelErrorSchema = z.object({
    */
   contextOverflow: z.boolean().optional(),
   /**
+   * The refused request carried a picture: with `contextOverflow`, the picture may be what does not fit, which
+   * /compact or a fresh context cannot help with.
+   */
+  imageInRequest: z.boolean().optional(),
+  /**
    * The provider refused the call because the key can afford only this many
    * output tokens (OpenRouter's "can only afford N"): the call is tried once
    * more, asking for no more than that.

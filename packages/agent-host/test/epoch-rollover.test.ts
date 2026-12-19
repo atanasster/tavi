@@ -1105,6 +1105,33 @@ describe("compaction follows the model's context window", () => {
     expect(first.outcome.finalText).toContain("send /compact");
   });
 
+  it("names the picture, not /compact, when a request that carries one is longer than the window (SER8 RT-UI-5)", async () => {
+    const model: ModelPort = {
+      async stream(request) {
+        return {
+          status: "failed",
+          attemptId: request.attemptId,
+          text: "",
+          toolCalls: [],
+          usage: {},
+          error: {
+            code: "invalid_request",
+            message: "request (42329 tokens) exceeds the available context size (16384 tokens)",
+            retryable: false,
+            contextOverflow: true,
+            imageInRequest: true,
+          },
+        };
+      },
+    };
+    const adapter = adapterFor(model, {});
+    const first = await adapter.admit({ context, operationKey: "p-0", kind: "start", prompt: "only" }, {});
+    expect(first.outcome.status).toBe("failed");
+    expect(first.outcome.finalText).toContain("a picture in this chat is too large for");
+    expect(first.outcome.finalText).toContain("pick a model with a larger context, or remove the picture and send a smaller one");
+    expect(first.outcome.finalText).not.toContain("/compact");
+  });
+
   it("folds when a local server stops for length with nothing said, well under the turn's cap", async () => {
     const inner = chattyModel();
     let full = 0;

@@ -395,6 +395,18 @@ export const errors = {
     "{value} is not a list of sectors: give from..to with an optional :label, in degrees from -180 to 180, such as 130..160:tv, up to 4 comma-separated, each at most 120 degrees wide, or none",
   "error.settings.voiceHints":
     "{value} is not a list of hints: give phrases comma-separated, each with how it is misheard after ~ and its language after @, such as Zlatina~Slatina,Pirin@bg, each at most 48 bytes, up to 64 and each once, or none",
+  "error.settings.voiceHint.words":
+    "{hint} is refused: its phrase has more words than a name. A hint is a name (up to a few words) and how it is misheard",
+  "error.settings.voiceHint.marks":
+    "{hint} is refused: it has the marks of a sentence or of code. A hint is a name and how it is misheard, such as Zlatina~Slatina",
+  "error.settings.voiceHint.orders":
+    "{hint} is refused: it has words that give orders, and a hint must not read as an instruction. Give a name and how it is misheard",
+  "error.settings.voiceHint.everyday":
+    "{hint} is refused: a mishearing is a word everyday speech is full of (or shorter than 3 letters), so it would be rewritten in nearly every turn. Give how the name itself is misheard, such as Zlatina~Slatina",
+  "error.settings.voiceHint.twice":
+    "{hint} is refused: its phrase is given twice. Give each phrase once, with all its mishearings after ~",
+  "error.settings.voiceHint.mishearsPhrase":
+    "{hint} is refused: it lists another hint's phrase as a mishearing, which would rewrite that phrase wherever it is heard",
   "error.settings.voiceIgnoreBeams":
     "{value} is not a list of beams: give beam numbers from 0 to 15, each once, up to 8 comma-separated, or none",
   "error.settings.voiceDirectionMinConfidence": "{value} is not a confidence: give a number from 0 to 1, such as 0.6",

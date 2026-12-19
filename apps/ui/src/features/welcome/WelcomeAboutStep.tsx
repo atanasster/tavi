@@ -120,6 +120,7 @@ export function AboutStep(props: StepProps) {
             <Select
               value={zone}
               searchable
+              focusSearch
               searchPlaceholder={t("settings.general.searchZones")}
               onChange={(event) => setZone(event.target.value)}
             >
