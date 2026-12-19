@@ -1229,7 +1229,9 @@ tabs above the page. It has these views:
   kind of use, and a **Replace with …** button per model, saying what it was
   suggested for. Replace lists every place the model is used in the workspace
   (roles, fallbacks, routines, heartbeats, chats) and moves them only after
-  **Replace** in that dialog, as `tavi models replace` does; a place that
+  **Replace** in that dialog, as `tavi models replace` does (chats that ran
+  on a local connection are left where they are when the new model is
+  remote, and listed with that reason); a place that
   failed or could not be read is said as a failure. Each connection's line counts its models that are. **Model retirements**
   stores a free [Rhumb](https://rhumbdata.com/sign-up) key (as the
   credential `rhumb`), after which the owner checks daily which models in use

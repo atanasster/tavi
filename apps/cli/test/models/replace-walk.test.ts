@@ -12,7 +12,9 @@ const OLD: ModelTarget = { connectionId: "openai", model: "gpt-5" };
 const NEW: ModelTarget = { connectionId: "openai", model: "gpt-6.2-sol" };
 const HASH = "a".repeat(64);
 
-function runtime(options: { readonly catalog?: readonly string[]; readonly chatsFail?: boolean } = {}) {
+const LOCAL: ModelTarget = { connectionId: "ser8", model: "gpt-oss-20b" };
+
+function runtime(options: { readonly catalog?: readonly string[]; readonly chatsFail?: boolean; readonly chosen?: ModelTarget } = {}) {
   const writes: { what: string; value: unknown }[] = [];
   const routine = (routineId: string, name: string, status: string) => ({
     routine: { routineId, name, status, latestRevision: 4 },
@@ -48,6 +50,14 @@ function runtime(options: { readonly catalog?: readonly string[]; readonly chats
               defaultModel: "gpt-5",
               videoModels: ["gpt-5"],
             },
+            {
+              connectionId: "ser8",
+              label: "SER8",
+              kind: "openai-compatible",
+              baseUrl: "http://ser8:9931/v1",
+              credentialRef: "s",
+              localOnly: true,
+            },
           ],
           listCatalog: async () => (options.catalog ?? ["gpt-5", "gpt-6.2-sol"]).map((modelId) => ({ modelId, state: "available" })),
           putConnection: async (value: unknown) => void writes.push({ what: "connection", value }),
@@ -81,7 +91,8 @@ function runtime(options: { readonly catalog?: readonly string[]; readonly chats
       }),
     },
     routerRepository: {
-      chosenTargets: async ({ principalId }: { principalId: string }) => (principalId === "operator" ? [{ ...OLD, chats: 2 }] : []),
+      chosenTargets: async ({ principalId }: { principalId: string }) =>
+        principalId === "operator" ? [{ ...(options.chosen ?? OLD), chats: 2 }] : [],
       retargetChosen: async () => {
         if (options.chatsFail === true) throw new Error("database is locked");
         writes.push({ what: "chats", value: 2 });
@@ -156,6 +167,41 @@ describe("the replace walk", () => {
     const result = await replaceModel(fake, OLD, NEW, "default");
     expect(result.failed).toEqual([{ use: { kind: "chat", workspaceId: "default", count: 2 }, error: "database is locked" }]);
     expect(writes.some((write) => write.what === "routine")).toBe(true);
+  });
+
+  it("leaves a chat that ran on a local connection where it is when the new model is remote", async () => {
+    const { runtime: fake, writes } = runtime({ chosen: LOCAL });
+    const result = await replaceModel(fake, LOCAL, NEW, "default");
+    expect(writes.some((write) => write.what === "chats")).toBe(false);
+    expect(result.changed.some((use) => use.kind === "chat")).toBe(false);
+    const skipped = result.skipped.find((entry) => entry.use.kind === "chat");
+    expect(skipped?.use).toEqual({ kind: "chat", workspaceId: "default", count: 2 });
+    expect(skipped?.reason).toContain("ser8 is local and openai is not");
+  });
+
+  it("treats a loopback address without localOnly, and a connection it cannot find, as local", async () => {
+    const loopback = runtime({ chosen: { connectionId: "lm", model: "m" }, catalog: [] });
+    const listed = (loopback.runtime.store.services.modelConfig as unknown as { listConnections: () => Promise<unknown[]> })
+      .listConnections;
+    (loopback.runtime.store.services.modelConfig as unknown as { listConnections: () => Promise<unknown[]> }).listConnections =
+      async () => [
+        ...(await listed()),
+        { connectionId: "lm", label: "LM", kind: "openai-compatible", baseUrl: "http://127.0.0.1:1234/v1", credentialRef: "l" },
+      ];
+    const fromLoopback = await replaceModel(loopback.runtime, { connectionId: "lm", model: "m" }, NEW, "default");
+    expect(fromLoopback.skipped.some((entry) => entry.use.kind === "chat")).toBe(true);
+
+    const gone = runtime({ chosen: { connectionId: "gone", model: "m" } });
+    const fromGone = await replaceModel(gone.runtime, { connectionId: "gone", model: "m" }, NEW, "default");
+    expect(gone.writes.some((write) => write.what === "chats")).toBe(false);
+    expect(fromGone.skipped.some((entry) => entry.use.kind === "chat")).toBe(true);
+  });
+
+  it("still moves local chats to another local model", async () => {
+    const { runtime: fake, writes } = runtime({ chosen: LOCAL, catalog: [] });
+    const result = await replaceModel(fake, LOCAL, { connectionId: "ser8", model: "qwen4-35b" }, "default");
+    expect(writes.some((write) => write.what === "chats")).toBe(true);
+    expect(result.changed.some((use) => use.kind === "chat")).toBe(true);
   });
 
   it("refuses a model its connection's catalog does not list", async () => {

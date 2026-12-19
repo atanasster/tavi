@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { TaviError, hostTimeZone, type ModelTarget, type RoutineDetail, englishOf, navPath } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
@@ -150,7 +151,14 @@ async function walk(
     }
   };
 
-  const connection = (await service.listConnections()).find((candidate) => candidate.connectionId === from.connectionId);
+  const connections = await service.listConnections();
+  const connection = connections.find((candidate) => candidate.connectionId === from.connectionId);
+  const toConnection = connections.find((candidate) => candidate.connectionId === to.connectionId);
+  // Unknown locality counts as local, as everywhere a chat's words could leave.
+  const localToRemote =
+    (connection === undefined || connectionLocality(connection) === "local") &&
+    toConnection !== undefined &&
+    connectionLocality(toConnection) === "remote";
   if (connection?.defaultModel === from.model) {
     const use: ModelUse = { kind: "connection-default" };
     if (to.connectionId !== from.connectionId)
@@ -224,7 +232,13 @@ async function walk(
 
     const chosen = await read(`${workspaceId} chats of ${principalId}`, () => runtime.routerRepository.chosenTargets(scope));
     const chats = chosen?.find((entry) => same(entry, from))?.chats ?? 0;
-    if (chats > 0) {
+    // A chat on a local connection keeps its words off remote models: moving it to one would send them there.
+    if (chats > 0 && localToRemote)
+      skipped.push({
+        use: { kind: "chat", workspaceId, count: chats },
+        reason: `${from.connectionId} is local and ${to.connectionId} is not: a chat that ran locally stays local (pick another model in the chat to move it)`,
+      });
+    else if (chats > 0) {
       try {
         const count = write ? await runtime.routerRepository.retargetChosen(scope, from, to) : chats;
         if (count > 0) changed.push({ kind: "chat", workspaceId, count });

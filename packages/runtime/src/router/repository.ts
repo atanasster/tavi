@@ -22,6 +22,7 @@ import {
   type ModelTarget,
   type TaskRoute,
   type ToolDisclosure,
+  PLUMBING_ORIGINS_SQL,
 } from "@tavi/contracts";
 import type { SqliteStore } from "../persistence/store.js";
 
@@ -318,6 +319,7 @@ export class RouterRepository implements RouterRepositoryPort {
         `SELECT json_extract(r.data, '$.target.connectionId') AS connection_id, json_extract(r.data, '$.target.model') AS model, COUNT(*) AS chats
            FROM tavi_task_routes r JOIN tavi_tasks t ON t.task_id = r.task_id
           WHERE t.workspace_id = ? AND t.principal_id = ? AND json_extract(r.data, '$.origin') = 'explicit'
+            AND COALESCE(t.origin, '') NOT IN (${PLUMBING_ORIGINS_SQL})
           GROUP BY 1, 2 ORDER BY 1, 2`,
       )
       .all(scope.workspaceId, scope.principalId) as { connection_id: unknown; model: unknown; chats: number }[];
@@ -337,7 +339,7 @@ export class RouterRepository implements RouterRepositoryPort {
             SET data = json_set(data, '$.target.connectionId', ?, '$.target.model', ?)
           WHERE json_extract(data, '$.origin') = 'explicit'
             AND json_extract(data, '$.target.connectionId') = ? AND json_extract(data, '$.target.model') = ?
-            AND task_id IN (SELECT task_id FROM tavi_tasks WHERE workspace_id = ? AND principal_id = ?)`,
+            AND task_id IN (SELECT task_id FROM tavi_tasks WHERE workspace_id = ? AND principal_id = ? AND COALESCE(origin, '') NOT IN (${PLUMBING_ORIGINS_SQL}))`,
       )
       .run(target.connectionId, target.model, from.connectionId, from.model, scope.workspaceId, scope.principalId);
     return Number(result.changes);

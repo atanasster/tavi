@@ -242,6 +242,26 @@ describe("router reservations and recovery", () => {
     ).toThrow(expect.objectContaining({ code: "NOT_AUTHORIZED" }));
   });
 
+  it.each(["heartbeat", "ideas"] as const)("does not count or move a %s run's route as a chat someone chose", (origin) => {
+    const f = fixture();
+    f.store.asPort().repositories.tasks.admit({
+      ...scope,
+      operationKey: "tick",
+      kind: "start",
+      intent: { prompt: `${origin} run` },
+      checkpointNamespace: "",
+      origin,
+      newTaskId: () => "tick",
+      newThreadId: () => "thread-tick",
+      newAdmissionId: () => "admission-tick",
+      now: () => at,
+    });
+    f.repo.chooseRoute(scope, "tick", { connectionId: "main", model: "other" }, at);
+    expect(f.repo.chosenTargets(scope)).toEqual([]);
+    expect(f.repo.retargetChosen(scope, { connectionId: "main", model: "other" }, { connectionId: "next", model: "new" })).toBe(0);
+    expect(f.repo.route(scope, "tick")?.target).toEqual({ connectionId: "main", model: "other" });
+  });
+
   it("persists routes and reservations across a database restart without repeating decisions", () => {
     const directory = directories.create("tavi-router-");
     const path = join(directory, "tavi.sqlite");
