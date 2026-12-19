@@ -1040,6 +1040,8 @@ export const terminal = {
   "cli.doctor.visionUnmeasured": "не е измерен (tavi models bench --vision)",
   "cli.doctor.visionHomeOwn": "(собственият модел на Home: сменя се с /model в Home; set-default не го променя)",
   "cli.doctor.transcription": "Преписване на реч (видео и гласови съобщения): {state}",
+  "cli.doctor.browserMissing": "Инструментите на браузъра не се предлагат: {install}",
+  "cli.doctor.browserLibraries": "Инструментите на браузъра се предлагат, но не могат да тръгнат: {install}",
   "cli.doctor.taint": "Непроверено съдържание: {line}",
   "cli.doctor.webSearch": "Търсене в мрежата: {line}",
   "cli.doctor.disk": "Диск: {free}",

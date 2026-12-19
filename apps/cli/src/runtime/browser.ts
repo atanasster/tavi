@@ -19,6 +19,7 @@ import {
   lazyBrowser,
   lazyLiveSource,
   loadBrowserChromium,
+  type BrowserChromium,
   ownerBrowserInstalled,
   BROWSER_PACKAGE,
 } from "../features/browser/lazy.js";
@@ -73,14 +74,7 @@ export async function composeBrowser(composed: SandboxContext) {
         : ownerBrowserInstalled(30_000, () => chromium.chromiumInstalled());
   // Whether there is a Chromium to launch, and the command that installs one when there is not: without it the
   // plugin is ready but a chat is never offered the browser's tools (Mac mini tests, a Playwright update).
-  const chromiumState = async (): Promise<Pick<BrowserBoundary, "chromium" | "install">> =>
-    browserOffered === undefined || (await browserOffered())
-      ? { chromium: "installed" }
-      : {
-          chromium: "missing",
-          // Without the pack, Chromium is not the step: the browser itself is. With it, the pack says how to add its Chromium.
-          install: chromium === undefined ? browserNotInstalled().message : chromium.CHROMIUM_MISSING_MESSAGE,
-        };
+  const chromiumState = async (): Promise<Pick<BrowserBoundary, "chromium" | "install">> => await chromiumStateOf(chromium, browserOffered);
   const browserBoundary = async (): Promise<BrowserBoundary> => ({ ...boundaryOf(), ...(await chromiumState()) });
   const boundaryOf = (): BrowserBoundary => {
     const display = browserDisplay();
@@ -328,3 +322,31 @@ export async function composeBrowser(composed: SandboxContext) {
 }
 
 export type BrowserContext = SandboxContext & Awaited<ReturnType<typeof composeBrowser>>;
+
+/**
+ * Whether there is a Chromium to launch, and what installs what is missing: the pack (no browser at all), Playwright
+ * (with the range it is built for, never whatever npx would fetch), its Chromium, or — installed on Linux — the system
+ * libraries it lacks (a stock WSL Ubuntu), each said with its fix (SER8 AI-6, INST-9). `offered` absent: a browser handed
+ * in, always there.
+ */
+export async function chromiumStateOf(
+  chromium: BrowserChromium | undefined,
+  offered: (() => Promise<boolean>) | undefined,
+): Promise<Pick<BrowserBoundary, "chromium" | "install">> {
+  if (offered === undefined) return { chromium: "installed" };
+  if (await offered()) {
+    const libraries = chromium === undefined ? [] : await chromium.missingLibrariesOf(() => chromium.chromiumExecutablePath());
+    return libraries.length === 0 || chromium === undefined
+      ? { chromium: "installed" }
+      : { chromium: "missing-libraries", install: chromium.missingLibrariesMessage(libraries) };
+  }
+  return {
+    chromium: "missing",
+    install:
+      chromium === undefined
+        ? browserNotInstalled().message
+        : chromium.playwrightInstalled()
+          ? chromium.CHROMIUM_MISSING_MESSAGE
+          : chromium.PLAYWRIGHT_MISSING_MESSAGE,
+  };
+}

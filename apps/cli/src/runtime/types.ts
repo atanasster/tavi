@@ -461,9 +461,12 @@ export interface BrowserBoundary {
   readonly chromiumSandbox?: ChromiumSandboxMode | "chosen at the first launch";
   /** Confined: the browser's memory cap, and whether it fits what every sandbox together may use, where that is known. */
   readonly memory?: { readonly capBytes: number; readonly aggregateBytes?: number; readonly fits?: boolean };
-  /** Whether Playwright's Chromium is there to launch: while it is missing, no chat is offered the browser's tools. */
-  readonly chromium?: "installed" | "missing";
-  /** Missing: the command that installs it. */
+  /**
+   * Whether Playwright's Chromium is there to launch: while it is missing, no chat is offered the browser's tools;
+   * `missing-libraries`, installed on a Linux machine that lacks the system libraries it needs.
+   */
+  readonly chromium?: "installed" | "missing" | "missing-libraries";
+  /** Missing (or its libraries): the command that installs it. */
   readonly install?: string;
 }
 

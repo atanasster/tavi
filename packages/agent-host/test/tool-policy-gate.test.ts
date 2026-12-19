@@ -31,6 +31,7 @@ import {
 import { createWorkflowAdapter } from "@tavi/agent-host/workflow";
 import { createAgentCommunicationService } from "@tavi/agent-host/agent-communication";
 import {
+  TaviError,
   ATTENDED_TASK_POLICY,
   DESKTOP_HOST_PREFIX,
   SCHEDULE_TASK_POLICY,
@@ -106,7 +107,14 @@ const sent: { readonly approvedBy?: string; readonly approvedContentHash?: strin
 
 /** `web_search` resolves a provider binding, as the shipped web tools do. */
 const searchBindingHash = "b".repeat(64);
-const resolveSearchBinding = async () => ({
+const resolveSearchBinding = async (input?: unknown) => {
+  const value = (input as { readonly value?: string } | undefined)?.value;
+  // Tavi's own refusal, and a failure that is not: what the gate says of each.
+  if (value === "refused") throw new TaviError("NOT_AUTHORIZED", "web_fetch reads https only, got http:; use http.request");
+  if (value === "broken") throw new Error("socket hang up at provider.internal:8443");
+  return searchBinding();
+};
+const searchBinding = () => ({
   bindingHash: searchBindingHash,
   binding: {
     kind: "search" as const,
@@ -768,6 +776,25 @@ describe("tool policy gate", () => {
       prompt: "write",
     });
     expect(offered[2]).toContain("fixture_write");
+  });
+
+  it("says why a binding was refused when the refusal is Tavi's own, and only the generic line otherwise (SER8 AI-7)", async () => {
+    for (const [value, says, hides] of [
+      ["refused", "web_search refused: web_fetch reads https only, got http:; use http.request", "could not be resolved"],
+      ["broken", "Provider binding could not be resolved for this account", "provider.internal"],
+    ] as const) {
+      const { model, sent } = scriptedModel([{ id: "c1", name: "web_search", input: { value } }]);
+      const result = await adapter(model, [], undefined, { approvalExemptTools: ["web_search"] }).admit({
+        context,
+        operationKey: `op-binding-${value}`,
+        kind: "start",
+        prompt: "search",
+      });
+      expect(result.outcome.status).toBe("completed");
+      const read = sent.at(-1) ?? "";
+      expect(read).toContain(says);
+      expect(read).not.toContain(hides);
+    }
   });
 
   it("refuses a hard-denied call with no round when nothing is gated, or the tool is exempt", async () => {

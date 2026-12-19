@@ -27,10 +27,13 @@ const MISSING_PLAYWRIGHT = /Cannot find (?:package|module) '(?:playwright)'(?![-
 /** What Playwright says when its browser binary was never downloaded. */
 const MISSING_BROWSER = /Executable doesn't exist/;
 
+/** The Playwright this package is built against: its `peerDependencies` range, which a test holds to it. */
+export const PLAYWRIGHT_RANGE = "^1.65.1";
+
 export const PLAYWRIGHT_MISSING_MESSAGE =
   "browser tools and PDF report rendering need Playwright, which is not installed: install it where tavi is " +
-  "installed (`npm install playwright`, or `npm install -g playwright` for a global tavi), then " +
-  "`npx playwright install chromium`";
+  `installed (\`npm install --ignore-scripts playwright@${PLAYWRIGHT_RANGE}\`, or with -g for a global tavi), then ` +
+  "`npx playwright install chromium` there";
 
 export const CHROMIUM_MISSING_MESSAGE = "Playwright is installed but its Chromium is not: run `npx playwright install chromium`";
 
@@ -81,7 +84,7 @@ export async function launchChromium(options: LaunchOptions, load: () => Promise
   try {
     return await chromium.launch(options);
   } catch (error) {
-    throw missingBrowser(error);
+    throw await launchFailure(error, chromium);
   }
 }
 
@@ -99,8 +102,24 @@ export async function launchPersistentChromium(
   try {
     return await chromium.launchPersistentContext(userDataDir, options);
   } catch (error) {
-    throw missingBrowser(error);
+    throw await launchFailure(error, chromium);
   }
+}
+
+/** Why a launch failed, in the person's terms: no browser binary, or (Linux) system libraries it lacks. */
+export async function launchFailure(
+  error: unknown,
+  chromium: Pick<BrowserType, "executablePath">,
+  probe: (executable: string) => Promise<string[]> = chromiumMissingLibraries,
+): Promise<unknown> {
+  const typed = missingBrowser(error);
+  if (typed !== error) return typed;
+  // Any failure to ask is no answer: the launch's own error stands.
+  const libraries = await missingLibrariesOf(() => chromium.executablePath(), probe);
+  // Tavi's own words, wrapping nothing: no browser started, so no page was read.
+  return libraries.length === 0
+    ? error
+    : refusedEarly("CAPABILITY_MISSING", missingLibrariesMessage(libraries), { capability: "chromium" });
 }
 
 /** A launch error, typed `CAPABILITY_MISSING` when it says the browser binary was never downloaded. */
@@ -110,6 +129,65 @@ function missingBrowser(error: unknown): unknown {
     return refusedEarly("CAPABILITY_MISSING", CHROMIUM_MISSING_MESSAGE, { capability: "chromium" });
   }
   return error;
+}
+
+/**
+ * The system libraries Chromium needs that this Linux machine lacks (`libnss3.so`, `libnspr4.so`…), as `ldd` names them
+ * for the browser and its headless shell; none elsewhere, or when `ldd` cannot say. A stock WSL Ubuntu lacks them, and
+ * Chromium then closed at once with nothing to say why (SER8 AI-6).
+ */
+export async function chromiumMissingLibraries(
+  executable: string,
+  options: {
+    readonly platform?: NodeJS.Platform;
+    readonly ldd?: (binary: string) => Promise<string>;
+    readonly list?: (directory: string) => readonly string[];
+  } = {},
+): Promise<string[]> {
+  if ((options.platform ?? process.platform) !== "linux") return [];
+  const ldd = options.ldd ?? lddOf;
+  const binaries = [executable, headlessShellOf(executable, options.list)].filter((binary): binary is string => binary !== undefined);
+  const missing = new Set<string>();
+  for (const binary of binaries) {
+    const output = await ldd(binary).catch(() => "");
+    for (const match of output.matchAll(/^\s*(\S+)\s+=>\s+not found/gmu)) if (match[1] !== undefined) missing.add(match[1]);
+  }
+  return [...missing].sort();
+}
+
+/** `ldd`'s report on `binary`: its output, also on a non-zero exit (it says what it could not find). */
+function lddOf(binary: string): Promise<string> {
+  return new Promise((settle) => {
+    execFile("ldd", [binary], { timeout: 10_000, windowsHide: true }, (_error, stdout) => settle(String(stdout)));
+  });
+}
+
+/**
+ * The libraries the Chromium at `executable` lacks, any failure to ask (no Playwright, no path, no `ldd`) being none:
+ * the one probe doctor, the launchers and the confined launcher share.
+ */
+export async function missingLibrariesOf(
+  executable: () => string | Promise<string>,
+  probe: (executable: string) => Promise<string[]> = chromiumMissingLibraries,
+): Promise<string[]> {
+  try {
+    return await probe(await executable());
+  } catch {
+    return [];
+  }
+}
+
+/** The confined launcher's error once every mode failed: the missing libraries first, when that is the likely cause. */
+export function confinedLaunchError(
+  failures: readonly { readonly mode: string; readonly error: string }[],
+  libraries: readonly string[],
+): string {
+  return `${libraries.length === 0 ? "" : `${missingLibrariesMessage(libraries)}. `}Chromium would not start confined: ${failures.map((failure) => `${failure.mode}: ${failure.error}`).join("; ")}`;
+}
+
+/** What a person runs when Chromium's system libraries are missing. */
+export function missingLibrariesMessage(libraries: readonly string[]): string {
+  return `Chromium cannot start: this machine lacks the system libraries it needs (${libraries.join(", ")}). Install them as root from where tavi is installed: \`sudo npx playwright install-deps chromium\` (on Debian or Ubuntu it runs apt for you)`;
 }
 
 /**

@@ -98,6 +98,17 @@ describe("doctor's text summary", () => {
     expect(transcription("ready", false)).toBeUndefined();
   });
 
+  it("says when the browser's tools cannot be used, with what installs them, and nothing when they can (SER8 AI-6, INST-9)", () => {
+    const browser = (value: unknown) => doctorSummary(report({ browser: value }));
+    expect(browser({ chromium: "missing", install: "run npx playwright install chromium" })).toMatch(
+      /^– Browser tools are not offered: run npx playwright install chromium$/m,
+    );
+    expect(browser({ chromium: "missing-libraries", install: "Chromium cannot start" })).toMatch(
+      /^✗ Browser tools are offered but cannot start: Chromium cannot start$/m,
+    );
+    expect(browser({ chromium: "installed" })).not.toContain("Browser tools");
+  });
+
   it("says under the sandbox line why it is unavailable, and each hint (WSL1, WSL2's keep-running settings)", () => {
     const text = doctorSummary(
       report({ sandbox: { tier: "unavailable", cause: "WSL1 has no Linux kernel namespaces", hardening: ["set instanceIdleTimeout=-1"] } }),

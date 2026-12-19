@@ -53,6 +53,21 @@ describe("web_fetch under the operator's allowlist", () => {
     expect(noBrowser).toContain("smart.example.org");
     expect(noBrowser).not.toContain("browser");
   });
+
+  it("says why its binding refuses an http, IP or other-port address, naming http.request, and not for credentials (SER8 AI-7)", async () => {
+    const resolve = registered(["127.0.0.1", "example.com"]).get("web_fetch")?.resolveBinding;
+    const context = { workspaceId: "default", principalId: "operator", runId: "task-1", caller: "test" };
+    const why = async (url: string) =>
+      await Promise.resolve(resolve?.({ url, format: "text" }, context)).then(
+        () => "",
+        (error: Error) => error.message,
+      );
+    for (const url of ["http://127.0.0.1:18210/", "https://127.0.0.1/", "https://example.com:8443/"])
+      expect(await why(url), url).toContain("use http.request");
+    const credentials = await why("https://me:secret@example.com/");
+    expect(credentials).toContain("credentials embedded in the URL");
+    expect(credentials).not.toContain("http.request");
+  });
 });
 
 /**

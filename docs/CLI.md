@@ -610,7 +610,7 @@ tavi run --attach <task-id> [options]
   - `approve`: Automatically approve mutating/external tool invocations.
   - `deny`: Automatically reject mutating/external tool invocations.
 - `--api-key-file <path>`: Explicit path to file containing model API key (mode `0600`). Overrides `TAVI_API_KEY_FILE`.
-- `--http-allow-host <host>`: Allow `http.request` and `web_fetch` to reach this host (repeatable; exact or `*.suffix`). The list says only where they can go: a call to a listed host can still stop on a card, depending on what the chat has read and where the address came from. With none they are not offered at all.
+- `--http-allow-host <host>`: Allow `http.request` and `web_fetch` to reach this host (repeatable; exact or `*.suffix`). `web_fetch` reads https on port 443 by name only; an `http://` address, an IP literal such as `127.0.0.1`, or another port is `http.request`'s, and a `web_fetch` to one is refused saying so. The list says only where they can go: a call to a listed host can still stop on a card, depending on what the chat has read and where the address came from. With none they are not offered at all.
 - `--http-request-header <name>`: Let the model set this extra request header (repeatable). Credential headers are refused here; bind those with `--http-credential-host`.
 - `--http-credential-host <ref>=<host>`: Bind a credential reference to a host it may be sent to (repeatable). Unbound references are refused.
 - `--browser-allow-host <host>`: Let the browser open this host when nobody was asked (repeatable; exact or `*.suffix`). A person who allows the browser for a task lets it open any http(s) site.

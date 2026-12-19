@@ -904,7 +904,17 @@ function fetchDispatcher(options: DispatchedFetchOptions, input: unknown) {
   const parsed = z.strictObject({ url: z.url().max(2048) }).parse(input);
   const url = new URL(parsed.url);
   const refusal = urlRefusal(url);
-  if (refusal !== undefined) throw new TaviError("NOT_AUTHORIZED", refusal);
+  // web_fetch reads the public web by name over https: an http, IP or other-port address is http.request's, on the
+  // allowlist — said, so the model takes that tool (SER8 AI-7).
+  // Credentials in the URL are refused everywhere: no tool is named for them.
+  const embedsCredentials = url.username !== "" || url.password !== "";
+  if (refusal !== undefined)
+    throw new TaviError(
+      "NOT_AUTHORIZED",
+      embedsCredentials
+        ? refusal
+        : `${refusal}; for an http, IP or other-port address on the allowlist (--http-allow-host), use http.request`,
+    );
   return {
     parsed,
     dispatcher: providerDispatcher<WebFetchProvider>({

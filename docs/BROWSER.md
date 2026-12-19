@@ -16,7 +16,7 @@ browser. Install it where Tavi is installed: beside a local install, or with
 `-g` beside a global one.
 
 ```bash
-npm install playwright
+npm install --ignore-scripts playwright@^1.65.1
 ```
 
 ```bash
@@ -35,7 +35,21 @@ Chromium it already has, so a later `pnpm install` costs a moment, and one
 that brings a newer Playwright brings the Chromium it wants. It never fails
 the install: offline, it says so and names the command above. It is skipped
 in CI and when `TAVI_SKIP_CHROMIUM=1` or `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`
-is set. `tavi doctor` says whether there is one (`browser.chromium`).
+is set. `tavi doctor` says whether there is one (`browser.chromium`), and,
+when the browser's tools are not offered, why on a line of its own: no
+Playwright (with the version range to install, never whatever `npx` would
+fetch), or no Chromium.
+
+On Linux, Chromium also needs system libraries a minimal system lacks (a
+stock WSL Ubuntu has no `libnss3` or `libnspr4`). `tavi doctor` checks the
+installed Chromium and its headless shell with `ldd` and names what is missing
+(`browser.chromium: "missing-libraries"`, with the fix in `browser.install`),
+and a browser that cannot start says the same instead of "the browser has been
+closed". Install them as root from where Tavi is installed:
+
+```bash
+sudo npx playwright install-deps chromium
+```
 
 The browser is the `browser` pack's: its engine (`@tavi/plugin-browser`), the
 live view (`@tavi/plugin-browser-view`) and the site skills

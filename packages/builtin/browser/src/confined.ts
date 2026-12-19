@@ -7,10 +7,12 @@ import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, Launc
 import {
   HEADLESS_SHELL_MISSING_MESSAGE,
   browsersRoot,
+  confinedLaunchError,
   headlessShellOf,
   launchChromium,
   launchPersistentChromium,
   loadChromium,
+  missingLibrariesOf,
 } from "./chromium.js";
 import { joinPath, pathEntries, systemChildEnv, systemPathEntries } from "@tavi/node-kit";
 
@@ -264,10 +266,9 @@ export function createConfinedChromium(options: BrowserConfinementOptions): Conf
         }
         failures.push({ mode, error });
       }
-      throw new TaviError(
-        "UNAVAILABLE",
-        `Chromium would not start confined: ${failures.map((failure) => `${failure.mode}: ${failure.error}`).join("; ")}`,
-      );
+      // Every mode failed: a machine without Chromium's system libraries is the likely cause, and says so first.
+      const libraries = await missingLibrariesOf(async () => (await load()).executablePath());
+      throw new TaviError("UNAVAILABLE", confinedLaunchError(failures, libraries));
     })().finally(() => (choosing = undefined));
     return choosing;
   }

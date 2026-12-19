@@ -9,7 +9,13 @@ import { isRefusedEarly } from "@tavi/contracts";
 import {
   CHROMIUM_MISSING_MESSAGE,
   PLAYWRIGHT_MISSING_MESSAGE,
+  PLAYWRIGHT_RANGE,
   chromiumExecutablePath,
+  chromiumMissingLibraries,
+  confinedLaunchError,
+  launchFailure,
+  missingLibrariesMessage,
+  missingLibrariesOf,
   launchChromium,
   loadChromium,
   playwrightInstalled,
@@ -70,6 +76,59 @@ describe("loading Playwright on first use", () => {
     ).toBe(true);
     const other = new Error("browserType.launch: Target page, context or browser has been closed");
     await expect(launchChromium({ headless: true }, () => Promise.resolve(failingChromium(other)))).rejects.toBe(other);
+  });
+
+  it("names the system libraries a Linux machine lacks, for the browser and its headless shell (SER8 AI-6)", async () => {
+    const executable = "/root/.cache/ms-playwright/chromium-1260/chrome-linux/chrome";
+    const shell = "/root/.cache/ms-playwright/chromium_headless_shell-1260/chrome-linux/chrome-headless-shell";
+    const reports: Record<string, string> = {
+      [executable]: "\tlibnss3.so => not found\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x7f)\n",
+      [shell]: "\tlibnspr4.so => not found\n\tlibnss3.so => not found\n",
+    };
+    const ldd = async (binary: string): Promise<string> => reports[binary] ?? "";
+    const list = (directory: string): readonly string[] =>
+      directory.endsWith("chromium_headless_shell-1260") ? ["chrome-linux"] : ["chrome-headless-shell"];
+    const missing = await chromiumMissingLibraries(executable, { platform: "linux", ldd, list });
+    expect(missing).toEqual(["libnspr4.so", "libnss3.so"]);
+    expect(missingLibrariesMessage(missing)).toContain("sudo npx playwright install-deps chromium");
+    // Only Linux is asked.
+    expect(await chromiumMissingLibraries(executable, { platform: "darwin", ldd })).toEqual([]);
+    // ldd that cannot run says nothing.
+    expect(await chromiumMissingLibraries(executable, { platform: "linux", ldd: () => Promise.reject(new Error("no ldd")), list })).toEqual(
+      [],
+    );
+  });
+
+  it("says a launch failed for missing libraries, and leaves any other failure as it was", async () => {
+    const closed = new Error("browserType.launch: Target page, context or browser has been closed");
+    const chromium = { executablePath: () => "/pw/chromium-1260/chrome-linux/chrome" };
+    const lacking = await launchFailure(closed, chromium, async () => ["libnspr4.so"]);
+    expect(lacking).toMatchObject({ code: "CAPABILITY_MISSING", message: missingLibrariesMessage(["libnspr4.so"]) });
+    expect(isRefusedEarly(lacking)).toBe(true);
+    expect(await launchFailure(closed, chromium, async () => [])).toBe(closed);
+    // A probe that fails says nothing: the launch's own error stands.
+    expect(
+      await launchFailure(closed, chromium, async () => {
+        throw new Error("no ldd");
+      }),
+    ).toBe(closed);
+    expect(await missingLibrariesOf(() => Promise.reject(new Error("no Playwright")))).toEqual([]);
+  });
+
+  it("puts the missing libraries first in the confined launcher's error, and nothing when there are none", () => {
+    const failures = [{ mode: "full", error: "closed" }];
+    expect(confinedLaunchError(failures, [])).toBe("Chromium would not start confined: full: closed");
+    expect(confinedLaunchError(failures, ["libnss3.so"])).toBe(
+      `${missingLibrariesMessage(["libnss3.so"])}. Chromium would not start confined: full: closed`,
+    );
+  });
+
+  it("names Playwright by the range it is built for, as its package declares it (SER8 INST-9)", () => {
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as {
+      readonly peerDependencies: { readonly playwright: string };
+    };
+    expect(PLAYWRIGHT_RANGE).toBe(manifest.peerDependencies.playwright);
+    expect(PLAYWRIGHT_MISSING_MESSAGE).toContain(`npm install --ignore-scripts playwright@${PLAYWRIGHT_RANGE}`);
   });
 
   it("finds Chromium when Playwright is installed, as it is in this workspace", async () => {

@@ -17,7 +17,14 @@ export const BROWSER_PACKAGE = "@tavi/plugin-browser";
 /** The browser's light module: whether Chromium is there to launch, and what the renderer over it can do. */
 export type BrowserChromium = Pick<
   typeof import("@tavi/plugin-browser/chromium"),
-  "chromiumInstalled" | "playwrightRenderCapabilities" | "CHROMIUM_MISSING_MESSAGE"
+  | "chromiumInstalled"
+  | "chromiumExecutablePath"
+  | "missingLibrariesOf"
+  | "missingLibrariesMessage"
+  | "playwrightInstalled"
+  | "playwrightRenderCapabilities"
+  | "CHROMIUM_MISSING_MESSAGE"
+  | "PLAYWRIGHT_MISSING_MESSAGE"
 >;
 
 /** The browser's light `chromium` module; undefined when the `browser` pack is not installed. */

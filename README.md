@@ -198,7 +198,9 @@ kept; to slim it, see
 Your data directory is not touched. `TAVI_VERSION=0.6.0` picks a
 release, `TAVI_HOME` and `TAVI_BIN_DIR` move the install (two installs side by
 side each need their own), and `TAVI_SKIP_CHROMIUM=1` leaves Playwright and
-Chromium out (as does an install without the `browser` pack). The install
+Chromium out (as does an install without the `browser` pack). On Linux, `tavi doctor` names
+any system library Chromium lacks (a stock WSL Ubuntu has none of `libnss3`), with
+`sudo npx playwright install-deps chromium` ([BROWSER](docs/BROWSER.md)). The install
 before an upgrade is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading
 nothing ([Going back](docs/OPERATIONS.md#going-back-to-the-release-before)).
 

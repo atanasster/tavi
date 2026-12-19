@@ -399,6 +399,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
       video["enabled"] === true ? t("cli.doctor.videoOn", { ffmpeg: String(video["ffmpeg"] ?? "missing") }) : t("cli.doctor.videoOff")
     }`,
     ...transcriptionLine(video, t),
+    ...browserLine(recordOf(report["browser"]), t),
     ...visionLine(recordOf(report["vision"]), t),
     ...(typeof recordOf(report["taint"])["line"] === "string"
       ? [`  ${t("cli.doctor.taint", { line: String(recordOf(report["taint"])["line"]) })}`]
@@ -455,6 +456,17 @@ function visionLine(vision: Record<string, unknown>, t: CoreT): string[] {
           : t("cli.doctor.visionUnmeasured"),
     })}${vision["homeOwn"] === true ? ` ${t("cli.doctor.visionHomeOwn")}` : ""}`,
   ];
+}
+
+/**
+ * Doctor's browser line, only when its tools cannot be used: not offered (no pack, no Playwright, no Chromium), or
+ * offered on a machine that lacks Chromium's libraries — each with what installs it (SER8 AI-6, INST-9).
+ */
+function browserLine(browser: Record<string, unknown>, t: CoreT): string[] {
+  const install = typeof browser["install"] === "string" ? browser["install"] : "";
+  if (browser["chromium"] === "missing") return [`– ${t("cli.doctor.browserMissing", { install })}`];
+  if (browser["chromium"] === "missing-libraries") return [`✗ ${t("cli.doctor.browserLibraries", { install })}`];
+  return [];
 }
 
 /** Doctor's transcription line, for video speech and voice messages alike: ✓ ready, – with why none can run. */

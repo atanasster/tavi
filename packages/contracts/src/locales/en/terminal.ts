@@ -1021,6 +1021,8 @@ export const terminal = {
   "cli.doctor.visionUnmeasured": "not measured (tavi models bench --vision)",
   "cli.doctor.visionHomeOwn": "(Home's own model: /model in Home changes it; set-default does not)",
   "cli.doctor.transcription": "Transcription (video and voice messages): {state}",
+  "cli.doctor.browserMissing": "Browser tools are not offered: {install}",
+  "cli.doctor.browserLibraries": "Browser tools are offered but cannot start: {install}",
   "cli.doctor.taint": "Taint: {line}",
   "cli.doctor.webSearch": "Web search: {line}",
   "cli.doctor.disk": "Disk: {free}",

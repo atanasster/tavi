@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  TaviError,
   toolAnnotationsOf,
   isPlumbingOrigin,
   type CallAssessment,
@@ -290,13 +291,19 @@ export function createGateScope(scope: OfferScope) {
             bindingHash: resolved.bindingHash,
           };
         }
-      } catch {
+      } catch (error) {
+        // Tavi's own refusal says why (web_fetch's https-only rule, an address it never reaches), so the model can
+        // take the tool that does: the catch-all hid it behind a word about accounts (SER8 AI-7). Anything else, from a
+        // provider or a bug, stays the generic line.
         assessment = {
           display: { title: `Run ${call.name}` },
           subjects: [],
           risk: "high",
           reasons: ["provider binding unavailable"],
-          hardDeny: "Provider binding could not be resolved for this account",
+          hardDeny:
+            error instanceof TaviError && (error.code === "NOT_AUTHORIZED" || error.code === "INVALID_INPUT")
+              ? `${call.name} refused: ${clip(error.message, 500)}`
+              : "Provider binding could not be resolved for this account",
         };
       }
     }
