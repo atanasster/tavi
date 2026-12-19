@@ -206,6 +206,9 @@ describe("web_search in an unattended schedule", () => {
     ]) {
       expect(await main([...args, "--data-dir", data], { io: capture().io }), args.join(" ")).toBe(EXIT.ok);
     }
+    // `models add` of a local connection reads its model list once; only the schedule's calls are looked at.
+    model.requests.length = 0;
+    model.bodies.length = 0;
     const fired = capture();
     const code = await main(["schedules", "run-now", "brief", "--data-dir", data, "--format", "json"], { io: fired.io });
     return {

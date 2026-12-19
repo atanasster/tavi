@@ -116,6 +116,8 @@ describe("tavi credentials encrypt", () => {
         )
       ).code,
     ).toBe(EXIT.ok);
+    // `models add` of a local connection reads its model list once, with the key; only the run's call is looked at.
+    endpoint.authorizations.length = 0;
     expect((await tavi("models", "set-default", "--connection", "stub", "--model", "m", "--data-dir", data)).code).toBe(EXIT.ok);
     expect((await tavi("run", "hello", "--data-dir", data)).code).toBe(EXIT.ok);
     expect(endpoint.authorizations).toEqual(["Bearer sk-live-model"]);
@@ -199,6 +201,8 @@ describe("tavi credentials encrypt", () => {
         )
       ).code,
     ).toBe(EXIT.ok);
+    // `models add` read the model list with the stored key; the refused commands below must send nothing more.
+    endpoint.authorizations.length = 0;
     const cipher = join(data, "credentials", "model.key");
     for (const action of ["test", "discover"]) {
       const refused = await tavi("models", action, "stub", "--credential-file", cipher, "--data-dir", data);
