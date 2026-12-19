@@ -124,6 +124,8 @@ export interface DeviceCommandDependencies {
     readonly principalId: string;
     readonly operationKey: string;
     readonly locale: Locale;
+    /** The language the device heard the person say it in: the reply follows it (a sensor's turn has none). */
+    readonly heardIn?: Locale;
     readonly firstCalls?: readonly FirstCall[];
     readonly chat?: { readonly title: string; readonly taskId?: string };
   }) => Promise<DeviceTurnAnswer>;
@@ -556,6 +558,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       principalId,
       operationKey,
       locale: heardIn,
+      ...(input.lang === undefined ? {} : { heardIn: input.lang }),
       ...(looks ? { firstCalls: [{ tool: CAMERA_LOOK_TOOL_ID, input: {} }] } : {}),
     });
     // A retry after a dropped connection: Home refuses the key again, and the turn it already holds is followed.

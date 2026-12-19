@@ -1376,7 +1376,10 @@ describe("tavi ui (the command)", () => {
       { localAddresses: () => ["127.0.0.1", "192.168.1.20"] },
     );
     expect(code).toBe(EXIT.unavailable);
-    expect(errors.join("")).toContain("10.0.0.9 is not an address of this machine");
+    expect(errors.join("")).toContain("10.0.0.9 is not an address of this machine that is up");
+    // An interface that is down is named as a cause, and the addresses that may be named are listed (SER8 DEV-18).
+    expect(errors.join("")).toContain("such as docker0 with no container running");
+    expect(errors.join("")).toContain("addresses up now: 192.168.1.20\n");
     expect(errors.join("")).not.toContain(LAN_NOTE);
 
     // On one it has, the link is printed for that address, after the note.

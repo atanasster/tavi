@@ -214,6 +214,34 @@ describe("Plugins settings", () => {
     expect(view.querySelector("#plugin-row-tavi\\.video")?.textContent).not.toContain("not installed");
   });
 
+  it("says which outside services a built-in reaches, where it is offered (SER8 UI-28)", async () => {
+    const flights: PluginView = {
+      ...base,
+      id: "tavi.flights",
+      kind: "builtin",
+      runsOwnerCode: true,
+      name: "tavi.flights",
+      enabled: true,
+      core: false,
+      reaches: ["kiwi.com", "google.com"],
+    };
+    const pdf: PluginView = { ...base, id: "tavi.pdf", kind: "builtin", runsOwnerCode: true, name: "tavi.pdf", enabled: true, core: false };
+    const client: SettingsClient = {
+      request: async () => ({ ok: true, result: { plugins: [flights, pdf] } }) as ClientResponse,
+    };
+    const view = await mount(
+      <InWorkspace client={client}>
+        <PluginsSettings />
+      </InWorkspace>,
+    );
+    const badge = [...(view.querySelector("#plugin-row-tavi\\.flights")?.querySelectorAll(".badge") ?? [])].find((each) =>
+      each.textContent?.startsWith("reaches"),
+    );
+    expect(badge?.textContent).toBe("reaches kiwi.com, google.com");
+    expect(badge?.getAttribute("title")).toBe("Sends what it is asked to services outside this computer: kiwi.com, google.com");
+    expect(view.querySelector("#plugin-row-tavi\\.pdf")?.textContent).not.toContain("reaches");
+  });
+
   it("says an enabled plugin not loaded yet loads at next start, and nothing more of an approved, disabled one", async () => {
     const weather = PLUGINS.find((plugin) => plugin.id === "acme.weather")!;
     const approved = weather.versions.map((version) => ({ ...version, reviewState: "approved" as const }));

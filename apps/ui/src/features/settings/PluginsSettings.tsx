@@ -250,6 +250,12 @@ export function PluginsSettings({
             <strong>{plugin.name}</strong> {plugin.name === plugin.id ? null : <span className="muted">{plugin.id}</span>}{" "}
             {plugin.activeVersion === undefined ? null : <span className="muted">{plugin.activeVersion} </span>}
             {plugin.core ? <span className="badge">{t("settings.plugins.core")}</span> : null}
+            {/* What leaves the computer when it runs, said where it is offered (SER8 UI-28). */}
+            {plugin.reaches === undefined || plugin.reaches.length === 0 ? null : (
+              <span className="badge" title={t("settings.plugins.reachesTitle", { hosts: plugin.reaches.join(", ") })}>
+                {t("settings.plugins.reaches", { hosts: plugin.reaches.join(", ") })}
+              </span>
+            )}
             {/* One badge says where it stands: a plugin nobody has approved yet awaits review, not "disabled". */}
             {notInstalled ? (
               <span className="badge">{t("settings.plugins.notInstalled")}</span>

@@ -358,7 +358,7 @@ its own: `.yarnrc.yml` and `.yarnrc`, `.yarn/releases` and `.yarn/plugins`,
 `.mise.local.toml`, `.mise/config.toml`, `mise/config.toml`,
 `.config/mise.toml`, `.config/mise`), `.tool-versions` and `.devcontainer`
 — so `yarn set version` or `npm config set --location project` fails there;
-change such a file with `fs.edit`. On Linux a protected name the folder does not have is held by an empty, read-only placeholder while a command runs (bubblewrap can only refuse a path that exists), so `ls` in the sandbox shows `HEAD`, `mise.toml`, `lefthook.yml` and the like there; they are removed when the run ends and are never on the host's own listing after it. The chat's own folder keeps them
+change such a file with `fs.edit`. On Linux a protected name the folder does not have is held by an empty, read-only placeholder while a command runs (bubblewrap can only refuse a path that exists), so `ls` in the sandbox shows `HEAD`, `mise.toml`, `lefthook.yml` and the like there; they are removed when the run ends and are never on the host's own listing after it. A run whose output names one that is missing from every folder it writes says so in its result's `placeholders`, so the model does not take them for files. The chat's own folder keeps them
 writable: the host never runs a package manager there, and `npm login`
 writes the sandbox home's `.npmrc`. Nor can it write the folder
 a repository's `core.hooksPath` names (read from its `.git/config`,

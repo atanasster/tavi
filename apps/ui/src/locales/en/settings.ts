@@ -740,6 +740,8 @@ export const settings = {
   "settings.plugins.hooks.recentLabel": "Recent hook activity for {pluginId}",
   "settings.plugins.loadsNext": "loads at next start",
   "settings.plugins.core": "core",
+  "settings.plugins.reaches": "reaches {hosts}",
+  "settings.plugins.reachesTitle": "Sends what it is asked to services outside this computer: {hosts}",
   "settings.plugins.awaitsReview": "awaits review",
   "settings.plugins.notInstalled": "not installed",
   "settings.plugins.installWith": "Not installed. Install it with {command}",

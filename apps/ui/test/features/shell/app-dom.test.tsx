@@ -289,6 +289,13 @@ describe("the shell", () => {
     const { store, publish } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "running" })] });
     const page = await mount(<App store={store} client={silent} workspaceId="default" />);
     expect(page.querySelector(".run-working")).not.toBeNull();
+    // Nothing streamed yet: the turn waits for the model (UI-23); once its text streams, it is writing.
+    expect(page.querySelector(".run-working")?.textContent).toContain("Waiting for the model…");
+    const writing = { kind: "text" as const, key: "t1", attemptId: "a1", blockId: "b1", text: "Hel" };
+    await act(async () =>
+      publish({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "running", transcript: [writing] })] }),
+    );
+    expect(page.querySelector(".run-working")?.textContent).toContain("Writing…");
     const round = {
       taskId: "task-1",
       steps: 1,

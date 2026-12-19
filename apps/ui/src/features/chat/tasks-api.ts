@@ -142,6 +142,15 @@ export function admissionPrompt(admission: NonNullable<RecordedTask["admissions"
   return typeof intent?.prompt === "string" ? intent.prompt : undefined;
 }
 
+/**
+ * The files an admission's message carried, by name (UI-36): what the owner keeps beside its prompt, so a chat read
+ * back shows them on the message. None, or an admission recorded before they were kept: `[]`.
+ */
+export function admissionFiles(admission: NonNullable<RecordedTask["admissions"]>[number]): readonly string[] {
+  const files = (admission.intent as { files?: unknown } | null | undefined)?.files;
+  return Array.isArray(files) ? files.filter((name): name is string => typeof name === "string" && name !== "") : [];
+}
+
 /** One call of a round decided call by call; a rejection may say why. */
 export interface CallDecision {
   readonly callId: string;

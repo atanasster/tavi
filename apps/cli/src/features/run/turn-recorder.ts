@@ -57,7 +57,8 @@ type Item =
 /** A tool's name as the saved turn holds it: bounded like the stream's, never empty. */
 const toolNameOf = (name: string): string => (name === "" ? "tool" : name.slice(0, 128));
 
-export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string | undefined): TurnRecorder {
+/** `files`: the names of the files attached to the prompt (`turnFileNames`), saved with the turn so a chat read back shows them. */
+export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string | undefined, files: readonly string[] = []): TurnRecorder {
   const items: Item[] = [];
   let chars = 0;
   let truncated = false;
@@ -220,6 +221,7 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
       return {
         admissionKind,
         ...(prompt === undefined || prompt === "" ? {} : { prompt: prompt.slice(0, TRANSCRIPT_TEXT_MAX) }),
+        ...(files.length === 0 ? {} : { files: [...files] }),
         items: saved,
         ...(truncated ? { truncated: true } : {}),
         outcome: {

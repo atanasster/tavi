@@ -14,6 +14,7 @@ import { ContentLabelSchema, trustedLabel } from "./content-label.js";
 // Acyclic: redaction.ts imports nothing.
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { zodIssues } from "./zod-util.js";
+import { SUPPORTED_LOCALES } from "./i18n.js";
 
 /**
  * Application-owned workflow state ("Zod-derived workflow state").
@@ -287,6 +288,8 @@ export const InvocationContextSchema = z.object({
   heldChannel: TurnChannelSchema.optional(),
   /** Mirrors `InvocationContext.scheduleDelivery`: a schedule fire's own delivery target. */
   scheduleDelivery: z.object({ connectionId: z.string().min(1).max(128), destination: z.string().min(1).max(256) }).optional(),
+  /** Mirrors `InvocationContext.replyLanguage`: the language the person spoke this turn in. */
+  replyLanguage: z.enum(SUPPORTED_LOCALES).optional(),
   /** Mirrors `InvocationContext.scheduleNotify`: how a schedule fire tells its person. */
   scheduleNotify: z
     .object({

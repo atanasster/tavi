@@ -1154,6 +1154,8 @@ export interface BuiltinPluginInfo {
   readonly pack?: string;
   /** The tools it registers (ids, or `family.*`): none while its pack is not installed. */
   readonly tools?: readonly string[];
+  /** The outside services its tools send what they are asked to (`kiwi.com`), said where it is offered (SER8 UI-28). */
+  readonly reaches?: readonly string[];
 }
 
 /** Live state, when an owner answers: the host's phase for a composed plugin. */
@@ -1299,6 +1301,8 @@ export interface PluginView {
   readonly hookActivity?: PluginHookActivity;
   /** A built-in's UI files' build-time hash (`BuiltinPluginInfo.uiContentHash`). */
   readonly uiContentHash?: string;
+  /** A built-in's outside services (`BuiltinPluginInfo.reaches`). */
+  readonly reaches?: readonly string[];
   /** Loaded unapproved from a folder by `tavi serve --dev-plugin` for this owner run: never installed, reloaded on save. */
   readonly dev?: true;
   /** Phase in the running owner; absent offline. */

@@ -61,7 +61,12 @@ export const attachmentText = (named: readonly NamedAttachment[]): string => nam
 /** `named` as one quoted block of a new chat's first turn, labelled `attachment` for `principal`. */
 export function attachmentBlock(named: readonly NamedAttachment[], principal: string): InboundBlock | undefined {
   if (named.length === 0) return undefined;
-  return { text: attachmentText(named), heading: ATTACHMENT_HEADING, label: untrustedLabel("attachment", { principal }) };
+  return {
+    text: attachmentText(named),
+    heading: ATTACHMENT_HEADING,
+    label: untrustedLabel("attachment", { principal }),
+    files: named.map((entry) => entry.filename ?? entry.artifactId),
+  };
 }
 
 /** What a model reads as a picture: an uploaded photo of one of these types is looked at before the turn's first model step. */

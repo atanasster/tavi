@@ -1036,6 +1036,8 @@ export const terminal = {
   "cli.doctor.hint": "съвет: {hint}",
   "cli.doctor.startedWith": "стартиран с {flags}",
   "cli.doctor.videoOn": "Видео: включено, ffmpeg {ffmpeg}",
+  "cli.doctor.videoOnDevice":
+    "собственикът на устройство не се нуждае от видео за речта: инсталирайте FFmpeg за видео инструментите или ги изключете с tavi config set video.enabled off",
   "cli.doctor.videoOff": "Видео: изключено",
   "cli.doctor.packagesInstalled": "Вградени плъгини: всички са инсталирани",
   "cli.doctor.packagesMissing": "Неинсталирани вградени плъгини: {plugins}",

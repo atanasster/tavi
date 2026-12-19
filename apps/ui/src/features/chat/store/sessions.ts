@@ -7,7 +7,7 @@ import { refusedAs, said, SaidError, saidOf } from "./said.js";
 import { mergeBy } from "../../../lib/paging.js";
 import { readTaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
-import { cancelReasonOf, promptsOf, RECORD_READ } from "./record.js";
+import { cancelReasonOf, promptFilesOf, promptsOf, RECORD_READ } from "./record.js";
 import type { CanvasStore } from "./types.js";
 
 const taskKey = (row: TaskListRow): string => row.taskId;
@@ -185,7 +185,15 @@ export function installSessions(ctx: StoreContext): void {
     if (record.task?.chatKind === "home" && ctx.state.home !== taskId) ctx.publish({ ...ctx.state, home: taskId });
     if (record.task?.chatKind === "worker") workers.add(taskId);
     const cancelled = cancelReasonOf(record);
-    ctx.restore({ taskId, conversationId: conversationId ?? "", ...(cancelled === undefined ? {} : { cancelled }) }, promptsOf(record));
+    ctx.restore(
+      {
+        taskId,
+        conversationId: conversationId ?? "",
+        ...(cancelled === undefined ? {} : { cancelled }),
+        promptFiles: promptFilesOf(record),
+      },
+      promptsOf(record),
+    );
     if (!conversationId) conversations.delete(taskId);
   };
   Object.assign(ctx, { loadSessions, openTask } satisfies Partial<StoreContext>);

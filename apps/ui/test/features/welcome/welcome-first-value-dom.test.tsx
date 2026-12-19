@@ -266,6 +266,50 @@ describe("the ideas step", () => {
     expect([...newCapabilities(later, before)]).toEqual([["home", "Home Assistant"]]);
   });
 
+  it("says a web idea's missing search provider while none is set up, and nothing once one is (SER8 UI-14)", async () => {
+    const chips = {
+      chips: [
+        {
+          ideaId: "i2",
+          label: "Compare landed cost",
+          prompt: "Compare the landed cost of [item].",
+          uses: [
+            { capability: "browser", approval: false },
+            { capability: "web", approval: false },
+          ],
+        },
+        { ideaId: "i3", label: "Set a reminder", prompt: "Remind me to [thing].", uses: [{ capability: "reminders", approval: false }] },
+      ],
+    };
+    const { client } = owner({ "ideas:settings": IDEAS_ON, "ideas:chips": chips, "ideas:refresh": new Error("not now") });
+    const page = await mount(
+      <IdeasStep
+        connectedBefore={NONE_BEFORE}
+        client={client}
+        workspaceId="default"
+        step={IDEAS_STEP}
+        status={status()}
+        onTry={() => {}}
+      />,
+    );
+    const cards = [...page.querySelectorAll(".welcome-card")].map((card) => card.textContent ?? "");
+    expect(cards[0]).toContain("Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them");
+    expect(cards[0]).toContain("Settings → Web search");
+    expect(cards[1]).not.toContain("Missing");
+    const ready = status();
+    const withSearch = await mount(
+      <IdeasStep
+        connectedBefore={NONE_BEFORE}
+        client={client}
+        workspaceId="default"
+        step={IDEAS_STEP}
+        status={{ ...ready, steps: ready.steps.map((step) => (step.kind === "search" ? { ...step, state: "done" } : step)) }}
+        onTry={() => {}}
+      />,
+    );
+    expect(withSearch.textContent).not.toContain("Missing");
+  });
+
   it("shows no New with badge for an app that was connected before setup opened", async () => {
     const { client } = owner({
       "ideas:settings": IDEAS_ON,
@@ -356,6 +400,23 @@ describe("the setup checklist on Home", () => {
     await click(button(page, "Continue setup"));
     expect(onOpenStep).toHaveBeenLastCalledWith(undefined);
     expect(page.textContent).toContain("Channels and schedules stop when tavi serve stops · in a terminal: tavi setup service");
+    unmountAll();
+    // An owner on another data directory: the row's command is the one for it (SER8 UI-12).
+    const elsewhere = owner({
+      "onboarding:flow": FLOW,
+      "onboarding:status": () =>
+        status({
+          steps: [...withService.steps, { kind: "service", state: "todo", detail: "", elsewhere: "cli" }],
+          open: ["about", "search", "ideas", "service"],
+          serviceHost: { dataDirectory: "/srv/tavi data", defaultDataDirectory: false, platform: "linux" },
+        }),
+    });
+    const other = await mount(
+      <InWorkspace client={elsewhere.client} workspaceId="default">
+        <OnboardingChecklist onOpenStep={() => {}} />
+      </InWorkspace>,
+    );
+    expect(other.textContent).toContain("in a terminal: tavi setup service --data-dir '/srv/tavi data'");
   });
 
   it("offers one row to verify a model that is set up but not checked yet", async () => {

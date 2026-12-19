@@ -393,6 +393,8 @@ describe("composition runs approved plugins and nothing else", () => {
       uiOnly: true,
       ui: { contributions: [{ id: "live", role: "browser-view", channels: ["browser.live"] }] },
     });
+    // Flight search sends trips to outside services: the catalog names them, so Plugins says so (SER8 UI-28).
+    expect(BUILTIN_PLUGINS.find((plugin) => plugin.id === "tavi.flights")?.reaches).toEqual(["kiwi.com", "google.com"]);
   });
 });
 

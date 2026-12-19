@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ONBOARDING_DONE_STEP_ID,
   onboardingStepDetail,
-  SERVICE_SETUP_COMMAND,
+  serviceSetupCommand,
   type OnboardingFlowAnswer,
   type OnboardingFlowStep,
   type OnboardingStatus,
@@ -27,8 +27,13 @@ import { Failure, Notice, Pending } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
 import { Command } from "../../ui/Command.js";
 
-/** The command that does a step only a terminal can (`elsewhere: "cli"`). */
-const TERMINAL_COMMANDS: Partial<Record<OnboardingFlowStep["kind"], string>> = { service: SERVICE_SETUP_COMMAND };
+/**
+ * The command that does a step only a terminal can (`elsewhere: "cli"`): the
+ * service's for this owner's data directory (SER8 UI-12), else `tavi onboard`.
+ */
+function terminalCommand(kind: OnboardingFlowStep["kind"], status: OnboardingStatus): string {
+  return kind === "service" ? serviceSetupCommand(status.serviceHost) : "tavi onboard";
+}
 
 /**
  * Welcome: the onboarding flow on the
@@ -112,6 +117,12 @@ export function Welcome(props: WelcomeProps) {
     if (props.stepId === undefined && step !== undefined) onStep(step.id, { replace: true });
   }, [props.stepId, step, onStep]);
 
+  /**
+   * The optional steps not set up, but `current` and the ideas and info steps (nothing to set up): what the last
+   * step and the done screen name, with where to finish them later (SER8 UI-15).
+   */
+  const notDone = (current: OnboardingFlowStep | undefined): readonly OnboardingFlowStep[] =>
+    steps.filter((candidate) => candidate !== current && candidate.kind !== "ideas" && candidate.kind !== "info" && !isDone(candidate));
   if (failure !== undefined && flow === undefined) return <Failure>{failure}</Failure>;
   if (flow === undefined || status === undefined) return <Pending label={t("welcome.page.loading")} className="notice" status />;
   const leave = (): void => props.onLeave();
@@ -147,6 +158,7 @@ export function Welcome(props: WelcomeProps) {
             {flow.flow.done.title}
           </h1>
           <p>{flow.flow.done.body}</p>
+          <NotDoneSummary steps={notDone(undefined)} />
           <div className="actions">
             <Button
               variant="primary"
@@ -239,19 +251,29 @@ export function Welcome(props: WelcomeProps) {
             ) : null}
             {stepStatus?.elsewhere === "cli" ? (
               // Only a terminal can do it (installing the service): listed and counted here, with where it is done.
-              <p className="welcome-body">
-                {withParts(t("welcome.panel.terminal"), { command: <code>{TERMINAL_COMMANDS[step.kind] ?? "tavi onboard"}</code> })}
-              </p>
+              <>
+                <p className="welcome-body">
+                  {withParts(t("welcome.panel.terminal"), { command: <code>{terminalCommand(step.kind, status)}</code> })}
+                </p>
+                {/* On WSL2 the service alone does not keep Tavi running: the distribution stops with its last terminal. */}
+                {step.kind === "service" && status.serviceHost?.wslKeepRunning === true ? (
+                  <Notice>{translateCore("onboard.say.wslKeepRunning")}</Notice>
+                ) : null}
+              </>
             ) : (
-              <StepBody
-                {...props}
-                step={step}
-                status={status}
-                providerId={flow.providerId}
-                appsBefore={appsAtStart}
-                onDone={next}
-                onStatus={setStatus}
-              />
+              <>
+                {/* The last step: *Try it* leaves Welcome for a chat, so what was left open is said before it. */}
+                {step.kind === "ideas" ? <NotDoneSummary steps={notDone(step)} /> : null}
+                <StepBody
+                  {...props}
+                  step={step}
+                  status={status}
+                  providerId={flow.providerId}
+                  appsBefore={appsAtStart}
+                  onDone={next}
+                  onStatus={setStatus}
+                />
+              </>
             )}
             {canBack || canSkip || canContinue ? (
               <div className="welcome-nav">
@@ -286,6 +308,18 @@ export function Welcome(props: WelcomeProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+/** The steps not set up, by their titles, and where to finish them: Home's checklist, or `tavi setup` in a terminal. */
+function NotDoneSummary({ steps }: { readonly steps: readonly OnboardingFlowStep[] }) {
+  const t = useT();
+  if (steps.length === 0) return null;
+  return (
+    <Notice role="note">
+      {t("welcome.summary.notDone", { steps: steps.map((step) => step.title).join(", ") })}{" "}
+      {withParts(t("welcome.summary.later"), { command: <Command>tavi setup</Command> })}
+    </Notice>
   );
 }
 

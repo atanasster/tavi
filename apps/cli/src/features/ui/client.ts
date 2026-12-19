@@ -91,8 +91,16 @@ export async function runUi(
   const { lanAddress } = options;
   if (lanAddress !== undefined) {
     // One address this machine has, never "every address": the page's one origin is that address.
-    if (!(hooks.localAddresses ?? networkAddresses)().includes(lanAddress)) {
-      io.stderr(`tavi ui: ${lanAddress} is not an address of this machine; \`ip -brief address\` lists them\n`);
+    const addresses = (hooks.localAddresses ?? networkAddresses)();
+    if (!addresses.includes(lanAddress)) {
+      // An interface that is down (docker0 with no container) still shows in `ip -brief address`, but nothing can be
+      // served on it, and Node lists only the ones that are up (SER8 DEV-18): say both, and which may be named.
+      const usable = addresses.filter((address) => address !== "127.0.0.1" && address !== "::1" && !address.startsWith("fe80:"));
+      io.stderr(
+        `tavi ui: ${lanAddress} is not an address of this machine that is up (one on an interface that is down, such as docker0 with no container running, cannot be served on)` +
+          (usable.length === 0 ? "" : `; addresses up now: ${usable.slice(0, 8).join(", ")}`) +
+          "\n",
+      );
       return exit.unavailable;
     }
     io.stderr(LAN_NOTE);

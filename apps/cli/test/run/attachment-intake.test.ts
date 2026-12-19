@@ -113,6 +113,35 @@ describe("attachments named by a message", () => {
     const quoted = messagesOf(model, 1).find((message) => message.includes(`artifact ${second}`));
     expect(quoted).toContain("[Attachment second.pdf");
     expect(quoted).not.toContain("and this one");
+    // Each message's files are kept by name beside its prompt and with its saved turn, so a chat read back shows them (UI-36).
+    const record = await client.request("tasks", { taskId: run.taskId }, "record-attach");
+    const intents = ((record.result as { admissions?: { intent?: { prompt?: string; files?: string[] } }[] }).admissions ?? []).map(
+      (admission) => admission.intent,
+    );
+    expect(intents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ prompt: "fill this in for me", files: ["form.pdf"] }),
+        expect.objectContaining({ prompt: "and this one", files: ["second.pdf"] }),
+      ]),
+    );
+    let reads = 0;
+    const savedTurns = async (): Promise<readonly { readonly prompt?: string; readonly files?: readonly string[] }[]> => {
+      reads += 1;
+      const page = await client.request(
+        "tasks",
+        { action: "transcript", taskId: run.taskId, workspaceId: "default" },
+        `transcript-${reads}`,
+      );
+      return ((page.result as { entries?: { turn: { prompt?: string; files?: string[] } }[] } | undefined)?.entries ?? []).map(
+        (entry) => entry.turn,
+      );
+    };
+    await waitFor(async () => (await savedTurns()).length === 2);
+    const saved = await savedTurns();
+    expect(saved.map((turn) => [turn.prompt, turn.files])).toEqual([
+      ["fill this in for me", ["form.pdf"]],
+      ["and this one", ["second.pdf"]],
+    ]);
   }, 30_000);
 
   it("refuses an id that is not an upload of the workspace, and a steer with files", async () => {

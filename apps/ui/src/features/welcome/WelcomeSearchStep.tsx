@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { WEB_SEARCH_KINDS, type WebSearchKind } from "@tavi/contracts";
 
@@ -11,11 +11,31 @@ import { Field } from "../../ui/Field.js";
 import { Select } from "../../ui/Select.js";
 import { SEARCH_KIND_LABELS, keyToStore, searchKindNeeds } from "../settings/search-api.js";
 import { WebSearchProviderFields } from "../settings/WebSearchProviderFields.js";
+import { localOnlySetup } from "../settings/models-api.js";
+
+/** The provider a local-only setup is offered first: the self-hosted one, when this build has it (SER8 UI-11). */
+const LOCAL_FIRST: WebSearchKind | undefined = WEB_SEARCH_KINDS.find((candidate) => searchKindNeeds(candidate).baseUrl);
 
 export function SearchStep(props: StepProps) {
   const t = useT();
-  // Tavily first: it starts without a key, so the step works before you have one.
+  // Tavily first: it starts without a key, so the step works before you have one; SearXNG first on a local-only setup.
   const [kind, setKind] = useState<WebSearchKind>("tavily");
+  // Every model connection local only: searches are what still leaves the computer, so say where they go and
+  // offer the self-hosted provider first — unless a provider was already picked here.
+  const [localOnly, setLocalOnly] = useState(false);
+  const picked = useRef(false);
+  const { client, workspaceId } = props;
+  useEffect(() => {
+    let live = true;
+    void localOnlySetup(client, workspaceId).then((local) => {
+      if (!live || !local) return;
+      setLocalOnly(true);
+      if (!picked.current && LOCAL_FIRST !== undefined) setKind(LOCAL_FIRST);
+    });
+    return () => {
+      live = false;
+    };
+  }, [client, workspaceId]);
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [working, setWorking] = useState(false);
@@ -48,6 +68,7 @@ export function SearchStep(props: StepProps) {
         <Select
           value={kind}
           onChange={(event) => {
+            picked.current = true;
             setKind(event.target.value as WebSearchKind);
             setKeyError(undefined);
           }}
@@ -59,6 +80,13 @@ export function SearchStep(props: StepProps) {
           ))}
         </Select>
       </Field>
+      {localOnly ? (
+        <p className="settings-description">
+          {t(searchKindNeeds(kind).baseUrl ? "welcome.search.whereSelfHosted" : "welcome.search.whereLocal", {
+            provider: SEARCH_KIND_LABELS[kind],
+          })}
+        </p>
+      ) : null}
       <WebSearchProviderFields
         kind={kind}
         baseUrl={baseUrl}

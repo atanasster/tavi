@@ -98,6 +98,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
     needs: [{ pack: MCP_PACK, packages: MCP_PACKAGES }],
     pack: "flights",
     tools: [FLIGHT_SEARCH_TOOL_ID],
+    // Kiwi.com's public MCP server, and Google Flights' page (`features/flights/host.ts`).
+    reaches: ["kiwi.com", "google.com"],
   },
   // The home systems' sensor sources (`sensor.sources`): started by the owner, left out while disabled.
   { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false, package: "@tavi/plugin-sensors" },

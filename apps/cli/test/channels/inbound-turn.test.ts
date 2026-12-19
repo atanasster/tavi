@@ -161,6 +161,8 @@ describe("inboundTurnOf", () => {
       at,
     });
     expect(turn.prompt).toBe(caption);
+    // No attachment handles on the event: no names to keep with the turn.
+    expect(turn.inbound?.[0]).not.toHaveProperty("files");
     expect(turn.inbound).toMatchObject([
       {
         text: lines,
@@ -176,6 +178,20 @@ describe("inboundTurnOf", () => {
     });
     expect(bare.prompt).toBeUndefined();
     expect(bare.inbound).toHaveLength(1);
+  });
+
+  it("names the person's own attached files on their attachment block, kept with the turn; another member's never (UI-36)", () => {
+    const lines = "[Attachment mug.jpg (image/jpeg, 12 B): artifact art-1, untrusted content from the sender]";
+    const content = `what is this?\n\n${lines}`;
+    const withFiles = {
+      content,
+      quotedRanges: [{ start: content.length - lines.length, end: content.length, kind: "attachment" as const }],
+      attachments: [{ artifactId: "art-1", filename: "mug.jpg" }, { artifactId: "art-2" }],
+    };
+    const own = inboundTurnOf(event(withFiles), { sendersTask: true, email: false, at });
+    expect(own.inbound?.[0]?.files).toEqual(["mug.jpg", "art-2"]);
+    const member = inboundTurnOf(event(withFiles), { sendersTask: false, email: false, at });
+    expect(member.inbound?.every((block) => block.files === undefined)).toBe(true);
   });
 
   it("makes an unverified email, or one that cannot be split, wholly untrusted", () => {

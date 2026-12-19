@@ -21,6 +21,8 @@ import {
   verifyAdviceText,
   type OnboardingFlow,
   type OnboardingStatus,
+  SERVICE_SETUP_COMMAND,
+  serviceSetupCommand,
 } from "../src/index.js";
 
 /** Onboarding's contracts. */
@@ -224,5 +226,30 @@ describe("llama.cpp's server as a local preset", () => {
       main: "/srv/models/Qwen3-8B-Q4_K_M.gguf",
       fast: "../models/Qwen3-1.7B-Q4_K_M.gguf",
     });
+  });
+});
+
+describe("the keep-running command for this owner (SER8 UI-12)", () => {
+  it("names the owner's data directory unless it is the default, quoted as the platform's shell reads one word", () => {
+    expect(serviceSetupCommand(undefined)).toBe(SERVICE_SETUP_COMMAND);
+    expect(serviceSetupCommand({ dataDirectory: "/home/me/.local/share/tavi", defaultDataDirectory: true, platform: "linux" })).toBe(
+      "tavi setup service",
+    );
+    expect(serviceSetupCommand({ dataDirectory: "/home/me/tavi-qa/data", defaultDataDirectory: false, platform: "linux" })).toBe(
+      "tavi setup service --data-dir /home/me/tavi-qa/data",
+    );
+    expect(serviceSetupCommand({ dataDirectory: "/Users/me/My Data/it's", defaultDataDirectory: false, platform: "darwin" })).toBe(
+      "tavi setup service --data-dir '/Users/me/My Data/it'\\''s'",
+    );
+    expect(serviceSetupCommand({ dataDirectory: "C:\\Users\\me\\Tavi Data", defaultDataDirectory: false, platform: "win32" })).toBe(
+      'tavi setup service --data-dir "C:\\Users\\me\\Tavi Data"',
+    );
+  });
+
+  it("is carried by the status, and an older owner's status without it still reads", () => {
+    const base = { workspaceId: "default", providerId: null, steps: [], complete: false, firstRun: true, open: [] };
+    expect(OnboardingStatusSchema.parse(base).serviceHost).toBeUndefined();
+    const host = { dataDirectory: "/srv/tavi", defaultDataDirectory: false, platform: "linux", wsl: 2, wslKeepRunning: true };
+    expect(OnboardingStatusSchema.parse({ ...base, serviceHost: host }).serviceHost).toEqual(host);
   });
 });

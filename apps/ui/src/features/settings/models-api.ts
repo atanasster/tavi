@@ -224,6 +224,20 @@ export interface OwnerTarget {
 }
 
 /**
+ * Whether this is a local-only setup: at least one model connection, and every
+ * one of this workspace's marked local only (SER8 UI-11). False when the list
+ * cannot be read: nothing is claimed then.
+ */
+export async function localOnlySetup(client: SettingsClient, workspaceId: string): Promise<boolean> {
+  const listed = await ask<readonly ConnectionSummary[]>(client, "models", { action: "list" });
+  if (!listed.ok || !Array.isArray(listed.value)) return false;
+  const own = listed.value.filter(
+    (connection) => connection.providerBinding === undefined || connection.providerBinding.workspaceId === workspaceId,
+  );
+  return own.length > 0 && own.every((connection) => connection.localOnly);
+}
+
+/**
  * The owner's target as the composer and the footer strip name it. An owner
  * that answers no `activeTarget` predates the field: its workspace default is
  * named, as before, and nothing is claimed about a restart. A workspace with no

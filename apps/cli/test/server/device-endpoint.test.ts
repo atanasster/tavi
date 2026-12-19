@@ -2759,6 +2759,20 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     return JSON.parse(io.out()) as SimulatedRun;
   };
 
+  it("saves sensor.os on a device's owner, saying it reads no desktop signals there (SER8 DEV-18)", async () => {
+    const directory = directories.create();
+    await startDevice(directory);
+    const owner = await findLiveOwner(directory);
+    if (owner === undefined) throw new Error("no owner");
+    const operator = await createIpcClient({ ...owner, maxAttempts: 1 });
+    running.push(() => operator.close());
+    const set = await operator.request("workspace-settings", { action: "set", key: "sensorOs", value: "idle,mic" }, "os");
+    expect(set.ok).toBe(true);
+    expect((set.result as { notice?: string }).notice).toContain("this owner runs the device profile and reads no desktop signals");
+    const cleared = await operator.request("workspace-settings", { action: "set", key: "sensorOs", value: "none" }, "none");
+    expect((cleared.result as { notice?: string }).notice).toBeUndefined();
+  });
+
   it("tells the device how long a reply may take to begin when Home's model is local (SER8 DEV-1)", async () => {
     const directory = directories.create();
     const { model } = lookingModel("Hello.");
@@ -2767,6 +2781,27 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const settings = (await device.request("device", { action: "settings" }, "s1")).result as { readonly replyWithinMs?: number };
     // The local connection's first-byte wait, which may include loading the model: longer than the simulator's 60 s.
     expect(settings.replyWithinMs).toBeGreaterThan(60_000);
+  });
+
+  it("tells the model the language an utterance was heard in, so a Bulgarian question is answered in Bulgarian (SER8 DEV-18)", async () => {
+    const directory = directories.create();
+    const requests: string[] = [];
+    const fixture = createFixtureModel({ turns: [{ text: "Слънчево е." }, { text: SUNNY }] });
+    await startDevice(directory, {
+      ...fixture,
+      stream: async (request, options) => {
+        requests.push(JSON.stringify(request));
+        return await fixture.stream(request, options);
+      },
+    });
+    const device = await attachDevice(directory);
+    expect((await device.request("device", { ...utterance("какво е времето навън", "bg1"), lang: "bg" }, "bg1")).ok).toBe(true);
+    await waitFor(() => requests.length === 1);
+    expect(requests[0]).toContain("The person said this message in Bulgarian: reply in Bulgarian.");
+    // No language heard, none said: the workspace's own language stands.
+    expect((await device.request("device", utterance("what is the weather outside", "en1"), "en1")).ok).toBe(true);
+    await waitFor(() => requests.length === 2);
+    expect(requests[1]).not.toContain("said this message in");
   });
 
   it("looks before the first model step when Home's model is local and reads images: one model call, with the picture", async () => {

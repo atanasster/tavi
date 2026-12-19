@@ -112,6 +112,8 @@ export const chat = {
   "chat.run.noOutput": "За този чат няма записан резултат.",
   "chat.run.stopping": "Спирам…",
   "chat.run.working": "Работя…",
+  "chat.run.waitingModel": "Чакам модела…",
+  "chat.run.writing": "Пиша…",
   "chat.run.step": "стъпка {step} от {of}: {content}",
   "chat.run.toolCalls": { one: "{count} извикване на инструмент", other: "{count} извиквания на инструменти" },
   "chat.model.label": "Модел на чата",

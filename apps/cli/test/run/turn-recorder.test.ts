@@ -35,6 +35,16 @@ describe("a turn as a person saw it", () => {
     });
   });
 
+  it("keeps the names of the files attached to the prompt, and none when there are none (UI-36)", () => {
+    const attached = createTurnRecorder("reply", "what is this?", ["mug.jpg", "notes.pdf"]).turn({
+      status: "completed",
+      finalText: "A mug.",
+    });
+    expect(attached.files).toEqual(["mug.jpg", "notes.pdf"]);
+    expect(TranscriptTurnSchema.safeParse(attached).success).toBe(true);
+    expect(createTurnRecorder("reply", "hi").turn({ status: "completed", finalText: "Hello." })).not.toHaveProperty("files");
+  });
+
   it("keeps the question a turn waits on, and bounds a tool's name as the stream does", () => {
     const recorder = createTurnRecorder("start", "pick one");
     recorder.observe({

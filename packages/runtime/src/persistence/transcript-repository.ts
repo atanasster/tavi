@@ -13,6 +13,7 @@ import {
   TRANSCRIPT_TEXT_MAX,
   TranscriptEntrySchema,
   TranscriptTurnSchema,
+  turnFileNames,
   textRef,
   TextRefSchema,
   type ChatNotice,
@@ -195,6 +196,8 @@ const record = (value: unknown): Record<string, unknown> | undefined => (isRecor
  */
 function redactIntent(intent: Record<string, unknown>): void {
   delete intent["prompt"];
+  // The names of the files the message carried go with its words.
+  delete intent["files"];
   for (const holder of [intent, record(intent["resume"])]) {
     if (holder === undefined) continue;
     delete holder["waitOutcome"];
@@ -281,9 +284,13 @@ function recoveredTurn(kind: string, intentJson: string, resultJson: string): Tr
             : result["reviewInterrupt"] !== undefined
               ? "review"
               : "waiting";
+    const files = turnFileNames([
+      { files: Array.isArray(intent?.["files"]) ? intent["files"].filter((name) => typeof name === "string") : [] },
+    ]);
     const parsed = TranscriptTurnSchema.safeParse({
       admissionKind: kind,
       prompt: prompt.slice(0, TRANSCRIPT_TEXT_MAX),
+      ...(files.length === 0 ? {} : { files }),
       items: [],
       truncated: true,
       outcome: {

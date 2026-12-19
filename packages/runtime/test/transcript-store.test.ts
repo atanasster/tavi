@@ -80,7 +80,7 @@ describe("reconciling a chat's history with its admissions", () => {
     store: SqliteStore,
     admissionId: string,
     at: string,
-    input: { kind?: string; prompt?: string; state?: string; result?: unknown; ran?: boolean } = {},
+    input: { kind?: string; prompt?: string; files?: string[]; state?: string; result?: unknown; ran?: boolean } = {},
   ): void => {
     store.handle
       .prepare(
@@ -90,7 +90,10 @@ describe("reconciling a chat's history with its admissions", () => {
         admissionId,
         `op-${admissionId}`,
         input.kind ?? "reply",
-        JSON.stringify(input.prompt === undefined ? {} : { prompt: input.prompt }),
+        JSON.stringify({
+          ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
+          ...(input.files === undefined ? {} : { files: input.files }),
+        }),
         input.state ?? "committed",
         JSON.stringify(input.result ?? { status: "completed", finalText: `answer to ${input.prompt}` }),
         at,
@@ -116,7 +119,7 @@ describe("reconciling a chat's history with its admissions", () => {
     settled(store, "adm-a", T(1), { kind: "start", prompt: "first" });
     transcripts.append({ taskId: "task-1", admissionId: "adm-a", turn: turn("first"), createdAt: T(1) });
     // Two turns ended and were never saved; a third is being saved now.
-    settled(store, "adm-b", T(2), { prompt: "second" });
+    settled(store, "adm-b", T(2), { prompt: "second", files: ["mug.jpg"] });
     settled(store, "adm-c", T(3), {
       prompt: "third",
       state: "failed",
@@ -153,9 +156,11 @@ describe("reconciling a chat's history with its admissions", () => {
       [3, "adm-c", "third"],
       [4, "adm-d", "fourth"],
     ]);
+    // The files its message carried come back with it (UI-36).
     expect(entries[1]!.turn).toEqual({
       admissionKind: "reply",
       prompt: "second",
+      files: ["mug.jpg"],
       items: [],
       truncated: true,
       outcome: { status: "completed", finalText: "answer to second" },
@@ -650,7 +655,8 @@ describe("forget reaches every copy the store keeps", () => {
         principalId: "alice",
         operationKey,
         kind: taskId === undefined ? "start" : "reply",
-        intent: { prompt },
+        // The old turn's message carried a file: its name goes with its words.
+        intent: operationKey === "op-old" ? { prompt, files: ["secret-plan.pdf"] } : { prompt },
         checkpointNamespace: "",
         ...(taskId === undefined ? {} : { taskId }),
         newTaskId: () => "chat",

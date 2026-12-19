@@ -55,8 +55,6 @@ export const setup = {
   "onboard.say.serviceWsl1": "Постоянна работа — {why}",
   "onboard.say.wsl1":
     "WSL1 не се поддържа: няма пространства от имена на ядрото на Linux, затова изолираната среда не може да работи. Премести дистрибуцията на WSL2 (wsl --set-version <distro> 2).",
-  "onboard.say.wslKeepRunning":
-    "WSL спира тази дистрибуция, а с нея и tavi serve, скоро след като се затвори последният ѝ терминал. В %USERPROFILE%\\.wslconfig под Windows задай vmIdleTimeout=-1 в [wsl2] и instanceIdleTimeout=-1 в [general] (WSL 2.5 или по-нов), после пусни веднъж wsl --shutdown.",
   "onboard.say.removed": "Премахнато. Пускай `tavi serve` ти, когато искаш канали и графици.",
   "onboard.say.runYourself": "Пускаш го ти",
   "onboard.say.unitExists":

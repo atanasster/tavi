@@ -121,6 +121,12 @@ export interface InvocationContext {
    */
   readonly scheduleNotify?: { readonly mode: "when-sent" | "if-changed"; readonly lastDeliveredHash?: string | undefined } | undefined;
   /**
+   * The language a device heard the person speak this turn in, whenever it said one, the workspace's own included: a
+   * device's utterance heard in Bulgarian in an English workspace is answered in Bulgarian (SER8 DEV-18). Stamped by the workflow at admission
+   * (`AdmitInput.replyLanguage`). Mirrored in `InvocationContextSchema`.
+   */
+  readonly replyLanguage?: Locale | undefined;
+  /**
    * The messaging connection a turn held to `messaging` came in on: its own
    * reply target's, or carried down from a spawning turn as `heldChannel` is
    * (the delegation row). Set by the workflow at every admission. It names

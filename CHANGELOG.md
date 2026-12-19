@@ -8,6 +8,57 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A spoken turn heard in another language than the workspace's is answered
+  in that language: a Bulgarian question in an English workspace no longer
+  gets an English reply. A spoken reply no longer reads out the runtime's
+  bounds ("I can't make any more tool calls now", "I'm done for now")
+  (SER8 DEV-18).
+- `tavi tasks list` lists the tasks instead of looking for a task named
+  "list"; `tavi display list` names a pairing code still waiting to be typed
+  on a screen; `tavi ui --listen` on the address of an interface that is
+  down (docker0 with no container) says so and lists the addresses that are
+  up; `tavi sensor review` with nothing learned no longer tells a person to
+  turn on learning that is already on (SER8 DEV-18).
+- `tavi config set sensor.os` on a device's owner warns that it saves the
+  setting but reads no desktop signals there, and `tavi doctor` on a device
+  profile shows video on without FFmpeg as a note with how to turn it off,
+  not as a failure (SER8 DEV-18).
+- On a setup where every model connection is local only, Welcome's web
+  search step offers SearXNG first and says where search queries go: the
+  chosen provider receives each one, so they leave the computer even though
+  the models do not. Plugins marks a built-in that sends what it is asked to
+  outside services, such as flight search's "reaches kiwi.com, google.com"
+  (SER8 UI-11, UI-28).
+- Welcome's **Keep Tavi running** step, and the Setup checklist on Home,
+  give the command for the owner that is running: `tavi setup service
+  --data-dir <dir>` when it uses a data directory other than the default,
+  and on WSL2 the note on keeping the distribution running (SER8 UI-12).
+- An idea on Welcome's last step that uses the web says when no web search
+  provider is set up: Tavi can open pages it is given but cannot search for
+  them until one is added in Settings → Web search (SER8 UI-14).
+- Welcome's last step, and its done page, name the steps not set up yet and
+  where to finish them later: the Setup checklist on Home, or `tavi setup`
+  in a terminal. Before, *Try it* left Welcome without a word on what was
+  skipped (SER8 UI-15).
+- A chat's running turn says whether it is waiting for the model ("Waiting
+  for the model…") or writing ("Writing…"), not only "Working…": a busy
+  local server can hold a turn for minutes before its first word, and the
+  page now shows that wait apart from the reply streaming. The person's saved
+  name stays one line of at most 80 characters, and is quoted as data where
+  it reaches the model (UI-23).
+- Opening or reloading the web UI draws the app's frame — header, sidebar and
+  main column — at once, with "Connecting to the owner…" inside it, instead
+  of a bare line on an empty page (UI-30).
+- The chats list says a finished chat is working as soon as its next message
+  is sent, and how that turn ended once it does, instead of keeping
+  "completed" until the list is read again (UI-32).
+- A message's attached files stay on it after a reload or when the chat is
+  opened again: the owner keeps their names with the message and its saved
+  turn, and the chat shows them as it did when sent (UI-36).
+- On Linux, a `sandbox.run` whose output lists the sandbox's placeholders for
+  protected names (`HEAD`, `mise.toml`, `lefthook.yml`, …) that are not on
+  disk says so in its result's `placeholders`, so a listing is not read as
+  files the folder has. The protection itself is unchanged.
 - A device says the first turn it starts in Home after the owner restarts.
   The turn ran and was saved, but the device was told nothing of it and
   `tavi device simulate` waited out `--within`.

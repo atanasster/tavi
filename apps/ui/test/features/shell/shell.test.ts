@@ -433,3 +433,46 @@ describe("Home's stored title", () => {
     ).toBe("Home");
   });
 });
+
+describe("a finished chat's next turn in the chats list (UI-32)", () => {
+  const row = {
+    taskId: "t",
+    workspaceId: "default",
+    status: "completed" as const,
+    origin: "web" as const,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:01:00Z",
+    needs: [],
+    counts: { admissions: 1, tools: 0 },
+  };
+  const directory = { rows: [row], needs: [], loading: false, needsTruncated: false };
+  const listed = (runs: readonly CanvasRun[]) => directoryRows({ connection: "ready", runs, directory }, "default")[0];
+
+  it("is working from the moment it is sent, before the owner's first event", () => {
+    const sent = run("next", { continues: "t" }, { taskId: "t", status: "idle" });
+    expect(listed([sent])).toMatchObject({ status: "submitted", updatedAt: row.updatedAt });
+    const started = run("next", { continues: "t", lastAt: "2026-01-01T00:02:00Z" }, { taskId: "t", status: "running" });
+    expect(listed([started])?.status).toBe("working");
+  });
+
+  it("says how the turn ended once it has, before the list is read again", () => {
+    const failed = run(
+      "next",
+      { lastAt: "2026-01-01T00:03:00Z" },
+      { taskId: "t", status: "failed", outcome: { kind: "failed", errorCode: "PROVIDER", message: "down" } },
+    );
+    expect(listed([failed])?.status).toBe("failed");
+    const done = run("next", { lastAt: "2026-01-01T00:03:00Z" }, { taskId: "t", status: "completed" });
+    expect(listed([done])?.status).toBe("completed");
+  });
+
+  it("keeps the list's word for a turn the list has already seen, one read back from the record, and a queued prompt", () => {
+    const older = run("old", { lastAt: "2026-01-01T00:00:30Z" }, { taskId: "t", status: "running" });
+    expect(listed([older])?.status).toBe("completed");
+    const restored = run("r", { restored: true }, { taskId: "t", status: "idle" });
+    expect(listed([restored])?.status).toBe("completed");
+    const finished = run("done", { lastAt: "2026-01-01T00:01:00Z" }, { taskId: "t", status: "completed" });
+    const queued = run("q", { continues: "t", queued: true }, { taskId: "t", status: "idle" });
+    expect(listed([finished, queued])?.status).toBe("completed");
+  });
+});

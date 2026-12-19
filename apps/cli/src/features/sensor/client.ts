@@ -351,7 +351,10 @@ function review(
     return EXIT.ok;
   }
   if (statements.length === 0) {
-    io.stdout("Nothing learned yet. With tavi config set sensor.learn on, the device learns from the times you let it speak or stop it.\n");
+    // True whether learning is on or not: it read as advice to turn on what was already on (SER8 DEV-18).
+    io.stdout(
+      "Nothing learned yet. While sensor.learn is on (tavi config get sensor.learn says if it is), the device learns from the times you let it speak or stop it.\n",
+    );
     return EXIT.ok;
   }
   const lines = statements.map(

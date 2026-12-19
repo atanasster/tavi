@@ -20,6 +20,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVerifyGate, onboardingCommand, type OnboardingCommandDependencies } from "../../src/features/onboard/owner.js";
 import { liveOnboardingFacts, serviceState, unitNamesDataDirectory, type OnboardingFactSources } from "../../src/features/onboard/facts.js";
 import { onboardingTurnRecorder } from "../../src/features/onboard/verification.js";
+import { ownerServiceHost } from "../../src/features/onboard/owner-dependencies.js";
+import { defaultDataDirectory } from "../../src/shared/data-directory.js";
 import { renderServiceUnit } from "../../src/features/service/unit.js";
 import { SqliteStore } from "../support/database-fixture.js";
 
@@ -328,6 +330,38 @@ async function sources(
     },
   };
 }
+
+describe("where the owner runs, for Keep Tavi running (SER8 UI-12)", () => {
+  it("is in the status the canvas reads, when the owner says it", async () => {
+    const host = { dataDirectory: "/srv/tavi-qa", defaultDataDirectory: false, platform: "linux", wsl: 2 as const, wslKeepRunning: true };
+    const { call } = await fixture({ serviceHost: () => host });
+    expect((await call({ action: "status" })).serviceHost).toEqual(host);
+    const offline = await fixture();
+    expect((await offline.call({ action: "status" })).serviceHost).toBeUndefined();
+  });
+
+  it("calls the data directory default only when a bare command in a terminal would pick it, and gives the WSL note while due", () => {
+    const env = { HOME: "/home/me", XDG_DATA_HOME: "/home/me/.data" };
+    const bare = defaultDataDirectory(env);
+    // `TAVI_DATA_DIR` is this process's: a terminal's `tavi setup service` does not have it.
+    expect(ownerServiceHost(bare, { ...env, TAVI_DATA_DIR: "/elsewhere" }, "linux", undefined)).toEqual({
+      dataDirectory: bare,
+      defaultDataDirectory: true,
+      platform: "linux",
+    });
+    expect(ownerServiceHost("/home/me/tavi-qa/data", env, "linux", 2, () => true)).toEqual({
+      dataDirectory: "/home/me/tavi-qa/data",
+      defaultDataDirectory: false,
+      platform: "linux",
+      wsl: 2,
+      wslKeepRunning: true,
+    });
+    // `.wslconfig` already keeps WSL running, and WSL1 has no such note: none is due.
+    expect(ownerServiceHost(bare, env, "linux", 2, () => false)).not.toHaveProperty("wslKeepRunning");
+    expect(ownerServiceHost(bare, env, "linux", 1, () => true)).toMatchObject({ wsl: 1 });
+    expect(ownerServiceHost(bare, env, "linux", 1, () => true)).not.toHaveProperty("wslKeepRunning");
+  });
+});
 
 describe("live onboarding facts", () => {
   it("reads the default target with its credential revision, which a key rotated in place changes", async () => {

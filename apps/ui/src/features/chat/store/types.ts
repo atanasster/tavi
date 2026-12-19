@@ -272,6 +272,8 @@ export interface RememberedTask {
 /** A task to read back: `cancelled` is its cancel's reason, when the caller has read its record. */
 export interface RestoredTask extends RememberedTask {
   readonly cancelled?: string;
+  /** The files each recorded prompt carried, by name, in the prompts' order (`promptFilesOf`): shown on its message. */
+  readonly promptFiles?: readonly (readonly string[])[];
 }
 
 export interface TaskMemory {

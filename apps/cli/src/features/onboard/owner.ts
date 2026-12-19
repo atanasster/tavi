@@ -23,6 +23,7 @@ import {
   type OnboardingProviderAnswer,
   type OnboardingReachedAnswer,
   type OnboardingResetAnswer,
+  type OnboardingServiceHost,
   type OnboardingStatus,
   type OnboardingStepKind,
   type OnboardingSurface,
@@ -94,6 +95,8 @@ export interface OnboardingCommandDependencies {
   };
   /** A connection and model as verify checks them, for a verify of a target that is not a role yet. */
   readonly target?: (connectionId: string, model: string) => Promise<NonNullable<OnboardingLiveFacts["model"]["main"]> | undefined>;
+  /** Where this owner runs, for the keep-running step's command (SER8 UI-12); absent offline. */
+  readonly serviceHost?: () => OnboardingServiceHost;
   /** One verify in flight per workspace and role, none again within 5 s; one gate per owner. */
   readonly verifyGate?: OnboardingVerifyGate;
   /** The owner's OpenRouter sign-ins, in its callback router; absent, `sign-in` is refused. */
@@ -284,7 +287,11 @@ export async function onboardingStatus(
   const status = statusOf(deps, workspaceId, facts, records, resolved.flow, surface, resolved.fallback);
   // The funnel is this machine's own record, beside what live state says.
   const funnel = await deps.repositories.onboarding.funnel(workspaceId);
-  const offered = { ...status, ...(deps.chatGpt === undefined ? {} : { chatGptSignIn: true }) };
+  const offered = {
+    ...status,
+    ...(deps.chatGpt === undefined ? {} : { chatGptSignIn: true }),
+    ...(deps.serviceHost === undefined ? {} : { serviceHost: deps.serviceHost() }),
+  };
   return Object.keys(funnel).length === 0 ? offered : { ...offered, funnel };
 }
 

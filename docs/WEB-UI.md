@@ -114,7 +114,10 @@ list is compact, its rows at its search field's size.
 
 Chats are grouped by **Needs you**, **Working**, then **Stopped**, **Failed** and
 **Completed** by day, newest day first, in the workspace's time zone: what a
-fleet is read for is which one needs you, not which is newest. A chat you
+fleet is read for is which one needs you, not which is newest. A finished chat
+you send another message in moves under **Working** as soon as it is sent, and
+under how that turn ended once it does, without waiting for the list to be
+read again. A chat you
 stopped is not done, so it has a heading of its own, and a reply goes on in it; so does one that failed. A pen marks a chat with instructions of its own, and a
 bookmark with a count the notes it keeps.
 
@@ -444,7 +447,10 @@ running one. A photo needs no PDF or video tools; one a model could not be
 shown (too many pixels, a damaged header) is refused when it is sent. Other
 binary files are refused with a note saying so. Your message shows its files as
 badges under your words: an uploaded file by its name, and a text file by its
-name too, which opens its whole content in a dialog when you press it.
+name too, which opens its whole content in a dialog when you press it. The
+owner keeps an uploaded file's name with the message and its saved turn, so
+the badge is still there after a reload or when the chat is opened again; a
+turn saved before an update shows its words alone.
 Remove a file chip before sending to exclude it. A completed PDF fill shows a
 review panel: the filled pages on the left; on the right every value with its
 source and check, what was left blank for you, and a Download button for the
@@ -1160,7 +1166,13 @@ you; see [IDEAS.md](IDEAS.md). `/welcome` (and `/welcome/<stepId>`, `?all=1` for
 every step) is setup's Welcome; see [ONBOARDING.md](ONBOARDING.md). Its rail,
 under the steps, has the language picker on every step; on a workspace with
 no language set yet, Welcome starts in Bulgarian when that is the first of the
-browser's languages Tavi speaks.
+browser's languages Tavi speaks. On a setup where every model connection is
+local only, the web search step offers SearXNG first and says that the chosen
+provider receives every search query. **Keep Tavi running** gives the command
+for the owner that runs the page (`tavi setup service --data-dir <dir>` when
+its data directory is not the default) and, on WSL2, the `.wslconfig` note.
+The last step names the steps not set up yet and where to finish them later,
+and an idea that uses the web says when no search provider is set up.
 
 ## Settings
 
@@ -1315,7 +1327,9 @@ tabs above the page. It has these views:
   disable, and edit an installed plugin's settings. Tavi's other built-ins are
   folded under **Built in · N** (opened when one is off or not ready), and the
   core ones, which cannot be turned off, under **Core (always on)**. A plugin
-  with more than three tools folds them under **Tools · N**. An enabled
+  with more than three tools folds them under **Tools · N**. A built-in that
+  sends what it is asked to outside services says which, such as flight
+  search's **reaches kiwi.com, google.com**. An enabled
   plugin the owner has not loaded yet is badged **loads at next start**; one
   that only adds to the canvas applies at once, and `tavi.sensors`, which the
   owner loads when it is first wanted, gets no such badge either. Each
@@ -1342,7 +1356,9 @@ does not offer saved logins in them or offer to save a key as a password.
 ## Routes
 
 Each page has its own path, so a refresh, a bookmark or **Back** lands where you
-were:
+were. While a fresh page connects, it draws its frame at once — the header,
+the sidebar and the main column — and says **Connecting to the owner…** in
+the main column until the chat or page is ready:
 
 | Path | Page |
 | :--- | :--- |
@@ -1407,7 +1423,10 @@ failed, plus the connection and what your next prompt will do. Every turn is
 labelled (`you:`, `assistant:`, `tool:`, `permission required:`) so the
 transcript can be searched, focus stays in the prompt box while an answer
 streams, and the page honours `prefers-reduced-motion`. While a turn runs, three
-bouncing dots under its latest output say it is still working.
+bouncing dots under its latest output say it is still working, and in what way:
+**Waiting for the model…** until the model's first word (a busy local server
+can hold a turn for minutes before it answers), **Writing…** while its reply
+streams, and **Working…** while a tool runs.
 
 Notes an action leaves ("Saved.", a model picked, what a chats search found)
 are said through that same region, so none is missed for appearing at the same

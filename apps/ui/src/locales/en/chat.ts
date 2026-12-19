@@ -107,6 +107,8 @@ export const chat = {
   "chat.run.noOutput": "No recorded output is available for this chat.",
   "chat.run.stopping": "Stopping…",
   "chat.run.working": "Working…",
+  "chat.run.waitingModel": "Waiting for the model…",
+  "chat.run.writing": "Writing…",
   "chat.run.step": "step {step} of {of}: {content}",
   "chat.run.toolCalls": { one: "{count} tool call", other: "{count} tool calls" },
   "chat.model.label": "Chat model",

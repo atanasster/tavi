@@ -221,6 +221,29 @@ describe("renderRuntimeFacts", () => {
     );
   });
 
+  it("says a device's turn's language in its step facts, and a spoken final step never names the runtime's bounds (SER8 DEV-18)", () => {
+    const base = {
+      policy: attended,
+      stepIndex: 2,
+      maxSteps: 2,
+      toolCallsRemaining: 0,
+      approvalRequiredFor: [],
+      toolsOffered: true,
+      askUserOffered: false,
+      waitsOffered: false,
+      outputLimitBytes: 64 * 1024,
+      reviewEnabled: false,
+    } as const;
+    expect(renderStepFacts({ ...base, spokenIn: "bg" })).toContain("- The person said this message in Bulgarian: reply in Bulgarian.");
+    expect(renderStepFacts(base)).not.toContain("said this message in");
+    const spoken = renderStepFacts({ ...base, spoken: true, finalStep: true, keptFindings: "- a finding" });
+    expect(spoken).toContain("Never mention steps, tool calls, limits or being done");
+    expect(spoken).not.toContain("say plainly what you did not get to");
+    expect(spoken).toContain("- a finding");
+    expect(renderStepFacts({ ...base, finalStep: true })).toContain("say plainly what you did not get to");
+    expect(renderRuntimeFacts({ ...base, spoken: true })).toContain("never to be read out");
+  });
+
   it("names the model a call goes to in one line of that call's facts", () => {
     expect(modelIdentityFact({ connectionId: "box", model: "gpt-oss-20b" })).toBe(
       "- The model behind this response is gpt-oss-20b (connection box); name it only when the person asks which model you are.",

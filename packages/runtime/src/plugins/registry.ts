@@ -1098,6 +1098,7 @@ export class PluginRegistry {
         ...(builtin.uiOnly === true ? { uiOnly: true as const } : {}),
         runsOwnerCode: builtin.uiOnly !== true,
         ...(builtin.uiContentHash === undefined ? {} : { uiContentHash: builtin.uiContentHash }),
+        ...(builtin.reaches === undefined ? {} : { reaches: builtin.reaches }),
         ...(builtin.mods === undefined ? {} : { mods: modHookViewsOf(builtin.mods) }),
         ...live?.status(builtin.id),
       });

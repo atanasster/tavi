@@ -27,6 +27,7 @@ import {
   type WorkflowInvokeOptions,
   type WorkflowPort,
   TURN_STOPPED_MESSAGE,
+  turnFileNames,
   bargeInStop,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
@@ -779,7 +780,7 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
       /** The first turn of a task that had none: it begins the task's stream, as a start does. */
       let firstTurn = false;
       let admissionId: string | undefined;
-      const recorder = createTurnRecorder(input.kind, input.prompt);
+      const recorder = createTurnRecorder(input.kind, input.prompt, input.resume === undefined ? turnFileNames(input.inbound) : []);
       /** Every event this admission publishes goes through here, so a held text delta never falls behind another. */
       const stream = createDeltaCoalescer(publish);
       /**

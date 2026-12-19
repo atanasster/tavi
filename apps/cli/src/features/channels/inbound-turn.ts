@@ -153,13 +153,20 @@ export function inboundTurnOf(
   if (!options.sendersTask) return whole(HEADINGS.member, "chat-other", `member:${event.connectionId}:${event.externalSenderId}`);
   if (options.email && event.senderAuthentication !== "pass") return whole(HEADINGS.unverified, "email");
   const parts = inboundParts(event);
+  // The person's own files, by name, on the first attachment block: saved with the turn so a chat read back shows them.
+  const files = (event.attachments ?? []).map(({ artifactId, filename }) => filename ?? artifactId);
+  let named = false;
   const inbound = parts.quoted.map((part) => {
     if (event.forwarded !== undefined) {
       const origin = event.forwarded.origin;
       return block(origin === undefined ? part.text : `(first written by: ${origin})\n${part.text}`, HEADINGS.forward, "chat-forward");
     }
-    if (part.kind === "attachment")
-      return block(part.text, HEADINGS.attachment, "attachment", `member:${event.connectionId}:${event.externalSenderId}`);
+    if (part.kind === "attachment") {
+      const attached = block(part.text, HEADINGS.attachment, "attachment", `member:${event.connectionId}:${event.externalSenderId}`);
+      if (named || files.length === 0) return attached;
+      named = true;
+      return { ...attached, files };
+    }
     const heading = part.kind === "forwarded" ? HEADINGS.emailForward : part.kind === "unparsed" ? HEADINGS.unparsed : HEADINGS.quoted;
     return block(part.text, heading, "email", domain === undefined ? undefined : `host:${domain}`, domain);
   });

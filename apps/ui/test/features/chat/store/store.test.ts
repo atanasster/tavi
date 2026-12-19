@@ -1880,9 +1880,13 @@ describe("the canvas store", () => {
       await settle();
       twoTurns(fake.subscribes[0]?.options.onEvent);
       expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["", ""]);
-      answerRecord({ ok: true, result: { task: { status: "completed" }, admissions: ran("name a colour", "another") } });
+      const admissions = ran("name a colour", "another");
+      // The second message carried a photo: the record keeps its name beside the prompt (UI-36).
+      const withFile = [admissions[0], { ...admissions[1], intent: { prompt: "another", files: ["mug.jpg"] } }];
+      answerRecord({ ok: true, result: { task: { status: "completed" }, admissions: withFile } });
       await settle();
       expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["name a colour", "another"]);
+      expect(store.getSnapshot().runs.map((run) => run.fileNames)).toEqual([undefined, ["mug.jpg"]]);
     });
 
     it("keeps each replayed turn's own prompt when the chat is taken up again from its record", async () => {
@@ -1994,6 +1998,8 @@ describe("the canvas store", () => {
           outcome: { status: "completed", finalText: `answer ${seq}` },
           // The newest turn read a page: its links are drawn as they streamed.
           ...(seq === 3 ? { tainted: true, knownUrls: ["https://docs.example/"] } : {}),
+          // Its message carried a photo: the chip comes back with it (UI-36).
+          ...(seq === 3 ? { files: ["mug.jpg"] } : {}),
         },
         createdAt: "2026-10-04T00:00:00.000Z",
       });
@@ -2019,6 +2025,7 @@ describe("the canvas store", () => {
         [undefined, undefined],
         [true, ["https://docs.example/"]],
       ]);
+      expect(runs.map((run) => run.fileNames)).toEqual([undefined, ["mug.jpg"]]);
       expect(store.getSnapshot().earlier).toEqual({ "task-1": 2 });
       store.loadEarlier("task-1");
       await settle();

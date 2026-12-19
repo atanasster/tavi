@@ -82,6 +82,10 @@ describe("doctor's text summary", () => {
   it("ticks Video when FFmpeg is there, and crosses it when video is on without FFmpeg", () => {
     expect(line(doctorSummary(report({ video: { enabled: true, ffmpeg: "9.0.2" } })), "Video")).toBe("✓ Video: on, ffmpeg 9.0.2");
     expect(line(doctorSummary(report({ video: { enabled: true, ffmpeg: "missing" } })), "Video")).toBe("✗ Video: on, ffmpeg missing");
+    // A device's owner, set up for speech, is not failing for want of FFmpeg: a note, with how to turn video off (SER8 DEV-18).
+    const device = doctorSummary(report({ runtime: { deviceProfile: true }, video: { enabled: true, ffmpeg: "missing" } }));
+    expect(line(device, "Video")).toBe("– Video: on, ffmpeg missing");
+    expect(device).toContain("turn them off with tavi config set video.enabled off");
     expect(line(doctorSummary(report({ video: { enabled: false } })), "Video")).toBe("– Video: off");
   });
 

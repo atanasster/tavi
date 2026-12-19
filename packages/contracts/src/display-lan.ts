@@ -71,7 +71,12 @@ export interface PairedScreen {
 
 export type DisplayResult =
   | { readonly action: "pair"; readonly name: DisplayScreenName; readonly code: string; readonly expiresInMs: number }
-  | { readonly action: "list"; readonly screens: readonly PairedScreen[] }
+  | {
+      readonly action: "list";
+      readonly screens: readonly PairedScreen[];
+      /** Names a pairing code waits for, not typed on a screen yet. */
+      readonly waiting?: readonly { readonly name: string; readonly expiresInMs: number }[];
+    }
   | { readonly action: "remove"; readonly removed: boolean }
   | { readonly action: "set"; readonly screen: PairedScreen }
   | { readonly action: "redeem"; readonly name: DisplayScreenName; readonly token: string }

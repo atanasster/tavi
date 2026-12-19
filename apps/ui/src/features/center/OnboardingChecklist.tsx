@@ -6,7 +6,7 @@ import {
   type OnboardingFlowAnswer,
   type OnboardingStatus,
   type OnboardingStepKind,
-  SERVICE_SETUP_COMMAND,
+  serviceSetupCommand,
   modelUnverified,
 } from "@tavi/contracts";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -66,12 +66,12 @@ export function promiseWords(nextAt: string, now: Date, timeZone?: string): stri
 }
 
 /** A row's words: the step's own detail, and where a step this canvas cannot do is done. */
-function rowDetail(step: OnboardingStatus["steps"][number] | undefined): string {
+function rowDetail(step: OnboardingStatus["steps"][number] | undefined, host: OnboardingStatus["serviceHost"]): string {
   if (step === undefined) return "";
   const detail = onboardingStepDetail(step, translateCore);
   if (step.elsewhere !== "cli") return detail;
   // Installing the service is a terminal's: channels and schedules stop with `tavi serve` until it is done.
-  const command = step.kind === "service" ? SERVICE_SETUP_COMMAND : "tavi onboard";
+  const command = step.kind === "service" ? serviceSetupCommand(host) : "tavi onboard";
   return detail === ""
     ? translateNow("center.onboarding.inTerminal", { command })
     : translateNow("center.onboarding.detailInTerminal", { detail, command });
@@ -173,7 +173,10 @@ export function OnboardingChecklist({
       kind,
       step: flow.flow.steps.find((step) => step.kind === kind),
       title: undefined as string | undefined,
-      detail: rowDetail(status.steps.find((step) => step.kind === kind)),
+      detail: rowDetail(
+        status.steps.find((step) => step.kind === kind),
+        status.serviceHost,
+      ),
     }))
     .filter((row) => row.step !== undefined);
   // A failed fast model leaves the model step done, but Ideas and summaries run on it.

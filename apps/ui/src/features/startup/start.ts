@@ -30,6 +30,8 @@ export interface PageHost {
   readonly connect: (secret: string) => Promise<TaviClient>;
   /** Show a line in place of the canvas. */
   readonly message: (text: string) => void;
+  /** Say the page is connecting, inside the app's frame drawn at once (UI-30); without it, a line as `message`. */
+  readonly connecting?: (text: string) => void;
   /** Render the canvas over a connected client. */
   readonly render: (client: TaviClient) => void;
 }
@@ -56,7 +58,7 @@ export async function startPage(host: PageHost): Promise<void> {
   }
   const reused = "reused" in session && session.reused;
   if (!reused && storage !== undefined) writeStored(SESSION_SECRET_KEY, session.secret, storage);
-  host.message(translateNow("app.start.connecting"));
+  (host.connecting ?? host.message)(translateNow("app.start.connecting"));
   let client: TaviClient;
   try {
     client = await host.connect(session.secret);

@@ -9,6 +9,7 @@ import type { CheckpointQueryPort } from "./checkpoint-query.js";
 import type { InvocationContext } from "./invocation.js";
 import type { AdmissionKind, AdmissionOutcome, ChatKind } from "./tasks.js";
 import type { FirstCall } from "../workflow-state.js";
+import type { Locale } from "../i18n.js";
 import type { WorkflowInterrupt, WorkflowResumeDecision, WorkflowReviewInterrupt, WorkflowWaitInterrupt } from "./workflow-interrupts.js";
 
 /**
@@ -118,6 +119,11 @@ export interface AdmitInput {
    * a resume.
    */;
   readonly firstCalls?: readonly FirstCall[];
+  /**
+   * The language the person spoke this turn in, when the caller heard it (a device's utterance): stamped on the
+   * turn's context (`InvocationContext.replyLanguage`), so the model replies in it. Ignored on a resume.
+   */
+  readonly replyLanguage?: Locale;
 }
 
 /** One `AdmitInput.inbound` block: whose words they are (`label`), and a short line saying so, written by the host. */
@@ -126,6 +132,12 @@ export interface InboundBlock {
   readonly label: ContentLabel;
   /** What the block is, in the runtime's words (`A message from another member of this chat`); never the sender's. */
   readonly heading: string;
+  /**
+   * The files an attachment block names, by the names they came with (an artifact id for one with none): kept
+   * in the admission's intent and with its saved turn (`TranscriptTurn.files`), so a chat read back shows the
+   * message's files as it was sent. Never part of what the model reads; the block's `text` names them for that.
+   */
+  readonly files?: readonly string[];
 }
 
 /**

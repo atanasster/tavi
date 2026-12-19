@@ -157,6 +157,9 @@ export const onboarding = {
   "onboard.signIn.endedBefore": "The ChatGPT sign-in ended before it began",
   "onboard.signIn.noKeyIssued": "OpenRouter did not issue a key (HTTP {status}); sign in again, or paste a key instead",
   "onboard.signIn.noKey": "OpenRouter answered without a key; sign in again, or paste a key instead",
+  // Said by `tavi setup service` and Welcome's Keep Tavi running step on WSL2 (SER8 UI-12).
+  "onboard.say.wslKeepRunning":
+    "WSL stops this distribution, and tavi serve with it, soon after its last terminal closes. In %USERPROFILE%\\.wslconfig on Windows set vmIdleTimeout=-1 under [wsl2] and instanceIdleTimeout=-1 under [general] (WSL 2.5 or later), then run wsl --shutdown once.",
   "onboard.signIn.timedOut": "The sign-in timed out",
   "onboard.signIn.cancelled": "The sign-in was cancelled",
   "onboard.signIn.accessDenied": "You didn't allow access. Nothing was connected.",

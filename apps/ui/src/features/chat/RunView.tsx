@@ -20,6 +20,7 @@ import { Approvals } from "./Approvals.js";
 import { FILES_ONLY_PROMPT, inlinedFilesOf } from "./attachments.js";
 import { MessageActions, type RewindOffer } from "./MessageActions.js";
 import { latestPlan, planStep } from "./plan.js";
+import { workingPhase, type WorkingPhase } from "./working-phase.js";
 import { replyFacts } from "./reply-facts.js";
 import { Reviews } from "./Reviews.js";
 import {
@@ -308,7 +309,10 @@ export const RunView = memo(function RunView({
       {/* Said only when the answer recorded is not what was picked here. */}
       {droppedShown ? <Notice>{withParts(t(droppedKey), { label: <strong>{dropped.label}</strong> })}</Notice> : null}
       {status === "running" && round === undefined && waiting === undefined && review === undefined ? (
-        <Working plan={latestPlan(transcript) ?? (earlierPlan === undefined ? undefined : latestPlan(earlierPlan))} />
+        <Working
+          phase={workingPhase(transcript)}
+          plan={latestPlan(transcript) ?? (earlierPlan === undefined ? undefined : latestPlan(earlierPlan))}
+        />
       ) : null}
       <div ref={ask} data-waiting={round === undefined ? undefined : ""}>
         <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} />
@@ -413,19 +417,26 @@ export const RunView = memo(function RunView({
  * A running turn's sign of life, under its latest output: three dots that
  * bounce (still for reduced motion), and with a plan, which of its steps is
  * under way (the plan itself is in the Activity tab). Not a live region: the
- * page's own announcer already says "Responding.".
+ * page's own announcer already says "Responding.". Its words say whether the model has yet to answer
+ * (a busy local server can hold the turn) or is writing (`workingPhase`).
  */
-function Working({ plan }: { readonly plan: readonly PlanItem[] | undefined }) {
+const PHASE_WORDS = {
+  waiting: "chat.run.waitingModel",
+  writing: "chat.run.writing",
+  working: "chat.run.working",
+} as const satisfies Record<WorkingPhase, string>;
+
+function Working({ phase, plan }: { readonly phase: WorkingPhase; readonly plan: readonly PlanItem[] | undefined }) {
   const t = useT();
   const at = plan === undefined ? undefined : planStep(plan);
   return (
-    <p className="run-working meta-sm">
+    <p className="run-working meta-sm" data-phase={phase}>
       <span className="working-dots" aria-hidden="true">
         <span />
         <span />
         <span />
       </span>
-      {t("chat.run.working")}
+      {t(PHASE_WORDS[phase])}
       {at === undefined ? null : <span className="truncate"> {t("chat.run.step", { step: at.step, of: at.of, content: at.content })}</span>}
     </p>
   );

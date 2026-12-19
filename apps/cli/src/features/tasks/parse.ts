@@ -266,7 +266,8 @@ export function parseDataDirOnly(command: "tasks" | "doctor", argv: readonly str
   });
   if (args === "help") return { command: "help", usage: command === "doctor" ? DOCTOR_USAGE : TASKS_DOCTOR_USAGE };
   const dataDirectory = args.flags.get("--data-dir");
-  const taskId = args.positionals[0];
+  // `tavi tasks list` is `tavi tasks`, as the other commands' `list` is: no task id is "list" (SER8 DEV-18).
+  const taskId = command === "tasks" && args.positionals[0] === "list" ? undefined : args.positionals[0];
   return {
     command,
     ...(dataDirectory === undefined ? {} : { dataDirectory }),

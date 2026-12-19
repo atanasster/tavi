@@ -1,8 +1,11 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 
 import {
   CONTENT_LABEL_LIMITS,
+  HOST_PROTECTED_NAMES,
+  PROJECT_PROTECTED_NAMES,
   SANDBOX_REACHED_NETWORK_DETAIL,
   SANDBOX_REQUEST_DOMAINS_MAX,
   type SandboxPort,
@@ -97,7 +100,8 @@ const SandboxRunInputSchema = z.object({
 
 /**
  * `sandbox.run`'s description on `platform`. It must stay within a tool description's 2,000 characters on every
- * platform: the Linux sandbox's placeholders for absent protected names are told in docs/SANDBOX.md, not here.
+ * platform: the Linux sandbox's placeholders for absent protected names are told in a run's result
+ * (`placeholderNote`), not here.
  */
 export function sandboxRunDescription(platform: NodeJS.Platform, base: SandboxBase): string {
   return `Run a program inside the sandboxed execution environment: \`command\` is the program (${platform === "win32" ? "python, git" : "python3, ls"}), \`args\` its arguments (["-c", "print(1)"]). A whole command line in \`command\` is split for you, and one that needs a shell (pipes, redirects, &&, globs, variables) runs as ${platform === "win32" ? "PowerShell (`pwsh` / `powershell.exe`)" : "`/bin/sh -c '<line>'`"} (\`ranAs\` says how it ran). \`stdin\` is text given to the program on standard input. A run stops after ${Math.round(base.resources.timeoutMs / 1000)} seconds, or \`timeoutMs\` up to ${Math.round(base.maxTimeoutMs / 1000)}, and keeps ${Math.round(base.resources.maxOutputBytes / 1024)} KiB of each of stdout and stderr, the first and last halves of a longer one, with how much was left out between them (\`truncated\` says when). \`HOME\` is a folder kept across turns, so caches and \`pip install --user\` persist. It runs in your working folder (\`cwd\` defaults to it, and a relative \`cwd\` or path resolves there) and may write only there and in folders attached read-write; the rest of the host is closed, and the network is off but for the domains the operator granted, reached through the run's own proxy (\`HTTPS_PROXY\` is set for you); \`networkRefused\` says when \`requestDomains\` may ask the person for more. ${scratchFilesHint(platform)} When a run hits a limit the result says which and what to do next: \`timedOut\`, \`writeRefused\`, \`networkRefused\`, \`limits\` (processes or CPU), \`askedEveryTime\`. The shell cannot write a repository's .git/hooks or .git/config, shell profiles or .vscode/.idea settings anywhere, though \`git init\`/\`git clone\` into a subfolder of your own folder work (no git hook runs), nor package managers' config (.npmrc, .yarnrc.yml, …) in a host or attached folder (use fs.edit); a run that changes a file the host runs on purpose (package.json, a Makefile, CLAUDE.md) names it in \`hostRunsChanged\`; in a host or attached folder it cannot write any \`.git\` at all, so \`git commit\` fails there too. Filesystem/network access is the operator's policy; only a person widens it, call by call.`;
@@ -247,10 +251,54 @@ export function registerSandboxRun(registry: ToolRegistry, sandbox: SandboxPort,
         ...limitsNote(result),
         ...askedNote(input),
         ...sensitiveNote(changedSensitiveFiles(sensitiveBefore, sensitiveFilesNow(hostFolders))),
+        ...placeholderNote(process.platform, result.stdout, policy.filesystem.allowWrite),
       };
       return untrusted ? { ...result, ...ran, ...labelled, [TOOL_UNTRUSTED_KEY]: true } : { ...result, ...ran, ...labelled };
     },
   });
+}
+
+/**
+ * The top-level names bubblewrap may show in a folder the shell writes though nothing is there: to keep the shell
+ * from creating a protected name, the Linux sandbox mounts an empty placeholder where it is absent (SER8 AIR-9).
+ */
+const PLACEHOLDER_NAMES: ReadonlySet<string> = new Set(
+  ["HEAD", ".git", ...PROJECT_PROTECTED_NAMES, ...HOST_PROTECTED_NAMES].map((name) => name.split("/")[0] ?? name),
+);
+
+/** The name a listing's line ends in: its last field, unquoted, without a folder's trailing slash or its path. */
+function listedName(line: string): string {
+  const field = line.trim().split(/\s+/u).at(-1) ?? "";
+  return (
+    field
+      .replace(/^["']|["'/]+$/gu, "")
+      .split("/")
+      .at(-1) ?? ""
+  );
+}
+
+/**
+ * On Linux, the protected names a run printed that are not on disk in the folders it writes: the sandbox's
+ * placeholders, said in the result so a listing is not read as files that exist. Told here, where it applies,
+ * and not in the tool's description, which stays within 2,000 characters.
+ */
+export function placeholderNote(
+  platform: NodeJS.Platform,
+  stdout: string,
+  writable: readonly string[],
+): { readonly placeholders?: string } {
+  if (platform !== "linux" || stdout === "" || writable.length === 0) return {};
+  // A listing's name is its line's last field (`ls`, `ls -l`, `find`): a word in other output, such as git's
+  // "HEAD -> main", is not a file it listed.
+  const printed = new Set(stdout.split(/\r?\n/u).map(listedName));
+  const absent = [...PLACEHOLDER_NAMES].filter(
+    // Missing from every folder it writes: wherever the run listed it, it was a placeholder.
+    (name) => printed.has(name) && writable.every((folder) => !existsSync(join(folder, name))),
+  );
+  if (absent.length === 0) return {};
+  return {
+    placeholders: `${absent.slice(0, 16).join(", ")}: the sandbox's empty placeholders for names it never lets the shell create, not files on disk (none is in ${unique(writable).join(", ")})`,
+  };
 }
 
 /** What a failed write says on each platform when the sandbox refused it: Seatbelt's EPERM, bubblewrap's read-only mounts. */

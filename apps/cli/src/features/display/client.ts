@@ -50,13 +50,18 @@ export async function displayCliCommand(options: ResolvedDataDirectory<DisplayCl
             `/display/ on the address tavi device ui --listen printed.\n`,
         );
         break;
-      case "list":
+      case "list": {
+        const waiting = (result.waiting ?? []).map(
+          (code) =>
+            `${code.name}: a pairing code is waiting to be typed on the screen (${String(Math.max(1, Math.ceil(code.expiresInMs / 60_000)))} min left)\n`,
+        );
         io.stdout(
-          result.screens.length === 0
+          result.screens.length === 0 && waiting.length === 0
             ? "No screen is paired. Pair one with tavi display pair <name>.\n"
-            : result.screens.map(screenLine).join(""),
+            : `${result.screens.map(screenLine).join("")}${waiting.join("")}`,
         );
         break;
+      }
       case "remove":
         io.stdout(result.removed ? `${name} is no longer paired.\n` : `No screen is paired as ${name}.\n`);
         break;

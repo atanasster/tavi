@@ -12,7 +12,9 @@ import { App } from "./App.js";
 import { createCanvasStore } from "./features/chat/store/store.js";
 import type { RememberedTask, TaskMemory } from "./features/chat/store/types.js";
 import type { PageNavigation } from "./features/shell/route.js";
+import { ConnectingShell } from "./features/startup/ConnectingShell.js";
 import { startPage, watchForNewLink } from "./features/startup/start.js";
+import { isPhone } from "./hooks/page.js";
 import { setLocale, storedLocale } from "./lib/i18n.js";
 import { readStoredJson, writeStoredJson } from "./lib/storage.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
@@ -64,6 +66,8 @@ adoptStyleNonce();
 const root = document.getElementById("root");
 if (root !== null) {
   const view = createRoot(root);
+  // The app's frame at once, before the language loads and the owner answers: the page never starts as a bare line.
+  view.render(<ConnectingShell phone={isPhone()} />);
   watchForNewLink({
     location: window.location,
     addEventListener: (type, listener) => window.addEventListener(type, listener),
@@ -84,6 +88,7 @@ if (root !== null) {
             <p>{text}</p>
           </main>,
         ),
+      connecting: (text) => view.render(<ConnectingShell text={text} phone={isPhone()} />),
       render: (client) =>
         view.render(
           <StrictMode>

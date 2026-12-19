@@ -4,7 +4,7 @@ import { errorMessage } from "@tavi/contracts/util";
 
 import { loadTaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
-import { cancelReasonOf, promptsOf, RECORD_READ } from "./record.js";
+import { cancelReasonOf, promptFilesOf, promptsOf, RECORD_READ, shownFiles } from "./record.js";
 import { without } from "./runs.js";
 import { refusedAs, said, type Said } from "./said.js";
 import type { CanvasRun, EndedTurn, RestoredTask } from "./types.js";
@@ -47,18 +47,21 @@ export function installReplay(ctx: StoreContext): void {
      * so it keeps them listed apart.
      */
     let recorded = resume ? undefined : prompts;
+    /** The files each recorded prompt carried, in the same order: drawn on its message as it was sent (UI-36). */
+    let recordedFiles = resume ? undefined : remembered.promptFiles;
     const pairPrompts = (): void => {
       const paired = recorded;
       if (paired === undefined || !replay.expected || replay.delivered < replay.expected || paired.length !== turns.length) return;
       // Paired once: the live events that follow must not repaint for it.
       recorded = undefined;
-      const byTurn = new Map(turns.map((id, index) => [id, paired[index]]));
+      const files = recordedFiles;
+      const byTurn = new Map(turns.map((id, index) => [id, { prompt: paired[index], files: files?.[index] }]));
       let changed = false;
       const runs = ctx.state.runs.map((run) => {
-        const prompt = byTurn.get(run.id);
+        const { prompt, files: names } = byTurn.get(run.id) ?? {};
         if (prompt === undefined || run.prompt !== "") return run;
         changed = true;
-        return { ...without(run, "recordedPrompts"), prompt };
+        return { ...without(run, "recordedPrompts"), prompt, ...shownFiles(names) };
       });
       if (changed) ctx.publish({ ...ctx.state, runs });
     };
@@ -70,6 +73,7 @@ export function installReplay(ctx: StoreContext): void {
           if (ctx.disposed || !answer.ok || replay.expected === 0) return;
           const read = promptsOf(answer.value);
           recorded = read;
+          recordedFiles = promptFilesOf(answer.value);
           cancelReason = cancelReasonOf(answer.value);
           ctx.update(first, (run) => ({ ...run, recordedPrompts: read }));
           pairPrompts();

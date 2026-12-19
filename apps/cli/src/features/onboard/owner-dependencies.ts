@@ -1,4 +1,4 @@
-import { localeOf, type ConnectableApp } from "@tavi/contracts";
+import { localeOf, type ConnectableApp, type OnboardingServiceHost } from "@tavi/contracts";
 
 import { appsOwnerCommand, operatorActor } from "../../server/config-commands.js";
 import { channelDescriptors } from "../channels/catalog.js";
@@ -9,6 +9,9 @@ import type { OnboardingCommandDependencies } from "./owner.js";
 import { liveOnboardingFacts, onboardingModelTarget, serviceState, type OnboardingFactSources } from "./facts.js";
 import { credentialsEncrypted } from "../credentials/store.js";
 import { chatGptPreviewEnabled } from "./previews.js";
+import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
+import { resolveDataDirectory } from "../../shared/data-directory.js";
+import { wslVersion } from "@tavi/node-kit";
 
 /**
  * What `onboarding` needs from a composed owner: live facts from each family's own services, the Ideas census, and
@@ -97,6 +100,7 @@ export function ownerOnboardingDependencies(
     // The owner's own environment: a service's holds only TAVI_SERVICE.
     detection: { env: process.env, fetch: globalThis.fetch, service: process.env["TAVI_SERVICE"] === "1" },
     ...(extras.config === undefined ? {} : { config: extras.config }),
+    serviceHost: () => ownerServiceHost(runtime.dataDirectory),
     verifyGate: runtime.onboarding.verifyGate,
     signIns: runtime.onboarding.signIns,
     ...(chatGptPreviewEnabled()
@@ -108,5 +112,28 @@ export function ownerOnboardingDependencies(
           },
         }
       : {}),
+  };
+}
+
+/**
+ * Where this owner runs, for the keep-running step's command (SER8 UI-12): its
+ * data directory and whether a bare `tavi setup service` in a terminal would
+ * pick the same one — the default, not this process's `TAVI_DATA_DIR` — and on
+ * WSL its version, with whether the `.wslconfig` note is still due.
+ */
+export function ownerServiceHost(
+  dataDirectory: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  wsl: 1 | 2 | undefined = wslVersion(platform),
+  wslNoteDue: () => boolean = () => wslKeepRunningHint() !== undefined,
+): OnboardingServiceHost {
+  const bare = resolveDataDirectory(undefined, { ...env, TAVI_DATA_DIR: undefined }, platform);
+  return {
+    dataDirectory,
+    defaultDataDirectory: bare === dataDirectory,
+    platform,
+    ...(wsl === undefined ? {} : { wsl }),
+    ...(wsl === 2 && wslNoteDue() ? { wslKeepRunning: true } : {}),
   };
 }

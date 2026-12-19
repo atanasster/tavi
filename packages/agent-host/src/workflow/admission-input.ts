@@ -9,6 +9,7 @@ import {
   INBOUND_MESSAGE_PREFIX,
   MAX_INBOUND_BLOCKS,
   TRIGGER_MESSAGE_PREFIX,
+  turnFileNames,
   type ContentLabel,
   type AdmitInput,
   type InboundBlock,
@@ -215,6 +216,15 @@ export function inboundIntentOf(input: AdmitInput): { readonly inbound?: string 
 }
 
 /**
+ * An admission intent's names of the files its message carried (`InboundBlock.files`): kept with the person's
+ * prompt so a chat read back from its record shows them on the message, and erased with it (`redactIntent`).
+ */
+export function filesIntentOf(input: AdmitInput): { readonly files?: readonly string[] } {
+  const files = turnFileNames(input.inbound);
+  return files.length === 0 ? {} : { files: [...files] };
+}
+
+/**
  * The URL keys of an admission's inbound blocks, for the
  * `knownUrls` channel: known as a tool result's are, since the block is
  * untrusted quoted content rather than the person's message — except a URL
@@ -277,6 +287,7 @@ export function withoutWorkflowFields(context: InvocationContext): InvocationCon
     chatMemoryMode: _chatMemoryMode,
     scheduleDelivery: _scheduleDelivery,
     scheduleNotify: _scheduleNotify,
+    replyLanguage: _replyLanguage,
     ...rest
   } = context;
   return rest;

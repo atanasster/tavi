@@ -3851,6 +3851,19 @@ async function dispatchCommand(
       // The OS probes turned on or off are read, or not, from now.
       if (answer.ok && value.key === "sensorOs" && value.action !== "get" && !runtime.memoryProfile.deviceProfile)
         await refreshOsProbes(runtime, state);
+      // A device's owner reads no desktop signals: saved, it is said to do nothing here (SER8 DEV-18).
+      if (answer.ok && value.key === "sensorOs" && value.action === "set" && runtime.memoryProfile.deviceProfile) {
+        const result = answer.result;
+        if (result !== undefined && (result.settings.sensorOs ?? []).length > 0)
+          return {
+            ...answer,
+            result: {
+              ...result,
+              notice:
+                "sensor.os is saved, but this owner runs the device profile and reads no desktop signals (idle, microphone, power, focus): it takes effect on a desktop owner of this data directory",
+            },
+          };
+      }
       // A home system added, changed or removed is connected to, or let go, from now.
       if (answer.ok && value.key === "sensorSources" && value.action !== "get") await refreshSensorSources(runtime, state);
       // A camera listed or taken off is in camera.look's description from the next turn.
@@ -4248,6 +4261,8 @@ async function dispatchCommand(
               // A new utterance moves past a round left waiting (a turn the person walked away from): never refused for it.
               {
                 supersedeRound: true,
+                // A Bulgarian question in an English workspace is answered in Bulgarian (SER8 DEV-18).
+                ...(turn.heardIn === undefined ? {} : { replyLanguage: turn.heardIn }),
                 ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }),
                 ...(intoChat === undefined ? {} : { intoChat }),
               },
@@ -4588,11 +4603,17 @@ async function dispatchCommand(
             };
           return { ok: true, result: { action: "pair", name: value.name, ...code } satisfies DisplayResult };
         }
-        case "list":
+        case "list": {
+          const waiting = pairings.waiting();
           return {
             ok: true,
-            result: { action: "list", screens: pairings.list().map((screen) => pairedScreenOf(screen, held)) } satisfies DisplayResult,
+            result: {
+              action: "list",
+              screens: pairings.list().map((screen) => pairedScreenOf(screen, held)),
+              ...(waiting.length === 0 ? {} : { waiting }),
+            } satisfies DisplayResult,
           };
+        }
         case "remove": {
           const removed = pairings.remove(value.name);
           letGoOfLanScreen(held, value.name);

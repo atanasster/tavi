@@ -734,6 +734,41 @@ describe("the search step", () => {
     expect(actions()).toContain("search:test");
   });
 
+  it("offers SearXNG first on a local-only setup and says where queries go; elsewhere Tavily, with nothing said (SER8 UI-11)", async () => {
+    const local = owner({
+      ...base("done"),
+      "onboarding:flow": searchFlow,
+      "onboarding:status": searchStatus,
+      "models:list": [{ connectionId: "llamacpp", label: "llama.cpp", kind: "openai-compatible", localOnly: true }],
+    });
+    const page = await mount(
+      <Welcome client={local.client} workspaceId="default" stepId="search" onStep={() => {}} onLeave={() => {}} onSettings={() => {}} />,
+    );
+    const label = [...page.querySelectorAll("label")].find((candidate) => candidate.textContent === "Search provider");
+    const trigger = label === undefined ? null : document.getElementById(label.htmlFor);
+    expect(selected(trigger)).toBe("searxng");
+    expect(page.textContent).toContain("SearXNG runs where you host it: it receives every search query Tavi sends");
+    // A cloud provider picked here is named as the one that receives the queries.
+    await pick(trigger, "tavily");
+    expect(page.textContent).toContain("Your models run on this computer, but web searches do not: Tavily receives every search query");
+    unmountAll();
+    const mixed = owner({
+      ...base("done"),
+      "onboarding:flow": searchFlow,
+      "onboarding:status": searchStatus,
+      "models:list": [
+        { connectionId: "llamacpp", label: "llama.cpp", kind: "openai-compatible", localOnly: true },
+        { connectionId: "openrouter", label: "OpenRouter", kind: "openai-compatible", localOnly: false },
+      ],
+    });
+    const cloud = await mount(
+      <Welcome client={mixed.client} workspaceId="default" stepId="search" onStep={() => {}} onLeave={() => {}} onSettings={() => {}} />,
+    );
+    const cloudLabel = [...cloud.querySelectorAll("label")].find((candidate) => candidate.textContent === "Search provider");
+    expect(selected(cloudLabel === undefined ? null : document.getElementById(cloudLabel.htmlFor))).toBe("tavily");
+    expect(cloud.textContent).not.toContain("receives every search query");
+  });
+
   it("asks for a required key before sending anything, and forgets the ask once one is typed", async () => {
     const { page, trigger, actions } = await searchStep();
     await pick(trigger, "brave");
@@ -1303,6 +1338,96 @@ describe("which steps Welcome walks", () => {
     );
     expect(page.querySelector(".welcome-progress")?.textContent).toBe("1 of 3 done");
     expect(page.querySelector(".welcome-panel")?.textContent).toContain("Do this in a terminal: tavi setup service");
+    expect(page.textContent).not.toContain("--data-dir");
+    expect(page.textContent).not.toContain("WSL");
+    unmountAll();
+    // An owner on another data directory, under WSL2 with no .wslconfig keeping it running (SER8 UI-12).
+    const elsewhere = owner({
+      ...base("done"),
+      "onboarding:flow": withService,
+      "onboarding:status": {
+        ...done,
+        steps: [...done.steps, { kind: "service", state: "todo", detail: "", elsewhere: "cli" }],
+        open: ["about", "service"],
+        serviceHost: {
+          dataDirectory: "/home/me/tavi-qa/data",
+          defaultDataDirectory: false,
+          platform: "linux",
+          wsl: 2,
+          wslKeepRunning: true,
+        },
+      },
+    });
+    const wsl = await mount(
+      <Welcome
+        client={elsewhere.client}
+        workspaceId="default"
+        stepId="service"
+        onStep={() => {}}
+        onLeave={() => {}}
+        onSettings={() => {}}
+      />,
+    );
+    expect(wsl.querySelector(".welcome-panel code")?.textContent).toBe("tavi setup service --data-dir /home/me/tavi-qa/data");
+    expect(wsl.textContent).toContain("WSL stops this distribution, and tavi serve with it, soon after its last terminal closes.");
+  });
+
+  it("names the steps not set up, and where to finish them, before Try it ends Welcome (SER8 UI-15)", async () => {
+    const withIdeas = {
+      ...FLOW,
+      flow: {
+        ...FLOW.flow,
+        steps: [
+          ...FLOW.flow.steps,
+          { id: "search", kind: "search" as const, title: "Web search", body: "A step.", optional: true },
+          { id: "ideas", kind: "ideas" as const, title: "Try something", body: "A step.", optional: true },
+        ],
+      },
+    };
+    const done = status("done");
+    const { client } = owner({
+      ...base("done"),
+      "onboarding:flow": withIdeas,
+      "onboarding:status": {
+        ...done,
+        steps: [
+          done.steps[0],
+          { kind: "about", state: "skipped", detail: "" },
+          { kind: "search", state: "todo", detail: "Web search is not set up" },
+          { kind: "ideas", state: "todo", detail: "" },
+        ],
+        open: ["about", "search", "ideas"],
+      },
+      "ideas:settings": new Error("not offered"),
+    });
+    const page = await mount(
+      <Welcome client={client} workspaceId="default" stepId="ideas" onStep={() => {}} onLeave={() => {}} onSettings={() => {}} />,
+    );
+    const note = page.querySelector(".welcome-panel [role='note']");
+    expect(note?.textContent).toBe(
+      "Not set up yet: About you, Web search. Finish them any time from the Setup checklist on Home (Continue setup), or with tavi setup in a terminal.",
+    );
+    unmountAll();
+    // Every step done: nothing to name.
+    const all = owner({
+      ...base("done"),
+      "onboarding:flow": withIdeas,
+      "onboarding:status": {
+        ...done,
+        steps: [
+          done.steps[0],
+          { kind: "about", state: "done", detail: "" },
+          { kind: "search", state: "done", detail: "Tavily" },
+          { kind: "ideas", state: "todo", detail: "" },
+        ],
+        open: ["ideas"],
+      },
+      "ideas:settings": new Error("not offered"),
+    });
+    const finished = await mount(
+      <Welcome client={all.client} workspaceId="default" stepId="ideas" onStep={() => {}} onLeave={() => {}} onSettings={() => {}} />,
+    );
+    expect(finished.querySelector("[role='note']")).toBeNull();
   });
 
   it("moves on to the next step still to do, past a done one, and walks every step with all", async () => {

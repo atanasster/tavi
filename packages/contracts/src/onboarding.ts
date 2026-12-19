@@ -108,6 +108,22 @@ export const OnboardingStepStatusSchema = z.object({
 });
 export type OnboardingStepStatus = z.infer<typeof OnboardingStepStatusSchema>;
 
+/**
+ * Where the owner that answers runs, for the command that keeps it running
+ * (`tavi setup service`, SER8 UI-12): its data directory, and whether that is
+ * the default one a bare command would set up; its platform; and on WSL its
+ * version, with whether `.wslconfig` still lets WSL stop the distribution.
+ */
+export const OnboardingServiceHostSchema = z.strictObject({
+  dataDirectory: z.string().min(1).max(4096),
+  defaultDataDirectory: z.boolean(),
+  platform: z.string().min(1).max(32),
+  wsl: z.union([z.literal(1), z.literal(2)]).optional(),
+  /** WSL2 and no `.wslconfig` found that keeps it running: the keep-running note is due. */
+  wslKeepRunning: z.boolean().optional(),
+});
+export type OnboardingServiceHost = z.infer<typeof OnboardingServiceHostSchema>;
+
 export const OnboardingStatusSchema = z.object({
   workspaceId: IdSchema,
   /** The flow in use; null with `tavi.onboarding` disabled and no plugin, when the status still answers. */
@@ -149,6 +165,8 @@ export const OnboardingStatusSchema = z.object({
   open: z.array(OnboardingStepKindSchema).readonly(),
   /** Why the host fell back to the built-in flow, when it did. */
   flowFallback: z.string().max(STEP_DETAIL_MAX).optional(),
+  /** Where the owner runs, for the keep-running step's command; absent from an older owner or offline. */
+  serviceHost: OnboardingServiceHostSchema.optional(),
 });
 export type OnboardingStatus = z.infer<typeof OnboardingStatusSchema>;
 
@@ -413,6 +431,25 @@ export function modelUnverified(step: { readonly kind: string; readonly state: s
 }
 /** The command that installs the service, the one step only a terminal can do. */
 export const SERVICE_SETUP_COMMAND = "tavi setup service";
+
+/**
+ * The command that installs the service for the owner `host` describes: with
+ * `--data-dir` when it runs on a directory other than the default, which a bare
+ * command would set up instead (SER8 UI-12). Quoted as the platform's shell
+ * reads one word; a plain path is left as it is.
+ */
+export function serviceSetupCommand(
+  host: Pick<OnboardingServiceHost, "dataDirectory" | "defaultDataDirectory" | "platform"> | undefined,
+): string {
+  if (host === undefined || host.defaultDataDirectory) return SERVICE_SETUP_COMMAND;
+  const path = host.dataDirectory;
+  const word = /^[\w@%+=:,./~\\-]+$/u.test(path)
+    ? path
+    : host.platform === "win32"
+      ? `"${path.replace(/"/gu, '\\"')}"`
+      : `'${path.replace(/'/gu, "'\\''")}'`;
+  return `${SERVICE_SETUP_COMMAND} --data-dir ${word}`;
+}
 
 /** The advice after `FAST_MODEL_FAILED` in a done model step's detail, or undefined when the fast model did not fail. */
 export function fastModelFailure(step: { readonly state: string; readonly detail: string } | undefined): string | undefined {

@@ -33,6 +33,15 @@ describe("startPage", () => {
     expect(steps).toEqual(["scrub", "exchange", "message Connecting to the owner…", "connect s3cret", "render"]);
   });
 
+  it("says it is connecting inside the app's frame when the page draws one, and stops on a bare line otherwise (UI-30)", async () => {
+    const framed = host({ connecting: (text) => void framed.steps.push(`frame ${text}`) });
+    await startPage(framed.page);
+    expect(framed.steps).toEqual(["scrub", "exchange", "frame Connecting to the owner…", "connect s3cret", "render"]);
+    const none = host({ hash: "", connecting: (text) => void none.steps.push(`frame ${text}`) });
+    await startPage(none.page);
+    expect(none.steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+  });
+
   it("stops with a message when there is no link, the link is refused, or the owner cannot be reached", async () => {
     const none = host({ hash: "" });
     await startPage(none.page);

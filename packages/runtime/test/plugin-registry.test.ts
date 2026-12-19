@@ -780,4 +780,23 @@ describe("UI plugins", () => {
       ui: { contributions: [{ id: "live", role: "browser-view" }] },
     });
   });
+
+  it("shows the outside services a built-in reaches, and none it does not declare (SER8 UI-28)", () => {
+    const dataDirectory = temp();
+    const store = new SqliteStore({
+      databasePath: join(dataDirectory, "tavi.sqlite"),
+      artifactsDirectory: join(dataDirectory, "artifacts"),
+    });
+    stores.push(store);
+    const plugins = new PluginRegistry({
+      repository: store.asPort().repositories.plugins,
+      directory: join(dataDirectory, "plugins"),
+      builtins: [
+        { id: "tavi.flights", description: "Flight search.", core: false, reaches: ["kiwi.com", "google.com"] },
+        { id: "tavi.pdf", description: "PDF reading.", core: false },
+      ],
+    });
+    expect(plugins.show("tavi.flights")).toMatchObject({ kind: "builtin", reaches: ["kiwi.com", "google.com"] });
+    expect(plugins.show("tavi.pdf")).not.toHaveProperty("reaches");
+  });
 });

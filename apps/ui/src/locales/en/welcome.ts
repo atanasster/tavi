@@ -118,6 +118,10 @@ export const welcome = {
   "welcome.search.testing": "Testing…",
   "welcome.search.add": "Add and test",
   "welcome.search.adding": "Adding {provider} and running one search…",
+  "welcome.search.whereLocal":
+    "Your models run on this computer, but web searches do not: {provider} receives every search query Tavi sends.",
+  "welcome.search.whereSelfHosted":
+    "Your models run on this computer. {provider} runs where you host it: it receives every search query Tavi sends and passes it on to the search engines it is set to use.",
   "welcome.search.exists": `A {kind} search provider is set up already: test or change it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.search")}.`,
   "welcome.search.notChanged": "The search provider was not changed.",
   "welcome.search.credentialTaken": `The credential {credential} is already in use: add the provider in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.search")} under another name.`,
@@ -203,4 +207,7 @@ export const welcome = {
   "welcome.ideas.usesAsking": "{capabilities} — asks before acting",
   "welcome.ideas.tryLabel": "Try it: {idea}",
   "welcome.ideas.try": "Try it",
+  "welcome.ideas.missingSearch": `Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them until you add one in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.search")}.`,
+  "welcome.summary.notDone": "Not set up yet: {steps}.",
+  "welcome.summary.later": "Finish them any time from the Setup checklist on Home (Continue setup), or with {command} in a terminal.",
 } as const;

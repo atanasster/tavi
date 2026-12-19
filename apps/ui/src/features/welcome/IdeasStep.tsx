@@ -57,6 +57,12 @@ export function newCapabilities(status: OnboardingStatus, before: ReadonlySet<st
   return unlocked;
 }
 
+/** No web search provider is set up: the search step is open or skipped (`done` once one is added). */
+export function webSearchMissing(status: OnboardingStatus): boolean {
+  const state = status.steps.find((step) => step.kind === "search")?.state;
+  return state === "todo" || state === "skipped";
+}
+
 const sameChips = (a: readonly IdeaChip[], b: readonly IdeaChip[]): boolean =>
   a.length === b.length && a.every((chip, index) => chip.ideaId === b[index]?.ideaId && chip.label === b[index]?.label);
 
@@ -125,6 +131,7 @@ export function IdeasStep(props: IdeasStepProps) {
   }, [client, workspaceId]);
   if (chips === undefined) return <Pending label={t("welcome.ideas.loading")} className="notice" status />;
   const unlocked = newCapabilities(props.status, props.connectedBefore);
+  const searchMissing = webSearchMissing(props.status);
   const pick = async (chip: IdeaChip): Promise<void> => {
     if (picking) return;
     setPicking(true);
@@ -157,6 +164,10 @@ export function IdeasStep(props: IdeasStepProps) {
                     {uses.some((use) => use.approval) ? t("welcome.ideas.usesAsking", { capabilities }) : capabilities}
                   </p>
                 )}
+                {/* `web` is proven by fetching a page alone: an idea that also needs to search says what is missing (SER8 UI-14). */}
+                {searchMissing && uses.some((use) => use.capability === "web") ? (
+                  <p className="settings-description">{t("welcome.ideas.missingSearch")}</p>
+                ) : null}
                 <div className="actions">
                   <Button
                     size="sm"

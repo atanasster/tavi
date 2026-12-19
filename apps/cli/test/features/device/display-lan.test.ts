@@ -43,6 +43,17 @@ describe("the screens paired on the LAN", () => {
     expect(createDisplayPairings({ path, now: () => 0 }).screenOf(redeemed?.token ?? "")?.name).toBe("kitchen");
   });
 
+  it("says which names a code waits for until it is typed or runs out (SER8 DEV-18)", () => {
+    const { at, pairings: screens } = pairings();
+    const { code } = screens.pair("kitchen") ?? { code: "" };
+    expect(screens.waiting()).toEqual([{ name: "kitchen", expiresInMs: DISPLAY_PAIRING_TTL_MS }]);
+    screens.redeem(code);
+    expect(screens.waiting()).toEqual([]);
+    screens.pair("hall");
+    at.now += DISPLAY_PAIRING_TTL_MS;
+    expect(screens.waiting()).toEqual([]);
+  });
+
   it("lets a code run out, and voids every code waiting after too many wrong ones", () => {
     const { at, pairings: paired } = pairings();
     const late = paired.pair("hall");

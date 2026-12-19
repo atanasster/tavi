@@ -959,6 +959,11 @@ describe("tavi doctor, tasks and usage", () => {
     await main(runArgs(directory), { io: runCaptured.io, runtimeFactory: factoryWith(scriptedModel(), runtimes) });
     for (const runtime of runtimes) await runtime.close();
 
+    // `tavi tasks list` is the list, not a task named "list" (SER8 DEV-18).
+    const { parseArgs } = await import("../../src/cli/parse.js");
+    expect(parseArgs(["tasks", "list"])).not.toHaveProperty("taskId");
+    expect(parseArgs(["tasks", "task-1"])).toMatchObject({ taskId: "task-1" });
+
     const listCapture = capture();
     process.env["TAVI_DATA_DIR"] = directory;
     let taskId: string;

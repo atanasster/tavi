@@ -423,6 +423,8 @@ export async function configCommand(options: ResolvedDataDirectory<ConfigCommand
       : undefined;
   const render = (answer: WorkspaceSettingsAnswer): number => {
     const note = linkNote(answer);
+    // What the owner saved but does not act on: on stderr, whichever the format.
+    if (answer.notice !== undefined) io.stderr(`warning: ${answer.notice}\n`);
     if (options.format === "json") {
       emitJson(io, answer);
       if (note !== undefined) emitError(io, note);

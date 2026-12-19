@@ -744,6 +744,8 @@ export const settings = {
   "settings.plugins.hooks.recentLabel": "Скорошна дейност на куките за {pluginId}",
   "settings.plugins.loadsNext": "зарежда се при следващо пускане",
   "settings.plugins.core": "основен",
+  "settings.plugins.reaches": "достига до {hosts}",
+  "settings.plugins.reachesTitle": "Изпраща това, за което е помолен, до услуги извън този компютър: {hosts}",
   "settings.plugins.awaitsReview": "чака преглед",
   "settings.plugins.notInstalled": "не е инсталиран",
   "settings.plugins.installWith": "Не е инсталиран. Инсталирай го с {command}",

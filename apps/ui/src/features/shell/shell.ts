@@ -264,25 +264,45 @@ function observedByList(state: CanvasState, run: CanvasRun, taskId: string, rowU
   return !(run.run.status === "running" && rowUpdatedAt !== undefined && (run.lastAt ?? "") > rowUpdatedAt);
 }
 
+/**
+ * A listed row's status, when this page saw the chat's turn move on since the list was read: a new
+ * turn in a finished chat is working (UI-32), and says how it ended once it has, before the list is read again.
+ * A turn sent and not yet answered has no event of its own; one restored from the record is not news.
+ */
+function withLiveStatus(row: TaskListRow, run: CanvasRun | undefined): TaskListRow {
+  if (run === undefined || run.error || run.restored || run.run.status === "unknown") return row;
+  const newer =
+    run.lastAt === undefined
+      ? run.run.status === "idle" || run.run.status === "running"
+      : row.updatedAt === undefined || run.lastAt > row.updatedAt;
+  if (!newer) return row;
+  const status = listedStatus(row, runStatus(run));
+  // Its time stays the list's: a streamed reply moves `lastAt` at every token, and the row's read mark follows `updatedAt`.
+  return status === row.status ? row : { ...row, status };
+}
+
 export function directoryRows(state: CanvasState, workspaceId: string): readonly TaskListRow[] {
+  const sessions = sessionsOf(state.runs);
   // A session is made from its runs, so each has a last one.
   const latest = new Map(
-    sessionsOf(state.runs).flatMap((session) => {
+    sessions.flatMap((session) => {
       const last = session.runs.at(-1);
       return last === undefined ? [] : [[session.taskId, last] as const];
+    }),
+  );
+  // The latest turn sent, a prompt still queued behind it aside: what the chat is doing now.
+  const sent = new Map(
+    sessions.flatMap((session) => {
+      const last = session.runs.filter((run) => !run.queued).at(-1);
+      return last === undefined || session.taskId === undefined ? [] : [[session.taskId, last] as const];
     }),
   );
   return (state.directory?.rows ?? [])
     .filter((row) => row.workspaceId === workspaceId)
     .map((row) => {
       const run = latest.get(row.taskId);
-      if (
-        !run ||
-        run.error ||
-        (run.run.workspaceId && run.run.workspaceId !== workspaceId) ||
-        observedByList(state, run, row.taskId, row.updatedAt)
-      )
-        return row;
+      if (!run || run.error || (run.run.workspaceId && run.run.workspaceId !== workspaceId)) return row;
+      if (observedByList(state, run, row.taskId, row.updatedAt)) return withLiveStatus(row, sent.get(row.taskId));
       return {
         ...row,
         status: listedStatus(row, runStatus(run)),

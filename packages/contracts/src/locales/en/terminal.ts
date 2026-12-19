@@ -1017,6 +1017,8 @@ export const terminal = {
   "cli.doctor.hint": "hint: {hint}",
   "cli.doctor.startedWith": "started with {flags}",
   "cli.doctor.videoOn": "Video: on, ffmpeg {ffmpeg}",
+  "cli.doctor.videoOnDevice":
+    "a device's owner needs no video for speech: install FFmpeg for the video tools, or turn them off with tavi config set video.enabled off",
   "cli.doctor.videoOff": "Video: off",
   "cli.doctor.packagesInstalled": "Built-in plugins: every one installed",
   "cli.doctor.packagesMissing": "Built-in plugins not installed: {plugins}",

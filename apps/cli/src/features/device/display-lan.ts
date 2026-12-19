@@ -36,6 +36,8 @@ export interface DisplayPairings {
   /** The screen a token names, if it is still paired. */
   screenOf(token: string): PairedScreenRecord | undefined;
   list(): readonly PairedScreenRecord[];
+  /** The names a code is waiting for, and how long each has left (SER8 DEV-18: a list right after `pair` said nothing). */
+  waiting(): readonly { readonly name: DisplayScreenName; readonly expiresInMs: number }[];
   remove(name: DisplayScreenName): boolean;
   set(name: DisplayScreenName, settings: { readonly captions?: boolean; readonly cards?: boolean }): PairedScreenRecord | undefined;
 }
@@ -130,6 +132,11 @@ export function createDisplayPairings(options: DisplayPairingsOptions): DisplayP
       return undefined;
     },
     list: () => [...screens.values()],
+    waiting() {
+      forgetExpired();
+      const at = now();
+      return [...codes.values()].map((waiting) => ({ name: waiting.name, expiresInMs: waiting.expiresAt - at }));
+    },
     remove(name) {
       for (const [code, waiting] of codes) if (waiting.name === name) codes.delete(code);
       if (!screens.delete(name)) return false;

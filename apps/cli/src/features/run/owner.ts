@@ -30,6 +30,7 @@ import {
   englishOf,
   navPath,
 } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import type { ChatFolders, RunEventBus } from "@tavi/runtime";
 import type { LocalChatModels } from "../models/local-chats.js";
@@ -366,6 +367,8 @@ export interface OwnerRunRequest {
    * (`sensor.chat`). Only an owner continues a side chat by its id; a client opens one with `parentChatId`.
    */
   readonly intoChat?: string;
+  /** The language a device heard the person in (`AdmitInput.replyLanguage`): the reply follows it. */
+  readonly replyLanguage?: Locale;
 }
 
 export async function startRun(deps: RunDependencies, request: RunPayload, owner: OwnerRunRequest = {}): Promise<IpcAnswer<RunResult>> {
@@ -772,6 +775,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
         explicitModelSelection: request.expectTarget?.connectionId !== undefined || request.expectTarget?.model !== undefined,
         prompt: heartbeatPrompt ?? mention?.content ?? request.prompt,
         ...(firstCalls.length === 0 ? {} : { firstCalls }),
+        ...(owner.replyLanguage === undefined ? {} : { replyLanguage: owner.replyLanguage }),
         // The item itself is someone else's words: quoted data under its label, never the person's message.
         ...(inbound.length === 0 ? {} : { inbound }),
         // Drafted in the chat panel before the first message, saved under the front end that sent it.

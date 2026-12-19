@@ -396,10 +396,9 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
     ...pluginPackageLines(recordOf(report["pluginPackages"]), t),
     // The `mcp` pack left out (a smaller install by choice): no server runs, and the line says how to add it.
     ...(recordOf(report["mcp"])["installed"] === false ? [`– ${String(recordOf(report["mcp"])["note"])}`] : []),
-    // On without FFmpeg, every video call fails: that needs the person, like a missing bubblewrap.
-    `${video["enabled"] !== true ? "–" : mark(typeof video["ffmpeg"] === "string" && video["ffmpeg"] !== "missing")} ${
-      video["enabled"] === true ? t("cli.doctor.videoOn", { ffmpeg: String(video["ffmpeg"] ?? "missing") }) : t("cli.doctor.videoOff")
-    }`,
+    // On without FFmpeg, every video call fails: that needs the person, like a missing bubblewrap. A device's
+    // owner is set up for speech, where video is on by default only: said, with how to turn it off (SER8 DEV-18).
+    ...videoLines(video, runtime["deviceProfile"] === true, t),
     ...transcriptionLine(video, t),
     ...browserLine(recordOf(report["browser"]), t),
     ...visionLine(recordOf(report["vision"]), t),
@@ -526,3 +525,11 @@ function lifecycleLines(lifecycle: Record<string, unknown>, t: CoreT): string[] 
   ];
 }
 
+/** Doctor's Video line: on without FFmpeg is a failure, but on a device's owner a note with how to turn video off. */
+function videoLines(video: Record<string, unknown>, deviceProfile: boolean, t: CoreT): readonly string[] {
+  if (video["enabled"] !== true) return [`– ${t("cli.doctor.videoOff")}`];
+  const ffmpeg = String(video["ffmpeg"] ?? "missing");
+  const present = typeof video["ffmpeg"] === "string" && video["ffmpeg"] !== "missing";
+  if (!present && deviceProfile) return [`– ${t("cli.doctor.videoOn", { ffmpeg })}`, `    ${t("cli.doctor.videoOnDevice")}`];
+  return [`${present ? "✓" : "✗"} ${t("cli.doctor.videoOn", { ffmpeg })}`];
+}

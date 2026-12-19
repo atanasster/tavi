@@ -51,8 +51,6 @@ export const setup = {
   "onboard.say.serviceWsl1": "Keep it running — {why}",
   "onboard.say.wsl1":
     "WSL1 is not supported: it has no Linux kernel namespaces, so the sandbox cannot run. Move the distribution to WSL2 (wsl --set-version <distro> 2).",
-  "onboard.say.wslKeepRunning":
-    "WSL stops this distribution, and tavi serve with it, soon after its last terminal closes. In %USERPROFILE%\\.wslconfig on Windows set vmIdleTimeout=-1 under [wsl2] and instanceIdleTimeout=-1 under [general] (WSL 2.5 or later), then run wsl --shutdown once.",
   "onboard.say.removed": "Removed. Start `tavi serve` yourself when you want channels and schedules.",
   "onboard.say.runYourself": "You run it yourself",
   "onboard.say.unitExists":

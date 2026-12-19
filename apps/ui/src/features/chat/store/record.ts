@@ -10,7 +10,7 @@ import {
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
-import { admissionPrompt, loadTaskRecord, loadTranscriptPage, type TaskRecord } from "../tasks-api.js";
+import { admissionFiles, admissionPrompt, loadTaskRecord, loadTranscriptPage, type TaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
 import { cancelledEntry, savedAttemptId, savedEntries, without } from "./runs.js";
 import { refusedAs, said } from "./said.js";
@@ -25,6 +25,18 @@ export function promptsOf(record: RecordedTask): string[] {
     return prompt === undefined ? [] : [prompt];
   });
 }
+
+/** The files each of `promptsOf`'s prompts carried, by name, in the same order: `[]` for one with none (UI-36). */
+export function promptFilesOf(record: RecordedTask): (readonly string[])[] {
+  return (record.admissions ?? []).flatMap((admission) => {
+    if (admission.state === "pending" || admission.state === "refused") return [];
+    return admissionPrompt(admission) === undefined ? [] : [admissionFiles(admission)];
+  });
+}
+
+/** A message's files as an entry shows them: none is no field. */
+export const shownFiles = (names: readonly string[] | undefined): { readonly fileNames?: readonly string[] } =>
+  names === undefined || names.length === 0 ? {} : { fileNames: names };
 
 /** The reason a cancelled task's record gives ("" with none); undefined for a task not cancelled. */
 export function cancelReasonOf(record: TaskRecord): string | undefined {
@@ -67,6 +79,7 @@ export function installRecord(ctx: StoreContext): void {
       ...ctx.entry(attemptId, saved.turn.prompt ?? "", {
         restored: true,
         run,
+        ...shownFiles(saved.turn.files),
       }),
       seq: saved.seq,
       memorySeq: saved.seq,
@@ -162,7 +175,7 @@ export function installRecord(ctx: StoreContext): void {
                 {
                   ...shown,
                   prompt: last.prompt,
-                  ...definedOnly({ seq: last.seq, memorySeq: last.memorySeq, memoryUsed: last.memoryUsed }),
+                  ...definedOnly({ seq: last.seq, memorySeq: last.memorySeq, memoryUsed: last.memoryUsed, fileNames: last.fileNames }),
                   run: {
                     ...shown.run,
                     transcript: last.run.transcript,
@@ -211,6 +224,7 @@ export function installRecord(ctx: StoreContext): void {
         .filter((run) => chat !== undefined && ctx.chatOf(run) === chat)
         .reduce((count, run) => count + (run.recordedPrompts?.length ?? 0) + (run.prompt === "" ? 0 : 1), 0);
       const prompts = promptsOf(document).slice(shownBefore);
+      const files = promptFilesOf(document).slice(shownBefore).flat();
       const recorded = recordedStateOf(document);
       /** Whether the record's ending was applied: not when the stream moved on while it was read. */
       let applied = false;
@@ -222,7 +236,7 @@ export function installRecord(ctx: StoreContext): void {
           // The "reading where it stands" notice is answered now; a change may set its own.
           return change({
             ...without(without(run, "notice"), "recordedPrompts"),
-            ...(prompts.length ? { prompt: prompts.join("\n\n") } : {}),
+            ...(prompts.length ? { prompt: prompts.join("\n\n"), ...shownFiles(files) } : {}),
             // Several turns' prompts in one entry: no one turn to rewind to.
             ...(prompts.length > 1 ? { merged: true as const } : {}),
             ...(document.history === undefined

@@ -1261,6 +1261,8 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
    * them reads changes nothing while it is off, so a page leaves it out. Absent from an owner that does not say.
    */
   disabledPlugins: z.array(z.string().min(1).max(64)).max(64).optional(),
+  /** A change this owner saved but does not act on, said beside it (a desktop's OS signals on a device's owner). */
+  notice: z.string().min(1).max(500).optional(),
 });
 export type WorkspaceSettingsAnswer = z.infer<typeof WorkspaceSettingsAnswerSchema>;
 

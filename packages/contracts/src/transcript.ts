@@ -21,6 +21,18 @@ export const TRANSCRIPT_TEXT_MAX = 64_000;
 export const TRANSCRIPT_ITEMS_MAX = 400;
 export const TRANSCRIPT_PAGE_MAX = 100;
 export const TRANSCRIPT_PAGE_DEFAULT = 20;
+/** The most attached files' names one saved turn keeps, and the longest name. */
+export const TRANSCRIPT_FILES_MAX = 20;
+export const TRANSCRIPT_FILE_NAME_MAX = 256;
+
+/** A turn's attached files' names: what its inbound blocks name (`InboundBlock.files`), in order, bounded; none is `[]`. */
+export function turnFileNames(inbound: readonly { readonly files?: readonly string[] }[] | undefined): readonly string[] {
+  return (inbound ?? [])
+    .flatMap((block) => block.files ?? [])
+    .map((name) => name.replace(/\s+/g, " ").trim().slice(0, TRANSCRIPT_FILE_NAME_MAX))
+    .filter((name) => name !== "")
+    .slice(0, TRANSCRIPT_FILES_MAX);
+}
 
 export const TranscriptItemSchema = z.discriminatedUnion("kind", [
   /** Text the model wrote, in the order its blocks began; text of an attempt that failed over is not kept. */
@@ -82,6 +94,11 @@ export const TranscriptTurnSchema = z.strictObject({
   admissionKind: z.enum(ADMISSION_KINDS),
   prompt: z.string().max(TRANSCRIPT_TEXT_MAX).optional(),
   items: z.array(TranscriptItemSchema).max(TRANSCRIPT_ITEMS_MAX),
+  /**
+   * The files the person attached to the prompt, by name (`turnFileNames`): shown on the message when the chat
+   * is read back. Absent: none, or a turn saved before they were recorded.
+   */
+  files: z.array(z.string().min(1).max(TRANSCRIPT_FILE_NAME_MAX)).max(TRANSCRIPT_FILES_MAX).optional(),
   /** Items left out past `TRANSCRIPT_ITEMS_MAX` or the text bound. */
   truncated: z.boolean().optional(),
   outcome: z.strictObject({

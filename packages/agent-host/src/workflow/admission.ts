@@ -26,6 +26,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import {
   seedMessages,
   inboundMessages,
+  filesIntentOf,
   inboundIntentOf,
   noticeMessages,
   stoppedNoteMessages,
@@ -177,6 +178,7 @@ export function createAdmit(scope: AdmissionScope) {
         ? {
             prompt: input.prompt ?? "",
             ...inboundIntentOf(input),
+            ...filesIntentOf(input),
             ...triggerIntentOf(input),
             ...(input.explicitModelSelection === true ? { explicitModelSelection: true } : {}),
           }
@@ -546,6 +548,8 @@ export function createAdmit(scope: AdmissionScope) {
           // re-run of the same admission after a restart keeps it. A resume
           // never replaces the checkpointed context, so it keeps its turn's.
           turnStartedAt: admitted.admission.createdAt,
+          // The language the person spoke this turn in, when the caller heard it (a device's utterance).
+          ...(input.replyLanguage === undefined ? {} : { replyLanguage: input.replyLanguage }),
           // The channel this turn is held to, read above.
           ...(heldChannel === undefined ? {} : { heldChannel }),
           ...(heldConnectionId === undefined ? {} : { heldConnectionId }),
