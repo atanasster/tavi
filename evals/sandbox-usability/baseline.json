@@ -2530,10 +2530,9 @@
         "decision": "ask",
         "scopes": [
           "once",
-          "session",
-          "always"
+          "session"
         ],
-        "risk": "medium"
+        "risk": "high"
       },
       "tainted": {
         "decision": "ask",

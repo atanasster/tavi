@@ -12,7 +12,7 @@ import {
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { retrievalQueryFrom } from "@tavi/agent-host/workflow";
-import { temporaryDirectories } from "@tavi/test-support";
+import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { applyWorkspaceSetting, memoryRetrievalDisclosure, memorySettingsReader } from "../../src/server/workspace-settings-commands.js";
@@ -985,7 +985,7 @@ describe("the recall deadline", () => {
         role: async () => ({ target: { connectionId: "box", model: "qwen3-embed" }, locality: "local" }),
         embed: async () => {
           // Past the remote deadline, inside the local one.
-          await new Promise((resolve) => setTimeout(resolve, 1_700));
+          await delay(1_700);
           return {
             target: { connectionId: "box", model: "qwen3-embed" },
             locality: "local",

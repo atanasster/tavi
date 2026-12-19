@@ -1,4 +1,5 @@
-import { TOOL_MEDIA_KEY, TaviError, type InvocationContext, type ModelPort, type ModelTarget } from "@tavi/contracts";
+import { TOOL_MEDIA_KEY, type InvocationContext, type ModelPort, type ModelTarget } from "@tavi/contracts";
+import { errorMessage } from "@tavi/contracts/util";
 
 /**
  * A picture seen for a chat whose model reads none (SER8 QA: a text-only local model answered "I'm unable to view
@@ -64,7 +65,7 @@ export async function describeImageFor(
   try {
     target = await dependencies.target(context);
   } catch (error) {
-    return { unseen: unseenNote(`no model may describe it here (${TaviError.from(error).message.slice(0, 300)})`) };
+    return { unseen: unseenNote(`no model may describe it here (${errorMessage(error).slice(0, 300)})`) };
   }
   if (!(await dependencies.readsImages(target))) return { unseen: unseenNote("no bound model reads images") };
   const attemptId = `describe-${dependencies.newId()}`;
@@ -127,7 +128,7 @@ export async function describeImageFor(
     return { description: text, describedBy: `${target.connectionId}/${target.model}` };
   } catch (error) {
     return {
-      unseen: undescribedNote(`${target.connectionId}/${target.model}`, `failed (${TaviError.from(error).message.slice(0, 200)})`),
+      unseen: undescribedNote(`${target.connectionId}/${target.model}`, `failed (${errorMessage(error).slice(0, 200)})`),
     };
   }
 }

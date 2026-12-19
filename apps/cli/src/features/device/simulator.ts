@@ -386,7 +386,7 @@ export async function simulateDevice(
     });
     return await Promise.race([turns, ended]);
   } catch (error) {
-    log.push(`! ${error instanceof Error ? error.message : String(error)}`);
+    log.push(`! ${errorMessage(error)}`);
     throw error;
   } finally {
     // Written however the run ends: a turn the owner never finished is where the transcript matters most.

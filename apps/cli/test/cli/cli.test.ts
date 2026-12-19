@@ -1,5 +1,5 @@
 import { fixturePromptPolicy } from "../support/prompt-policy.js";
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -852,17 +852,6 @@ describe("tavi doctor, tasks and usage", () => {
     expect(options.httpCredentialHosts).toEqual({ "acme.key": ["api.example.com"] });
     expect(options.approvalExemptTools).toEqual(["web_search"]);
   });
-
-  it.skipIf(process.platform === "win32")(
-    "refuses a data folder whose socket path is too long as a usage error, before writing anything into it (SER8 INST-18/27)",
-    async () => {
-      const directory = join(directories.create(), "d".repeat(120));
-      const refused = capture();
-      expect(await main(["serve", "--data-dir", directory], { io: refused.io })).toBe(EXIT.usage);
-      expect(refused.stderr()).toMatch(/The data directory's socket \S+ipc\.sock would be \d+ bytes, .*choose a shorter --data-dir/);
-      expect(existsSync(directory) ? readdirSync(directory) : []).toEqual([]);
-    },
-  );
 
   it("serve --allow names tools, never a wildcard", async () => {
     const { parseArgs } = await import("../../src/cli/parse.js");

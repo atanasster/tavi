@@ -4262,7 +4262,7 @@ async function dispatchCommand(
               {
                 supersedeRound: true,
                 // A Bulgarian question in an English workspace is answered in Bulgarian (SER8 DEV-18).
-                ...(turn.heardIn === undefined ? {} : { replyLanguage: turn.heardIn }),
+                ...definedOnly({ replyLanguage: turn.heardIn }),
                 ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }),
                 ...(intoChat === undefined ? {} : { intoChat }),
               },

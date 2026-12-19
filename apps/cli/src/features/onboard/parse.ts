@@ -1,5 +1,5 @@
 import { MAX_STREAM_TIMEOUT_SECONDS, ONBOARDING_STEP_KINDS, VISION_TIERS, type OnboardingStepKind, type VisionTier } from "@tavi/contracts";
-import { UsageError, parseFlags } from "../../cli/argv.js";
+import { UsageError, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 // ------------------------------------------------------------------ onboard and setup
@@ -292,12 +292,15 @@ export function parseSetup(argv: readonly string[]): ParsedCommand {
   ].filter((flag) => parsed.flags.has(flag));
   if (parsed.switches.has("--local-only")) headlessOnly.push("--local-only");
   const firstByte = parsed.flags.get("--first-byte-timeout");
-  const firstByteSeconds = firstByte === undefined ? undefined : /^\d+$/u.test(firstByte) ? Number(firstByte) : Number.NaN;
-  if (firstByteSeconds !== undefined && !(firstByteSeconds >= 1 && firstByteSeconds <= MAX_STREAM_TIMEOUT_SECONDS))
-    throw new UsageError(
-      `--first-byte-timeout takes whole seconds from 1 to ${String(MAX_STREAM_TIMEOUT_SECONDS)}, not ${JSON.stringify(firstByte)}`,
-      usage,
-    );
+  const firstByteSeconds =
+    firstByte === undefined
+      ? undefined
+      : integerFlag(
+          firstByte,
+          { min: 1, max: MAX_STREAM_TIMEOUT_SECONDS },
+          `--first-byte-timeout takes whole seconds from 1 to ${String(MAX_STREAM_TIMEOUT_SECONDS)}, not ${JSON.stringify(firstByte)}`,
+          usage,
+        );
   const secretFiles = parsed.lists.get("--channel-secret") ?? [];
   if (secretFiles.length > 0) headlessOnly.push("--channel-secret");
   if (!nonInteractive && (headlessOnly.length > 0 || parsed.switches.has("--key-stdin")))

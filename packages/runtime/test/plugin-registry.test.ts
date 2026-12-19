@@ -762,18 +762,21 @@ describe("UI plugins", () => {
     expect(plugins.show("acme.weather").versions[0]?.apps?.apps[0]).toMatchObject({ id: "acme-weather", icon: "assets/weather.svg" });
   });
 
-  it("shows a built-in's own ui", () => {
+  /** A registry of `builtins` alone, on a fresh data directory. */
+  const builtinRegistry = (builtins: ConstructorParameters<typeof PluginRegistry>[0]["builtins"]): PluginRegistry => {
     const dataDirectory = temp();
     const store = new SqliteStore({
       databasePath: join(dataDirectory, "tavi.sqlite"),
       artifactsDirectory: join(dataDirectory, "artifacts"),
     });
     stores.push(store);
-    const plugins = new PluginRegistry({
-      repository: store.asPort().repositories.plugins,
-      directory: join(dataDirectory, "plugins"),
-      builtins: [{ id: "tavi.browserview", description: "The live browser view.", core: false, uiOnly: true, ui: ui as never }],
-    });
+    return new PluginRegistry({ repository: store.asPort().repositories.plugins, directory: join(dataDirectory, "plugins"), builtins });
+  };
+
+  it("shows a built-in's own ui", () => {
+    const plugins = builtinRegistry([
+      { id: "tavi.browserview", description: "The live browser view.", core: false, uiOnly: true, ui: ui as never },
+    ]);
     expect(plugins.show("tavi.browserview")).toMatchObject({
       kind: "builtin",
       uiOnly: true,
@@ -782,20 +785,10 @@ describe("UI plugins", () => {
   });
 
   it("shows the outside services a built-in reaches, and none it does not declare (SER8 UI-28)", () => {
-    const dataDirectory = temp();
-    const store = new SqliteStore({
-      databasePath: join(dataDirectory, "tavi.sqlite"),
-      artifactsDirectory: join(dataDirectory, "artifacts"),
-    });
-    stores.push(store);
-    const plugins = new PluginRegistry({
-      repository: store.asPort().repositories.plugins,
-      directory: join(dataDirectory, "plugins"),
-      builtins: [
-        { id: "tavi.flights", description: "Flight search.", core: false, reaches: ["kiwi.com", "google.com"] },
-        { id: "tavi.pdf", description: "PDF reading.", core: false },
-      ],
-    });
+    const plugins = builtinRegistry([
+      { id: "tavi.flights", description: "Flight search.", core: false, reaches: ["kiwi.com", "google.com"] },
+      { id: "tavi.pdf", description: "PDF reading.", core: false },
+    ]);
     expect(plugins.show("tavi.flights")).toMatchObject({ kind: "builtin", reaches: ["kiwi.com", "google.com"] });
     expect(plugins.show("tavi.pdf")).not.toHaveProperty("reaches");
   });

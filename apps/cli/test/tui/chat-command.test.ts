@@ -2552,7 +2552,7 @@ describe("tavi chat over a scripted owner", () => {
       // As a terminal without bracketed paste delivers it: small chunks, each its own read.
       for (let at = 0; at < block.length; at += 64) {
         tty.type(block.slice(at, at + 64));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await delay(0);
       }
       tty.type("\r");
       await waitFor(() => client.runs.length === 1);

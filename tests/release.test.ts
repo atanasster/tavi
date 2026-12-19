@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { EmbeddedPackManifestSchema, PackManifestSchema, type PackManifest } from "@tavi/contracts";
-import { needsPosix, removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
+import { delay, needsPosix, removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
 
 import {
   ADD_ON_ONLY,
@@ -1358,7 +1358,7 @@ describe("the prebuilt installer", () => {
             `${signal}: the download folder`,
           ).toEqual([]);
           // npm is stopped with it: its connection to the registry closes.
-          for (let waited = 0; sockets.size > 0 && waited < 100; waited += 1) await new Promise((later) => setTimeout(later, 100));
+          for (let waited = 0; sockets.size > 0 && waited < 100; waited += 1) await delay(100);
           expect(sockets.size, `${signal}: npm's connections`).toBe(0);
         } finally {
           running.kill("SIGKILL");

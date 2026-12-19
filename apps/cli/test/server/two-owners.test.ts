@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -10,10 +10,11 @@ import {
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
-import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { EXIT, main } from "../../src/main.js";
 import { serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 import { ended, requestWithSubscription } from "../support/ipc-run.js";
@@ -127,4 +128,12 @@ describe.skipIf(needsPosix(import.meta.url))("two owners on one computer", () =>
     );
     expect(existsSync(join(folder, DEVICE_TOKEN_FILE))).toBe(false);
   }, 30_000);
+
+  it("refuses a data folder whose socket path is too long as a usage error, before writing anything into it (SER8 INST-18/27)", async () => {
+    const directory = join(directories.create(), "d".repeat(120));
+    const refused = capture();
+    expect(await main(["serve", "--data-dir", directory], { io: refused.io })).toBe(EXIT.usage);
+    expect(refused.stderr()).toMatch(/The data directory's socket \S+ipc\.sock would be \d+ bytes, .*choose a shorter --data-dir/);
+    expect(existsSync(directory) ? readdirSync(directory) : []).toEqual([]);
+  });
 });

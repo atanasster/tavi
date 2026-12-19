@@ -2,6 +2,7 @@
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 
+import { delay } from "../../src/lib/delay.js";
 import { Select } from "../../src/ui/Select.js";
 import { mount } from "../support/dom.js";
 
@@ -11,7 +12,7 @@ const open = async (page: HTMLElement) => {
     trigger?.focus();
     trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     // The list moves focus a frame after it opens, and once more 20 ms later.
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await delay(60);
   });
 };
 

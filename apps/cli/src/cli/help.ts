@@ -75,7 +75,7 @@ Usage:
   tavi camera <action>          The home's own cameras Tavi may look through when asked (add, list, remove)
   tavi display <action>         Screens on your network that show the device (pair, list, remove, set)
   tavi bindings <action>        Link a channel sender to a Tavi user (a principal)
-  tavi channels <action>        Add, change, test and remove channel connections [telegram, gmail or mailgun]
+  tavi channels <action>        Add, change, test and remove channel connections (each kind is a pack: tavi plugins available)
   tavi artifacts <action>       Review tool output held back until you approve it
   tavi approvals <action>       Answer the approvals a task is suspended on
   tavi needs                    Everything waiting on you: questions, approvals, reviews

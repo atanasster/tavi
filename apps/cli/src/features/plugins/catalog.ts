@@ -85,11 +85,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
   { id: "tavi.localmessaging", description: said("tavi.localmessaging"), core: true },
   { id: CHANNEL_HOST_PLUGIN_ID, description: said("tavi.channelhost"), core: true },
   // The built-in channels, each its own plugin: disabled, its channel is not installed, and a plugin may take its place.
-  // The Bot API (api.telegram.org).
   { id: "tavi.telegram", description: said("tavi.telegram"), core: false, package: "@tavi/plugin-telegram", reaches: ["telegram.org"] },
-  // Mailgun's API, in the US or the EU (api.mailgun.net, api.eu.mailgun.net).
   { id: "tavi.mailgun", description: said("tavi.mailgun"), core: false, package: "@tavi/plugin-mailgun", reaches: ["mailgun.net"] },
-  // The Gmail API and Google's sign-in (gmail.googleapis.com, oauth2.googleapis.com, accounts.google.com).
   {
     id: "tavi.gmail",
     description: said("tavi.gmail"),
