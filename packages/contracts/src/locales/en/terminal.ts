@@ -72,7 +72,8 @@ export const terminal = {
     "what the chat shown read that Tavi does not trust (the status line's ⚠ chip), what that changes, and the remedy: start a fresh chat",
   "tui.help.answer":
     "the questions open in this chat, its workers' too, numbered; with a number, answers that one (a typed line answers a question only when exactly one is open)",
-  "tui.help.model": "the chat shown's model; with one named, the chat runs it from its next turn, and it becomes the default for new chats",
+  "tui.help.model":
+    "the chat shown's model; with one named, that chat alone runs it from its next turn (no chat shown: the default for new chats)",
   "tui.help.folder":
     "the chat shown's working folder and attached folders; from its next message: /folder set <path> works in a folder under an --fs-root, /folder add <path> [--rw] attaches one (read-only unless --rw), /folder drop <label> detaches one, and /folder reset goes back to the chat's own folder (also when its folder is gone)",
   "tui.help.steer":
@@ -419,10 +420,8 @@ export const terminal = {
   "tui.chat.model.outranked": "{model}, which role main or the owner's own flags choose",
   "tui.chat.model.newChatsRun": "{mark} new chats run {model}",
   "tui.chat.model.defaultBut": "{mark} {model} is the default, but new chats run {active}",
-  "tui.chat.model.bothRun": "{mark} this chat and new chats run {model}",
-  "tui.chat.model.thisRuns": "{mark} this chat runs {model}; new chats run {active}",
+  "tui.chat.model.chatOnly": "{mark} this chat runs {model}; new chats keep the default (/models set-default changes it)",
   "tui.chat.model.defaultNotSet": "{mark} the default was not set: {why}",
-  "tui.chat.model.notDefault": "{mark} this chat runs {model}; it could not be made the default for new chats: {why}",
   "tui.chat.gone.folder": "no folder can be read or set",
   "tui.chat.folder.homeFirst": "Home begins with your first message: /folder then shows and changes its folder",
   "tui.chat.folder.noChat": "no chat is shown: /folder shows and changes the folder of the chat shown",

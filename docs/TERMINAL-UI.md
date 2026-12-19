@@ -199,7 +199,7 @@ field at a time.
 | `/compact` | Fresh context: the chat's next message starts a new epoch, its earlier turns summarized and archived |
 | `/taint` | What the chat shown read that Tavi does not trust (the status line's ⚠ chip), what that changes, and the remedy: a fresh chat |
 | `/steer <text>` | Send this into the turn running now: the model reads it before its next step (none running: an ordinary message) |
-| `/model [<connection> <model>]` | Name the chat shown's model; with one given, the chat runs it from its next turn and it becomes the default for new chats (no chat shown: the default only) |
+| `/model [<connection> <model>]` | Name the chat shown's model; with one given, that chat alone runs it from its next turn, and the default stays (`/models set-default` changes it; no chat shown: the default only) |
 | `/folder` | Show the chat shown's working folder, its attached folders and their modes, and its own folder's size against its budget, warned past 80% |
 | `/folder set <path>`, `/folder add <path> [--rw]`, `/folder drop <label>`, `/folder reset` | From the chat's next message: work in a folder under an `--fs-root`; attach one (read-only unless `--rw`); detach one; or go back to the chat's own folder with its default attachments (also the fix when its folder is gone). `~` and relative paths are this terminal's |
 | `/answer [<n> <text>]` | List the questions open in this chat, its workers' included; with a number, answer that one |

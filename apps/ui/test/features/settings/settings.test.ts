@@ -6,7 +6,8 @@ import {
   loadModels,
   chosenTarget,
   loadChatModel,
-  modelPickNote,
+  chatPickNote,
+  defaultPickNote,
   planModelPick,
   loadTarget,
   modelActions,
@@ -515,34 +516,22 @@ describe("a chat's own model", () => {
     expect(planModelPick({ taskId: undefined, newChat: false, support: "unknown" })).toEqual({ kind: "default" });
   });
 
-  it("says what each pick did, including a default that could not be saved or that something outranks", () => {
+  it("says a chat's pick moved that chat only, and a default's what it did, including one that could not be saved or that something outranks", () => {
+    expect(chatPickNote("chat", "gpt-4.1")).toBe(
+      "Only this chat runs gpt-4.1; new chats keep the default, which you set in Settings → Models.",
+    );
+    expect(chatPickNote("new-chat", "gpt-4.1")).toBe(
+      "This chat runs gpt-4.1 once its first message is sent; new chats keep the default, which you set in Settings → Models.",
+    );
     const picked = { connectionId: "or", model: "gpt-4.1" };
     const made = { ok: true as const, value: "gpt-4.1 is the default." };
     const refused = { ok: false as const, message: "store is busy" };
-    expect(modelPickNote({ kind: "chat", taskId: "t1" }, picked, made, "or/gpt-4.1")).toEqual({ ok: true, value: undefined });
-    expect(modelPickNote({ kind: "chat", taskId: "t1" }, picked, refused, undefined)).toEqual({
-      ok: true,
-      value: "This chat runs gpt-4.1; it could not be made the default for new chats: store is busy",
-    });
-    expect(modelPickNote({ kind: "chat", taskId: "t1" }, picked, made, "or/main")).toEqual({
-      ok: true,
-      value: "This chat runs gpt-4.1; new chats run or/main, which role main or the owner's own flags choose.",
-    });
-    expect(modelPickNote({ kind: "new-chat" }, picked, made, undefined)).toEqual({ ok: true, value: undefined });
-    expect(modelPickNote({ kind: "new-chat" }, picked, refused, undefined)).toEqual({
-      ok: true,
-      value: "This chat runs gpt-4.1 once its first message is sent; it could not be made the default for new chats: store is busy",
-    });
-    expect(modelPickNote({ kind: "new-chat" }, picked, made, "or/main")).toEqual({
-      ok: true,
-      value: "This chat runs gpt-4.1; later new ones run or/main, which role main or the owner's own flags choose.",
-    });
-    expect(modelPickNote({ kind: "default" }, picked, made, "or/gpt-4.1")).toEqual(made);
-    expect(modelPickNote({ kind: "default" }, picked, made, "or/main")).toEqual({
+    expect(defaultPickNote(picked, made, "or/gpt-4.1")).toEqual(made);
+    expect(defaultPickNote(picked, made, "or/main")).toEqual({
       ok: true,
       value: "gpt-4.1 is the default, but new chats run or/main, which role main or the owner's own flags choose.",
     });
-    expect(modelPickNote({ kind: "default" }, picked, refused, undefined)).toEqual(refused);
+    expect(defaultPickNote(picked, refused, undefined)).toEqual(refused);
   });
 
   it("saves a chat's model with set-chat", async () => {

@@ -393,10 +393,12 @@ whose edge takes the focus colour while you type. **Send**, **Stop** and
 The composer's model picker lists every model the connections have discovered
 (the Models view's catalog) and shows the open chat's own model. A pick sets
 that chat's model from its next turn (or, in a new chat, from its first
-message) and makes it the workspace default for new chats (the same write as
-the Models view's **Default** row). A note shows only when the pick did not do
-all that: the default could not be saved, or role `main` or the owner's flags
-still choose another model for new chats. Nothing needs a restart: the owner
+message), and that chat's alone: the workspace default, and every role that
+follows it, stay as they are, and a note under the picker says so and where
+the default is set (the Models view's **Default** row). In Home before its
+first message, or on an owner with one model for every chat, a pick sets the
+default; a note then shows only when role `main` or the owner's flags still
+choose another model for new chats. Nothing needs a restart: the owner
 reads its models at each turn. Each answer names the model that gave it. An
 owner with no model configured refuses every run, so the composer holds Send,
 keeping the prompt, until one is picked. The control beside it opens model

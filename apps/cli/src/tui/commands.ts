@@ -42,7 +42,7 @@ export type ChatCommand =
   | { readonly kind: "answer"; readonly index?: number; readonly text?: string }
   /**
    * The chat shown's own model: named, or — with a connection and a
-   * model — set for its next turn, and made the default for new chats.
+   * model — set for its next turn, that chat's alone (no chat shown: the default).
    */
   | { readonly kind: "model"; readonly target?: { readonly connectionId: string; readonly model: string } }
   /**

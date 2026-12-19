@@ -8485,6 +8485,13 @@ describe("task-local routing dispatch", () => {
     expect(b.outcome.status).toBe("completed");
     expect(prepared).toHaveLength(2);
     expect(f.model.calls.map((request) => request.connectionId).sort()).toEqual(["fast", "main"]);
+    // Each call is told the model it went to — the route, never the default it was built under — in its own facts,
+    // after the conversation, while the system text stays the same for both (SER8 UI-22).
+    for (const request of f.model.calls) {
+      const last = request.messages.at(-1)?.text ?? "";
+      expect(last).toContain(`This response comes from the model m, reached through the connection ${request.connectionId}:`);
+      expect(request.messages[0]?.text).not.toContain("This response comes from the model");
+    }
   });
 });
 

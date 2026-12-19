@@ -26,7 +26,8 @@ Runtime facts for this response:
         "text": "hello
 
 Runtime facts for this model step (from the runtime, not the operator):
-- These bounds apply to this response: this is model step 1 of at most 24, so at most 23 further model step(s) can follow it, along with 64 further tool call(s).",
+- These bounds apply to this response: this is model step 1 of at most 24, so at most 23 further model step(s) can follow it, along with 64 further tool call(s).
+- This response comes from the model fixture-model, reached through the connection fixture: asked which model you are, say so.",
       },
     ],
     "model": "fixture-model",
@@ -111,7 +112,8 @@ Runtime facts for this response:
         "id": "facts-attempt-8",
         "role": "user",
         "text": "Runtime facts for this model step (from the runtime, not the operator):
-- These bounds apply to this response: this is model step 2 of at most 24, so at most 22 further model step(s) can follow it, along with 63 further tool call(s).",
+- These bounds apply to this response: this is model step 2 of at most 24, so at most 22 further model step(s) can follow it, along with 63 further tool call(s).
+- This response comes from the model fixture-model, reached through the connection fixture: asked which model you are, say so.",
       },
     ],
     "model": "fixture-model",

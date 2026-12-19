@@ -22,6 +22,7 @@ import {
   sampleRuntimeFacts,
   renderRuntimeFacts,
   renderStepFacts,
+  modelIdentityFact,
   STEP_FACTS_HEADING,
   type RuntimeFactsInput,
   selectWorkspacePromptSnapshot,
@@ -217,6 +218,12 @@ describe("renderRuntimeFacts", () => {
     );
     expect(renderStepFacts({ ...base, locale: "bg" })).toContain(
       "The current local time is петък, 16 януари 2026 г., 00:30 (Europe/Berlin, UTC+01:00).",
+    );
+  });
+
+  it("names the model a call goes to in one line of that call's facts", () => {
+    expect(modelIdentityFact({ connectionId: "box", model: "gpt-oss-20b" })).toBe(
+      "- This response comes from the model gpt-oss-20b, reached through the connection box: asked which model you are, say so.",
     );
   });
 

@@ -8,6 +8,7 @@ import {
 } from "@tavi/contracts";
 import { mailboxLine, turnContextDelta, withCacheBreakpoints, withContextMessage, withContextBlockFolded } from "../../context-block.js";
 import { EPOCH_MARKER_PATTERN } from "../../epoch.js";
+import { modelIdentityFact } from "../../../prompts/system-prompt.js";
 import { withStepFacts } from "../../prompt.js";
 import { threadIdOf } from "../../run-config.js";
 import type { WorkflowScope } from "../../scope.js";
@@ -76,8 +77,14 @@ function toModelMessage(ctx: ModelCall, message: WorkflowMessage): ModelMessage 
  * this turn's written now if no earlier call of it did, the step facts as a part of their own, and the
  * breakpoints placed where the next call's copy of the request ends.
  */
-function requestMessages(ctx: ModelCall, attempt: string): ModelMessage[] {
-  const { step, turnPerson, turnChannels, stepFacts } = ctx;
+function requestMessages(
+  ctx: ModelCall,
+  attempt: string,
+  target: { readonly connectionId: string; readonly model: string },
+): ModelMessage[] {
+  const { step, turnPerson, turnChannels } = ctx;
+  // The model this call goes to, said in its own facts: the system text was built before the route was final.
+  const stepFacts = `${ctx.stepFacts}\n${modelIdentityFact(target)}`;
   const { current, layout } = step;
   const { now } = step.scope;
   const system: ModelMessage = { id: `sys-${current.runId}`, role: "system", text: ctx.systemPromptText, createdAt: now() };
@@ -140,7 +147,7 @@ export function callModel(
       // Which call of the turn, for the ledger's cache-hit measurement.
       step: turnStepsSoFar + 1,
       ...(outputCap === undefined ? {} : { maxOutputTokens: outputCap }),
-      messages: requestMessages(ctx, attempt),
+      messages: requestMessages(ctx, attempt, target),
       tools: ctx.descriptors,
       // `v2` asks the transport to keep media stable for the prompt cache.
       ...(layout === "v2" ? { promptLayout: "v2" as const } : {}),

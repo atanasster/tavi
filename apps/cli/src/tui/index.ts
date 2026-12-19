@@ -1725,8 +1725,8 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
 
     /**
      * `/model`: the chat shown's own model, named — or, with one
-     * given, run from the chat's next turn and made the default for new chats.
-     * With no chat shown, the default is what the next new chat runs.
+     * given, run from that chat's next turn, the default left as it is.
+     * With no chat shown, the default is what the next new chat runs, and a pick sets it.
      */
     const chatModel = (target: { readonly connectionId: string; readonly model: string } | undefined): void => {
       if (ownerGone(t("tui.chat.gone.model"))) return;
@@ -1780,11 +1780,11 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
           return;
         }
         if (chat !== undefined) {
+          // The chat shown's own model only: the default, and the roles that follow it, stay (SER8 UI-38).
           const chosen = await ask({ action: "set-chat", taskId: chat, connectionId: target.connectionId, model: target.model });
-          if (!chosen.ok) {
-            store.fail(t("tui.chat.model.notSet", { why: chosen.error?.message ?? t("tui.chat.refused") }));
-            return;
-          }
+          if (!chosen.ok) store.fail(t("tui.chat.model.notSet", { why: chosen.error?.message ?? t("tui.chat.refused") }));
+          else store.note(t("tui.chat.model.chatOnly", { mark: GLYPHS.more, model: label(target) }), "notice");
+          return;
         }
         const made = await ask({ action: "set-default", connectionId: target.connectionId, model: target.model });
         if (made.ok) {
@@ -1799,30 +1799,16 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
             active === undefined || active === null || label(active) === label(target)
               ? undefined
               : t("tui.chat.model.outranked", { model: label(active) });
-          if (chat === undefined)
-            store.note(
-              outranked === undefined
-                ? t("tui.chat.model.newChatsRun", { mark: GLYPHS.more, model: label(target) })
-                : t("tui.chat.model.defaultBut", { mark: GLYPHS.more, model: label(target), active: outranked }),
-              "notice",
-            );
-          else
-            store.note(
-              outranked === undefined
-                ? t("tui.chat.model.bothRun", { mark: GLYPHS.more, model: label(target) })
-                : t("tui.chat.model.thisRuns", { mark: GLYPHS.more, model: label(target), active: outranked }),
-              "notice",
-            );
+          store.note(
+            outranked === undefined
+              ? t("tui.chat.model.newChatsRun", { mark: GLYPHS.more, model: label(target) })
+              : t("tui.chat.model.defaultBut", { mark: GLYPHS.more, model: label(target), active: outranked }),
+            "notice",
+          );
         } else
           store.note(
-            chat === undefined
-              ? t("tui.chat.model.defaultNotSet", { mark: GLYPHS.failed, why: made.error?.message ?? t("tui.chat.refused") })
-              : t("tui.chat.model.notDefault", {
-                  mark: GLYPHS.more,
-                  model: label(target),
-                  why: made.error?.message ?? t("tui.chat.refused"),
-                }),
-            chat === undefined ? "failure" : "notice",
+            t("tui.chat.model.defaultNotSet", { mark: GLYPHS.failed, why: made.error?.message ?? t("tui.chat.refused") }),
+            "failure",
           );
       })();
     };

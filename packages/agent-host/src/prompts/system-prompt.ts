@@ -606,6 +606,15 @@ export function replyLanguageFact(locale: Locale | undefined): string | undefine
   return `- The person's language is ${language}: reply in ${language} unless they write in another language.`;
 }
 
+/**
+ * Which model answers this call: a local model asked which model it is otherwise guesses a cloud one (SER8 QA:
+ * gpt-oss-20b said "GPT-4o"). A line of the call's own step facts, written with the target the call goes to — the
+ * chat's route, or a fallback after a failover — never the system text, which is built before routing and cached.
+ */
+export function modelIdentityFact(model: { readonly connectionId: string; readonly model: string }): string {
+  return `- This response comes from the model ${model.model}, reached through the connection ${model.connectionId}: asked which model you are, say so.`;
+}
+
 /** Where to-dos go when the person keeps tasks in an app of their own (`tasks.home` `mcp:<server>`). */
 export function tasksHomeGuidance(server: string): string {
   return (

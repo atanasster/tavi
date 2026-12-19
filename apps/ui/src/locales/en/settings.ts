@@ -26,13 +26,8 @@ export const settings = {
   "settings.models.target.startupUntilRestart": "The owner runs its startup model until `tavi serve` is restarted; then it runs {next}.",
   "settings.models.chatModelUnavailable": "chat model unavailable — pick another",
   "settings.models.pick.wait": "This chat's model is still being read: pick again in a moment.",
-  "settings.models.pick.chatNotDefault": "This chat runs {model}; it could not be made the default for new chats: {message}",
-  "settings.models.pick.chatOutranked":
-    "This chat runs {model}; new chats run {newChats}, which role main or the owner's own flags choose.",
-  "settings.models.pick.newChatNotDefault":
-    "This chat runs {model} once its first message is sent; it could not be made the default for new chats: {message}",
-  "settings.models.pick.newChatOutranked":
-    "This chat runs {model}; later new ones run {newChats}, which role main or the owner's own flags choose.",
+  "settings.models.pick.chatOnly": `Only this chat runs {model}; new chats keep the default, which you set in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.models")}.`,
+  "settings.models.pick.newChatOnly": `This chat runs {model} once its first message is sent; new chats keep the default, which you set in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.models")}.`,
   "settings.models.pick.defaultOutranked":
     "{model} is the default, but new chats run {newChats}, which role main or the owner's own flags choose.",
   "settings.models.capacity.context": "{tokens} context",

@@ -8,7 +8,8 @@ import {
   loadChatModel,
   loadTarget,
   modelActions,
-  modelPickNote,
+  chatPickNote,
+  defaultPickNote,
   planModelPick,
   type ChatModel,
 } from "../settings/models-api.js";
@@ -18,7 +19,8 @@ import type { ChatModelTarget } from "./store/types.js";
 /**
  * The model the composer names and the strip shows: the open chat's own, a
  * new chat's pick before its first message, else the owner's default; and a
- * pick, which is the chat's own model and the default for new chats.
+ * pick, which is that chat's own model only; with no chat yet (Home before its first message), or on an owner that
+ * keeps no model per chat, a pick sets the default.
  */
 export function useChatModel(client: SettingsClient, workspaceId: string, current: Session | undefined, toHome: boolean) {
   const chatTaskId = current?.taskId;
@@ -57,7 +59,7 @@ export function useChatModel(client: SettingsClient, workspaceId: string, curren
         ? chosenTarget(target)
         : `${newChatModel.connectionId}/${newChatModel.model}`
       : (chatModelLabel ?? chosenTarget(target));
-  /** A pick is the chat's own model — an open chat's from its next turn, a new chat's from its first — and the default for new chats. */
+  /** A pick is the chat's own model — an open chat's from its next turn, a new chat's from its first; the default stays. */
   const pickModel = async (connectionId: string, model: string): Promise<Outcome<string | undefined>> => {
     const pick = planModelPick({
       taskId: chatTaskId,
@@ -75,12 +77,16 @@ export function useChatModel(client: SettingsClient, workspaceId: string, curren
     }
     // Only the chat being written holds a pick; any other pick replaces one held earlier.
     setNewChatModel(pick.kind === "new-chat" ? { connectionId, model } : undefined);
+    if (pick.kind !== "default") {
+      reloadChatModel();
+      return { ok: true, value: chatPickNote(pick.kind, model) };
+    }
     const made = await modelActions.setDefault(client, workspaceId, connectionId, model);
     // What a new chat runs now: role main, or the owner's flags, may outrank the default just saved.
     const now = made.ok ? await loadTarget(client, workspaceId) : undefined;
     reloadTarget();
     reloadChatModel();
-    return modelPickNote(pick, { connectionId, model }, made, now?.ok === true ? now.value.running : undefined);
+    return defaultPickNote({ connectionId, model }, made, now?.ok === true ? now.value.running : undefined);
   };
   return { target, reloadTarget, shownModel, pickModel, reloadChatModel, newChatModel, setNewChatModel };
 }

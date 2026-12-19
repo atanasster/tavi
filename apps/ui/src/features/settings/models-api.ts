@@ -319,13 +319,14 @@ export async function loadChatModel(client: SettingsClient, workspaceId: string,
 export type ChatModelSupport = "supported" | "unsupported" | "unknown";
 
 /**
- * What a pick in the composer does: beside making it the default for
- * new chats, `chat` sets the open chat's own model, `new-chat` holds it for the
- * first message of the chat being written, `default` does nothing more — a Home
- * or chat whose first turn has no task yet, or an owner with one model for
- * every chat — and
- * `wait` refuses until the open chat's model is read, so a pick never quietly
- * leaves it on the old one.
+ * What a pick in the composer does: `chat` sets the open chat's own model and
+ * `new-chat` holds it for the first message of the chat being written — the
+ * workspace default, and every role that follows it, stay as they are (SER8
+ * UI-38: a pick to look at one photo moved compaction, extraction and the
+ * heartbeat to a small vision model); `default` makes it the default for new
+ * chats — a Home or chat whose first turn has no task yet, or an owner with one
+ * model for every chat — and `wait` refuses until the open chat's model is
+ * read, so a pick never quietly leaves it on the old one.
  */
 export type ModelPick =
   | { readonly kind: "chat"; readonly taskId: string }
@@ -344,42 +345,25 @@ export function planModelPick(input: {
   return { kind: "wait", message: translateNow("settings.models.pick.wait") };
 }
 
+/** The note a chat's pick shows: that it moved that chat only, and where the default for new chats is set. */
+export function chatPickNote(kind: "chat" | "new-chat", model: string): string {
+  return translateNow(kind === "chat" ? "settings.models.pick.chatOnly" : "settings.models.pick.newChatOnly", { model });
+}
+
 /**
- * The note a pick shows, once its writes answered: `made`, the default's; the
- * chat's own was saved first. `newChats`, what the owner runs for a new chat
- * once they did (`connection/model`): role `main`, or the flags it was started
- * with, outrank the default, so a default saved is not always what runs.
+ * The note a pick of the default shows, once it answered: `made`, the default's own answer, unless `newChats` —
+ * what the owner runs for a new chat once it was saved (`connection/model`) — differs: role `main`, or the flags
+ * it was started with, outrank the default, so a default saved is not always what runs.
  */
-export function modelPickNote(
-  pick: Exclude<ModelPick, { readonly kind: "wait" }>,
+export function defaultPickNote(
   picked: { readonly connectionId: string; readonly model: string },
   made: Outcome<string | undefined>,
   newChats: string | undefined,
 ): Outcome<string | undefined> {
-  const { model } = picked;
-  const notDefault = made.ok ? undefined : made.message;
   const outranked = made.ok && newChats !== undefined && newChats !== `${picked.connectionId}/${picked.model}` ? newChats : undefined;
-  switch (pick.kind) {
-    case "chat":
-      if (notDefault !== undefined)
-        return { ok: true, value: translateNow("settings.models.pick.chatNotDefault", { model, message: notDefault }) };
-      // The picker already names the model: a note only for what it does not show.
-      return {
-        ok: true,
-        value: outranked === undefined ? undefined : translateNow("settings.models.pick.chatOutranked", { model, newChats: outranked }),
-      };
-    case "new-chat":
-      if (notDefault !== undefined)
-        return { ok: true, value: translateNow("settings.models.pick.newChatNotDefault", { model, message: notDefault }) };
-      return {
-        ok: true,
-        value: outranked === undefined ? undefined : translateNow("settings.models.pick.newChatOutranked", { model, newChats: outranked }),
-      };
-    case "default":
-      return outranked === undefined
-        ? made
-        : { ok: true, value: translateNow("settings.models.pick.defaultOutranked", { model, newChats: outranked }) };
-  }
+  return outranked === undefined
+    ? made
+    : { ok: true, value: translateNow("settings.models.pick.defaultOutranked", { model: picked.model, newChats: outranked }) };
 }
 
 /** What a listing disclosed of a model's size, in a few characters, or nothing. */

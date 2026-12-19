@@ -32,13 +32,8 @@ export const settings = {
     "Сървърът на Tavi ползва модела, с който е стартирал, докато не пуснеш отново `tavi serve`; след това ще ползва {next}.",
   "settings.models.chatModelUnavailable": "моделът на чата не е наличен — избери друг",
   "settings.models.pick.wait": "Още чета модела на този чат: избери отново след малко.",
-  "settings.models.pick.chatNotDefault": "Този чат ползва {model}; не успях да го направя модел по подразбиране за нови чатове: {message}",
-  "settings.models.pick.chatOutranked":
-    "Този чат ползва {model}; новите чатове ползват {newChats}, избран от ролята main или от флаговете на сървъра.",
-  "settings.models.pick.newChatNotDefault":
-    "Този чат ще ползва {model}, щом изпратиш първото съобщение; не успях да го направя модел по подразбиране за нови чатове: {message}",
-  "settings.models.pick.newChatOutranked":
-    "Този чат ползва {model}; следващите нови чатове ползват {newChats}, избран от ролята main или от флаговете на сървъра.",
+  "settings.models.pick.chatOnly": `Само този чат ползва {model}; новите чатове запазват модела по подразбиране, който се задава в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.models")}.`,
+  "settings.models.pick.newChatOnly": `Този чат ще ползва {model}, щом изпратиш първото съобщение; новите чатове запазват модела по подразбиране, който се задава в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.models")}.`,
   "settings.models.pick.defaultOutranked":
     "{model} е по подразбиране, но новите чатове ползват {newChats}, избран от ролята main или от флаговете на сървъра.",
   "settings.models.capacity.context": "{tokens} контекст",

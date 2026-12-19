@@ -2625,7 +2625,7 @@ describe("tavi chat over a scripted owner", () => {
       await done;
     });
 
-    it("names the chat shown's model on /model, and sets it — and the default — with one named", async () => {
+    it("names the chat shown's model on /model, and sets that chat's alone with one named, never the default", async () => {
       const client = homeOwner();
       client.answers["models"] = (payload) => {
         const action = (payload as { action: string }).action;
@@ -2640,11 +2640,10 @@ describe("tavi chat over a scripted owner", () => {
       tty.type("/model\r");
       await waitFor(() => tty.output().includes("… this chat runs or/fast"));
       tty.type("/model or slow\r");
-      await waitFor(() => tty.output().includes("… this chat runs or/slow; it could not be made the default for new chats: busy"));
+      await waitFor(() => tty.output().includes("… this chat runs or/slow; new chats keep the default (/models set-default changes it)"));
       expect(client.requests.filter((request) => request.command === "models").map((request) => request.payload)).toEqual([
         { workspaceId: "default", action: "chat", taskId: "home-1" },
         { workspaceId: "default", action: "set-chat", taskId: "home-1", connectionId: "or", model: "slow" },
-        { workspaceId: "default", action: "set-default", connectionId: "or", model: "slow" },
       ]);
       tty.type("/model or\r");
       await waitFor(() => tty.output().includes("✗ no command /model or"));
@@ -2728,7 +2727,7 @@ describe("tavi chat over a scripted owner", () => {
       await done;
     });
 
-    it("on /model, says when role main outranks the default, and sets no default after a refused chat model", async () => {
+    it("on /model in a chat, sets that chat's model alone, and says when the owner refuses it", async () => {
       const client = homeOwner();
       let refuseChat = false;
       client.answers["models"] = (payload) => {
@@ -2746,9 +2745,7 @@ describe("tavi chat over a scripted owner", () => {
       tty.type("/model\r");
       await waitFor(() => tty.output().includes("✗ this chat's model is offered by no connection now"));
       tty.type("/model or slow\r");
-      await waitFor(() =>
-        tty.output().includes("… this chat runs or/slow; new chats run or/main, which role main or the owner's own flags choose"),
-      );
+      await waitFor(() => tty.output().includes("… this chat runs or/slow; new chats keep the default"));
       refuseChat = true;
       const before = client.requests.length;
       tty.type("/model or gone\r");

@@ -32,7 +32,7 @@ Send the chat its next message. The answer comes from the model you picked, and 
 
 ## 5. Switch from the terminal
 
-In `tavi chat`, type `/model` to see which model the chat shown runs, and `/model <connection> <model>` to change it, for example `/model openrouter google/gemini-3.8-flash`. The chat runs it from its next turn, and new chats start with it too.
+In `tavi chat`, type `/model` to see which model the chat shown runs, and `/model <connection> <model>` to change it, for example `/model openrouter google/gemini-3.8-flash`. The chat runs it from its next turn; new chats keep the default, which `/models set-default` changes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/chat/pick-a-model-per-chat/05-switch-from-the-terminal-dark.svg">
@@ -41,7 +41,7 @@ In `tavi chat`, type `/model` to see which model the chat shown runs, and `/mode
 
 ## What Tavi will and won't do
 
-A pick changes the chat from its next message, never a turn already running. It also becomes the default for new chats, the same as **Default** in **Settings → Models**; when something else still chooses the model for new chats (a role binding, or a model given to `tavi serve`), a note under the picker says so. The picker only offers models your own connections reach: adding a provider is done in **Settings → Models**.
+A pick changes the chat from its next message, never a turn already running. It changes that chat only: the default for new chats, and the roles that follow it (compaction, extraction, the heartbeat), stay as they are, and a note under the picker says so. To change the default, use **Default** in **Settings → Models**. The model is told which model it is, so asked "which model are you?" it names the one you picked. The picker only offers models your own connections reach: adding a provider is done in **Settings → Models**.
 
 ## Related
 

@@ -271,9 +271,11 @@ call goes to the endpoint its binding was resolved for.
 
 Pick one in the web composer, or send `/model <connection> <model>` in
 `tavi chat`. The chat runs it from its next turn (a turn already running
-finishes on its model), whatever the default does later, and it also becomes
-the default for new chats (when role `main` or the owner's flags outrank it,
-you are told so). Workers the chat delegates to run its model too.
+finishes on its model), whatever the default does later. It is that chat's
+alone: the default for new chats, and the roles that follow it, stay as they
+are (`tavi models set-default` or **Default** in Settings → Models changes
+it). Each model call is told which model it went to, in that call's own step facts. Workers the
+chat delegates to run its model too.
 
 Under an owner, `tavi run --connection <id> --model <id>` makes them that run's
 own model without touching the default (with `--home` they only assert the
