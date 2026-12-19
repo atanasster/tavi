@@ -2,7 +2,7 @@ import { EXIT, reportFailure } from "../cli/exit.js";
 import { closeLogSink, defaultLogPath } from "./log-file.js";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { resolve } from "node:path";
-import { serve, type ShutdownOutcome } from "./serve.js";
+import { serve, socketPathsTooLong, type ShutdownOutcome } from "./serve.js";
 import type { ServeCommandOptions } from "./parse.js";
 import type { RunCommandOptions } from "../features/run/parse.js";
 import type { CliIo } from "../cli/io.js";
@@ -102,6 +102,13 @@ export async function serveCommand(options: ResolvedDataDirectory<ServeCommandOp
   };
   // `--profile device` (or `TAVI_PROFILE=device`): what a standalone small device runs with.
   const device = deviceProfileOf(options.profile, process.env);
+  // A socket path too long to bind is refused before anything opens the data directory (its key, log, lock or
+  // database), and as the usage error it is: a shorter --data-dir or TAVI_DEVICE_DIR is the fix (SER8 INST-18/27).
+  const tooLong = socketPathsTooLong(options, device);
+  if (tooLong !== undefined) {
+    io.stderr(`serve could not start: ${tooLong.message}\n`);
+    return EXIT.usage;
+  }
   // The retention sweep runs only here: `run`/`doctor`/`prune` compose the same
   // runtime and must not delete rows just by being run.
   const retentionSweepEnabled = true;

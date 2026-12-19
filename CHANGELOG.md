@@ -8,6 +8,18 @@ change behaviour or stored data.
 
 ### Fixed
 
+- `tavi doctor` over SSH on Windows names the OpenSSH logon as the reason it
+  cannot reach the owner, as `tavi run` does.
+- `tavi serve` with a data folder (or `TAVI_DEVICE_DIR`) whose socket path is
+  too long exits 2 before writing anything into it.
+- A `tavi run` with no owner running writes its info log lines to the data
+  folder's log file (`tavi logs`); only warnings and errors reach the
+  terminal, as readable lines.
+- `tavi plugins available`: core's size on disk is measured, noise is judged
+  per measurement, and every machine shows the same tool-schema tokens.
+- `tavi channels types` with no channel pack says so; `tavi mcp list` without
+  the mcp pack says how to install it; `tavi --help` marks the commands that
+  need a pack.
 - Memory's *Search quality* and its *Index now* sit in view on the Center →
   Soul & memory settings card, no longer folded under *More*; Settings →
   Models and Welcome name that place.

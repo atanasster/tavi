@@ -203,6 +203,10 @@ describe("tavi mcp list", () => {
     const text = serverListText(await list());
     expect(text).toMatch(/^MCP is on; default lists 6 of \d+ MCP tools\n/);
     expect(text).toMatch(/mcp\.raw@1\.0\.0 \(raw\): running, not sandboxed, exposure auto, 6 tools listed, in default/);
+    // Without the mcp pack the listing says so, where it would offer `tavi mcp add` (SER8 INST-26).
+    const missing = "MCP servers are not installed. Install it with: tavi plugins install mcp";
+    expect(serverListText({ enabled: true, workspaceId: "default", servers: [] }, missing)).toBe(`MCP is on\n${missing}\n`);
+    expect(serverListText({ enabled: true, workspaceId: "default", servers: [] })).toContain("no MCP servers (tavi mcp add)");
     // A listing the server cannot answer crashes it: backing off.
     writeFileSync(changes, "not json");
     await runtime.mcp.supervisor.list("mcp.raw").catch(() => undefined);

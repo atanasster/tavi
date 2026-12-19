@@ -1,5 +1,15 @@
-import jpeg from "jpeg-js";
-import { PNG } from "pngjs";
+import { createRequire } from "node:module";
+
+/**
+ * The decoders, loaded the first time a picture is fitted: an owner that never sends one to a local model (a device's,
+ * whose serve path is held to a package list) does not load them at start.
+ */
+const requireHere = createRequire(import.meta.url);
+let codecs: { readonly jpeg: typeof import("jpeg-js"); readonly PNG: typeof import("pngjs").PNG } | undefined;
+function loadedCodecs(): NonNullable<typeof codecs> {
+  codecs ??= { jpeg: requireHere("jpeg-js") as typeof import("jpeg-js"), PNG: (requireHere("pngjs") as typeof import("pngjs")).PNG };
+  return codecs;
+}
 
 /** A picture as a model is sent it. */
 export interface ModelImage {
@@ -56,6 +66,7 @@ export function jpegOrientation(bytes: Uint8Array): number {
 
 /** `source` decoded to RGBA, or `undefined` for a type this cannot decode (GIF, WebP) or bytes that do not decode. */
 function decode(image: ModelImage): Raster | undefined {
+  const { jpeg, PNG } = loadedCodecs();
   try {
     if (image.mediaType === "image/jpeg") {
       const decoded = jpeg.decode(image.data, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: DECODE_MAX_MEGABYTES });
@@ -153,6 +164,6 @@ export function fitImage(
   const raster = decode(image);
   if (raster === undefined) return Math.max(size.width, size.height) <= longEdge ? image : undefined;
   const fitted = shrunk(raster, longEdge, orientation);
-  const encoded = jpeg.encode({ width: fitted.width, height: fitted.height, data: fitted.data }, FITTED_JPEG_QUALITY);
+  const encoded = loadedCodecs().jpeg.encode({ width: fitted.width, height: fitted.height, data: fitted.data }, FITTED_JPEG_QUALITY);
   return { mediaType: "image/jpeg", data: new Uint8Array(encoded.data.buffer, encoded.data.byteOffset, encoded.data.byteLength) };
 }

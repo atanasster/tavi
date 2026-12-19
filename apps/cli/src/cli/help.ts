@@ -38,16 +38,17 @@ import { CHAT_USAGE } from "../tui/parse.js";
 export const COMMAND_INDEX = `tavi — local-first agent runtime
 
 Terms (owner, principal, taint, …): docs/CONCEPTS.md#glossary
+A [name] after a command is the pack it needs: install it with plugins install <name>
 
 Usage:
   tavi onboard [status]         Set up what is still open: a model first (about 2 minutes)
   tavi setup [<step>]           Go through every setup step, or one, keeping what is set
   tavi serve [options]          Start the owner: the background process other commands use
   tavi run [options] <prompt>   Run one task (here, or on the owner when it runs)
-  tavi chat [options]           Chat in the terminal (needs the owner running)
-  tavi ui [options]             Open the web canvas in a browser (needs the owner running)
+  tavi chat [options]           Chat in the terminal (needs the owner running) [terminal-ui]
+  tavi ui [options]             Open the web canvas in a browser (needs the owner running) [web-ui]
   tavi tasks [task-id]          List runs, or show one task's full timeline
-  tavi router <action>          Optional model routing: configure it, explain a task's route
+  tavi router <action>          Optional model routing: configure it, explain a task's route [router]
   tavi models <action>          Inspect and edit model configuration
   tavi memory <action>          Inspect and edit personal memory
   tavi skills <action>          Manage approved versioned skills
@@ -56,11 +57,11 @@ Usage:
   tavi todos <action>           Your to-do list: list, add, tick off, remove, export
   tavi ideas <action>           What Tavi offers to do for you: list, try, dismiss, refresh, brief
   tavi heartbeat <action>       Turn the heartbeat on or off, tune it, check now, read its log
-  tavi browser <action>         Browser sessions: history (30 days), live (watch), close
+  tavi browser <action>         Browser sessions: history (30 days), live (watch), close [browser]
   tavi projects <action>        Manage the projects your reports collect data for
   tavi search <action>          Configure the web search providers web_search uses
   tavi plugins <action>         List, install, review, enable and configure plugins
-  tavi mcp <action>             Add MCP servers (they are plugins: see tavi plugins)
+  tavi mcp <action>             Add MCP servers (they are plugins: see tavi plugins) [mcp]
   tavi apps <action>            Connected apps: every account and app, its health and its fix
   tavi permissions <action>     Tool rules, chat grants and the untrusted-content (taint) check
   tavi system-prompt <action>   Edit and preview the default system prompt
@@ -74,7 +75,7 @@ Usage:
   tavi camera <action>          The home's own cameras Tavi may look through when asked (add, list, remove)
   tavi display <action>         Screens on your network that show the device (pair, list, remove, set)
   tavi bindings <action>        Link a channel sender to a Tavi user (a principal)
-  tavi channels <action>        Add, change, test and remove channel connections
+  tavi channels <action>        Add, change, test and remove channel connections [telegram, gmail or mailgun]
   tavi artifacts <action>       Review tool output held back until you approve it
   tavi approvals <action>       Answer the approvals a task is suspended on
   tavi needs                    Everything waiting on you: questions, approvals, reviews

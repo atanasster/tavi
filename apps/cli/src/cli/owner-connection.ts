@@ -8,7 +8,14 @@ import type { IpcClient } from "@tavi/runtime/owner-attach";
 import type { CliIo } from "./io.js";
 import type { EXIT } from "./exit.js";
 import { findLiveOwner } from "./live-owner.js";
-import { pipeAccessDenied, pipeRefusalCause, windowsLogonFacts, type WindowsLogonFacts } from "./windows-logon.js";
+import {
+  networkLogonOf,
+  pipeAccessDenied,
+  pipeCheckFailed,
+  pipeRefusalCause,
+  windowsLogonFacts,
+  type WindowsLogonFacts,
+} from "./windows-logon.js";
 
 /**
  * `tavi run` under a live owner, and `tavi run --attach <task-id>`.
@@ -107,7 +114,10 @@ export function ownerUnansweredMessage(
   error: unknown,
   facts: WindowsLogonFacts = windowsLogonFacts(),
 ): string {
-  const refusedHere = facts.platform === "win32" && isPipeEndpoint(endpoint) && pipeAccessDenied(error);
+  const refusedHere =
+    facts.platform === "win32" &&
+    isPipeEndpoint(endpoint) &&
+    (pipeAccessDenied(error) || (networkLogonOf(facts) !== undefined && pipeCheckFailed(error)));
   return (
     `An owner is running on ${dataDirectory} but did not answer at ${endpoint} (${errorMessage(error)}). ` +
     "Refusing to open its database directly: a foreground command must attach to the owner or fail clearly. " +

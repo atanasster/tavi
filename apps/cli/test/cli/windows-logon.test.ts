@@ -57,6 +57,14 @@ describe("a Windows network logon and the owner's pipe", () => {
     expect(message).not.toContain("Check whether the owner is healthy");
     // Refused on a desktop logon: the pipe's rule, by name.
     expect(ownerUnansweredMessage("C:\\data-full", PIPE, eperm, desktop)).toContain("it admits only this account's local logons");
+    // `tavi doctor` over SSH: the ownership check failed in Windows with another code than "denied" (SER8 INST-3).
+    const unchecked = new Error(`the owner's pipe ${PIPE} could not be checked`, {
+      cause: Object.assign(new Error("GetNamedSecurityInfoW failed with Windows error 1326"), { winCode: 1326 }),
+    });
+    expect(ownerUnansweredMessage("C:\\data-full", PIPE, unchecked, ssh)).toContain(pipeRefusalCause(ssh));
+    expect(ownerUnansweredMessage("C:\\data-full", PIPE, unchecked, desktop)).toContain("Check whether the owner is healthy");
+    const busy = Object.assign(new Error("busy", { cause: Object.assign(new Error("x"), { winCode: 231 }) }), { code: "EBUSY" });
+    expect(ownerUnansweredMessage("C:\\data-full", PIPE, busy, ssh)).toContain("Check whether the owner is healthy");
     // Anything else is the owner's health, as before.
     const timeout = Object.assign(new Error("timed out"), { code: "ETIMEDOUT" });
     expect(ownerUnansweredMessage("C:\\data-full", PIPE, timeout, ssh)).toContain("Check whether the owner is healthy");

@@ -674,9 +674,8 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
       release.packs.map((pack) => [pack.id, pack.packages.map((entry) => entry.name)]),
     );
     expect(embedded.profiles).toEqual(release.profiles);
-    // Only the CLI's own sizes are unknown when its copy is written; every other package was packed by then.
-    for (const entry of embedded.packs.flatMap((pack) => pack.packages))
-      expect(entry.bytes === null, entry.name).toBe(entry.name === "@tavi/cli");
+    // Every size is known when the copy is written: the CLI's own too, from packing it once aside (SER8 INST-25).
+    for (const entry of embedded.packs.flatMap((pack) => pack.packages)) expect(entry.bytes, entry.name).not.toBeNull();
   });
 
   it("keeps the CLI entry point and its declared dependencies", () => {

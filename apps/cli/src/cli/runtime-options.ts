@@ -41,8 +41,13 @@ export const defaultRuntimeFactory: RuntimeFactory = async (options, overrides) 
  * endpoint and credential (as `schedules run-now` and `inbox replay` did).
  */
 
-export function runtimeOptionsForTarget(resolved: ResolvedRunTarget, env: NodeJS.ProcessEnv = process.env): TaviRuntimeOptions {
-  return runtimeOptionsFor(resolved.options, env, resolved.connection, resolved.fallback);
+export function runtimeOptionsForTarget(
+  resolved: ResolvedRunTarget,
+  env: NodeJS.ProcessEnv = process.env,
+  /** What stderr shows of each log line (`createLogSink`'s `onStderr`): a foreground command's own. */
+  onStderr?: (line: string) => string | undefined,
+): TaviRuntimeOptions {
+  return runtimeOptionsFor(resolved.options, env, resolved.connection, resolved.fallback, onStderr);
 }
 
 /** Group `--http-credential-host <ref>=<host>` entries by reference. */
@@ -99,6 +104,7 @@ export function runtimeOptionsFor(
   connection?: ResolvedModelConnection,
   /** Role `main`'s fallback: composed beside the target, and failed over to. */
   fallback: ResolvedRunTarget["fallback"] = [],
+  onStderr?: (line: string) => string | undefined,
 ): TaviRuntimeOptions {
   const connectionId = options.connectionId;
   const model = options.model;
@@ -258,6 +264,7 @@ export function runtimeOptionsFor(
           path: options.logFile,
           maxBytes: options.logRotateBytes,
           keep: options.logKeep,
+          onStderr,
         }),
       }),
     },

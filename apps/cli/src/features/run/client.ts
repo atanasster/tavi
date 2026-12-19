@@ -14,6 +14,8 @@ import { noteResolvedTarget, resolveModelTargetOrReport } from "../../cli/run-ta
 import { type RuntimeFactory, runtimeOptionsForTarget } from "../../cli/runtime-options.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { executeRun } from "./foreground.js";
+import { defaultLogPath, readableLogLine } from "../../server/log-file.js";
+import { isTextOutput } from "../../cli/output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 
 export async function runTask(
@@ -51,9 +53,16 @@ export async function runTask(
 
   let runtime: TaviRuntime;
   try {
-    runtime = await runtimeFactory(runtimeOptionsForTarget(resolved), {
-      requireModelTransport: true,
-    });
+    // A run with no owner answers in this terminal: its info lines (store opened, tools ready, rules seeded) go to the
+    // data directory's log file, where `tavi logs` reads them, as an owner's do; a warning reads as one (SER8 INST-20).
+    // No owner holds the directory, so none writes that file meanwhile.
+    const logged = { ...resolved, options: { ...resolved.options, logFile: resolved.options.logFile ?? defaultLogPath(options.dataDirectory) } };
+    runtime = await runtimeFactory(
+      runtimeOptionsForTarget(logged, process.env, (line) => foregroundLogLine(line, isTextOutput(io))),
+      {
+        requireModelTransport: true,
+      },
+    );
   } catch (error) {
     return reportFailure(error, io, "runtime composition failed");
   }
@@ -181,4 +190,16 @@ export async function abortTask(options: ResolvedDataDirectory<AbortCommandOptio
       "drain deadline, and `tavi cancel` cancels a task durably.\n",
   );
   return EXIT.resumeNotApplicable;
+}
+
+/** What a foreground run's stderr shows of a log line: warnings and errors only, readable under text output. */
+export function foregroundLogLine(line: string, text: boolean): string | undefined {
+  let level: unknown;
+  try {
+    level = (JSON.parse(line) as { readonly level?: unknown }).level;
+  } catch {
+    return line;
+  }
+  if (level !== "warn" && level !== "error") return undefined;
+  return text ? readableLogLine(line) : line;
 }

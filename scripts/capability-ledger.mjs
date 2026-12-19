@@ -322,6 +322,9 @@ async function main() {
         memory: null,
         memoryReason: null,
         error: null,
+        // Judged as this capability's runs begin, not once for the machine: one busy minute does not mark every figure
+        // of the run. Not after them, when the load average still holds what they made themselves (SER8 INST-25).
+        noisy: loadState().noisy,
       };
       entries.push(entry);
       // Its "on" side: the default owner, or one with its plugins enabled when they are off by default.
@@ -382,7 +385,8 @@ async function main() {
       machine: options.machine ?? `${process.platform}-${process.arch}`,
       node: process.versions.node,
       load,
-      noisy: load.noisy,
+      // The machine was busy while any capability was measured; each capability says whether its own runs were.
+      noisy: load.noisy || entries.some((entry) => entry.noisy),
       memoryIterations: options.iterations,
       perWorker: perWorkerCost(folders),
       capabilities: entries,

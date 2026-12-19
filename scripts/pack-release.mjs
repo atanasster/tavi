@@ -161,6 +161,21 @@ export async function packRelease(out, { lock = true } = {}) {
   for (const directory of releasePackageDirectories(root).filter((directory) => directory !== CLI_DIRECTORY))
     record(packPackage(directory, out));
   const generatedAt = new Date().toISOString();
+  // The CLI's own copy names core's size too, which counts the CLI: packed once aside with the copy as it would be
+  // without that size, then the copy written with it (a few bytes of digits apart) (SER8 INST-25).
+  const aside = mkdtempSync(join(tmpdir(), "tavi-cli-size-"));
+  try {
+    writeFileSync(join(root, CLI_DIRECTORY, "dist", "packs.json"), json(packManifest(root, packed, { generatedAt, embedded: true })));
+    const measured = packPackage(CLI_DIRECTORY, aside);
+    packed.set(measured.name, {
+      name: measured.name,
+      version: measured.version,
+      bytes: measured.bytes,
+      unpackedBytes: measured.unpackedBytes,
+    });
+  } finally {
+    rmSync(aside, { recursive: true, force: true });
+  }
   const embedded = EmbeddedPackManifestSchema.parse(packManifest(root, packed, { generatedAt, embedded: true }));
   writeFileSync(join(root, CLI_DIRECTORY, "dist", "packs.json"), json(embedded));
   record(packPackage(CLI_DIRECTORY, out));

@@ -9,7 +9,7 @@ import type { RuntimeFactory } from "../../cli/runtime-options.js";
 import { replacementsInWords, replacementsOf } from "../models/replacements.js";
 import { SANDBOX_OPTION_FLAGS } from "../sandbox/setup.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
-import { terminalText } from "../../shared/terminal-text.js";
+import { readableLogLine } from "../../server/log-file.js";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
 /**
@@ -110,18 +110,6 @@ export async function doctor(
     return reportFailure(error, io, "doctor could not read the installation");
   } finally {
     await runtime.close();
-  }
-}
-
-/** A JSON log line as `warning: <message>` (its level and message); a line that is not one, as it is. */
-export function readableLogLine(line: string): string {
-  try {
-    const parsed = JSON.parse(line) as { readonly level?: unknown; readonly message?: unknown };
-    if (typeof parsed.message !== "string") return line;
-    const level = parsed.level === "error" ? "error" : "warning";
-    return `${level}: ${terminalText(parsed.message)}`;
-  } catch {
-    return line;
   }
 }
 
@@ -537,3 +525,4 @@ function lifecycleLines(lifecycle: Record<string, unknown>, t: CoreT): string[] 
     }),
   ];
 }
+

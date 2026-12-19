@@ -136,7 +136,10 @@ describe("tavi mcp without the mcp pack", () => {
     expect(removed.stderr).toContain(`warning: ${REVOKE_NEEDS_MCP_PACK}`);
     expect(removed.stderr).not.toContain("did not confirm");
     expect(await createLocalCredentialStore(directory).getSecret("plugins.mcp.raw.oauth")).toBeNull();
-    expect((await tavi(["mcp", "list", ...at])).stdout).toContain("no MCP servers");
+    // The server is gone; the listing says the pack is missing, where it would offer `tavi mcp add` (SER8 INST-26).
+    const listed = (await tavi(["mcp", "list", ...at])).stdout;
+    expect(listed).not.toContain("mcp.raw");
+    expect(listed).toContain("MCP servers are not installed. Install it with: tavi plugins install mcp");
   });
 });
 

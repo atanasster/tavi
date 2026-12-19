@@ -1,6 +1,7 @@
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { errorMessage } from "@tavi/contracts/util";
+import { terminalText } from "../shared/terminal-text.js";
 
 /**
  * The daemon's own log file, with rotation.
@@ -152,10 +153,18 @@ export function createRotatingFileSink(path: string, maxBytes = DEFAULT_LOG_MAX_
  * report. A failed write is reported once, on stderr, and then
  * the daemon keeps running without the file.
  */
-export function createLogSink(options: { readonly path?: string; readonly maxBytes?: number; readonly keep?: number }): LogSink {
+export function createLogSink(options: {
+  readonly path?: string;
+  readonly maxBytes?: number;
+  readonly keep?: number;
+  /** What stderr shows of a line: the line as it is by default; undefined leaves it to the file alone. */
+  readonly onStderr?: (line: string) => string | undefined;
+}): LogSink {
   const stderr = (line: string): void => {
+    const shown = options.onStderr === undefined ? line : options.onStderr(line);
+    if (shown === undefined) return;
     try {
-      process.stderr.write(`${line}\n`);
+      process.stderr.write(`${shown}\n`);
     } catch {
       // Nothing left to report to; the alternative is throwing from a logger.
     }
@@ -204,4 +213,16 @@ export function readLogTail(path: string, count: number): readonly string[] {
     return fileLines;
   });
   return lines.slice(Math.max(0, lines.length - count));
+}
+
+/** A JSON log line as `warning: <message>` (its level and message); a line that is not one, as it is. */
+export function readableLogLine(line: string): string {
+  try {
+    const parsed = JSON.parse(line) as { readonly level?: unknown; readonly message?: unknown };
+    if (typeof parsed.message !== "string") return line;
+    const level = parsed.level === "error" ? "error" : "warning";
+    return `${level}: ${terminalText(parsed.message)}`;
+  } catch {
+    return line;
+  }
 }

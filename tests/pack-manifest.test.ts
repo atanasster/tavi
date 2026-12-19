@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTemporaryDirectories, temporaryDirectory } from "@tavi/test-support";
 
-import { packCost, readLedgers, tarballFacts, tarEntries } from "../scripts/pack-manifest.mjs";
+import { packCost, readLedgers, sameSchemaTokens, tarballFacts, tarEntries } from "../scripts/pack-manifest.mjs";
 import { withoutSourceMaps } from "../scripts/pack-release.mjs";
 import { run } from "./support/process.js";
 
@@ -203,5 +203,29 @@ describe("packCost", () => {
     // Desktop control runs only on macOS: the container's run is no cost of it.
     expect(packCost(desktop, ledgers[0])).toBeUndefined();
     expect(packCost(desktop, ledgers[1])).toMatchObject({ machine: "mac", heapMb: 0.2 });
+  });
+
+  it("judges noise by the pack's own measurements when the ledger judged each (SER8 INST-25)", () => {
+    const busy = ledger("mac", "darwin-arm64", true);
+    const judged = {
+      ...busy,
+      capabilities: busy.capabilities.map((capability) => ({ ...capability, noisy: capability.id === "desktop" })),
+    };
+    expect(packCost(pdf, judged)?.noisy).toBe(false);
+    expect(packCost(desktop, judged)?.noisy).toBe(true);
+    // A ledger from before: the machine's word for all.
+    expect(packCost(pdf, busy)?.noisy).toBe(true);
+  });
+
+  it("gives every machine the tool schemas the most complete one counted: the same tools are the same tokens (SER8 INST-25)", () => {
+    const bare = { machine: "docker-arm64", toolSchemaTokens: { full: 39, compact: 0, voice: 0 } };
+    const full = { machine: "mac", toolSchemaTokens: { full: 5075, compact: 13, voice: 0 } };
+    const none = { machine: "pi", toolSchemaTokens: null };
+    expect(sameSchemaTokens([bare, full, none]).map((cost) => cost.toolSchemaTokens)).toEqual([
+      { full: 5075, compact: 13, voice: 0 },
+      { full: 5075, compact: 13, voice: 0 },
+      { full: 5075, compact: 13, voice: 0 },
+    ]);
+    expect(sameSchemaTokens([none])).toEqual([none]);
   });
 });

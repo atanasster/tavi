@@ -63,6 +63,21 @@ export function pipeAccessDenied(error: unknown): boolean {
 }
 
 /**
+ * Whether `error` is the pipe's ownership check failing in Windows itself (a `winCode` under it), not for a pipe that
+ * is gone or busy (those carry `ENOENT`/`EBUSY`). Under a network logon, which the pipe denies, that check fails with
+ * whatever code the denial takes there, so `tavi doctor` over SSH is told why, as `tavi run` is (SER8 INST-3).
+ */
+export function pipeCheckFailed(error: unknown): boolean {
+  if ((error as { code?: unknown } | null)?.code !== undefined) return false;
+  for (let current: unknown = error, depth = 0; current !== undefined && current !== null && depth < 4; depth += 1) {
+    const { winCode, cause } = current as { winCode?: unknown; cause?: unknown };
+    if (typeof winCode === "number") return true;
+    current = cause;
+  }
+  return false;
+}
+
+/**
  * The likely cause when a client is refused the owner's pipe, for the
  * refusal's message: a network logon by name when this is one, else the
  * pipe's rule (only this account's local logons).

@@ -132,7 +132,10 @@ export function packCost(pack, ledger) {
   const cost = {
     platform: ledger.platform,
     machine: ledger.machine,
-    noisy: ledger.noisy,
+    // Its own capabilities' runs when the ledger judged each; a ledger from before that, as a whole.
+    noisy: capabilities.every((capability) => typeof capability.noisy === "boolean")
+      ? capabilities.some((capability) => capability.noisy)
+      : ledger.noisy,
     node: ledger.node,
     measuredAt: ledger.recordedAt.slice(0, 10),
     method: ledger.method,
@@ -146,8 +149,26 @@ export function packCost(pack, ledger) {
 }
 
 /**
+ * A pack's tool schemas are its tools' definitions, the same on every machine: a ledger taken where its tools were not
+ * all composed (the browser's without Chromium, video's without FFmpeg) counted fewer. Each profile's figure is the
+ * largest any machine counted, on every machine (SER8 INST-25).
+ */
+export function sameSchemaTokens(costs) {
+  const counted = costs.map((cost) => cost.toolSchemaTokens).filter((tokens) => tokens !== null);
+  if (counted.length === 0) return costs;
+  const largest = Object.fromEntries(
+    ["full", "compact", "voice"].map((profile) => {
+      const values = counted.map((tokens) => tokens[profile]).filter((value) => value !== null);
+      return [profile, values.length === 0 ? null : Math.max(...values)];
+    }),
+  );
+  return costs.map((cost) => ({ ...cost, toolSchemaTokens: largest }));
+}
+
+/**
  * The manifest for the release whose packed tarballs are `packed` (package name → `tarballFacts` and `file`).
- * `embedded: true` writes the CLI's own copy: no `file` or `sha256`, and a size not yet known (the CLI's own) `null`.
+ * `embedded: true` writes the CLI's own copy: no `file` or `sha256`, and a size not in `packed` (the CLI's own, until
+ * `packRelease` has packed it once aside) `null`.
  * Throws when a pack's package is not packed (but for the embedded copy's CLI) or a packed package is in no pack.
  */
 export function packManifest(root, packed, { generatedAt, embedded = false }) {
@@ -202,7 +223,7 @@ export function packManifest(root, packed, { generatedAt, embedded = false }) {
       uses: pack.uses,
       platforms: pack.platforms,
       installedBytes: sumOrNull([...packages.map((entry) => entry.unpackedBytes), externalBytes]),
-      cost: ledgers.map((ledger) => packCost(pack, ledger)).filter((cost) => cost !== undefined),
+      cost: sameSchemaTokens(ledgers.map((ledger) => packCost(pack, ledger)).filter((cost) => cost !== undefined)),
     };
   });
   return {

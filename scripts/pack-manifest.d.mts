@@ -42,6 +42,11 @@ export function packCost(
   ledger: unknown,
 ): PackCostEntry | undefined;
 
+/** `costs` with each profile's tool schema tokens the largest any machine counted, on every machine. */
+export function sameSchemaTokens<Cost extends { readonly toolSchemaTokens: PackCostEntry["toolSchemaTokens"] }>(
+  costs: readonly Cost[],
+): Cost[];
+
 /** One machine's measurement of a pack, as `packs.json` carries it (`PackCostSchema` in @tavi/contracts). */
 export interface PackCostEntry {
   readonly platform: string;

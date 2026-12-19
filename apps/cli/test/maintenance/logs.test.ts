@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { closeLogSink, createLogSink, createRotatingFileSink, defaultLogPath, readLogTail } from "../../src/server/log-file.js";
 import { EXIT, main } from "../../src/main.js";
+import { foregroundLogLine } from "../../src/features/run/client.js";
 
 /**
  * The daemon's log file.
@@ -127,6 +128,32 @@ describe("rotating log sink", () => {
     mkdirSync(join(directory, "tavi.log"), { recursive: true, mode: 0o700 });
     const sink = createLogSink({ path: join(directory, "tavi.log") });
     expect(() => sink(JSON.stringify({ level: "info", message: "still alive" }))).not.toThrow();
+  });
+
+  it("keeps a foreground run's info lines in the file alone, and shows its warnings readably on stderr (SER8 INST-20)", () => {
+    const directory = directories.create("tavi-logs-foreground-");
+    const path = join(directory, "tavi.log");
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      const sink = createLogSink({ path, onStderr: (line) => foregroundLogLine(line, true) });
+      const info = JSON.stringify({ level: "info", message: "sqlite store opened" });
+      const warn = JSON.stringify({ level: "warn", message: "the browser is not composed" });
+      sink(info);
+      sink(warn);
+      sink.close();
+      expect(written).toEqual(["warning: the browser is not composed\n"]);
+      expect(readFileSync(path, "utf8")).toBe(`${info}\n${warn}\n`);
+    } finally {
+      spy.mockRestore();
+    }
+    // JSON output keeps a warning as its JSON line; a line that is not JSON is shown as it is.
+    const warn = JSON.stringify({ level: "warn", message: "w" });
+    expect(foregroundLogLine(warn, false)).toBe(warn);
+    expect(foregroundLogLine("plain", true)).toBe("plain");
   });
 
   it("lets go of its file when closed, so a reset can delete it, and opens a fresh one on the next line", () => {

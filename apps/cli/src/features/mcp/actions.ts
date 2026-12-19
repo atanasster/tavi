@@ -1016,12 +1016,16 @@ async function serverList(context: McpActionContext, workspaceId: string): Promi
   return { enabled, workspaceId, ...(context.live === undefined ? {} : { budget: context.live.budget(settings) }), servers };
 }
 
-/** `tavi mcp list` as text: one line per server, then what waits. */
-export function serverListText(list: McpServerList): string {
+/**
+ * `tavi mcp list` as text: one line per server, then what waits. `missingPack`: the `mcp` pack's refusal, said where
+ * `tavi mcp add` would otherwise be offered, since adding needs it (SER8 INST-26).
+ */
+export function serverListText(list: McpServerList, missingPack?: string): string {
   const lines = [
     `MCP is ${list.enabled ? "on" : "off (tavi mcp on)"}${list.budget === undefined ? "" : `; ${list.workspaceId} lists ${String(list.budget.used)} of ${String(list.budget.limit)} MCP tools`}`,
   ];
-  if (list.servers.length === 0) lines.push("no MCP servers (tavi mcp add)");
+  if (missingPack !== undefined) lines.push(missingPack);
+  else if (list.servers.length === 0) lines.push("no MCP servers (tavi mcp add)");
   for (const server of list.servers) {
     const facts = [
       server.state === "unknown" ? "state unknown (no owner running)" : server.state,

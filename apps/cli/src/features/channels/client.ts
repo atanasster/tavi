@@ -487,6 +487,11 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
     }
     case "types": {
       const catalog = await ask<ChannelsCatalogAnswer>({ action: "catalog" });
+      // No channel pack installed: said, not one empty line (SER8 INST-26).
+      if (catalog.channels.length === 0) {
+        print(catalog, `${NO_CHANNEL_TYPES}\n`);
+        return;
+      }
       print(
         catalog,
         catalog.channels
@@ -822,3 +827,6 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
     }
   }
 }
+
+/** `tavi channels types` with no channel pack installed. */
+export const NO_CHANNEL_TYPES = "no channel types: no channel pack is installed (tavi plugins available lists them)";
