@@ -1,3 +1,4 @@
+import { createLocalCredentialStore } from "../credentials/store.js";
 import { emitJson, isTextOutput } from "../../cli/output.js";
 import { EXIT, reportRefusal } from "../../cli/exit.js";
 import { TaviError, type ModelsWriteResult, type ModelRole, DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
@@ -7,6 +8,7 @@ import {
   connectionRecord,
   connectionSummaries,
   discoverAndRecord,
+  discoverLocalAfterAdd,
   modelRoleOf,
   modelRolesDocument,
   probePdfAndRecord,
@@ -141,7 +143,11 @@ export async function modelsCommand(
               : { streamIdleSeconds: options.streamIdleSeconds === "default" ? null : options.streamIdleSeconds }),
           });
           if (own?.placeholder === true) await storeLocalPlaceholder(options.dataDirectory, credentialRef);
-          return printModelsResult(options.action, connectionRecord(connection), io, shared);
+          const listed = await discoverLocalAfterAdd(service, connection, (reference) =>
+            createLocalCredentialStore(options.dataDirectory).getSecret(reference),
+          );
+          const notes = [shared, listed].filter((line) => line !== undefined).join("\n");
+          return printModelsResult(options.action, connectionRecord(connection), io, notes === "" ? undefined : notes);
         }
         case "remove": {
           await service.removeConnection(requireConnection(options));

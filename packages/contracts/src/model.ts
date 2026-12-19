@@ -330,9 +330,9 @@ export type ModelError = z.infer<typeof ModelErrorSchema>;
 /** A provider's words for a key that can pay for only so many output tokens: the number it names. */
 export const AFFORDABLE_TOKENS_PATTERN = /can only afford (\d+)/i;
 
-/** A provider's words for a request longer than the model's context window. */
+/** A provider's words for a request longer than the model's context window (llama.cpp: "exceeds the available context size"). */
 export const CONTEXT_OVERFLOW_PATTERN =
-  /context[ _-]?(?:window|length)|maximum context|prompt is too long|too many (?:input )?tokens|input is too long/i;
+  /context[ _-]?(?:window|length|size)|maximum context|prompt is too long|too many (?:input )?tokens|input is too long/i;
 
 export const ModelToolCallSchema = z.object({
   id: IdSchema,

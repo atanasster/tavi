@@ -29,10 +29,13 @@ async function endpoint(answer: OpenAiStubReply): Promise<Endpoint> {
   return {
     baseUrl: stub.baseUrl,
     get requests() {
-      return stub.requests.map((request) => ({
-        model: (request.body as { readonly model?: unknown }).model,
-        authorization: request.authorization,
-      }));
+      // The model calls: `models add` of a local connection also reads its model list (a GET).
+      return stub.requests
+        .filter((request) => request.method === "POST")
+        .map((request) => ({
+          model: (request.body as { readonly model?: unknown }).model,
+          authorization: request.authorization,
+        }));
     },
     close: stub.close,
   };

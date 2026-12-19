@@ -185,7 +185,10 @@ through its own OpenAI-compatible endpoint, where vendor extensions (thinking
 settings) are not sent. `--local-only` declares a connection as operator-controlled local
 infrastructure; a `localhost`/loopback or unix-socket endpoint counts as local
 too. `models add`, `list` and `show` print both: `localOnly`, as declared, and
-`local`, what Tavi treats the connection as.
+`local`, what Tavi treats the connection as. Adding a local connection also
+reads its model list once (for up to 3 s), so Tavi knows each model's context
+window and folds a long chat before the server refuses it; when nothing answers,
+the add is still saved and prints a note to run `tavi models discover <id>`.
 
 How each provider is told what to cache, at a glance (the details follow):
 

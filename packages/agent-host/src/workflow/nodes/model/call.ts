@@ -1,6 +1,8 @@
 import {
   type ModelPort,
   type ModelCallSite,
+  type ModelError,
+  type ModelTarget,
   type ToolDisclosure,
   MAX_MODEL_TOOLS,
   TaviError,
@@ -112,6 +114,47 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   let emptyRetried = false;
   /** Whether this call was already retried at what the key can afford: once only. */
   let affordRetried = false;
+  type Early = { early: { phase: "failed"; finalText: string } };
+  /**
+   * Another attempt on the same model, as a failover checks between attempts (a lost lease or a cancellation calls no
+   * further provider): announced as an attempt boundary. An early end for a task cancelled meanwhile.
+   */
+  const retrySameTarget = async (target: ModelTarget, errorCode: ModelError["code"], reason: string): Promise<Early | undefined> => {
+    await assertLeaseCurrent(options, config);
+    const cancelled = await options.cancellations.get(current.runId);
+    if (cancelled !== undefined) {
+      return { early: { phase: "failed" as const, finalText: `Task was cancelled by ${cancelled.requestedBy}: ${cancelled.reason}` } };
+    }
+    await refreshLease(config);
+    const supersededAttemptId = ctx.attemptId;
+    ctx.attemptId = newId("attempt");
+    observers
+      .get(threadIdOf(config))
+      ?.onFailover?.({ attemptId: ctx.attemptId, supersededAttemptId, from: target, to: target, errorCode, reason });
+    return undefined;
+  };
+  /**
+   * Folds the conversation into an epoch summary for another attempt on the same model: "retry" when it folded, an
+   * early end for a task cancelled meanwhile, `undefined` when there was nothing to fold.
+   */
+  const foldAndRetry = async (target: ModelTarget, errorCode: ModelError["code"], reason: string): Promise<"retry" | Early | undefined> => {
+    if (!(await forceRollover(step))) return undefined;
+    return (await retrySameTarget(target, errorCode, reason)) ?? "retry";
+  };
+  /**
+   * Whether an answer of nothing, stopped for length, means the window is full: a local server answers a prompt at its
+   * edge with a few reasoning tokens, then stops. Only with the output counted and under the turn's own cap (a model
+   * that spent its budget thinking reached it), and, where the window and the prompt's size are known, near the window.
+   */
+  const windowFull = async (answer: typeof outcome, target: ModelTarget): Promise<boolean> => {
+    if (answer.status !== "completed" || answer.text.trim() !== "" || answer.toolCalls.length > 0 || answer.finishReason !== "length")
+      return false;
+    const produced = answer.usage.outputTokens;
+    if (produced === undefined || produced >= (dispatch.outputCap ?? Number.POSITIVE_INFINITY)) return false;
+    const window = await options.contextWindowOf?.(target).catch(() => undefined);
+    const read = answer.usage.inputTokens;
+    return window === undefined || read === undefined || read + produced >= window * WINDOW_FULL_SHARE;
+  };
   for (;;) {
     const target = targetAt(step, targetIndex);
     if (ctx.contextIsCurrent !== undefined && !(await ctx.contextIsCurrent())) await ctx.refreshRoutedContext?.(true);
@@ -179,6 +222,31 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
       model: target.model,
       usage: outcome.usage,
     });
+    // Nothing at all, cut off by a full window: folded, as a refusal for length is; still full, said as an overflow
+    // rather than asked again (the same prompt) or taken as the model declining.
+    if (!signal.aborted && (await windowFull(outcome, target))) {
+      if (!overflowRetried) {
+        overflowRetried = true;
+        const folded = await foldAndRetry(
+          target,
+          "invalid_request",
+          `${target.connectionId}/${target.model} stopped for length with nothing said: the context window is full; the conversation was folded into an epoch summary and the same model answers`,
+        );
+        if (folded === "retry") continue;
+        if (folded !== undefined) return folded;
+      }
+      outcome = {
+        ...outcome,
+        status: "failed",
+        error: {
+          code: "invalid_request",
+          retryable: false,
+          contextOverflow: true,
+          message: `${target.connectionId}/${target.model} stopped for length with nothing said`,
+        },
+      };
+      break;
+    }
     // A call that answered nothing at all — no text, no call — is a provider's hiccup, not the turn's answer: once more.
     if (
       outcome.status === "completed" &&
@@ -188,22 +256,12 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
       !signal.aborted
     ) {
       emptyRetried = true;
-      await assertLeaseCurrent(options, config);
-      const cancelled = await options.cancellations.get(current.runId);
-      if (cancelled !== undefined) {
-        return { early: { phase: "failed" as const, finalText: `Task was cancelled by ${cancelled.requestedBy}: ${cancelled.reason}` } };
-      }
-      await refreshLease(config);
-      const supersededAttemptId = ctx.attemptId;
-      ctx.attemptId = newId("attempt");
-      observers.get(threadIdOf(config))?.onFailover?.({
-        attemptId: ctx.attemptId,
-        supersededAttemptId,
-        from: target,
-        to: target,
-        errorCode: "provider",
-        reason: `${target.connectionId}/${target.model} answered nothing — no text and no tool call; the same model is asked once more`,
-      });
+      const early = await retrySameTarget(
+        target,
+        "provider",
+        `${target.connectionId}/${target.model} answered nothing — no text and no tool call; the same model is asked once more`,
+      );
+      if (early !== undefined) return early;
       continue;
     }
     if (outcome.status !== "failed" || signal.aborted) break;
@@ -212,49 +270,25 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     const affordable = error?.affordableTokens;
     if (affordable !== undefined && affordable < (dispatch.outputCap ?? Number.POSITIVE_INFINITY) && !affordRetried) {
       affordRetried = true;
-      await assertLeaseCurrent(options, config);
-      const cancelled = await options.cancellations.get(current.runId);
-      if (cancelled !== undefined) {
-        return { early: { phase: "failed" as const, finalText: `Task was cancelled by ${cancelled.requestedBy}: ${cancelled.reason}` } };
-      }
-      await refreshLease(config);
       dispatch = { ...dispatch, outputCap: affordable };
-      const supersededAttemptId = ctx.attemptId;
-      ctx.attemptId = newId("attempt");
-      observers.get(threadIdOf(config))?.onFailover?.({
-        attemptId: ctx.attemptId,
-        supersededAttemptId,
-        from: target,
-        to: target,
-        errorCode: error?.code ?? "quota_exceeded",
-        reason: `${target.connectionId}/${target.model}'s key can pay for only ${affordable} output tokens; the same model is asked once more for no more than that`,
-      });
+      const early = await retrySameTarget(
+        target,
+        error?.code ?? "quota_exceeded",
+        `${target.connectionId}/${target.model}'s key can pay for only ${affordable} output tokens; the same model is asked once more for no more than that`,
+      );
+      if (early !== undefined) return early;
       continue;
     }
     // Longer than the model's window: fold and ask the same model once more.
     if (error?.contextOverflow === true && !overflowRetried) {
       overflowRetried = true;
-      if (await forceRollover(step)) {
-        // Between attempts, as a failover checks: a lost lease or a
-        // cancellation calls no further provider.
-        await assertLeaseCurrent(options, config);
-        const cancelled = await options.cancellations.get(current.runId);
-        if (cancelled !== undefined) {
-          return { early: { phase: "failed" as const, finalText: `Task was cancelled by ${cancelled.requestedBy}: ${cancelled.reason}` } };
-        }
-        await refreshLease(config);
-        const supersededAttemptId = ctx.attemptId;
-        ctx.attemptId = newId("attempt");
-        observers.get(threadIdOf(config))?.onFailover?.({
-          attemptId: ctx.attemptId,
-          supersededAttemptId,
-          from: target,
-          to: target,
-          errorCode: error.code,
-          reason: `${target.connectionId}/${target.model} said the request is longer than its context window; the conversation was folded into an epoch summary and the same model answers`,
-        });
-        continue;
-      }
+      const folded = await foldAndRetry(
+        target,
+        error.code,
+        `${target.connectionId}/${target.model} said the request is longer than its context window; the conversation was folded into an epoch summary and the same model answers`,
+      );
+      if (folded === "retry") continue;
+      if (folded !== undefined) return folded;
     }
     if (error === undefined || !isFailoverCode(error.code)) break;
     if (options.routineAvailabilityFailover === true && (error.code === "model_retired" || error.code === "model_unavailable"))
@@ -303,7 +337,21 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     !signal.aborted
   )
     return { outcome: { ...outcome, text: NO_ANSWER_NOTICE }, targetIndex, failedOver, signal, declined: true };
+  // Still too long after the one fold (or nothing could be folded): said with what gets the chat going again.
+  if (outcome.status === "failed" && outcome.error?.contextOverflow === true && !signal.aborted) {
+    const target = targetAt(step, targetIndex);
+    const message = `${outcome.error.message} — ${contextFullNotice(`${target.connectionId}/${target.model}`)}`;
+    return { outcome: { ...outcome, error: { ...outcome.error, message: message.slice(0, 2000) } }, targetIndex, failedOver, signal };
+  }
   return { outcome, targetIndex, failedOver, signal };
+}
+
+/** How near the window a prompt and its few output tokens must come for an empty length stop to count as a full window. */
+const WINDOW_FULL_SHARE = 0.95;
+
+/** What to do when a chat no longer fits its model's window. */
+export function contextFullNotice(model: string): string {
+  return `this chat is longer than ${model}'s context window: send /compact, or start a fresh context, to continue`;
 }
 
 /** A turn's answer when the model gave none, twice: what happened and what to do, never silence. */

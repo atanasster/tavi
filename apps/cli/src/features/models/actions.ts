@@ -278,7 +278,7 @@ export async function discoverAndRecord(
   service: ModelConfigService,
   connectionId: string,
   readSecret: CredentialResolver,
-  options: { readonly fetch?: typeof globalThis.fetch } = {},
+  options: { readonly fetch?: typeof globalThis.fetch; readonly timeoutMs?: number } = {},
 ): Promise<{ readonly connectionId: string; readonly models: Awaited<ReturnType<typeof discoverModels>> }> {
   const connection = await service.getConnection(connectionId);
   if (connection.providerBinding !== undefined) return { connectionId, models: await service.listCatalog(connectionId) };
@@ -286,7 +286,7 @@ export async function discoverAndRecord(
   const discovered = await discoverModels({
     connection,
     readSecret,
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    ...definedOnly({ fetch: options.fetch, timeoutMs: options.timeoutMs }),
   });
   await service.replaceCatalog(
     connection.connectionId,
@@ -309,6 +309,36 @@ export async function discoverAndRecord(
     }),
   );
   return { connectionId: connection.connectionId, models: discovered };
+}
+
+/** How long `models add` waits for a local server's model list before saying how to read it later. */
+const DISCOVER_AFTER_ADD_MS = 3_000;
+
+/**
+ * After `models add` of a local connection: its catalog read once, so the
+ * model's context window is known and a long chat folds before the server
+ * refuses it. Never fails the add: a server that is down or slow answers a
+ * note naming `tavi models discover`, and a remote connection is not asked.
+ */
+export async function discoverLocalAfterAdd(
+  service: ModelConfigService,
+  connection: { readonly connectionId: string; readonly baseUrl: string; readonly localOnly?: boolean | undefined },
+  readSecret: CredentialResolver,
+  options: { readonly fetch?: typeof globalThis.fetch } = {},
+): Promise<string | undefined> {
+  if (connectionLocality({ baseUrl: connection.baseUrl, localOnly: connection.localOnly === true }) !== "local") return undefined;
+  try {
+    // Briefly: an add is not held up by a server that is off, or an address that does not answer.
+    await discoverAndRecord(service, connection.connectionId, readSecret, { ...options, timeoutMs: DISCOVER_AFTER_ADD_MS });
+    return undefined;
+  } catch (error) {
+    // A key named but not stored yet: nothing to read with, and `tavi credentials set` comes first.
+    if (error instanceof TaviError && error.code === "NOT_CONFIGURED") return undefined;
+    return (
+      `note: the models of ${connection.connectionId} could not be listed now (${errorMessage(error)}); ` +
+      `run \`tavi models discover ${connection.connectionId}\` once the server is up, so Tavi knows each model's context window`
+    );
+  }
 }
 
 /**

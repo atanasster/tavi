@@ -332,6 +332,16 @@ describe("configuration commands under an owner", () => {
     expect((await models(missing, "no-with")).error?.code).toBe("INVALID_INPUT");
   });
 
+  it("reads a local connection's models when it is added, and says how to read them later when nothing answers", async () => {
+    const { client } = await owner();
+    // A placeholder key of its own (no credentialRef), at an address where nothing listens.
+    const added = await client.request("models", { action: "add", connectionId: "down", baseUrl: "http://127.0.0.1:9/v1" }, "down");
+    expect(added.result).toMatchObject({
+      warning: expect.stringContaining("note: the models of down could not be listed now"),
+    });
+    expect((added.result as { warning: string }).warning).toContain("tavi models discover down");
+  });
+
   it("warns when a key another connection uses at another origin is shared, and a refused test names both and the way out", async () => {
     const { client } = await owner();
     const models = (payload: Record<string, unknown>, requestId: string) => client.request("models", payload, requestId);

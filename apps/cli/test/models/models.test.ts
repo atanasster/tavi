@@ -73,6 +73,21 @@ async function addConnection(directory: string, extra: readonly string[] = []): 
 }
 
 describe("tavi models", () => {
+  it("reads a local server's models when it is added, so each model's context window is known", async () => {
+    const directory = directories.create();
+    // No --credential: a local server's own placeholder, which the model list is read with.
+    const added = capture();
+    expect(
+      await main(["models", "add", "local", "--base-url", baseUrl(), "--model", "llama3", "--data-dir", directory], { io: added.io }),
+    ).toBe(EXIT.ok);
+    expect(added.stderr()).toBe("");
+    const shown = capture();
+    expect(await main(["models", "show", "local", "--data-dir", directory], { io: shown.io })).toBe(EXIT.ok);
+    const catalog = (JSON.parse(shown.stdout()) as { catalog: { modelId: string; provenance: string }[] }).catalog;
+    expect(catalog.length).toBeGreaterThan(0);
+    expect(catalog.every((row) => row.provenance === "live")).toBe(true);
+  });
+
   it("adds a connection, lists it, and stores no credential material", async () => {
     const directory = directories.create();
     await addConnection(directory);
@@ -393,7 +408,9 @@ describe("tavi models", () => {
     const second = await add("lan", "http://192.168.1.20:8080/v1", "--local-only");
     expect(second.code, second.err).toBe(EXIT.ok);
     expect(JSON.parse(second.out)).toMatchObject({ credentialRef: "lan" });
-    expect(second.err).toBe("");
+    // Nothing answers there: the add is saved, and says how to read the models later.
+    expect(second.err).toContain("note: the models of lan could not be listed now");
+    expect(second.err).toContain("tavi models discover lan");
     // A key already stored under the connection's own name, and named by no other connection, is used as it is.
     const key = join(directory, "own.key");
     writeFileSync(key, "sk-own\n", { mode: 0o600 });

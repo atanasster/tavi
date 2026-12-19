@@ -86,6 +86,7 @@ import {
   connectionsNaming,
   connectionSummaries,
   discoverAndRecord,
+  discoverLocalAfterAdd,
   modelRolesDocument,
   ownLocalCredential,
   sharedCredentialWarning,
@@ -539,7 +540,11 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
             ...(input.wireApi === undefined ? {} : { wireApi: input.wireApi }),
           });
           if (own?.placeholder === true) await storePlaceholder(deps, credentialRef);
-          return withWarning(write(connectionRecord(connection)), shared);
+          const listed = await discoverLocalAfterAdd(service, connection, deps.modelCredential ?? deps.readSecret);
+          return withWarning(
+            write(connectionRecord(connection)),
+            [shared, listed].filter((line) => line !== undefined).join("\n") || undefined,
+          );
         }
         case "remove": {
           const id = connectionId();

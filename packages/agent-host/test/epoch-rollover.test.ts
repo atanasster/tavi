@@ -1101,6 +1101,85 @@ describe("compaction follows the model's context window", () => {
     const first = await adapter.admit({ context, operationKey: "f-0", kind: "start", prompt: "only" }, {});
     expect(first.outcome.status).toBe("failed");
     expect(first.outcome.finalText).toContain("prompt is too long");
+    // Said with what gets the chat going again.
+    expect(first.outcome.finalText).toContain("send /compact");
+  });
+
+  it("folds when a local server stops for length with nothing said, well under the turn's cap", async () => {
+    const inner = chattyModel();
+    let full = 0;
+    const model: ModelPort = {
+      async stream(request, options) {
+        const people = request.messages.filter((message) => message.role === "user" && said(message).startsWith("turn ")).length;
+        if (people > 1) {
+          full += 1;
+          return {
+            status: "completed",
+            attemptId: request.attemptId,
+            text: "",
+            toolCalls: [],
+            finishReason: "length",
+            usage: { outputTokens: 46 },
+          };
+        }
+        return inner.stream(request, options);
+      },
+    };
+    const adapter = adapterFor(model, { compactionKeepRecentMessages: 1 });
+    const first = await adapter.admit({ context, operationKey: "l-0", kind: "start", prompt: "turn 0" }, {});
+    const failovers: { readonly reason: string }[] = [];
+    const second = await adapter.admit(
+      { context, taskId: first.taskId, operationKey: "l-1", kind: "reply", prompt: "turn 1" },
+      { onFailover: (event) => failovers.push(event) },
+    );
+    expect(second.outcome.status).toBe("completed");
+    expect(full).toBe(1);
+    expect(failovers).toHaveLength(1);
+    expect(failovers[0]?.reason).toContain("context window is full");
+    expect(inner.calls.some((request) => request.messages.some((message) => carriesEpochSummary(message)))).toBe(true);
+  });
+
+  it("does not fold an empty length stop at the turn's cap, nor one far from a known window", async () => {
+    for (const [usage, options] of [
+      [{ outputTokens: 4_096, inputTokens: 900 }, {}],
+      [{ outputTokens: 46, inputTokens: 900 }, { contextWindowOf: async () => 65_536 }],
+      [{}, {}],
+    ] as const) {
+      const failovers: { readonly reason: string }[] = [];
+      const model: ModelPort = {
+        async stream(request) {
+          return { status: "completed", attemptId: request.attemptId, text: "", toolCalls: [], finishReason: "length", usage };
+        },
+      };
+      const adapter = adapterFor(model, { ...options, maxOutputTokensFor: async () => 4_096 });
+      const first = await adapter.admit(
+        { context, operationKey: `n-${String(usage.outputTokens)}`, kind: "start", prompt: "only" },
+        { onFailover: (event) => failovers.push(event) },
+      );
+      expect(failovers.some((event) => event.reason.includes("context window is full"))).toBe(false);
+      expect(first.outcome.finalText).not.toContain("/compact");
+    }
+  });
+
+  it("says a full window with what to do when there is nothing to fold, never that the model declined", async () => {
+    const model: ModelPort = {
+      async stream(request) {
+        return {
+          status: "completed",
+          attemptId: request.attemptId,
+          text: "",
+          toolCalls: [],
+          finishReason: "length",
+          usage: { outputTokens: 46 },
+        };
+      },
+    };
+    const adapter = adapterFor(model, {});
+    const first = await adapter.admit({ context, operationKey: "w-0", kind: "start", prompt: "only" }, {});
+    expect(first.outcome.status).toBe("failed");
+    expect(first.outcome.finalText).toContain("stopped for length with nothing said");
+    expect(first.outcome.finalText).toContain("send /compact");
+    expect(first.outcome.finalText).not.toContain("declined");
   });
 
   it("asks the same model once more for what the key can afford, and no more than once", async () => {

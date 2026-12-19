@@ -11,6 +11,13 @@ describe("modelFailure", () => {
     expect(modelFailure({ code: "INVALID_REQUEST", message: "prompt is too long: 9000 tokens" }, false)).toMatchObject({
       contextOverflow: true,
     });
+    // llama.cpp's llama-server (HTTP 400, type exceed_context_size_error).
+    expect(
+      modelFailure(
+        { code: "INVALID_REQUEST", message: "request (70662 tokens) exceeds the available context size (65536 tokens), try increasing it" },
+        false,
+      ),
+    ).toMatchObject({ contextOverflow: true });
     expect(modelFailure({ code: "INVALID_REQUEST", message: "bad tool schema" }, false).contextOverflow).toBeUndefined();
   });
 
