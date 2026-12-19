@@ -45,7 +45,7 @@ import { clip } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 
 import type { Database } from "./sqlite-loader.js";
-import { TASK_PROMPT_SQL, displayTitleOf } from "./task-list.js";
+import { FOLLOW_UP_SQL, TASK_PROMPT_SQL, displayTitleOf } from "./task-list.js";
 
 /**
  * The scopes a pending call's decision may carry: what the gate's verdict
@@ -246,6 +246,27 @@ function parseJson(text: string): unknown {
   }
 }
 
+/**
+ * The message that asked for approval `a`: the newest message (the task's start, or a reply that carries text and
+ * ran) up to the turn that asked, so a long chat such as Home names the request it waits on, not its first message.
+ */
+const ASKING_PROMPT_SQL = `(SELECT substr(json_extract(m.intent, '$.prompt'), 1, 256) FROM tavi_admissions m
+  JOIN tavi_admissions asking ON asking.admission_id = a.admission_id
+  WHERE m.task_id = a.task_id AND (m.kind = 'start' OR ${FOLLOW_UP_SQL("m")})
+    AND (m.created_at < asking.created_at OR (m.created_at = asking.created_at AND m.rowid <= asking.rowid))
+  ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1)`;
+
+/**
+ * A pending approval no later message moved past: a message the person sent the task after the turn that asked for it,
+ * and settled (one refused never ran, one still running has not answered the call yet, and a wake or a question's
+ * answer carries no message), answered its call as not run
+ * (`SUPERSEDED_CALL_OUTPUT`), and there is nothing left to decide.
+ */
+const NOT_SUPERSEDED_SQL = `NOT EXISTS (
+  SELECT 1 FROM tavi_admissions later JOIN tavi_admissions asked ON asked.admission_id = a.admission_id
+  WHERE later.task_id = a.task_id AND ${FOLLOW_UP_SQL("later")} AND later.result IS NOT NULL
+    AND (later.created_at > asked.created_at OR (later.created_at = asked.created_at AND later.rowid > asked.rowid)))`;
+
 export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPort {
   readonly #db: () => Database;
 
@@ -260,7 +281,7 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
       "The approvals list request is not valid",
     );
     const scope = scopeOf(["pending", workspaceId, taskId ?? null, rootTaskId ?? null]);
-    const where = ["a.state = 'pending'", "t.workspace_id = ?"];
+    const where = ["a.state = 'pending'", "t.workspace_id = ?", NOT_SUPERSEDED_SQL];
     const params: (string | number)[] = [workspaceId];
     if (taskId !== undefined) {
       where.push("a.task_id = ?");
@@ -281,7 +302,7 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
           WHERE ${where.join(" AND ")} ORDER BY a.created_at, a.approval_id LIMIT ?
         )
         SELECT a.approval_id, a.task_id, a.tool_id, a.call_id, a.steps, a.created_at,
-          t.workspace_id, t.principal_id, t.status, t.origin, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, ${TASK_PROMPT_SQL("t")} AS prompt,
+          t.workspace_id, t.principal_id, t.status, t.origin, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, COALESCE(${ASKING_PROMPT_SQL}, ${TASK_PROMPT_SQL("t")}) AS prompt,
           r.risk, r.call_scopes_json, r.expires_at, r.connection_id, r.conversation_id,
           EXISTS (SELECT 1 FROM tavi_approval_events e WHERE e.task_id = r.task_id AND e.steps = r.steps AND e.kind = 'announced') AS announced,
           (SELECT COALESCE(d.root_task_id, d.parent_task_id) FROM tavi_agent_delegation_admissions d WHERE d.worker_task_id = a.task_id) AS root_task_id,

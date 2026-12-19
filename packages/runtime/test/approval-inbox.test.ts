@@ -503,6 +503,43 @@ describe("an inbox row says where its chat read untrusted content", () => {
 });
 
 describe("approvals inbox: pending", () => {
+  it("names the message that asked, and drops an approval a later message moved past", () => {
+    const { store, port, db, task, round } = fixture();
+    try {
+      task("home", "Say hello in one short sentence");
+      const message = (id: string, prompt: string, minutes: number) =>
+        db
+          .prepare(
+            "INSERT INTO tavi_admissions(admission_id,task_id,operation_key,kind,intent,intent_hash,state,result,created_at,updated_at) VALUES(?,'home',?,'reply',?,'h','committed','{}',?,?)",
+          )
+          .run(id, id, JSON.stringify({ prompt }), at(minutes), at(minutes));
+      message("turn", "Turn right 45 degrees", 1);
+      db.prepare(
+        "INSERT INTO tavi_approvals(approval_id,task_id,admission_id,tool_id,call_id,steps,inputs,inputs_hash,state,created_at,updated_at) VALUES('a-turn','home','turn','motion.turn','c1',3,'{}','h','pending',?,?)",
+      ).run(at(2), at(2));
+      round("home", 3);
+      expect(port.approvalInbox.pending({ workspaceId: "default", limit: 10 }).rows).toMatchObject([
+        { approvalId: "a-turn", taskTitle: "Turn right 45 degrees" },
+      ]);
+      // A system wake (no words) does not name it; a refused message, or one still running, does not move past it.
+      message("wake", "", 1.5);
+      db.prepare(
+        "INSERT INTO tavi_admissions(admission_id,task_id,operation_key,kind,intent,intent_hash,state,result,created_at,updated_at) VALUES('refused','home','refused','reply',?,'h','refused','{}',?,?)",
+      ).run(JSON.stringify({ prompt: "refused" }), at(2.5), at(2.5));
+      db.prepare(
+        "INSERT INTO tavi_admissions(admission_id,task_id,operation_key,kind,intent,intent_hash,state,result,created_at,updated_at) VALUES('running','home','running','reply',?,'h','claimed',NULL,?,?)",
+      ).run(JSON.stringify({ prompt: "running" }), at(2.6), at(2.6));
+      expect(port.approvalInbox.pending({ workspaceId: "default", limit: 10 }).rows).toMatchObject([
+        { approvalId: "a-turn", taskTitle: "Turn right 45 degrees" },
+      ]);
+      // The person spoke again: the call answered as not run, nothing is left to decide.
+      message("later", "What time is it?", 3);
+      expect(port.approvalInbox.pending({ workspaceId: "default", limit: 10 }).rows).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("lists the workspace's pending approvals oldest first, enriched, and never another workspace's", () => {
     const { store, port, task, approval, round } = fixture();
     try {

@@ -357,6 +357,11 @@ const RUN_POLICY_ROUNDS = 50;
 export interface OwnerRunRequest {
   /** Tools the turn runs before its first model step (`AdmitInput.firstCalls`): a device's look. */
   readonly firstCalls?: readonly FirstCall[];
+  /**
+   * A new message moves past a round Home waits on instead of being refused: its waiting calls answer that they were
+   * not run (`SUPERSEDED_CALL_OUTPUT`). A spoken device's, whose person may never open the web UI to decide it.
+   */
+  readonly supersedeRound?: true;
 }
 
 export async function startRun(deps: RunDependencies, request: RunPayload, owner: OwnerRunRequest = {}): Promise<IpcAnswer<RunResult>> {
@@ -595,7 +600,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   let folderResult: RunFolderResult | undefined;
   const homeTaskId = toHome && homeOf !== undefined ? await homeOf(request.workspaceId, request.principal) : undefined;
   if (homeTaskId !== undefined) {
-    const refusal = await homeRefusal(deps, homeTaskId, request.operationKey);
+    const refusal = await homeRefusal(deps, homeTaskId, request.operationKey, owner.supersedeRound === true);
     if (refusal !== undefined) return refusal;
   }
 
@@ -949,6 +954,7 @@ async function homeRefusal(
   deps: Pick<RunDependencies, "repositories">,
   homeTaskId: string,
   operationKey: string,
+  supersedeRound = false,
 ): Promise<IpcRefusal | undefined> {
   if ((await deps.repositories.tasks.getAdmission(homeTaskId, operationKey)) !== undefined) {
     return refuse(
@@ -956,7 +962,7 @@ async function homeRefusal(
       `operation key ${operationKey} was already sent to Home; nothing was sent again — follow it with \`tavi run --attach ${homeTaskId}\``,
     );
   }
-  return pendingRoundRefusal(deps.repositories.tasks, homeTaskId, `Home (task ${homeTaskId})`);
+  return supersedeRound ? undefined : pendingRoundRefusal(deps.repositories.tasks, homeTaskId, `Home (task ${homeTaskId})`);
 }
 
 /**

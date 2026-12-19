@@ -677,6 +677,31 @@ describe("a new Home", () => {
     expect(created).toEqual(["task-1"]);
   });
 
+  it("refuses a message while Home waits on a round, unless the owner moves past it (a spoken device's)", async () => {
+    const { deps, admitted } = harness(() => ({ status: "completed", finalText: "ok" }));
+    const waiting = {
+      admissionId: "adm-turn",
+      state: "committed",
+      result: { status: "waiting", interrupt: { requests: [{ steps: 42, callId: "c1" }] } },
+    };
+    const homeDeps: RunDependencies = {
+      ...deps,
+      homeOf: async () => "home-1",
+      repositories: {
+        ...deps.repositories,
+        tasks: { ...deps.repositories.tasks, listAdmissions: async () => [waiting] as never, getAdmission: async () => undefined },
+      },
+    };
+    expect(await startRun(homeDeps, { ...request, approval: "client", target: "home" })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT", message: expect.stringContaining("waits on its approval round 42") },
+    });
+    expect(admitted).toEqual([]);
+    // Past the round's guard (this harness holds no Home task to admit into, which the next check finds).
+    const moved = await startRun(homeDeps, { ...request, approval: "client", target: "home" }, { supersedeRound: true });
+    expect(moved).toMatchObject({ ok: false, error: { code: "NOT_FOUND", message: "Task home-1 does not exist" } });
+  });
+
   it("tells the owner which idea a new chat came from, with what was sent, and only when the chat is new", async () => {
     const { deps, admitted } = harness(() => ({ status: "completed", finalText: "ok" }));
     const seeded: unknown[] = [];

@@ -4120,7 +4120,8 @@ async function dispatchCommand(
             requestShutdown,
             state,
             turn.locale,
-            turn.firstCalls === undefined ? undefined : { firstCalls: turn.firstCalls },
+            // A new utterance moves past a round left waiting (a turn the person walked away from): never refused for it.
+            { supersedeRound: true, ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }) },
           );
           return answer.ok
             ? { ok: true, result: answer.result as RunResult }

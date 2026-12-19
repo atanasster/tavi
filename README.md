@@ -306,7 +306,8 @@ web UI for setup and approvals, over SSH or on the local network. When the board
 runs hot or short of memory, the owner asks its sidecar to ease off (`device.qos`,
 which the simulator prints). A screen beside it shows the agent's face, the
 captions and the approval it was asked, answered with a touch (`tavi device
-simulate --display panel` tries one); a tablet on your network can show its face too, at `/display/` on the canvas's
+simulate --display panel` tries one); an approval left unanswered never blocks the
+next thing you say, which moves past it; a tablet on your network can show its face too, at `/display/` on the canvas's
 address, paired once with `tavi display pair`, and a plugin can drive a screen that cannot draw, such as an e-ink frame. The agent can show a short message on a screen, or ask a question you answer with a tap or a word. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees (on a local vision model it takes the
