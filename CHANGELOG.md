@@ -63,9 +63,10 @@ change behaviour or stored data.
   model's (a turn out of steps, a reply that held nothing) instead of ending on
   a blank line. `tavi abort` and Esc are documented as ending the turn
   `stopped`.
-- On Linux, `sandbox.run`'s description and docs/SANDBOX.md say that a protected
-  name a folder lacks shows as an empty read-only placeholder while a command
-  runs.
+- On Linux, docs/SANDBOX.md says that a protected name a folder lacks shows as
+  an empty read-only placeholder while a command runs. (`sandbox.run`'s
+  description does not: on Linux the extra sentence took it past a tool
+  description's 2,000 characters, and the owner would not start.)
 - Web UI: a failed chat is listed under "Failed · day", not "Completed"; the
   Model retirements (Rhumb) card is hidden when every connection is local; the
   Plugins page shows no "Built in · 0" while it loads, and `tavi.sensors` no
