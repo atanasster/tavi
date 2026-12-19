@@ -896,7 +896,7 @@ it("renders durable task details and trajectory when there are no stream events"
       <Trajectory session={session} />
     </InWorkspace>,
   );
-  expect(trajectory).toContain("Recorded chat — 1 tool calls");
+  expect(trajectory).toContain("Recorded chat — 1 step");
   expect(trajectory).toContain("web_search");
   expect(trajectory).toContain("openrouter/openai/gpt-4.1-mini");
   expect(trajectory).toContain("Duration not recorded");
@@ -917,8 +917,10 @@ it("counts a running turn's time up from its start in the trajectory, not 0.0s (
       <Trajectory session={session} />
     </InWorkspace>,
   );
-  expect(trajectory).not.toContain("Recorded elapsed: 0.0s");
-  expect(trajectory).toMatch(/Recorded elapsed: 1m 0[5-9]s/);
+  expect(trajectory).not.toContain("This turn took 0.0s");
+  expect(trajectory).toMatch(/This turn took 1m 0[5-9]s/);
+  // Plain words, not "Emphasis marks at least 50% or 75%" (SER8 re-test UI-16).
+  expect(trajectory).not.toMatch(/Emphasis|known tool time/);
 });
 
 /** The sidebar over a Home, its side chat, an ordinary chat, a run and a worker — or over `only` those rows. */

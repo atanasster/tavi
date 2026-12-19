@@ -8,6 +8,15 @@ change behaviour or stored data.
 
 ### Fixed
 
+- Memory's *Search quality* and its *Index now* sit in view on the Center →
+  Soul & memory settings card, no longer folded under *More*; Settings →
+  Models and Welcome name that place.
+- Attaching a photo to a chat whose local model reads no pictures, with no
+  model set for the vision role, says the model won't see it and links to
+  Settings → Models.
+- The Trajectory view says what it shows in plain words ("This turn took
+  1m 05s", "3 steps, 12.4s") instead of "known tool time" and "Emphasis marks
+  at least 50% or 75%".
 - Welcome's "Understand voice messages" step works on Linux again: its seven
   setup commands no longer fail the owner's answer (which allowed four), so the
   page lists them instead of "The owner's models answer could not be read".

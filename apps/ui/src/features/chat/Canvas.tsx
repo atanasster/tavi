@@ -35,6 +35,8 @@ export interface CanvasProps {
   readonly modelPicker?: ReactNode;
   /** A photo's longer side as the composer attaches it. */
   readonly photoLongEdge?: number | undefined;
+  /** A photo attached here would go unseen: the composer says so (`ModelPicker`'s `onPhotoUnseen`). */
+  readonly photoUnseen?: boolean;
   /** The chat's working folder chip, in the chat's header; absent on an owner without `folder`. */
   readonly folderChip?: ReactNode;
   /** The chat's memory toggle, or its private-chat label, in the chat's header; absent on an owner without `chat-context`. */
@@ -223,6 +225,7 @@ export function Canvas({
   onModels,
   modelPicker,
   photoLongEdge,
+  photoUnseen = false,
   folderChip,
   memoryToggle,
   taintChip,
@@ -545,6 +548,7 @@ export function Canvas({
           onModels={onModels}
           modelPicker={modelPicker}
           photoLongEdge={photoLongEdge}
+          photoUnseen={photoUnseen}
           unconfigured={unconfigured}
           disabled={state.connection !== "ready"}
           placeholder={placeholder}

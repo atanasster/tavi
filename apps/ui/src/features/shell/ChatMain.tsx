@@ -170,6 +170,8 @@ export function ChatMain({
   const [draftFolders, setDraftFolders] = useState<readonly DraftFolder[]>([]);
   // Whether the chat's model is on a local server (its picker says): a photo is attached smaller for it.
   const [localModel, setLocalModel] = useState(false);
+  // Whether a photo here would go unseen (its picker says): the composer says so when one is attached.
+  const [photoUnseen, setPhotoUnseen] = useState(false);
   // Their tokens are this connection's: another connection, or another workspace, cannot redeem them.
   useResetOnChange([workspaceId, state.connection], () => setDraftFolders([]));
   const send = (prompt: string, sent?: SentExtra): boolean => {
@@ -203,6 +205,7 @@ export function ChatMain({
       <Canvas
         modelTarget={shownModel}
         photoLongEdge={imageBudgetOf(localModel).longEdge}
+        photoUnseen={photoUnseen}
         modelNotice={targetNotice(target)}
         unconfigured={target?.unconfigured === true}
         onModels={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
@@ -241,6 +244,7 @@ export function ChatMain({
             onPick={pickModel}
             onManage={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
             onLocal={setLocalModel}
+            onPhotoUnseen={setPhotoUnseen}
           />
         }
         content={

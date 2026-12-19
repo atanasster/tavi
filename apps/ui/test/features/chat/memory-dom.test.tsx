@@ -344,7 +344,7 @@ describe("the memory Settings card", () => {
     expect(selected(page.querySelector(`#${CSS.escape(label?.htmlFor ?? "")}`))).toBe("suggest");
   });
 
-  it("offers search quality under More, words by default; meaning search on a remote connection shows the owner's disclosure and turns on only after Turn on (invariant 14)", async () => {
+  it("offers search quality in view, not under More (SER8 UI-25), words by default; meaning search on a remote connection shows the owner's disclosure and turns on only after Turn on (invariant 14)", async () => {
     const disclosure =
       "Memory text and each message's retrieval query will be sent to cloud to compute embeddings: 12 approved memories now, and each new one as it is approved. Confirm to turn hybrid recall on.";
     const { client, writes, answer } = owner({ capture: "suggest" }, { disclosure });
@@ -355,7 +355,7 @@ describe("the memory Settings card", () => {
     );
     const label = [...page.querySelectorAll("label")].find((entry) => entry.textContent === "Search quality");
     const select = () => page.querySelector<HTMLElement>(`#${CSS.escape(label?.htmlFor ?? "")}`)!;
-    expect(select().closest("details")).not.toBeNull();
+    expect(select().closest("details")).toBeNull();
     expect(selected(select())).toBe("lexical");
     await pick(select(), "hybrid");
     await settle();
@@ -431,7 +431,7 @@ describe("the memory Settings card", () => {
       [...page.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')].find(
         (input) => input.closest("label")?.textContent?.trim() === "Personal memory too",
       )!;
-    expect(box().closest("details")).not.toBeNull();
+    expect(box().closest("details")).toBeNull();
     expect(box().checked).toBe(false);
     expect(page.textContent).toContain("is matched by its words; on, it is sent to cloud too");
     await act(async () => box().click());

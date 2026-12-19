@@ -616,7 +616,7 @@ export const settings = {
   "settings.modelsPage.clear": "Изчисти",
   "settings.modelsPage.setDefault": "Задай модела по подразбиране",
   "settings.modelsPage.set": "Задай",
-  "settings.modelsPage.embeddingUnset": "Не е зададен · търсенето в паметта съпоставя само думи",
+  "settings.modelsPage.embeddingUnset": `Не е зададен · търсенето в паметта съпоставя само думи („Качество на търсенето“ в ${navPathIn(CORE_CANVAS_BG, "nav.route.center", "nav.center.identity")})`,
   "settings.modelsPage.visionUnset": "Не е зададен · снимките отиват при модел на чата, който чете изображения",
   "settings.modelsPage.usesDefault": "По подразбиране · {name}",
   "settings.modelsPage.then": "после",

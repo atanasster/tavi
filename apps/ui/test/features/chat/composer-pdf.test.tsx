@@ -108,3 +108,40 @@ describe("the composer with a video", () => {
     expect(shown.querySelector(".attachment-list")).toBeNull();
   });
 });
+
+describe("the composer with a photo a text-only chat cannot see (SER8 UI-34)", () => {
+  const png = (): File =>
+    new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])], "mug.png", { type: "image/png" });
+  const mounted = (photoUnseen: boolean, onModels?: () => void) =>
+    mount(
+      <Composer
+        disabled={false}
+        placeholder="Message"
+        onSubmit={() => undefined}
+        onUpload={async () => "art-up-1"}
+        onRetry={() => undefined}
+        photoUnseen={photoUnseen}
+        onModels={onModels}
+      />,
+    );
+
+  it("says the model will not see it, with the way to Settings → Models, once a photo is attached", async () => {
+    let opened = 0;
+    const shown = await mounted(true, () => void (opened += 1));
+    expect(shown.querySelector(".photo-unseen")).toBeNull();
+    await attach(shown, png());
+    const hint = shown.querySelector(".photo-unseen");
+    expect(hint?.textContent).toContain("This chat's model can't see pictures, and no model is set to describe them");
+    await act(async () => (hint?.querySelector("button") as HTMLButtonElement).click());
+    expect(opened).toBe(1);
+  });
+
+  it("says nothing for a PDF, or when the chat can see the photo", async () => {
+    const withPdf = await mounted(true);
+    await attach(withPdf, pdf());
+    expect(withPdf.querySelector(".photo-unseen")).toBeNull();
+    const seeing = await mounted(false);
+    await attach(seeing, png());
+    expect(seeing.querySelector(".photo-unseen")).toBeNull();
+  });
+});

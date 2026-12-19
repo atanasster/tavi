@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { isEmbeddingModel, isLocalEndpoint } from "@tavi/contracts";
+import { IMAGE_CATALOG_CAPABILITY, isEmbeddingModel, isLocalEndpoint, modelReadsImages } from "@tavi/contracts";
 
 import { Icon } from "../../ui/Icon.js";
 import { StatusNote } from "../../ui/Parts.js";
@@ -57,6 +57,7 @@ export function ModelPicker({
   onPick,
   onManage,
   onLocal,
+  onPhotoUnseen,
 }: {
   /** The chat's model as the strip names it: `connection/model`. */
   readonly target: string | undefined;
@@ -65,6 +66,11 @@ export function ModelPicker({
   readonly onManage: () => void;
   /** Whether the chat's model is on a local connection, as the catalog says: photos are sized for it. */
   readonly onLocal?: (local: boolean) => void;
+  /**
+   * Whether a photo would go unseen: the chat's local model reads no images (by its name, or as its catalog says)
+   * and no model is bound to the Vision role to describe one. A cloud model's catalog may not say, so it is never judged.
+   */
+  readonly onPhotoUnseen?: (unseen: boolean) => void;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
@@ -99,6 +105,17 @@ export function ModelPicker({
   useEffect(() => {
     onLocal?.(local);
   }, [local, onLocal]);
+  const visionBound = (data?.roles.roles ?? []).some((binding) => binding.role === "vision");
+  const photoUnseen =
+    local &&
+    selectedModel !== undefined &&
+    // As the owner judges it (`readsImagesOf`): by the model's name, or by what its endpoint said.
+    !modelReadsImages(selectedModel.modelId) &&
+    !selectedModel.capabilities.includes(IMAGE_CATALOG_CAPABILITY) &&
+    !visionBound;
+  useEffect(() => {
+    onPhotoUnseen?.(photoUnseen);
+  }, [photoUnseen, onPhotoUnseen]);
 
   const pick = async (value: string): Promise<void> => {
     const model = models.find((entry) => `${entry.connectionId}/${entry.modelId}` === value);

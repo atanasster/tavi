@@ -29,6 +29,7 @@ export function Composer({
   onModels,
   modelPicker,
   photoLongEdge,
+  photoUnseen = false,
   unconfigured = false,
   disabled,
   placeholder,
@@ -47,6 +48,8 @@ export function Composer({
   readonly modelPicker?: ReactNode;
   /** A photo's longer side as it is attached: smaller for a chat on a local model (`imageBudgetOf`). */
   readonly photoLongEdge?: number | undefined;
+  /** The chat's model reads no pictures and no Vision model describes them: an attached photo gets a hint (SER8 UI-34). */
+  readonly photoUnseen?: boolean;
   /** The owner would refuse the run: sending is held, the prompt kept, until it restarts with a model. */
   readonly unconfigured?: boolean;
   readonly disabled: boolean;
@@ -283,6 +286,16 @@ export function Composer({
           </ul>
         ) : null}
         <Failure message={fileError || undefined} />
+        {photoUnseen && attachments.some((file) => file.kind === "upload" && file.media === "image") ? (
+          <p className="notice photo-unseen">
+            {t("chat.composer.photoUnseen")}{" "}
+            {onModels === undefined ? null : (
+              <Button variant="link" onClick={onModels}>
+                {t("chat.composer.photoUnseenAction")}
+              </Button>
+            )}
+          </p>
+        ) : null}
         <div className="composer-toolbar">
           <input
             ref={fileInput}

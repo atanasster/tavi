@@ -610,7 +610,7 @@ export const settings = {
   "settings.modelsPage.clear": "Clear",
   "settings.modelsPage.setDefault": "Set the default model",
   "settings.modelsPage.set": "Set",
-  "settings.modelsPage.embeddingUnset": "Not set · memory search matches words only",
+  "settings.modelsPage.embeddingUnset": `Not set · memory search matches words only (Search quality, in ${navPathIn(CORE_CANVAS_EN, "nav.route.center", "nav.center.identity")})`,
   "settings.modelsPage.visionUnset": "Not set · pictures go to a chat model that reads images",
   "settings.modelsPage.usesDefault": "Uses default · {name}",
   "settings.modelsPage.then": "then",

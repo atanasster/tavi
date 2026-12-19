@@ -126,6 +126,33 @@ describe("the composer's model picker", () => {
     expect(said.at(-1)).toBe(false);
   });
 
+  it("says a photo would go unseen only for a local model that reads none, with no vision role (SER8 UI-34)", async () => {
+    const on = (baseUrl: string, capabilities: string[], roles: readonly { role: string }[], model = "gpt-oss-20b"): SettingsClient => ({
+      request: async (_family, input) => {
+        const action = (input as { action: string }).action;
+        if (action === "list")
+          return { ok: true, result: [{ connectionId: "box", label: "Box", kind: "openai-compatible", baseUrl }] } as never;
+        if (action === "roles") return { ok: true, result: { resolved: [], roles } } as never;
+        if (action === "show")
+          return { ok: true, result: { catalog: [{ ...listed(model, model, capabilities), connectionId: "box" }] } } as never;
+        return { ok: true, result: {} } as never;
+      },
+    });
+    const unseen = async (client: SettingsClient, model = "gpt-oss-20b") => {
+      const said: boolean[] = [];
+      await mount(picker(client, `box/${model}`, { onPhotoUnseen: (value) => said.push(value) }));
+      return said.at(-1);
+    };
+    const local = "http://127.0.0.1:9931/v1";
+    expect(await unseen(on(local, ["tools"], []))).toBe(true);
+    // A vision role describes it; a model that reads images sees it; a cloud catalog may not say.
+    expect(await unseen(on(local, ["tools"], [{ role: "vision" }]))).toBe(false);
+    expect(await unseen(on(local, ["tools", "image"], []))).toBe(false);
+    expect(await unseen(on("https://openrouter.ai/api/v1", ["tools"], []))).toBe(false);
+    // A local Ollama lists no capability: a vision family is known by its name, as the owner knows it.
+    expect(await unseen(on(local, [], [], "gemma3:4b"), "gemma3:4b")).toBe(false);
+  });
+
   it("says when the chat's model is retired, and marks one retiring in the list", async () => {
     const lifecycle = (retiresOn: string) => ({
       status: "deprecated",

@@ -79,8 +79,7 @@ export const welcome = {
   "welcome.roles.embeddingRefused": "The embedding model was not set.",
   "welcome.roles.embeddingNotSet": `{model} was not set for meaning search: {message}. Set it as the Embedding role in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.models")}.`,
   "welcome.roles.embeddingFailed": "{model} failed its test, so it was not set for meaning search: {message}.",
-  "welcome.roles.meaningNotOn":
-    "{model} is the embedding model, but meaning search is not on: {message}. Turn it on under Search quality in the memory settings.",
+  "welcome.roles.meaningNotOn": `{model} is the embedding model, but meaning search is not on: {message}. Turn it on under Search quality in ${navPathIn(CORE_CANVAS_EN, "nav.route.center", "nav.center.identity")}.`,
   "welcome.roles.main": "Main model",
   "welcome.roles.fast": "Fast model (summaries and ideas)",
   "welcome.roles.sameAsMain": "The main model",

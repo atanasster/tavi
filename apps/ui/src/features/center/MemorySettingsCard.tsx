@@ -55,7 +55,7 @@ interface Disclosure {
 }
 /**
  * The Settings card: memory on
- * or paused, whether the agent learns from chats, and the limits under *More*.
+ * or paused, whether the agent learns from chats, how it searches memory, and the limits under *More*.
  * Each change writes the whole `memory` section against the revision read, so
  * one made meanwhile (from the CLI, say) is a conflict said here, never
  * silently replaced.
@@ -285,115 +285,118 @@ export function MemorySettingsCard({
             </Select>
           </Field>
         </li>
+        {/* Memory search sits in view, not under More: Settings → Models and Welcome send people here for it (SER8 UI-25). */}
+        <li className="memory-settings-search">
+          <p>
+            <Field
+              id={`${id}-retrieval`}
+              label={t("center.memorySettings.retrieval")}
+              inline
+              hintAs="span"
+              hintClassName="meta-sm"
+              hint={effective.retrieval === "hybrid" ? t("center.memorySettings.hybridHint") : t("center.memorySettings.lexicalHint")}
+            >
+              <Select
+                value={effective.retrieval}
+                disabled={busy || disclosure !== undefined || personalDisclosure !== undefined}
+                onChange={(event) => {
+                  const mode = event.target.value === "hybrid" ? "hybrid" : "lexical";
+                  void save(
+                    [["retrieval", mode]],
+                    mode === "hybrid" ? t("center.memorySettings.hybridNote") : t("center.memorySettings.lexicalNote"),
+                  );
+                }}
+              >
+                <option value="lexical">{t("center.memorySettings.lexical")}</option>
+                <option value="hybrid">{t("center.memorySettings.hybrid")}</option>
+              </Select>
+            </Field>
+          </p>
+          {/* Whether meaning search has its vectors: the backfill runs in the background, and this says how far it got. */}
+          {effective.retrieval === "hybrid" ? (
+            <p className="meta-sm">
+              <Button variant="ghost" disabled={indexing === "working"} onClick={() => void indexNow()}>
+                {indexing === "working" ? t("center.memorySettings.indexing") : t("center.memorySettings.indexNow")}
+              </Button>{" "}
+              {indexing === undefined || indexing === "working" ? null : indexing.message !== undefined ? (
+                <span role="status">{indexing.message}</span>
+              ) : indexing.answer?.blocked !== undefined ? (
+                // No model bound is said in the page's language; the owner's other reasons name what it found, as it says them.
+                <span role="status">
+                  {indexing.answer.model === null
+                    ? t("center.memorySettings.indexNoModel")
+                    : t("center.memorySettings.indexBlocked", { reason: indexing.answer.blocked })}
+                </span>
+              ) : (
+                <span role="status">
+                  {t("center.memorySettings.indexCounts", {
+                    indexed: indexing.answer?.indexed ?? 0,
+                    missing: indexing.answer?.missing ?? 0,
+                    failed: indexing.answer?.failedTotal ?? 0,
+                  })}
+                  {indexing.answer?.backingOff === true
+                    ? ` ${t("center.memorySettings.indexBackingOff")}`
+                    : indexing.answer?.limited === true
+                      ? ` ${t("center.memorySettings.indexLimited")}`
+                      : ""}
+                </span>
+              )}
+            </p>
+          ) : null}
+          {disclosure === undefined ? null : (
+            <InlineConfirm
+              className="memory-confirm"
+              label={t("center.memorySettings.hybridAsk")}
+              message={disclosure.message}
+              confirmLabel={busy ? t("center.memorySettings.turningOn") : t("center.memorySettings.turnOn")}
+              cancelLabel={t("ui.confirm.cancel")}
+              busy={busy}
+              onConfirm={() => void save([["retrieval", "hybrid"]], t("center.memorySettings.hybridNote"), disclosure.connectionId)}
+              onCancel={() => setDisclosure(undefined)}
+            />
+          )}
+          {/* Personal memory through a remote embedding connection: its own opt-in, after its own disclosure. A local one embeds it anyway. */}
+          {effective.retrieval !== "hybrid" || effective.retrievalConnection === undefined ? null : (
+            <p>
+              <label>
+                <input
+                  type="checkbox"
+                  aria-describedby={`${id}-retrieval-personal`}
+                  checked={effective.retrievalPersonal !== undefined && effective.retrievalPersonal === effective.retrievalConnection}
+                  disabled={busy || personalDisclosure !== undefined}
+                  onChange={(event) =>
+                    event.target.checked
+                      ? void save([["retrieval", "hybrid"]], t("center.memorySettings.personalHybridNote"), undefined, true)
+                      : void save([["retrieval", "hybrid"]], t("center.memorySettings.personalLexicalNote"), undefined, false)
+                  }
+                />{" "}
+                {t("center.memorySettings.personal")}
+              </label>{" "}
+              <span id={`${id}-retrieval-personal`} className="meta-sm">
+                {effective.retrievalPersonal !== undefined && effective.retrievalPersonal === effective.retrievalConnection
+                  ? t("center.memorySettings.personalOn", { connection: effective.retrievalConnection })
+                  : t("center.memorySettings.personalOff", { connection: effective.retrievalConnection })}
+              </span>
+            </p>
+          )}
+          {personalDisclosure === undefined ? null : (
+            <InlineConfirm
+              className="memory-confirm"
+              label={t("center.memorySettings.personalAsk")}
+              message={personalDisclosure.message}
+              confirmLabel={busy ? t("center.memorySettings.turningOn") : t("center.memorySettings.personalTurnOn")}
+              cancelLabel={t("ui.confirm.cancel")}
+              busy={busy}
+              onConfirm={() =>
+                void save([["retrieval", "hybrid"]], t("center.memorySettings.personalHybridNote"), personalDisclosure.connectionId, true)
+              }
+              onCancel={() => setPersonalDisclosure(undefined)}
+            />
+          )}
+        </li>
       </ul>
       <details className="memory-settings-more">
         <summary className="disclosure">{t("center.memorySettings.more")}</summary>
-        <p>
-          <Field
-            id={`${id}-retrieval`}
-            label={t("center.memorySettings.retrieval")}
-            inline
-            hintAs="span"
-            hintClassName="meta-sm"
-            hint={effective.retrieval === "hybrid" ? t("center.memorySettings.hybridHint") : t("center.memorySettings.lexicalHint")}
-          >
-            <Select
-              value={effective.retrieval}
-              disabled={busy || disclosure !== undefined || personalDisclosure !== undefined}
-              onChange={(event) => {
-                const mode = event.target.value === "hybrid" ? "hybrid" : "lexical";
-                void save(
-                  [["retrieval", mode]],
-                  mode === "hybrid" ? t("center.memorySettings.hybridNote") : t("center.memorySettings.lexicalNote"),
-                );
-              }}
-            >
-              <option value="lexical">{t("center.memorySettings.lexical")}</option>
-              <option value="hybrid">{t("center.memorySettings.hybrid")}</option>
-            </Select>
-          </Field>
-        </p>
-        {/* Whether meaning search has its vectors: the backfill runs in the background, and this says how far it got. */}
-        {effective.retrieval === "hybrid" ? (
-          <p className="meta-sm">
-            <Button variant="ghost" disabled={indexing === "working"} onClick={() => void indexNow()}>
-              {indexing === "working" ? t("center.memorySettings.indexing") : t("center.memorySettings.indexNow")}
-            </Button>{" "}
-            {indexing === undefined || indexing === "working" ? null : indexing.message !== undefined ? (
-              <span role="status">{indexing.message}</span>
-            ) : indexing.answer?.blocked !== undefined ? (
-              // No model bound is said in the page's language; the owner's other reasons name what it found, as it says them.
-              <span role="status">
-                {indexing.answer.model === null
-                  ? t("center.memorySettings.indexNoModel")
-                  : t("center.memorySettings.indexBlocked", { reason: indexing.answer.blocked })}
-              </span>
-            ) : (
-              <span role="status">
-                {t("center.memorySettings.indexCounts", {
-                  indexed: indexing.answer?.indexed ?? 0,
-                  missing: indexing.answer?.missing ?? 0,
-                  failed: indexing.answer?.failedTotal ?? 0,
-                })}
-                {indexing.answer?.backingOff === true
-                  ? ` ${t("center.memorySettings.indexBackingOff")}`
-                  : indexing.answer?.limited === true
-                    ? ` ${t("center.memorySettings.indexLimited")}`
-                    : ""}
-              </span>
-            )}
-          </p>
-        ) : null}
-        {disclosure === undefined ? null : (
-          <InlineConfirm
-            className="memory-confirm"
-            label={t("center.memorySettings.hybridAsk")}
-            message={disclosure.message}
-            confirmLabel={busy ? t("center.memorySettings.turningOn") : t("center.memorySettings.turnOn")}
-            cancelLabel={t("ui.confirm.cancel")}
-            busy={busy}
-            onConfirm={() => void save([["retrieval", "hybrid"]], t("center.memorySettings.hybridNote"), disclosure.connectionId)}
-            onCancel={() => setDisclosure(undefined)}
-          />
-        )}
-        {/* Personal memory through a remote embedding connection: its own opt-in, after its own disclosure. A local one embeds it anyway. */}
-        {effective.retrieval !== "hybrid" || effective.retrievalConnection === undefined ? null : (
-          <p>
-            <label>
-              <input
-                type="checkbox"
-                aria-describedby={`${id}-retrieval-personal`}
-                checked={effective.retrievalPersonal !== undefined && effective.retrievalPersonal === effective.retrievalConnection}
-                disabled={busy || personalDisclosure !== undefined}
-                onChange={(event) =>
-                  event.target.checked
-                    ? void save([["retrieval", "hybrid"]], t("center.memorySettings.personalHybridNote"), undefined, true)
-                    : void save([["retrieval", "hybrid"]], t("center.memorySettings.personalLexicalNote"), undefined, false)
-                }
-              />{" "}
-              {t("center.memorySettings.personal")}
-            </label>{" "}
-            <span id={`${id}-retrieval-personal`} className="meta-sm">
-              {effective.retrievalPersonal !== undefined && effective.retrievalPersonal === effective.retrievalConnection
-                ? t("center.memorySettings.personalOn", { connection: effective.retrievalConnection })
-                : t("center.memorySettings.personalOff", { connection: effective.retrievalConnection })}
-            </span>
-          </p>
-        )}
-        {personalDisclosure === undefined ? null : (
-          <InlineConfirm
-            className="memory-confirm"
-            label={t("center.memorySettings.personalAsk")}
-            message={personalDisclosure.message}
-            confirmLabel={busy ? t("center.memorySettings.turningOn") : t("center.memorySettings.personalTurnOn")}
-            cancelLabel={t("ui.confirm.cancel")}
-            busy={busy}
-            onConfirm={() =>
-              void save([["retrieval", "hybrid"]], t("center.memorySettings.personalHybridNote"), personalDisclosure.connectionId, true)
-            }
-            onCancel={() => setPersonalDisclosure(undefined)}
-          />
-        )}
         <p>
           <label>
             <input

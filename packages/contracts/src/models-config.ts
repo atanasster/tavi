@@ -287,6 +287,38 @@ export function llamaServerPropsOf(body: unknown): LlamaServerProps {
  */
 export const IMAGE_CATALOG_CAPABILITY = "image";
 
+/**
+ * Whether `modelId` names a model family known to read images: Claude 3 and
+ * later, GPT-4o, GPT-4.1, GPT-4 Turbo, GPT-5 and GPT-6, OpenAI's o1, o3 and
+ * o4-mini (not their text-only minis), Gemini 1.5 and later, Gemma 3 and 4
+ * but their text-only 1B and 270M sizes, Llama 4 Scout and Maverick, Qwen
+ * 3.5 and later, Amazon Nova Lite, Pro and Premier (not Micro), Kimi K2.5 and
+ * later, GLM's vision models, Grok 4, Mistral Small 3.1 and later, Medium 3
+ * and Large 2512/4, Phi-4 multimodal, and the open models that say so in their
+ * name (`-vl`, `vision`, LLaVA, Pixtral, InternVL, MiniCPM-V). A provider
+ * prefix (`anthropic/…`, `openai/…`) is ignored. Unknown is false: a missed
+ * image costs the model a look, a wrong guess fails the request.
+ */
+export function modelReadsImages(modelId: string): boolean {
+  const name = (modelId.split("/").at(-1) ?? modelId).toLowerCase();
+  if (/^claude-/.test(name)) return !/^claude-(2|instant)/.test(name);
+  if (/^(gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-5|gpt-6)/.test(name)) return true;
+  if (/^(o1|o3)(-|$)/.test(name)) return !/^(o1|o3)-(mini|preview)/.test(name);
+  if (/^o4-mini/.test(name)) return true;
+  if (/^gemini-/.test(name)) return !/^gemini-(pro$|1\.0)/.test(name);
+  // Ollama names sizes after a colon (`gemma3:1b`).
+  if (/^gemma-?[34]/.test(name)) return !/(^|[-_:])(1b|270m)([-_.:]|$)/.test(name);
+  if (/^(meta-)?llama-4-(scout|maverick)/.test(name)) return true;
+  if (/^qwen3\.[5-9]/.test(name)) return true;
+  if (/^(amazon\.)?nova-(2-)?(lite|pro|premier)/.test(name)) return true;
+  if (/^kimi-(k2\.[5-9]|k3)/.test(name)) return true;
+  if (/^glm-(4\.[156]v|5v)/.test(name)) return true;
+  if (/^grok-4/.test(name)) return true;
+  if (/^mistral-small-(3\.[1-9]|2603|4)/.test(name) || /^mistral-medium-3/.test(name) || /^mistral-large-(2512|4)/.test(name)) return true;
+  if (/^phi-4-multimodal/.test(name)) return true;
+  return /(^|[-_.])vl([-_.]|$)|vision|llava|pixtral|internvl|minicpm-v/.test(name);
+}
+
 /** Whether an endpoint never takes a video, by its preset. */
 export function presetVideoNever(baseUrl: string): boolean {
   return presetOf(baseUrl)?.videoNever === true;
