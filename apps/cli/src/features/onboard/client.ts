@@ -122,7 +122,7 @@ export async function onboardCliCommand(
           io.stdout(
             pageIn(
               t,
-              `${t("cli.onboard.setup", { count: checklistCount(status, t) })}\n${status.steps.map((step) => stepLine(step, t)).join("\n")}\n${status.complete ? "" : `\n${t("cli.onboard.modelOpen")}\n`}`,
+              `${t("cli.onboard.setup", { count: checklistCount(status, t) })}\n${status.steps.map((step) => stepLine(step, t, status.serviceHost)).join("\n")}\n${status.complete ? "" : `\n${t("cli.onboard.modelOpen")}\n`}`,
               io.columns,
             ),
           );

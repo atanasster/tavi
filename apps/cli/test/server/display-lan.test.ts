@@ -5,7 +5,7 @@ import {
   type DisplayLanServerMessage,
   type DisplayResult,
 } from "@tavi/contracts";
-import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { WebSocket } from "ws";
 
 import { connectLiveOwner } from "../../src/cli/owner-connection.js";
+import { displayCliCommand } from "../../src/features/display/client.js";
 import { serve, type ServeHandle } from "../../src/server/serve.js";
 import { startUiBridge, type UiBridge } from "../../src/server/ui-bridge.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
@@ -155,6 +156,16 @@ describe("a screen on the LAN", () => {
       action: "list",
       screens: [{ name: "kitchen", pairedAt: expect.any(Number), captions: false, cards: false, attached: true }],
     });
+  });
+
+  it("lists a screen whose pairing code waits to be typed, never the code itself (SER8 DEV-18)", async () => {
+    const { directory } = await owner();
+    const pair = await person(directory, { action: "pair", name: "hall" });
+    const code = (pair.result as Extract<DisplayResult, { action: "pair" }>).code;
+    const listed = capture();
+    expect(await displayCliCommand({ action: "list", dataDirectory: directory }, listed.io)).toBe(0);
+    expect(listed.stdout()).toMatch(/^hall: a pairing code is waiting to be typed on the screen \(\d+ min left\)\n$/u);
+    expect(listed.stdout()).not.toContain(code);
   });
 
   it("is let go when it is removed, and its token no longer attaches it", async () => {

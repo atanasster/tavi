@@ -23,6 +23,7 @@ import {
   type OnboardingVerifyAnswer,
   suggestRoles,
   SERVICE_SETUP_COMMAND,
+  serviceSetupCommand,
   modelUnverified,
   RHUMB_CREDENTIAL_REF,
   type ModelLifecycle,
@@ -138,8 +139,15 @@ const preset = (id: string): ModelProviderPreset | undefined => MODEL_PROVIDER_P
 /** The words the prompter speaks now: the workspace's language once it is known, English until then. */
 const wordsOf = (deps: Pick<OnboardDependencies, "prompter">): CoreT => deps.prompter.words?.() ?? coreEnglish;
 
+/**
+ * The command that does `kind` now: the service's with this owner's `--data-dir` when it is not the default, as
+ * Welcome gives it (`serviceSetupCommand`, SER8 UI-12).
+ */
+const commandOf = (kind: OnboardingStepKind, host: OnboardingStatus["serviceHost"]): string =>
+  kind === "service" ? serviceSetupCommand(host) : STEP_COMMANDS[kind];
+
 /** One line of a step's state, as the checklist and `tavi setup` show it. */
-export function stepLine(step: OnboardingStatus["steps"][number], t: CoreT = coreEnglish): string {
+export function stepLine(step: OnboardingStatus["steps"][number], t: CoreT = coreEnglish, host?: OnboardingStatus["serviceHost"]): string {
   const mark =
     step.state === "done"
       ? GLYPHS.done
@@ -151,7 +159,7 @@ export function stepLine(step: OnboardingStatus["steps"][number], t: CoreT = cor
   // The flow's own title, as Welcome and the Home card name it; one done elsewhere says where, on a line of its own
   // under the step, so a row with a command still fits a 100-column terminal.
   const label = step.title ?? t(STEP_LABELS[step.kind]);
-  const command = STEP_COMMANDS[step.kind];
+  const command = commandOf(step.kind, host);
   const where =
     step.elsewhere === undefined || step.state === "done" || step.state === "unavailable"
       ? ""
@@ -773,20 +781,25 @@ export interface OnboardOutcome {
 }
 
 /** A step this surface does not walk (`tavi setup apps`): the canvas does it, and the command that does it now. */
-const elsewhereLine = (title: string, kind: OnboardingStepKind, t: CoreT = coreEnglish): string =>
-  `${GLYPHS.todo} ${t("onboard.say.elsewhere", { title, command: STEP_COMMANDS[kind] })}`;
+const elsewhereLine = (title: string, kind: OnboardingStepKind, t: CoreT = coreEnglish, host?: OnboardingStatus["serviceHost"]): string =>
+  `${GLYPHS.todo} ${t("onboard.say.elsewhere", { title, command: commandOf(kind, host) })}`;
 
-function elsewhere(deps: OnboardDependencies, kind: OnboardingStepKind, flowStep: OnboardingFlowStep | undefined): void {
+function elsewhere(
+  deps: OnboardDependencies,
+  kind: OnboardingStepKind,
+  flowStep: OnboardingFlowStep | undefined,
+  host: OnboardingStatus["serviceHost"],
+): void {
   if (STEP_COMMANDS[kind] === "") return;
-  deps.prompter.say(elsewhereLine(flowStep?.title ?? kind, kind, wordsOf(deps)));
+  deps.prompter.say(elsewhereLine(flowStep?.title ?? kind, kind, wordsOf(deps), host));
 }
 
 /** A step this terminal flow leaves to another surface or command: said with what does it. */
-function deferred(deps: OnboardDependencies, step: OnboardingStatus["steps"][number]): void {
+function deferred(deps: OnboardDependencies, step: OnboardingStatus["steps"][number], host: OnboardingStatus["serviceHost"]): void {
   if (step.state === "done") return;
   const t = wordsOf(deps);
   deps.prompter.say(
-    `${stepLine(step, t)}${STEP_COMMANDS[step.kind] === "" ? "" : `\n  ${t("cli.onboard.later", { command: STEP_COMMANDS[step.kind] })}`}`,
+    `${stepLine(step, t, host)}${STEP_COMMANDS[step.kind] === "" ? "" : `\n  ${t("cli.onboard.later", { command: commandOf(step.kind, host) })}`}`,
   );
 }
 
@@ -892,8 +905,8 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
       for (const step of current.steps)
         say(
           step.state === "done" || STEP_COMMANDS[step.kind] === ""
-            ? stepLine(step, t)
-            : `${stepLine(step, t)}\n  ${STEP_COMMANDS[step.kind]}`,
+            ? stepLine(step, t, current.serviceHost)
+            : `${stepLine(step, t, current.serviceHost)}\n  ${commandOf(step.kind, current.serviceHost)}`,
         );
       return result(current.complete ? ONBOARD_EXIT.ok : ONBOARD_EXIT.open, current);
     }
@@ -906,7 +919,7 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
         if (elsewhereOpen.length === 0) say(t("cli.onboard.allSet"));
         else {
           say(t("cli.onboard.leftElsewhere", { count: checklistCount(current, t) }));
-          for (const step of elsewhereOpen) say(stepLine(step, t));
+          for (const step of elsewhereOpen) say(stepLine(step, t, current.serviceHost));
         }
       }
       // Headless with the model still open and no flag for it: the flag it needs is named.
@@ -1009,8 +1022,8 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
           }
           // A step the terminal has no flow for (apps): where it is done instead.
           default:
-            if (step !== undefined) deferred(deps, step);
-            else elsewhere(deps, kind, flowStep);
+            if (step !== undefined) deferred(deps, step, current.serviceHost);
+            else elsewhere(deps, kind, flowStep, current.serviceHost);
         }
       }
       current = await status(deps, run.workspaceId);
@@ -1018,7 +1031,7 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
     if (run.headless === undefined) {
       say("");
       const t = wordsOf(deps);
-      for (const step of current.steps) say(stepLine(step, t));
+      for (const step of current.steps) say(stepLine(step, t, current.serviceHost));
       // The model step is done on `main`, but Ideas and summaries run on a fast model that failed.
       const fastAdvice = fastModelFailureIn(
         current.steps.find((step) => step.kind === "model"),
@@ -1032,7 +1045,7 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
           !current.steps.some((step) => step.kind === flowStep.kind) &&
           STEP_COMMANDS[flowStep.kind] !== ""
         )
-          say(elsewhereLine(flowStep.title, flowStep.kind, t));
+          say(elsewhereLine(flowStep.title, flowStep.kind, t, current.serviceHost));
       }
     }
     // A headless run's required step left open names the flag it needs.

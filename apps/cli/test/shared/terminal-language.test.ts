@@ -268,4 +268,12 @@ describe("command output in Bulgarian", () => {
     expect(stepLine({ kind: "search", state: "blocked", detail: "" } as never, bg)).toContain("Търсене в мрежата — след модела");
     expect(stepLine({ kind: "search", state: "blocked", detail: "" } as never)).toContain("Web search — after the model");
   });
+
+  it("gives the service step's command with the owner's data directory when it is not the default (SER8 UI-12)", () => {
+    const service = { kind: "service", state: "todo", detail: "", elsewhere: "cli" } as never;
+    const host = { dataDirectory: "/home/me/tavi data", defaultDataDirectory: false, platform: "linux" } as never;
+    expect(stepLine(service, coreEnglish, host)).toContain("tavi setup service --data-dir '/home/me/tavi data'");
+    expect(stepLine(service, coreEnglish, { ...(host as object), defaultDataDirectory: true } as never)).not.toContain("--data-dir");
+    expect(stepLine(service)).not.toContain("--data-dir");
+  });
 });

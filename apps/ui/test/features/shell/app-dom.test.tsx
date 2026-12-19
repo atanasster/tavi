@@ -2493,7 +2493,7 @@ it("loads task context only when a trajectory call is expanded", async () => {
   expect(commands.filter((command) => command === "tasks")).toHaveLength(1);
   expect(call.textContent).toContain("retained input");
   expect(call.textContent).toContain("retained output");
-  expect(call.textContent).toContain("The chat's record: completed; 0 admissions, 0 executions.");
+  expect(call.textContent).toContain("The chat's record: completed; messages taken in: 0, runs: 0.");
 });
 
 it("shows decided artifacts in Held files and opens their metadata in the inspector", async () => {

@@ -69,7 +69,7 @@ describe("tavi sensor review", () => {
   it("says when nothing is learned yet", async () => {
     const io = capture();
     expect(await sensorCliCommand({ action: "review", dataDirectory: directories.create() }, io.io)).toBe(EXIT.ok);
-    expect(io.out()).toContain("Nothing learned yet.");
+    expect(io.out()).toContain("Nothing learned yet. While sensor.learn is on (tavi config get sensor.learn says if it is)");
   });
 
   it("learns from the log, lists it in words, and accepts and resets it", async () => {

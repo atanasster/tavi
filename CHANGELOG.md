@@ -8,6 +8,11 @@ change behaviour or stored data.
 
 ### Fixed
 
+- Plugins also marks Telegram, Mailgun and Gmail with the outside services
+  they reach, and `tavi setup` in a terminal gives the service step's
+  command with `--data-dir` when the owner uses another data directory, as
+  Welcome does. A chat's steps view says "what went in" and "what came out"
+  instead of "retained input/output preview" (SER8 UI-28, UI-12, UI-16).
 - A spoken turn heard in another language than the workspace's is answered
   in that language: a Bulgarian question in an English workspace no longer
   gets an English reply. A spoken reply no longer reads out the runtime's

@@ -623,6 +623,12 @@ describe("tavi service unit for a normal user (INST-15, DEV-19)", () => {
       ),
     ).toBe(EXIT.ok);
     expect(named.stderr()).not.toContain("note: this is a system unit");
+    // Rendered as root, a system unit is what was asked for: nothing to explain either.
+    const asRoot = capture();
+    await withoutSudo(() =>
+      serviceCommand({ ...options, deviceDirectory: "/run/tavi-device" }, asRoot.io, { euid: 0, localFilesystem: local }),
+    );
+    expect(asRoot.stderr()).not.toContain("note: this is a system unit");
     // With --allow-root and no --user, the device folder has no account: refused, with no note of the tavi account.
     const root = capture();
     expect(
