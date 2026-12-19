@@ -230,6 +230,7 @@ describe("verify advice", () => {
     expect(classifyVerifyFailure({ message: "NOT_AUTHORIZED: Model listing failed with HTTP 401" })).toBe("auth");
     expect(classifyVerifyFailure({ message: "MODEL_FAILED: 404 model_not_found" })).toBe("model_unavailable");
     expect(classifyVerifyFailure({ message: "UNAVAILABLE: The connection test exceeded 20000ms" })).toBe("timeout");
+    expect(classifyVerifyFailure({ message: "UNAVAILABLE: The model gave no answer within 600 s" })).toBe("timeout");
     expect(classifyVerifyFailure({ message: "UNAVAILABLE: fetch failed: connect ECONNREFUSED 127.0.0.1:11434" })).toBe("unreachable");
     expect(classifyVerifyFailure({ status: 429 })).toBe("rate_limit");
     expect(classifyVerifyFailure({ modelCode: "provider", message: "MODEL_FAILED: boom" })).toBe("provider");

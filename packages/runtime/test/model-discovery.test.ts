@@ -303,7 +303,7 @@ describe("connection testing", () => {
     });
     expect(result.ok).toBe(false);
     expect(aborted).toBe(true);
-    expect(result.message).toContain("exceeded 20ms");
+    expect(result.message).toContain("no answer within 20 ms");
   });
 
   it("scrubs and bounds a failure message a provider could have echoed", async () => {

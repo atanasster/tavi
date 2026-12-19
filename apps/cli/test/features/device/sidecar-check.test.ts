@@ -412,5 +412,7 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
     // Refused with the connection still open: not a close, so neither sent again nor connected again.
     expect(requests).toEqual(["settings"]);
     expect(reconnects).toBe(0);
+    // The transcript is written however the run ends, with why it ended.
+    expect(readFileSync(join(out, "transcript.txt"), "utf8")).toContain("! the owner refused: not now");
   });
 });

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { IDEAS_BUILTIN_LOCAL_RUN_SECONDS, ideasRunSeconds } from "../src/ideas.js";
+
 import {
   HEARTBEAT_ABI,
   HEARTBEAT_LIMITS,
@@ -8,6 +10,7 @@ import {
   HeartbeatItemSchema,
   HeartbeatProviderError,
   HeartbeatSignalSchema,
+  heartbeatTickSeconds,
   PluginHeartbeatDeclarationSchema,
   PluginHeartbeatSignalsDeclarationSchema,
   defaultHeartbeatConfig,
@@ -276,5 +279,16 @@ describe("watched pages", () => {
     expect(withWatchedHosts("", full).fetchHosts).toHaveLength(HEARTBEAT_LIMITS.fetchHosts);
     expect(heartbeatHostAllowed("news.example.org", ["*.example.org"])).toBe(true);
     expect(heartbeatHostAllowed("example.org.evil.test", ["*.example.org"])).toBe(false);
+  });
+});
+
+describe("a tick's deadline", () => {
+  it("gives a built-in check on a local model 600 s, and leaves a plugin's and a remote one's as declared", () => {
+    expect(heartbeatTickSeconds({ kind: "builtin", maxTickSeconds: 60 }, true)).toBe(600);
+    expect(heartbeatTickSeconds({ kind: "builtin", maxTickSeconds: 60 }, false)).toBe(60);
+    expect(heartbeatTickSeconds({ kind: "plugin", maxTickSeconds: 30 }, true)).toBe(30);
+    expect(ideasRunSeconds({ kind: "builtin", maxRunSeconds: 60 }, true)).toBe(IDEAS_BUILTIN_LOCAL_RUN_SECONDS);
+    expect(ideasRunSeconds({ kind: "builtin", maxRunSeconds: 60 }, false)).toBe(60);
+    expect(ideasRunSeconds({ kind: "plugin", maxRunSeconds: 90 }, true)).toBe(90);
   });
 });

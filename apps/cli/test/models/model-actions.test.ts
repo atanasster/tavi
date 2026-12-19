@@ -1,3 +1,4 @@
+import { CONNECTION_TEST_MAX_MS } from "@tavi/contracts";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer, type Socket } from "node:net";
 
@@ -5,7 +6,7 @@ import { ModelConfigService } from "@tavi/runtime";
 import { SqliteStore } from "../support/database-fixture.js";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { testAndRecord } from "../../src/features/models/actions.js";
+import { connectionTestDeadlineMs, testAndRecord } from "../../src/features/models/actions.js";
 
 /**
  * `models test`'s generation: it honours the test's own
@@ -46,9 +47,20 @@ describe("testAndRecord", () => {
     const started = Date.now();
     const result = await testAndRecord(service, "probe", undefined, async () => "sk-probe", 300);
     expect(Date.now() - started).toBeLessThan(5_000);
-    expect(result).toMatchObject({ ok: false, transient: true, message: expect.stringContaining("exceeded 300ms") });
+    expect(result).toMatchObject({ ok: false, transient: true, message: expect.stringContaining("no answer within 300 ms") });
     // A stall says nothing lasting of the model: recorded unavailable, every run would skip it.
     expect(await service.listCatalog("probe")).toEqual([]);
+  });
+
+  it("waits on a local server as long as its calls wait for a first output, up to 5 minutes, and on a remote one 20 s", async () => {
+    const local = await serviceWith("http://127.0.0.1:8080/v1");
+    const connection = await local.getConnection("probe");
+    expect(connectionTestDeadlineMs(connection, "m")).toBe(CONNECTION_TEST_MAX_MS);
+    expect(connectionTestDeadlineMs({ ...connection, streamFirstByteSeconds: 90 }, "m")).toBe(90_000);
+    const remote = { ...connection, baseUrl: "https://api.example.com/v1" };
+    // A stalled remote model still fails fast, unless its connection sets a first-byte wait of its own.
+    expect(connectionTestDeadlineMs(remote, "m")).toBe(20_000);
+    expect(connectionTestDeadlineMs({ ...remote, streamFirstByteSeconds: 120 }, "m")).toBe(120_000);
   });
 
   it("records a model unavailable on a lasting refusal — its key — but not on a rate limit", async () => {

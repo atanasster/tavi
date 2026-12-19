@@ -43,8 +43,15 @@ import { holdableTimeout } from "../models/scheduler.js";
 
 /** The most output tokens a summary call may use. */
 export const TASK_SUMMARY_MAX_OUTPUT_TOKENS = 60;
+/**
+ * On a local connection: room for a reasoning model's thinking before its two lines. A local model may not honour
+ * `reasoningEffort` (gpt-oss reasons whatever it is asked), and spent all 60 on thinking; the tokens cost nothing there.
+ */
+export const TASK_SUMMARY_LOCAL_MAX_OUTPUT_TOKENS = 1_024;
 /** How long one summary call may take. */
 export const TASK_SUMMARY_TIMEOUT_MS = 60_000;
+/** On a local connection: a CPU decodes the larger cap's thinking slowly, and the wait costs nothing but time. */
+export const TASK_SUMMARY_LOCAL_TIMEOUT_MS = 300_000;
 /** Far above any turn's own attempt numbers, like the compaction summary's. */
 const SUMMARY_ATTEMPT_NUMBER = 1_000_001;
 
@@ -353,6 +360,7 @@ export async function summarizeTask(
   ]);
   const chosen = chooseSummaryTarget({ own: work.target, override, ownLocality, overrideLocality, usedLocalities });
   if (chosen === undefined) return record("skipped");
+  const chosenLocal = (chosen.source === "override" ? overrideLocality : ownLocality) === "local";
 
   const { system, user } = summaryMessages(work, localeOf(settings));
   const attemptId = `summary-${deps.newId()}`;
@@ -364,7 +372,7 @@ export async function summarizeTask(
     caller: "task-summarizer",
   };
   // The deadline leaves out any wait for an idle model (`serve --background-model-idle`).
-  const deadline = holdableTimeout(deps.timeoutMs ?? TASK_SUMMARY_TIMEOUT_MS);
+  const deadline = holdableTimeout(deps.timeoutMs ?? (chosenLocal ? TASK_SUMMARY_LOCAL_TIMEOUT_MS : TASK_SUMMARY_TIMEOUT_MS));
   let answer: string;
   try {
     const outcome = await deps.models.stream(
@@ -375,7 +383,7 @@ export async function summarizeTask(
         attemptId,
         purpose: "summary",
         attemptNumber: SUMMARY_ATTEMPT_NUMBER,
-        maxOutputTokens: TASK_SUMMARY_MAX_OUTPUT_TOKENS,
+        maxOutputTokens: chosenLocal ? TASK_SUMMARY_LOCAL_MAX_OUTPUT_TOKENS : TASK_SUMMARY_MAX_OUTPUT_TOKENS,
         // A title and a line: thinking at length would spend the small cap and leave no answer.
         reasoningEffort: "low",
         messages: [

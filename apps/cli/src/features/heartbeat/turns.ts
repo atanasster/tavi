@@ -438,6 +438,9 @@ export function createHeartbeatTurnRunner(
             if (event.phase === "failed" && event.message?.includes(WITHHELD_BY_PLUGIN) === true) withheld = true;
           },
           ...(request.onHold === undefined ? {} : { onHold: request.onHold }),
+          // The tick's end stops the model call too: cancelling the task alone let a local model run a step to its
+          // end, the shared slot spent on an answer nobody reads.
+          signal: request.signal,
         },
       );
       taskId ??= admission.taskId;

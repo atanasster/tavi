@@ -1,4 +1,5 @@
 import {
+  CONNECTION_TEST_CLIENT_MS,
   CONNECTION_ID_PATTERN,
   MODEL_ROLES,
   redactCredentialShapes,
@@ -263,7 +264,8 @@ export function formRequest(
       return {
         command: "models",
         payload: { action: "test", workspaceId, connectionId: values["connectionId"], ...optional("model") },
-        timeoutMs: 30_000,
+        // As long as the owner's test may wait on a local server, and a little more.
+        timeoutMs: CONNECTION_TEST_CLIENT_MS,
       };
   }
 }

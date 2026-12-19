@@ -217,12 +217,16 @@ describe("a heartbeat turn", () => {
 
   it("stops the run when the tick runs past its time, even before the run was admitted", async () => {
     const controller = new AbortController();
-    const stopped = owner(async () => {
+    let given: AbortSignal | undefined;
+    const stopped = owner(async (_taskId, options) => {
+      given = options?.signal;
       controller.abort(new Error("the heartbeat tick ran past its time"));
       return "failed";
     });
     await stopped.run(request({ signal: controller.signal }));
     expect(stopped.cancelled).toEqual(["task-1"]);
+    // The model call is stopped with the tick, not only the task marked cancelled.
+    expect(given).toBe(controller.signal);
     const early = new AbortController();
     early.abort(new Error("the heartbeat tick ran past its time"));
     const late = owner();

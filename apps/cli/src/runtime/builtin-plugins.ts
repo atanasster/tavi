@@ -34,6 +34,7 @@ import {
   conversationOfKey,
   BUILTIN_MEMORY_PROVIDER_ID,
   HEARTBEAT_LIMITS,
+  heartbeatTickSeconds,
   type PluginDefinition,
   createServiceToken,
   type ServiceToken,
@@ -1310,9 +1311,21 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
             start: ({ dependencies, scope }) => {
               const log = dependencies.get(LoggerService);
               const repositories = persistencePort.repositories;
+              /** Whether a check's model (its own, else the `fast` role's) is on a local connection. */
+              const heartbeatModelIsLocal = async (state: {
+                readonly workspaceId: string;
+                readonly config: { readonly model?: { readonly connectionId: string } | undefined };
+              }): Promise<boolean> => {
+                const own = state.config.model ?? (await repositories.modelConfig.getRoleBinding(state.workspaceId, "fast"))?.target;
+                return own !== undefined && (await modelConnectionLocality(own.connectionId)) === "local";
+              };
               late.heartbeatHost = startHeartbeatHost({
                 repository: repositories.heartbeats,
                 providers: heartbeatProviders,
+                // A built-in check on a local model (its own, else the `fast` role's) has longer: one local step can
+                // take most of the 60 s a check has on a remote one.
+                tickSeconds: async (state, entry) =>
+                  heartbeatTickSeconds(entry, entry.kind === "builtin" && (await heartbeatModelIsLocal(state))),
                 providerStates: heartbeatProviderStates,
                 // Mods' heartbeat.item and heartbeat.tick hooks.
                 hooks: turnHooks,
@@ -1351,9 +1364,11 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 // A tick on a remote model (its own, else the `fast` role's) reads nothing a local chat wrote.
                 memoryContext: async (state, query) => {
                   if (!(await memorySettings(state.workspaceId)).enabled) return [];
-                  const own = state.config.model ?? (await repositories.modelConfig.getRoleBinding(state.workspaceId, "fast"))?.target;
-                  const local = own !== undefined && (await modelConnectionLocality(own.connectionId)) === "local";
-                  return await heartbeatMemoryContext(local ? memory : withoutLocalOrigin(memory), state, query);
+                  return await heartbeatMemoryContext(
+                    (await heartbeatModelIsLocal(state)) ? memory : withoutLocalOrigin(memory),
+                    state,
+                    query,
+                  );
                 },
                 // What it tells goes to Home and the heartbeat's targets.
                 delivery: createHeartbeatDelivery({

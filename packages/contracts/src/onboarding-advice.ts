@@ -193,7 +193,7 @@ export function classifyVerifyFailure(failure: VerifyFailure): VerifyAdviceCode 
   if (status === 402 || /\b402\b|quota|billing|insufficient (credits|funds|balance)/iu.test(message)) return "quota_exceeded";
   if (status === 429 || /\b429\b|rate.?limit/iu.test(message)) return "rate_limit";
   if (unknownModel) return "model_unavailable";
-  if (/exceeded \d+ ?ms|timed? ?out|\bETIMEDOUT\b/iu.test(message)) return "timeout";
+  if (/exceeded \d+ ?ms|no answer within \d+ ?m?s|no output within|timed? ?out|\bETIMEDOUT\b/iu.test(message)) return "timeout";
   if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|connection refused|fetch failed|getaddrinfo|socket hang up/iu.test(message)) return "unreachable";
   return "provider";
 }

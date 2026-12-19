@@ -359,6 +359,13 @@ export type ModelOutcome = z.infer<typeof ModelOutcomeSchema>;
 
 /** The most texts one embedding call carries: a backfill batch. */
 export const MAX_EMBED_TEXTS = 64;
+/**
+ * The longest a connection test waits for an answer: a local server's first-byte wait (it may be loading the model),
+ * capped so a client asking an owner can wait a little longer than the test does (`CONNECTION_TEST_CLIENT_MS`).
+ */
+export const CONNECTION_TEST_MAX_MS = 300_000;
+/** How long a client waits on an owner's connection test: the test's longest, and room to answer. */
+export const CONNECTION_TEST_CLIENT_MS = CONNECTION_TEST_MAX_MS + 30_000;
 /** The most characters of one embedded text: a memory record's title and body, or a turn's query (≤ 1,200), with room to spare. */
 export const MAX_EMBED_TEXT_CHARS = 8_000;
 /** The most dimensions an embedding vector may have; 1,536 and 3,072 are the common sizes. */

@@ -1,7 +1,7 @@
 import { createLocalCredentialStore } from "../credentials/store.js";
 import { emitJson, isTextOutput } from "../../cli/output.js";
 import { EXIT, reportRefusal } from "../../cli/exit.js";
-import { TaviError, type ModelsWriteResult, type ModelRole, DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
+import { CONNECTION_TEST_CLIENT_MS, TaviError, type ModelsWriteResult, type ModelRole, DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
 import { ENCRYPTED_SECRET_FAMILY, ModelConfigService, createSessionSecretStore } from "@tavi/runtime";
 import {
   connectionDocument,
@@ -298,6 +298,8 @@ function modelsOnOwner(options: ResolvedDataDirectory<ModelsCommandOptions>, io:
       options.action === "video",
     // The PDF probe's own deadline is 30 s: the request waits past it, so its answer is the probe's.
     ...(options.action === "probe" ? { timeoutMs: 60_000 } : {}),
+    // A test waits as long as a local server may take to answer (`CONNECTION_TEST_MAX_MS`).
+    ...(options.action === "test" ? { timeoutMs: CONNECTION_TEST_CLIENT_MS } : {}),
     // A bench sends four requests, each allowed three minutes on a slow board.
     ...(options.action === "bench" ? { timeoutMs: 13 * 60_000 } : {}),
     build: () => {

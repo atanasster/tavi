@@ -135,6 +135,11 @@ export interface IdeasHostDependencies {
    */
   readonly freshSince?: (workspaceId: string) => Promise<string | undefined>;
   /**
+   * How long a run of `entry` may take, in seconds: absent, the provider's own `maxRunSeconds`. The owner gives the
+   * built-in provider longer on a local `fast` model, since one local turn can take most of a minute.
+   */
+  readonly runSeconds?: (workspaceId: string, entry: IdeasProviderEntry) => Promise<number>;
+  /**
    * One tool-less turn on the workspace's fast model, and the tokens it spent.
    * Absent, no provider is offered `host.runTurn`. It throws
    * `UNAVAILABLE` when the workspace has no fast model.
@@ -456,7 +461,8 @@ export async function completeIdeasRun(deps: IdeasHostDependencies, workspaceId:
       allowed("ledger") ? ideas.list({ workspaceId, now }) : undefined,
       deps.locale?.(workspaceId),
     ]);
-    const deadlineMs = entry.maxRunSeconds * 1_000;
+    const runSeconds = (await deps.runSeconds?.(workspaceId, entry).catch(() => undefined)) ?? entry.maxRunSeconds;
+    const deadlineMs = runSeconds * 1_000;
     // *Don't use this* withholds the source itself, not only ideas citing it: the provider never reads it.
     const excluded = new Set((await ideas.ledger(workspaceId, now)).excludedBasis);
     const usesBrief = allowed("brief") && brief.trim() !== "" && !excluded.has("brief");
@@ -522,7 +528,10 @@ export async function completeIdeasRun(deps: IdeasHostDependencies, workspaceId:
     const timer = holdableTimeout(deadlineMs);
     timer.signal.addEventListener(
       "abort",
-      () => controller.abort(new Error(`the ideas provider took longer than ${entry.maxRunSeconds}s`)),
+      () =>
+        controller.abort(
+          Object.assign(new IdeasProviderError("timeout"), { message: `the ideas provider took longer than ${String(runSeconds)} s` }),
+        ),
       { once: true },
     );
     const lifetimeStopped = (): void =>

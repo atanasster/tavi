@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  CONNECTION_TEST_MAX_MS,
   MODEL_ROLES,
   TOOL_DOCUMENT_KEY,
   TOOL_VIDEO_KEY,
@@ -17,7 +18,7 @@ import {
   type ModelRole,
   type VideoDecoderPort,
 } from "@tavi/contracts";
-import { assertModelSpecification, createAiSdkModelAdapter, providerConnectionOf } from "@tavi/agent-host/models";
+import { assertModelSpecification, createAiSdkModelAdapter, providerConnectionOf, streamDeadlinesOf } from "@tavi/agent-host/models";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { nearestOf } from "../../shared/nearest.js";
 import { createLocalCredentialStore, listCredentialRefs } from "../credentials/store.js";
@@ -27,6 +28,7 @@ import {
   DISCOVERY_CAPABILITIES,
   discoverModels,
   isDiscoveryStale,
+  DEFAULT_TEST_TIMEOUT_MS,
   OBSERVED_CAPABILITIES,
   sanitizeFailureMessage,
   testConnection,
@@ -342,6 +344,19 @@ export async function discoverLocalAfterAdd(
 }
 
 /**
+ * How long `models test` waits. A local connection, or one with its own `--first-byte-timeout`, as long as a call on
+ * it waits for its first output (a local server reads the whole prompt first, and may load the model), between the
+ * default and `CONNECTION_TEST_MAX_MS`; any other the default, so a stalled remote model still fails fast. A fixed
+ * 20 s failed a llama.cpp server still loading its model.
+ */
+export function connectionTestDeadlineMs(connection: ModelConnection, modelId: string): number {
+  const provider = providerConnectionOf(connection);
+  if (provider.streamFirstByteSeconds == null && connectionLocality(connection) !== "local") return DEFAULT_TEST_TIMEOUT_MS;
+  const firstByteMs = streamDeadlinesOf(provider, { model: modelId }).firstByteMs;
+  return Math.min(CONNECTION_TEST_MAX_MS, Math.max(DEFAULT_TEST_TIMEOUT_MS, firstByteMs));
+}
+
+/**
  * `models test`: one real generation against the connection, recorded.
  *
  * A successful test is what makes a catalog row `capable`; a failed one records
@@ -369,10 +384,11 @@ export async function testAndRecord(
   // provider speaks another specification says nothing about the model.
   assertModelSpecification();
   const modelId = modelIdFor(connection, model, "models test");
+  const deadline = timeoutMs ?? connectionTestDeadlineMs(connection, modelId);
   const result = await testConnection({
     connection,
     modelId,
-    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    timeoutMs: deadline,
     generate: async (input) => {
       const adapter = createAiSdkModelAdapter({
         // The connection as serve sends on it; the probe names no document, so its PDF input changes nothing here.

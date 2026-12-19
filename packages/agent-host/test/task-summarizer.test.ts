@@ -4,6 +4,7 @@ import { sleep } from "@tavi/node-kit";
 
 import {
   taskSummaryInputHash,
+  TASK_SUMMARY_LOCAL_MAX_OUTPUT_TOKENS,
   TASK_SUMMARY_MAX_OUTPUT_TOKENS,
   chooseRoleTarget,
   chooseSummaryTarget,
@@ -240,6 +241,16 @@ describe("a chat's background call on a bound role", () => {
 });
 
 describe("summarizing one task", () => {
+  it("leaves a local model room to think before its two lines; a remote one keeps the small cap", async () => {
+    const answer = '{"title": "Plan", "summary": "Planned"}';
+    const local = fakeModel(answer);
+    await summarizeTask(work(), deps({ model: local.model, localities: { ollama: "local" } }).value);
+    expect(local.requests[0]?.maxOutputTokens).toBe(TASK_SUMMARY_LOCAL_MAX_OUTPUT_TOKENS);
+    const remote = fakeModel(answer);
+    await summarizeTask(work(), deps({ model: remote.model, localities: { ollama: "remote" } }).value);
+    expect(remote.requests[0]?.maxOutputTokens).toBe(TASK_SUMMARY_MAX_OUTPUT_TOKENS);
+  });
+
   it("makes one bounded, tool-less summary call on the task's own model and records the answer", async () => {
     const { model, requests } = fakeModel(
       '{"title": "Finish SEO and content action plan", "summary": "Delivered the 90-day SEO roadmap PDF"}',

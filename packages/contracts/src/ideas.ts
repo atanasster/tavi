@@ -600,7 +600,16 @@ export interface IdeasProvider {
   status?(): IdeasProviderStatus;
 }
 
-export const IDEAS_PROVIDER_FAILURES = ["transport", "invalid", "budget"] as const;
+/** How a run failed: `timeout` is the host's deadline passing, which a provider does not throw itself. */
+export const IDEAS_PROVIDER_FAILURES = ["transport", "invalid", "budget", "timeout"] as const;
+
+/** The built-in provider's run deadline on a local `fast` model (it declares 60 s, enough on a remote one). */
+export const IDEAS_BUILTIN_LOCAL_RUN_SECONDS = 600;
+
+/** A run's deadline: the built-in provider on a local `fast` model gets `IDEAS_BUILTIN_LOCAL_RUN_SECONDS`; any other its own. */
+export function ideasRunSeconds(entry: { readonly kind: string; readonly maxRunSeconds: number }, local: boolean): number {
+  return entry.kind === "builtin" && local ? Math.max(entry.maxRunSeconds, IDEAS_BUILTIN_LOCAL_RUN_SECONDS) : entry.maxRunSeconds;
+}
 export type IdeasProviderFailure = (typeof IDEAS_PROVIDER_FAILURES)[number];
 
 /** Thrown by a provider to report a failure; any other throw counts as `transport`. */

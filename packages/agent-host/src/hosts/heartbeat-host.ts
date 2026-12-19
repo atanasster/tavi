@@ -146,6 +146,11 @@ export interface HeartbeatHostDependencies {
     state: HeartbeatState,
     query: { readonly kind: "signal" | "deep"; readonly signals: readonly HeartbeatSignal[] },
   ) => Promise<readonly MemoryExcerpt[]>;
+  /**
+   * How long one tick of `entry` may run, in seconds: absent, the provider's own `maxTickSeconds`. The owner gives a
+   * built-in check on a local model longer, since one local step can take most of a minute.
+   */
+  readonly tickSeconds?: (state: HeartbeatState, entry: HeartbeatProviderEntry) => Promise<number>;
   /** Runs a provider's model turn (`host.runTurn`); absent, a provider that asks for one fails its tick. */
   readonly runTurn?: (request: HeartbeatTurnRequest) => Promise<HeartbeatTurnResult>;
   /** One tick's body; the default asks the provider and records what it reported. */
@@ -757,9 +762,10 @@ export function startHeartbeatHost(
         lastToldAt: row.lastToldAt,
       }),
     );
+    const tickSeconds = (await deps.tickSeconds?.(state, entry).catch(() => undefined)) ?? entry.maxTickSeconds;
     const controller = new AbortController();
     // The tick's time does not run while one of its turns' model calls waits on the scheduler for a chat to finish.
-    const timer = holdableTimeout(entry.maxTickSeconds * 1000);
+    const timer = holdableTimeout(tickSeconds * 1000);
     let stopWatching = (): void => undefined;
     const deadline = new Promise<"timeout" | "withdrawn">((resolve) => {
       const timedOut = (): void => {
@@ -802,7 +808,7 @@ export function startHeartbeatHost(
               kind: prepared.kind,
               items: [],
               reason: "timeout",
-              error: `the provider ran past its ${entry.maxTickSeconds} s`,
+              error: `the provider ran past its ${tickSeconds} s`,
             }
           : raced === "withdrawn"
             ? // A dev provider reloading after a save: never a failure, so reloads cannot pause it.
@@ -840,7 +846,7 @@ export function startHeartbeatHost(
             providerId: state.config.providerId,
           });
           release();
-        }, entry.maxTickSeconds * 1000);
+        }, tickSeconds * 1000);
         cap.unref?.();
         // The tick's body reports its own failure; this only clears the running mark.
         void body

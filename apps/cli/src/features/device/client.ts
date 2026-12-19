@@ -511,6 +511,7 @@ async function simulate(options: ResolvedDataDirectory<DeviceCliOptions>, io: Cl
         cues: options.cues,
         measuredTrack: options.measuredTrack,
         partials: options.partials,
+        eventTimeoutMs: options.withinMs,
       }),
       // As a sidecar does: when the owner closes the connection, the folder's discovery file and cookie are read again.
       reconnect: async () => {

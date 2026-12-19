@@ -1,5 +1,7 @@
 import {
+  CONNECTION_TEST_CLIENT_MS,
   ChatModelSchema,
+  isEmbeddingModel,
   lifecycleWarnings,
   lifecycleWarningText,
   MODEL_ROLES,
@@ -402,6 +404,11 @@ export interface ModelFilter {
   readonly state: string;
   /** Only models the probe found tool calling on. */
   readonly toolsOnly: boolean;
+  /**
+   * What the models are picked for: a chat role's picker leaves embedding models out (one answers no chat), the
+   * embedding role's shows only them. Absent: every model, as the models page lists them.
+   */
+  readonly purpose?: "chat" | "embedding";
 }
 
 /** The models `filter` keeps, in `sort`'s order (Meggy's FilterBar, over tavi's catalog). */
@@ -412,6 +419,7 @@ export function browse(models: readonly BrowsedModel[], filter: ModelFilter, sor
     .filter((model) => filter.connectionId === "" || model.connectionId === filter.connectionId)
     .filter((model) => filter.state === "" || model.state === filter.state)
     .filter((model) => !filter.toolsOnly || model.capabilities.includes("tools"))
+    .filter((model) => filter.purpose === undefined || isEmbeddingModel(model.modelId) === (filter.purpose === "embedding"))
     .filter(
       (model) =>
         needle === "" ||
@@ -545,11 +553,13 @@ export const modelActions = {
     );
   },
   async test(client: SettingsClient, connectionId: string, model: string): Promise<Outcome<string | undefined>> {
-    const tested = await ask<{ readonly ok: boolean; readonly message?: string; readonly latencyMs?: number }>(client, "models", {
-      action: "test",
-      connectionId,
-      model,
-    });
+    const tested = await ask<{ readonly ok: boolean; readonly message?: string; readonly latencyMs?: number }>(
+      client,
+      "models",
+      { action: "test", connectionId, model },
+      // As long as the owner's test may wait on a local server, and a little more.
+      { timeoutMs: CONNECTION_TEST_CLIENT_MS },
+    );
     if (!tested.ok) return tested;
     // A model that failed its test is a failed outcome, so a caller can show it as one.
     if (!tested.value.ok)

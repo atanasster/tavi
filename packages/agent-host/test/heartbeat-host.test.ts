@@ -571,6 +571,40 @@ describe("the heartbeat host", () => {
     }
   });
 
+  it("gives a tick the time the owner says, and stops the provider's work when that runs out", async () => {
+    const asked: number[] = [];
+    let aborted = false;
+    const { host, providers, stop } = setup(heartbeat(), {
+      tickSeconds: async (_state, entry) => {
+        asked.push(entry.maxTickSeconds);
+        return 1;
+      },
+    });
+    providers.install("tavi.heartbeatagent", {
+      provider: {
+        tick: ({ signal }) =>
+          new Promise((resolve) => {
+            signal?.addEventListener("abort", () => {
+              aborted = true;
+              resolve({ items: [] });
+            });
+          }),
+      },
+      kind: "builtin",
+      receives: [],
+      usesTurns: false,
+      maxTickSeconds: 60,
+    });
+    try {
+      const { ran } = await host.sweep();
+      expect(asked).toEqual([60]);
+      expect(ran[0]).toMatchObject({ outcome: "failed", reason: "timeout", error: "the provider ran past its 1 s" });
+      expect(aborted).toBe(true);
+    } finally {
+      stop();
+    }
+  });
+
   it("runs its heartbeat again once a provider that never settles is twice past its time", async () => {
     const { host, memory, providers, stop } = setup(heartbeat());
     providers.install("tavi.heartbeatagent", {

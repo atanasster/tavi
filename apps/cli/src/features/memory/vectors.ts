@@ -51,6 +51,11 @@ import type { EmbeddingRoleService } from "./embedding-role.js";
 
 /** Hybrid recall's deadline on a turn: past it, words only. */
 const MEMORY_RECALL_DEADLINE_MS = 1_500;
+/**
+ * The deadline when the embedding connection is local: a CPU embedder takes seconds over a turn's query (its first
+ * 1,200 characters), and the turn's model call on the same box takes longer still, so the wait is small beside it.
+ */
+const MEMORY_RECALL_LOCAL_DEADLINE_MS = 5_000;
 /** Texts one embedding call carries at most (the port's own bound). */
 const MEMORY_VECTOR_BATCH = 64;
 /** Texts the backfill embeds a minute at most, across the owner. */
@@ -222,7 +227,9 @@ export function hybridSearch(
   };
   return async (input) => {
     // The recall deadline runs from here, so the lookups before the call count against it too.
-    const deadline = AbortSignal.timeout(deps.deadlineMs ?? MEMORY_RECALL_DEADLINE_MS);
+    const begun = performance.now();
+    const left = (local: boolean): number =>
+      (deps.deadlineMs ?? (local ? MEMORY_RECALL_LOCAL_DEADLINE_MS : MEMORY_RECALL_DEADLINE_MS)) - (performance.now() - begun);
     // `semantic` stays on the words-only search: with blank words (a turn with no keyword) it answers no hits, not a refusal.
     const { queryVector: _ignored, ...lexical } = input;
     const semantic = input.semantic;
@@ -252,7 +259,9 @@ export function hybridSearch(
       const key = JSON.stringify([input.actor.workspaceId, runId, memoryVectorModelKey(role.target), local, text]);
       let embedded = memo.get(key);
       if (embedded === undefined) {
-        if (deadline.aborted) return wordsOnly(await search(lexical), TOO_LONG);
+        const remaining = left(role.locality === "local");
+        if (remaining <= 0) return wordsOnly(await search(lexical), TOO_LONG);
+        const deadline = AbortSignal.timeout(Math.ceil(remaining));
         const context: InvocationContext = {
           workspaceId: input.actor.workspaceId,
           principalId: input.actor.principalId,

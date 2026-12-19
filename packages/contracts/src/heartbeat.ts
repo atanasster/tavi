@@ -48,6 +48,8 @@ export const HEARTBEAT_LIMITS = {
   targets: 8,
   /** The built-in provider's tick deadline; an external provider declares its own `maxTickSeconds`. */
   builtinMaxTickSeconds: 60,
+  /** The built-in provider's tick deadline when the check's model is on a local connection: a local step can take a minute. */
+  builtinLocalMaxTickSeconds: 600,
   /** The longest tick deadline a provider may declare (`maxTickSeconds`). */
   maxTickSeconds: 600,
   /** Heartbeat history older than this is swept by `tavi.retention`. */
@@ -83,6 +85,13 @@ export const HEARTBEAT_PRODUCTION_OPTIONS: HeartbeatOptions = {
   deepCheckEvery: [HOUR, 2 * HOUR, 4 * HOUR, 8 * HOUR],
   floorMs: 15 * MINUTE,
 };
+
+/** A tick's deadline: a built-in check on a local model gets `builtinLocalMaxTickSeconds`; any other its own. */
+export function heartbeatTickSeconds(entry: { readonly kind: string; readonly maxTickSeconds: number }, local: boolean): number {
+  return entry.kind === "builtin" && local
+    ? Math.max(entry.maxTickSeconds, HEARTBEAT_LIMITS.builtinLocalMaxTickSeconds)
+    : entry.maxTickSeconds;
+}
 
 /**
  * The choices an owner offers for a floor: production's at 15 minutes and

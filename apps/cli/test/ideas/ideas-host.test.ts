@@ -299,7 +299,25 @@ describe("the ideas host", () => {
     slow.plugin(async () => await new Promise(() => undefined), ["ledger"], 1);
     const run = await runIdeas(slow.deps, "default", "refresh");
     expect(run).toMatchObject({ outcome: "failed" });
-    expect(run.reason).toContain("took longer than 1s");
+    // A timeout, not a transport failure.
+    expect(run.reason).toBe("The ideas provider acme.ideas failed (timeout): the ideas provider took longer than 1 s");
+    // The owner may give a run longer (a local fast model): the provider's own deadline is what it is asked about.
+    const given = await fixture({ settings: { provider: "acme.ideas" } });
+    const asked: number[] = [];
+    given.plugin(async () => await new Promise(() => undefined), ["ledger"], 30);
+    const shortened = await runIdeas(
+      {
+        ...given.deps,
+        runSeconds: async (_workspaceId, entry) => {
+          asked.push(entry.maxRunSeconds);
+          return 1;
+        },
+      },
+      "default",
+      "refresh",
+    );
+    expect(asked).toEqual([30]);
+    expect(shortened.reason).toContain("took longer than 1 s");
   });
 
   it("runs one refresh at a time per workspace, and one more after it however many were asked for", async () => {

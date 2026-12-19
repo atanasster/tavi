@@ -364,6 +364,20 @@ export async function simulateDevice(
   options: SimulatorOptions,
   engines: SpeechEngines = fakeSpeechEngines,
 ): Promise<SimulatedRun> {
+  const log: string[] = [];
+  try {
+    return await simulateTurns(client, options, engines, log);
+  } catch (error) {
+    log.push(`! ${error instanceof Error ? error.message : String(error)}`);
+    throw error;
+  } finally {
+    // Written however the run ends: a turn the owner never finished is where the transcript matters most.
+    if (log.length > 0 && existsSync(options.outDirectory))
+      writeFileSync(join(options.outDirectory, "transcript.txt"), `${log.join("\n")}\n`);
+  }
+}
+
+async function simulateTurns(client: IpcClient, options: SimulatorOptions, engines: SpeechEngines, log: string[]): Promise<SimulatedRun> {
   const time = options.time ?? REAL_DEVICE_TIME;
   // Every file is heard before the owner is: one that cannot be leaves nothing half done on it.
   const steps: readonly SimulatedStep[] = options.utterances.map((step) => (typeof step === "string" ? { say: step } : step));
@@ -374,7 +388,6 @@ export async function simulateDevice(
   const hear = (path: string) => heardFiles.get(path) as { readonly text: string; readonly ms: number };
   mkdirSync(options.outDirectory, { recursive: true });
   const run = randomBytes(4).toString("hex");
-  const log: string[] = [];
   // The connection, as the device holds it: events from whichever connection is open go to every listener, and a
   // call the owner's close cut off is sent again once the device has connected again (`reconnect`).
   let current = client;
@@ -818,7 +831,6 @@ export async function simulateDevice(
   }
   stopWatching();
   screen?.close();
-  writeFileSync(join(options.outDirectory, "transcript.txt"), `${log.join("\n")}\n`);
   return { settings, turns, ...(picture === undefined ? {} : { looks }) };
 }
 
@@ -923,7 +935,11 @@ class EventQueue {
         };
       });
       this.wake = undefined;
-      if (!arrived) throw new TaviError("UNAVAILABLE", `the owner sent nothing for ${String(this.timeoutMs)} ms`);
+      if (!arrived)
+        throw new TaviError(
+          "UNAVAILABLE",
+          `the owner sent nothing for ${String(this.timeoutMs)} ms (a slow local model may need longer: --within <ms>)`,
+        );
     }
   }
 }

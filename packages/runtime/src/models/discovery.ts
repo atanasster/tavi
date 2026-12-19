@@ -346,7 +346,10 @@ export async function testConnection(options: ConnectionTestOptions): Promise<Co
     };
   } catch (error) {
     const taviError = controller.signal.aborted
-      ? new TaviError("UNAVAILABLE", `The connection test exceeded ${timeoutMs}ms`)
+      ? new TaviError(
+          "UNAVAILABLE",
+          `The model gave no answer within ${timeoutMs >= 1000 ? `${String(Math.round(timeoutMs / 1000))} s` : `${String(timeoutMs)} ms`}`,
+        )
       : TaviError.from(error);
     // Only what the provider says of the model or its key lasts; the rest may pass (a rate limit or a provider fault is transient).
     const modelCode = controller.signal.aborted ? undefined : taviError.details?.["code"];

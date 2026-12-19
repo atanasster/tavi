@@ -10,6 +10,7 @@ import {
   HEARTBEAT_PRODUCTION_OPTIONS,
   mcpServerAllowed,
   pluginRunningVersion,
+  ideasRunSeconds,
 } from "@tavi/contracts";
 import { clip } from "@tavi/contracts/util";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
@@ -122,6 +123,8 @@ export function composeHosts(composed: FoldersContext) {
   const ideasHost = new IdeasHost({
     repositories: persistencePort.repositories,
     providers: ideasProviders,
+    // The built-in provider's two turns on a local `fast` model: one local turn can take most of the 60 s it has.
+    runSeconds: async (workspaceId, entry) => ideasRunSeconds(entry, await ideasFastIsLocal(workspaceId)),
     census: ideasCensusOf,
     memoryOn: async (workspaceId) => (await memorySettings(workspaceId)).enabled,
     memory: async (workspaceId) => {

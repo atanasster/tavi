@@ -1,4 +1,4 @@
-import { MODEL_ROLES } from "@tavi/contracts";
+import { CONNECTION_TEST_CLIENT_MS, MODEL_ROLES } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { chatCommand, mayBecomeCommand } from "../../src/tui/commands.js";
@@ -125,10 +125,10 @@ describe("what a form sends, and says", () => {
       connectionId: "local",
       model: "m",
     });
-    // A test outlasts the transport's default deadline: its own is 10 s.
+    // A test outlasts the transport's default deadline: it waits as long as the owner may wait on a local server.
     expect(formRequest("models-test", { connectionId: "local" }, "w")).toMatchObject({
       payload: { action: "test", connectionId: "local" },
-      timeoutMs: 30_000,
+      timeoutMs: CONNECTION_TEST_CLIENT_MS,
     });
   });
 

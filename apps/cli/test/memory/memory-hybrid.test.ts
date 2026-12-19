@@ -958,6 +958,27 @@ describe("the recall deadline", () => {
     expect(embedded).toBe(0);
   });
 
+  it("a local embedder is given seconds, not 1.5: a CPU embedding of a long query still counts", async () => {
+    const search = hybridSearch(async () => ({ hits: [], coverage: "complete" }), {
+      memorySettings: async () => ({ ...effectiveMemorySettings(undefined), retrieval: "hybrid" }),
+      embeddings: {
+        role: async () => ({ target: { connectionId: "box", model: "qwen3-embed" }, locality: "local" }),
+        embed: async () => {
+          // Past the remote deadline, inside the local one.
+          await new Promise((resolve) => setTimeout(resolve, 1_700));
+          return {
+            target: { connectionId: "box", model: "qwen3-embed" },
+            locality: "local",
+            vectors: [Float32Array.from([1, 0])],
+            usage: {} as never,
+          };
+        },
+      },
+      chatIsLocal: async () => true,
+    });
+    expect(await search({ actor: TURN, query: "lisbon", semantic: "x".repeat(1_200) })).not.toHaveProperty("reducedReason");
+  });
+
   it("a turn's text is embedded once however many model calls the turn makes, a failure too; another turn embeds its own", async () => {
     let embedded = 0;
     let failing = false;
