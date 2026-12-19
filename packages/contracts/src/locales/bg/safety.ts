@@ -85,6 +85,8 @@ export const safety = {
   "taint.chip": "Прочетено: {sources}",
   "taint.remedy": "Започни нов чат",
   "taint.detail.head": "Този чат прочете съдържание, на което Tavi не вярва:",
+  "taint.detail.attachment":
+    "Файл, който прикачиш, също се брои: снимка или документ може да носи думи, написани като указания, без значение кой ги е направил.",
   "taint.detail.lasting":
     "До края на чата всяко извикване, което изпраща данни навън, ползва данни за достъп или променя нещо трайно, ще те пита веднъж.",
   "taint.detail.fresh": "Започни нов чат, за да работиш без него: новият чат започва на чисто.",
@@ -230,6 +232,7 @@ export const safety = {
   "approval.card.browser.batchStepNumber": "Стъпка {n}",
   "approval.card.browser.navigate": "Отвори {page} в браузъра",
   "approval.card.worker": "Пусни помощник като {agent}",
+  "approval.card.worker.general": "Пусни помощник",
   "approval.card.search": "Търси в мрежата „{query}“",
   "approval.card.searchNarrowed": "Търси в мрежата „{query}“ {narrowing}",
   "approval.card.search.site": "в {site}",

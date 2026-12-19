@@ -81,6 +81,8 @@ export const safety = {
   "taint.chip": "Read {sources}",
   "taint.remedy": "Start a fresh chat",
   "taint.detail.head": "This chat read content Tavi does not trust:",
+  "taint.detail.attachment":
+    "A file you attach counts too: a photo or a document can carry words written as instructions, whoever made it.",
   "taint.detail.lasting": "Until the chat ends, a call that sends data out, uses a credential or changes something lasting asks you once.",
   "taint.detail.fresh": "Start a fresh chat to work without it: a new chat starts clean.",
   "taint.detail.compact": "Fresh context (/compact) does not clear it: the summary is written from the same content.",
@@ -225,6 +227,7 @@ export const safety = {
   "approval.card.browser.batchStepNumber": "Step {n}",
   "approval.card.browser.navigate": "Open {page} in the browser",
   "approval.card.worker": "Start a worker as {agent}",
+  "approval.card.worker.general": "Start a worker",
   "approval.card.search": "Search the web for “{query}”",
   "approval.card.searchNarrowed": "Search the web for “{query}” {narrowing}",
   "approval.card.search.site": "on {site}",

@@ -210,18 +210,21 @@ export function ModelBrowser() {
             </ul>
           </Card>
           {videoOff ? null : <VideoAnalyzerStatus status={video.status} loading={video.loading} error={video.error} onCheck={checkVideo} />}
-          <RhumbKeyCard
-            stored={rhumbStored}
-            busy={busy}
-            onStore={(key) =>
-              act("rhumb-key", async () => {
-                const outcome = await storeRhumbKey(client, key);
-                if (outcome.ok) credentials.reload();
-                return outcome;
-              })
-            }
-            onCheck={() => act("lifecycle-sync", () => syncLifecycle(client))}
-          />
+          {/* Rhumb's catalog covers cloud models only: an all-local setup has nothing for it to check (SER8 UI-21). */}
+          {data.connections.every((connection) => connection.localOnly) ? null : (
+            <RhumbKeyCard
+              stored={rhumbStored}
+              busy={busy}
+              onStore={(key) =>
+                act("rhumb-key", async () => {
+                  const outcome = await storeRhumbKey(client, key);
+                  if (outcome.ok) credentials.reload();
+                  return outcome;
+                })
+              }
+              onCheck={() => act("lifecycle-sync", () => syncLifecycle(client))}
+            />
+          )}
         </>
       ) : null}
 

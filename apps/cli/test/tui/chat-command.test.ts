@@ -2526,6 +2526,53 @@ describe("tavi chat over a scripted owner", () => {
       await done;
     });
 
+    it("with --private, opens on no Home: shows none of its turns, and the first prompt starts a private chat (SER8 AIR-5)", async () => {
+      const client = homeOwner();
+      client.runAnswers = [admits("private-1")];
+      const { tty, done } = chatOver(client, { memory: "private" });
+      await waitFor(() => client.requests.some((request) => request.command === "tasks"));
+      tty.type("a private question\r");
+      await waitFor(() => client.runs.length === 1);
+      expect(client.runs[0]).toMatchObject({ prompt: "a private question", memory: "private" });
+      expect(client.runs[0]).not.toHaveProperty("target");
+      expect(tty.output()).not.toContain("what is on today?");
+      expect(
+        client.requests.some((request) => request.command === "tasks" && (request.payload as { taskId?: string }).taskId === "home-1"),
+      ).toBe(false);
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("takes a document-sized paste typed in small chunks at once, and sends it whole (SER8 AIR-11)", async () => {
+      const client = homeOwner({ home: false });
+      client.runAnswers = [admits("home-new")];
+      const { tty, done } = chatOver(client);
+      await waitFor(() => tty.output().includes("Type a message for Home"));
+      const block = "word ".repeat(9_600);
+      // As a terminal without bracketed paste delivers it: small chunks, each its own read.
+      for (let at = 0; at < block.length; at += 64) {
+        tty.type(block.slice(at, at + 64));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      tty.type("\r");
+      await waitFor(() => client.runs.length === 1);
+      expect(client.runs[0]?.prompt).toBe(block.trim());
+      tty.type(CTRL_C);
+      await done;
+    }, 30_000);
+
+    it("masks a pasted key whose header scrolled out of the drawn tail", async () => {
+      const client = homeOwner({ home: false });
+      const { tty, done } = chatOver(client);
+      await waitFor(() => tty.output().includes("Type a message for Home"));
+      const body = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo".repeat(80);
+      tty.type(`-----BEGIN PRIVATE KEY-----${body}-----END PRIVATE KEY-----`);
+      await delay(50);
+      expect(tty.output()).not.toContain(body.slice(-40));
+      tty.type(CTRL_C);
+      await done;
+    });
+
     it("sends the first prompt to Home when there is none yet, which begins it", async () => {
       const client = homeOwner({ home: false });
       client.runAnswers = [admits("home-new")];

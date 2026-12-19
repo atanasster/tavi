@@ -647,7 +647,7 @@ While `tavi serve` owns the data directory, `tavi run` does not open the databas
 ---
 
 ### `tavi abort`
-Stop the turn a live owner is running for a task: the turn ends `failed` with `ABORTED`, and nothing is recorded on the ledger, so the task can still be resumed or replied to. It is distinct from `tavi cancel`, which is durable and final.
+Stop the turn a live owner is running for a task: the task becomes `stopped` (its stream ends with `task.stopped`, "You stopped this."), and nothing is recorded on the ledger, so the task can still be resumed or replied to. It is distinct from `tavi cancel`, which is durable and final.
 
 ```bash
 tavi abort <task-id> [--data-dir <path>]
@@ -889,7 +889,7 @@ a tool produced.
   refuse a decision); a fire's round names its schedule. A fire that ends with
   a round still pending leaves it to you: the chat notices within a few
   seconds, says so, and offers the keys.
-- **Esc aborts** the running turn (`failed`, `ABORTED`, as `tavi
+- **Esc stops** the running turn (`stopped`, as `tavi
   abort` does); Ctrl-C only detaches from it.
 - **Reviews** of archived output are one card, listing every flagged
   artifact: `y` releases all of it and resumes the chat, `n` rejects all of it

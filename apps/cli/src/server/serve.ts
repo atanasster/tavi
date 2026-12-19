@@ -3473,6 +3473,7 @@ async function dispatchCommand(
         {
           workflow: runtime.workflow,
           repositories,
+          agents: repositories.agents,
           artifacts: repositories.artifacts,
           access: runtime.access,
           target: await ownerTarget(),

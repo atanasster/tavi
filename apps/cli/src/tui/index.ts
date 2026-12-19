@@ -1052,8 +1052,10 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
         streams.stderr(`${refused}\n`);
         return finish(exit.unavailable);
       }
-    } else if (home !== undefined) {
-      // `tavi chat` opens on Home: its newest turns, then type to continue it.
+    } else if (home !== undefined && !startFresh) {
+      // `tavi chat` opens on Home: its newest turns, then type to continue it. Not with `--private`, `--no-memory` or a
+      // draft: the first message starts a chat of its own, so Home's history is not shown and its running turn is not
+      // waited on (SER8 AIR-5).
       const refused = await attach(home, "saved");
       if (refused !== undefined) store.finishWith(t("tui.chat.homeUnfollowed", { mark: GLYPHS.failed, why: refused }), "failure");
     }

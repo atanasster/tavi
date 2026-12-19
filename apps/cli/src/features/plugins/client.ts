@@ -72,6 +72,7 @@ import {
   type PackRequest,
 } from "./packs-install.js";
 import type { EmbeddedPackManifest } from "@tavi/contracts";
+import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
 
 /**
  * `tavi plugins ui list|set-role|place`: on a
@@ -260,7 +261,7 @@ function pluginLine(plugin: PluginView, t: CoreT = coreEnglish): string {
     version,
     // A plugin not installed has no phase worth naming: what stands in for its missing code (tavi.guard's fail-closed
     // check) is not the plugin running (SER8 INST-19).
-    ...(plugin.phase === undefined || plugin.installed === false ? [] : [phaseWord(plugin.phase, t)]),
+    ...(plugin.phase === undefined || plugin.installed === false || offAndIdle(plugin) ? [] : [phaseWord(plugin.phase, t)]),
     ...(pending.length === 0 ? [] : [t("cli.plugins.list.awaiting", { versions: pending.join(", ") })]),
     ...(plugin.error === undefined ? [] : [t("cli.plugins.error", { error: plugin.error })]),
     ...isolationTag(plugin, t),
@@ -268,9 +269,13 @@ function pluginLine(plugin: PluginView, t: CoreT = coreEnglish): string {
   return `${fields.map(terminalText).join("\t")}\n`;
 }
 
+/** A plugin the owner runs itself when wanted (`tavi.sensors`) reads `ready` even while off: off, it is not running. */
+const offAndIdle = (plugin: PluginView): boolean => plugin.id === SENSORS_PLUGIN_ID && !plugin.enabled && plugin.phase === "ready";
+
 /** The owner's phase for `show`, in words: one not composed says whether a restart would load it. */
 function phaseText(plugin: PluginView, t: CoreT): string {
   if (plugin.phase === undefined || plugin.installed === false) return "";
+  if (offAndIdle(plugin)) return t("cli.plugins.phase.notLoaded");
   if (plugin.phase !== "not_composed") return t("cli.plugins.phase.running", { phase: phaseWord(plugin.phase, t) });
   return t(plugin.enabled ? "cli.plugins.phase.notLoadedYet" : "cli.plugins.phase.notLoaded");
 }

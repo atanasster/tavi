@@ -9,6 +9,8 @@ import { Notice, StatusNote } from "../../ui/Parts.js";
 import { type StepProps, Working } from "./WelcomeStepParts.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
+import { Select } from "../../ui/Select.js";
+import { timeZoneOptions } from "../settings/workspace-api.js";
 
 export function AboutStep(props: StepProps) {
   const t = useT();
@@ -114,7 +116,19 @@ export function AboutStep(props: StepProps) {
       {fields.includes("timezone") ? (
         <p>
           <Field id={zoneId} label={t("welcome.about.zone")}>
-            <input value={zone} onChange={(event) => setZone(event.target.value)} />
+            {/* A picker, as Settings' is, rather than a name to type exactly (SER8 UI-9). */}
+            <Select
+              value={zone}
+              searchable
+              searchPlaceholder={t("settings.general.searchZones")}
+              onChange={(event) => setZone(event.target.value)}
+            >
+              {timeZoneOptions(zone).map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </Select>
           </Field>
         </p>
       ) : null}

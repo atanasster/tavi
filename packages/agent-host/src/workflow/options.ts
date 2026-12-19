@@ -409,6 +409,12 @@ export interface WorkflowAdapterOptions {
    */
   readonly worldDigest?: (workspaceId: string, taskId: string) => Promise<string | undefined>;
   /**
+   * The workspace's agents a worker can be started as, `id` or `id (name)` each, for the step note of a call offered
+   * `agents.spawn`: without them a model knows only the built-in `worker` and starts it for a named agent. Undefined
+   * or empty when there are none besides the built-ins. Read per call, after the conversation, so the cached prefix holds.
+   */
+  readonly spawnableAgents?: (workspaceId: string) => Promise<readonly string[] | undefined>;
+  /**
    * Personal-memory service. Optional: when omitted, the model node's system
    * prompt is the task's selected base (its snapshot), byte for byte, matching
    * the adapter's pre-memory behavior. When present, resolved preferences and

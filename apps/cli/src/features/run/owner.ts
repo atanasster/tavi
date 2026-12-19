@@ -46,6 +46,7 @@ import {
   type IpcAnswer,
   type IpcRefusal,
 } from "../../shared/ipc-decisions.js";
+import { resolveAgentMention } from "../agents/mention.js";
 import { attemptIdFor, emitOutcomeEvents } from "./run-events.js";
 import { approveReviewRound, automaticDecision } from "./workers.js";
 
@@ -143,6 +144,8 @@ export interface RunDependencies {
   /** The decorated port, so the run publishes to the task's stream. */
   readonly workflow: WorkflowPort | undefined;
   readonly repositories: Pick<PersistencePort["repositories"], "tasks" | "approvals" | "cancellations" | "executions">;
+  /** The workspace's agent definitions: a new chat whose message opens with `@name` runs as that agent (SER8 AIR-4). */
+  readonly agents?: Pick<PersistencePort["repositories"]["agents"], "get" | "list">;
   /** Where a message's uploaded files are looked up; without it, a run naming one is refused. */
   readonly artifacts?: Pick<PersistencePort["repositories"]["artifacts"], "getArtifact" | "claimAttachmentForRun">;
   readonly access: { authorize(context: InvocationContext, permissions: readonly string[]): { readonly details?: unknown } | undefined };
@@ -604,6 +607,12 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   // fixed id per person, whichever message began it.
   const conversationId = toHome ? homeConversationId(request.principal) : request.operationKey;
   const local = deps.conversations?.connectionFor(request.workspaceId);
+  // A new chat whose message opens with `@name` runs as that agent, the mention taken off, as a channel's message
+  // does; a Home turn, a side chat and an owner's own run (a heartbeat item, a device turn) keep theirs.
+  const mention =
+    homeTaskId === undefined && !toHome && request.parentChatId === undefined && heartbeatPrompt === undefined && deps.agents !== undefined
+      ? await resolveAgentMention(deps.agents, request.workspaceId, request.prompt)
+      : undefined;
   const context: InvocationContext = {
     workspaceId: request.workspaceId,
     principalId: request.principal,
@@ -613,6 +622,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
     // origin its first client gave it, so a canvas turn of a Home `tavi chat`
     // began is held to `web` rules by this. Decided by the connection.
     frontEnd: deps.origin ?? "ipc",
+    ...(mention === undefined ? {} : { agentDefinitionId: mention.agentId }),
     // Labelled with where it came from: the heartbeat item it is about, and its pages' hosts.
     ...(heartbeatLabel === undefined ? {} : { inheritedTaint: true as const, inheritedLabel: heartbeatLabel }),
     ...(local === undefined
@@ -728,7 +738,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
               ...(request.memory === undefined ? {} : { memoryMode: request.memory }),
             }),
         explicitModelSelection: request.expectTarget?.connectionId !== undefined || request.expectTarget?.model !== undefined,
-        prompt: heartbeatPrompt ?? request.prompt,
+        prompt: heartbeatPrompt ?? mention?.content ?? request.prompt,
         ...(firstCalls.length === 0 ? {} : { firstCalls }),
         // The item itself is someone else's words: quoted data under its label, never the person's message.
         ...(inbound.length === 0 ? {} : { inbound }),

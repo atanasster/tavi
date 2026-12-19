@@ -1,4 +1,5 @@
 import { withBuiltinAgents } from "../features/agents/builtin.js";
+import { resolveAgentMention } from "../features/agents/mention.js";
 import {
   type MessagingConversationTask,
   type AgentWaitIntentRecord,
@@ -554,38 +555,6 @@ export function composeConversations(composed: SchedulesContext) {
           return;
         }
       }
-
-      const resolveMention = async (content: string): Promise<{ readonly agentId: string; readonly content: string } | undefined> => {
-        // The trailing class is the boundary an operator actually writes after a
-        // name (`@sdaddy, run all projects`). A bare `\s|$` treated the comma as
-        // part of nothing and silently dropped the mention.
-        const match = /^@([A-Za-z0-9._-]{1,64})(?:[\s,;:.!?]|$)/.exec(content);
-        if (match === null) return undefined;
-        const token = match[1] ?? "";
-        const workspaceId = actor.workspaceId;
-        try {
-          // `get` validates the row on the way out and *throws* on an unreadable
-          // one, and this is the first caller to hand it text a stranger typed: a
-          // hand-edited definition must cost the persona, never the message.
-          const byId = await persistencePort.repositories.agents.get(workspaceId, token);
-          const resolved =
-            byId !== undefined && byId.enabled
-              ? byId
-              : (await persistencePort.repositories.agents.list(workspaceId)).agents.find(
-                  (definition) => definition.enabled && definition.name.toLowerCase() === token.toLowerCase(),
-                );
-          if (resolved === undefined) return undefined;
-          const prompt = content.slice(match[0].length).trim();
-          return {
-            agentId: resolved.agentId,
-            // A bare `@agent` with nothing after it is not an instruction: the
-            // original content is kept rather than admitting an empty prompt.
-            content: prompt === "" ? content : prompt,
-          };
-        } catch {
-          return undefined;
-        }
-      };
 
       // `event.externalMessageId` is already `string | undefined`, exactly
       // matching `InvocationContext.messagingReplyTo`'s own field type
@@ -1297,7 +1266,10 @@ export function composeConversations(composed: SchedulesContext) {
         );
         const turn = expandedTurn === undefined ? undefined : await withRoomContext(expandedTurn);
         if (turn === undefined) return;
-        const mention = turn.prompt === undefined ? undefined : await resolveMention(turn.prompt);
+        const mention =
+          turn.prompt === undefined
+            ? undefined
+            : await resolveAgentMention(persistencePort.repositories.agents, actor.workspaceId, turn.prompt);
         const agentDefinitionId = mention?.agentId;
         // Epoch 0 keeps the key every conversation had before epochs.
         const epoch = await conversations.nextEpoch(event.connectionId, key);

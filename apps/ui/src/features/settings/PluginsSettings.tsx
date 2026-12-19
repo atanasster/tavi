@@ -541,13 +541,16 @@ export function PluginsSettings({
       </p>
       {/* Tavi's own plugins are folded under their count: what you installed is what the page leads with. One you turned
           off, or one not ready, opens the fold, so its row is seen. */}
-      <details
-        className="plugins-builtin"
-        open={optional.some((plugin) => !plugin.enabled || (plugin.phase !== undefined && plugin.phase !== "ready"))}
-      >
-        <summary className="disclosure settings-section-title">{t("settings.plugins.builtIn", { count: optional.length })}</summary>
-        <ul className="rows">{optional.map(row)}</ul>
-      </details>
+      {/* Not before the list arrives: a count of 0 while it loads reads as none built in (SER8 UI-27). */}
+      {data === undefined ? null : (
+        <details
+          className="plugins-builtin"
+          open={optional.some((plugin) => !plugin.enabled || (plugin.phase !== undefined && plugin.phase !== "ready"))}
+        >
+          <summary className="disclosure settings-section-title">{t("settings.plugins.builtIn", { count: optional.length })}</summary>
+          <ul className="rows">{optional.map(row)}</ul>
+        </details>
+      )}
       {core.length === 0 ? null : (
         // Opened while a core plugin is not ready: its phase badge is in its row, which a closed fold would hide.
         <details className="plugins-core" open={core.some((plugin) => plugin.phase !== undefined && plugin.phase !== "ready")}>

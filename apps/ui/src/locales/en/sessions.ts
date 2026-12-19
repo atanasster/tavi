@@ -3,6 +3,7 @@ export const sessions = {
   "sessions.group.needsYou": "Needs you",
   "sessions.group.working": "Working",
   "sessions.group.stopped": "Stopped · {day}",
+  "sessions.group.failed": "Failed · {day}",
   "sessions.group.completed": "Completed · {day}",
   "sessions.group.home": "Home",
   "sessions.group.pinned": "Pinned",

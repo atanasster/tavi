@@ -261,6 +261,14 @@ export function composeWorkflow(composed: AskingContext) {
           // The browser worker while the browser is on and its Chromium installed, as the browser's tools are offered.
           disabledBuiltins.has(BROWSER_ENGINE_PLUGIN_ID) || browserMissing ? false : (browserOffered ?? true),
         ),
+        // The workspace's own agents, named to a call that may start a worker (SER8 AIR-10): the built-ins are in the tool's description.
+        spawnableAgents: async (workspaceId) => {
+          const { agents } = await readMemos.agentsList(workspaceId);
+          return agents
+            .filter((agent) => agent.enabled)
+            .map((agent) => (agent.name === agent.agentId ? agent.agentId : `${agent.agentId} (${agent.name})`))
+            .slice(0, 40);
+        },
         // The built-in browser worker's profile: its tools and its steps a turn —
         // only while the workspace has no `browser` definition of its own.
         // A heartbeat turn takes at most its own few steps.

@@ -1138,6 +1138,9 @@ describe("other assessments", () => {
   it("reads agents.spawn by its agent, so a chat grant covers that agent's workers only", () => {
     const assessment = assessAgentsSpawn({ agentDefinitionId: "researcher", input: "find the release notes", operationKey: "op-1" });
     expect(assessment.subjects).toEqual(["agent:researcher"]);
+    expect(assessment.display.title).toBe("Start a worker as researcher");
+    // The built-in general worker is no persona to name (SER8 AIR-10).
+    expect(assessAgentsSpawn({ agentDefinitionId: "worker", input: "count", operationKey: "op-2" }).display.title).toBe("Start a worker");
     const grant = {
       grantId: "g1",
       taskId: "t1",

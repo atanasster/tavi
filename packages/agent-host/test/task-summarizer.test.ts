@@ -89,6 +89,12 @@ function deps(options: {
 }
 
 describe("parsing an answer", () => {
+  it('reads a quote in a summary that is not whole JSON as a quote, never as \\" (SER8 UI-24)', () => {
+    // A raw line break inside the string keeps it from parsing whole; its escapes are still read.
+    const answer = '{"title": "Saved the name", "summary": "Saved Ana \\"the cook\\"\nas asked.", "extra": [';
+    expect(parseSummaryAnswer(answer)?.summary).toBe('Saved Ana "the cook" as asked.');
+  });
+
   it("reads JSON, fenced JSON, text around it, and an object cut off at the token limit", () => {
     expect(parseSummaryAnswer('{"title": "Finish SEO action plan", "summary": "Delivered the roadmap."}')).toEqual({
       title: "Finish SEO action plan",

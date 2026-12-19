@@ -31,6 +31,25 @@ describe("the text renderer", () => {
     );
   });
 
+  it("prints an answer the model never streamed, once, and a streamed one not again (SER8 AI-10)", () => {
+    let written = "";
+    const renderer = createEventRenderer({ format: "text", write: (chunk) => void (written += chunk) });
+    renderer.render(event({ kind: "task.completed", finalText: "This turn ran out of steps." }));
+    expect(written).toContain("This turn ran out of steps.");
+    let streamed = "";
+    const again = createEventRenderer({ format: "text", write: (chunk) => void (streamed += chunk) });
+    again.render(event({ kind: "text.delta", blockId: "b", text: "Paris." }));
+    again.render(event({ kind: "task.completed", finalText: "Paris." }));
+    expect(streamed).toBe("Paris.");
+    // A plugin's suggestions after the answer, before the end, do not have it printed again.
+    let suggested = "";
+    const third = createEventRenderer({ format: "text", write: (chunk) => void (suggested += chunk) });
+    third.render(event({ kind: "text.delta", blockId: "b", text: "Paris." }));
+    third.render(event({ kind: "plugin.notice", pluginId: "acme.notes", notice: "saved" }));
+    third.render(event({ kind: "task.completed", finalText: "Paris." }));
+    expect(suggested.match(/Paris\./g)).toHaveLength(1);
+  });
+
   it("says a stopped turn without a failure or a code", () => {
     let written = "";
     const renderer = createEventRenderer({ format: "text", write: (chunk) => void (written += chunk) });

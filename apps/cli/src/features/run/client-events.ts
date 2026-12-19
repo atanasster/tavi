@@ -98,6 +98,8 @@ export function createEventRenderer(options: EventRendererOptions): {
   readonly finish: () => void;
 } {
   let wroteDelta = false;
+  /** This step's answer was streamed: a plugin's notice or suggestions after it, before the end, do not undo that. */
+  let answerStreamed = false;
   /** Under `quietMarker`: the current text's start while it could still be the whole marker. */
   let held = "";
   /** This stretch of text can no longer be the marker: its deltas print as they come. */
@@ -107,6 +109,7 @@ export function createEventRenderer(options: EventRendererOptions): {
     if (held === "") return;
     options.write(ended && isNothingToReport(held) ? NOTHING_TO_REPORT_TEXT : held);
     wroteDelta = true;
+    answerStreamed = true;
     held = "";
   };
 
@@ -133,14 +136,17 @@ export function createEventRenderer(options: EventRendererOptions): {
       switch (event.kind) {
         case "text.delta":
           wroteDelta = true;
+          answerStreamed = true;
           options.write(event.text);
           break;
         case "task.spawned":
+          answerStreamed = false;
           if (wroteDelta) options.write("\n");
           wroteDelta = false;
           options.write(`[spawned] ${event.workerAgentId}: ${event.childRunId} (depth ${event.depth})\n`);
           break;
         case "tool.started":
+          answerStreamed = false;
           if (wroteDelta) options.write("\n");
           wroteDelta = false;
           options.write(`[tool] ${event.toolName} ← ${safe(event.input)}\n`);
@@ -152,6 +158,7 @@ export function createEventRenderer(options: EventRendererOptions): {
           options.write(`[tool] ${event.toolName} failed: ${event.message}\n`);
           break;
         case "approval.required":
+          answerStreamed = false;
           if (wroteDelta) options.write("\n");
           wroteDelta = false;
           options.write(approvalText(event));
@@ -160,6 +167,7 @@ export function createEventRenderer(options: EventRendererOptions): {
           options.write(`[approval] ${settledText(event, options.approval)}\n`);
           break;
         case "attempt.replaced":
+          answerStreamed = false;
           // On its own line: a failed-over call may have streamed half a line.
           if (wroteDelta) options.write("\n");
           wroteDelta = false;
@@ -171,6 +179,7 @@ export function createEventRenderer(options: EventRendererOptions): {
           );
           break;
         case "turn.steered":
+          answerStreamed = false;
           if (wroteDelta) options.write("\n");
           wroteDelta = false;
           options.write(`[steer] ${event.text}\n`);
@@ -184,6 +193,14 @@ export function createEventRenderer(options: EventRendererOptions): {
           if (wroteDelta) options.write("\n");
           wroteDelta = false;
           options.write(`[suggested] ${event.suggestions.map(terminalText).join(" · ")}\n`);
+          break;
+        case "task.completed":
+          // An answer the runtime gave in place of the model's (a turn out of steps, a reply that held nothing) was
+          // never streamed: printed here, so text mode does not end on a blank line (SER8 AI-10).
+          if (!answerStreamed && !wroteDelta && event.finalText.trim() !== "") {
+            options.write(options.quietMarker === true ? fireFinalText(event.finalText) : event.finalText);
+            wroteDelta = true;
+          }
           break;
         case "task.failed":
           options.write(`\n[task failed] ${event.errorCode}: ${event.message}\n`);

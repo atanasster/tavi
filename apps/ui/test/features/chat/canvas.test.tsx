@@ -903,6 +903,24 @@ it("renders durable task details and trajectory when there are no stream events"
   expect(trajectory).not.toContain("0 tool calls");
 });
 
+it("counts a running turn's time up from its start in the trajectory, not 0.0s (SER8 UI-16)", () => {
+  const startedAt = new Date(Date.now() - 65_000).toISOString();
+  const live = run(
+    "live",
+    "Plan the trip",
+    { ...initialRunState({ taskId: "task-9" }), status: "running" },
+    { startedAt, lastAt: startedAt },
+  );
+  const session = { ...sessionsOf([live])[0]!, status: "working" as const };
+  const trajectory = renderToStaticMarkup(
+    <InWorkspace client={{ request: async () => ({ ok: true }) }} workspaceId="default">
+      <Trajectory session={session} />
+    </InWorkspace>,
+  );
+  expect(trajectory).not.toContain("Recorded elapsed: 0.0s");
+  expect(trajectory).toMatch(/Recorded elapsed: 1m 0[5-9]s/);
+});
+
 /** The sidebar over a Home, its side chat, an ordinary chat, a run and a worker — or over `only` those rows. */
 function directory(homeChat: boolean, only?: readonly TaskListRow[], onHome?: () => void, onNewOwn?: () => void): string {
   const rows = only ?? [

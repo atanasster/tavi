@@ -326,8 +326,11 @@ export function taintDetailHead(t: CanvasCoreT = canvasCoreEnglish): string {
 export const TAINT_DETAIL_HEAD = taintDetailHead();
 
 /** What the taint details say after the sources: what it changes, the remedy, and that Fresh context (`/compact`) does not clear it. */
-export function taintDetailNotes(t: CanvasCoreT = canvasCoreEnglish): readonly string[] {
-  return [t("taint.detail.lasting"), t("taint.detail.fresh"), t("taint.detail.compact")];
+export function taintDetailNotes(t: CanvasCoreT = canvasCoreEnglish, label?: Pick<SourcesOf, "sources">): readonly string[] {
+  // A file the person attached themself is read as untrusted too: said, so the shield after their own photo is not a
+  // mystery (SER8 UI-33).
+  const attached = label?.sources.includes("attachment") === true ? [t("taint.detail.attachment")] : [];
+  return [...attached, t("taint.detail.lasting"), t("taint.detail.fresh"), t("taint.detail.compact")];
 }
 
 /** `taintDetailNotes` in English. */
@@ -344,6 +347,6 @@ export function taintDetailLines(label: SourcesOf, t: CanvasCoreT = canvasCoreEn
     ...(chips.length === 0
       ? [`  ${sourceWords("unknown-source", t)}`]
       : chips.map((chip) => `  ${chip.established}${chip.claim === undefined ? "" : ` — ${chip.claim}`}`)),
-    ...taintDetailNotes(t),
+    ...taintDetailNotes(t, label),
   ];
 }

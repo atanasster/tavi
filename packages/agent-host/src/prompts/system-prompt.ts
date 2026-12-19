@@ -445,6 +445,8 @@ export interface RuntimeFactsInput {
   readonly policy: TaskExecutionPolicy;
   /** What the owner's sensors say now (`WorkflowAdapterOptions.worldDigest`): one line of the step note, never the system prompt. */
   readonly worldDigest?: string;
+  /** The workspace's agents `agents.spawn` can start (`WorkflowAdapterOptions.spawnableAgents`): one line of the step note. */
+  readonly spawnableAgents?: readonly string[];
   /**
    * The one-based index of the model call being built, and the turn's ceiling on
    * model steps.
@@ -1010,6 +1012,12 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
   }
   if (input.worldDigest !== undefined) {
     lines.push(`- What the device's sensors say now (measured, not the person's words): ${input.worldDigest}`);
+  }
+  if (input.spawnableAgents !== undefined && input.spawnableAgents.length > 0) {
+    lines.push(
+      `- This workspace's agents, as \`agents.spawn\` takes them (\`agentDefinitionId\`, then its name): ${input.spawnableAgents.join(", ")}. ` +
+        "When the person names one, start that one, not the built-in `worker`.",
+    );
   }
   if (input.repeatedCall !== undefined && input.finalStep !== true) {
     lines.push(

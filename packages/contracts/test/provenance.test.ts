@@ -394,5 +394,14 @@ describe("what the card and the chip say", () => {
     expect(lines.slice(-TAINT_DETAIL_NOTES.length)).toEqual(TAINT_DETAIL_NOTES);
     expect(lines.join("\n")).toMatch(/Fresh context \(\/compact\) does not clear it/);
     expect(lines.join("\n")).toMatch(/Start a fresh chat/);
+    expect(lines.join("\n")).not.toMatch(/A file you attach/);
+  });
+
+  it("says a file the person attached counts as untrusted too, only when the chat read one (SER8 UI-33)", () => {
+    const lines = taintDetailLines({ sources: ["attachment"], refs: [] });
+    expect(lines).toContain(
+      "A file you attach counts too: a photo or a document can carry words written as instructions, whoever made it.",
+    );
+    expect(lines.slice(-TAINT_DETAIL_NOTES.length)).toEqual(TAINT_DETAIL_NOTES);
   });
 });

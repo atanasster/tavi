@@ -7,6 +7,7 @@ export const sessions = {
   "sessions.group.needsYou": "Чака теб",
   "sessions.group.working": "Работят",
   "sessions.group.stopped": "Спрени · {day}",
+  "sessions.group.failed": "Неуспели · {day}",
   "sessions.group.completed": "Завършени · {day}",
   "sessions.group.home": "Начало",
   "sessions.group.pinned": "Закачени",

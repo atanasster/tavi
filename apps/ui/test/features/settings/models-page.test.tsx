@@ -47,6 +47,14 @@ const local: ConnectionSummary = {
   localOnly: true,
   defaultModel: null,
 };
+/** A cloud connection: what Rhumb's catalog covers. */
+const cloud: ConnectionSummary = {
+  ...local,
+  connectionId: "cloud",
+  label: "Cloud",
+  baseUrl: "https://api.example.com/v1",
+  localOnly: false,
+};
 
 /** A stateful owner: connections added through the page appear in its next `list`. */
 function owner(start: {
@@ -400,7 +408,7 @@ describe("the Models page", () => {
 
   it("stores a Rhumb key from Model retirements, then checks the models in use on demand", async () => {
     const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
-    const fake = owner({ connections: [local], roles });
+    const fake = owner({ connections: [local, cloud], roles });
     const host = await mountSettled(
       <InWorkspace client={fake.client} workspaceId="default">
         <ModelBrowser />
@@ -419,9 +427,22 @@ describe("the Models page", () => {
     expect(host.textContent).toContain("openai/gpt-5 retires on 2026-12-11");
   });
 
+  it("shows no Model retirements card when every connection is local, which Rhumb does not cover (SER8 UI-21)", async () => {
+    const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
+    const fake = owner({ connections: [local], roles });
+    const host = await mountSettled(
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser />
+      </InWorkspace>,
+    );
+    expect(host.textContent).toContain("Local");
+    expect(host.textContent).not.toContain("Model retirements");
+    expect(host.querySelector("#rhumb-key")).toBeNull();
+  });
+
   it("keeps a key the store refused, to try again, and stores nothing blank", async () => {
     const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
-    const fake = owner({ connections: [local], roles, storeFails: true });
+    const fake = owner({ connections: [local, cloud], roles, storeFails: true });
     const host = await mountSettled(
       <InWorkspace client={fake.client} workspaceId="default">
         <ModelBrowser />
@@ -442,7 +463,7 @@ describe("the Models page", () => {
 
   it("offers Check now, and no form, when a key is already stored; a sync without one says why", async () => {
     const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
-    const fake = owner({ connections: [local], roles, credentials: ["rhumb"], syncNoKey: true });
+    const fake = owner({ connections: [local, cloud], roles, credentials: ["rhumb"], syncNoKey: true });
     const host = await mountSettled(
       <InWorkspace client={fake.client} workspaceId="default">
         <ModelBrowser />

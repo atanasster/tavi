@@ -1,4 +1,6 @@
 import type { AgentDelegationRepositoryPort, PersistencePort, WorkspaceSettingsRepositoryPort } from "@tavi/contracts";
+
+type AgentsRepository = PersistencePort["repositories"]["agents"];
 import type { DatabaseClient } from "@tavi/runtime";
 import { SettledMemo } from "../features/models/locality-memo.js";
 
@@ -18,6 +20,7 @@ import { SettledMemo } from "../features/models/locality-memo.js";
  *   had none is asked again once a worker could have been recorded.
  * - A task's origin: fixed when the task is created, kept only once its row
  *   exists.
+ * - A workspace's agent definitions, as listed: any `agents` write drops them.
  */
 export function createOwnerReadMemos(
   store: Pick<DatabaseClient, "onSettled">,
@@ -26,8 +29,10 @@ export function createOwnerReadMemos(
   const settingsMemo = new SettledMemo<string, Awaited<ReturnType<WorkspaceSettingsRepositoryPort["get"]>>>();
   const delegationMemo = new SettledMemo<string, Awaited<ReturnType<AgentDelegationRepositoryPort["getByWorkerTaskId"]>>>();
   const originMemo = new SettledMemo<string, { readonly exists: boolean; readonly origin: string | null | undefined }>();
+  const agentsMemo = new SettledMemo<string, Awaited<ReturnType<AgentsRepository["list"]>>>();
   store.onSettled((operation) => {
     if (operation.startsWith("repository.workspaceSettings.") && !/\.(get|list)$/.test(operation)) settingsMemo.clear();
+    if (operation.startsWith("repository.agents.") && !/\.(get|list)$/.test(operation)) agentsMemo.clear();
     if (operation === "repository.agentDelegations.recordSpawn" || /delete|remove|purge|reset/i.test(operation)) {
       delegationMemo.clear();
       originMemo.clear();
@@ -55,7 +60,9 @@ export function createOwnerReadMemos(
         (read) => read.exists,
       )
     ).origin;
-  return { workspaceSettings, agentDelegations, taskOrigin };
+  /** The workspace's agent definitions, as `agents.list` gives them. */
+  const agentsList = async (workspaceId: string) => await agentsMemo.read(workspaceId, () => repositories.agents.list(workspaceId));
+  return { workspaceSettings, agentDelegations, taskOrigin, agentsList };
 }
 
 /** What `createOwnerReadMemos` answers. */
@@ -63,4 +70,5 @@ export interface OwnerReadMemos {
   readonly workspaceSettings: WorkspaceSettingsRepositoryPort;
   readonly agentDelegations: AgentDelegationRepositoryPort;
   readonly taskOrigin: (taskId: string) => Promise<string | null | undefined>;
+  readonly agentsList: (workspaceId: string) => ReturnType<AgentsRepository["list"]>;
 }

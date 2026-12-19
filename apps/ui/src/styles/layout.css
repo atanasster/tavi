@@ -150,6 +150,23 @@ table {
   }
 }
 
+/* The page before its bundle has run (index.html): the mark, centred, breathing as a connection being made does. */
+.boot {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+}
+
+.boot-mark {
+  animation: mark-connecting var(--duration-pulse) var(--ease-in-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-mark {
+    animation: none;
+  }
+}
+
 /* The wordmark: the display face, with the sun as the dot on its i. */
 .wordmark {
   font-family: var(--font-brand);

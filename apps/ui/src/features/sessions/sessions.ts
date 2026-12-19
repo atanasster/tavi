@@ -88,12 +88,13 @@ export async function storeSessionPreferences(
  * it was last touched in the workspace zone (`timeZone`, the Center's), so the
  * sidebar and the Center agree on what a day is; without one, the browser's. A
  * chat the person stopped has its own heading on that day: a reply goes on, so
- * it is not done.
+ * it is not done; and so has one that failed, which is not done either (SER8 UI-39).
  */
 export function directoryGroup(row: TaskListRow, timeZone: string | undefined): string {
   if (row.needs.length) return "Needs you";
   if (["submitted", "working", "unknown", "input-required"].includes(row.status)) return "Working";
-  return `${row.status === "stopped" ? "Stopped" : "Completed"} · ${localDate(row.updatedAt, timeZone)}`;
+  const heading = row.status === "stopped" ? "Stopped" : row.status === "failed" ? "Failed" : "Completed";
+  return `${heading} · ${localDate(row.updatedAt, timeZone)}`;
 }
 
 /** The headings `directoryGroup` and `directoryLayout` name a section by, as the reader sees them. */
@@ -113,7 +114,12 @@ export function groupHeading(label: string): string {
   const at = label.indexOf(" · ");
   if (at === -1) return label;
   const day = label.slice(at + " · ".length);
-  return translateNow(label.startsWith("Stopped") ? "sessions.group.stopped" : "sessions.group.completed", { day });
+  const dayKey = label.startsWith("Stopped")
+    ? "sessions.group.stopped"
+    : label.startsWith("Failed")
+      ? "sessions.group.failed"
+      : "sessions.group.completed";
+  return translateNow(dayKey, { day });
 }
 
 /** A sidebar section: its heading, and its chats in order. */
@@ -127,7 +133,7 @@ export interface DirectorySection {
 /** A finished group's day: what follows the ` · ` of its heading. */
 const dayOf = (label: string): string => label.slice(label.indexOf(" · "));
 
-/** The order a fleet is read in: what needs me, what is going, then each day newest first, its stopped chats before its completed. */
+/** The order a fleet is read in: what needs me, what is going, then each day newest first, its stopped chats, then its failed, before its completed. */
 function bySection(a: string, b: string): number {
   if (a === b) return 0;
   if (a === "Needs you" || b === "Needs you") return a === "Needs you" ? -1 : 1;

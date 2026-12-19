@@ -1006,6 +1006,40 @@ describe("IPC run into a side chat", () => {
     expect(background?.text).toContain(JSON.stringify(summary));
   });
 
+  it("runs a new chat whose message opens with @name as that agent, the mention taken off (SER8 AIR-4)", async () => {
+    const directory = directories.create();
+    const seen: string[] = [];
+    const model: ModelPort = {
+      async stream(request, options) {
+        seen.push(instructionsAndContextOf(request));
+        options.onEvent({ type: "text.delta", attemptId: request.attemptId, blockId: "b", text: "done" });
+        return { status: "completed", attemptId: request.attemptId, text: "done", toolCalls: [], usage: {} };
+      },
+    };
+    const handle = await startServe(directory, model);
+    const repositories = handle.runtime.store.asPort().repositories;
+    await repositories.agents.create({
+      agentId: "poet",
+      workspaceId: "default",
+      name: "Poet",
+      systemPrompt: "Answer only in haiku. ZEBRA-MARK.",
+      enabled: true,
+      now: "2026-12-19T00:00:00.000Z",
+    });
+    const client = await attach(directory);
+    const asPoet = await run(client, { prompt: "@poet, the sea at night", operationKey: "mention-on" }, "run-1");
+    expect(asPoet.response.ok, JSON.stringify(asPoet.response.error)).toBe(true);
+    await waitFor(() => ended(asPoet.events));
+    expect(seen.at(-1)).toContain("ZEBRA-MARK");
+    const taskId = (asPoet.response.result as { taskId: string }).taskId;
+    const history = await repositories.transcripts.page(taskId, { limit: 5 });
+    expect(JSON.stringify(history.entries)).not.toContain("@poet");
+    // A name that is no agent is the person's words, kept as typed.
+    const plain = await run(client, { prompt: "@nobody hello", operationKey: "mention-off" }, "run-2");
+    await waitFor(() => ended(plain.events));
+    expect(seen.at(-1)).not.toContain("ZEBRA-MARK");
+  });
+
   it("makes the chat it creates private, or with memory off, before its first turn reads memory", async () => {
     const directory = directories.create();
     const instructionsAndContextSeen: string[] = [];

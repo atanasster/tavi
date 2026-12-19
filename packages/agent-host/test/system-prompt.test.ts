@@ -534,6 +534,12 @@ describe("renderRuntimeFacts", () => {
       `- What the device's sensors say now (measured, not the person's words): ${digest}`,
     );
     expect(renderStepFacts(at(1, 6))).not.toContain("sensors");
+    // The workspace's agents a worker can be started as: the step note too, so the prefix holds (SER8 AIR-10).
+    const agents = ["researcher", "poet (Poet)"];
+    expect(renderRuntimeFacts({ ...at(1, 6), spawnableAgents: agents })).toBe(renderRuntimeFacts(at(1, 6)));
+    expect(renderStepFacts({ ...at(1, 6), spawnableAgents: agents })).toContain("`agents.spawn` takes them");
+    expect(renderStepFacts({ ...at(1, 6), spawnableAgents: agents })).toContain("researcher, poet (Poet)");
+    expect(renderStepFacts({ ...at(1, 6), spawnableAgents: [] })).toBe(renderStepFacts(at(1, 6)));
     expect(renderStepFacts({ ...at(6, 0), finalStep: true })).toContain("This response's budget is spent");
     expect(renderRuntimeFacts({ ...at(6, 0), finalStep: true })).not.toContain("budget is spent");
   });

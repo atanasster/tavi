@@ -49,6 +49,7 @@ import { clip } from "@tavi/contracts/util";
 import { sandboxArgv } from "../sandbox/command-line.js";
 import { cardKind, cardReason, cardWords } from "./card-words.js";
 import { folderFileDetail, type FolderFileReading } from "../folders/promotion.js";
+import { GENERAL_WORKER_AGENT_ID } from "../agents/tools.js";
 
 /**
  * Per-tool readings of one validated call for the approval gate.
@@ -2187,7 +2188,11 @@ export function assessAgentsSpawn(input: unknown, context?: Pick<InvocationConte
   const call = record(input);
   const agent = text(call["agentDefinitionId"]) ?? "?";
   return {
-    display: { title: clip(t("approval.card.worker", { agent }), 300), detail: clip(text(call["input"]) ?? "", 2_000) },
+    // The built-in general worker is no persona: "Start a worker", not "Start a worker as worker".
+    display: {
+      title: clip(agent === GENERAL_WORKER_AGENT_ID ? t("approval.card.worker.general") : t("approval.card.worker", { agent }), 300),
+      detail: clip(text(call["input"]) ?? "", 2_000),
+    },
     subjects: [`agent:${agent}`],
     risk: "medium",
     reasons: [t("approval.reason.worker")],

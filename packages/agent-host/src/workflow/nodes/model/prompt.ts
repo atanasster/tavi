@@ -116,6 +116,10 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     ...(timezone === undefined ? {} : { localTime: { now: now(), timezone } }),
     // What the sensors say now: the step note, after the conversation, so the prefix every call shares holds.
     ...definedOnly({ worldDigest: await options.worldDigest?.(current.invocation.workspaceId, current.runId) }),
+    // The workspace's agents, where the call may start one: the model is told their ids, not only the built-in worker's.
+    ...definedOnly({
+      spawnableAgents: turnToolIds.has("agents.spawn") ? await options.spawnableAgents?.(current.invocation.workspaceId) : undefined,
+    }),
     // The turn's folder, stamped once at admission: the same bytes for every call of the turn.
     ...(current.invocation.folder === undefined ? {} : { folder: current.invocation.folder }),
     ...(current.invocation.folderUnavailable === undefined ? {} : { folderUnavailable: current.invocation.folderUnavailable }),

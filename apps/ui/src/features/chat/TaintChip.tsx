@@ -126,7 +126,7 @@ export function TaintChipView({
               </li>
             ))}
           </ul>
-          {taintDetailNotes(translateCore).map((line) => (
+          {taintDetailNotes(translateCore, label).map((line) => (
             <p key={line} className="meta-sm">
               {line}
             </p>

@@ -3,6 +3,7 @@ import type { ToolCard } from "@tavi/client/browser";
 import type { Session } from "../shell/shell.js";
 import { sessionStats, sessionToolGroups } from "../shell/shell.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { useNow } from "../../hooks/use-poll.js";
 import { formatElapsed } from "../../lib/time.js";
 import { statusLabel } from "../../lib/format.js";
 import { translateNow, useT } from "../../lib/i18n.js";
@@ -35,7 +36,13 @@ export function retainedBytes(card: ToolCard): number | undefined {
 export function Trajectory({ session }: { readonly session: Session }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
-  const total = sessionStats(session).elapsedMs;
+  // A turn still running counts up from its start, each second, rather than reading 0.0s until it ends (SER8 UI-16).
+  const running = session.status === "working" ? session.runs.at(-1) : undefined;
+  const runningSince = running?.startedAt === undefined ? Number.NaN : Date.parse(running.startedAt);
+  const now = useNow(1_000, Number.isFinite(runningSince));
+  const total = Number.isFinite(runningSince)
+    ? (sessionStats({ ...session, runs: session.runs.slice(0, -1) }).elapsedMs ?? 0) + Math.max(0, now - runningSince)
+    : sessionStats(session).elapsedMs;
   return (
     <section className="trajectory" aria-label={t("chat.trajectory.label")}>
       <p>{t("chat.trajectory.elapsed", { elapsed: total === undefined ? t("chat.trajectory.elapsedUnknown") : formatElapsed(total) })}</p>

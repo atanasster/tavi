@@ -50,6 +50,31 @@ change behaviour or stored data.
   device's sensors noticed", whichever sensor it was.
 - Device: recognition-hint updates reach a sidecar at device protocol 10 again
   (the push carried a field its schema refuses).
+- `tavi chat --private` (and `--no-memory`, `--draft`) no longer opens on Home:
+  Home's history is not shown, and the first message starts the private chat at
+  once rather than waiting behind Home's running turn.
+- A `tavi run` (or any new chat from the canvas or `tavi chat`) whose message
+  opens with `@name` runs as that agent, the mention taken off, as a channel's
+  message does. A model that may start workers is told the workspace's agent
+  ids, and the card for the built-in worker reads "Start a worker".
+- Pasting a document-sized block into `tavi chat` is taken in about a second
+  rather than minutes: the prompt line draws only its tail.
+- Text-mode `tavi run` prints an answer the runtime gave in place of the
+  model's (a turn out of steps, a reply that held nothing) instead of ending on
+  a blank line. `tavi abort` and Esc are documented as ending the turn
+  `stopped`.
+- On Linux, `sandbox.run`'s description and docs/SANDBOX.md say that a protected
+  name a folder lacks shows as an empty read-only placeholder while a command
+  runs.
+- Web UI: a failed chat is listed under "Failed · day", not "Completed"; the
+  Model retirements (Rhumb) card is hidden when every connection is local; the
+  Plugins page shows no "Built in · 0" while it loads, and `tavi.sensors` no
+  longer reads "loads at next start"; Welcome's time zone is a searchable
+  picker; the trajectory counts a running turn's time; the page shows the mark
+  before its bundle has run; a chat that read an attached file says a file you
+  attach counts as untrusted too.
+- A task summary the model wrote as broken JSON no longer shows `\"` for a
+  quote in Activity.
 
 ## 0.6.0 — 2026-12-15
 

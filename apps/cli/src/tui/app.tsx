@@ -1,5 +1,5 @@
 import { Box, Static, Text, useApp, useInput, usePaste, useStdout } from "ink";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 
 import { mayBecomeCommand, runnable } from "./commands.js";
 import { looksLikeCredential } from "./forms.js";
@@ -349,6 +349,12 @@ export function ChatApp({
     if (character !== "") set(buffer.current + character);
   });
 
+  // What is drawn of the prompt: its tail, a little wider than the row, so a long paste costs each key the row's work, not
+  // the whole paste's (SER8 AIR-11).
+  const shownWidth = Math.max(columns * 2, 256);
+  const shown = tailOf(input, shownWidth);
+  // Looked for in the whole input, once per change: a key's shape (a PEM header, a JWT's `eyJ`) may start before the tail.
+  const credentialShown = useMemo(() => looksLikeCredential(input), [input]);
   return (
     <>
       <Static items={view.committed as ChatLine[]}>
@@ -384,14 +390,23 @@ export function ChatApp({
         <Text wrap="truncate-start">
           {/* A credential's shape is masked wherever it is typed: it is refused on Enter, and never drawn before. */}
           {view.form !== undefined
-            ? `${view.form.label} ${GLYPHS.prompt} ${view.form.secret || looksLikeCredential(input) ? masked(input) : input}${exiting ? "" : BLINK_CURSOR}`
+            ? `${view.form.label} ${GLYPHS.prompt} ${view.form.secret || credentialShown ? masked(shown) : shown}${exiting ? "" : BLINK_CURSOR}`
             : reasonFor.current !== undefined && view.decision?.steps === reasonFor.current.steps
-              ? `${store.t("tui.reason.prompt")} ${GLYPHS.prompt} ${looksLikeCredential(input) ? masked(input) : input}${exiting ? "" : BLINK_CURSOR}`
+              ? `${store.t("tui.reason.prompt")} ${GLYPHS.prompt} ${credentialShown ? masked(shown) : shown}${exiting ? "" : BLINK_CURSOR}`
               : onSubmit === undefined
                 ? " "
-                : `${GLYPHS.prompt} ${view.running && view.answer === undefined && (view.decision !== undefined || view.review !== undefined) && !mayBecomeCommand(input, pluginCommands()) ? "" : looksLikeCredential(input) ? masked(input) : input}${exiting ? "" : BLINK_CURSOR}`}
+                : `${GLYPHS.prompt} ${view.running && view.answer === undefined && (view.decision !== undefined || view.review !== undefined) && !mayBecomeCommand(input, pluginCommands()) ? "" : credentialShown ? masked(shown) : shown}${exiting ? "" : BLINK_CURSOR}`}
         </Text>
       </Box>
     </>
   );
+}
+
+/** The last `width` UTF-16 units of `text`, never starting inside a surrogate pair. */
+function tailOf(text: string, width: number): string {
+  if (text.length <= width) return text;
+  let start = text.length - width;
+  const code = text.charCodeAt(start);
+  if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+  return text.slice(start);
 }

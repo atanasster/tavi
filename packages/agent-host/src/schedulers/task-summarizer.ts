@@ -219,6 +219,17 @@ function clipWithEllipsis(text: string, minimum: number): string {
   return `${clipped.replace(/[\s,;:.\-–—]+$/, "")}…`;
 }
 
+const JSON_ESCAPES: Readonly<Record<string, string>> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+
+/** A JSON string's body with its escapes read one by one; a broken or unfinished one at the end is dropped. */
+function unescapeJsonText(raw: string): string {
+  return raw
+    .replace(/\\(?:u[0-9a-fA-F]{0,3}|)$/, "")
+    .replace(/\\(u[0-9a-fA-F]{4}|["\\/bfnrt])/g, (_whole, escape: string) =>
+      escape.length === 5 ? String.fromCharCode(Number.parseInt(escape.slice(1), 16)) : (JSON_ESCAPES[escape] ?? escape),
+    );
+}
+
 /**
  * The first `"key": "string"` in `text`, for an answer that is not whole JSON.
  * A value cut off at the token limit (no closing quote) ends at its last whole
@@ -232,7 +243,9 @@ function field(text: string, key: string): string | undefined {
   try {
     value = JSON.parse(`"${raw.replace(/\\$/, "")}"`) as string;
   } catch {
-    value = raw;
+    // A value cut mid-escape (`\u00`) does not parse whole: its whole escapes are read, so a quote is not shown as `\"`
+    // (SER8 UI-24), and the broken one at its end is dropped.
+    value = unescapeJsonText(raw);
   }
   const cutOff = match?.[2] !== '"';
   return cutOff && value.trim().length > 0 ? clipWithEllipsis(value.replace(/\s+/g, " ").trim(), 0) : value;

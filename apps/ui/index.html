@@ -13,7 +13,9 @@
          runs: a live region inserted together with its first message is
          commonly missed, and the first message is the one that matters. -->
     <p id="announcer" class="visually-hidden" role="status" aria-live="polite"></p>
-    <div id="root"></div>
+    <!-- What shows before the bundle has run: the mark, breathing, rather than a blank page (SER8 UI-1). React
+         replaces it with the first thing it renders. -->
+    <div id="root"><div class="boot" aria-busy="true"><img class="boot-mark" src="/favicon.svg" alt="" width="48" height="48" /></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

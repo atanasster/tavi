@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   directoryGroup,
+  groupHeading,
   directoryLayout,
   fetchSessionPreferences,
   loadSessionPreferences,
@@ -75,6 +76,11 @@ describe("session search and tab preferences", () => {
     const stopped = { status: "stopped", needs: [], updatedAt: "2026-09-20T10:00:00Z" } as unknown as TaskListRow;
     expect(directoryGroup(stopped, "UTC")).toBe("Stopped · 2026-09-20");
     expect(directoryGroup({ ...stopped, needs: ["approval"] }, "UTC")).toBe("Needs you");
+  });
+  it("files a failed chat under a heading of its own, not under Completed (SER8 UI-39)", () => {
+    const failed = { status: "failed", needs: [], updatedAt: "2026-09-20T10:00:00Z" } as unknown as TaskListRow;
+    expect(directoryGroup(failed, "UTC")).toBe("Failed · 2026-09-20");
+    expect(groupHeading("Failed · 2026-09-20")).toBe("Failed · 2026-09-20");
   });
   const row = (taskId: string, extra: Partial<TaskListRow> = {}): TaskListRow =>
     ({ taskId, status: "completed", needs: [], updatedAt: "2026-09-20T10:00:00Z", title: taskId, ...extra }) as unknown as TaskListRow;
