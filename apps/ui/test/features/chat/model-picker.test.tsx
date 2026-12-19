@@ -103,6 +103,29 @@ function owner(): { readonly client: SettingsClient } {
 }
 
 describe("the composer's model picker", () => {
+  it("tells the chat whether its model is on a local server, as the owner judges a connection, so photos are sized for it", async () => {
+    const on = (baseUrl: string, localOnly: boolean): SettingsClient => ({
+      request: async (_family, input) => {
+        const action = (input as { action: string }).action;
+        if (action === "list")
+          return { ok: true, result: [{ connectionId: "box", label: "Box", kind: "openai-compatible", baseUrl, localOnly }] } as never;
+        if (action === "roles") return { ok: true, result: { resolved: [] } } as never;
+        if (action === "show")
+          return { ok: true, result: { catalog: [{ ...listed("gpt-oss-20b", "gpt-oss"), connectionId: "box" }] } } as never;
+        return { ok: true, result: {} } as never;
+      },
+    });
+    const said: boolean[] = [];
+    await mount(picker(on("http://127.0.0.1:9931/v1", false), "box/gpt-oss-20b", { onLocal: (local) => said.push(local) }));
+    expect(said.at(-1)).toBe(true);
+    said.length = 0;
+    await mount(picker(on("http://192.168.1.20:8080/v1", true), "box/gpt-oss-20b", { onLocal: (local) => said.push(local) }));
+    expect(said.at(-1)).toBe(true);
+    said.length = 0;
+    await mount(picker(on("https://openrouter.ai/api/v1", false), "box/gpt-oss-20b", { onLocal: (local) => said.push(local) }));
+    expect(said.at(-1)).toBe(false);
+  });
+
   it("says when the chat's model is retired, and marks one retiring in the list", async () => {
     const lifecycle = (retiresOn: string) => ({
       status: "deprecated",

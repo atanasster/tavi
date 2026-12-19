@@ -56,6 +56,15 @@ describe("visionTarget", () => {
     ).toEqual(target("seeing-flash"));
   });
 
+  it("asks the vision role after a main that reads images when acting by sight, and first when describing a picture", async () => {
+    const roles = config([binding("vision", "seeing-small"), binding("main", "seeing-big")], "text-default");
+    expect(await visionTarget(roles, "w", started, readsImages)).toEqual(target("seeing-big"));
+    expect(await visionTarget(roles, "w", started, readsImages, undefined, true)).toEqual(target("seeing-small"));
+    // A main that reads text only gives way to the vision role, ahead of the default.
+    const blind = config([binding("vision", "seeing-small"), binding("main", "text")], "seeing-default");
+    expect(await visionTarget(blind, "w", started, readsImages)).toEqual(target("seeing-small"));
+  });
+
   it("returns main when nothing reads images, so the tool names it in its refusal", async () => {
     expect(await visionTarget(config([binding("main", "text")], "plain"), "w", started, readsImages)).toEqual(target("text"));
     expect(await visionTarget(config([binding("fast", "text-flash")]), "w", started, readsImages)).toEqual(target("text-flash"));
@@ -105,6 +114,17 @@ describe("a workspace that configures no model of its own", () => {
         readsImages,
       ),
     ).toEqual(target("seeing-flash"));
+    // The default workspace's vision role, for a workspace that binds none of its own.
+    expect(
+      await visionTarget(
+        workspaces({ default: { bindings: [binding("vision", "seeing-describer")], fallback: "text" } }),
+        "w",
+        started,
+        readsImages,
+        undefined,
+        true,
+      ),
+    ).toEqual(target("seeing-describer"));
     // A `main` of its own: nothing is inherited.
     expect(
       await visionTarget(
@@ -146,8 +166,12 @@ describe("a chat on a local connection", () => {
     const roles = config([bound("main", on("cloud", "seeing-big")), bound("fast", on("ollama", "seeing-local"))]);
     expect(await visionTarget(roles, "w", started, readsImages, locality)).toEqual(on("ollama", "seeing-local"));
     expect(await visionTarget(roles, "w", started, readsImages)).toEqual(on("cloud", "seeing-big"));
+    // A remote vision binding is passed over for a local chat, describing or not: the local main reads it.
+    const describer = config([bound("vision", on("cloud", "seeing-describer")), bound("main", on("ollama", "seeing-local"))]);
+    expect(await visionTarget(describer, "w", started, readsImages, locality, true)).toEqual(on("ollama", "seeing-local"));
+    expect(await visionTarget(describer, "w", started, readsImages, undefined, true)).toEqual(on("cloud", "seeing-describer"));
     await expect(
       visionTarget(config([bound("main", on("cloud", "seeing-big"))]), "w", started, readsImages, locality),
-    ).rejects.toMatchObject({ code: "NOT_CONFIGURED", message: expect.stringContaining("reads images to the `main` role") });
+    ).rejects.toMatchObject({ code: "NOT_CONFIGURED", message: expect.stringContaining("reads images to the `vision` role") });
   });
 });

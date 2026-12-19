@@ -223,29 +223,17 @@ describe("a message's photos, looked at before its first model step", () => {
   };
   const store = { getArtifact: async (id: string) => records[id] } as unknown as Parameters<typeof photoFirstCalls>[0];
 
-  it("names the first two photos of the workspace, in order, when the chat's model reads images", async () => {
-    const calls = await photoFirstCalls(
-      store,
-      "default",
-      ["art-pdf", "art-elsewhere", "art-photo-1", "art-photo-2", "art-photo-3"],
-      async () => true,
-    );
+  it("names the first two photos of the workspace, in order, whatever the chat's model reads", async () => {
+    const calls = await photoFirstCalls(store, "default", ["art-pdf", "art-elsewhere", "art-photo-1", "art-photo-2", "art-photo-3"]);
     expect(calls).toEqual([
       { tool: "artifacts.view_image", input: { artifactId: "art-photo-1" } },
       { tool: "artifacts.view_image", input: { artifactId: "art-photo-2" } },
     ]);
   });
 
-  it("names none for a model that does not read images, and asks it only when there is a photo", async () => {
-    let asked = 0;
-    const reads = async () => {
-      asked += 1;
-      return false;
-    };
-    expect(await photoFirstCalls(store, "default", ["art-photo-1"], reads)).toEqual([]);
-    expect(await photoFirstCalls(store, "default", ["art-pdf"], reads)).toEqual([]);
-    expect(await photoFirstCalls(store, "default", undefined, reads)).toEqual([]);
-    expect(asked).toBe(1);
+  it("names none without a photo", async () => {
+    expect(await photoFirstCalls(store, "default", ["art-pdf"])).toEqual([]);
+    expect(await photoFirstCalls(store, "default", undefined)).toEqual([]);
   });
 });
 
@@ -277,7 +265,7 @@ describe("a web UI message's photo", () => {
     expect(JSON.stringify(looked)).toContain(photo);
   }, 30_000);
 
-  it("is left for the model to look at when its model does not read images", async () => {
+  it("is looked at for a model that reads no images too, which is told why it is not shown when nothing can describe it", async () => {
     const { client, model } = await start(createFixtureModel({ turns: [{ text: "Let me see." }] }));
     const photo = await upload(client, "dot.png", PNG);
     await client.request(
@@ -294,6 +282,10 @@ describe("a web UI message's photo", () => {
       { timeoutMs: 15_000 },
     );
     await waitFor(() => model.calls.length >= 1);
-    expect(model.calls[0]?.messages.some((message) => message.role === "tool")).toBe(false);
+    const result = model.calls[0]?.messages.find((message) => message.role === "tool")?.toolResults?.[0]?.output as
+      | Record<string, unknown>
+      | undefined;
+    expect(String(result?.["image"])).toMatch(/^not shown: this chat's model does not read images, and no bound model reads images/u);
+    expect(result).not.toHaveProperty("taviMedia");
   }, 30_000);
 });

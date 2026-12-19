@@ -558,6 +558,40 @@ describe("imageDimensionsOf", () => {
 });
 
 describe("artifacts.view_image", () => {
+  it("hands a model that reads no images a description instead of the picture, keeping the picture's label", async () => {
+    const store = await openStore();
+    try {
+      const asked: string[] = [];
+      const registry = new ToolRegistry();
+      registerAssistantTools(registry, {
+        searchHistory: async () => [],
+        artifacts: store,
+        folderPicture: async (path) => ({ bytes: pngOf(2, 2), name: path, label: untrustedLabel("download") }),
+        describeImage: async (_context, image) => {
+          asked.push(image.artifactId);
+          return { description: "A red bicycle against a wall.", describedBy: "vision/qwen3.5-2b" };
+        },
+      });
+      const view = registry.get("artifacts.view_image")!;
+      // A description may take a local model's whole allowance: the tool's own bound is past it.
+      expect(view.timeoutMs).toBeGreaterThan(300_000);
+      const seen = (await view.handler({ input: { path: "bike.png" }, context, signal: new AbortController().signal })) as Record<
+        string | symbol,
+        unknown
+      >;
+      expect(seen).toMatchObject({
+        description: "A red bicycle against a wall.",
+        image: "described by vision/qwen3.5-2b, since this chat's model does not read images",
+      });
+      expect(seen[TOOL_MEDIA_KEY]).toBe(undefined);
+      // A downloaded picture's description is as untrusted as the picture.
+      expect(seen[TOOL_LABEL_KEY]).toEqual({ stored: untrustedLabel("download") });
+      expect(asked).toEqual([seen["artifactId"]]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("names an approved image of this workspace, and refuses anything else", async () => {
     const store = await openStore();
     try {

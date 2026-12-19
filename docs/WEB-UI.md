@@ -422,7 +422,7 @@ Attach up to five files:
 | :--- | :--- | :--- |
 | UTF-8 text and code files | 48 KB each | Their content is included in the prompt, within the combined 64K-character prompt limit |
 | PDFs | 20 MiB each | Uploaded when you send; see [PDF.md](PDF.md) |
-| Photos (PNG, JPEG, WebP) | 5 MB each after shrinking | Drawn upright and shrunk to 1,568 pixels on the longer side in the browser, then uploaded when you send; the chat looks at it with `artifacts.view_image` |
+| Photos (PNG, JPEG, WebP) | 5 MB each after shrinking | Drawn upright and shrunk to 1,568 pixels on the longer side in the browser (1,024 when the chat's model is on a local server, whose context a full photo would overflow), then uploaded when you send; the chat looks at it with `artifacts.view_image` |
 | Videos (MP4, MOV, M4V, WebM) and GIFs | 50 MiB each | Uploaded when you send; see [VIDEO.md](VIDEO.md) |
 
 The camera button (**Take a picture**) opens a preview from your device's
@@ -1214,6 +1214,8 @@ tabs above the page. It has these views:
   (Embedding, which never uses the default, has **Clear** instead, which unbinds
   it: memory search then matches words only). A chat role's picker leaves
   embedding models out; Embedding's lists only them and offers no fallbacks,
+  and Vision names the model that describes pictures for a chat whose model
+  reads none;
   since vectors from two models cannot be compared, and its **Test** sends one
   embedding rather than a chat. Below, the
   connections, each with its model count, **Rediscover**, and **Manage**

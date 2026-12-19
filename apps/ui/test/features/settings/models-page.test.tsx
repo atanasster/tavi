@@ -339,6 +339,7 @@ describe("the Models page", () => {
         "сбиване",
         "бърз",
         "ембединги",
+        "зрение",
       ]);
     } finally {
       await setLocale("en");
@@ -364,7 +365,7 @@ describe("the Models page", () => {
     );
 
     const rows = [...document.querySelectorAll(".role-row")];
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(rows[0]?.textContent).toContain("Default");
     expect(rows.find((row) => row.textContent?.startsWith("main"))?.textContent).toContain("then b");
     expect(rows.find((row) => row.textContent?.startsWith("fast"))?.textContent).toContain("Uses default");

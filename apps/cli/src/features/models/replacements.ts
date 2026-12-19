@@ -32,6 +32,8 @@ function replacementKindOf(use: ModelUse): ReplacementKind {
     case "role":
     case "role-fallback":
       if (use.detail === "embedding") return "embedding";
+      // The vision role's model is there to read images: its replacement must too.
+      if (use.detail === "vision") return "vision";
       if (use.detail === "fast" || use.detail === "extraction" || use.detail === "compaction") return "cheap";
       return "agent";
     default:
@@ -66,6 +68,8 @@ export function replacementQuery(kind: ReplacementKind, provider: string): Recor
       return { ...base, task: "embedding" };
     case "video":
       return { ...base, purpose: "agent-with-tools", needs: "input.video" };
+    case "vision":
+      return { ...base, task: "vision.understand", needs: "input.image" };
   }
 }
 
@@ -236,6 +240,7 @@ const REPLACEMENT_USES: Readonly<Record<ReplacementKind, string>> = {
   cheap: "background, cheaper",
   embedding: "embeddings",
   video: "with video",
+  vision: "reading images",
 };
 
 /** Replacements read from an owner's answer, keeping only what has the expected shape. */

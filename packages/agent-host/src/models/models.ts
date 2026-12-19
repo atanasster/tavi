@@ -128,8 +128,14 @@ const DOCUMENT_TOOL_IDS: ReadonlySet<string> = new Set(["pdf.view"]);
 /** `resolve`, except a device camera's frame (`CAMERA_FRAME_PREFIX`) for a connection off this machine: it is told the image was not shown. */
 function localFramesOnly(resolve: AiSdkModelAdapterOptions["resolveMedia"], local: boolean): AiSdkModelAdapterOptions["resolveMedia"] {
   if (resolve === undefined || local) return resolve;
-  return (artifactId) => (artifactId.startsWith(CAMERA_FRAME_PREFIX) ? undefined : resolve(artifactId));
+  const withheld: NonNullable<AiSdkModelAdapterOptions["resolveMedia"]> = (artifactId) =>
+    artifactId.startsWith(CAMERA_FRAME_PREFIX) ? undefined : resolve(artifactId);
+  FRAMES_WITHHELD.add(withheld);
+  return withheld;
 }
+
+/** The resolvers `localFramesOnly` made for a remote connection: a camera frame there was never going to be shown. */
+const FRAMES_WITHHELD = new WeakSet<NonNullable<AiSdkModelAdapterOptions["resolveMedia"]>>();
 
 /** The tools whose result names a whole video (`TOOL_VIDEO_KEY`). */
 const VIDEO_TOOL_IDS: ReadonlySet<string> = new Set(["video.view"]);
@@ -1552,6 +1558,12 @@ function videoOutput(output: unknown, sent: boolean, stable = false): unknown {
 /**
  * What an image older than the latest `MAX_SHOWN_IMAGES` says in its place. */
 const OLDER_IMAGE = "an earlier image, not shown again: later ones show the page as it is now";
+/**
+ * A device camera's earlier picture once it leaves the request: its result said "a picture … now", which a small model
+ * then took for a picture it could not see (SER8 QA, DEV-6). Said in place of the result's note.
+ */
+const EARLIER_CAMERA_FRAME =
+  "An earlier picture from the device's camera, no longer shown: look again with the camera to see what is there now.";
 
 /**
  * Whether Anthropic's API takes `output_config.effort` from `model`: Claude 5 and later, and Opus 4.5 to 4.8 and
@@ -1641,7 +1653,21 @@ async function mediaOutput(
             : OLDER_IMAGE,
     );
   }
-  const value = media.length === 1 ? { ...rest, image: statuses[0] } : { ...rest, images: statuses };
+  // A camera's picture no longer shown says so in its own note too, not "a picture … now" (outside `v2`'s stable words) —
+  // only to a model that would have been shown it: a blind or remote one is never shown a frame, the newest included,
+  // and "look again" would send it round the camera until its steps ran out.
+  const framesShowable = resolveMedia !== undefined && !FRAMES_WITHHELD.has(resolveMedia);
+  const earlierFrame =
+    !stable &&
+    framesShowable &&
+    media.length === 1 &&
+    resolvedAll[0] === undefined &&
+    media[0]?.artifactId.startsWith(CAMERA_FRAME_PREFIX) === true;
+  const value = earlierFrame
+    ? { ...rest, note: EARLIER_CAMERA_FRAME, image: EARLIER_CAMERA_FRAME }
+    : media.length === 1
+      ? { ...rest, image: statuses[0] }
+      : { ...rest, images: statuses };
   return { output: { type: "json", value: value as never }, images };
 }
 

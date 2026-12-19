@@ -1329,7 +1329,7 @@ export const center = {
   "center.memorySettings.indexing": "Indexing…",
   "center.memorySettings.indexCounts": "{indexed} memories indexed for meaning search, {missing} waiting, {failed} failed",
   "center.memorySettings.indexBlocked": "Nothing can be indexed: {reason}",
-  "center.memorySettings.indexNoModel": "Nothing can be indexed: no embedding model is set (Settings → Models → Embedding).",
+  "center.memorySettings.indexNoModel": `Nothing can be indexed: no embedding model is set (the Embedding role in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.models")}).`,
   "center.memorySettings.indexBackingOff": "The embedding model failed, so indexing waits an hour before trying it again.",
   "center.memorySettings.indexLimited": "This minute's allowance ran out; the rest is indexed shortly.",
   "center.memorySettings.hybridHint": `Recall also finds memories worded differently, through the embedding model in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.models")}; words alone when it cannot answer`,

@@ -16,6 +16,8 @@ export interface HomeVision {
   readonly readsImages: boolean;
   readonly bench: VisionBench | undefined;
   readonly budgetMs: number;
+  /** Whether Home has a model of its own, not the default's: `set-default` then leaves it, and `/model` in Home changes it. */
+  readonly own: boolean;
 }
 
 /** A workspace's `camera.glanceBudgetMs`: what its glance, and a bench's report of it, are sized within. */
@@ -34,7 +36,9 @@ export async function homeVisionOf(
   const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
   const home = principal === undefined ? undefined : await repositories.tasks.homeOf(workspace, principal);
   const target = await runtime.localChats.chatModelOf(workspace, home);
+  const fallback = home === undefined ? undefined : await runtime.localChats.chatModelOf(workspace, undefined);
   return {
+    own: home !== undefined && target !== undefined && (fallback?.connectionId !== target.connectionId || fallback.model !== target.model),
     target,
     local: target !== undefined && (await runtime.localChats.locality(target.connectionId)) === "local",
     readsImages: target !== undefined && (await runtime.localChats.targetReadsImages(target)),
@@ -51,6 +55,8 @@ export interface VisionReport {
   readonly measured: boolean;
   readonly glanceEdge: number;
   readonly glanceMs?: number;
+  /** Home's own model, not the default's: `set-default` does not move it, `/model` in Home does. */
+  readonly homeOwn: boolean;
 }
 
 /** The doctor's vision section, at the board's ease; undefined with no model. */
@@ -65,5 +71,6 @@ export function visionReport(vision: HomeVision): VisionReport | undefined {
     measured: glanceMs !== undefined,
     glanceEdge,
     ...(glanceMs === undefined ? {} : { glanceMs }),
+    homeOwn: vision.own,
   };
 }

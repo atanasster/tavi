@@ -1330,7 +1330,7 @@ export const center = {
   "center.memorySettings.indexing": "Индексиране…",
   "center.memorySettings.indexCounts": "{indexed} спомена индексирани за търсене по смисъл, {missing} чакат, {failed} неуспешни",
   "center.memorySettings.indexBlocked": "Нищо не може да се индексира: {reason}",
-  "center.memorySettings.indexNoModel": "Нищо не може да се индексира: не е зададен модел за вграждане (Настройки → Модели → Вграждане).",
+  "center.memorySettings.indexNoModel": `Нищо не може да се индексира: не е зададен модел за вграждане (ролята за вграждане в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.models")}).`,
   "center.memorySettings.indexBackingOff":
     "Моделът за вграждане не отговори, затова индексирането изчаква един час, преди да опита отново.",
   "center.memorySettings.indexLimited": "Лимитът за тази минута свърши; останалото ще се индексира скоро.",

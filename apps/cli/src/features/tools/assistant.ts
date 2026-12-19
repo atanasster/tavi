@@ -22,6 +22,7 @@ import {
 } from "@tavi/contracts";
 import { retrievalKeywordsFrom } from "@tavi/agent-host/workflow";
 import { textPageEnd } from "@tavi/contracts/util";
+import { DESCRIBE_LOCAL_TIMEOUT_MS, type ImageDescription } from "../artifacts/describe-image.js";
 import type { ToolRegistry } from "@tavi/runtime";
 
 /**
@@ -147,6 +148,31 @@ export interface AssistantToolOptions {
   readonly videoFramesAvailable?: (workspaceId: string) => Promise<boolean>;
   /** Whether `pdf.read` is offered (the `pdf` pack, enabled): only then does `artifacts.read`'s description name it. */
   readonly pdfOffered?: boolean;
+  /**
+   * A picture described for a chat whose model reads none (`describeImageFor`): undefined when the chat's model reads
+   * images. Absent: a model that reads none is told only that the picture was not shown.
+   */
+  readonly describeImage?: (
+    context: InvocationContext,
+    image: { readonly artifactId: string; readonly mediaType: string },
+    signal: AbortSignal | undefined,
+  ) => Promise<ImageDescription | undefined>;
+}
+
+/** `result` with what a describer said of its picture, for a chat whose model reads none; as it was otherwise. */
+async function withDescription(
+  options: AssistantToolOptions,
+  context: InvocationContext,
+  signal: AbortSignal | undefined,
+  result: Record<string, unknown> & { readonly [TOOL_MEDIA_KEY]: { readonly artifactId: string; readonly mediaType: string } },
+): Promise<Record<string, unknown>> {
+  const seen = await options.describeImage?.(context, result[TOOL_MEDIA_KEY], signal);
+  if (seen === undefined) return result;
+  // The picture itself is not sent: this model would only be told it was not shown.
+  const { [TOOL_MEDIA_KEY]: _media, ...rest } = result;
+  return "description" in seen
+    ? { ...rest, image: `described by ${seen.describedBy}, since this chat's model does not read images`, description: seen.description }
+    : { ...rest, image: seen.unseen };
 }
 
 /**
@@ -317,8 +343,11 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
     id: "artifacts.view_image",
     sink: "none",
     version: "1.0.0",
+    // A description from a local vision model may take its whole allowance (a model still loading): the tool's own
+    // bound must not cut it off first and turn the "unseen" note into a timeout.
+    ...(options.describeImage === undefined ? {} : { timeoutMs: DESCRIBE_LOCAL_TIMEOUT_MS + 10_000 }),
     description:
-      "Look at a picture: an approved image artifact (a browser capture, a rendered chart) by `artifactId`, or one in the chat's folders by `path`. A model that cannot see images receives only its description.",
+      "Look at a picture: an approved image artifact (a browser capture, a rendered chart) by `artifactId`, or one in the chat's folders by `path`. A model that cannot see images receives a description of it, written by a model that can (the `vision` role first), when one is bound.",
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ViewImageInputSchema,
@@ -327,7 +356,7 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
     // the result (`artifactLabel`).
     outputSource: "attachment",
     labelledByStore: true,
-    handler: async ({ input, context }) => {
+    handler: async ({ input, context, signal }) => {
       const parsed = ViewImageInputSchema.parse(input);
       if ((parsed.artifactId === undefined) === (parsed.path === undefined))
         throw new TaviError("INVALID_INPUT", "artifacts.view_image takes an artifactId or a path, one of them");
@@ -361,14 +390,14 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
           label: picture.label,
           ...(isUntrusted(picture.label) ? { untrusted: true } : {}),
         });
-        return {
+        return await withDescription(options, context, signal, {
           artifactId: stored.artifactId,
           path: parsed.path,
           contentType,
           byteSize: picture.bytes.length,
           [TOOL_MEDIA_KEY]: { artifactId: stored.artifactId, mediaType: contentType },
           [TOOL_LABEL_KEY]: { stored: picture.label } satisfies ToolResultLabel,
-        };
+        });
       }
       const artifactId = parsed.artifactId ?? "";
       const artifact = await options.artifacts.getArtifact(artifactId);
@@ -394,13 +423,13 @@ export function registerAssistantTools(registry: ToolRegistry, options: Assistan
       }
       // A reference, not the bytes: the model adapter resolves it for the model
       // that reads it, so the checkpointed conversation stays small.
-      return {
+      return await withDescription(options, context, signal, {
         artifactId: artifact.artifactId,
         contentType: artifact.contentType,
         byteSize: artifact.byteSize,
         [TOOL_MEDIA_KEY]: { artifactId: artifact.artifactId, mediaType: artifact.contentType },
         [TOOL_LABEL_KEY]: { stored: artifactLabel(artifact) } satisfies ToolResultLabel,
-      };
+      });
     },
   });
 }

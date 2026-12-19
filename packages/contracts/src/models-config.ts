@@ -25,8 +25,15 @@ import { canvasCoreEnglish, type CanvasCoreT } from "./locales/core-canvas.js";
  * is a contract change *and* a schema change: `tavi_model_roles.role` is
  * pinned by a CHECK constraint.
  */
-export const MODEL_ROLES = ["main", "extraction", "compaction", "fast", "embedding"] as const;
+export const MODEL_ROLES = ["main", "extraction", "compaction", "fast", "embedding", "vision"] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
+/**
+ * Whether only a role's own binding serves it, never the workspace default: `embedding`, whose vectors from two models
+ * cannot be compared, and `vision`, whose job is a model that reads images, which the default often is not.
+ */
+export function servedByOwnBindingOnly(role: ModelRole): boolean {
+  return role === "embedding" || role === "vision";
+}
 
 /**
  * Provider kinds. `openai-compatible` covers cloud APIs and local servers that

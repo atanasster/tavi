@@ -22,8 +22,9 @@ describe("model replacements", () => {
         { kind: "heartbeat" },
         { kind: "role", detail: "embedding" },
         { kind: "video" },
+        { kind: "role", detail: "vision" },
       ]),
-    ).toEqual(["agent", "cheap", "embedding", "video"]);
+    ).toEqual(["agent", "cheap", "embedding", "video", "vision"]);
     expect(replacementQuery("cheap", "gemini")).toEqual({
       providers: "gemini",
       purpose: "agent-with-tools",
@@ -34,6 +35,8 @@ describe("model replacements", () => {
       task: "embedding",
     });
     expect(replacementQuery("video", "openrouter")).toMatchObject({ needs: "input.video" });
+    // The vision role's replacement reads images too.
+    expect(replacementQuery("vision", "openai")).toEqual({ providers: "openai", task: "vision.understand", needs: "input.image" });
   });
 
   it("knows the provider's redirect without asking, and only the picks of the row's catalog version", () => {

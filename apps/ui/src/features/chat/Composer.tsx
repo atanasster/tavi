@@ -28,6 +28,7 @@ export function Composer({
   modelTarget,
   onModels,
   modelPicker,
+  photoLongEdge,
   unconfigured = false,
   disabled,
   placeholder,
@@ -44,6 +45,8 @@ export function Composer({
   readonly modelTarget?: string | undefined;
   readonly onModels?: (() => void) | undefined;
   readonly modelPicker?: ReactNode;
+  /** A photo's longer side as it is attached: smaller for a chat on a local model (`imageBudgetOf`). */
+  readonly photoLongEdge?: number | undefined;
   /** The owner would refuse the run: sending is held, the prompt kept, until it restarts with a model. */
   readonly unconfigured?: boolean;
   readonly disabled: boolean;
@@ -290,7 +293,7 @@ export function Composer({
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = "";
-              addFiles(files, readAttachment);
+              addFiles(files, (file) => readAttachment(file, photoLongEdge));
             }}
           />
           <IconButton
@@ -305,7 +308,7 @@ export function Composer({
             <CameraButton
               disabled={disabled || reading}
               onPicture={(file) => addFiles([file], async (picture) => cameraAttachment(picture))}
-              onPhoto={(files) => addFiles(files, readAttachment)}
+              onPhoto={(files) => addFiles(files, (file) => readAttachment(file, photoLongEdge))}
             />
           )}
           {modelPicker ?? (

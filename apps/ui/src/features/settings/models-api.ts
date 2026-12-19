@@ -6,6 +6,7 @@ import {
   lifecycleWarnings,
   lifecycleWarningText,
   MODEL_ROLES,
+  servedByOwnBindingOnly,
   worstLifecycleLevel,
   type LifecycleLevel,
   type ModelCatalogEntry,
@@ -472,8 +473,8 @@ export interface RoleRow {
 
 /**
  * Each role as the owner resolves it (`resolveRole`): its own chain, else the
- * workspace default — except `embedding`, which only an explicit binding
- * serves (vectors from two models cannot be compared), so with none it is unset.
+ * workspace default — except `embedding` and `vision`, which only an explicit
+ * binding serves (`servedByOwnBindingOnly`), so with none they are unset.
  */
 export function roleRows(roles: RolesDocument): RoleRow[] {
   const fallbackDefault = roles.workspaceDefault?.target;
@@ -483,7 +484,7 @@ export function roleRows(roles: RolesDocument): RoleRow[] {
     const base =
       binding !== undefined
         ? { role, source: "override" as const, target: binding.target, fallback: binding.fallback }
-        : fallbackDefault !== undefined && role !== "embedding"
+        : fallbackDefault !== undefined && !servedByOwnBindingOnly(role)
           ? { role, source: "default" as const, target: fallbackDefault, fallback: [] }
           : { role, source: "unset" as const, fallback: [] };
     return problem === undefined ? base : { ...base, problem };

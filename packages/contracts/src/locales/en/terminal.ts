@@ -1020,6 +1020,7 @@ export const terminal = {
   "cli.doctor.visionRemote": "reads images but is not local, so a camera's frames are not shown to it",
   "cli.doctor.visionMeasured": "about {ms} ms to read as measured",
   "cli.doctor.visionUnmeasured": "not measured (tavi models bench --vision)",
+  "cli.doctor.visionHomeOwn": "(Home's own model: /model in Home changes it; set-default does not)",
   "cli.doctor.transcription": "Transcription (video and voice messages): {state}",
   "cli.doctor.taint": "Taint: {line}",
   "cli.doctor.webSearch": "Web search: {line}",

@@ -328,8 +328,8 @@ describe("migrations", () => {
   });
 
   it("stores exactly the roles the contract names: a role added to MODEL_ROLES needs a migration too", () => {
-    // The tavi_model_roles CHECK lists these five; a new role would pass the schema and fail the table.
-    expect([...MODEL_ROLES]).toEqual(["main", "extraction", "compaction", "fast", "embedding"]);
+    // The tavi_model_roles CHECK lists these six (`0034_vision_role` added vision); a new role would pass the schema and fail the table.
+    expect([...MODEL_ROLES]).toEqual(["main", "extraction", "compaction", "fast", "embedding", "vision"]);
   });
 
   it("keeps configured search providers in the order added, refusing a duplicate or an invalid one before writing", () => {

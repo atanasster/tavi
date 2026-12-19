@@ -1,4 +1,4 @@
-import { memorySeenCount, type ArtifactListRow } from "@tavi/contracts";
+import { imageBudgetOf, memorySeenCount, type ArtifactListRow } from "@tavi/contracts";
 import { Suspense, useCallback, useState } from "react";
 
 import { HeartbeatItemCard } from "../center/HeartbeatItem.js";
@@ -168,6 +168,8 @@ export function ChatMain({
   const unstarted = current === undefined && (next.kind === "new" || (next.kind === "home" && state.home === undefined));
   const phone = usePhone();
   const [draftFolders, setDraftFolders] = useState<readonly DraftFolder[]>([]);
+  // Whether the chat's model is on a local server (its picker says): a photo is attached smaller for it.
+  const [localModel, setLocalModel] = useState(false);
   // Their tokens are this connection's: another connection, or another workspace, cannot redeem them.
   useResetOnChange([workspaceId, state.connection], () => setDraftFolders([]));
   const send = (prompt: string, sent?: SentExtra): boolean => {
@@ -200,6 +202,7 @@ export function ChatMain({
       </div>
       <Canvas
         modelTarget={shownModel}
+        photoLongEdge={imageBudgetOf(localModel).longEdge}
         modelNotice={targetNotice(target)}
         unconfigured={target?.unconfigured === true}
         onModels={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
@@ -237,6 +240,7 @@ export function ChatMain({
             target={shownModel}
             onPick={pickModel}
             onManage={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
+            onLocal={setLocalModel}
           />
         }
         content={

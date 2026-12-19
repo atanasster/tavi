@@ -1782,6 +1782,70 @@ describe("an image only for a model that reads one", () => {
     }
   });
 
+  it('says a camera\'s picture that is no longer shown is an earlier one, not "a picture … now"', async () => {
+    const bodies: string[] = [];
+    const frame = "camera-frame:00000000-0000-4000-8000-000000000002";
+    const looked: ModelMessage[] = [
+      viewed[0] as ModelMessage,
+      { ...(viewed[1] as ModelMessage), toolCalls: [{ id: "c1", name: "camera.look", input: {} }] },
+      {
+        ...(viewed[2] as ModelMessage),
+        toolResults: [
+          {
+            toolCallId: "c1",
+            toolName: "camera.look",
+            isError: false,
+            output: { note: "A picture from the device's camera, now.", taviMedia: { artifactId: frame, mediaType: "image/jpeg" } },
+          },
+        ],
+      },
+    ];
+    const adapter = createAiSdkModelAdapter({
+      connections: [
+        { connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://127.0.0.1:11434/v1", credentialRef: "fixture.apiKey" },
+      ],
+      readSecret: async () => "key",
+      // The frame is gone from memory: the request no longer carries it.
+      resolveMedia: () => undefined,
+      supportsImages: () => true,
+      fetch: fakeFetch(async (_url, init) => {
+        bodies.push(String(init?.body));
+        return new Response("{}", { status: 400 });
+      }),
+    });
+    await adapter.stream(request({ model: "my-vision-model", messages: looked }), {
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    });
+    expect(bodies[0]).toContain("An earlier picture from the device's camera, no longer shown");
+    expect(bodies[0]).not.toContain("camera, now.");
+
+    // A model that reads no images, or one off this machine, is never shown a frame: the newest keeps its own note
+    // and says it was not shown, never "look again", which would send it round the camera.
+    for (const [baseUrl, readsImages] of [
+      ["http://127.0.0.1:11434/v1", false],
+      ["https://fixture.invalid/v1", true],
+    ] as const) {
+      const sent: string[] = [];
+      const blind = createAiSdkModelAdapter({
+        connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl, credentialRef: "fixture.apiKey" }],
+        readSecret: async () => "key",
+        resolveMedia: async () => ({ mediaType: "image/jpeg", data: new Uint8Array([1, 2, 3]) }),
+        supportsImages: () => readsImages,
+        fetch: fakeFetch(async (_url, init) => {
+          sent.push(String(init?.body));
+          return new Response("{}", { status: 400 });
+        }),
+      });
+      await blind.stream(request({ model: "my-vision-model", messages: looked }), {
+        signal: new AbortController().signal,
+        onEvent: () => {},
+      });
+      expect(sent[0], baseUrl).toContain("camera, now.");
+      expect(sent[0], baseUrl).not.toContain("look again");
+    }
+  });
+
   it("sends the image as an image the model sees, after the tool result, never as base64 text inside it", async () => {
     const bodies: string[] = [];
     const adapter = createAiSdkModelAdapter({

@@ -51,7 +51,7 @@ async function utilityCandidates(config: BrowserModelConfig, workspaceId: string
 async function localOnly(
   candidates: readonly ModelTarget[],
   locality: ConnectionLocality,
-  role: "extraction" | "main",
+  role: "extraction" | "main" | "vision",
   what: string,
 ): Promise<readonly [ModelTarget, ...ModelTarget[]]> {
   const local: ModelTarget[] = [];
@@ -83,7 +83,9 @@ export async function utilityTarget(
 
 /**
  * The target for acting by sight in `workspaceId`: the first candidate that reads images, else `main`'s (the tool then refuses, naming it).
- * With `localChat` only a local connection is used.
+ * With `localChat` only a local connection is used. The `vision` role comes after `main` — acting by sight wants the best
+ * model that reads images, and a small describer bound to `vision` should not displace a capable `main` — unless
+ * `visionFirst`: describing a picture for a chat whose model reads none, the `vision` role's own job.
  */
 export async function visionTarget(
   config: BrowserModelConfig,
@@ -91,6 +93,7 @@ export async function visionTarget(
   started: ModelTarget,
   readsImages: (target: ModelTarget) => boolean | Promise<boolean>,
   localChat?: ConnectionLocality,
+  visionFirst = false,
 ): Promise<ModelTarget> {
   const bindings = await config.listRoleBindings(workspaceId);
   const own = (await config.getWorkspaceDefault(workspaceId))?.target;
@@ -99,11 +102,14 @@ export async function visionTarget(
   const inherited = inherits ? await config.listRoleBindings(DEFAULT_WORKSPACE_ID) : [];
   const main = (inherits ? inherited : bindings).find((binding) => binding.role === "main");
   const fallback = inherits ? (await config.getWorkspaceDefault(DEFAULT_WORKSPACE_ID))?.target : own;
+  const vision = bindings.find((binding) => binding.role === "vision") ?? inherited.find((binding) => binding.role === "vision");
   const others = [...bindings, ...inherited]
-    .filter((binding) => binding.role !== "main" && binding.role !== "embedding")
+    .filter((binding) => binding.role !== "main" && binding.role !== "embedding" && binding.role !== "vision")
     .map((binding) => binding.target);
+  const seeing = vision === undefined ? [] : [vision.target, ...vision.fallback];
+  const chain = main === undefined ? [] : [main.target, ...main.fallback];
   const candidates = [
-    ...(main === undefined ? [] : [main.target, ...main.fallback]),
+    ...(visionFirst ? [...seeing, ...chain] : [...chain, ...seeing]),
     ...(fallback === undefined ? [] : [fallback]),
     ...others,
   ];
@@ -113,6 +119,6 @@ export async function visionTarget(
     return undefined;
   };
   if (localChat === undefined) return (await firstReading(candidates)) ?? candidates[0] ?? started;
-  const local = await localOnly([...candidates, started], localChat, "main", "model that reads images");
+  const local = await localOnly([...candidates, started], localChat, "vision", "model that reads images");
   return (await firstReading(local)) ?? local[0];
 }

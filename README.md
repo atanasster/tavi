@@ -314,7 +314,7 @@ address, paired once with `tavi display pair`, and a plugin can drive a screen t
 walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
 camera, it can look when you ask what it sees (on a local vision model it takes the
 picture before the model is asked, so the model is asked once, and sizes the picture to
-what `tavi models bench --vision` measured your board reads within `camera.glanceBudgetMs`; `tavi setup vision` names a small, permissively licensed vision model for the board's memory and prints how to fetch, check and serve it; ask for a closer look,
+what `tavi models bench --vision` measured your board reads within `camera.glanceBudgetMs`; `tavi setup vision` names a small, permissively licensed vision model for the board's memory and prints how to fetch, check and serve it as a connection of its own bound to the `vision` role (on a 2 or 4 GB board the default too, which Home looks with), which also describes pictures for a chat whose model reads none; ask for a closer look,
 or at one side of what it sees, and it asks the camera for that; its detector's objects ride along, and "is anyone there?" or "is the door open?" it answers from its sensors with no model) and greet whoever comes in
 (never in its quiet hours, `sensor.quietHours`, which follow your heartbeat's
 hours or default to 22:00–08:00), chime and say so when a smoke alarm or the

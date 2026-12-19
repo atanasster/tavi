@@ -80,7 +80,7 @@ export const welcome = {
   "welcome.roles.fastNotSet": "Отговори, но не стана бърз модел: {message}",
   "welcome.roles.meaning": "Използвай {model} за търсене по смисъл: паметта намира какво имате предвид, не само думите",
   "welcome.roles.embeddingRefused": "Моделът за вграждане не беше зададен.",
-  "welcome.roles.embeddingNotSet": "{model} не беше зададен за търсене по смисъл: {message}. Задайте го в Настройки → Модели → Вграждане.",
+  "welcome.roles.embeddingNotSet": `{model} не беше зададен за търсене по смисъл: {message}. Задайте го като роля за вграждане в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.models")}.`,
   "welcome.roles.embeddingFailed": "{model} не издържа проверката и не беше зададен за търсене по смисъл: {message}.",
   "welcome.roles.meaningNotOn":
     "{model} е моделът за вграждане, но търсенето по смисъл не е включено: {message}. Включете го от „Качество на търсенето“ в настройките на паметта.",

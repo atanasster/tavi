@@ -728,6 +728,26 @@ END`);
       }
     },
   },
+  {
+    // The `vision` role: a model that describes pictures for a chat whose model reads none. SQLite cannot change a
+    // CHECK in place: the table is rebuilt with the same columns and rows (no trigger or index names it).
+    id: "0034_vision_role",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_model_roles_rebuilt (
+  workspace_id   TEXT NOT NULL,
+  role           TEXT NOT NULL CHECK (role IN ('main', 'extraction', 'compaction', 'fast', 'embedding', 'vision')),
+  connection_id  TEXT NOT NULL,
+  model          TEXT NOT NULL,
+  fallback_json  TEXT NOT NULL DEFAULT '[]',
+  updated_at     TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, role)
+)`);
+      const columns = "workspace_id, role, connection_id, model, fallback_json, updated_at";
+      db.exec(`INSERT INTO tavi_model_roles_rebuilt (${columns}) SELECT ${columns} FROM tavi_model_roles`);
+      db.exec("DROP TABLE tavi_model_roles");
+      db.exec("ALTER TABLE tavi_model_roles_rebuilt RENAME TO tavi_model_roles");
+    },
+  },
 ];
 
 /**

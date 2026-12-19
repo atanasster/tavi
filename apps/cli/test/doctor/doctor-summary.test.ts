@@ -23,6 +23,10 @@ describe("doctor's text summary", () => {
     expect(vision({ model: "box/qwen3-4b", readsImages: false, local: true, measured: false, glanceEdge: 448 })).toContain(
       "does not read images",
     );
+    // Home's own model: set-default leaves it, which the line says (SER8 QA: the guide's set-default did not move it).
+    expect(vision({ model: "box/qwen3-4b", readsImages: false, local: true, measured: false, glanceEdge: 448, homeOwn: true })).toContain(
+      "(Home's own model: /model in Home changes it; set-default does not)",
+    );
     expect(vision(null)).toBeUndefined();
   });
 

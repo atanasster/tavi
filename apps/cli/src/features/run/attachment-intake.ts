@@ -70,14 +70,13 @@ const PHOTO_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "im
 /**
  * `artifacts.view_image` calls for a message's photos, run before its turn's first model step
  * (`AdmitInput.firstCalls`), so the first model call already sees them: the first `MAX_FIRST_CALLS` photos of the
- * workspace's, in the order named, and none when the chat's model does not read images (`readsImages`, asked only
- * when there is a photo). The rest stay listed in the prompt for the model to look at, as before.
+ * workspace's, in the order named. A chat whose model reads no images is handed a description of each, or told why
+ * there is none (`artifacts.view_image`'s describer). The rest stay listed in the prompt for the model to look at.
  */
 export async function photoFirstCalls(
   artifacts: Pick<ArtifactRepositoryPort, "getArtifact">,
   workspaceId: string,
   ids: readonly string[] | undefined,
-  readsImages: () => Promise<boolean>,
 ): Promise<readonly FirstCall[]> {
   const photos: string[] = [];
   for (const artifactId of ids ?? []) {
@@ -85,6 +84,6 @@ export async function photoFirstCalls(
     const record = await artifacts.getArtifact(artifactId);
     if (record?.workspaceId === workspaceId && PHOTO_TYPES.has(record.contentType)) photos.push(artifactId);
   }
-  if (photos.length === 0 || !(await readsImages())) return [];
+  if (photos.length === 0) return [];
   return photos.map((artifactId) => ({ tool: "artifacts.view_image", input: { artifactId } }));
 }

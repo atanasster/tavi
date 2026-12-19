@@ -453,7 +453,7 @@ function visionLine(vision: Record<string, unknown>, t: CoreT): string[] {
         typeof vision["glanceMs"] === "number"
           ? t("cli.doctor.visionMeasured", { ms: String(vision["glanceMs"]) })
           : t("cli.doctor.visionUnmeasured"),
-    })}`,
+    })}${vision["homeOwn"] === true ? ` ${t("cli.doctor.visionHomeOwn")}` : ""}`,
   ];
 }
 

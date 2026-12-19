@@ -1,6 +1,7 @@
 import type { ModelConfigPort, ModelConfigRepositoryPort } from "../persistence/internal-contracts.js";
 import {
   MODEL_ROLES,
+  servedByOwnBindingOnly,
   ModelCatalogEntrySchema,
   ModelConnectionSchema,
   ModelLifecycleEntrySchema,
@@ -479,12 +480,12 @@ export class ModelConfigService implements ModelConfigPort {
     }
 
     const binding = this.#repository.getRoleBinding(input.workspaceId, input.role);
-    // Embedding is a different kind of model: a chat model as its default would only fail, so only its own binding counts.
-    if (binding === undefined && input.role === "embedding") {
+    // Embedding and vision are kinds of model a chat default may not be: only their own binding counts.
+    if (binding === undefined && servedByOwnBindingOnly(input.role)) {
       throw new TaviError(
         "NOT_CONFIGURED",
-        `No embedding model is bound in workspace ${input.workspaceId}. ` +
-          "Bind one with `tavi models set-role embedding --connection <id> --model <id>`.",
+        `No ${input.role === "embedding" ? "embedding model" : "vision model (one that reads images)"} is bound in workspace ${input.workspaceId}. ` +
+          `Bind one with \`tavi models set-role ${input.role} --connection <id> --model <id>\`.`,
         { details: { workspaceId: input.workspaceId, role: input.role } },
       );
     }

@@ -219,7 +219,7 @@ export interface ModelUse {
 }
 
 /** What a use asks of a model that replaces a retiring one. */
-export const REPLACEMENT_KINDS = ["agent", "cheap", "embedding", "video"] as const;
+export const REPLACEMENT_KINDS = ["agent", "cheap", "embedding", "video", "vision"] as const;
 export type ReplacementKind = (typeof REPLACEMENT_KINDS)[number];
 
 /** Rhumb's pick for one kind of use. */

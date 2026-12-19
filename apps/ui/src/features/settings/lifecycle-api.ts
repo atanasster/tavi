@@ -31,6 +31,7 @@ const USES: Readonly<Record<ReplacementKind, UiKey>> = {
   cheap: "settings.lifecycle.use.cheap",
   embedding: "settings.lifecycle.use.embedding",
   video: "settings.lifecycle.use.video",
+  vision: "settings.lifecycle.use.vision",
 };
 
 /** The replacements as the banner says them: the provider's choice, then Rhumb's picks; none when there are none. */
@@ -115,6 +116,7 @@ const ROLE_NAMES = {
   compaction: "settings.modelsPage.role.compaction",
   fast: "settings.modelsPage.role.fast",
   embedding: "settings.modelsPage.role.embedding",
+  vision: "settings.modelsPage.role.vision",
 } as const satisfies Readonly<Record<(typeof MODEL_ROLES)[number], UiKey>>;
 
 /** A role's name; a role this page does not know reads as its id. */

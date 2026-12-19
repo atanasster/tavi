@@ -63,6 +63,7 @@ const measuredFor = (directory: string) => ({
   readsImages: true,
   bench: visionBenchOf(directory, "box", "qwen3.5-2b"),
   budgetMs: 4000,
+  own: false,
 });
 
 describe("the vision bench", () => {

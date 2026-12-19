@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { describeImageFor } from "../features/artifacts/describe-image.js";
+import { visionTarget } from "../features/browser/models.js";
 import { SkillService, providerRevision } from "@tavi/runtime";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { builtinImplementationHash } from "../features/models/provider-bindings.js";
@@ -42,6 +45,8 @@ export async function composeResearchTools(composed: HostsContext) {
     builtinPluginIds,
     disabledBuiltins,
     localChatModels,
+    modelAdapter,
+    modelConnectionLocality,
     chatFolders,
     clock,
     currentCredentialRevision,
@@ -89,6 +94,34 @@ export async function composeResearchTools(composed: HostsContext) {
     pdfOffered: tools.get("pdf.read") !== undefined,
     videoFramesAvailable: async (workspaceId) =>
       videoOffered && videoToolsOn((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
+    // A picture for a chat whose model reads none: described by the `vision` role, else the first bound model that
+    // reads images (as acting by sight picks), and only a local one for a local chat.
+    describeImage: async (context, image, signal) =>
+      await describeImageFor(
+        {
+          models: modelAdapter,
+          chatReadsImages: async (call) => await localChatModels.callReadsImages(call),
+          target: async (call) => {
+            // Judged as the browser and desktop vision tools judge it: the chat, and a worker's own run.
+            const local = (await localChatModels.callIsLocal(call)) ? modelConnectionLocality : undefined;
+            return await visionTarget(
+              persistencePort.repositories.modelConfig,
+              call.workspaceId,
+              { connectionId: options.defaultConnectionId, model: options.defaultModel },
+              localChatModels.targetReadsImages,
+              local,
+              true,
+            );
+          },
+          readsImages: localChatModels.targetReadsImages,
+          local: async (target) => (await localChatModels.locality(target.connectionId)) !== "remote",
+          newId: () => randomUUID(),
+          now: nowTimestamp,
+        },
+        context,
+        image,
+        signal,
+      ),
   });
   // An approved skill's body, loaded when it applies: the context lists them by name.
   registerSkillTools(tools, {

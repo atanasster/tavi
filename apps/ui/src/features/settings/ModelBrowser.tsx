@@ -1,4 +1,4 @@
-import { RHUMB_CREDENTIAL_REF } from "@tavi/contracts";
+import { RHUMB_CREDENTIAL_REF, servedByOwnBindingOnly } from "@tavi/contracts";
 import { useState } from "react";
 
 import { hostOf } from "../../lib/format.js";
@@ -54,6 +54,7 @@ const ROLE_PURPOSE: Readonly<Record<ModelRole, UiKey>> = {
   compaction: "settings.modelsPage.purpose.compaction",
   fast: "settings.modelsPage.purpose.fast",
   embedding: "settings.modelsPage.purpose.embedding",
+  vision: "settings.modelsPage.purpose.vision",
 };
 
 /** Which picker is open: the workspace default, or one role. */
@@ -382,8 +383,9 @@ function RolesTable({
   const t = useT();
   const fallback = data.roles.workspaceDefault?.target;
   const rows = roleRows(data.roles);
-  // An unbound embedding role is a choice, not a gap: memory search then matches words alone.
-  const unset = rows.filter((row) => row.source === "unset" && row.role !== "embedding").length;
+  // An unbound embedding or vision role is a choice, not a gap: memory search then matches words alone, and a picture
+  // goes to a chat model that reads images.
+  const unset = rows.filter((row) => row.source === "unset" && !servedByOwnBindingOnly(row.role)).length;
   return (
     <Card
       title={t("settings.modelsPage.roles")}
@@ -459,8 +461,10 @@ function RoleLine({
         <span className="role-purpose meta-sm">{t(ROLE_PURPOSE[row.role])}</span>
       </div>
       <div className="role-target">
-        {row.source === "unset" && row.role === "embedding" ? (
-          <span className="muted">{t("settings.modelsPage.embeddingUnset")}</span>
+        {row.source === "unset" && servedByOwnBindingOnly(row.role) ? (
+          <span className="muted">
+            {t(row.role === "embedding" ? "settings.modelsPage.embeddingUnset" : "settings.modelsPage.visionUnset")}
+          </span>
         ) : row.source === "unset" || row.target === undefined ? (
           <span className="badge badge-warning">{t("settings.modelsPage.notSet")}</span>
         ) : row.source === "default" ? (
@@ -487,16 +491,16 @@ function RoleLine({
         {row.source === "override" ? (
           <RowAction
             disabled={busy !== undefined}
-            // Embedding never falls back to the default: resetting it unbinds its model.
-            // Said as what it does: back to the default, or, for Embedding, no model at all.
+            // Embedding and Vision never fall back to the default: resetting one unbinds its model.
+            // Said as what it does: back to the default, or, for those two, no model at all.
             aria-label={
-              row.role === "embedding"
+              servedByOwnBindingOnly(row.role)
                 ? t("settings.modelsPage.unbindLabel", { role: name })
                 : t("settings.modelsPage.useDefaultLabel", { role: name })
             }
             onClick={onReset}
           >
-            {row.role === "embedding" ? t("settings.modelsPage.clear") : t("settings.modelsPage.useDefault")}
+            {servedByOwnBindingOnly(row.role) ? t("settings.modelsPage.clear") : t("settings.modelsPage.useDefault")}
           </RowAction>
         ) : null}
         <RowAction disabled={busy !== undefined} aria-label={t("settings.modelsPage.setRoleLabel", { role: name })} onClick={onPick}>

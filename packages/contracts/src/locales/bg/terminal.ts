@@ -1040,6 +1040,7 @@ export const terminal = {
   "cli.doctor.visionRemote": "чете изображения, но не е локален, затова кадрите от камерата не му се показват",
   "cli.doctor.visionMeasured": "около {ms} ms за прочитане според измерването",
   "cli.doctor.visionUnmeasured": "не е измерен (tavi models bench --vision)",
+  "cli.doctor.visionHomeOwn": "(собственият модел на Home: сменя се с /model в Home; set-default не го променя)",
   "cli.doctor.transcription": "Преписване на реч (видео и гласови съобщения): {state}",
   "cli.doctor.taint": "Непроверено съдържание: {line}",
   "cli.doctor.webSearch": "Търсене в мрежата: {line}",

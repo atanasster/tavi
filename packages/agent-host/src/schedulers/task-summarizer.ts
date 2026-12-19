@@ -3,6 +3,7 @@ import {
   TASK_SUMMARY_TITLE_MAX,
   TaviError,
   activitySummariesOn,
+  isLocalEndpoint,
   localeOf,
   normaliseUntrustedText,
   type InvocationContext,
@@ -57,22 +58,8 @@ const SUMMARY_ATTEMPT_NUMBER = 1_000_001;
 
 export type ConnectionLocality = "local" | "remote";
 
-/**
- * Whether `baseUrl` names this machine: a loopback host (`localhost`,
- * `*.localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`) or a unix socket.
- */
-export function isLocalEndpoint(baseUrl: string): boolean {
-  const trimmed = baseUrl.trim();
-  if (trimmed.startsWith("/") || /^unix:/i.test(trimmed) || /^http\+unix:/i.test(trimmed)) return true;
-  let host: string;
-  try {
-    host = new URL(trimmed).hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
-  return host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "0.0.0.0" || /^127(?:\.\d{1,3}){3}$/.test(host);
-}
+// Whether a base URL names this machine: in contracts, so the web UI judges a connection as the owner does.
+export { isLocalEndpoint };
 
 /** A connection's locality from what its record says: declared local, or an endpoint on this machine. */
 export function connectionLocality(connection: { readonly baseUrl: string; readonly localOnly?: boolean }): ConnectionLocality {

@@ -66,7 +66,7 @@ export async function composeTools(composed: ChannelsContext) {
     browserMissing,
     browserOffered,
     browserTools,
-    chatIsLocal,
+    localChatModels,
     clock,
     confinement,
     disabledBuiltins,
@@ -97,11 +97,8 @@ export async function composeTools(composed: ChannelsContext) {
   // workspace's extraction model, else its fast one, else its main, else its default, else the owner's.
   // A chat that used or runs on a local connection reads pages with local models only.
   // A worker is judged by its chat too.
-  const localChat = async (context: InvocationContext) => {
-    for (const taskId of new Set([context.chatTaskId ?? context.runId, context.runId]))
-      if (await chatIsLocal(context.workspaceId, taskId)) return modelConnectionLocality;
-    return undefined;
-  };
+  const localChat = async (context: InvocationContext) =>
+    (await localChatModels.callIsLocal(context)) ? modelConnectionLocality : undefined;
   const extraction: BrowserExtractOptions = {
     browser,
     models: modelAdapter,

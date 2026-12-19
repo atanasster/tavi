@@ -407,9 +407,29 @@ export async function composeModels(composed: PluginsContext) {
     const model = await chatModelOf(workspaceId, taskId);
     return model !== undefined && (await targetReadsImages(model));
   };
+  /** A call's chat, or its own run, held local: a worker is judged by its chat and by its own run. */
+  const callIsLocal = async (call: {
+    readonly workspaceId: string;
+    readonly runId: string;
+    readonly chatTaskId?: string | undefined;
+  }): Promise<boolean> => {
+    for (const taskId of new Set([call.chatTaskId ?? call.runId, call.runId])) if (await chatIsLocal(call.workspaceId, taskId)) return true;
+    return false;
+  };
+  /** Whether the model a call runs on reads images: its own run's saved model first (a worker's), else its chat's. */
+  const callReadsImages = async (call: {
+    readonly workspaceId: string;
+    readonly runId: string;
+    readonly chatTaskId?: string | undefined;
+  }): Promise<boolean> => {
+    const model = (await savedTarget(call.workspaceId, call.runId)) ?? (await chatModelOf(call.workspaceId, call.chatTaskId ?? call.runId));
+    return model !== undefined && (await targetReadsImages(model));
+  };
   const localChatModels = {
     chatModelOf,
     readsImages,
+    callIsLocal,
+    callReadsImages,
     targetReadsImages,
     isLocal: chatIsLocal,
     areLocal: chatsAreLocal,

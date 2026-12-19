@@ -52,10 +52,15 @@ describe("the vision model a machine is offered", () => {
       `curl -fL -o '${at(choice.projector.name)}' https://huggingface.co/${choice.repository}/resolve/main/${choice.projector.name}`,
       `echo '${choice.model.sha256}  ${at(choice.model.name)}' | sha256sum -c -`,
       `echo '${choice.projector.sha256}  ${at(choice.projector.name)}' | sha256sum -c -`,
-      `llama-server -m '${at(choice.model.name)}' --mmproj '${at(choice.projector.name)}' -c 16384`,
-      "tavi setup --non-interactive --preset llamacpp",
+      `llama-server -m '${at(choice.model.name)}' --mmproj '${at(choice.projector.name)}' -c 16384 --port 9941 --alias qwen3.5-2b --jinja`,
+      // Its own connection and the vision role; on a board's tier its one model, the default too, which Home reads the camera with.
+      "tavi models add vision --base-url http://127.0.0.1:9941/v1 --model qwen3.5-2b --local-only",
+      "tavi models set-role vision --connection vision --model qwen3.5-2b",
+      "tavi models set-default --connection vision --model qwen3.5-2b",
     ]);
     const lines = visionSetupLines(plan).join("\n");
+    expect(plan.board).toBe(true);
+    expect(lines).toContain("/model vision qwen3.5-2b");
     expect(lines).toContain("Qwen3.5 2B (Apache-2.0)");
     expect(lines).toContain("Provisional");
     // A Mac checks with shasum; a named tier is said to be one.
@@ -64,7 +69,16 @@ describe("the vision model a machine is offered", () => {
     expect(mac.commands.some((command) => command.endsWith("| shasum -a 256 -c -"))).toBe(true);
     expect(visionSetupLines(mac)[0]).toContain("named with --tier");
     // A larger machine is served a context for Tavi's full tools, a board one for the device profile's.
-    expect(mac.commands.some((command) => command.endsWith("-c 65536"))).toBe(true);
+    expect(mac.commands.some((command) => command.includes("-c 65536 "))).toBe(true);
+    // Above a board's tiers the default stays; a GPU the chat model shares: the CPU flags; WSL: its memory is the VM's.
+    expect(mac.board).toBe(false);
+    expect(mac.commands.some((command) => command.startsWith("tavi models set-default"))).toBe(false);
+    const macLines = visionSetupLines(mac).join("\n");
+    expect(macLines).toContain("-ngl 0 --no-mmproj-offload");
+    expect(macLines).toContain("not the vision role");
+    expect(lines).not.toContain("This is WSL");
+    const wsl = visionSetupPlan({ totalBytes: 8 * GIB, platform: "linux", arch: "x64", dataDirectory: "/d", wsl: true });
+    expect(visionSetupLines(wsl).join("\n")).toContain("This is WSL: it reads the memory WSL gives its VM");
     expect(lines).toContain("16K context (enough for the compact tools of the device profile");
   });
 

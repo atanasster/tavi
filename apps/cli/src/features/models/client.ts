@@ -25,7 +25,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { join, resolve } from "node:path";
-import { totalmem } from "node:os";
+import { release, totalmem } from "node:os";
 import { benchVisionAndRecord } from "./vision-bench.js";
 import { visionSetupLines, visionSetupPlan } from "./vision-setup.js";
 import { glanceBudgetMsOf } from "../device/home-vision.js";
@@ -66,6 +66,8 @@ export async function modelsCommand(
       arch: process.arch,
       dataDirectory: options.dataDirectory,
       ...(options.visionTier === undefined ? {} : { tier: options.visionTier }),
+      // WSL's kernel names itself: its memory is its VM's, which the plan says.
+      wsl: process.platform === "linux" && /microsoft/i.test(release()),
     });
     if (options.json !== true) {
       io.stdout(`${visionSetupLines(plan).join("\n")}\n`);

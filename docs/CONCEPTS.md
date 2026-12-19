@@ -320,7 +320,8 @@ Every task can:
   finds only that group's own earlier chats. It is not offered while memory is
   paused, and a delegated worker never gets it.
 - **Look at an approved image** (`artifacts.view_image`): a vision-capable
-  model sees the image; any other reads only its text fields.
+  model sees the image; any other reads a description written by a model that
+  reads images (the `vision` role first), or is told none could be made.
 - **Read and write files** in its chat's folders (next section).
 
 ## Working folders and the file tools

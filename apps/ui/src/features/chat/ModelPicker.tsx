@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import { isEmbeddingModel } from "@tavi/contracts";
+import { isEmbeddingModel, isLocalEndpoint } from "@tavi/contracts";
 
 import { Icon } from "../../ui/Icon.js";
 import { StatusNote } from "../../ui/Parts.js";
@@ -56,12 +56,15 @@ export function ModelPicker({
   target,
   onPick,
   onManage,
+  onLocal,
 }: {
   /** The chat's model as the strip names it: `connection/model`. */
   readonly target: string | undefined;
   /** A model was picked: its note, or why it was not saved. */
   readonly onPick: (connectionId: string, model: string) => Promise<Outcome<string | undefined>>;
   readonly onManage: () => void;
+  /** Whether the chat's model is on a local connection, as the catalog says: photos are sized for it. */
+  readonly onLocal?: (local: boolean) => void;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
@@ -87,6 +90,15 @@ export function ModelPicker({
   const selectedModel =
     models.find((entry) => `${entry.connectionId}/${entry.modelId}` === target) ??
     (target !== undefined ? models.find((entry) => entry.modelId === target) : undefined);
+  // Whether the chat's model is on a local server, as the owner judges it: the composer sizes photos for it.
+  const selectedConnection = data?.connections.find((connection) => connection.connectionId === selectedModel?.connectionId);
+  // An older owner's list may name no base URL: such a connection is judged by its mark alone.
+  const local =
+    selectedConnection !== undefined &&
+    (selectedConnection.localOnly === true || isLocalEndpoint((selectedConnection.baseUrl as string | undefined) ?? ""));
+  useEffect(() => {
+    onLocal?.(local);
+  }, [local, onLocal]);
 
   const pick = async (value: string): Promise<void> => {
     const model = models.find((entry) => `${entry.connectionId}/${entry.modelId}` === value);

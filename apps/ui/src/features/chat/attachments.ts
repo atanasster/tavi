@@ -108,10 +108,12 @@ export async function shrinkPhoto(file: File, longEdge: number = imageBudgetOf()
   }
 }
 
-export async function readAttachment(chosen: File): Promise<Attachment> {
+/** `chosen` as attached; a photo within `photoLongEdge` on its longer side (`imageBudgetOf`, smaller for a local chat). */
+export async function readAttachment(chosen: File, photoLongEdge: number = imageBudgetOf().longEdge): Promise<Attachment> {
   const named = `.${chosen.name.split(".").at(-1)?.toLowerCase()}`;
   // A photo is shrunk before anything else is asked of it: the cap applies to what is sent.
-  const file = IMAGE_FILE_ACCEPT.split(",").includes(named) || IMAGE_TYPES.includes(chosen.type) ? await shrinkPhoto(chosen) : chosen;
+  const file =
+    IMAGE_FILE_ACCEPT.split(",").includes(named) || IMAGE_TYPES.includes(chosen.type) ? await shrinkPhoto(chosen, photoLongEdge) : chosen;
   const extension = `.${file.name.split(".").at(-1)?.toLowerCase()}`;
   const media: UploadAttachment["media"] | undefined =
     extension === ".pdf" || file.type === "application/pdf"

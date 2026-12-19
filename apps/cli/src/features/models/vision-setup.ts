@@ -22,7 +22,24 @@ export interface VisionSetupPlan {
   readonly contextTokens: number;
   /** The shell commands (PowerShell on Windows), in order: fetch, check, serve, connect. */
   readonly commands: readonly string[];
+  /** The model's name as it is served (`--alias`) and connected. */
+  readonly alias: string;
+  /** Whether this is WSL, whose memory is its VM's, not the machine's. */
+  readonly wsl: boolean;
+  /** A 2 or 4 GB board's tier: its one model is made the default too, so Home reads the camera with it. */
+  readonly board: boolean;
 }
+
+/**
+ * The port the vision model is served on: not llama.cpp's own default, and not the `llamacpp` preset's 9931, which a
+ * chat model's server (or llama-swap) may hold already (SER8 QA).
+ */
+export const VISION_PORT = 9941;
+/** The connection the vision model is added as: its own, beside the chat model's, never the default. */
+export const VISION_CONNECTION_ID = "vision";
+
+/** A choice's served name: its label in lower case, words joined by hyphens (`Qwen3.5 2B` → `qwen3.5-2b`). */
+export const visionAliasOf = (choice: VisionModelChoice): string => choice.label.toLowerCase().replaceAll(/\s+/g, "-");
 
 /**
  * The `llama-server` context a tier's model is served with. A board of 2 or 4 GB runs the device profile, whose compact
@@ -41,6 +58,8 @@ export function visionSetupPlan(machine: {
   readonly arch: string;
   readonly dataDirectory: string;
   readonly tier?: VisionTier;
+  /** WSL: its memory is what the VM is given, so the tier read from it may be smaller than the machine's. */
+  readonly wsl?: boolean;
 }): VisionSetupPlan {
   const tier = machine.tier ?? visionTierOf(machine.totalBytes);
   const choice = VISION_MODELS[tier];
@@ -56,6 +75,10 @@ export function visionSetupPlan(machine: {
     return machine.platform === "darwin" ? `echo ${line} | shasum -a 256 -c -` : `echo ${line} | sha256sum -c -`;
   };
   const files = [choice.model, choice.projector];
+  const alias = visionAliasOf(choice);
+  // A 2 or 4 GB board runs one model, which is its chat's and Home's: the camera's frames go to Home's own model, never
+  // through the `vision` role, so there the model is made the default as well.
+  const board = tier === "2gb" || tier === "4gb";
   return {
     tier,
     tierFrom: machine.tier === undefined ? "memory" : "flag",
@@ -68,9 +91,15 @@ export function visionSetupPlan(machine: {
       windows ? `New-Item -ItemType Directory -Force -Path ${word(directory)}` : `mkdir -p ${word(directory)}`,
       ...files.map((file) => `${windows ? "curl.exe" : "curl"} -fL -o ${path(file)} ${visionFileUrl(choice, file)}`),
       ...files.map(check),
-      `llama-server -m ${path(choice.model)} --mmproj ${path(choice.projector)} -c ${String(VISION_CONTEXT_TOKENS[tier])}`,
-      "tavi setup --non-interactive --preset llamacpp",
+      `llama-server -m ${path(choice.model)} --mmproj ${path(choice.projector)} -c ${String(VISION_CONTEXT_TOKENS[tier])} --port ${String(VISION_PORT)} --alias ${alias} --jinja`,
+      // A connection of its own, and the `vision` role: above a board's tiers the chat model and the default stay as they are.
+      `tavi models add ${VISION_CONNECTION_ID} --base-url http://127.0.0.1:${String(VISION_PORT)}/v1 --model ${alias} --local-only`,
+      `tavi models set-role vision --connection ${VISION_CONNECTION_ID} --model ${alias}`,
+      ...(board ? [`tavi models set-default --connection ${VISION_CONNECTION_ID} --model ${alias}`] : []),
     ],
+    alias,
+    board,
+    wsl: machine.wsl === true,
   };
 }
 
@@ -88,9 +117,26 @@ export function visionSetupLines(plan: VisionSetupPlan): readonly string[] {
           "Provisional: not yet run on a board of this tier, so nothing is claimed about how fast it reads. `tavi models bench --vision` measures it on yours.",
         ]),
     "",
-    `Fetch it, check it against its pinned SHA-256, serve it with a ${String(plan.contextTokens / 1024)}K context${plan.contextTokens < 49_152 ? " (enough for the compact tools of the device profile, not Tavi's full tools)" : ""}, and connect it:`,
+    ...(plan.wsl
+      ? [
+          `This is WSL: it reads the memory WSL gives its VM (set in .wslconfig), not the machine's. Name the machine's tier with --tier, or run \`tavi setup vision\` where the model will run.`,
+        ]
+      : []),
+    "",
+    plan.board
+      ? `Fetch it, check it against its pinned SHA-256, serve it on port ${String(VISION_PORT)} with a ${String(plan.contextTokens / 1024)}K context (enough for the compact tools of the device profile, not Tavi's full tools), and connect it as the board's one model: the vision role and the default, so Home reads the camera's pictures with it:`
+      : `Fetch it, check it against its pinned SHA-256, serve it on port ${String(VISION_PORT)} with a ${String(plan.contextTokens / 1024)}K context, and connect it as a connection of its own, bound to the vision role, which describes pictures for a chat whose model reads none (your chat model and default stay as they are):`,
     ...plan.commands.map((command) => `  ${command}`),
     "",
-    "Then measure it: `tavi setup vision --connection <id>` (or `tavi models bench --vision <id>`), and a device's glance is sized to what it reads within camera.glanceBudgetMs.",
+    ...(plan.board
+      ? [
+          `Home keeps a model of its own once it has one: if \`tavi doctor\`'s Vision line names another, change Home's with \`/model ${VISION_CONNECTION_ID} ${plan.alias}\` in Home, which set-default does not touch.`,
+        ]
+      : [
+          "If the chat model's server uses the same GPU, add `-ngl 0 --no-mmproj-offload` to llama-server to run the vision model on the CPU: two models loading into one GPU can run it out of memory.",
+          "A device's camera shows its pictures to Home's own model, not the vision role: to look through a camera, Home's model must read images itself.",
+        ]),
+    "",
+    `Then measure it: \`tavi setup vision --connection ${VISION_CONNECTION_ID}\` (or \`tavi models bench --vision ${VISION_CONNECTION_ID}\`); a device's glance is sized to what Home's model reads within camera.glanceBudgetMs.`,
   ];
 }

@@ -149,12 +149,6 @@ export interface RunDependencies {
   readonly target: OwnerModelTarget;
   /** What a run's `model` is checked against and saved through as the chat's own; absent, a `model` is refused. */
   readonly taskRouting?: Pick<TaskRoutingPort, "accepts" | "choose">;
-  /**
-   * Whether the model the chat runs on reads images: `chosen` when the message chose one, else the chat's own
-   * (`taskId`, Home's), else the default. A message's photos are then looked at before the first model step.
-   * Absent: they are listed for the model to look at, as before.
-   */
-  readonly readsImages?: (workspaceId: string, taskId: string | undefined, chosen: ModelTarget | undefined) => Promise<boolean>;
   /** Which chats are local: a side chat of one stays on a local model. Absent: none is. */
   readonly localChats?: Pick<LocalChatModels, "isLocal" | "locality" | "localTargetOf" | "ideaModel">;
   /** This owner's session: a lease it holds is a turn running here. */
@@ -660,18 +654,13 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   const seed = parent === undefined ? undefined : await sideChatSeedOf(deps, parent, notice);
   // A side chat begins with what its parent's words carry: the parent's label (and a replied-to run's), as it is.
   const admittedContext: InvocationContext = seed?.label === undefined ? context : { ...context, inheritedLabel: seed.label };
-  // Looked at before the first model step: the owner's own calls (a device's look), else the message's photos when
-  // the chat's model reads images. A failed read of either only leaves the model to look itself, as before.
+  // Looked at before the first model step: the owner's own calls (a device's look), else the message's photos (a chat
+  // whose model reads no images is handed their description). A failed read only leaves the model to look itself.
   const firstCalls: readonly FirstCall[] =
     owner.firstCalls ??
-    (deps.artifacts === undefined || deps.readsImages === undefined || request.attachments === undefined
+    (deps.artifacts === undefined || request.attachments === undefined
       ? []
-      : await photoFirstCalls(
-          deps.artifacts,
-          request.workspaceId,
-          request.attachments,
-          async () => (await deps.readsImages?.(request.workspaceId, homeTaskId, savedModel)) === true,
-        ).catch((error: unknown) => {
+      : await photoFirstCalls(deps.artifacts, request.workspaceId, request.attachments).catch((error: unknown) => {
           deps.log("warn", "a message's photos could not be looked at ahead of its turn; the model is left to look", {
             reason: errorMessage(error),
           });

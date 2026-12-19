@@ -3411,11 +3411,6 @@ async function dispatchCommand(
           taskRouting: runtime.taskRouting,
           // A side chat of a local chat stays on a local model.
           localChats: runtime.localChats,
-          // A message's photos are looked at before its first model step when the chat's model reads images.
-          readsImages: async (workspaceId, taskId, chosen) =>
-            chosen === undefined
-              ? await runtime.localChats.readsImages(workspaceId, taskId)
-              : await runtime.localChats.targetReadsImages(chosen),
           ownerSession: runtime.ownerSession,
           reserveSubscription: () =>
             openSubscription(
