@@ -11,6 +11,20 @@ import {
 } from "./openai-stream-compat.js";
 import { isOllamaBaseUrl, withOllamaKeepAlive } from "./ollama-keep-alive.js";
 
+/** The longest one model call may stream, however steadily: a reply that has not ended by then never will. */
+export const MODEL_CALL_MAX_MS = 30 * 60_000;
+/** The output a call asking for no cap is held to before it counts as runaway. */
+export const RUNAWAY_DEFAULT_TOKENS = 65_536;
+
+/**
+ * When a stream counts as runaway: more output chunks than a quarter over the tokens asked for (a server sends at
+ * most one chunk a token, often fewer), or more characters than sixteen a token. Each with a little room.
+ */
+export function runawayCeiling(maxOutputTokens: number | undefined): { readonly parts: number; readonly chars: number } {
+  const tokens = maxOutputTokens ?? RUNAWAY_DEFAULT_TOKENS;
+  return { parts: Math.ceil(tokens * 1.25) + 256, chars: tokens * 16 + 4_096 };
+}
+
 export { OLLAMA_KEEP_ALIVE_PATTERN } from "./ollama-keep-alive.js";
 export { createModelScheduler, type ModelScheduler, type ModelSchedulerStatus } from "./scheduler.js";
 import { openaiExplicitCacheModel, type CallCachePolicy } from "./prompt-cache.js";
@@ -747,6 +761,42 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       });
 
       const parts = result.fullStream[Symbol.asyncIterator]();
+      // A server that never stops (a looping local model, a broken stream) is cut off: past the tokens asked for, with
+      // room for servers that send several tokens a chunk, or past the longest a call may run.
+      // The cap counted is the one the server was sent: the Responses wire sends none.
+      const sentCap = connection.wireApi === "responses" ? undefined : request.maxOutputTokens;
+      const outputCeiling = runawayCeiling(sentCap);
+      const callEndsBy = Date.now() + MODEL_CALL_MAX_MS;
+      const pastOutputCap = (): ModelError => ({
+        code: "provider",
+        message:
+          sentCap === undefined
+            ? `The model kept generating past ${String(RUNAWAY_DEFAULT_TOKENS)} tokens with no end; the reply was cut off`
+            : `The model kept generating past the ${String(sentCap)} tokens asked for; the reply was cut off`,
+        retryable: false,
+      });
+      const pastCallLimit = (): ModelError => ({
+        code: "provider",
+        message: `The model call ran past ${String(MODEL_CALL_MAX_MS / 60_000)} minutes; the reply was cut off`,
+        retryable: false,
+      });
+      let outputParts = 0;
+      let outputChars = 0;
+      const runaway = (delta: string): boolean => {
+        outputParts += 1;
+        outputChars += delta.length;
+        const over = outputParts > outputCeiling.parts || outputChars > outputCeiling.chars;
+        if (!over && Date.now() <= callEndsBy) return false;
+        stallError = over ? pastOutputCap() : pastCallLimit();
+        stall.abort();
+        return true;
+      };
+      // Lines the SDK drops (a local server's reasoning) count too: a model thinking forever streams no part at all.
+      wire.onDataLine = (lines) => {
+        if (stallError !== undefined || lines <= outputCeiling.parts) return;
+        stallError = pastOutputCap();
+        stall.abort();
+      };
       let started = false;
       let callerAborted = false;
       // One first-output deadline for the whole call: the SDK's own parts before the reply do not restart it.
@@ -754,13 +804,19 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       let lastPartAt = Date.now();
       // A data line the transport read counts too: a thinking model on Ollama streams its reasoning in a field the SDK
       // drops, and the SDK holds every part back until the reply's first words, which can be minutes away.
+      // Never past the longest a call may run, however steadily data the SDK drops keeps arriving.
       const deadlineAt = (): number => {
         const heard = wire.lastDataAt;
-        if (started) return Math.max(lastPartAt, heard ?? 0) + deadlines.idleMs;
-        return heard === undefined ? firstByteBy : heard + deadlines.idleMs;
+        if (started) return Math.min(Math.max(lastPartAt, heard ?? 0) + deadlines.idleMs, callEndsBy);
+        return Math.min(heard === undefined ? firstByteBy : heard + deadlines.idleMs, callEndsBy);
       };
       for (;;) {
         const next = await nextWithin(parts, deadlineAt, streamOptions.signal, () => {
+          if (Date.now() >= callEndsBy) {
+            stallError = pastCallLimit();
+            stall.abort();
+            return;
+          }
           stallError = {
             code: "provider",
             message:
@@ -786,6 +842,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
         }
         switch (part.type) {
           case "text-delta": {
+            if (runaway(part.text)) break;
             const previous = text.get(part.id) ?? "";
             text.set(part.id, previous + part.text);
             streamOptions.onEvent({
@@ -794,6 +851,10 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
               blockId: part.id,
               text: part.text,
             });
+            break;
+          }
+          case "tool-input-delta": {
+            runaway(part.delta);
             break;
           }
           case "tool-input-start": {
@@ -829,6 +890,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
           // A native connection's thinking, kept whole with its signature to send back.
           case "reasoning-start":
           case "reasoning-delta": {
+            if (part.type === "reasoning-delta" && runaway(part.text)) break;
             if (!native) break;
             const block = reasoning.get(part.id) ?? { text: "", model: request.model };
             if (part.type === "reasoning-delta") block.text += part.text;
@@ -848,6 +910,11 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
           }
           default:
             break;
+        }
+        // Cut off as runaway: the iterator is let go here, never awaited again, so a later stall cannot replace why.
+        if (stallError !== undefined) {
+          parts.return?.().catch(() => {});
+          break;
         }
       }
 

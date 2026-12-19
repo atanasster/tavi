@@ -298,7 +298,10 @@ over. A model's thinking counts as output even where the stream carries it in a
 field of its own, as Ollama's does. A slow endpoint can be given longer with
 `tavi models add <id> ... --first-byte-timeout <seconds>` and
 `--idle-timeout <seconds>` (1 to 3600; `default` puts one back); the setting
-is kept across edits while the endpoint stays the same.
+is kept across edits while the endpoint stays the same. A reply that never
+ends (a local model caught in a loop) is cut off once it streams well past the
+output tokens asked for (65,536 when none were), reasoning included, or after
+30 minutes, and the call fails saying so.
 
 A local server's context length is its own setting, not the model's: Ollama
 runs every model at 4,096 tokens unless told otherwise, and Tavi's prompt with

@@ -121,6 +121,9 @@ export interface WireObservation {
    * the SDK reads a line of reasoning in a field it does not know, such as Ollama's `reasoning`, as no output at all.
    */
   lastDataAt?: number;
+  /** How many `data:` lines the stream carried, reasoning the SDK drops among them; told to `onDataLine` as each arrives. */
+  dataLines?: number;
+  onDataLine?: (lines: number) => void;
   /** The prompt's text as sent, in characters: its messages' words and the tool definitions, never an image's bytes. */
   promptChars?: { readonly weighted: number; readonly raw: number };
 }
@@ -647,7 +650,11 @@ export function createOpenAiCompatibleTransport(
             // The line's own trailing `\r` (CRLF streams) is re-added below.
             const hasCr = line.endsWith("\r");
             const body = hasCr ? line.slice(0, -1) : line;
-            if (observation !== undefined && body.startsWith("data:")) observation.lastDataAt = Date.now();
+            if (observation !== undefined && body.startsWith("data:")) {
+              observation.lastDataAt = Date.now();
+              observation.dataLines = (observation.dataLines ?? 0) + 1;
+              observation.onDataLine?.(observation.dataLines);
+            }
             observeUsage(body);
             const replaced = patchToolCallIndexes(body, extras, pending);
             out.push(`${replaced ?? body}${hasCr ? "\r" : ""}`);

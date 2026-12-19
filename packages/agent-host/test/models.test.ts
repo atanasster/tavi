@@ -23,6 +23,8 @@ import {
   modelReadsImages,
   openaiReasoningModel,
   readRetryAfterMs,
+  runawayCeiling,
+  RUNAWAY_DEFAULT_TOKENS,
   streamDeadlinesOf,
   systemInstructions,
   toModelError,
@@ -3095,5 +3097,71 @@ describe("a server that cuts the prompt to fit its context", () => {
     // A cache hit: 2,875 tokens read fresh and 29,000 from the cache, the whole prompt.
     const cached = await adapterReporting(2875, 29_000).stream(long, { signal: new AbortController().signal, onEvent: () => {} });
     expect(cached).toMatchObject({ status: "completed", text: "How can I help you today?" });
+  });
+});
+
+describe("a stream that never ends", () => {
+  it("cuts a reply off past the tokens it asked for, saying so, instead of streaming forever", async () => {
+    // A looping local server: words with no finish, far past a 10-token cap.
+    const chunks = Array.from({ length: 2_000 }, () => textChunk("la ", null));
+    let deltas = 0;
+    const adapter = createAiSdkModelAdapter({
+      connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://localhost:18234/v1", credentialRef: "k" }],
+      readSecret: async () => "test-key",
+      fetch: fakeFetch(async () => new Response(sse(chunks), { status: 200, headers: { "content-type": "text/event-stream" } })),
+    });
+    const outcome = await adapter.stream(request({ maxOutputTokens: 10 }), {
+      signal: new AbortController().signal,
+      onEvent: (event) => {
+        if (event.type === "text.delta") deltas += 1;
+      },
+    });
+    expect(outcome).toMatchObject({ status: "failed", error: { code: "provider", retryable: false } });
+    expect(outcome.error?.message).toContain("kept generating past the 10 tokens asked for");
+    const ceiling = runawayCeiling(10);
+    // A fake whole body is read line by line by the transport first, so its line count cuts it before the SDK's parts.
+    expect(deltas).toBeLessThanOrEqual(ceiling.parts);
+  });
+
+  const endless = (chunks: readonly unknown[]) =>
+    createAiSdkModelAdapter({
+      connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://localhost:18234/v1", credentialRef: "k" }],
+      readSecret: async () => "test-key",
+      fetch: fakeFetch(async () => new Response(sse(chunks), { status: 200, headers: { "content-type": "text/event-stream" } })),
+    });
+
+  it("counts characters too, for a server that sends many tokens a chunk", async () => {
+    const huge = Array.from({ length: 20 }, () => textChunk("x".repeat(1_000), null));
+    const outcome = await endless(huge).stream(request({ maxOutputTokens: 10 }), {
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    });
+    expect(outcome).toMatchObject({ status: "failed", error: { code: "provider", retryable: false } });
+    expect(runawayCeiling(10).chars).toBeLessThan(20_000);
+  });
+
+  it("counts the reasoning a server streams, and says no cap was asked for when none was", async () => {
+    const thinking = Array.from({ length: 300 }, () => ({
+      id: "chatcmpl-stub",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "stub-model",
+      choices: [{ index: 0, delta: { role: "assistant", reasoning_content: "hmm " }, finish_reason: null }],
+    }));
+    const capped = await endless(thinking).stream(request({ maxOutputTokens: 10 }), {
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    });
+    expect(capped).toMatchObject({ status: "failed" });
+    expect(capped.error?.message).toContain("past the 10 tokens asked for");
+    expect(runawayCeiling(undefined)).toEqual(runawayCeiling(RUNAWAY_DEFAULT_TOKENS));
+  });
+
+  it("lets a reply within its cap complete", async () => {
+    const outcome = await endless([...Array.from({ length: 8 }, () => textChunk("la ", null)), textChunk("", "stop")]).stream(
+      request({ maxOutputTokens: 10 }),
+      { signal: new AbortController().signal, onEvent: () => {} },
+    );
+    expect(outcome.status).toBe("completed");
   });
 });
