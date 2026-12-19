@@ -122,7 +122,7 @@ export interface WireObservation {
    */
   lastDataAt?: number;
   /** The prompt's text as sent, in characters: its messages' words and the tool definitions, never an image's bytes. */
-  promptChars?: number;
+  promptChars?: { readonly weighted: number; readonly raw: number };
 }
 
 /**
@@ -137,8 +137,13 @@ export function observedFetch(transport: typeof globalThis.fetch, observation: W
   return (input, init) => transport(input, { ...init, [WIRE_OBSERVATION]: observation } as RequestInit);
 }
 
-/** A Chat Completions body's prompt text in characters: each message's text and the tools as sent, no images. */
-export function promptTextChars(body: unknown): number | undefined {
+/**
+ * A Chat Completions body's prompt text in characters: each message's text and tool calls, no images, and the tool
+ * definitions, `raw` at their JSON length and `weighted` at half of it, as `truncatedPromptReason` tells a cut prompt by. A chat template renders tools in its own
+ * form (gpt-oss's as a compact TypeScript namespace, ~9 characters a token, against 3–4 for prose), so their JSON
+ * overstates the tokens a server reads for them.
+ */
+export function promptTextChars(body: unknown): { readonly weighted: number; readonly raw: number } | undefined {
   if (typeof body !== "string") return undefined;
   let parsed: unknown;
   try {
@@ -149,7 +154,8 @@ export function promptTextChars(body: unknown): number | undefined {
   if (parsed === null || typeof parsed !== "object") return undefined;
   const { messages, tools } = parsed as { readonly messages?: unknown; readonly tools?: unknown };
   if (!Array.isArray(messages)) return undefined;
-  let chars = Array.isArray(tools) ? JSON.stringify(tools).length : 0;
+  const toolChars = Array.isArray(tools) ? JSON.stringify(tools).length : 0;
+  let chars = 0;
   for (const message of messages as unknown[]) {
     const content = (message as { readonly content?: unknown } | null)?.content;
     if (typeof content === "string") chars += content.length;
@@ -161,25 +167,32 @@ export function promptTextChars(body: unknown): number | undefined {
     const calls = (message as { readonly tool_calls?: unknown } | null)?.tool_calls;
     if (Array.isArray(calls)) chars += JSON.stringify(calls).length;
   }
-  return chars;
+  return { weighted: chars + Math.round(toolChars / 2), raw: chars + toolChars };
 }
 
 /**
  * Why a reply cannot be trusted when the server read far less of the prompt than was sent: fewer than one token per
- * eight characters, where text runs three to four. A local server does this silently when its context is smaller than
- * the prompt (Ollama's default is 4,096 tokens), and its reply then answers whatever end of the prompt it kept.
+ * eight characters as `promptTextChars` weighs them (prose runs three to four a token, a template's tools up to
+ * nine). A local server does this silently when its context is smaller than the prompt (Ollama's default is 4,096
+ * tokens), and its reply then answers whatever end of the prompt it kept.
  */
-export function truncatedPromptReason(promptTokens: number | undefined, promptChars: number | undefined): string | undefined {
+export function truncatedPromptReason(
+  promptTokens: number | undefined,
+  promptChars: { readonly weighted: number; readonly raw: number } | undefined,
+): string | undefined {
   // Under 16,000 characters a prompt fits the smallest context a server runs (4,096 tokens), and a short count is noise.
-  if (promptTokens === undefined || promptTokens === 0 || promptChars === undefined || promptChars < 16_000) return undefined;
-  if (promptTokens * 8 >= promptChars) return undefined;
-  const sent = Math.round(promptChars / 4 / 1000);
+  if (promptTokens === undefined || promptTokens === 0 || promptChars === undefined || promptChars.weighted < 16_000) return undefined;
+  if (promptTokens * 8 >= promptChars.weighted) return undefined;
+  // The size to ask for, from the whole prompt: a template that sends tools as JSON reads them at three to four a token.
+  const raw = promptChars.raw;
+  const sent = Math.round(raw / 4 / 1000);
   // Room for the prompt and a reply, at a size servers offer.
-  const needed = Math.max(8, 2 ** Math.ceil(Math.log2(((promptChars / 4) * 1.25) / 1000)));
+  const needed = Math.max(8, 2 ** Math.ceil(Math.log2(((raw / 4) * 1.25) / 1000)));
   return (
     `The model server read only ${promptTokens.toLocaleString("en-US")} tokens of a prompt of about ${String(sent)}K: ` +
     "its context is smaller than the prompt, so it cut the request and its reply would not answer it. " +
-    `Raise the server's context length to ${String(needed)}K or more — on Ollama, in its Settings (Context length) or with OLLAMA_CONTEXT_LENGTH.`
+    `Raise the server's context length to ${String(needed)}K or more: on Ollama in its Settings (Context length) or with OLLAMA_CONTEXT_LENGTH, ` +
+    "on llama.cpp with -c / --ctx-size, on LM Studio in the model's load settings (Context Length)."
   );
 }
 

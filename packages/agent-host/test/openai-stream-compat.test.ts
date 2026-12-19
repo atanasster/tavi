@@ -520,7 +520,9 @@ describe("observedFetch", () => {
 });
 
 describe("a prompt the server cut", () => {
-  it("counts a body's message text and tools, never an image's bytes", () => {
+  const chars = (count: number) => ({ weighted: count, raw: count });
+
+  it("counts a body's message text, and its tools at half weight, never an image's bytes", () => {
     const body = JSON.stringify({
       messages: [
         { role: "system", content: "abcd" },
@@ -534,14 +536,41 @@ describe("a prompt the server cut", () => {
       ],
       tools: [{ type: "function" }],
     });
-    expect(promptTextChars(body)).toBe(6 + JSON.stringify([{ type: "function" }]).length);
+    const toolChars = JSON.stringify([{ type: "function" }]).length;
+    expect(promptTextChars(body)).toEqual({ weighted: 6 + Math.round(toolChars / 2), raw: 6 + toolChars });
     expect(promptTextChars("not json")).toBeUndefined();
   });
 
   it("explains a count far under what was sent, and lets a plausible or short one be", () => {
-    expect(truncatedPromptReason(2051, 110_000)).toContain("Raise the server's context length to 64K or more");
-    expect(truncatedPromptReason(25_000, 110_000)).toBeUndefined();
-    expect(truncatedPromptReason(10, 12_000)).toBeUndefined();
-    expect(truncatedPromptReason(undefined, 110_000)).toBeUndefined();
+    expect(truncatedPromptReason(2051, chars(110_000))).toContain("Raise the server's context length to 64K or more");
+    expect(truncatedPromptReason(25_000, chars(110_000))).toBeUndefined();
+    expect(truncatedPromptReason(10, chars(12_000))).toBeUndefined();
+    expect(truncatedPromptReason(undefined, chars(110_000))).toBeUndefined();
+    // The advice names each local server's own setting.
+    expect(truncatedPromptReason(2051, chars(110_000))).toContain("on llama.cpp with -c / --ctx-size");
+  });
+
+  it("lets gpt-oss on llama.cpp be, whose template renders a large tool list in far fewer tokens than its JSON", () => {
+    // SER8 (native Windows): 13,222 tokens read for ~116K characters, most of them the full tool list as JSON.
+    const tools = Array.from({ length: 180 }, (_, index) => ({
+      type: "function",
+      function: { name: `tool_${String(index)}`, description: "d".repeat(400), parameters: { type: "object", properties: {} } },
+    }));
+    const body = JSON.stringify({
+      messages: [
+        { role: "system", content: "s".repeat(30_000) },
+        { role: "user", content: "hi" },
+      ],
+      tools,
+    });
+    const counted = promptTextChars(body);
+    // Counted whole, as before, the tools alone would have failed the call.
+    expect(truncatedPromptReason(13_222, counted === undefined ? undefined : chars(counted.raw))).toBeDefined();
+    expect(truncatedPromptReason(13_222, counted)).toBeUndefined();
+  });
+
+  it("sizes the context it asks for from the whole prompt, tools at their JSON length", () => {
+    // Ollama at 4,096 with a template that sends tools as JSON: 116K characters need 64K, not half of it.
+    expect(truncatedPromptReason(2051, { weighted: 76_000, raw: 116_000 })).toContain("to 64K or more");
   });
 });

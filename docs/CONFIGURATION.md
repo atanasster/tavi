@@ -304,14 +304,17 @@ A local server's context length is its own setting, not the model's: Ollama
 runs every model at 4,096 tokens unless told otherwise, and Tavi's prompt with
 its tools runs to about 36K. Such a server silently cuts what does not fit, and
 answers whatever end of the prompt it kept, so a call whose server reports
-reading far less than was sent (under one token per eight characters) fails
-with a note saying so and naming the setting to raise. On Ollama, set the
+reading far less than was sent (under one token per eight characters, tool
+definitions counted at half their JSON length, since a template such as
+gpt-oss's renders them far more compactly) fails with a note saying so and
+naming the setting to raise. On Ollama, set the
 context length in its Settings or with `OLLAMA_CONTEXT_LENGTH` (48K or more,
 64K for room to spare), or make a model of your own with `PARAMETER num_ctx 65536`
 in a Modelfile. On llama.cpp's `llama-server`, `-c` sets it; Tavi reads it from the
 server's `/props` when it lists the server's models, and records there too whether
 a projector is loaded (`--mmproj`, `modalities.vision`), so a model of any name that
-the server reads images with is sent them.
+the server reads images with is sent them. On LM Studio, it is the model's
+Context Length in its load settings.
 Under `tools.profile compact` (or `voice`) a turn is about 7K tokens or less, so 8K is enough
 (`PARAMETER num_ctx 8192`); `tavi models suggest` asks for that much. It reads
 the stored `tools.profile` only: an owner started with `--tool-profile compact`
