@@ -348,11 +348,13 @@ function ignoredSpeechLines(ignored: DeviceSensorStatus["ignoredSpeech"]): reado
 /** The recognition hints as `tavi device status` prints them: how many, whether the sidecar takes them, and any cut. */
 function hintLines(settings: DeviceSettingsResult): readonly string[] {
   const count = settings.hints?.phrases.length ?? 0;
-  if (count === 0 && settings.hintsCut === undefined) return [];
+  if (count === 0 && settings.hintsCut === undefined && settings.hintsRefused === undefined) return [];
   const taken =
     settings.hintsTaken === undefined ? "" : settings.hintsTaken ? ", the sidecar takes them" : ", the sidecar does not say it takes them";
   const cut = settings.hintsCut === undefined ? "" : `; ${String(settings.hintsCut)} left out for the bounds (64 hints, 4 KiB)`;
-  return [`hints: ${String(count)} sent${taken}${cut}`];
+  const refused =
+    settings.hintsRefused === undefined ? "" : `; ${String(settings.hintsRefused)} refused as not names (tavi config get voice.hints)`;
+  return [`hints: ${String(count)} sent${taken}${cut}${refused}`];
 }
 
 /** A stage's p50 and p95 as `tavi device status` prints them, over the turns the owner logged. */

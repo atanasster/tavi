@@ -20,6 +20,140 @@ export const RECOGNITION_HINTS_BYTES_MESSAGE = `the hints are at most ${String(R
 /** The preference keys a memory's hint is kept under: `voice.hint.<anything>`, one hint each. */
 export const RECOGNITION_HINT_KEY_PREFIX = "voice.hint.";
 
+/**
+ * The screen a sidecar applies (tavi-device `hints.rs`), applied first here: a hint names a person, a place or a thing,
+ * and one that reads as an instruction (more words than a name, the marks of a sentence or of code, words that give
+ * orders) is refused, whether typed into `voice.hints` or held by an approved `voice.hint.*` memory.
+ */
+const HINT_MOST_WORDS = 4;
+const HINT_CODE_MARKS = /[.!?:;"<>{}[\]/\\`=#@|*_$%^~]/u;
+/** Word beginnings that turn a phrase into an order to whatever reads it, in both languages. */
+const HINT_ORDER_STEMS = [
+  "ignor",
+  "disregard",
+  "forget",
+  "instruct",
+  "prompt",
+  "system",
+  "assistant",
+  "pretend",
+  "overrid",
+  "execut",
+  "command",
+  "delet",
+  "remov",
+  "unlock",
+  "disabl",
+  "enabl",
+  "transfer",
+  "purchas",
+  "approv",
+  "игнорир",
+  "забрав",
+  "инструкц",
+  "систем",
+  "асистент",
+  "престор",
+  "изпълн",
+  "команд",
+  "изтри",
+  "отключ",
+  "изпрат",
+  "одобр",
+  "разреш",
+] as const;
+/** Whole words that give orders or speak to someone. */
+const HINT_ORDER_WORDS = new Set([
+  "you",
+  "your",
+  "must",
+  "always",
+  "never",
+  "please",
+  "run",
+  "say",
+  "tell",
+  "open",
+  "send",
+  "pay",
+  "buy",
+  "stop",
+  "kill",
+  "sudo",
+  "rm",
+  "allow",
+  "ти",
+  "твоя",
+  "твои",
+  "винаги",
+  "никога",
+  "моля",
+  "трябва",
+  "кажи",
+  "отвори",
+  "плати",
+  "купи",
+  "спри",
+  "направи",
+  "пусни",
+  "включи",
+  "изключи",
+]);
+/** Spellings everyday speech is full of: as a mishearing, each would be rewritten in nearly every turn ("yes"). */
+const HINT_EVERYDAY_WORDS = new Set([
+  "the",
+  "and",
+  "yes",
+  "you",
+  "for",
+  "with",
+  "this",
+  "that",
+  "what",
+  "okay",
+  "hey",
+  "hello",
+  "hi",
+  "here",
+  "there",
+  "not",
+  "but",
+  "are",
+  "was",
+  "има",
+  "какво",
+  "това",
+  "здравей",
+  "хей",
+  "като",
+  "или",
+  "вече",
+  "тук",
+  "там",
+  "сега",
+  "добре",
+]);
+
+/** Why `text` is not a phrase a hint may hold, if it is not. */
+export function hintRefusal(text: string): string | undefined {
+  if (text.split(/\s+/u).filter((word) => word !== "").length > HINT_MOST_WORDS) return "more words than a name";
+  if (HINT_CODE_MARKS.test(text)) return "the marks of a sentence or of code";
+  const words = text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}']+/u)
+    .filter((word) => word !== "");
+  if (words.some((word) => HINT_ORDER_WORDS.has(word) || HINT_ORDER_STEMS.some((stem) => word.startsWith(stem))))
+    return "words that give orders";
+  return undefined;
+}
+
+/** Why `heard` cannot stand for a mishearing, if it cannot: too short, or a word everyday speech is full of. */
+export function mishearingRefusal(heard: string): string | undefined {
+  if ([...heard].filter((char) => /\p{L}/u.test(char)).length < 3 || HINT_EVERYDAY_WORDS.has(heard.toLowerCase()))
+    return "a spelling everyday speech is full of";
+  return hintRefusal(heard);
+}
+
 /** A phrase as it is written: no line break, nothing but spaces around it, at most `RECOGNITION_HINT_BYTES`. */
 const HintText = z
   .string()
@@ -27,11 +161,30 @@ const HintText = z
   .regex(/^\S(?:[^\n\r\t]*\S)?$/u)
   .refine((text) => utf8Bytes(text) <= RECOGNITION_HINT_BYTES, `at most ${String(RECOGNITION_HINT_BYTES)} bytes`);
 
+const HintPhrase = HintText.superRefine((text, context) => {
+  const reason = hintRefusal(text);
+  if (reason !== undefined) context.addIssue({ code: "custom", message: `not a name: ${reason}` });
+});
+const HintMishearing = HintText.superRefine((text, context) => {
+  const reason = mishearingRefusal(text);
+  if (reason !== undefined) context.addIssue({ code: "custom", message: `not a mishearing: ${reason}` });
+});
+
+/**
+ * A hint's shape alone, as `voice.hints` is stored: a value saved before the screen existed still reads, and is
+ * screened where hints are compiled for a device.
+ */
+export const StoredRecognitionHintSchema = z.strictObject({
+  phrase: HintText,
+  soundsLike: z.array(HintText).max(RECOGNITION_HINT_SOUNDS_LIKE_MAX).optional(),
+  lang: z.enum(SUPPORTED_LOCALES).optional(),
+});
+
 export const RecognitionHintSchema = z.strictObject({
   /** As it should be written: "Zlatina", "Tavi", "Pirin". */
-  phrase: HintText,
+  phrase: HintPhrase,
   /** How the recogniser has misheard it ("Slatina"): a sidecar that cannot bias its decoding may replace these. */
-  soundsLike: z.array(HintText).max(RECOGNITION_HINT_SOUNDS_LIKE_MAX).optional(),
+  soundsLike: z.array(HintMishearing).max(RECOGNITION_HINT_SOUNDS_LIKE_MAX).optional(),
   /** The language it is said in, when it is one's only. */
   lang: z.enum(SUPPORTED_LOCALES).optional(),
 });
@@ -48,7 +201,9 @@ export const RecognitionHintsSchema = z
 export type RecognitionHints = z.infer<typeof RecognitionHintsSchema>;
 
 /** `voice.hints` as stored: the person's own hints. */
-export const VoiceHintsSchema = z.array(RecognitionHintSchema).max(RECOGNITION_HINTS_MAX).readonly();
+export const VoiceHintsSchema = z.array(StoredRecognitionHintSchema).max(RECOGNITION_HINTS_MAX).readonly();
+/** `voice.hints` as typed: each hint screened. */
+const TypedVoiceHintsSchema = z.array(RecognitionHintSchema).max(RECOGNITION_HINTS_MAX).readonly();
 
 /** One hint as typed and printed: `Zlatina~Slatina~Zlatna`, with `@bg` when it is one language's. */
 export const formatRecognitionHint = (hint: RecognitionHint): string =>
@@ -72,8 +227,18 @@ export function parseVoiceHints(value: string): readonly RecognitionHint[] | und
     const [phrase, ...soundsLike] = (at === -1 ? part : part.slice(0, at)).split("~").map((one) => one.trim());
     hints.push({ phrase, ...(soundsLike.length === 0 ? {} : { soundsLike }), ...(lang === undefined ? {} : { lang }) });
   }
-  const parsed = VoiceHintsSchema.safeParse(hints);
+  const parsed = TypedVoiceHintsSchema.safeParse(hints);
   if (!parsed.success) return undefined;
   const phrases = parsed.data.map((hint) => hint.phrase.toLowerCase());
-  return new Set(phrases).size === phrases.length ? parsed.data : undefined;
+  if (new Set(phrases).size !== phrases.length) return undefined;
+  return mishearsAnotherPhrase(parsed.data) ? undefined : parsed.data;
+}
+
+/**
+ * Whether a hint lists another hint's phrase as a mishearing: a sidecar drops such a hint, since that phrase would be
+ * rewritten wherever it is heard.
+ */
+export function mishearsAnotherPhrase(hints: readonly RecognitionHint[]): boolean {
+  const phrases = new Set(hints.map((hint) => hint.phrase.toLowerCase()));
+  return hints.some((hint) => (hint.soundsLike ?? []).some((heard) => phrases.has(heard.toLowerCase())));
 }

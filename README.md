@@ -298,7 +298,7 @@ television's words, with a microphone array that says where speech came from;
 say "I wasn't talking to you" when it answers the television, and it proposes
 that sector for you to approve.
 `voice.hints` (such as `Zlatina~Slatina`) and approved `voice.hint.*` memories
-tell its recogniser the names to expect.
+tell its recogniser the names to expect; a hint that reads as an instruction is refused.
 `tavi device simulate` tries the whole conversation with no hardware
 (`--script` adds timing, talking over it, and sensor readings with their
 details, such as `{"sensor": "audio.direction", "data": {"azimuthDeg": 45}}`), and `tavi device ui` opens its

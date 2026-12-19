@@ -245,10 +245,12 @@ export const DeviceSettingsResultSchema = z.object({
   hints: RecognitionHintsSchema.optional(),
   /**
    * For `tavi device status`; a sidecar ignores them: whether the device's sidecar said it takes hints
-   * (`capabilities.hints`), and how many hints were left out for the bounds.
+   * (`capabilities.hints`), how many hints were left out for the bounds, and how many were refused as not names (one
+   * that reads as an instruction, or lists another hint's phrase as a mishearing).
    */
   hintsTaken: z.boolean().optional(),
   hintsCut: count.optional(),
+  hintsRefused: count.optional(),
 });
 export type DeviceSettingsResult = z.infer<typeof DeviceSettingsResultSchema>;
 

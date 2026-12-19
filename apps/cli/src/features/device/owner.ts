@@ -214,7 +214,7 @@ export interface DeviceCommandDependencies {
    * The device's recognition hints as compiled now (`createDeviceHints`), with how many were cut for the bounds.
    * Absent: none are sent.
    */
-  readonly hintsOf?: () => Promise<RecognitionHints & { readonly cut: number }>;
+  readonly hintsOf?: () => Promise<RecognitionHints & { readonly cut: number; readonly refused?: number }>;
   /** Speech was not acted on for its direction: a watcher of `device.state` sees the count move. */
   readonly speechIgnored?: () => void;
   /**
@@ -362,6 +362,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         // No hints, none sent: a sidecar takes an answer without them as an empty list.
         ...(hints === undefined || hints.phrases.length === 0 ? {} : { hints: { revision: hints.revision, phrases: hints.phrases } }),
         ...(hints === undefined || hints.cut === 0 ? {} : { hintsCut: hints.cut }),
+        ...(hints?.refused === undefined || hints.refused === 0 ? {} : { hintsRefused: hints.refused }),
         ...(deps.sensors.hintsTaken === undefined ? {} : { hintsTaken: deps.sensors.hintsTaken }),
       },
     };
