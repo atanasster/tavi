@@ -1,6 +1,6 @@
 import { execFileSync, spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,31 @@ interface RunningServe {
 
 function psQuote(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
+}
+
+/**
+ * powershell.exe (Windows PowerShell 5.1) arguments and environment to run `node script config` as
+ * another local account and exit with its exit code. The environment leaves out PSModulePath: run from
+ * PowerShell 7 (as a CI step is), 5.1 inherits 7's module path, cannot load Microsoft.PowerShell.Security,
+ * and ConvertTo-SecureString fails; without the variable 5.1 builds its own. The command stops at its
+ * first error, so a failure exits instead of Start-Process prompting for a credential.
+ */
+function runAsAccount(
+  user: string,
+  password: string,
+  script: string,
+  config: string,
+  workingDirectory: string,
+): { readonly args: string[]; readonly env: NodeJS.ProcessEnv } {
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    `$sec = ConvertTo-SecureString ${psQuote(password)} -AsPlainText -Force`,
+    `$cred = New-Object System.Management.Automation.PSCredential(${psQuote(`.\\${user}`)}, $sec)`,
+    `$p = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${psQuote(script)}, ${psQuote(config)}) -Credential $cred -WorkingDirectory ${psQuote(workingDirectory)} -NoNewWindow -Wait -PassThru`,
+    "exit $p.ExitCode",
+  ].join("; ");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"));
+  return { args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command], env };
 }
 
 function trackServe(args: readonly string[]): RunningServe {
@@ -172,17 +197,14 @@ fs.writeFileSync(outPath, JSON.stringify(results, null, 2));
 `,
       );
 
-      const psCommand = [
-        `$sec = ConvertTo-SecureString ${psQuote(testPass)} -AsPlainText -Force`,
-        `$cred = New-Object System.Management.Automation.PSCredential(${psQuote(`.\\${testUser}`)}, $sec)`,
-        `$p = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${psQuote(probeScript)}, ${psQuote(configPath)}) -Credential $cred -WorkingDirectory ${psQuote(probeRoot)} -NoNewWindow -Wait -PassThru`,
-        `exit $p.ExitCode`,
-      ].join("; ");
-
-      execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", psCommand], {
-        stdio: "pipe",
-        timeout: 30_000,
-      });
+      const probe = runAsAccount(testUser, testPass, probeScript, configPath, probeRoot);
+      // The account's first logon builds its profile, which alone can take most of 30 s on a CI runner.
+      try {
+        execFileSync("powershell.exe", probe.args, { env: probe.env, stdio: ["ignore", "pipe", "pipe"], timeout: 90_000 });
+      } catch (error) {
+        const stderr = (error as { stderr?: Buffer }).stderr?.toString("utf8") ?? "";
+        throw new Error(`running the probe as ${testUser} failed: ${stderr}`, { cause: error });
+      }
 
       const parsed = JSON.parse(readFileSync(resultFile, "utf8")) as Record<string, { ok: boolean; code?: string }>;
       for (const key of ["readToken", "readKey", "readDb", "openPipeRead", "connectPipe"] as const) {
@@ -194,7 +216,7 @@ fs.writeFileSync(outPath, JSON.stringify(results, null, 2));
     } finally {
       await stopOwner(directory, launcher);
     }
-  }, 60_000);
+  }, 120_000);
 
   it("refuses a data directory other accounts can read", async () => {
     const directory = directories.create();
@@ -234,23 +256,19 @@ srv.listen(endpoint, () => {
 `,
     );
 
-    const psCommand = [
-      `$sec = ConvertTo-SecureString ${psQuote(testPass)} -AsPlainText -Force`,
-      `$cred = New-Object System.Management.Automation.PSCredential(${psQuote(`.\\${testUser}`)}, $sec)`,
-      `$p = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${psQuote(squatterScript)}, ${psQuote(squatterConfig)}) -Credential $cred -WorkingDirectory ${psQuote(probeRoot)} -NoNewWindow -Wait -PassThru`,
-      `exit $p.ExitCode`,
-    ].join("; ");
-
-    const squatterHost = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", psCommand], {
-      stdio: "ignore",
-    });
+    const squatter = runAsAccount(testUser, testPass, squatterScript, squatterConfig, probeRoot);
+    const squatterHost = spawn("powershell.exe", squatter.args, { env: squatter.env, stdio: ["ignore", "ignore", "pipe"] });
+    let squatterErrors = "";
+    squatterHost.stderr.on("data", (chunk: Buffer) => (squatterErrors += chunk.toString("utf8")));
     const hostExited = new Promise<void>((resolveExit) => {
       squatterHost.once("exit", () => resolveExit());
     });
     try {
       const deadline = Date.now() + 15_000;
       while (!existsSync(readyFile)) {
-        if (Date.now() > deadline) throw new Error("second-account squatter did not bind pipe in time");
+        if (Date.now() > deadline || squatterHost.exitCode !== null) {
+          throw new Error(`second-account squatter did not bind pipe in time: ${squatterErrors}`);
+        }
         await delay(50);
       }
       expect(() => assertPipeOwnedHere(endpoint)).toThrow(/belongs to another account|could not be checked|owned by|access list/i);
@@ -322,7 +340,8 @@ srv.listen(endpoint, () => {
       expect(resetOutcome.code, reset.stderr()).toBe(0);
       expect(reset.stdout()).toMatch(/reset/i);
       await waitFor(() => launcher.stderr().includes("deleted tavi.sqlite"), 15_000);
-      expect(launcher.stderr()).toContain(`reset ${directory}: deleted tavi.sqlite`);
+      // The owner names its data directory by its real path; the temp directory may be the 8.3 short form (RUNNER~1).
+      expect(launcher.stderr()).toContain(`reset ${realpathSync.native(directory)}: deleted tavi.sqlite`);
     } finally {
       await stopOwner(directory, launcher);
     }
