@@ -4,7 +4,11 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
-## Unreleased
+## 0.6.1 — 2026-12-20
+
+Fixes from the SER8 mini-PC re-test with local-only models: setup, voice,
+devices, plugins, the installer and the web UI, plus TypeScript 7.1 and
+tsdown 0.23.10 in the build.
 
 ### Fixed
 
