@@ -79,7 +79,7 @@ interface ListingEntry {
  * Whether the listing says the model calls tools (llama-swap's `capabilities.function_calling`, OpenRouter's
  * `supported_parameters`): `tools` is a test's token, so this only adds it until a test says otherwise.
  */
-export function listedToolCalling(raw: Pick<ListingEntry, "capabilities" | "supported_parameters">): boolean {
+function listedToolCalling(raw: Pick<ListingEntry, "capabilities" | "supported_parameters">): boolean {
   const parameters = raw.supported_parameters;
   return (
     raw.capabilities?.function_calling === true || (Array.isArray(parameters) && parameters.some((parameter) => parameter === "tools"))

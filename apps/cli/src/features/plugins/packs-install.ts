@@ -774,7 +774,7 @@ function completeTree(tree: string): boolean {
 }
 
 /** Whether each of `pack`'s own packages is in `app` (an external-only pack is taken as there: npm keeps those). */
-export function packagesPresent(app: string, pack: { readonly packages: readonly { readonly name: string }[] }): boolean {
+function packagesPresent(app: string, pack: { readonly packages: readonly { readonly name: string }[] }): boolean {
   return pack.packages.every((entry) => existsSync(join(app, "node_modules", ...entry.name.split("/"), "package.json")));
 }
 

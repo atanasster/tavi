@@ -829,4 +829,4 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
 }
 
 /** `tavi channels types` with no channel pack installed. */
-export const NO_CHANNEL_TYPES = "no channel types: no channel pack is installed (tavi plugins available lists them)";
+const NO_CHANNEL_TYPES = "no channel types: no channel pack is installed (tavi plugins available lists them)";

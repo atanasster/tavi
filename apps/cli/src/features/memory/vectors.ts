@@ -183,7 +183,7 @@ type SearchInput = Parameters<MemoryServicePort["search"]>[0];
  * a local connection always, a remote one only when its disclosure was the
  * one accepted (invariant 14). Answers why not, or undefined.
  */
-export function embeddingRefusal(
+function embeddingRefusal(
   settings: EffectiveMemorySettings,
   role: { readonly target: ModelTarget; readonly locality: "local" | "remote" },
 ): string | undefined {

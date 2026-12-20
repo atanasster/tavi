@@ -161,7 +161,7 @@ const CREDENTIAL_FILE =
   /(?:^|[\s='"@:<(])((?:[^\s'"<>|;&()]*\/)?(?:credentials\/(?![^\s'"<>|;&()/]*\.(?:[cm]?[jt]sx?|json|md|py|go|rs|ya?ml|txt|html|css|sh)(?=$|[\s'"<>|;&()]))[^\s'"<>|;&()/]+|\.ssh\/(?![^\s'"<>|;&()/]*\.pub(?=$|[\s'"<>|;&()])|known_hosts|authorized_keys|config(?=$|[\s'"<>|;&()]))[^\s'"<>|;&()/]+|\.aws\/credentials|\.netrc|\.git-credentials|\.config\/gh\/hosts\.yml|\.docker\/config\.json|\.kube\/config))(?=$|[\s'"<>|;&()])/g;
 
 /** The credential files `line` names (`CREDENTIAL_FILE`), each as its last two path parts, at most three. */
-export function credentialFilesNamed(line: string): readonly string[] {
+function credentialFilesNamed(line: string): readonly string[] {
   const named = [...line.matchAll(CREDENTIAL_FILE)].map((match) => (match[1] ?? "").split("/").slice(-2).join("/"));
   return [...new Set(named)].slice(0, 3).map((file) => clip(file, 60));
 }

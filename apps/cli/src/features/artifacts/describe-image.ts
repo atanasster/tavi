@@ -24,15 +24,15 @@ export type ImageDescription = { readonly description: string; readonly describe
 
 /** A description's cap: a few paragraphs, the picture's text word for word included. */
 /** Room for the description after any reasoning a model does that cannot be turned off (SER8 re-test RT-UI-4). */
-export const DESCRIBE_MAX_OUTPUT_TOKENS = 1_500;
+const DESCRIBE_MAX_OUTPUT_TOKENS = 1_500;
 /** How long a description may take: a remote model's, then a local one's, which may be loading the model first. */
-export const DESCRIBE_TIMEOUT_MS = 60_000;
+const DESCRIBE_TIMEOUT_MS = 60_000;
 export const DESCRIBE_LOCAL_TIMEOUT_MS = 300_000;
 /**
  * The attempt number a description is asked under: far above any turn's own steps, like the other calls made
  * outside a turn (browser vision 3 000 001, desktop 4 000 001), so a scripted model never replays a turn for it.
  */
-export const DESCRIBE_ATTEMPT_NUMBER = 5_000_001;
+const DESCRIBE_ATTEMPT_NUMBER = 5_000_001;
 
 const DESCRIBE_SYSTEM = [
   "You describe a picture for an assistant that cannot see it.",

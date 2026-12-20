@@ -32,7 +32,7 @@ const SITE_USAGE_KEEP_DAYS = 30;
  * The level the "canvas is not installed" note is logged at: `warn` in a composition that opens the saved channels
  * (an owner, or a foreground run, whose log a person reads), `info` in any other.
  */
-export function canvasNoteLevel(options: { readonly openSavedChannels?: boolean }): "warn" | "info" {
+function canvasNoteLevel(options: { readonly openSavedChannels?: boolean }): "warn" | "info" {
   return options.openSavedChannels === true ? "warn" : "info";
 }
 

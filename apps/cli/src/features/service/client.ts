@@ -162,7 +162,7 @@ function flagValues(args: readonly string[], flag: string): string[] {
  * create, which cannot read the paths in this user's home it names, and whose
  * set-up comment would hand this user's data directory to that account.
  */
-export function userScopeByDefault(options: ServiceCommandOptions, host: Pick<ServiceHost, "euid">): boolean {
+function userScopeByDefault(options: ServiceCommandOptions, host: Pick<ServiceHost, "euid">): boolean {
   if (options.kind !== "systemd" || options.scope !== undefined) return false;
   const sudoUser = process.env["SUDO_USER"];
   if ((sudoUser !== undefined && sudoUser !== "") || host.euid === 0) return false;

@@ -51,7 +51,7 @@ const NOT_A_PERSON = new Set(["all users", "default", "default user", "public"])
  * passes it on (`WSLENV`), else the one in the Windows user folder named as
  * this Linux user, else every Windows user's.
  */
-export function wslconfigTexts(probe: WslconfigProbe = {}): readonly string[] {
+function wslconfigTexts(probe: WslconfigProbe = {}): readonly string[] {
   const env = probe.env ?? process.env;
   const read = probe.read ?? readText;
   const usersRoot = posix.join(WSL_DEFAULT_DRIVES, "c", "Users");

@@ -34,12 +34,12 @@ export interface VisionSetupPlan {
  * The port the vision model is served on: not llama.cpp's own default, and not the `llamacpp` preset's 9931, which a
  * chat model's server (or llama-swap) may hold already (SER8 QA).
  */
-export const VISION_PORT = 9941;
+const VISION_PORT = 9941;
 /** The connection the vision model is added as: its own, beside the chat model's, never the default. */
-export const VISION_CONNECTION_ID = "vision";
+const VISION_CONNECTION_ID = "vision";
 
 /** A choice's served name: its label in lower case, words joined by hyphens (`Qwen3.5 2B` → `qwen3.5-2b`). */
-export const visionAliasOf = (choice: VisionModelChoice): string => choice.label.toLowerCase().replaceAll(/\s+/g, "-");
+const visionAliasOf = (choice: VisionModelChoice): string => choice.label.toLowerCase().replaceAll(/\s+/g, "-");
 
 /**
  * The `llama-server` context a tier's model is served with. A board of 2 or 4 GB runs the device profile, whose compact

@@ -1892,11 +1892,20 @@ describe("the prebuilt installer", () => {
             };
             expect(report.pluginPackages.installed).toEqual([]);
             expect([...new Set(report.pluginPackages.missing.map((entry) => entry.package))].sort()).toEqual(leftOutPluginPackages());
-            // What doctor lists as missing is what the registry has as not installed, and none of it is composed.
-            const notInstalled = report.pluginRegistry.filter((plugin) => plugin.installed === false);
-            expect(notInstalled.map((plugin) => plugin.id).sort()).toEqual(
-              report.pluginPackages.missing.map((entry) => entry.pluginId).sort(),
+            // What doctor lists as missing is what the registry has as not installed, but for a pack that cannot run
+            // here (SER8 INST-8), and none of it is composed.
+            const notHere = new Set(
+              packsJson()
+                .packs.filter((pack) => pack.platforms !== null && !pack.platforms.includes(process.platform))
+                .flatMap((pack) => pack.plugins),
             );
+            const notInstalled = report.pluginRegistry.filter((plugin) => plugin.installed === false);
+            expect(
+              notInstalled
+                .map((plugin) => plugin.id)
+                .filter((id) => !notHere.has(id))
+                .sort(),
+            ).toEqual(report.pluginPackages.missing.map((entry) => entry.pluginId).sort());
             for (const plugin of notInstalled) expect(plugin.phase, plugin.id).toBe("not_composed");
             expect(failedIn(report)).toEqual([]);
           },

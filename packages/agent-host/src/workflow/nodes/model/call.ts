@@ -352,12 +352,12 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
 const WINDOW_FULL_SHARE = 0.95;
 
 /** What to do when a chat no longer fits its model's window. */
-export function contextFullNotice(model: string): string {
+function contextFullNotice(model: string): string {
   return `this chat is longer than ${model}'s context window: send /compact, or start a fresh context, to continue`;
 }
 
 /** What to do when a request that carries a picture does not fit its model's window: the picture, not the chat's length. */
-export function pictureTooLargeNotice(model: string): string {
+function pictureTooLargeNotice(model: string): string {
   return `a picture in this chat is too large for ${model}'s context window: pick a model with a larger context, or remove the picture and send a smaller one, to continue`;
 }
 

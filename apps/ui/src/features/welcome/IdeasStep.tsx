@@ -58,7 +58,7 @@ export function newCapabilities(status: OnboardingStatus, before: ReadonlySet<st
 }
 
 /** No web search provider is set up: the search step is open or skipped (`done` once one is added). */
-export function webSearchMissing(status: OnboardingStatus): boolean {
+function webSearchMissing(status: OnboardingStatus): boolean {
   const state = status.steps.find((step) => step.kind === "search")?.state;
   return state === "todo" || state === "skipped";
 }
