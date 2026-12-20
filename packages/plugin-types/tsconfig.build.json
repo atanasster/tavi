@@ -1,0 +1,6 @@
+{
+  // The declaration build reads the contracts as built (`types`), not as sources (the base's `development`
+  // condition): it inlines their `.d.mts`, and has no declarations to emit for sources outside this package.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "customConditions": [] }
+}

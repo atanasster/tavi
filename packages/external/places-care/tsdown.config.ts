@@ -14,7 +14,7 @@ export default defineConfig({
   dts: false,
   clean: true,
   sourcemap: false,
-  noExternal: [/.*/],
+  deps: { alwaysBundle: [/.*/] },
   // The workspace packages' sources, as their `development` exports name them, not whatever was last built.
   inputOptions: { resolve: { conditionNames: ["development", "import", "node", "default"] } },
   outExtensions: () => ({ js: ".mjs" }),

@@ -201,7 +201,8 @@ describe("CLI start-up imports", () => {
       importedBy(readFileSync(join(dist, file), "utf8")).filter((specifier) => specifier === name || specifier.startsWith(`${name}/`)),
     );
     expect(new Set(loaded)).toEqual(new Set([`${name}/channel`]));
-    // Of the package, only the descriptor is inlined, in the catalog's chunk (a chunk with no map only re-exports).
+    // Of the package, only the descriptor is inlined, in the catalog's chunk (a chunk with no map only re-exports). The
+    // map follows the package's own map back to its source, so it names src/descriptor.ts, not the built file.
     const inlined = chunks
       .filter((file) => existsSync(join(dist, `${file}.map`)))
       .flatMap((file) =>
@@ -210,7 +211,7 @@ describe("CLI start-up imports", () => {
           .map((source) => `${file}: ${source}`),
       );
     expect(inlined).toEqual([
-      `${chunkOf("features/plugins/catalog.ts").slice(dist.length + 1)}: ../../../packages/builtin/${channel}/dist/descriptor.mjs`,
+      `${chunkOf("features/plugins/catalog.ts").slice(dist.length + 1)}: ../../../packages/builtin/${channel}/src/descriptor.ts`,
     ]);
   });
 

@@ -23,6 +23,6 @@ export default defineConfig([
     sourcemap: false,
     target: "node24",
     ...oneByteOutput(),
-    noExternal: ["zod", "@tavi/contracts/i18n"],
+    deps: { alwaysBundle: ["zod", "@tavi/contracts/i18n"] },
   },
 ]);

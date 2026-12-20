@@ -25,7 +25,7 @@ export default defineConfig({
   dts: false,
   clean: true,
   sourcemap: false,
-  noExternal: [/.*/],
+  deps: { alwaysBundle: [/.*/] },
   // The bare barrel only: `@tavi/contracts/url-text`, `/inbound-parts` and `/util`, zod-free, are bundled as they are.
   plugins: [{ name: "tavi-host-shim", resolveId: (id: string) => (id === "@tavi/contracts" ? HOST_SHIM : undefined) }],
   inputOptions: { resolve: { conditionNames: ["development", "import", "node", "default"] } },
