@@ -60,11 +60,20 @@ const es2022 = {
  * The stylesheets go through Lightning CSS, whose `customMedia` draft writes
  * each `@media (--phone)` out from `styles/breakpoints.css`.
  */
+/**
+ * The recognition-hint screen's words (Bulgarian among them) without the screen: the canvas builds the schemas that
+ * screen hints but never parses one, as the owner screens them (`src/lib/hint-screen.ts`).
+ */
+const hintScreen = {
+  find: /^\.\/hint-screen\.js$/,
+  replacement: fileURLToPath(new URL("src/lib/hint-screen.ts", import.meta.url)),
+};
+
 export default defineConfig({
   plugins: [react()],
   base: "/",
   css: { transformer: "lightningcss", lightningcss: { targets: es2022, drafts: { customMedia: true } } },
-  resolve: { alias: [...sources("contracts"), ...sources("client"), htmlParser] },
+  resolve: { alias: [...sources("contracts"), ...sources("client"), htmlParser, hintScreen] },
   build: {
     outDir: "dist",
     emptyOutDir: true,
