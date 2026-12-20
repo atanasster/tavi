@@ -4,6 +4,7 @@
  * in-memory repositories), `./messaging` and `./sandbox`.
  */
 export { capture, quietIo, type Capture, type CapturedIo } from "./capture.js";
+export { socketEndpoint } from "./endpoint.js";
 export { fakeFetch } from "./fetch.js";
 export { partialFake } from "./partial.js";
 export { closeServer, freePort, listenLocally } from "./port.js";

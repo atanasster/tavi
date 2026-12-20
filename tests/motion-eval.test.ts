@@ -4,8 +4,7 @@ import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
-import { newPipeEndpoint } from "@tavi/node-kit";
-import { temporaryDirectories } from "@tavi/test-support";
+import { socketEndpoint, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -39,7 +38,7 @@ const full = process.env["MOTION_EVAL"] === "full";
 const directories = temporaryDirectories();
 afterEach(() => directories.cleanup());
 // The simulated controller's socket: a file on macOS and Linux, a named pipe on Windows, which binds no file path.
-const socket = () => (process.platform === "win32" ? newPipeEndpoint() : join(directories.create(), "c.sock"));
+const socket = () => socketEndpoint(directories.create(), "c.sock");
 
 /** The collector, exposed for this process so the heap is measured after one. */
 function collector(): () => void {

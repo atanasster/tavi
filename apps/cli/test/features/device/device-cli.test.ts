@@ -9,7 +9,7 @@ import {
   DEVICE_TOKEN_FILE,
   type DeviceSettingsResult,
 } from "@tavi/contracts";
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { capture, socketEndpoint, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
@@ -493,7 +493,7 @@ describe("tavi device status's sensor lines", () => {
 
   it("checks a controller's firmware, printing what it measured, and fails one that does not conform", async () => {
     const data = directories.create();
-    const simulated = await startSimulatedController({ socketPath: join(data, "c.sock") });
+    const simulated = await startSimulatedController({ socketPath: socketEndpoint(data, "c.sock") });
     try {
       // What it measured is printed; whether it conforms at native USB's bounds is the unit tests', on a loaded machine.
       const io = capture();
@@ -514,7 +514,7 @@ describe("tavi device status's sensor lines", () => {
     );
     expect(missing.err()).toContain("cannot be opened");
     const nothing = capture();
-    const slow = await startSimulatedController({ socketPath: join(data, "slow.sock"), bootMs: 60_000 });
+    const slow = await startSimulatedController({ socketPath: socketEndpoint(data, "slow.sock"), bootMs: 60_000 });
     try {
       expect(await deviceCliCommand(optionsOf(["check-controller", slow.socketPath], data), nothing.io, hostWith())).toBe(EXIT.unavailable);
       expect(nothing.out()).toContain("FAIL handshake: no hello answered within 3000 ms");
@@ -526,7 +526,7 @@ describe("tavi device status's sensor lines", () => {
   it("checks a screen, failing a board that names none, and refuses a path it cannot open", async () => {
     const data = directories.create();
     // A head with no screen: its hello names none, so the check ends at the handshake.
-    const head = await startSimulatedController({ socketPath: join(data, "head.sock") });
+    const head = await startSimulatedController({ socketPath: socketEndpoint(data, "head.sock") });
     try {
       const io = capture();
       expect(await deviceCliCommand(optionsOf(["check-display", head.socketPath], data), io.io, hostWith())).toBe(EXIT.unavailable);

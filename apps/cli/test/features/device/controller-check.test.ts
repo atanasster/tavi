@@ -1,9 +1,8 @@
 import { createServer } from "node:net";
-import { join } from "node:path";
 
 import { type ControllerMotionFrame, encodeMotionFrame, motionLineReader } from "@tavi/contracts";
 
-import { delay, temporaryDirectories } from "@tavi/test-support";
+import { delay, socketEndpoint, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { checkController, controllerReportText } from "../../../src/features/device/controller-check.js";
@@ -17,7 +16,7 @@ afterEach(async () => {
 });
 
 async function controller(options: Partial<SimulatedControllerOptions> = {}) {
-  const started = await startSimulatedController({ socketPath: join(directories.create(), "c.sock"), ...options });
+  const started = await startSimulatedController({ socketPath: socketEndpoint(directories.create(), "c.sock"), ...options });
   cleanups.push(() => started.close());
   return started;
 }
@@ -101,7 +100,7 @@ describe("tavi device check-controller", () => {
   }, 30_000);
 
   it("opens the line again when a reset drops it, as a native-USB board's does, and says hello again", async () => {
-    const socketPath = join(directories.create(), "c.sock");
+    const socketPath = socketEndpoint(directories.create(), "c.sock");
     let simulated = await startSimulatedController({ socketPath });
     cleanups.push(() => simulated.close());
     const report = await checkController(socketPath, {
@@ -120,7 +119,7 @@ describe("tavi device check-controller", () => {
   });
 
   it("fails a board that takes garbage, keeps a goal it was told to replace, and runs on when the owner falls silent", async () => {
-    const socketPath = join(directories.create(), "bad.sock");
+    const socketPath = socketEndpoint(directories.create(), "bad.sock");
     const server = createServer((socket) => {
       let seq = 0;
       const say = (frame: ControllerMotionFrame) => {

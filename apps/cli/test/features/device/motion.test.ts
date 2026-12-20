@@ -12,7 +12,7 @@ import {
   MOTION_PROTOCOL_VERSION,
   SPEECH_MAX_LEVELS,
 } from "@tavi/contracts";
-import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, socketEndpoint, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -41,7 +41,7 @@ afterEach(async () => {
 async function controller(options: Partial<SimulatedControllerOptions> = {}): Promise<SimulatedController & { readonly said: string[] }> {
   const said: string[] = [];
   const started = await startSimulatedController({
-    socketPath: join(directories.create(), "c.sock"),
+    socketPath: socketEndpoint(directories.create(), "c.sock"),
     log: (line) => said.push(line),
     ...options,
   });
@@ -109,7 +109,7 @@ describe("the motion link", () => {
   });
 
   it("says where to attend to a version 3 controller, the latest only, ten a second at most, and again after a reconnect", async () => {
-    const socketPath = join(directories.create(), "c.sock");
+    const socketPath = socketEndpoint(directories.create(), "c.sock");
     const said: string[] = [];
     const first = await startSimulatedController({ socketPath, version: 3, log: (line) => said.push(line) });
     const motion = createMotionLink(socketPath, {
@@ -166,7 +166,7 @@ describe("the motion link", () => {
   });
 
   it("beats a version 3 controller that names no deadman every 200 ms, numbered, and keeps one that answers every second beat", async () => {
-    const path = join(directories.create(), "v3.sock");
+    const path = socketEndpoint(directories.create(), "v3.sock");
     const beats: { readonly n: number; readonly atMs: number }[] = [];
     await scriptedBoard(path, (line, say) => {
       if (line.includes(" hello ")) say({ type: "hello", version: 3, limits: SIMULATED_LIMITS }, 1);
@@ -189,7 +189,7 @@ describe("the motion link", () => {
   });
 
   it("takes a version 4 screen that names no limits as moving nothing, and a touch on it fails no goal", async () => {
-    const path = join(directories.create(), "v4.sock");
+    const path = socketEndpoint(directories.create(), "v4.sock");
     const display: DisplayCapabilities = {
       catalog: ["face"],
       face: "procedural",
@@ -220,7 +220,7 @@ describe("the motion link", () => {
   });
 
   it("makes a version 4 board's screen a sink: its scene written on the line, its touches handed on, its face sent the voice", async () => {
-    const path = join(directories.create(), "screen.sock");
+    const path = socketEndpoint(directories.create(), "screen.sock");
     const display: DisplayCapabilities = {
       catalog: ["face", "caption", "card.approval", "status"],
       face: "procedural",
@@ -328,7 +328,7 @@ describe("the motion link", () => {
   });
 
   it("holds a board that is a head and a screen as a head: its face's voice and gestures only while it may move", async () => {
-    const path = join(directories.create(), "both.sock");
+    const path = socketEndpoint(directories.create(), "both.sock");
     const heard: string[] = [];
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
@@ -380,7 +380,7 @@ describe("the motion link", () => {
   });
 
   it("lets a version 3 head that declared an envelope move on its own inside the owner's cap, and holds it on the arbiter's word", async () => {
-    const socketPath = join(directories.create(), "c.sock");
+    const socketPath = socketEndpoint(directories.create(), "c.sock");
     const said: string[] = [];
     const first = await startSimulatedController({ socketPath, version: 3, log: (line) => said.push(line) });
     const motion = createMotionLink(socketPath, {
@@ -412,7 +412,7 @@ describe("the motion link", () => {
 
   it("never loses a hold or the latest levels on a busy line: both are written once it drains", async () => {
     // A head that answers hello, then stops reading for a while, as a busy board does.
-    const path = join(directories.create(), "busy.sock");
+    const path = socketEndpoint(directories.create(), "busy.sock");
     const heard: string[] = [];
     let held: Socket | undefined;
     const server = createServer((socket) => {
@@ -587,7 +587,7 @@ describe("the motion link", () => {
 
   it("keeps the line when a controller answers each of several hellos late", async () => {
     // A controller slow to answer: the owner says hello again before the first answer, and both are answered.
-    const path = join(directories.create(), "late.sock");
+    const path = socketEndpoint(directories.create(), "late.sock");
     let seq = 0;
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
@@ -624,9 +624,9 @@ describe("the motion link", () => {
     await expect(link(other.socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
       "speaks another protocol version",
     );
-    await expect(link(join(directories.create(), "none.sock")).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).rejects.toThrow(
-      "cannot be reached",
-    );
+    await expect(
+      link(socketEndpoint(directories.create(), "none.sock")).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 }),
+    ).rejects.toThrow("cannot be reached");
     const simulated = await controller({ msPer: 1000 });
     const motion = link(simulated.socketPath);
     const pending = motion.goal({ goal: "turn", degrees: 90 }, { timeoutMs: 60_000 });
@@ -654,7 +654,7 @@ describe("the motion link", () => {
 
   it("never sends a goal stopped while the line was still opening, and refuses goals once closed", async () => {
     // A controller slow to say hello: the stop comes before it does.
-    const path = join(directories.create(), "slow.sock");
+    const path = socketEndpoint(directories.create(), "slow.sock");
     const heard: string[] = [];
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
@@ -680,7 +680,7 @@ describe("the motion link", () => {
 
   it("settles a stopped goal stopped when the controller never answers the stop, stops again and drops the line", async () => {
     // A controller that takes goals and stops but never says how either ended.
-    const path = join(directories.create(), "mute.sock");
+    const path = socketEndpoint(directories.create(), "mute.sock");
     const heard: string[] = [];
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
@@ -720,7 +720,7 @@ describe("the motion link", () => {
   });
 
   it("counts the controller's frames lost on the way, and reads no frame of a version above the one agreed", async () => {
-    const path = join(directories.create(), "lossy.sock");
+    const path = socketEndpoint(directories.create(), "lossy.sock");
     let goals = 0;
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
@@ -752,7 +752,7 @@ describe("the motion link", () => {
   });
 
   it("stops again and fails what waits when the controller refuses a frame it cannot name", async () => {
-    const path = join(directories.create(), "picky.sock");
+    const path = socketEndpoint(directories.create(), "picky.sock");
     const heard: string[] = [];
     const server = createServer((socket) => {
       socket.setEncoding("utf8");
@@ -885,7 +885,7 @@ describe("the motion link", () => {
   });
 
   it("opens the line again on its own when kept open", async () => {
-    const socketPath = join(directories.create(), "c.sock");
+    const socketPath = socketEndpoint(directories.create(), "c.sock");
     const first = await startSimulatedController({ version: 2, socketPath });
     const motion = createMotionLink(socketPath, { reconnectMs: 50 });
     cleanups.push(() => motion.close());
@@ -898,7 +898,7 @@ describe("the motion link", () => {
   });
 
   it("connects again to a controller that came back", async () => {
-    const socketPath = join(directories.create(), "c.sock");
+    const socketPath = socketEndpoint(directories.create(), "c.sock");
     const first = await startSimulatedController({ socketPath });
     const motion = link(socketPath);
     await expect(motion.goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
@@ -917,11 +917,13 @@ describe("the motion link", () => {
   });
 
   it("refuses to listen where another controller is listening, and leaves it its socket", async () => {
-    const socketPath = join(directories.create(), "m.sock");
+    const socketPath = socketEndpoint(directories.create(), "m.sock");
     const first = await startSimulatedController({ socketPath });
     try {
       await expect(startSimulatedController({ socketPath })).rejects.toThrow(/another controller is listening there/);
-      expect(statSync(socketPath).isSocket()).toBe(true);
+      // The first still answers there; on Windows the endpoint is a named pipe, which has no file to look at.
+      await expect(link(socketPath).goal({ goal: "turn", degrees: 10 }, { timeoutMs: 5000 })).resolves.toBe("done");
+      if (process.platform !== "win32") expect(statSync(socketPath).isSocket()).toBe(true);
     } finally {
       await first.close();
     }

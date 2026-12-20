@@ -1,6 +1,4 @@
-import { join } from "node:path";
-
-import { temporaryDirectories } from "@tavi/test-support";
+import { socketEndpoint, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { checkDisplay } from "../../../src/features/device/display-check.js";
@@ -22,7 +20,7 @@ async function board(options: {
 }) {
   const said: string[] = [];
   const controller = await startSimulatedController({
-    socketPath: join(directories.create(), "board.sock"),
+    socketPath: socketEndpoint(directories.create(), "board.sock"),
     display: SIMULATED_SCREEN_CAPABILITIES[options.screen ?? "panel"],
     screenOnly: options.screenOnly ?? true,
     ...(options.touch === undefined ? {} : { touch: options.touch }),

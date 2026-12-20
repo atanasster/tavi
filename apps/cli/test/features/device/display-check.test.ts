@@ -1,5 +1,4 @@
 import { createServer, type Server, type Socket } from "node:net";
-import { join } from "node:path";
 
 import {
   DISPLAY_HOLD_MS,
@@ -11,7 +10,7 @@ import {
   encodeMotionFrame,
   OwnerMotionFrameSchema,
 } from "@tavi/contracts";
-import { temporaryDirectories } from "@tavi/test-support";
+import { socketEndpoint, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -49,7 +48,7 @@ type Broken = "rev" | "arming" | "hold" | "input-rev" | "future-rev" | "expiry" 
  * beats, and is touched by a person who does what the check asks, as they see the screen.
  */
 async function startScreen(broken?: Broken, capabilities: DisplayCapabilities = PANEL, absent = false) {
-  const path = join(directories.create(), "screen.sock");
+  const path = socketEndpoint(directories.create(), "screen.sock");
   let socket: Socket | undefined;
   let seq = 0;
   let epoch: string | undefined;
@@ -218,7 +217,7 @@ describe("tavi device check-display", () => {
       expiry: "skipped",
       reconnect: "pass",
     });
-    const path = join(directories.create(), "head.sock");
+    const path = socketEndpoint(directories.create(), "head.sock");
     const server = createServer((connection) =>
       connection
         .on("error", () => {})

@@ -27,6 +27,7 @@ import {
   realiseStep,
   REFERENCE_MOTION_LIMITS,
 } from "@tavi/contracts";
+import { TaviError } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { isPipeEndpoint } from "@tavi/node-kit";
 
@@ -378,12 +379,15 @@ export async function startSimulatedController(options: SimulatedControllerOptio
   };
 
   // Only a socket a stopped controller left behind is removed: anything else at the path is refused. A Windows
-  // named pipe leaves nothing behind, and a live one refuses this listen (EADDRINUSE) by itself.
+  // named pipe leaves nothing behind, and a live one refuses this listen (EADDRINUSE), said as a socket's would be.
+  const live = "another controller is listening there";
   const pipe = isPipeEndpoint(options.socketPath);
-  if (!pipe) await discardStaleSocket(options.socketPath, "another controller is listening there");
+  if (!pipe) await discardStaleSocket(options.socketPath, live);
   const server: Server = createServer(serve);
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
+    server.once("error", (error: NodeJS.ErrnoException) =>
+      reject(pipe && error.code === "EADDRINUSE" ? new TaviError("UNAVAILABLE", `${options.socketPath} is in use: ${live}`) : error),
+    );
     server.listen(options.socketPath, resolve);
   });
   return {
