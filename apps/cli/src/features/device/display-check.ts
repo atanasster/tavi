@@ -377,6 +377,17 @@ export async function checkDisplay(path: string, options: DisplayCheckOptions = 
     if (touchable) {
       rev += 1;
       showCard(card("check-before", rev, "From before the reconnect"));
+      // It must reach the screen before the line closes, or a screen that keeps the old scene shows nothing to touch:
+      // a line closed at once may drop what is still being written (a Windows pipe does). A beat right behind the
+      // card, answered, says it was read.
+      beat();
+      const readBy = beatNumber;
+      await next(
+        session,
+        (frame): frame is Extract<ControllerMotionFrame, { type: "beat" }> => isBeat(frame) && frame.n === readBy,
+        Math.max(answerMs, beatMs * 3),
+      );
+      if (session.closed) return lost("reconnect");
     }
     say("opening the line again");
     stopBeats();
