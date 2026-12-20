@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from "node:path";
 
 import { TaviError, refusedUnixSocketFolder, type SandboxCommand, type SandboxPolicy, type SandboxProtectedNames } from "@tavi/contracts";
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
@@ -292,16 +292,17 @@ export function canonicalize(path: string, fs: Pick<CompileFs, "real"> = nodeCom
     const remaining = segments.slice(index);
     return remaining.length > 0 ? win32.join(resolved, ...remaining) : resolved;
   }
+  // A POSIX path keeps its forward slashes wherever it is compiled: a macOS or Linux policy compiled on Windows too.
   const segments = path.split("/").filter((segment) => segment.length > 0);
   let resolved = "/";
   let index = 0;
   for (; index < segments.length; index += 1) {
-    const real = fs.real(join(resolved, segments[index] ?? ""));
+    const real = fs.real(posix.join(resolved, segments[index] ?? ""));
     if (real === undefined) break;
     resolved = real;
   }
   const remaining = segments.slice(index);
-  return remaining.length > 0 ? join(resolved, ...remaining) : resolved;
+  return remaining.length > 0 ? posix.join(resolved, ...remaining) : resolved;
 }
 
 /**

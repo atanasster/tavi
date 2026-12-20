@@ -568,12 +568,20 @@ function thermalSample() {
   };
 }
 
+/**
+ * A `file:` URL's path, whichever system named it: a profile taken on Linux can be read on Windows and the other way
+ * round, so a drive-letter or UNC URL is read as a Windows path and any other as a POSIX one, not by this machine.
+ */
+export function pathOfFileUrl(url) {
+  return fileURLToPath(url, { windows: /^file:\/\/(?:\/[A-Za-z](?::|%3A)|[^/])/i.test(url) });
+}
+
 /** Where `url` (a module's, as V8 names its script) belongs: its npm package, its workspace package, or Node's own. */
 const packageNames = new Map();
 export function packageOfScript(url) {
   if (url.startsWith("node:")) return "node (built-in)";
   // Windows paths are compared with forward slashes, as the checks below spell them.
-  const path = (url.startsWith("file://") ? fileURLToPath(url) : url).replaceAll("\\", "/");
+  const path = (url.startsWith("file://") ? pathOfFileUrl(url) : url).replaceAll("\\", "/");
   const modules = path.lastIndexOf("/node_modules/");
   if (modules >= 0) {
     const [first, second] = path.slice(modules + "/node_modules/".length).split("/");

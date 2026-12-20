@@ -1,5 +1,4 @@
 import { createConnection, createServer, type Server, type Socket } from "node:net";
-import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import type { EmbodimentEvent, EmbodimentHub, EmbodimentOutput, EmbodimentState } from "../../apps/cli/src/features/device/embodiment.js";
@@ -252,8 +251,10 @@ export async function fuzz(
 ): Promise<FuzzResult> {
   const random = seeded(options.seed);
   const controller = await motion.startSimulatedController({ socketPath });
-  const proxy = await startGarbageProxy(join(dirname(socketPath), "p.sock"), socketPath);
-  const link = motion.createMotionLink(join(dirname(socketPath), "p.sock"), { reconnectMs: 50 });
+  // Beside the controller's: a socket file's name, or a Windows pipe's.
+  const proxyPath = `${socketPath}-proxy`;
+  const proxy = await startGarbageProxy(proxyPath, socketPath);
+  const link = motion.createMotionLink(proxyPath, { reconnectMs: 50 });
   let raw: Socket | undefined;
   const goals: Promise<void>[] = [];
   const timers = new Set<ReturnType<typeof setTimeout>>();

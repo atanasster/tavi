@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { packageOfScript, stopOwner, waitForOwner } from "./profile-serve.mjs";
+import { packageOfScript, pathOfFileUrl, stopOwner, waitForOwner } from "./profile-serve.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const loadHook = join(root, "scripts", "profile", "load-hook.mjs");
@@ -51,7 +51,7 @@ function parseArgs(argv) {
 /** A module's path for a listing: from its package folder down, so a listing does not name this machine's folders. */
 function displayPath(url) {
   if (!url.startsWith("file:")) return url;
-  const path = fileURLToPath(url).replaceAll("\\", "/");
+  const path = pathOfFileUrl(url).replaceAll("\\", "/");
   const modules = path.lastIndexOf("/node_modules/");
   if (modules >= 0) return path.slice(modules + "/node_modules/".length);
   const base = root.replaceAll("\\", "/");

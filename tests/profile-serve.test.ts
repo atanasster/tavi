@@ -12,6 +12,7 @@ import {
   packageOfScript,
   parseSmaps,
   parseSmapsRollup,
+  pathOfFileUrl,
   rssByMapping,
   smapsRollupSummary,
   stringAttribution,
@@ -205,7 +206,14 @@ describe("profile-serve's package attribution", () => {
     expect(packageOfScript("file:///opt/app/node_modules/.pnpm/zod@4/node_modules/zod/v4/index.js")).toBe("zod");
     expect(packageOfScript("/opt/app/node_modules/@langchain/core/dist/index.cjs")).toBe("@langchain/core");
     expect(packageOfScript("C:\\app\\node_modules\\undici\\lib\\fetch.js")).toBe("undici");
+    expect(packageOfScript("file:///C:/app/node_modules/undici/lib/fetch.js")).toBe("undici");
     expect(packageOfScript(pathToFileURL(join(root, "scripts", "profile-serve.mjs")).href)).toBe("tavi-monorepo");
+  });
+
+  it("reads a file URL as the system that named it, not as this machine", () => {
+    expect(pathOfFileUrl("file:///opt/app/x.js")).toBe("/opt/app/x.js");
+    expect(pathOfFileUrl("file:///C:/app/x.js")).toBe("C:\\app\\x.js");
+    expect(pathOfFileUrl("file://server/share/x.js")).toBe("\\\\server\\share\\x.js");
   });
 
   it("keeps this machine's folders out of the largest strings' previews", () => {

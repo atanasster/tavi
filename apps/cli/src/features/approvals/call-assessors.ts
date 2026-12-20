@@ -1217,14 +1217,23 @@ function deletesHomeLexically(argvs: readonly (readonly string[])[], home: strin
  * rated at least `high`, which
  * withholds `always`: a standing rule for a command applies in every chat,
  * the side chat's parent included, and a side chat's approval never does.
- * `session` stays — a grant is the side chat's own.
+ * `session` stays — a grant is the side chat's own. A whole line is read as it runs on `platform`: by `/bin/sh` on
+ * macOS and Linux, by PowerShell on Windows (`sandboxArgv`).
  */
-export function assessSandboxRun(input: unknown, context?: Pick<InvocationContext, "parentChatId" | "folder" | "locale">): CallAssessment {
+export function assessSandboxRun(
+  input: unknown,
+  context?: Pick<InvocationContext, "parentChatId" | "folder" | "locale">,
+  platform: NodeJS.Platform = process.platform,
+): CallAssessment {
   // Its card in the workspace's language; what it decides by, and every refusal, stays English.
   const t = cardWords(context);
   const call = record(input);
   // What runs, read as `sandbox.run` runs it: a whole command line in `command` is its program and arguments (`sandboxArgv`).
-  const argv = sandboxArgv(text(call["command"]) ?? "", Array.isArray(call["args"]) ? call["args"].map((arg) => text(arg) ?? "") : []);
+  const argv = sandboxArgv(
+    text(call["command"]) ?? "",
+    Array.isArray(call["args"]) ? call["args"].map((arg) => text(arg) ?? "") : [],
+    platform,
+  );
   const command = argv.command;
   const args = argv.args;
   const normalizedName = normalizeWindowsCommandName(command);
@@ -1312,6 +1321,7 @@ export function assessSandboxRun(input: unknown, context?: Pick<InvocationContex
       fromStdin = assessSandboxRun(
         { command: "sh", args: ["-c", stdin], ...(call["cwd"] === undefined ? {} : { cwd: call["cwd"] }) },
         context === undefined ? undefined : { ...context, locale: undefined },
+        platform,
       );
       stdinSubjects.push(...fromStdin.subjects);
     }

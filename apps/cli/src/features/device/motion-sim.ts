@@ -28,6 +28,7 @@ import {
   REFERENCE_MOTION_LIMITS,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
+import { isPipeEndpoint } from "@tavi/node-kit";
 
 import { discardStaleSocket } from "../../server/device-endpoint.js";
 import type { GoalRequest } from "./motion.js";
@@ -376,8 +377,10 @@ export async function startSimulatedController(options: SimulatedControllerOptio
     socket.on("error", () => socket.destroy());
   };
 
-  // Only a socket a stopped controller left behind is removed: anything else at the path is refused.
-  await discardStaleSocket(options.socketPath, "another controller is listening there");
+  // Only a socket a stopped controller left behind is removed: anything else at the path is refused. A Windows
+  // named pipe leaves nothing behind, and a live one refuses this listen (EADDRINUSE) by itself.
+  const pipe = isPipeEndpoint(options.socketPath);
+  if (!pipe) await discardStaleSocket(options.socketPath, "another controller is listening there");
   const server: Server = createServer(serve);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -402,7 +405,7 @@ export async function startSimulatedController(options: SimulatedControllerOptio
       if (scripted !== undefined) time.clearTimeout(scripted);
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      await discardStaleSocket(options.socketPath);
+      if (!pipe) await discardStaleSocket(options.socketPath);
     },
   };
 }

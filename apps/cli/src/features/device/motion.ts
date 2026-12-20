@@ -36,6 +36,7 @@ import {
   TaviError,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { isPipeEndpoint } from "@tavi/node-kit";
 
 import { openSerialLine } from "./serial-line.js";
 import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
@@ -192,7 +193,7 @@ const ATTEND_GAP_MS = 1_000 / MOTION_ATTEND_PER_SECOND;
 /** How soon a `stop` the line was too busy to take is written again. */
 const STOP_RETRY_MS = 5;
 
-/** `path` opened as a line: a unix socket (the simulated controller), else a serial device (`serial-line.ts`). */
+/** `path` opened as a line: a unix socket or, on Windows, a named pipe (the simulated controller), else a serial device (`serial-line.ts`). */
 export async function openMotionLine(path: string, baud: number | undefined, time: DeviceTime = REAL_DEVICE_TIME): Promise<MotionLine> {
   const lineListeners: ((line: string) => void)[] = [];
   const closeListeners: (() => void)[] = [];
@@ -207,7 +208,8 @@ export async function openMotionLine(path: string, baud: number | undefined, tim
   });
   let write: (text: string) => boolean;
   let release: () => void;
-  const serial = !statSync(path).isSocket();
+  // A named pipe is the socket on Windows, and has no file to stat.
+  const serial = !isPipeEndpoint(path) && !statSync(path).isSocket();
   if (!serial) {
     const socket = createConnection(path);
     await new Promise<void>((resolve, reject) => {

@@ -29,6 +29,12 @@ const EMPTY_FS: CompileFs = {
   foldsCase: () => false,
 };
 
+/**
+ * The srt CLI's own launch is a POSIX one: on Windows the seam starts a child through MXC instead (its own case
+ * below), so the cases about srt's launch name a POSIX target, the one this machine is closest to.
+ */
+const POSIX_TARGET = process.platform === "linux" ? "linux" : "darwin";
+
 describe("the srt CLI seam", () => {
   it("finds the shipped srt CLI and its helpers", () => {
     expect(existsSync(srtCliPath())).toBe(true);
@@ -208,7 +214,7 @@ describe("the srt CLI seam", () => {
   it("wraps a launch as a ConfinementPort: the policy written whole, Tavi's node and srt's helpers readable, the owner's staging denied", () => {
     const directory = temp.create("tavi-srt-cli-");
     const policyFile = join(directory, "srt.json");
-    const wrapped = createSrtConfinement().wrap({
+    const wrapped = createSrtConfinement({ platform: POSIX_TARGET }).wrap({
       argv: ["/bin/node", "child.mjs"],
       env: { TMPDIR: "/nonexistent-tavi-home/x/tmp", HOME: "/nonexistent-tavi-home/x" },
       policyFile,
@@ -240,7 +246,7 @@ describe("the srt CLI seam", () => {
     expect(settings.filesystem.allowWrite).toEqual(["/nonexistent-tavi-home/x"]);
     expect(settings.filesystem.denyRead).toEqual(["/nonexistent-tavi-home"]);
     // The owner's staging is denied to every child, whatever its own policy says.
-    createSrtConfinement({ alwaysDenyRead: ["/nonexistent-tavi-staging"] }).wrap({
+    createSrtConfinement({ platform: POSIX_TARGET, alwaysDenyRead: ["/nonexistent-tavi-staging"] }).wrap({
       argv: ["/bin/true"],
       env: {},
       policyFile,
@@ -256,7 +262,7 @@ describe("the srt CLI seam", () => {
   it("runs a child that may reach every host in a Tavi srt host process, which srt's CLI refuses, with Unix sockets where asked", () => {
     const directory = temp.create("tavi-srt-every-host-");
     const policyFile = join(directory, "policy.json");
-    const wrapped = createSrtConfinement().wrap({
+    const wrapped = createSrtConfinement({ platform: POSIX_TARGET }).wrap({
       argv: ["/usr/bin/node", "/opt/shim.mjs", "/opt/chrome"],
       env: { HOME: "/scratch", TMPDIR: "/scratch/.tmp", PATH: "/usr/bin" },
       policyFile,

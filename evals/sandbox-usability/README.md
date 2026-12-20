@@ -17,7 +17,9 @@ approval assessor and gate, or from the real sandbox.
   shows, and totals them. The headline numbers are prompts per 100 commands
   in an untainted chat, and how many of those are asked every time (offered
   only `once`, so no grant ever stops them).
-- `baseline.json` — the decisions and totals as they stand.
+- `baseline.json` — the decisions and totals as they stand, each line read as
+  `/bin/sh` runs it on macOS and Linux; `baseline.win32.json` — the same, each
+  line read as PowerShell runs it on Windows. Both are checked on every system.
   `tests/sandbox-usability-eval.test.ts` fails when any decision changes, so a
   change that adds or removes a prompt is made on purpose:
 

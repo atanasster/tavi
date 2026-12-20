@@ -84,6 +84,9 @@ export function stringAttribution(
   },
 ): StringAttribution;
 
+/** A `file:` URL's path, read as Windows or POSIX by the URL itself (a drive letter or UNC host), not by this machine. */
+export function pathOfFileUrl(url: string): string;
+
 /** The package a module belongs to, from its V8 script name (a URL or a path, POSIX or Windows). */
 export function packageOfScript(url: string): string;
 

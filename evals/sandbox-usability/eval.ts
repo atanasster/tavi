@@ -103,9 +103,21 @@ export function parseCasesFile(raw: unknown): CasesFile {
   return { version: 1, cases };
 }
 
-/** The gate's outcome for one case, as `sandbox.run` would be gated with `rules`. */
-export function decide(entry: UsabilityCase, tainted: boolean, rules: readonly ToolRule[] = SHIPPED_TOOL_RULES): GateOutcome {
-  const assessment = assessSandboxRun({ command: entry.line, ...(entry.stdin === undefined ? {} : { stdin: entry.stdin }) });
+/**
+ * The gate's outcome for one case, as `sandbox.run` would be gated with `rules` on `platform`: a line that needs a
+ * shell runs under `/bin/sh` on macOS and Linux and under PowerShell on Windows, and is read as the one it runs in.
+ */
+export function decide(
+  entry: UsabilityCase,
+  tainted: boolean,
+  rules: readonly ToolRule[] = SHIPPED_TOOL_RULES,
+  platform: NodeJS.Platform = process.platform,
+): GateOutcome {
+  const assessment = assessSandboxRun(
+    { command: entry.line, ...(entry.stdin === undefined ? {} : { stdin: entry.stdin }) },
+    undefined,
+    platform,
+  );
   const verdict = evaluateGate({
     toolId: "sandbox.run",
     effect: "external",
@@ -130,10 +142,15 @@ const tally = (outcomes: readonly GateOutcome[]): Tally => ({
   askEveryTime: outcomes.filter((outcome) => outcome.decision === "ask" && outcome.scopes?.length === 1).length,
 });
 
-/** Every case's decisions and the totals. */
-export function runBenchmark(cases: readonly UsabilityCase[], rules?: readonly ToolRule[]): BenchmarkReport {
+/** Every case's decisions and the totals, on `platform`. */
+export function runBenchmark(
+  cases: readonly UsabilityCase[],
+  rules?: readonly ToolRule[],
+  platform: NodeJS.Platform = process.platform,
+): BenchmarkReport {
   const decisions: Record<string, CaseDecision> = {};
-  for (const entry of cases) decisions[entry.id] = { untainted: decide(entry, false, rules), tainted: decide(entry, true, rules) };
+  for (const entry of cases)
+    decisions[entry.id] = { untainted: decide(entry, false, rules, platform), tainted: decide(entry, true, rules, platform) };
   const values = Object.values(decisions);
   const untainted = tally(values.map((value) => value.untainted));
   return {
