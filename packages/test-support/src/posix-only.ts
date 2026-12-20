@@ -34,6 +34,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "the check opens a device endpoint, a Unix socket with group modes: a Windows owner opens none",
   },
   {
+    file: "apps/cli/test/features/device/device-cli.test.ts",
+    reason: "the device folder is held private by its mode (0750) and its owner's uid: a Windows owner has no device folder",
+  },
+  {
     file: "apps/cli/test/features/device/serial-line.test.ts",
     reason: "a serial controller is a POSIX terminal device, made here as a pseudo-terminal; Windows reaches one by socket",
   },

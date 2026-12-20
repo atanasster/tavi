@@ -23,7 +23,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 17: two owners on one computer (each opens its device endpoint, a Unix socket).
 // 18: tavi device check-sidecar (it opens a device endpoint, a Unix socket with group modes).
 // 16: client-discovery and client-node brought over to native Windows with `tavi serve`.
-const MAX_POSIX_ONLY = 16;
+// 17: tavi device's folder cases (its mode and owner, which Windows does not have; a Windows owner has no device folder).
+const MAX_POSIX_ONLY = 17;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

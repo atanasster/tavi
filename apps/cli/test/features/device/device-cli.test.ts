@@ -9,7 +9,7 @@ import {
   DEVICE_TOKEN_FILE,
   type DeviceSettingsResult,
 } from "@tavi/contracts";
-import { capture, socketEndpoint, temporaryDirectories } from "@tavi/test-support";
+import { capture, needsPosix, socketEndpoint, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
@@ -201,7 +201,7 @@ describe("tavi device", () => {
       expect(() => parseArgs(bad), bad.join(" ")).toThrow();
   });
 
-  it("sets up the device folder 0750, and fetches only models whose checksum matches", async () => {
+  it.skipIf(needsPosix(import.meta.url))("sets up the device folder 0750, and fetches only models whose checksum matches", async () => {
     const data = directories.create();
     const folder = join(data, "device");
     const models = join(data, "models");
@@ -300,7 +300,7 @@ describe("tavi device", () => {
     expect(await deviceCliCommand(optionsOf(["setup", "--manifest", manifest], data), twice.io, hostWith())).toBe(EXIT.usage);
   });
 
-  it("reads TAVI_DEVICE_DIR, and says why the owner would refuse a folder open to others", async () => {
+  it.skipIf(needsPosix(import.meta.url))("reads TAVI_DEVICE_DIR, and says why the owner would refuse a folder open to others", async () => {
     const data = directories.create();
     const folder = join(data, "open");
     mkdirSync(folder, { mode: 0o755 });
@@ -343,71 +343,77 @@ describe("tavi device", () => {
     expect(groupIdOf("nobody-here", file)).toBeUndefined();
   });
 
-  it("says how the device stands: its folder, whether the owner answers, and how it takes turns", async () => {
-    const data = directories.create();
-    const folder = join(data, "device");
-    mkdirSync(folder, { mode: 0o750 });
-    const io = capture();
-    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, hostWith())).toBe(EXIT.ok);
-    expect(io.out()).toContain("owner: answers on the device endpoint");
-    expect(io.out()).toContain("listens 6000 ms after speaking; an utterance ends after 600 ms of silence (360 ms after a question)");
-    const down = capture();
-    const unanswered = hostWith({
-      askSettings: async () => {
-        throw new Error("ENOENT device.json");
-      },
-    });
-    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), down.io, unanswered)).toBe(
-      EXIT.unavailable,
-    );
-    expect(JSON.parse(down.out()).endpoint).toMatchObject({ answers: false });
-    expect(io.out()).not.toContain("simulating");
-    // An owner started with --simulate says so.
-    const simulated = capture();
-    const simulating = hostWith({ askSettings: async () => ({ ...SETTINGS, simulated: true }) });
-    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), simulated.io, simulating)).toBe(EXIT.ok);
-    expect(simulated.out()).toContain("simulating: started with --simulate, so a test may force the board's load");
-  });
+  it.skipIf(needsPosix(import.meta.url))(
+    "says how the device stands: its folder, whether the owner answers, and how it takes turns",
+    async () => {
+      const data = directories.create();
+      const folder = join(data, "device");
+      mkdirSync(folder, { mode: 0o750 });
+      const io = capture();
+      expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, hostWith())).toBe(EXIT.ok);
+      expect(io.out()).toContain("owner: answers on the device endpoint");
+      expect(io.out()).toContain("listens 6000 ms after speaking; an utterance ends after 600 ms of silence (360 ms after a question)");
+      const down = capture();
+      const unanswered = hostWith({
+        askSettings: async () => {
+          throw new Error("ENOENT device.json");
+        },
+      });
+      expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), down.io, unanswered)).toBe(
+        EXIT.unavailable,
+      );
+      expect(JSON.parse(down.out()).endpoint).toMatchObject({ answers: false });
+      expect(io.out()).not.toContain("simulating");
+      // An owner started with --simulate says so.
+      const simulated = capture();
+      const simulating = hostWith({ askSettings: async () => ({ ...SETTINGS, simulated: true }) });
+      expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), simulated.io, simulating)).toBe(EXIT.ok);
+      expect(simulated.out()).toContain("simulating: started with --simulate, so a test may force the board's load");
+    },
+  );
 
-  it("says how its spoken turns have gone, from the owner's log, and the board's clock and power", async () => {
-    const data = directories.create();
-    const folder = join(data, "device");
-    mkdirSync(folder, { mode: 0o750 });
-    const turns = [400, 800, 1_200].map((firstSpeechMs, index) => ({
-      at: `2026-12-03T08:00:0${String(index)}.000Z`,
-      firstSpeechMs,
-      doneMs: firstSpeechMs * 3,
-      end: "task.completed",
-    }));
-    // The owner's log is in its state folder, under the data directory.
-    mkdirSync(join(data, "device-state"), { mode: 0o700 });
-    // A fast intent, answered with no model (SER8 DEV-10): counted apart, its quick answer kept out of the turns' end.
-    const intent = { at: "2026-12-03T08:00:03.000Z", doneMs: 30, end: "task.completed", intent: true };
-    writeFileSync(join(data, "device-state", "stages.jsonl"), `${[...turns, intent].map((turn) => JSON.stringify(turn)).join("\n")}\n`);
-    const host = hostWith({
-      board: async () => ({ clockSynced: false, power: { now: ["under-voltage"], sinceBoot: ["under-voltage", "throttled"] } }),
-    });
-    const io = capture();
-    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, host)).toBe(EXIT.ok);
-    expect(io.out()).toContain("spoken turns (the last 4): 3 answered by the model, 1 fast intent");
-    expect(io.out()).toContain("a fast intent's answer: p50 30 ms, p95 30 ms");
-    expect(io.out()).toContain("to the first word said: p50 800 ms, p95 1200 ms");
-    expect(io.out()).toContain("to the end: p50 2400 ms, p95 3600 ms");
-    expect(io.out()).toContain("clock: not synchronised");
-    expect(io.out()).toContain("power: now under-voltage; since boot under-voltage, throttled");
-    const json = capture();
-    expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), json.io, host)).toBe(EXIT.ok);
-    expect(JSON.parse(json.out())).toMatchObject({
-      stages: {
-        turns: 4,
-        intents: 1,
-        intentDone: { p50: 30, p95: 30 },
-        firstSpeech: { p50: 800, p95: 1_200 },
-        done: { p50: 2_400, p95: 3_600 },
-      },
-      board: { clockSynced: false, power: { now: ["under-voltage"] } },
-    });
-  });
+  it.skipIf(needsPosix(import.meta.url))(
+    "says how its spoken turns have gone, from the owner's log, and the board's clock and power",
+    async () => {
+      const data = directories.create();
+      const folder = join(data, "device");
+      mkdirSync(folder, { mode: 0o750 });
+      const turns = [400, 800, 1_200].map((firstSpeechMs, index) => ({
+        at: `2026-12-03T08:00:0${String(index)}.000Z`,
+        firstSpeechMs,
+        doneMs: firstSpeechMs * 3,
+        end: "task.completed",
+      }));
+      // The owner's log is in its state folder, under the data directory.
+      mkdirSync(join(data, "device-state"), { mode: 0o700 });
+      // A fast intent, answered with no model (SER8 DEV-10): counted apart, its quick answer kept out of the turns' end.
+      const intent = { at: "2026-12-03T08:00:03.000Z", doneMs: 30, end: "task.completed", intent: true };
+      writeFileSync(join(data, "device-state", "stages.jsonl"), `${[...turns, intent].map((turn) => JSON.stringify(turn)).join("\n")}\n`);
+      const host = hostWith({
+        board: async () => ({ clockSynced: false, power: { now: ["under-voltage"], sinceBoot: ["under-voltage", "throttled"] } }),
+      });
+      const io = capture();
+      expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder], data), io.io, host)).toBe(EXIT.ok);
+      expect(io.out()).toContain("spoken turns (the last 4): 3 answered by the model, 1 fast intent");
+      expect(io.out()).toContain("a fast intent's answer: p50 30 ms, p95 30 ms");
+      expect(io.out()).toContain("to the first word said: p50 800 ms, p95 1200 ms");
+      expect(io.out()).toContain("to the end: p50 2400 ms, p95 3600 ms");
+      expect(io.out()).toContain("clock: not synchronised");
+      expect(io.out()).toContain("power: now under-voltage; since boot under-voltage, throttled");
+      const json = capture();
+      expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), json.io, host)).toBe(EXIT.ok);
+      expect(JSON.parse(json.out())).toMatchObject({
+        stages: {
+          turns: 4,
+          intents: 1,
+          intentDone: { p50: 30, p95: 30 },
+          firstSpeech: { p50: 800, p95: 1_200 },
+          done: { p50: 2_400, p95: 3_600 },
+        },
+        board: { clockSynced: false, power: { now: ["under-voltage"] } },
+      });
+    },
+  );
 
   it("hears the microphone in memory and says how loud, and plays a tone, with ALSA on Linux only", async () => {
     const host = hostWith();
