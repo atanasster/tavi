@@ -72,6 +72,8 @@ describe("tavi.sensors without the home-sensors pack", () => {
     // With the pack, the owner would be reading Home Assistant now and offering camera.look for the front door.
     expect(sensorSourceReports(handle.runtime)).toEqual([]);
     expect(handle.runtime.tools.has(CAMERA_LOOK_TOOL_ID)).toBe(false);
+    // Left out, it is not composed: the owner runs it itself only when its pack is here.
+    expect(handle.runtime.plugins.status("tavi.sensors").phase).toBe("not_composed");
 
     const kept = captureIo();
     await sensorCliCommand({ action: "source", dataDirectory, sourceVerb: "list" } as never, kept.io);

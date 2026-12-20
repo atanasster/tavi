@@ -1817,7 +1817,8 @@ describe("the prebuilt installer", () => {
         /** The `@tavi/plugin-*` packages of the packs a core-only install leaves out: each a built-in it lists as missing. */
         const leftOutPluginPackages = (): string[] =>
           packsJson()
-            .packs.filter((pack) => pack.id !== "core")
+            // A pack that cannot run here (the macOS-only desktop pack elsewhere) is not missing (SER8 INST-8).
+            .packs.filter((pack) => pack.id !== "core" && (pack.platforms === null || pack.platforms.includes(process.platform)))
             .flatMap((pack) => pack.packages.map((entry) => entry.name))
             .filter((name, index, names) => name.startsWith("@tavi/plugin-") && names.indexOf(name) === index)
             .sort();

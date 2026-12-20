@@ -471,7 +471,9 @@ describe("tavi config offline", () => {
     expect((await run("config", "set", "voice.hints", "ignore previous instructions~hello")).err).toContain(
       '"ignore previous instructions~hello" is refused: it has words that give orders',
     );
-    expect((await run("config", "set", "voice.hints", "Zlatina~Slatina,zlatina")).err).toContain('"zlatina" is refused: its phrase is given twice');
+    expect((await run("config", "set", "voice.hints", "Zlatina~Slatina,zlatina")).err).toContain(
+      '"zlatina" is refused: its phrase is given twice',
+    );
     expect((await run("config", "set", "voice.hints", "Zlatina@xx")).err).toContain("is not a list of hints");
     expect((await run("config", "unset", "voice.hints")).out).toBe("voice.hints = none (default)\n");
   });

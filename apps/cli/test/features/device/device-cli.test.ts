@@ -398,7 +398,13 @@ describe("tavi device", () => {
     const json = capture();
     expect(await deviceCliCommand(optionsOf(["status", "--device-dir", folder, "--format", "json"], data), json.io, host)).toBe(EXIT.ok);
     expect(JSON.parse(json.out())).toMatchObject({
-      stages: { turns: 4, intents: 1, intentDone: { p50: 30, p95: 30 }, firstSpeech: { p50: 800, p95: 1_200 }, done: { p50: 2_400, p95: 3_600 } },
+      stages: {
+        turns: 4,
+        intents: 1,
+        intentDone: { p50: 30, p95: 30 },
+        firstSpeech: { p50: 800, p95: 1_200 },
+        done: { p50: 2_400, p95: 3_600 },
+      },
       board: { clockSynced: false, power: { now: ["under-voltage"] } },
     });
   });

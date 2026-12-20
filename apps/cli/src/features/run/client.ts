@@ -56,7 +56,10 @@ export async function runTask(
     // A run with no owner answers in this terminal: its info lines (store opened, tools ready, rules seeded) go to the
     // data directory's log file, where `tavi logs` reads them, as an owner's do; a warning reads as one (SER8 INST-20).
     // No owner holds the directory, so none writes that file meanwhile.
-    const logged = { ...resolved, options: { ...resolved.options, logFile: resolved.options.logFile ?? defaultLogPath(options.dataDirectory) } };
+    const logged = {
+      ...resolved,
+      options: { ...resolved.options, logFile: resolved.options.logFile ?? defaultLogPath(options.dataDirectory) },
+    };
     runtime = await runtimeFactory(
       runtimeOptionsForTarget(logged, process.env, (line) => foregroundLogLine(line, isTextOutput(io))),
       {

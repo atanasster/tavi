@@ -16,6 +16,7 @@ import { builtinIdeaWords } from "./builtin-plugins.js";
 import type { TaviRuntime } from "./types.js";
 import type { ExternalPluginsContext } from "./external-plugins.js";
 import { SENSORS_PLUGIN_ID } from "../features/sensor/ids.js";
+import { builtinInstalled } from "../features/plugins/catalog.js";
 
 export class StartupCleanupIncomplete extends Error {
   constructor(cause: unknown) {
@@ -555,7 +556,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       return { phase: "degraded", error: "its hooks failed too often and are suspended until the owner restarts" };
     if (verifiedPlugins.has(pluginId)) return { phase: "verified" };
     // The owner runs it itself, when it is first wanted, never through the host: nothing waits on a start (SER8 UI-27).
-    if (pluginId === SENSORS_PLUGIN_ID) return { phase: "ready" };
+    // Left out of the install, it has nothing to run and is not composed.
+    if (pluginId === SENSORS_PLUGIN_ID && builtinInstalled(SENSORS_PLUGIN_ID)) return { phase: "ready" };
     const composed = host.status().find((status) => status.id === pluginId);
     return composed === undefined
       ? { phase: "not_composed" }

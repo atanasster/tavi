@@ -403,8 +403,7 @@ export const errors = {
     "{hint} is refused: it has words that give orders, and a hint must not read as an instruction. Give a name and how it is misheard",
   "error.settings.voiceHint.everyday":
     "{hint} is refused: a mishearing is a word everyday speech is full of (or shorter than 3 letters), so it would be rewritten in nearly every turn. Give how the name itself is misheard, such as Zlatina~Slatina",
-  "error.settings.voiceHint.twice":
-    "{hint} is refused: its phrase is given twice. Give each phrase once, with all its mishearings after ~",
+  "error.settings.voiceHint.twice": "{hint} is refused: its phrase is given twice. Give each phrase once, with all its mishearings after ~",
   "error.settings.voiceHint.mishearsPhrase":
     "{hint} is refused: it lists another hint's phrase as a mishearing, which would rewrite that phrase wherever it is heard",
   "error.settings.voiceIgnoreBeams":

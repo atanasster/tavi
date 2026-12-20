@@ -18,7 +18,8 @@ vi.mock("../../src/shared/optional-import.js", async (importOriginal) =>
 const pack = missingPackHarness({ prefix: "tavi-desktop-missing-" });
 const { directories, tavi, compose } = pack;
 
-describe("tavi.desktop without the desktop pack", () => {
+// Only macOS runs the desktop pack; elsewhere it is not offered nor called missing (plugins-not-here.test.ts, SER8 INST-8).
+describe.runIf(process.platform === "darwin")("tavi.desktop without the desktop pack", () => {
   it("is listed and shown as not installed, and enabling it is refused with how to install it", async () => {
     missingOnly(["@tavi/plugin-desktop"]);
     const at = ["--data-dir", directories.create()];
