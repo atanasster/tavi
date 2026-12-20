@@ -35,8 +35,8 @@
     "@tavi/contracts": "workspace:*",
     "@tavi/domain-kit": "workspace:*",
     "hyparquet": "catalog:",
-    "hyparquet-compressors": "1.1.3",
-    "libphonenumber-js": "1.13.16",
+    "hyparquet-compressors": "1.1.5",
+    "libphonenumber-js": "1.13.18",
     "zod": "catalog:"
   },
   "devDependencies": {
