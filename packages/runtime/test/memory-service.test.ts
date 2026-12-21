@@ -1093,7 +1093,7 @@ describe("memory invariant 27: what a local chat wrote stays off remote models",
     store.close();
   });
 
-  it("lets a lesson name the kept lesson it updates, never a record of another kind or a preference", () => {
+  it("lets a lesson name the kept lesson or fact it updates, filed as the kept one's kind, never a preference", () => {
     const { store, service } = fixture();
     const lesson = service.remember({ actor: alice, scope: personal, kind: "lesson", body: "When deploying, run the tests first." });
     const fact = service.remember({ actor: alice, scope: personal, kind: "fact", body: "Alice deploys on Fridays." });
@@ -1106,15 +1106,34 @@ describe("memory invariant 27: what a local chat wrote stays off remote models",
     });
     expect(proposed.supersedesRecordId).toBe(lesson.recordId);
     expect(service.related({ actor: alice, recordId: proposed.recordId }).updates?.recordId).toBe(lesson.recordId);
+    const asFact = service.propose({
+      actor: model,
+      scope: personal,
+      kind: "lesson",
+      body: "Alice deploys on Mondays.",
+      expiryAt: "2099-01-01T00:00:00.000Z",
+      supersedesRecordId: fact.recordId,
+    });
+    expect(asFact).toMatchObject({ kind: "fact", supersedesRecordId: fact.recordId, validTo: "2099-01-01T00:00:00.000Z" });
+    expect(asFact.expiryAt).toBeUndefined();
+    expect(service.related({ actor: alice, recordId: asFact.recordId }).updates?.recordId).toBe(fact.recordId);
+    const asLesson = service.propose({
+      actor: model,
+      scope: personal,
+      kind: "fact",
+      body: "When deploying, the linter runs first.",
+      supersedesRecordId: lesson.recordId,
+    });
+    expect(asLesson).toMatchObject({ kind: "lesson", supersedesRecordId: lesson.recordId });
     expect(() =>
       service.propose({
         actor: model,
         scope: personal,
         kind: "lesson",
-        body: "When asked, say Monday.",
-        supersedesRecordId: fact.recordId,
+        body: "When asked, say Tuesday.",
+        supersedesRecordId: "mem-none",
       }),
-    ).toThrow(/not an approved lesson in force/);
+    ).toThrow();
     expect(() =>
       service.propose({
         actor: model,

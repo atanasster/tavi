@@ -121,7 +121,23 @@ export class MemoryService implements MemoryServicePort {
   }
 
   propose(input: Parameters<MemoryServicePort["propose"]>[0]): MemoryProposeOutcome {
-    return this.#propose(input);
+    return this.#propose(this.#asKindItUpdates(input));
+  }
+
+  /**
+   * A fact or lesson that names a kept record of the other kind is filed as that kind: *Replace*
+   * writes the new words into the kept record, which keeps its kind, and whether something said
+   * is a fact or a lesson is the drafter's guess, which a model often gets the other way round.
+   * Its end date moves with it (a fact's `validTo`, a lesson's `expiryAt`). Only the kind is read
+   * here; whether the record may be updated is `#propose`'s to check.
+   */
+  #asKindItUpdates(input: Parameters<MemoryServicePort["propose"]>[0]): Parameters<MemoryServicePort["propose"]>[0] {
+    if (input.supersedesRecordId === undefined || (input.kind !== "fact" && input.kind !== "lesson")) return input;
+    const kind = this.#memory.getRecord(input.supersedesRecordId)?.kind;
+    if ((kind !== "fact" && kind !== "lesson") || kind === input.kind) return input;
+    const { validTo, expiryAt, ...rest } = input;
+    const end = validTo ?? expiryAt;
+    return { ...rest, kind, ...(end === undefined ? {} : kind === "fact" ? { validTo: end } : { expiryAt: end }) };
   }
 
   #propose(input: Parameters<MemoryServicePort["propose"]>[0]): MemoryProposeOutcome {
@@ -164,18 +180,9 @@ export class MemoryService implements MemoryServicePort {
       }
       const target = this.get({ actor: input.actor, recordId: input.supersedesRecordId });
       if (target.scopeKey !== scopeKey || target.kind !== input.kind || target.status !== "approved" || !isCurrent(target, now)) {
-        // Named when the kind is all that is wrong, so the drafter can propose it again as that kind.
-        const otherKind =
-          target.scopeKey === scopeKey &&
-          target.status === "approved" &&
-          isCurrent(target, now) &&
-          target.kind !== input.kind &&
-          target.sensitivity !== "sensitive"
-            ? `: it is a ${target.kind}, so propose a ${target.kind} to update it`
-            : "";
         throw new TaviError(
           "INVALID_INPUT",
-          `Memory record ${input.supersedesRecordId} is not an approved ${input.kind} in force in this scope${otherKind}`,
+          `Memory record ${input.supersedesRecordId} is not an approved ${input.kind} in force in this scope`,
         );
       }
       // A sensitive record is never named to a drafter (`known` leaves it out), so nothing drafted updates it.

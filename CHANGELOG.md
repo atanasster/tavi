@@ -11,8 +11,10 @@ change behaviour or stored data.
 - `memory.propose` reads `updates` written as a list of one record id, or
   quoted again, as that id, so a model's replacement of a kept fact or lesson
   is filed instead of refused as a record that does not exist; more than one
-  id is refused with a reason. Naming a kept record of the other kind says
-  that kind, so the model can propose it again as one.
+  id is refused with a reason. A fact or lesson that names a kept record of
+  the other kind is filed as that kind, with its end date moved over, since
+  *Replace* writes into the kept record and a model often guesses the kind
+  the other way round.
 
 ## 0.6.1 — 2026-12-20
 

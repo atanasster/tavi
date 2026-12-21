@@ -651,10 +651,13 @@ describe("memory tools", () => {
     })) as MemoryRecord;
     expect(lessonUpdate.supersedesRecordId).toBe(lesson.recordId);
     expect((await memory.related({ actor: OPERATOR, recordId: lessonUpdate.recordId })).updates?.recordId).toBe(lesson.recordId);
-    // A lesson cannot replace a fact, and is told the record's kind; a preference replaces by its key.
-    await expect(
-      invoke(registry, "memory.propose", { kind: "lesson", body: "When asked, say Lisbon", updates: fact.recordId }),
-    ).rejects.toThrow(/not an approved lesson in force in this scope: it is a fact, so propose a fact to update it/);
+    // A lesson naming a kept fact is filed as a fact, since Replace writes into the fact; a preference replaces by its key.
+    const lessonForFact = (await invoke(registry, "memory.propose", {
+      kind: "lesson",
+      body: "Alice lives in Porto",
+      updates: fact.recordId,
+    })) as MemoryRecord;
+    expect(lessonForFact).toMatchObject({ kind: "fact", supersedesRecordId: fact.recordId });
     await expect(
       invoke(registry, "memory.propose", {
         kind: "preference",
