@@ -48,6 +48,28 @@ import { memoryUnreachedNote } from "./channel-cards.js";
  * card's *Replace* applies them.
  */
 
+/**
+ * The one record id `updates` names. Models often write it as a JSON list of one id, or quoted
+ * again, and a voice turn has no step left to retry the refusal; more than one id is still
+ * refused, since a proposal replaces one record.
+ */
+function oneRecordId(updates: string): string {
+  const written = updates.trim();
+  let read: unknown = written;
+  if (written.startsWith("[") || written.startsWith('"')) {
+    try {
+      read = JSON.parse(written);
+    } catch {
+      read = written;
+    }
+  }
+  if (Array.isArray(read) && read.length === 1) read = read[0];
+  if (typeof read !== "string" || /[\s,[\]"]/u.test(read.trim())) {
+    throw new TaviError("INVALID_INPUT", "updates names one record id; propose once for each record it replaces");
+  }
+  return read.trim();
+}
+
 export const memoryActorFrom = (context: InvocationContext): MemoryActor => ({
   principalId: context.principalId,
   workspaceId: context.workspaceId,
@@ -497,6 +519,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       if (updates !== undefined && kind === "preference") {
         throw new TaviError("INVALID_INPUT", "updates is only valid for a fact or lesson; a preference replaces by its preferenceKey");
       }
+      const updatesRecordId = updates === undefined ? undefined : oneRecordId(updates);
       // An end date by kind: a fact's ends it (`validTo`), a preference's or lesson's expires it (`expiryAt`).
       let endDate: { readonly validTo: string } | { readonly expiryAt: string } | undefined;
       if (validUntil !== undefined) {
@@ -537,7 +560,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
           preferenceKey,
           topicKey,
           // The service checks it is a kept record of this kind in force in the same scope.
-          supersedesRecordId: updates,
+          supersedesRecordId: updatesRecordId,
         }),
         ...(keywords === undefined || keywords.length === 0 ? {} : { keywords }),
         ...(kind === "preference" && preferenceValue !== undefined

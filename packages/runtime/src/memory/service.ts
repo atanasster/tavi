@@ -164,9 +164,18 @@ export class MemoryService implements MemoryServicePort {
       }
       const target = this.get({ actor: input.actor, recordId: input.supersedesRecordId });
       if (target.scopeKey !== scopeKey || target.kind !== input.kind || target.status !== "approved" || !isCurrent(target, now)) {
+        // Named when the kind is all that is wrong, so the drafter can propose it again as that kind.
+        const otherKind =
+          target.scopeKey === scopeKey &&
+          target.status === "approved" &&
+          isCurrent(target, now) &&
+          target.kind !== input.kind &&
+          target.sensitivity !== "sensitive"
+            ? `: it is a ${target.kind}, so propose a ${target.kind} to update it`
+            : "";
         throw new TaviError(
           "INVALID_INPUT",
-          `Memory record ${input.supersedesRecordId} is not an approved ${input.kind} in force in this scope`,
+          `Memory record ${input.supersedesRecordId} is not an approved ${input.kind} in force in this scope${otherKind}`,
         );
       }
       // A sensitive record is never named to a drafter (`known` leaves it out), so nothing drafted updates it.

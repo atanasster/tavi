@@ -651,10 +651,10 @@ describe("memory tools", () => {
     })) as MemoryRecord;
     expect(lessonUpdate.supersedesRecordId).toBe(lesson.recordId);
     expect((await memory.related({ actor: OPERATOR, recordId: lessonUpdate.recordId })).updates?.recordId).toBe(lesson.recordId);
-    // A lesson cannot replace a fact, and a preference replaces by its key.
+    // A lesson cannot replace a fact, and is told the record's kind; a preference replaces by its key.
     await expect(
       invoke(registry, "memory.propose", { kind: "lesson", body: "When asked, say Lisbon", updates: fact.recordId }),
-    ).rejects.toThrow(/not an approved lesson in force/);
+    ).rejects.toThrow(/not an approved lesson in force in this scope: it is a fact, so propose a fact to update it/);
     await expect(
       invoke(registry, "memory.propose", {
         kind: "preference",
@@ -664,6 +664,26 @@ describe("memory tools", () => {
         updates: fact.recordId,
       }),
     ).rejects.toThrow(/only valid for a fact or lesson/);
+    store.close();
+  });
+
+  it("memory.propose reads updates written as a list of one id, and refuses more than one", async () => {
+    const { registry, store, memory } = await fixture();
+    const lesson = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "lesson", body: "Go round by the living room" });
+    const written = [JSON.stringify([lesson.recordId]), JSON.stringify(lesson.recordId), ` ${lesson.recordId} `];
+    for (const [at, updates] of written.entries()) {
+      const update = (await invoke(registry, "memory.propose", {
+        kind: "lesson",
+        body: `The hallway is clear again, told ${["once", "twice", "three times"][at]}`,
+        updates,
+      })) as MemoryRecord;
+      expect(update.supersedesRecordId).toBe(lesson.recordId);
+    }
+    for (const updates of [JSON.stringify([lesson.recordId, lesson.recordId]), `${lesson.recordId}, ${lesson.recordId}`]) {
+      await expect(invoke(registry, "memory.propose", { kind: "lesson", body: "The hallway is clear", updates })).rejects.toThrow(
+        /updates names one record id/,
+      );
+    }
     store.close();
   });
 

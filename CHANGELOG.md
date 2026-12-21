@@ -4,6 +4,16 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
+## Unreleased
+
+### Fixed
+
+- `memory.propose` reads `updates` written as a list of one record id, or
+  quoted again, as that id, so a model's replacement of a kept fact or lesson
+  is filed instead of refused as a record that does not exist; more than one
+  id is refused with a reason. Naming a kept record of the other kind says
+  that kind, so the model can propose it again as one.
+
 ## 0.6.1 — 2026-12-20
 
 Fixes from the SER8 mini-PC re-test with local-only models: setup, voice,
