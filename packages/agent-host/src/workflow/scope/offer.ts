@@ -1,6 +1,8 @@
 import type { RunnableConfig } from "@langchain/core/runnables";
 import {
   DEFAULT_VOICE_CORE,
+  isDeviceChat,
+  namedDeviceVoiceCore,
   MAX_MODEL_TOOLS,
   type FailoverCode,
   type ModelError,
@@ -171,12 +173,19 @@ export function createOfferScope(scope: HookScope) {
     const task = once(async () => await options.tasks.get(taskId));
     const policy = once(() => executionPolicyOf(taskId, task()));
     const origin = once(() => originOf(taskId, task()));
-    const toolProfile = once(async () => await options.toolProfile?.(invocation.workspaceId));
+    // A named device's chat is a voice chat whatever the workspace's profile: whoever is in the room speaks in it.
+    const deviceChat = once(async () => {
+      const row = await task();
+      return row !== undefined && isDeviceChat(row);
+    });
+    const toolProfile = once(async () => ((await deviceChat()) ? "voice" : await options.toolProfile?.(invocation.workspaceId)));
     const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
     const voiceCore = once(async () => {
       // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
-      if ((await toolProfile()) !== "voice" || !(await attended())) return undefined;
-      return new Set((await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE);
+      const ofDevice = await deviceChat();
+      if (!ofDevice && ((await toolProfile()) !== "voice" || !(await attended()))) return undefined;
+      const core = (await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE;
+      return new Set(ofDevice ? namedDeviceVoiceCore(core) : core);
     });
     return {
       task,

@@ -17,7 +17,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. `add|list|rename|remove`: the devices an ordinary owner serves by name. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -30,6 +30,10 @@ const DEVICE_ACTIONS = [
   "check-controller",
   "check-display",
   "check-sidecar",
+  "add",
+  "list",
+  "rename",
+  "remove",
   "ui",
 ] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
@@ -37,6 +41,13 @@ type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
 const SIMULATED_QOS_CHOICES = [...DEVICE_QOS_LEVELS, "board"] as const;
 /** The actions `tavi device` runs itself: `ui` is `tavi ui`'s. */
 type DeviceAction = Exclude<DeviceActionName, "ui">;
+
+/** What each command on the devices served by name takes, in order. */
+const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefined>> = {
+  add: ["the device's id"],
+  rename: ["the device's id", "its new name"],
+  remove: ["the device's id"],
+};
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
 export const DEFAULT_MIC_TEST_SECONDS = 3;
@@ -51,7 +62,8 @@ const SCREEN_APPROVALS: readonly string[] = ["tap", "hold", "stale-tap"];
 export const DEVICE_USAGE = `tavi device <action> [options]
 
 A spoken device: a small board running tavi serve --profile device, with a
-sidecar (tavi-device) that hears and speaks. Run these on the device.
+sidecar (tavi-device) that hears and speaks. Run these on the device. The
+last four are for any tavi: devices it serves by name, each in its own chat.
 
 Actions:
   setup                      Make the device folder the owner and the sidecar
@@ -118,6 +130,19 @@ Actions:
                              follow; timers keep real time. --reset goes
                              back to real time and forgets the step. Only an
                              owner started with --simulate takes it
+  add <id> [--name <name>]   Serve a device by name, on any tavi serve: it
+                             speaks in an ordinary chat of its own, titled
+                             with its name, with the voice tools only, and
+                             approves nothing. It gets a device folder of its
+                             own, <data-dir>/devices/<id>, for its sidecar.
+                             Restart tavi serve to open it
+  list                       The devices served by name, their folders, and
+                             whether the owner answers there
+  rename <id> <name>         Call a device something else. Its id, folder and
+                             chat stay; the chat takes the name when the
+                             device next speaks, unless you retitled it
+  remove <id>                Serve a device no longer, from its next request.
+                             Its chat stays
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -127,6 +152,8 @@ Actions:
 Options:
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
+  --name <name>              (add) What to call the device, and its chat, in
+                             any script (default: its id)
   --group <name>             (setup) The sidecar's group, given the folder
   --manifest <file>          (setup, status) A JSON list of models:
                              {"models":[{"name","url","sha256","file"}]}
@@ -229,6 +256,9 @@ test-mic and test-speaker use ALSA's arecord and aplay (alsa-utils), on Linux.
 
 export interface DeviceCliOptions {
   readonly action: DeviceAction;
+  /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
+  readonly deviceId?: string;
+  readonly deviceName?: string;
   readonly deviceDirectory?: string;
   readonly group?: string;
   readonly manifest?: string;
@@ -365,6 +395,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "check-controller": ["--baud", "--format"],
     "check-display": ["--baud", "--format"],
     "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
+    add: ["--name", "--format", "--data-dir"],
+    list: ["--format", "--data-dir"],
+    rename: ["--format", "--data-dir"],
+    remove: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
@@ -386,25 +420,31 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
                   : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
-      action === "check-controller" || action === "check-display"
-        ? taken.length === 0
+      NAMED_DEVICE_ARGUMENTS[action] !== undefined
+        ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length
           ? undefined
-          : `device ${action} takes one path`
-        : action === "simulate-qos"
-          ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+          : `device ${action} takes ${NAMED_DEVICE_ARGUMENTS[action].join(" and ")} only`
+        : action === "check-controller" || action === "check-display"
+          ? taken.length === 0
             ? undefined
-            : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
-          : action !== "simulate"
-            ? `device ${action} takes no positional arguments`
-            : taken.length >= MAX_SIMULATED_UTTERANCES
-              ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-              : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
-                ? undefined
-                : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
+            : `device ${action} takes one path`
+          : action === "simulate-qos"
+            ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+              ? undefined
+              : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
+            : action !== "simulate"
+              ? `device ${action} takes no positional arguments`
+              : taken.length >= MAX_SIMULATED_UTTERANCES
+                ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
+                : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
+                  ? undefined
+                  : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
   if (action === "ui") return deviceUi(flags);
+  const missing = NAMED_DEVICE_ARGUMENTS[action]?.[positionals.length];
+  if (missing !== undefined) throw new UsageError(`device ${action} needs ${missing}`, DEVICE_USAGE);
   const format = flags.get("--format");
   if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", DEVICE_USAGE);
   const group = flags.get("--group");
@@ -530,6 +570,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         seconds,
         alsaDevice,
         utterances: action === "simulate" ? positionals : undefined,
+        deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined ? undefined : positionals[0],
+        deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,

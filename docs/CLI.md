@@ -3235,7 +3235,7 @@ generated, never installed or reboot-tested, so that check is the operator's.
 
 ### `tavi device`
 
-Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user.
+Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user. `add`, `list`, `rename` and `remove` are for any Tavi: the devices it serves by name.
 
 ```bash
 tavi device <action> [options]
@@ -3254,9 +3254,14 @@ tavi device <action> [options]
 - `simulate-clock --set <time> | --advance <ms> | --reset`: Step the clock of an owner started with `--simulate`: `--set` an ISO time with its offset (`2026-03-02T02:10:00+02:00`), `--advance` it forward by milliseconds, or `--reset` it to real time, forgetting the step. The prompt's local time, quiet hours, debounce, caps and the relearn interval follow; timers keep real time. The step is kept in the owner's state folder (`<data-dir>/device-state`, never the device folder), so `tavi sensor review` stamps a reset in the same time; an owner started without `--simulate` goes back to real time. It goes to the owner's own endpoint (`device clock`); the device endpoint refuses it. `--format json` prints the time the owner reads and its offset from the real one.
 - `check-sidecar`: Check a sidecar against the device endpoint, from the owner's side ([DEVICE.md](DEVICE.md#conformance)). Stop the owner first: it opens the endpoint in the device folder as the owner does (the socket, a fresh cookie, the discovery file) and answers from a script, with no data directory and no model. Then start the sidecar. It checks the handshake and the framing, that `settings` comes first, that a refused `wake` does not drop the line, a wake and an utterance, partials, the turn's `spoken` reports in order, that a filler is never reported, an interrupt's position, the mute switch, a `timing` report, that the sidecar keeps talking after the board's load (`device.qos`) and after a cue and a notice, a camera capture's answer, a reconnect after the check closes the connection (with a new cookie: `settings` first again), an approval's `decide`, a screen's `display`, `report`s, and at device protocol 10 that speech says where it came from (`source`), never on a connection that agreed 9. What needs a person (the wake word, talking over the reply, the approval's button, the mute switch) it asks for on stderr, each ask marked `>`; `--unattended` skips those unless the sidecar does them of itself. Exit `4` when it does not conform.
 - `check-display <path>`: Check a screen on its line, at a serial device or a simulated board's socket, with no owner attached to it, against the rules every screen keeps: its hello names a screen (version 4), a scene is taken, a card at a rev already seen is dropped, a card is not answered before it is armed, a hold card is not accepted on a tap, each touch names the rev its card was shown at, a card that ran out is gone, silence is shown, and after the line is opened again a new start's scene is taken from rev 1 within 300 ms of the hello. A screen says what it shows only through what you do on it, so the check asks you (on stderr, each ask marked `>`) to accept a card, tap at once, tap then hold, or tap if something is still shown, and reads the touches that come back: a check no one answered within 20 s is `skip`, never `ok`, unless you answered the others, when a screen that never showed it lost the owner fails. A screen with no approval card or nothing to touch it with skips those checks ([DEVICE.md](DEVICE.md#writing-a-display) says what a screen must do). Exit `4` when it does not conform.
+- `add <id>`: Serve a device by name, on any `tavi serve`, in an ordinary chat of its own ([DEVICE.md](DEVICE.md#devices-by-name)). Its sidecar connects through `<data-dir>/devices/<id>`. Restart `tavi serve` to open it.
+- `list`: The devices served by name, their folders, and whether the owner answers there.
+- `rename <id> <name>`: Call a device something else. Its id, folder and chat stay.
+- `remove <id>`: Serve a device no longer, from its next request. Its chat stays.
 
 #### Options
 - `--device-dir <path>`: The device folder.
+- `--name <name>` (`add`): What to call the device and its chat, at most 40 characters in any script (default: its id).
 - `--group <name>` (`setup`): The sidecar's group.
 - `--manifest <file>`, `--models <path>` (`setup`, `status`): The model list and where the models are kept.
 - `--seconds <n>` (`test-mic`): How long to listen.

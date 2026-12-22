@@ -41,6 +41,7 @@ import {
   DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE,
   newerDeviceFieldMessage,
   newerDeviceFieldOf,
+  deviceOperationKey,
   formatVoiceSector,
   type IgnoredSpeech,
   ignoredSpeechOf,
@@ -91,6 +92,11 @@ type DeviceTurnAnswer =
   | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
 
 export interface DeviceCommandDependencies {
+  /**
+   * The named device the request came from (`named-owner.ts`), which speaks in a chat of its own: `homeOf` answers
+   * that chat, and what it says is keyed by it. Absent: the owner's own device, in Home.
+   */
+  readonly deviceId?: string;
   readonly workspaceId: string;
   /** The workspace's owner: who the device speaks for. Undefined when the workspace has none. */
   readonly principalId: string | undefined;
@@ -340,9 +346,6 @@ export type DeviceAnswer =
     }
   | DeviceRefusal;
 
-/** The operation key, and an intent turn's admission id, of an utterance: one per utterance, whatever the retries. */
-const deviceOperationKey = (utteranceId: string): string => `device:${utteranceId}`;
-
 export async function deviceCommand(deps: DeviceCommandDependencies, input: DevicePayload): Promise<DeviceAnswer> {
   const { workspaceId, principalId } = deps;
   if (principalId === undefined) {
@@ -407,7 +410,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.
     if (Object.values(measured).some((value) => value !== undefined))
-      deps.logStages?.({ at: deps.now().toISOString(), key: deviceOperationKey(utteranceId), engine: true, ...measured });
+      deps.logStages?.({ at: deps.now().toISOString(), key: deviceOperationKey(utteranceId, deps.deviceId), engine: true, ...measured });
     return { ok: true, result: { recorded: deps.logStages !== undefined } };
   }
   if (input.action === "wake") {
@@ -492,7 +495,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     };
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
-  const operationKey = deviceOperationKey(input.utteranceId);
+  const operationKey = deviceOperationKey(input.utteranceId, deps.deviceId);
   // Words from a direction the person marked (the television's): nothing matched, started or kept, not even "stop".
   // A retry is answered alike, and counted once.
   const before = deps.sensors.commands.get(operationKey);

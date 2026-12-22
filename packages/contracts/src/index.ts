@@ -39,6 +39,7 @@ export * from "./events.js";
 export * from "./ids.js";
 export * from "./ipc.js";
 export * from "./device-ipc.js";
+export * from "./named-device.js";
 export * from "./inspect.js";
 export * from "./sensor-kinds.js";
 export * from "./sensor-rules.js";

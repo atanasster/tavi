@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 
 import {
   DEVICE_DISCOVERY_FILE,
+  DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
   DEVICE_DISPLAY_ROLE_SINCE,
@@ -36,6 +37,8 @@ import {
 } from "./audio.js";
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
 import { deviceStateDirectoryOf } from "./state.js";
+import { addNamedDevice, namedDeviceFolder, readNamedDevices, removeNamedDevice, renameNamedDevice } from "./named.js";
+import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
@@ -101,6 +104,14 @@ export async function deviceCliCommand(
         return await checkDisplayCommand(options, io);
       case "check-sidecar":
         return await checkSidecarCommand(options, io);
+      case "add":
+        return addDevice(options, io, host);
+      case "list":
+        return await listDevices(options, io, host);
+      case "rename":
+        return renameDevice(options, io);
+      case "remove":
+        return removeDevice(options, io);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -113,6 +124,62 @@ export async function deviceCliCommand(
 
 const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string): void =>
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
+
+function addDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): number {
+  const id = options.deviceId ?? "";
+  const folder = namedDeviceFolder(options.dataDirectory, id);
+  // Said now, not by an owner that starts without it.
+  const tooLong =
+    host.platform === "win32" ? undefined : socketPathTooLong(join(folder, DEVICE_SOCKET_FILE), "The device folder", "id, or --data-dir");
+  if (tooLong !== undefined) throw tooLong;
+  const device = addNamedDevice(options.dataDirectory, id, options.deviceName);
+  print(
+    io,
+    options,
+    { device: { ...device, folder } },
+    `added ${device.id}, called ${device.name}\n  its sidecar connects through ${folder}\n  restart tavi serve to open it\n`,
+  );
+  return EXIT.ok;
+}
+
+async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  const devices = await Promise.all(
+    readNamedDevices(options.dataDirectory).map(async (device) => {
+      const folder = namedDeviceFolder(options.dataDirectory, device.id);
+      const answers = await host.askSettings(folder).then(
+        () => true,
+        () => false,
+      );
+      return { ...device, folder, answers };
+    }),
+  );
+  print(
+    io,
+    options,
+    { devices },
+    devices.length === 0
+      ? "no device is served by name: add one with tavi device add <id>\n"
+      : devices
+          .map(
+            ({ id, name, folder, answers }) =>
+              `${id}\t${name}\t${answers ? "the owner answers" : "no owner answers: start or restart tavi serve"}\t${folder}\n`,
+          )
+          .join(""),
+  );
+  return EXIT.ok;
+}
+
+function renameDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
+  const device = renameNamedDevice(options.dataDirectory, options.deviceId ?? "", options.deviceName ?? "");
+  print(io, options, { device }, `${device.id} is called ${device.name}: its chat takes the name when it next speaks\n`);
+  return EXIT.ok;
+}
+
+function removeDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
+  const device = removeNamedDevice(options.dataDirectory, options.deviceId ?? "");
+  print(io, options, { device }, `removed ${device.id}: its chat stays. Restart tavi serve to close its socket\n`);
+  return EXIT.ok;
+}
 
 /** How the device folder stands, as the owner checks it at start (`openDeviceEndpoint`). */
 interface FolderReport {

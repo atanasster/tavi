@@ -8,6 +8,10 @@ change behaviour or stored data.
 
 ### Added
 
+- `tavi device add`, `list`, `rename` and `remove`: an ordinary Tavi serves up
+  to 16 devices by name, each through a device endpoint of its own and in an
+  ordinary chat of its own, titled with its name. The chat has the voice tools
+  and the voice prompt only, and the device approves nothing.
 - A Windows owner under `tavi serve --profile device` opens the device
   endpoint: a named pipe only its own account can open, published in
   `device.json`, in a folder private to that account. `tavi device setup`,

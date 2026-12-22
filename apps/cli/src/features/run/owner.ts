@@ -8,6 +8,7 @@ import {
   homeConversationId,
   pendingRoundFromAdmission,
   roundResumeKey,
+  isDeviceChat,
   isUntrusted,
   untrustedLabel,
   type ChatFolderMode,
@@ -364,7 +365,8 @@ export interface OwnerRunRequest {
   readonly supersedeRound?: true;
   /**
    * The person's side chat this message continues, as a message to Home continues Home: a device's sensor chat
-   * (`sensor.chat`). Only an owner continues a side chat by its id; a client opens one with `parentChatId`.
+   * (`sensor.chat`). Only an owner continues a side chat by its id; a client opens one with `parentChatId`. A named
+   * device's own chat is continued so too (`isDeviceChat`), and no other ordinary chat.
    */
   readonly intoChat?: string;
   /** The language a device heard the person in (`AdmitInput.replyLanguage`): the reply follows it. */
@@ -605,7 +607,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   }
   /** What the answer says of the new chat's folder; set once the run created its chat. */
   let folderResult: RunFolderResult | undefined;
-  // A side chat the owner continues: the person's own, in this workspace; any other is not found.
+  // A side chat, or a device's chat, the owner continues: the person's own, in this workspace; any other is not found.
   let intoChat: TaskRecord | undefined;
   if (owner.intoChat !== undefined) {
     if (request.target !== undefined || request.parentChatId !== undefined) {
@@ -616,9 +618,9 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
       chat === undefined ||
       chat.workspaceId !== request.workspaceId ||
       chat.principalId !== request.principal ||
-      chat.chatKind !== "side"
+      !(chat.chatKind === "side" || isDeviceChat(chat))
     ) {
-      return refuse("NOT_FOUND", `side chat ${owner.intoChat} was not found in workspace ${request.workspaceId}`);
+      return refuse("NOT_FOUND", `chat ${owner.intoChat} was not found in workspace ${request.workspaceId}`);
     }
     intoChat = chat;
   }
@@ -630,7 +632,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
       homeTaskId,
       request.operationKey,
       owner.supersedeRound === true,
-      intoChat === undefined ? "Home" : "this side chat",
+      intoChat === undefined ? "Home" : intoChat.chatKind === "side" ? "this side chat" : "this device's chat",
     );
     if (refusal !== undefined) return refusal;
   }

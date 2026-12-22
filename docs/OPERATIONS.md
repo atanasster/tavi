@@ -61,7 +61,8 @@ client.
 | `desktop/` | The desktop-control helper, built once on this Mac (only with `tavi.desktop` enabled; see [DESKTOP.md](DESKTOP.md)). |
 | `logs/` | The owner's log, `tavi.log`, and its rotated files. |
 | `backups/` | `pre-migration-<id>/tavi.sqlite`: the database as it was before the last release that migrated it first started, one copy, for [going back](#going-back-to-the-release-before). It keeps what you forgot after it was taken until the next such upgrade replaces it; delete the folder once the new release works for you. `tavi reset` deletes it. |
-| `device-state/` | A device owner's own state (mode `0700`): the mute switch and sensor pause, what it learned, and its logs of spoken turns, sensor decisions and where speech came from ([DEVICE.md](DEVICE.md#the-device-endpoint)). |
+| `device-state/` | A device owner's own state (mode `0700`): the mute switch and sensor pause, what it learned, and its logs of spoken turns, sensor decisions and where speech came from ([DEVICE.md](DEVICE.md#the-device-endpoint)); under `named/`, each [device served by name](DEVICE.md#devices-by-name)'s mute switch and which chat is its own. |
+| `devices.json`, `devices/` | The devices served by name, and each one's device folder. |
 | `runtime/` | The running owner's discovery files. |
 | `owner.lock`, `owner.process.json` | Ownership of the directory; see [Running the owner](#running-the-owner). |
 
@@ -537,8 +538,8 @@ database, artifacts, every chat's working folder (`chats/`; files in host
 folders a chat attached are not touched), credentials and their key, installed
 plugins, the web-search choice, messaging settings, the agent browser's
 profiles (its cookies and sign-ins), UI preferences, logs, the database's
-copy from before the last upgrade (`backups/`) and a device owner's state
-(`device-state/`).
+copy from before the last upgrade (`backups/`), a device owner's state
+(`device-state/`) and the devices served by name (`devices.json`, `devices/`).
 
 Nothing is moved aside, so run `tavi backup` first if you may want any of it.
 With `tavi serve` running, the owner stops, deletes and starts again by itself;

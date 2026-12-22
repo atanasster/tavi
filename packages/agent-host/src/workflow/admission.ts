@@ -1,10 +1,12 @@
 import {
+  isDeviceChat,
   isUntrusted,
   type AdmissionOutcome,
   type AdmissionResult,
   type AdmitInput,
   type InvocationContext,
   type FrontEnd,
+  type TaskRecord,
   type TurnChannel,
   type MemoryReach,
   type ChatMemoryMode,
@@ -42,6 +44,9 @@ import { stricterChatMemoryMode } from "./options.js";
 import type { WorkflowScope } from "./scope.js";
 import { TURN_COMPLETE_HOOKS_WAIT_MS } from "./tool-hooks.js";
 import type { TurnSupport } from "./turns.js";
+
+/** Chats whose kind an owner remembers between turns: far more than it has going at once. */
+const MAX_REMEMBERED_CHATS = 1_000;
 
 export type AdmissionScope = WorkflowScope &
   TurnSupport & { readonly compiled: CompiledWorkflowGraph; readonly runInvocation: ReturnType<typeof createRunInvocation> };
@@ -101,6 +106,7 @@ export function createAdmit(scope: AdmissionScope) {
     originOf,
     promptPolicy,
     heartbeatPromptPolicy,
+    deviceChatPromptPolicy,
     promptThroughHooks,
     runInvocation,
     saver,
@@ -110,6 +116,27 @@ export function createAdmit(scope: AdmissionScope) {
     takeSeed,
     turnConnectionOf,
   } = scope;
+  /**
+   * Which chats are a named device's, as each admission's own row says: fixed when a chat begins, so a reply reads its
+   * task for it only in a chat this owner has not admitted to since it started (`turn-latency.test.ts`).
+   */
+  const deviceChats = new Map<string, boolean>();
+  const rememberDeviceChat = (task: TaskRecord): void => {
+    deviceChats.delete(task.taskId);
+    deviceChats.set(task.taskId, isDeviceChat(task));
+    const oldest = deviceChats.size > MAX_REMEMBERED_CHATS ? deviceChats.keys().next().value : undefined;
+    if (oldest !== undefined) deviceChats.delete(oldest);
+  };
+  /** Whether `input` begins a named device's chat, or goes on in one, whichever front end sent it. */
+  const admitsDeviceChat = async (input: AdmitInput): Promise<boolean> => {
+    if (input.taskId === undefined) {
+      return isDeviceChat({ creationOperationKey: input.operationKey, ...definedOnly({ chatKind: input.chatKind }) });
+    }
+    const known = deviceChats.get(input.taskId);
+    if (known !== undefined) return known;
+    const chat = await options.tasks.get(input.taskId);
+    return chat !== undefined && isDeviceChat(chat);
+  };
   /**
    * The single admission path.
    *
@@ -222,8 +249,11 @@ export function createAdmit(scope: AdmissionScope) {
       prompt:
         input.origin === "heartbeat" && (await options.promptLayout?.(input.context.workspaceId)) === "v2"
           ? heartbeatPromptPolicy
-          : promptPolicy,
+          : (await admitsDeviceChat(input))
+            ? deviceChatPromptPolicy
+            : promptPolicy,
     });
+    rememberDeviceChat(admitted.task);
 
     await input.onAdmitted?.({
       taskId: admitted.task.taskId,

@@ -36,13 +36,23 @@ import { FolderPicks, browseCommand, folderCommand } from "../features/folders/o
 import { AttachmentUploads, artifactsUploadCommand } from "../features/artifacts/upload-owner.js";
 import { plainCredentialStoreWarning } from "../features/credentials/store.js";
 import { weakerSandboxServersOf } from "../features/mcp/sandbox-nudge.js";
-import { SkillService, measureFolder, SERVE_SESSION_PREFIX } from "@tavi/runtime";
+import { SkillService, measureFolder, SERVE_SESSION_PREFIX, type OwnershipProof } from "@tavi/runtime";
 import { centerCommand } from "./center.js";
 import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch } from "../features/doctor/health.js";
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
+import { namedDeviceFolder, readNamedDevices } from "../features/device/named.js";
+import {
+  deviceChatOf,
+  type DeviceChatDependencies,
+  namedDeviceDependencies,
+  namedDeviceRefusal,
+  serveNamedDevice,
+  type ServedDevice,
+  startDeviceTurn,
+} from "../features/device/named-owner.js";
 import { deviceStateDirectoryOf, openDeviceState } from "../features/device/state.js";
 import { OWNER_TIME, readSimulatedClock, removeSimulatedClock, writeSimulatedClock } from "../features/device/device-time.js";
 import {
@@ -729,6 +739,8 @@ export async function serve(
   let bound: IpcServer | undefined;
   // A spoken device's endpoint, on a device's owner only (`device-endpoint.ts`).
   let device: DeviceEndpoint | undefined;
+  // An endpoint for each device served by name, on any owner (`tavi device add`).
+  const namedEndpoints: DeviceEndpoint[] = [];
   // Assigned once `shutdown` exists; the request closure only runs later, after
   // the server is listening, so this cannot fire before it is set.
   let requestShutdown: (reason: string) => void = () => {};
@@ -952,6 +964,16 @@ export async function serve(
       deviceCameraOffered.add(runtime);
       await offerCameraTool(runtime, state);
     }
+    await openNamedDevices(
+      runtime,
+      options.dataDirectory,
+      namedEndpoints,
+      async (named, { command, payload, connection, requestId }) => {
+        namedConnections.set(connection, named);
+        return await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state);
+      },
+      ownership,
+    );
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
     // world state and its reflexes are set before anything moves.
     if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
@@ -1030,10 +1052,11 @@ export async function serve(
       clearDiscovery(options.dataDirectory);
       clearToken(options.dataDirectory);
       device?.clear();
+      for (const named of namedEndpoints) named.clear();
     } catch (releaseError) {
       io.stderr(`could not remove IPC credentials: ${errorMessage(releaseError)}\n`);
     }
-    await device?.server.close().catch(() => {});
+    for (const endpoint of [device, ...namedEndpoints]) await endpoint?.server.close().catch(() => {});
     if (bound !== undefined) {
       await bound.close().catch((closeError: unknown) => {
         io.stderr(`could not close the IPC endpoint: ${errorMessage(closeError)}\n`);
@@ -1097,13 +1120,13 @@ export async function serve(
         state.shutdown.abort();
         runtime.admissions.close();
         await server.closeListener();
-        await device?.server.closeListener();
+        for (const endpoint of [device, ...namedEndpoints]) await endpoint?.server.closeListener();
         clearDiscovery(options.dataDirectory);
         // A command that now finds the directory held does not wait for this owner to answer.
         markStopping(options.dataDirectory, ownership);
         // The cookie is ephemeral: never leave it behind for a successor process.
         clearToken(options.dataDirectory);
-        device?.clear();
+        for (const endpoint of [device, ...namedEndpoints]) endpoint?.clear();
         // The motors stop before anything else winds down, and no turn still draining moves them again.
         // The head is told the agent sleeps, so it parks and relaxes, before its line closes.
         embodimentOf(runtime).dispatch({ kind: "sleep", on: true });
@@ -1162,9 +1185,9 @@ export async function serve(
         try {
           await Promise.all([
             server.drain(Math.max(remaining(), ABORT_GRACE_MS)),
-            device?.server.drain(Math.max(remaining(), ABORT_GRACE_MS)),
+            ...[device, ...namedEndpoints].map((endpoint) => endpoint?.server.drain(Math.max(remaining(), ABORT_GRACE_MS))),
           ]);
-          await Promise.all([server.close(), device?.server.close()]);
+          await Promise.all([server.close(), ...[device, ...namedEndpoints].map((endpoint) => endpoint?.server.close())]);
         } catch (error) {
           io.stderr(`could not close the IPC endpoint: ${errorMessage(error)}\n`);
         }
@@ -1306,7 +1329,67 @@ interface DispatchState {
   readonly deviceAsked: Set<string>;
 }
 
-/** The find-or-open of each person's sensor chat running, by its person: the next waits its turn. */
+/** The connections a named device's endpoint took, and whose: nothing a sidecar sends can claim to be another device. */
+const namedConnections = new WeakMap<IpcConnection, ServedDevice>();
+
+/**
+ * Opens an endpoint for each device served by name. One that cannot be opened is left out with a warning, as is a
+ * list that cannot be read: the owner's chats never wait on a device.
+ */
+async function openNamedDevices(
+  runtime: TaviRuntime,
+  dataDirectory: string,
+  opened: DeviceEndpoint[],
+  onRequest: (
+    device: ServedDevice,
+    request: Parameters<Parameters<typeof openDeviceEndpoint>[0]["onRequest"]>[0],
+  ) => ReturnType<Parameters<typeof openDeviceEndpoint>[0]["onRequest"]>,
+  ownership: OwnershipProof,
+): Promise<void> {
+  let devices: ReturnType<typeof readNamedDevices>;
+  try {
+    devices = readNamedDevices(dataDirectory);
+  } catch (error) {
+    runtime.logger.warn("no device is served by name", { error: errorMessage(error) });
+    return;
+  }
+  for (const { id } of devices) {
+    try {
+      const device = serveNamedDevice(dataDirectory, id, (error) =>
+        runtime.logger.warn("a device's mute switch could not be read: muted until the switch is set again", {
+          device: id,
+          error: errorMessage(error),
+        }),
+      );
+      opened.push(
+        await openDeviceEndpoint({
+          directory: namedDeviceFolder(dataDirectory, id),
+          dataDirectory,
+          ownership,
+          sessionId: runtime.ownerSession,
+          startedAt: runtime.clock.now(),
+          onRequest: async (request) => await onRequest(device, request),
+          onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+        }),
+      );
+    } catch (error) {
+      runtime.logger.warn("a device is not served: its endpoint could not be opened", { device: id, error: errorMessage(error) });
+    }
+  }
+}
+
+/** A named device's watch: a subscription that stays open for what the owner may tell it, and gives the owner no camera. */
+function watchNamedDevice(connection: IpcConnection, requestId: string): { readonly subscriptionId: string } {
+  const subscriptionId = prefixedId("sub");
+  // A connection watches once, as the owner's own device does.
+  const earlier = cameraWatchOf.get(connection);
+  if (earlier !== undefined) connection.dropSubscription(earlier);
+  connection.createSubscription({ subscriptionId, requestId, onDropped: () => {} });
+  cameraWatchOf.set(connection, subscriptionId);
+  return { subscriptionId };
+}
+
+/** The find-or-open of each person's sensor chat, and of each named device's chat, running: the next waits its turn. */
 const sensorChatOpening = new Map<string, Promise<unknown>>();
 
 /** Runs `work` after the work already running under `key`, one at a time. */
@@ -1447,6 +1530,11 @@ function openSubscription(
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
+    // What a named device says is its own: the owner's bodies, captions and cards show nothing of it.
+    if (namedConnections.has(connection)) {
+      if (spoken.done) ended.add(subscriptionId);
+      return sent && !spoken.done;
+    }
     // A turn talked over or stopped: the words it still sends the device flushes, so they are neither timed, captioned
     // nor shown, and the bodies are not sent back to speaking for them (SER8 DEV-4). Only its end is told.
     const cut = turnsCutOf(runtime) !== cutBefore;
@@ -3054,7 +3142,9 @@ function spokenOptions(
   fromStart: boolean,
   voice: VoiceSpeech,
   operationKey?: string,
+  connection?: IpcConnection,
 ): SpeechStreamOptions {
+  const named = connection !== undefined && namedConnections.has(connection);
   return {
     fromStart,
     ...voice,
@@ -3067,13 +3157,15 @@ function spokenOptions(
             // rejoining a turn under way names no operation key, and keeps what was noted of it.
             playbackOf(runtime).forget(taskId);
             // What the device said of the last turn's chunks is not this turn's: they are numbered from 0 again.
-            saidThrough.delete(runtime);
+            if (!named) saidThrough.delete(runtime);
             return runtime.spokenReplies.begin(taskId, operationKey);
           },
         }),
-    voiceApprovable: voiceApprovableOn(runtime),
+    voiceApprovable: named ? () => false : voiceApprovableOn(runtime),
     filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime), stillWorkingMs: STILL_WORKING_AFTER_MS },
     asked: (approvalId) => {
+      // A named device answers no approval, so none is noted as asked of one.
+      if (named) return;
       state.deviceAsked.delete(approvalId);
       state.deviceAsked.add(approvalId);
       for (const oldest of state.deviceAsked) {
@@ -3536,7 +3628,7 @@ async function dispatchCommand(
                 ? undefined
                 : timedTurn(
                     state,
-                    speechStream(speech, spokenOptions(runtime, state, true, voice, value.operationKey)),
+                    speechStream(speech, spokenOptions(runtime, state, true, voice, value.operationKey, connection)),
                     value.operationKey,
                   ),
             ),
@@ -4131,6 +4223,9 @@ async function dispatchCommand(
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
       const action = (value as { readonly action?: string }).action;
+      const named = namedConnections.get(connection);
+      const refusal = named === undefined ? undefined : namedDeviceRefusal(named, value);
+      if (refusal !== undefined) return refusal;
       // A screen on the LAN sends its input through `display`, and nothing else of the device's: never `display`, which
       // would attach it as a screen at the device.
       if (lanScreenOf.has(connection) && action !== "input")
@@ -4148,7 +4243,12 @@ async function dispatchCommand(
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "only a screen's connection sends a screen's input" } };
       if (action === "display" && !displayConnections.has(connection) && sidecar)
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the sidecar's connection cannot attach as a screen" } };
-      noteSidecar(runtime, connection, action);
+      if (named === undefined) noteSidecar(runtime, connection, action);
+      const deviceChats: DeviceChatDependencies = {
+        tasks: repositories.tasks,
+        rename: async (input) => await repositories.taskSummaries.rename(input),
+        warn: (message, fields) => runtime.logger.warn(message, fields),
+      };
       const motionLink = motionLinks.get(runtime);
       const protocolVersion = deviceProtocolVersionOf(connection);
       const deps: DeviceCommandDependencies = {
@@ -4273,6 +4373,14 @@ async function dispatchCommand(
               ? ({ ok: true, result: answer.result as RunResult } as const)
               : ({ ok: false, error: answer.error ?? { code: "INTERNAL", message: "the turn was not admitted" } } as const);
           };
+          if (named !== undefined)
+            return await startDeviceTurn(
+              deviceChats,
+              named,
+              turn,
+              async (intoChat) => await admit({}, intoChat),
+              async (work) => await oneAtATime(`device\u0000${named.stateFolder}`, work),
+            );
           const chat = turn.chat;
           if (chat === undefined) return await admit({ target: "home" });
           if (chat.taskId !== undefined) return await admit({}, chat.taskId);
@@ -4319,7 +4427,7 @@ async function dispatchCommand(
             if (waitingOn.size > 0) {
               // Joined partway: what the person heard of it cannot be known, so the reply stands whole.
               runtime.spokenReplies.forget(home);
-              const options = spokenOptions(runtime, state, false, voice);
+              const options = spokenOptions(runtime, state, false, voice, undefined, connection);
               let askedAgain = false;
               const subscription = openSubscription(
                 runtime,
@@ -4353,10 +4461,7 @@ async function dispatchCommand(
             state,
             connection,
             requestId,
-            speechStream(
-              locale,
-              queued ? spokenOptions(runtime, state, true, voice, operationKey) : spokenOptions(runtime, state, false, voice),
-            ),
+            speechStream(locale, spokenOptions(runtime, state, queued, voice, queued ? operationKey : undefined, connection)),
           );
           subscription.attach(home);
           return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
@@ -4582,6 +4687,16 @@ async function dispatchCommand(
           return { ok: true };
         },
       };
+      if (named !== undefined)
+        return await deviceCommand(
+          namedDeviceDependencies(deps, named, {
+            homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
+            startTurn: deps.startTurn,
+            watchCamera: () => watchNamedDevice(connection, requestId),
+            warn: deviceChats.warn,
+          }),
+          value,
+        );
       // The held notices are scored again between requests with what the device's requests are given.
       deviceDepsOf.set(runtime, deps);
       return await deviceCommand(deps, value);

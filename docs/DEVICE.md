@@ -206,6 +206,25 @@ What needs a person, the wake word, talking over the reply, an approval's button
 
 `tavi device simulate` is the reference: run against the check with a script whose steps carry the engine's `timing`, `--partials` and `--display panel`, it passes every unattended check, skipping `interrupt`, `muted`, `sensor`, `camera`, `report`, `hints` and `decide` (an approval nobody at the device answers) (its script's first step carries a `from`, so `source` passes). Its tests (`sidecar-check.test.ts`) also hold the check to failing a sidecar that does not ask for settings first, reports its chunks out of order, sends a frame over the limit, does not come back after the connection closes, still reports sounds once the board is pressed, or has a screen that answers its card before it is armed or accepts a hold card on a tap.
 
+## Devices by name
+
+The device profile is for a board that runs Tavi itself, and has one device. An ordinary Tavi can serve up to 16 small devices by name instead, such as a speaker in the kitchen that only hears and speaks, each in a chat of its own:
+
+```bash
+tavi device add kitchen --name "Kitchen"
+tavi device list
+```
+
+`add` takes an id (1 to 32 letters, digits, dots, hyphens or underscores), which names the device's folder and never changes, and a name of up to 40 characters in any script, which `tavi device rename` changes. No two devices share either. Restart `tavi serve` after an `add`: it opens a device endpoint for each, as [above](#the-device-endpoint), in `<data-dir>/devices/<id>`, where that device's sidecar connects. Which endpoint a request came through says which device is speaking. A device whose endpoint cannot be opened is left out with a warning, and Tavi serves without it.
+
+**Its chat.** The first thing said to the device begins an ordinary chat, titled with its name, and everything it hears goes on there, not in Home. The chat is remembered by its id: rename the device and the same chat takes the new name when the device next speaks, unless you gave the chat a title of your own. "Stop", "repeat that" and talking over the reply act on that chat alone. Erase it, and the next thing said begins another. You can read it and write in it like any other chat.
+
+**What it may do.** Anyone in the room can speak to it, and it answers from the same memory as your other chats. So its chat has the voice tools only (`tools.voiceCore`) and the voice prompt, whatever the workspace's tool profile is and whoever writes in it, and never a tool of a camera, a motor, a screen or a sensor attached to Tavi itself. To keep your memory out of the room, set `tools.voiceCore` without `memory.search`. It approves nothing: what waits for an approval is decided in the web UI. It may send `settings`, `watch` without a camera, `utterance`, `interrupt`, `spoken`, `timing` and its mute switch (`sensor` with `mute.on` or `mute.off`); the rest is refused.
+
+**Its mute switch** is its own, and a device muted before a restart is still muted after it.
+
+`tavi device remove` refuses the device from its next request and forgets which chat was its own. The chat stays.
+
 ## A spoken turn
 
 The sidecar sends each final transcript as an `utterance`, with the language it heard it in when its recogniser knows (the wake phrase heard, or the recogniser that answered). The owner matches it against the [fast intents](#fast-intents) first, then the [command model](#commands-without-the-model), in that language and then the workspace's:

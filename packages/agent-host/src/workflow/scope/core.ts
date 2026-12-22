@@ -30,6 +30,7 @@ import {
   HEARTBEAT_SYSTEM_PROMPT,
   HEARTBEAT_SYSTEM_PROMPT_VERSION,
   SHIPPED_SYSTEM_PROMPT_VERSION,
+  shippedSystemPrompt,
 } from "../../prompts/system-prompt.js";
 import {
   DEFAULT_COMPACTION_KEEP_RECENT_MESSAGES,
@@ -102,6 +103,8 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     ...promptPolicy,
     builtin: { text: HEARTBEAT_SYSTEM_PROMPT, version: HEARTBEAT_SYSTEM_PROMPT_VERSION },
   };
+  /** A named device's chat, whose replies are read aloud: the voice preset in place of the chat's default. */
+  const deviceChatPromptPolicy = { ...promptPolicy, builtin: shippedSystemPrompt(true) };
 
   /**
    * The base a task runs under, read from its durable snapshot.
@@ -511,6 +514,7 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     maxToolCalls,
     promptPolicy,
     heartbeatPromptPolicy,
+    deviceChatPromptPolicy,
     selectedPromptSnapshot,
     executionPolicyOf,
     compactionKeepRecentMessages,
