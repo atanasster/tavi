@@ -184,7 +184,7 @@ Every Tavi invocation operates against a data directory storing application stat
 - `plugins/<id>/<version>/`: Installed external plugins, one immutable, hash-pinned snapshot per version (`tavi plugins`).
 - `runtime/ipc.json`: the discovery file `tavi serve` publishes once it owns the directory: its protocol version, session, process id and socket endpoint. It holds no credential.
 - `runtime/ipc.token`: the owner's authentication cookie, readable by its user only (`0600`).
-- `runtime/ipc.sock`: the Unix domain socket attached clients connect to.
+- `runtime/ipc.sock`: the Unix domain socket attached clients connect to, unless [`TAVI_SOCKET_DIR`](CONFIGURATION.md) puts it elsewhere.
 
 #### Resolution Order
 The data directory path is resolved once at the CLI boundary using a strict priority order:

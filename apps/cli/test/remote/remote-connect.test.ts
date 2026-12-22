@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { TaviError } from "@tavi/contracts";
 import { capture, delay, temporaryDirectories } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { connectLiveOwner } from "../../src/cli/owner-connection.js";
 import { withStore } from "../../src/cli/store.js";
@@ -43,6 +43,7 @@ const owners = fixtureOwners();
 const startOwner = owners.start;
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await owners.stopAll();
   directories.cleanup();
 });
@@ -140,12 +141,14 @@ describe("tavi remote connect", () => {
     client?.close();
     expect(await main(["tasks", "--data-dir", mirror], { io: capture().io })).toBe(EXIT.ok);
 
-    // The owner restarts there: a new session and token, which the mirror follows.
+    // The owner restarts there, its socket now in another folder: a new session, token and link, which the mirror follows.
     const first = JSON.parse(readFileSync(paths.discovery, "utf8")).sessionId as string;
     await owners.stopLast("restart");
     await until(() => !existsSync(paths.discovery), "the stopped owner withdrawn");
     await expect(connectLiveOwner(mirror, ["tasks"])).rejects.toThrow(/Cannot reach the owner on brook@mini\.lan/);
+    vi.stubEnv("TAVI_SOCKET_DIR", join(directories.create(), "so ck"));
     await startOwner(remote);
+    expect(existsSync(join(remote, "runtime", "ipc.sock"))).toBe(false);
     await until(
       () => existsSync(paths.discovery) && JSON.parse(readFileSync(paths.discovery, "utf8")).sessionId !== first,
       "the new session",

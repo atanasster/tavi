@@ -136,8 +136,8 @@ import {
 } from "../features/apps/sharing.js";
 import { routineAction, routineFromChat } from "../features/routines/actions.js";
 import type { EmbodimentCue, MotionFault, RoutinesPayload } from "@tavi/contracts";
-import { chmodSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, lstatSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import {
   ARTIFACT_STAGING_DIRECTORY,
@@ -245,7 +245,7 @@ import {
 import { type EmbodimentEvent, embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import type { Locale } from "@tavi/contracts/i18n";
-import { isPipeEndpoint, newPipeEndpoint, prefixedId, protectPipe } from "@tavi/node-kit";
+import { isPipeEndpoint, newPipeEndpoint, ownedHere, prefixedId, privacyProblem, protectPipe, sha256Hex } from "@tavi/node-kit";
 import {
   type IpcConnection,
   type RunEventSubscription,
@@ -766,7 +766,9 @@ export async function serve(
     // A crashed owner leaves its socket file behind, and binding over it fails
     // with EADDRINUSE even though nothing is listening. Ownership is held
     // exclusively at this point, so any socket already at this path is a crash
-    // artifact and restart must not require manual cleanup.
+    // artifact and restart must not require manual cleanup. In `TAVI_SOCKET_DIR`
+    // too: the path there is this data directory's alone.
+    if (!pipe && socketDirectory(process.env) !== undefined) socketFolder(dirname(endpoint));
     if (!pipe) await discardStaleSocket(endpoint);
     // No connection is taken until the endpoint's access is confirmed below.
     let admitting = false;
@@ -4820,21 +4822,59 @@ export function socketPathsTooLong(
   options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">,
   deviceProfile: boolean,
   platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
 ): TaviError | undefined {
   if (platform === "win32") return undefined;
   return (
-    socketPathTooLong(ipcPaths(options.dataDirectory).socketPath, "The data directory", "--data-dir") ??
+    (socketDirectory(env) === undefined
+      ? socketPathTooLong(ipcPaths(options.dataDirectory).socketPath, "The data directory", "--data-dir")
+      : socketPathTooLong(ownerSocket(options.dataDirectory, env), "The socket folder", SOCKET_DIRECTORY_VARIABLE)) ??
     (deviceProfile ? deviceSocketTooLong(deviceDirectoryOf(options)) : undefined)
   );
 }
 
+const SOCKET_DIRECTORY_VARIABLE = "TAVI_SOCKET_DIR";
+
+function socketDirectory(env: NodeJS.ProcessEnv): string | undefined {
+  const named = env[SOCKET_DIRECTORY_VARIABLE];
+  return named === undefined || named.trim() === "" ? undefined : resolve(named);
+}
+
+function ownerSocket(dataDirectory: string, env: NodeJS.ProcessEnv): string {
+  const named = socketDirectory(env);
+  if (named === undefined) return ipcPaths(dataDirectory).socketPath;
+  // Named after the data directory, so that its ownership covers the socket and owners may share the folder.
+  let directory = resolve(dataDirectory);
+  try {
+    directory = realpathSync(directory);
+  } catch {
+    // Not made yet: only the path's length is being asked.
+  }
+  return join(named, `ipc-${sha256Hex(directory).slice(0, 12)}.sock`);
+}
+
+/** The folder `TAVI_SOCKET_DIR` names, made private when missing; refused when it is a link, someone else's or open to others. */
+function socketFolder(directory: string): void {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const stats = lstatSync(directory);
+  const refused = (problem: string): TaviError =>
+    new TaviError(
+      "NOT_AUTHORIZED",
+      `the socket folder ${directory} ${problem}; set ${SOCKET_DIRECTORY_VARIABLE} to a private folder, such as ${join(directory, "tavi")}`,
+    );
+  if (!stats.isDirectory()) throw refused("is a link, not a folder");
+  if (!ownedHere(directory, stats)) throw refused("belongs to another user");
+  const problem = privacyProblem(directory, stats);
+  if (problem !== undefined) throw refused(`is open to other users (${problem})`);
+}
+
 /**
- * Where the owner binds: a socket file in the private `runtime/` directory; on
- * Windows a named pipe under a fresh random name, published through discovery
- * as the socket is.
+ * Where the owner binds: a socket file in the private `runtime/` directory, or in `TAVI_SOCKET_DIR`, for a data
+ * directory whose drive holds no sockets (exFAT) or whose path is too long for one; on Windows a named pipe under a
+ * fresh random name. Published through discovery wherever it is, which is what every client reads.
  */
 function ownerEndpoint(dataDirectory: string, platform: NodeJS.Platform = process.platform): string {
-  return platform === "win32" ? newPipeEndpoint() : ipcPaths(dataDirectory).socketPath;
+  return platform === "win32" ? newPipeEndpoint() : ownerSocket(dataDirectory, process.env);
 }
 
 /** Run a promise under a deadline; `"timeout"` means the deadline expired. */

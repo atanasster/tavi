@@ -12,6 +12,9 @@ change behaviour or stored data.
   endpoint: a named pipe only its own account can open, published in
   `device.json`, in a folder private to that account. `tavi device setup`,
   `status`, `simulate`, `check-sidecar` and `serve --simulate` work there.
+- `TAVI_SOCKET_DIR`: the folder an owner's socket is bound in, for a data
+  directory on a drive that holds no sockets (exFAT) or with too long a path.
+  `tavi remote connect` follows the owner's socket wherever it is.
 
 ### Fixed
 

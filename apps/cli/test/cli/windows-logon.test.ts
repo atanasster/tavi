@@ -115,6 +115,13 @@ describe("a unix socket path too long to bind (INST-27)", () => {
       /^The device folder's socket \S+device\.sock would be \d+ bytes.*choose a shorter TAVI_DEVICE_DIR$/,
     );
     expect(socketPathsTooLong({ dataDirectory: "/tmp/t", deviceDirectory: device }, false, "linux")).toBeUndefined();
+    // A socket folder of its own takes the data directory's length out of it, and is held to the limit itself.
+    const at = (folder: string) => ({ TAVI_SOCKET_DIR: folder });
+    expect(socketPathsTooLong({ dataDirectory: data }, false, "linux", at("/run/user/1/t"))).toBeUndefined();
+    expect(socketPathsTooLong({ dataDirectory: "/tmp/t" }, false, "linux", at(device))?.message).toMatch(
+      /^The socket folder's socket \S+ipc-[0-9a-f]{12}\.sock would be \d+ bytes.*choose a shorter TAVI_SOCKET_DIR$/,
+    );
+    expect(socketPathsTooLong({ dataDirectory: data }, false, "linux", at(" "))).toBeDefined();
     // Windows binds a named pipe.
     expect(socketPathsTooLong({ dataDirectory: data }, true, "win32")).toBeUndefined();
   });

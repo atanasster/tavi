@@ -18,13 +18,14 @@ import type { RemoteCommandOptions } from "./parse.js";
  * `runtime/ipc.sock`, and the token (`runtime/ipc.token`) authenticates them.
  * This builds a *mirror* directory here holding exactly that: the remote
  * owner's discovery with its endpoint rewritten to a local socket, which SSH
- * forwards to the owner's socket there, and a copy of its token. Nothing else
+ * forwards to the socket that discovery named there, and a copy of its token. Nothing else
  * changes for a client. `remote.json` marks the directory, so the runtime
  * never owns it and a client never falls back to it.
  *
  * The remote socket is reached through a symbolic link in a private temporary
  * directory there, because OpenSSH reads spaces and colons in a forwarded
- * path as separators (`~/Library/Application Support/…`). The owner's
+ * path as separators (`~/Library/Application Support/…`), and because the
+ * owner's socket may be elsewhere after a restart (`TAVI_SOCKET_DIR`). The owner's
  * discovery is read again every `POLL_MS`: a restarted owner publishes a new
  * session and token, which are copied here; a stopped one is withdrawn here
  * too, so a client says it cannot reach it rather than trying a dead token.
@@ -430,11 +431,8 @@ async function keepConnected(
   const marker: RemoteMirror = { version: 1, target: options.target, remoteDataDirectory, remoteHome: home };
   writeJsonAtomic(paths.marker, marker, { mode: 0o600, indent: 2, trailingNewline: true });
 
-  // A private directory there, with a link to the owner's socket under a path ssh can forward.
-  const remoteSocket = posix.join(remoteDataDirectory, "runtime", "ipc.sock");
-  const linked = await connection.run(
-    `umask 077; d=$(mktemp -d "\${TMPDIR:-/tmp}/tavi-remote.XXXXXXXX") || exit 1; ln -s ${shellQuote(remoteSocket)} "$d/ipc.sock" || exit 1; printf '%s' "$d"`,
-  );
+  // A private directory there, for a link to the owner's socket under a path ssh can forward.
+  const linked = await connection.run(`umask 077; d=$(mktemp -d "\${TMPDIR:-/tmp}/tavi-remote.XXXXXXXX") || exit 1; printf '%s' "$d"`);
   const link = linked.stdout.trim();
   if (linked.code !== 0 || !posix.isAbsolute(link) || /[\s:]/.test(link)) {
     io.stderr(
@@ -442,9 +440,10 @@ async function keepConnected(
     );
     return "refused";
   }
+  const forwarded = posix.join(link, "ipc.sock");
   try {
     rmSync(paths.socket, { force: true });
-    await connection.forward(paths.socket, posix.join(link, "ipc.sock"));
+    await connection.forward(paths.socket, forwarded);
     let session: string | undefined;
     let token: string | undefined;
     let said: "none" | "owner" | undefined;
@@ -489,6 +488,13 @@ async function keepConnected(
         }
       }
       if (published !== undefined && (published.discovery.sessionId !== session || published.token !== token)) {
+        const pointed = await connection.run(`ln -sfn ${shellQuote(published.discovery.endpoint)} ${shellQuote(forwarded)}`);
+        if (pointed.code !== 0) {
+          io.stderr(
+            `tavi remote connect: could not link to the owner's socket on ${options.target} (${pointed.stderr.trim() || `exit ${pointed.code}`})\n`,
+          );
+          return "refused";
+        }
         publish(paths, published);
         session = published.discovery.sessionId;
         token = published.token;

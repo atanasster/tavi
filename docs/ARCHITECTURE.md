@@ -233,7 +233,8 @@ only once that process is gone. The owner publishes:
 - `runtime/ipc.json` — protocol version, session, process id and socket
   endpoint (no credential);
 - `runtime/ipc.token` — the authentication cookie, `0600`;
-- `runtime/ipc.sock` — the Unix domain socket clients connect to.
+- `runtime/ipc.sock` — the Unix domain socket clients connect to, unless
+  `TAVI_SOCKET_DIR` puts it elsewhere (`ipc.json` says where).
 
 The IPC protocol is versioned (`IPC_PROTOCOL_VERSION`, now 9, in
 `packages/contracts/src/ipc.ts`); a client of another version is refused. An
@@ -477,7 +478,7 @@ On the Mac both are well under their limits, so voice and sensor turns stay on t
 `packages/client/src/` provides the typed client library shared by the CLI, `tavi chat`, `tavi ui`'s bridge, and the browser canvas:
 
 - **`.` (`packages/client/src/index.ts`, `client.ts`, `connection.ts`, `transport.ts`, `reduce-run.ts`, `records.ts`, `cursors.ts`, `scheduler.ts`)**: host-neutral frame multiplexer, reconnect state machine, cursor tracking, and deterministic run-event reducer.
-- **`./node` (`packages/client/src/node.ts`, `packages/client/src/node/discovery.ts`, `packages/client/src/node/socket.ts`)**: discovers `runtime/ipc.json` + `runtime/ipc.token` and connects over the Unix domain socket `runtime/ipc.sock`.
+- **`./node` (`packages/client/src/node.ts`, `packages/client/src/node/discovery.ts`, `packages/client/src/node/socket.ts`)**: discovers `runtime/ipc.json` + `runtime/ipc.token` and connects over the Unix domain socket it names (`runtime/ipc.sock`, or one in `TAVI_SOCKET_DIR`).
 - **`./browser` (`packages/client/src/browser.ts`, `packages/client/src/browser/websocket.ts`)**: connects from the web canvas tab to `tavi ui`'s loopback HTTP + WebSocket bridge using the tab's exchanged session secret.
 
 ### `@tavi/cli` — composition root, server, TUI and feature verticals
