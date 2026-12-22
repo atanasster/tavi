@@ -235,10 +235,10 @@ export async function openMotionLine(path: string, baud: number | undefined, tim
     // What was written goes first: a named pipe's writes are finished in the background, so one destroyed at once
     // loses the `stop` the owner says as it closes. A controller that takes nothing does not hold the line.
     release = () => {
-      const giveUp = setTimeout(() => socket.destroy(), SOCKET_FLUSH_MS);
-      giveUp.unref();
+      const giveUp = time.setTimeout(() => socket.destroy(), SOCKET_FLUSH_MS);
+      giveUp.unref?.();
       socket.end(() => {
-        clearTimeout(giveUp);
+        time.clearTimeout(giveUp);
         socket.destroy();
       });
     };
