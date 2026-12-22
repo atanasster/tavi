@@ -40,6 +40,8 @@ change behaviour or stored data.
 - A spoken turn that can move the device is told that only its first step's
   calls are run, so a model asks for every move of a way at once instead of
   making the first and stopping.
+- When something is in the way of a move, the moves the model asked for after
+  it in the same step are not run: they start from where the device never got.
 
 ## 0.6.1 — 2026-12-20
 

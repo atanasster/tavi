@@ -26,6 +26,7 @@ import { toolQuestionFor } from "./tools/questions.js";
 import { startEarlyRun } from "./tools/early.js";
 import { runToolSearch } from "./tools/search.js";
 import { runHandoffCall } from "./tools/handoff.js";
+import { heldByBlockedMove } from "./tools/moves.js";
 import { runWaitCall } from "./tools/waits.js";
 
 /**
@@ -338,6 +339,20 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
 
         if (call.name === AGENTS_WAIT_TOOL_ID || call.name === ASK_USER_TOOL_ID) {
           await runWaitCall(round, call);
+          continue;
+        }
+
+        const held = heldByBlockedMove(call.name, messages);
+        if (held !== undefined) {
+          await refused(call, {
+            id: `tool-${current.steps}-${call.id}`,
+            role: "tool" as const,
+            text: "",
+            toolCallId: call.id,
+            toolName: call.name,
+            output: { error: "MOVE_BLOCKED", reason: held },
+            isError: true,
+          });
           continue;
         }
 

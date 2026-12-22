@@ -2563,6 +2563,46 @@ describe("workflow: cancellation", () => {
     expect(results.find((result) => result.toolCallId === "call-echo")?.output).toMatchObject({ error: "STOPPED" });
   });
 
+  it("runs no move after a blocked one of the same step, still runs a stop, and tells the model which did not run", async () => {
+    const ran: string[] = [];
+    const tool = (id: string, schema: z.ZodType, output: unknown) => ({
+      definition: { ...writeDefinition, id },
+      schema,
+      handler: async (input: unknown) => {
+        ran.push(`${id} ${JSON.stringify(input)}`);
+        return output;
+      },
+    });
+    const { adapter, model } = build({
+      approvalRequiredFor: [],
+      tools: [
+        tool("motion.move", z.object({ distanceCm: z.number() }), { outcome: "blocked", note: "Something was in the way." }),
+        tool("motion.turn", z.object({ degrees: z.number() }), { outcome: "done", note: "Done." }),
+        tool("motion.stop", z.object({}), { stopped: true }),
+      ],
+      turns: [
+        {
+          toolCalls: [
+            { id: "leg-1", name: "motion.turn", input: { degrees: -90 } },
+            { id: "leg-2", name: "motion.move", input: { distanceCm: 60 } },
+            { id: "leg-3", name: "motion.turn", input: { degrees: 90 } },
+            { id: "leg-4", name: "motion.move", input: { distanceCm: 100 } },
+            { id: "stop", name: "motion.stop", input: {} },
+          ],
+        },
+        { text: "Something is in the way." },
+      ],
+    });
+    const admitted = await adapter.admit({ context, operationKey: "blocked-way", kind: "start", prompt: "go to the kitchen" });
+    expect(admitted.outcome.status).toBe("completed");
+    expect(ran).toEqual(['motion.turn {"degrees":-90}', 'motion.move {"distanceCm":60}', "motion.stop {}"]);
+    const results = (model.calls[1]?.messages ?? []).flatMap((message) => message.toolResults ?? []);
+    const answerOf = (id: string) => results.find((entry) => entry.toolCallId === id)?.output;
+    expect(answerOf("leg-2")).toMatchObject({ outcome: "blocked" });
+    expect(answerOf("leg-3")).toMatchObject({ error: "MOVE_BLOCKED" });
+    expect(answerOf("leg-4")).toMatchObject({ error: "MOVE_BLOCKED" });
+  });
+
   it("does not start a model call when the admission is already aborted", async () => {
     const controller = new AbortController();
     controller.abort(new Error("already cancelled"));
