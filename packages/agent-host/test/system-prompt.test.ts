@@ -289,6 +289,9 @@ describe("renderRuntimeFacts", () => {
     expect(both).toContain(`\n${MEMORY_PROPOSE_GUIDANCE}\n${MEMORY_NOT_AUTHORITATIVE_GUIDANCE}`);
     expect(MEMORY_PROPOSE_GUIDANCE).toContain("validUntil for anything time-bound");
     expect(MEMORY_PROPOSE_GUIDANCE).toContain('scope "chat"');
+    // Told a kept memory no longer held, a local model filed the news beside it, or said it was noted and called nothing.
+    expect(MEMORY_PROPOSE_GUIDANCE).toContain("updates set to that memory's id");
+    expect(MEMORY_PROPOSE_GUIDANCE).toContain("only after the call succeeded");
     // A heartbeat tick, a worker without the tool, a memory-off chat: only what can be acted on.
     const readOnly = renderRuntimeFacts({ ...input, memoryInUse: true });
     expect(readOnly).not.toContain("memory.propose");

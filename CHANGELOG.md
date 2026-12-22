@@ -30,6 +30,9 @@ change behaviour or stored data.
   the other way round. An update is filed in the scope of the record it
   names, so one drafted as a chat note replaces the kept record and outlives
   the chat.
+- The memory guidance tells the model to name the kept memory it replaces when
+  the person says something has changed, and to say something was noted or
+  saved only after `memory.propose` succeeded.
 
 ## 0.6.1 — 2026-12-20
 

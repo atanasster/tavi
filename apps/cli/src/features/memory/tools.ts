@@ -208,8 +208,8 @@ const MemoryProposeInputSchema = z.object({
     .max(128)
     .optional()
     .describe(
-      "For kind 'fact' or 'lesson' only: the recordId of a kept record of the same kind this proposal replaces " +
-        "(from memory.search). The person's card then offers Replace; a preference replaces by its preferenceKey.",
+      "For kind 'fact' or 'lesson' only: the one recordId (mem-…) of the kept fact or lesson this proposal replaces, " +
+        "as Retrieved memory or memory.search shows it. The person's card then offers Replace; a preference replaces by its preferenceKey.",
     ),
 });
 
