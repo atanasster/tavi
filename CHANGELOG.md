@@ -33,6 +33,9 @@ change behaviour or stored data.
 - The memory guidance tells the model to name the kept memory it replaces when
   the person says something has changed, and to say something was noted or
   saved only after `memory.propose` succeeded.
+- A spoken turn that can move the device is told that only its first step's
+  calls are run, so a model asks for every move of a way at once instead of
+  making the first and stopping.
 
 ## 0.6.1 — 2026-12-20
 

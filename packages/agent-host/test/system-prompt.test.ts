@@ -21,6 +21,7 @@ import {
   MEMORY_PROPOSE_GUIDANCE,
   sampleRuntimeFacts,
   renderRuntimeFacts,
+  offeredToolFlags,
   renderStepFacts,
   modelIdentityFact,
   STEP_FACTS_HEADING,
@@ -242,6 +243,38 @@ describe("renderRuntimeFacts", () => {
     expect(spoken).toContain("- a finding");
     expect(renderStepFacts({ ...base, finalStep: true })).toContain("say plainly what you did not get to");
     expect(renderRuntimeFacts({ ...base, spoken: true })).toContain("never to be read out");
+  });
+
+  it("tells a spoken turn that can move the device to make every move in the step whose calls are run", () => {
+    const base = {
+      policy: attended,
+      stepIndex: 1,
+      maxSteps: 2,
+      toolCallsRemaining: 64,
+      approvalRequiredFor: [],
+      toolsOffered: true,
+      askUserOffered: false,
+      waitsOffered: false,
+      outputLimitBytes: 64 * 1024,
+      reviewEnabled: false,
+      spoken: true,
+      motionGoalOffered: true,
+    } as const;
+    const told = "Make every call the request needs now, together, in the order they should happen.";
+    expect(renderStepFacts(base)).toContain(
+      `64 further tool call(s). Only this response's calls are run: a call in the step after it is not. ${told}`,
+    );
+    expect(renderRuntimeFacts(base)).not.toContain(told);
+    // The step that answers, a turn with more steps to come, one that is not spoken and one that cannot move.
+    expect(renderStepFacts({ ...base, stepIndex: 2, finalStep: true })).not.toContain(told);
+    expect(renderStepFacts({ ...base, maxSteps: 3 })).not.toContain(told);
+    expect(renderStepFacts({ ...base, spoken: false })).not.toContain(told);
+    expect(renderStepFacts({ ...base, motionGoalOffered: false })).not.toContain(told);
+  });
+
+  it("counts a tool that moves the device, and not the stop a device is offered by default", () => {
+    expect(offeredToolFlags(new Set(["memory.search", "motion.move"])).motionGoalOffered).toBe(true);
+    expect(offeredToolFlags(new Set(["memory.search", "motion.stop"])).motionGoalOffered).toBe(false);
   });
 
   it("names the model a call goes to in one line of that call's facts", () => {

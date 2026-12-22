@@ -6,6 +6,7 @@ import {
   VOICE_MAX_STEPS,
   MAX_WORKFLOW_TOOL_CALLS,
   MOOD_TAG_INSTRUCTION,
+  MOTION_TOOL_PREFIX,
   SCHEDULE_NOTHING_TO_REPORT,
   TaviError,
   lineSafe,
@@ -423,6 +424,7 @@ export function offeredToolFlags(
   | "pdfOffered"
   | "videoOffered"
   | "sendToOffered"
+  | "motionGoalOffered"
 > {
   return {
     browserOffered: [...turnToolIds].some((id) => id.startsWith("browser.")),
@@ -438,6 +440,8 @@ export function offeredToolFlags(
     // Any video tool: how frames are read, that angles come only from video.pose, and that no one is identified.
     videoOffered: VIDEO_TOOLS.some((id) => turnToolIds.has(id)),
     sendToOffered: turnToolIds.has("messaging.send_to"),
+    // Any tool that moves the device; `motion.stop` alone, which a device's owner offers by default, is no way to go anywhere.
+    motionGoalOffered: [...turnToolIds].some((id) => id.startsWith(MOTION_TOOL_PREFIX) && id !== "motion.stop"),
   };
 }
 
@@ -494,6 +498,11 @@ export interface RuntimeFactsInput {
   readonly findOffered?: boolean;
   /** Whether `browser.vision_act` is offered, for a page element actions cannot drive. */
   readonly visionOffered?: boolean;
+  /**
+   * Whether a tool that moves the device is offered. A way somewhere is several moves, and a spoken turn runs only its
+   * first response's calls, so that step's note says to make them all at once.
+   */
+  readonly motionGoalOffered?: boolean;
   /** The offered built-in tools' own guidance (`ToolDefinition.promptGuidance`), by tool id: a domain tool's own line, such as reaching for its search before the browser. */
   readonly toolGuidance?: readonly string[];
   /**
@@ -1007,11 +1016,18 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
   // it are the remaining allowance *minus this one*. The guard fails the turn at
   // `turnSteps >= maxSteps`, so this is the number the model can act on.
   const laterSteps = Math.max(0, input.maxSteps - input.stepIndex);
+  // Told only that a step could follow, a model made the first move of a way it knew and kept the rest for a step whose
+  // calls are not run. Said here, not in the system prompt, where the same words did less.
+  const lastRunCalls = input.spoken === true && input.motionGoalOffered === true && input.finalStep !== true && laterSteps === 1;
   const lines: string[] = [
     `${STEP_FACTS_HEADING} (from the runtime, not the operator):`,
     "- These bounds apply to this response: this is model step " +
       `${input.stepIndex} of at most ${input.maxSteps}, so at most ${laterSteps} further model step(s) can follow it, ` +
-      `along with ${input.toolCallsRemaining} further tool call(s).`,
+      `along with ${input.toolCallsRemaining} further tool call(s).` +
+      (lastRunCalls
+        ? " Only this response's calls are run: a call in the step after it is not. Make every call the request needs now, " +
+          "together, in the order they should happen."
+        : ""),
   ];
   const localTime =
     input.localTime === undefined ? undefined : formatLocalTime(input.localTime.now, input.localTime.timezone, input.locale);
