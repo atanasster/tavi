@@ -121,7 +121,22 @@ export class MemoryService implements MemoryServicePort {
   }
 
   propose(input: Parameters<MemoryServicePort["propose"]>[0]): MemoryProposeOutcome {
-    return this.#propose(this.#asKindItUpdates(input));
+    return this.#propose(this.#inTheScopeItUpdates(this.#asKindItUpdates(input)));
+  }
+
+  /**
+   * A fact or lesson that names a kept record is filed in that record's scope: an update is
+   * meant to last as long as what it replaces, and a drafter told "remember that" often picks the
+   * chat's own scope, where the update would neither replace the record nor outlive the chat.
+   * A chat note's `durable` goes with the chat's scope. The actor must still be allowed to write
+   * there, and whether the record may be updated is `#propose`'s to check.
+   */
+  #inTheScopeItUpdates(input: Parameters<MemoryServicePort["propose"]>[0]): Parameters<MemoryServicePort["propose"]>[0] {
+    if (input.supersedesRecordId === undefined || (input.kind !== "fact" && input.kind !== "lesson")) return input;
+    const target = this.#memory.getRecord(input.supersedesRecordId);
+    if (target === undefined || target.scopeKey === memoryScopeKey(input.scope)) return input;
+    const { durable: _chatNote, ...rest } = input;
+    return { ...rest, scope: target.scope };
   }
 
   /**

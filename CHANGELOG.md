@@ -14,7 +14,9 @@ change behaviour or stored data.
   id is refused with a reason. A fact or lesson that names a kept record of
   the other kind is filed as that kind, with its end date moved over, since
   *Replace* writes into the kept record and a model often guesses the kind
-  the other way round.
+  the other way round. An update is filed in the scope of the record it
+  names, so one drafted as a chat note replaces the kept record and outlives
+  the chat.
 
 ## 0.6.1 — 2026-12-20
 

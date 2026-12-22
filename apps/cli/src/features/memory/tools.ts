@@ -559,7 +559,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
           title,
           preferenceKey,
           topicKey,
-          // The service checks it is a kept record of this kind in force in the same scope.
+          // The service files it as the kept record's kind, in its scope, and checks it is in force.
           supersedesRecordId: updatesRecordId,
         }),
         ...(keywords === undefined || keywords.length === 0 ? {} : { keywords }),

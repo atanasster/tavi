@@ -1148,6 +1148,44 @@ describe("memory invariant 27: what a local chat wrote stays off remote models",
     store.close();
   });
 
+  it("files an update in the scope of the record it names, so a chat's own note replaces a kept lesson", () => {
+    const { store, service } = fixture();
+    const chat: MemoryScope = { kind: "run_local", principalId: "alice", workspaceId: "w1", runId: "run-1" };
+    const inChat: MemoryActor = { ...model, runId: "run-1" };
+    const lesson = service.remember({ actor: alice, scope: personal, kind: "lesson", body: "Go round the box to reach the kitchen." });
+    const update = service.propose({
+      actor: inChat,
+      scope: chat,
+      durable: true,
+      kind: "lesson",
+      body: "The box is gone; go straight to the kitchen.",
+      supersedesRecordId: lesson.recordId,
+    });
+    expect(update).toMatchObject({ scope: personal, supersedesRecordId: lesson.recordId });
+    expect(service.related({ actor: alice, recordId: update.recordId }).updates?.recordId).toBe(lesson.recordId);
+    const bobs = service.remember({
+      actor: { ...alice, principalId: "bob" },
+      scope: { kind: "personal", principalId: "bob" },
+      kind: "lesson",
+      body: "Bob takes the stairs.",
+    });
+    expect(() =>
+      service.propose({ actor: inChat, scope: chat, kind: "lesson", body: "Bob takes the lift.", supersedesRecordId: bobs.recordId }),
+    ).toThrow();
+    expect(() =>
+      service.propose({
+        actor: { ...inChat, reach: "chat-only" },
+        scope: chat,
+        kind: "lesson",
+        body: "Go straight.",
+        supersedesRecordId: lesson.recordId,
+      }),
+    ).toThrow(/group chats/);
+    const note = service.propose({ actor: inChat, scope: chat, durable: true, kind: "lesson", body: "Mind the step by the door." });
+    expect(note.scope).toEqual(chat);
+    store.close();
+  });
+
   it("applies the relevance floor and MMR near-duplicate filter on turn recall while exempting conflicts and alreadyShownIds", () => {
     const { store, service } = fixture();
     const multiMatch = service.remember({
