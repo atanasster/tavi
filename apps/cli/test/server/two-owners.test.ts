@@ -9,6 +9,7 @@ import {
   DeviceDiscoverySchema,
   type DeviceUtteranceResult,
 } from "@tavi/contracts";
+import { makePrivateDirectory } from "@tavi/node-kit";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { capture, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -74,11 +75,11 @@ async function spoken(client: IpcClient, text: string, id: string): Promise<stri
 /** A folder for a device endpoint, as the owner would make it. */
 function deviceFolder(): string {
   const folder = join(directories.create(), "device");
-  mkdirSync(folder, { mode: 0o750 });
+  makePrivateDirectory(folder);
   return folder;
 }
 
-describe.skipIf(needsPosix(import.meta.url))("two owners on one computer", () => {
+describe("two owners on one computer", () => {
   it("each serve a spoken turn to their own device, from their own data and device folders", async () => {
     const [first, second] = [deviceFolder(), deviceFolder()];
     await startOwner(directories.create(), first, "First here.");
@@ -98,42 +99,53 @@ describe.skipIf(needsPosix(import.meta.url))("two owners on one computer", () =>
     // Nothing of the first's was touched: its cookie, its discovery record, its socket and its connection.
     expect(readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8")).toBe(cookie);
     expect(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")).toBe(discovery);
-    expect(statSync(join(folder, DEVICE_SOCKET_FILE)).isSocket()).toBe(true);
+    if (process.platform !== "win32") expect(statSync(join(folder, DEVICE_SOCKET_FILE)).isSocket()).toBe(true);
     expect(await spoken(sidecar, "Still there?", "u2")).toEqual(["Hello."]);
   }, 30_000);
 
-  it("still clears a socket a killed owner left behind", async () => {
-    const folder = deviceFolder();
-    const socket = join(folder, DEVICE_SOCKET_FILE);
-    // A process listening on it, killed so it never unlinks it: what a crashed owner leaves.
-    const child = spawn(
-      process.execPath,
-      ["-e", `require("node:net").createServer().listen(${JSON.stringify(socket)}, () => process.stdout.write("up"))`],
-      { stdio: ["ignore", "pipe", "ignore"] },
-    );
-    await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
-    const exited = new Promise((resolve) => child.once("exit", resolve));
-    child.kill("SIGKILL");
-    await exited;
-    expect(existsSync(socket)).toBe(true);
-    await startOwner(directories.create(), folder);
-    expect(await spoken(await attach(folder), "Are you there?", "u3")).toEqual(["Hello."]);
-  }, 30_000);
+  it.skipIf(needsPosix(import.meta.url))(
+    "still clears a socket a killed owner left behind",
+    async () => {
+      const folder = deviceFolder();
+      const socket = join(folder, DEVICE_SOCKET_FILE);
+      // A process listening on it, killed so it never unlinks it: what a crashed owner leaves.
+      const child = spawn(
+        process.execPath,
+        ["-e", `require("node:net").createServer().listen(${JSON.stringify(socket)}, () => process.stdout.write("up"))`],
+        { stdio: ["ignore", "pipe", "ignore"] },
+      );
+      await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+      const exited = new Promise((resolve) => child.once("exit", resolve));
+      child.kill("SIGKILL");
+      await exited;
+      expect(existsSync(socket)).toBe(true);
+      await startOwner(directories.create(), folder);
+      expect(await spoken(await attach(folder), "Are you there?", "u3")).toEqual(["Hello."]);
+    },
+    30_000,
+  );
 
-  it("refuses a device folder whose socket path is too long to bind, naming the folder", async () => {
-    const folder = join(directories.create(), "d".repeat(120));
-    mkdirSync(folder, { mode: 0o750 });
-    await expect(startOwner(directories.create(), folder)).rejects.toThrow(
-      /The device folder's socket \S+device\.sock would be \d+ bytes, longer than a unix socket path may be \(100\): choose a shorter TAVI_DEVICE_DIR/,
-    );
-    expect(existsSync(join(folder, DEVICE_TOKEN_FILE))).toBe(false);
-  }, 30_000);
+  it.skipIf(needsPosix(import.meta.url))(
+    "refuses a device folder whose socket path is too long to bind, naming the folder",
+    async () => {
+      const folder = join(directories.create(), "d".repeat(120));
+      mkdirSync(folder, { mode: 0o750 });
+      await expect(startOwner(directories.create(), folder)).rejects.toThrow(
+        /The device folder's socket \S+device\.sock would be \d+ bytes, longer than a unix socket path may be \(100\): choose a shorter TAVI_DEVICE_DIR/,
+      );
+      expect(existsSync(join(folder, DEVICE_TOKEN_FILE))).toBe(false);
+    },
+    30_000,
+  );
 
-  it("refuses a data folder whose socket path is too long as a usage error, before writing anything into it (SER8 INST-18/27)", async () => {
-    const directory = join(directories.create(), "d".repeat(120));
-    const refused = capture();
-    expect(await main(["serve", "--data-dir", directory], { io: refused.io })).toBe(EXIT.usage);
-    expect(refused.stderr()).toMatch(/The data directory's socket \S+ipc\.sock would be \d+ bytes, .*choose a shorter --data-dir/);
-    expect(existsSync(directory) ? readdirSync(directory) : []).toEqual([]);
-  });
+  it.skipIf(needsPosix(import.meta.url))(
+    "refuses a data folder whose socket path is too long as a usage error, before writing anything into it (SER8 INST-18/27)",
+    async () => {
+      const directory = join(directories.create(), "d".repeat(120));
+      const refused = capture();
+      expect(await main(["serve", "--data-dir", directory], { io: refused.io })).toBe(EXIT.usage);
+      expect(refused.stderr()).toMatch(/The data directory's socket \S+ipc\.sock would be \d+ bytes, .*choose a shorter --data-dir/);
+      expect(existsSync(directory) ? readdirSync(directory) : []).toEqual([]);
+    },
+  );
 });

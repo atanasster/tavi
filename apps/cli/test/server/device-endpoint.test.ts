@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer, type Socket } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 
 import {
@@ -32,8 +33,9 @@ import type {
   SpeechTrack,
   ToolEffect,
 } from "@tavi/contracts";
+import { isPipeEndpoint, privacyProblem } from "@tavi/node-kit";
 import { createIpcClient, readToken, type IpcClient } from "@tavi/runtime";
-import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, needsPosix, socketEndpoint, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { deviceNow, OWNER_TIME, readSimulatedClock } from "../../src/features/device/device-time.js";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
@@ -349,7 +351,7 @@ const chunksOf = (events: readonly { kind: string; text?: string }[]): string[] 
  * line the owner sent, says what it is told to, and can be unplugged.
  */
 async function screenBoard(directory: string, name = "board.sock") {
-  const path = join(directory, name);
+  const path = socketEndpoint(directory, name);
   const lines: string[] = [];
   let board: Socket | undefined;
   let seq = 0;
@@ -380,7 +382,7 @@ async function screenBoard(directory: string, name = "board.sock") {
 async function motionController(directory: string, msPer?: number, version?: number) {
   const said: string[] = [];
   const controller = await startSimulatedController({
-    socketPath: join(directory, "motion.sock"),
+    socketPath: socketEndpoint(directory, "motion.sock"),
     ...(msPer === undefined ? {} : { msPer }),
     ...(version === undefined ? {} : { version }),
     log: (line) => said.push(line),
@@ -403,17 +405,36 @@ async function doorAwaitingApproval() {
   return { directory, handle, door };
 }
 
+/** The device endpoint alone, in `folder`, for the owner of `directory`: no owner behind it. */
+const openEndpoint = (directory: string, folder: string) =>
+  openDeviceEndpoint({
+    directory: folder,
+    dataDirectory: directory,
+    ownership: { dataDirectory: directory, sessionId: "owner-session", released: false },
+    sessionId: "owner-session",
+    startedAt: "2026-12-02T00:00:00.000Z",
+    onRequest: async () => ({ ok: true }),
+  });
+
 const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8);
 
-describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
-  it("is published group-readable beside the owner's own, and gone once the owner stops", async () => {
+describe("the device endpoint", () => {
+  it("is published beside the owner's own, group-readable on a board, and gone once the owner stops", async () => {
     const directory = directories.create();
     const handle = await startDevice(directory);
     const folder = deviceDirectoryOf({ dataDirectory: directory });
-    expect(mode(folder)).toBe("750");
-    expect(mode(join(folder, DEVICE_SOCKET_FILE))).toBe("660");
-    expect(mode(join(folder, DEVICE_TOKEN_FILE))).toBe("640");
-    expect(mode(join(folder, DEVICE_DISCOVERY_FILE))).toBe("640");
+    const { endpoint } = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
+    if (isPipeEndpoint(endpoint)) {
+      // A Windows sidecar is the owner's own account: a pipe of its own name, and a folder and files private to it.
+      expect(endpoint).not.toBe((await findLiveOwner(directory))?.endpoint);
+      for (const path of [folder, join(folder, DEVICE_TOKEN_FILE), join(folder, DEVICE_DISCOVERY_FILE)])
+        expect(privacyProblem(path, statSync(path)), path).toBeUndefined();
+    } else {
+      expect(mode(folder)).toBe("750");
+      expect(mode(join(folder, DEVICE_SOCKET_FILE))).toBe("660");
+      expect(mode(join(folder, DEVICE_TOKEN_FILE))).toBe("640");
+      expect(mode(join(folder, DEVICE_DISCOVERY_FILE))).toBe("640");
+    }
     // Its own cookie: not the owner's.
     expect(readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8")).not.toBe(readToken(directory));
     // The versions a sidecar may say hello in, newest and oldest.
@@ -631,7 +652,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(page.entries.at(-1)?.turn).toMatchObject({ purpose: "intent", prompt: "say that again" });
   });
 
-  it("tells a model this user cannot read from one that is missing", async () => {
+  it.skipIf(needsPosix(import.meta.url))("tells a model this user cannot read from one that is missing", async () => {
     // The sidecar's models folder is its account's, 0750: another user not in its group cannot look in.
     const models = join(directories.create(), "models");
     mkdirSync(models);
@@ -647,34 +668,99 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect(await modelStateOf(models, model)).toBe("mismatch");
   });
 
-  it("refuses a folder that is a link, open to others or writable by its group, and leaves no cookie after a failed start", async () => {
+  it.skipIf(needsPosix(import.meta.url))(
+    "refuses a folder that is a link, open to others or writable by its group, and leaves no cookie after a failed start",
+    async () => {
+      const directory = directories.create();
+      const open = (folder: string) => openEndpoint(directory, folder);
+      for (const folderMode of [0o770, 0o755]) {
+        const folder = join(directory, `folder-${folderMode.toString(8)}`);
+        mkdirSync(folder);
+        chmodSync(folder, folderMode);
+        await expect(open(folder)).rejects.toThrow(/open to other users or writable by its group/);
+      }
+      const target = join(directory, "target");
+      mkdirSync(target, { mode: 0o750 });
+      symlinkSync(target, join(directory, "linked"));
+      await expect(open(join(directory, "linked"))).rejects.toThrow(/not a folder/);
+      // Something other than a socket where the socket goes: refused, and the fresh cookie is not left behind.
+      const blocked = join(directory, "blocked");
+      mkdirSync(blocked, { mode: 0o750 });
+      writeFileSync(join(blocked, DEVICE_SOCKET_FILE), "not a socket");
+      await expect(open(blocked)).rejects.toThrow(/not a socket/);
+      expect(readdirSync(blocked)).toEqual([DEVICE_SOCKET_FILE]);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "on Windows, refuses a folder others can reach or that is a link, and one whose owner still answers",
+    async () => {
+      const directory = directories.create();
+      const shared = join(directory, "shared");
+      mkdirSync(shared);
+      // Everyone may read it.
+      execFileSync("icacls", [shared, "/grant", "*S-1-1-0:(OI)(CI)R"]);
+      await expect(openEndpoint(directory, shared)).rejects.toThrow(/open to other users/);
+      expect(readdirSync(shared)).toEqual([]);
+
+      const folder = join(directory, "device");
+      const first = await openEndpoint(directory, folder);
+      running.push(() => first.server.close());
+      const linked = join(directory, "linked");
+      symlinkSync(folder, linked, "junction");
+      await expect(openEndpoint(directory, linked)).rejects.toThrow(/not a folder/);
+      const token = readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8");
+      await expect(openEndpoint(directory, folder)).rejects.toThrow(/another owner is serving a device there/);
+      expect(readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8")).toBe(token);
+
+      // Of two started at once, one has the folder and its files are a pair.
+      const contested = join(directory, "contested");
+      const both = await Promise.allSettled([openEndpoint(directory, contested), openEndpoint(directory, contested)]);
+      const opened = both.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+      expect(opened).toHaveLength(1);
+      expect(DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(contested, DEVICE_DISCOVERY_FILE), "utf8"))).endpoint).toBe(
+        opened[0]?.endpoint,
+      );
+      await opened[0]?.server.close();
+      opened[0]?.clear();
+
+      // What a crashed owner left is taken over, and an owner that stopped leaves the next one's alone.
+      await first.server.close();
+      first.clear();
+      writeFileSync(join(folder, DEVICE_TOKEN_FILE), "a crashed owner's");
+      const second = await openEndpoint(directory, folder);
+      running.push(() => second.server.close());
+      expect(second.endpoint).not.toBe(first.endpoint);
+      first.clear();
+      expect(readdirSync(folder).sort()).toEqual([DEVICE_DISCOVERY_FILE, DEVICE_TOKEN_FILE].sort());
+      second.clear();
+      expect(readdirSync(folder)).toEqual([]);
+    },
+  );
+
+  it.runIf(process.platform === "win32")("on Windows, connections that say nothing keep no sidecar out, up to a limit", async () => {
     const directory = directories.create();
-    const ownership = { dataDirectory: directory, sessionId: "owner-session", released: false };
-    const open = (folder: string) =>
-      openDeviceEndpoint({
-        directory: folder,
-        dataDirectory: directory,
-        ownership,
-        sessionId: "owner-session",
-        startedAt: "2026-12-02T00:00:00.000Z",
-        onRequest: async () => ({ ok: true }),
-      });
-    for (const folderMode of [0o770, 0o755]) {
-      const folder = join(directory, `folder-${folderMode.toString(8)}`);
-      mkdirSync(folder);
-      chmodSync(folder, folderMode);
-      await expect(open(folder)).rejects.toThrow(/open to other users or writable by its group/);
-    }
-    const target = join(directory, "target");
-    mkdirSync(target, { mode: 0o750 });
-    symlinkSync(target, join(directory, "linked"));
-    await expect(open(join(directory, "linked"))).rejects.toThrow(/not a folder/);
-    // Something other than a socket where the socket goes: refused, and the fresh cookie is not left behind.
-    const blocked = join(directory, "blocked");
-    mkdirSync(blocked, { mode: 0o750 });
-    writeFileSync(join(blocked, DEVICE_SOCKET_FILE), "not a socket");
-    await expect(open(blocked)).rejects.toThrow(/not a socket/);
-    expect(readdirSync(blocked)).toEqual([DEVICE_SOCKET_FILE]);
+    await startDevice(directory);
+    const folder = deviceDirectoryOf({ dataDirectory: directory });
+    const { endpoint } = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
+    // As a client's check of who owns the pipe does: opened, and nothing said.
+    const open = new Set<Socket>();
+    const silent = async (): Promise<void> => {
+      const socket = connect(endpoint);
+      running.push(() => socket.destroy());
+      socket.on("error", () => {});
+      socket.on("close", () => open.delete(socket));
+      await new Promise((resolve) => socket.once("connect", resolve));
+      open.add(socket);
+      socket.resume();
+    };
+    for (let count = 0; count < 5; count += 1) await silent();
+    const device = await attachDevice(directory);
+    expect((await device.request("device", { action: "settings" }, "s1")).ok).toBe(true);
+    // Many more are turned away, and the sidecar keeps its line.
+    for (let count = 0; count < 10; count += 1) await silent();
+    await waitFor(() => open.size <= 10);
+    expect((await device.request("device", { action: "settings" }, "s2")).ok).toBe(true);
   });
 
   it("speaks each turn once on its own subscription, which ends with the turn, and answers a retry of an ended one with none", async () => {
@@ -1742,7 +1828,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     expect((await device.request("device", partial, "p1")).result).toEqual({ backchannel: false, prefilling: false });
     const kept = join(deviceStateDirectoryOf({ dataDirectory: directory }), "mute.json");
     await waitFor(() => existsSync(kept));
-    expect(mode(kept)).toBe("600");
+    if (process.platform !== "win32") expect(mode(kept)).toBe("600");
     // Nothing was started or saved in Home.
     const repositories = first.runtime.store.asPort().repositories;
     expect(await repositories.tasks.homeOf("default", "operator")).toBeUndefined();
@@ -3741,7 +3827,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("offers a spoken turn motion.stop once a controller is set, unless the workspace lists its own tools", async () => {
     const directory = directories.create();
-    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
+    const controller = await startSimulatedController({ socketPath: socketEndpoint(directory, "motion.sock") });
     running.push(() => controller.close());
     const offered: string[][] = [];
     const fixture = createFixtureModel({ turns: [{ text: "Ready." }, { text: "Ready." }] });
@@ -3868,7 +3954,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
     const directory = directories.create();
     const said: string[] = [];
     const controller = await startSimulatedController({
-      socketPath: join(directory, "motion.sock"),
+      socketPath: socketEndpoint(directory, "motion.sock"),
       blockAfterCm: 20,
       msPer: 20,
       log: (line) => said.push(line),
@@ -3916,7 +4002,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("counts the taps the motion controller reports, for tavi device status (SER8 DEV-18)", async () => {
     const directory = directories.create();
-    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
+    const controller = await startSimulatedController({ socketPath: socketEndpoint(directory, "motion.sock") });
     running.push(() => controller.close());
     await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
     const device = await attachDevice(directory);
@@ -3938,7 +4024,7 @@ describe.skipIf(needsPosix(import.meta.url))("the device endpoint", () => {
 
   it("says a fault the motion controller reports once, and again only after it cleared", async () => {
     const directory = directories.create();
-    const controller = await startSimulatedController({ socketPath: join(directory, "motion.sock") });
+    const controller = await startSimulatedController({ socketPath: socketEndpoint(directory, "motion.sock") });
     running.push(() => controller.close());
     await startDevice(directory, undefined, true, ["mutating"], controller.socketPath);
     const device = await attachDevice(directory);

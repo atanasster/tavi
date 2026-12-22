@@ -16,6 +16,7 @@ import {
   type DeviceSensorStatus,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
 import { EXIT, reportRefusal } from "../../cli/exit.js";
@@ -117,10 +118,28 @@ const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string
 interface FolderReport {
   readonly path: string;
   readonly exists: boolean;
+  /** Its mode and group; absent on Windows, where the folder is this account's alone. */
   readonly mode?: string;
   readonly group?: string;
   /** Why the owner would refuse it; absent when it would not. */
   readonly problem?: string;
+}
+
+const NOT_A_FOLDER = "not a folder";
+const ANOTHER_USERS = "another user's: run this as the owner's user";
+
+/** Why a Windows owner would refuse the folder at `path`: the rule `openDeviceEndpoint` holds it to there. */
+function windowsFolderProblem(path: string, stats: Stats): string | undefined {
+  if (stats.isSymbolicLink() || !stats.isDirectory()) return NOT_A_FOLDER;
+  if (!ownedHere(path, stats)) return ANOTHER_USERS;
+  const shared = privacyProblem(path, stats);
+  return shared === undefined ? undefined : `open to other users (${shared}): ${privateRemedy(path, "directory")}`;
+}
+
+/** The folder's access as `setup` and `status` print it: its mode and group, or on Windows whose it is. */
+function folderAccess(folder: FolderReport): string {
+  if (folder.mode === undefined) return folder.problem === undefined ? "this account's alone" : "not this account's alone";
+  return `mode ${folder.mode}, group ${folder.group ?? "?"}`;
 }
 
 function folderReport(path: string): FolderReport {
@@ -128,15 +147,23 @@ function folderReport(path: string): FolderReport {
   try {
     stats = lstatSync(path);
   } catch {
-    return { path, exists: false, problem: "missing: tavi device setup --group <sidecar group> makes it" };
+    return {
+      path,
+      exists: false,
+      problem: `missing: tavi device setup${process.platform === "win32" ? "" : " --group <sidecar group>"} makes it`,
+    };
+  }
+  if (process.platform === "win32") {
+    const problem = windowsFolderProblem(path, stats);
+    return { path, exists: true, ...(problem === undefined ? {} : { problem }) };
   }
   const mode = (stats.mode & 0o777).toString(8);
   const group = groupNameOf(stats.gid);
   const problem =
     stats.isSymbolicLink() || !stats.isDirectory()
-      ? "not a folder"
+      ? NOT_A_FOLDER
       : typeof process.getuid === "function" && stats.uid !== process.getuid()
-        ? "another user's: run this as the owner's user"
+        ? ANOTHER_USERS
         : (stats.mode & 0o027) !== 0
           ? `open to other users or writable by its group: chmod 750 ${path}`
           : undefined;
@@ -144,8 +171,8 @@ function folderReport(path: string): FolderReport {
 }
 
 async function setup(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
-  if (host.platform === "win32")
-    throw new TaviError("UNSUPPORTED", "a spoken device runs on Linux or macOS: Windows has no device endpoint");
+  if (host.platform === "win32" && options.group !== undefined)
+    throw new TaviError("INVALID_INPUT", "--group is for Linux and macOS: on Windows the sidecar runs as the owner's own account");
   // The models are the sidecar's, fetched as its account; the folder is the owner's, set up as its. With only a
   // manifest, setup fetches models and leaves the folder alone.
   const folderStep = options.manifest === undefined || options.group !== undefined || options.deviceDirectory !== undefined;
@@ -157,8 +184,10 @@ async function setup(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo
     ...(folder === undefined
       ? []
       : [
-          `device folder ${folder.path}: ${folder.made ? "made" : "kept"}, mode ${folder.mode ?? "?"}, group ${folder.group ?? "?"}`,
-          ...(options.group === undefined ? ["  its group is the sidecar's: pass --group <name> to set it"] : []),
+          `device folder ${folder.path}: ${folder.made ? "made" : "kept"}, ${folderAccess(folder)}`,
+          ...(options.group === undefined && host.platform !== "win32"
+            ? ["  its group is the sidecar's: pass --group <name> to set it"]
+            : []),
         ]),
     ...(models === undefined
       ? ["models: none fetched (pass --manifest <file>)"]
@@ -176,7 +205,7 @@ async function setup(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo
   return EXIT.ok;
 }
 
-/** Makes the device folder `0750`, the owner's, with the sidecar's group when one is named. */
+/** Makes the device folder `0750`, the owner's, with the sidecar's group when one is named; on Windows, this account's alone. */
 function prepareFolder(options: ResolvedDataDirectory<DeviceCliOptions>): FolderReport & { readonly made: boolean } {
   const path = deviceDirectoryOf(options);
   let made = false;
@@ -191,9 +220,13 @@ function prepareFolder(options: ResolvedDataDirectory<DeviceCliOptions>): Folder
     made = true;
   }
   const before = folderReport(path);
-  if (before.problem === "not a folder") throw new TaviError("INVALID_INPUT", `${path} is not a folder`);
-  if (before.problem?.startsWith("another user's") === true)
+  if (before.problem === NOT_A_FOLDER) throw new TaviError("INVALID_INPUT", `${path} is not a folder`);
+  if (before.problem === ANOTHER_USERS)
     throw new TaviError("NOT_AUTHORIZED", `${path} is another user's: run tavi device setup as the user the owner runs as`);
+  if (process.platform === "win32") {
+    makePrivateDirectory(path);
+    return { ...folderReport(path), made };
+  }
   chmodSync(path, 0o750);
   if (options.group !== undefined) {
     const gid = groupIdOf(options.group);
@@ -242,7 +275,7 @@ async function status(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliI
       : undefined;
   const board = await host.board();
   const lines = [
-    `device folder ${path}: ${folder.exists ? `mode ${folder.mode ?? "?"}, group ${folder.group ?? "?"}` : "missing"}${folder.problem === undefined || !folder.exists ? "" : ` — ${folder.problem}`}`,
+    `device folder ${path}: ${folder.exists ? folderAccess(folder) : "missing"}${folder.problem === undefined || !folder.exists ? "" : ` — ${folder.problem}`}`,
     endpoint.answers
       ? "owner: answers on the device endpoint"
       : `owner: does not answer on the device endpoint (${endpoint.error ?? "no answer"}); is tavi serve --profile device running?`,

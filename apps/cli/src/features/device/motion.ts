@@ -190,6 +190,9 @@ const BUSY_RETRY_MS = 20;
 /** The shortest gap between two `attend` frames (`MOTION_ATTEND_PER_SECOND`). */
 const ATTEND_GAP_MS = 1_000 / MOTION_ATTEND_PER_SECOND;
 
+/** How long a socket being let go has to take what was written to it. */
+const SOCKET_FLUSH_MS = 200;
+
 /** How soon a `stop` the line was too busy to take is written again. */
 const STOP_RETRY_MS = 5;
 
@@ -204,6 +207,8 @@ export async function openMotionLine(path: string, baud: number | undefined, tim
     for (const listener of closeListeners) listener();
   };
   const onData = motionLineReader((line) => {
+    // Let go, but still taking what was written: what the controller says meanwhile is nobody's.
+    if (closed) return;
     for (const listener of lineListeners) listener(line);
   });
   let write: (text: string) => boolean;
@@ -227,7 +232,16 @@ export async function openMotionLine(path: string, baud: number | undefined, tim
       socket.write(text);
       return true;
     };
-    release = () => socket.destroy();
+    // What was written goes first: a named pipe's writes are finished in the background, so one destroyed at once
+    // loses the `stop` the owner says as it closes. A controller that takes nothing does not hold the line.
+    release = () => {
+      const giveUp = setTimeout(() => socket.destroy(), SOCKET_FLUSH_MS);
+      giveUp.unref();
+      socket.end(() => {
+        clearTimeout(giveUp);
+        socket.destroy();
+      });
+    };
   } else {
     const serial = await openSerialLine(path, baud === undefined ? { time } : { baud, time });
     serial.onData(onData);

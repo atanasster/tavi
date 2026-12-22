@@ -10,11 +10,12 @@ import {
   IPC_MAX_FRAME_BYTES,
 } from "@tavi/contracts";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
-import { delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { wavOf } from "../../../src/features/device/audio.js";
 import { SIMULATED_SCREEN_CAPABILITIES } from "../../../src/features/device/display-sim.js";
+import { deviceFillers, devicePhrasesIn } from "../../../src/features/device/fillers.js";
 import { checkSidecar, sensorRatesOver, type SidecarCheckName, type SidecarReport } from "../../../src/features/device/sidecar-check.js";
 import { type SimulatedStep, simulateDevice } from "../../../src/features/device/simulator.js";
 
@@ -125,7 +126,7 @@ describe("check-sidecar's advice on streamed kinds", () => {
   });
 });
 
-describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => {
+describe("tavi device check-sidecar", () => {
   it("passes the reference sidecar, tavi device simulate, on every unattended check", async () => {
     const report = await check(async (folder) => {
       const out = join(folder, "..", "out");
@@ -414,6 +415,64 @@ describe.skipIf(needsPosix(import.meta.url))("tavi device check-sidecar", () => 
     expect(reconnects).toBe(0);
     // The transcript is written however the run ends, with why it ended.
     expect(readFileSync(join(out, "transcript.txt"), "utf8")).toContain("! the owner refused: not now");
+  });
+
+  it("hears the reply of a turn whose utterance the owner's close cut off, once it is sent again", async () => {
+    /** An owner's connection that closes under the first utterance (`closing`), or answers it with a short reply. */
+    const owner = (closing: boolean): IpcClient => {
+      const events: ((frame: unknown) => void)[] = [];
+      const closes: (() => void)[] = [];
+      return {
+        request: async (
+          _command: string,
+          payload: { readonly action: string },
+          _id: string,
+          options?: { readonly onResponse?: (response: unknown) => void },
+        ) => {
+          if (payload.action === "utterance" && closing) {
+            for (const close of closes) close();
+            return { ok: false, error: { code: "UNAVAILABLE", message: "closed" } };
+          }
+          const result =
+            payload.action === "settings"
+              ? {
+                  language: "en",
+                  followUpMs: 6_000,
+                  endpointMs: 600,
+                  questionEndpointMs: 360,
+                  phrases: devicePhrasesIn("en"),
+                  fillers: deviceFillers(),
+                  resumeWithinMs: 2_000,
+                }
+              : payload.action === "utterance"
+                ? { kind: "turn", taskId: "t1", subscriptionId: "s1", created: true, replay: false }
+                : payload.action === "wake"
+                  ? { listening: true }
+                  : { subscriptionId: "w1", recorded: true };
+          const response = { ok: true, result };
+          options?.onResponse?.(response);
+          // As an owner's do, after the answer: the turn is waiting on them by then.
+          if (payload.action === "utterance")
+            setTimeout(() => {
+              for (const event of [
+                { kind: "speech.chunk", blockId: "b", text: "Sunny.", chunkIndex: 0, lang: "en" },
+                { kind: "task.completed", finalText: "Sunny." },
+              ])
+                for (const listener of events) listener({ subscriptionId: "s1", event });
+            }, 20);
+          return response;
+        },
+        onEvent: (listener: (frame: unknown) => void) => events.push(listener),
+        onClose: (listener: () => void) => closes.push(listener),
+      } as unknown as IpcClient;
+    };
+    const out = join(directories.create(), "out");
+    const run = await simulateDevice(owner(true), {
+      utterances: script(join(out, "..")).slice(0, 1),
+      outDirectory: out,
+      reconnect: async () => owner(false),
+    });
+    expect(run.turns).toMatchObject([{ kind: "turn", spoken: ["Sunny."], ended: "completed" }]);
   });
 
   it("waits as long as the owner's local model may take, and a stop ends the run with its transcript (SER8 DEV-1)", async () => {

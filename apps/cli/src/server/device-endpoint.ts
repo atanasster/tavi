@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
-import { chmodSync, chownSync, lstatSync, mkdirSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
-import { connect } from "node:net";
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, chownSync, lstatSync, mkdirSync, realpathSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 
 import {
@@ -16,7 +16,16 @@ import {
   TaviError,
   type DeviceDiscovery,
 } from "@tavi/contracts";
-import { writeJsonAtomic } from "@tavi/node-kit";
+import {
+  makePrivateDirectory,
+  newPipeEndpoint,
+  ownedHere,
+  privacyProblem,
+  privateRemedy,
+  protectPipe,
+  sleep,
+  writeJsonAtomic,
+} from "@tavi/node-kit";
 import {
   assertOwnership,
   createIpcServer,
@@ -37,6 +46,13 @@ import {
  * sidecar's (`chgrp`) and keep everyone else out; one that others can enter,
  * or that its group can write, is refused. Each file is given the folder's
  * group, so the owner must be in it.
+ *
+ * On Windows the sidecar runs as the owner's own account, and there is no
+ * group to share with: the endpoint is a named pipe under a fresh random name
+ * with the owner endpoint's access list (`protectPipe`: this account, SYSTEM
+ * and Administrators, network logons denied), and the folder is private to
+ * the same three. A client finds the pipe through the discovery record, as it
+ * finds the socket.
  */
 
 /** Connections the device endpoint takes: the sidecar, a reconnect overlapping it, and the device's screen. */
@@ -75,35 +91,43 @@ export function deviceProtocolVersionOf(connection: IpcConnection): number {
 export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promise<DeviceEndpoint> {
   assertOwnership(options.dataDirectory, options.ownership);
   const { directory } = options;
-  const group = deviceFolder(directory);
-  const endpoint = join(directory, DEVICE_SOCKET_FILE);
+  const pipe = process.platform === "win32";
+  /** The folder's group, which each file is shared with; none on Windows. */
+  const group = pipe ? privateDeviceFolder(directory) : deviceFolder(directory);
+  const endpoint = pipe ? newPipeEndpoint() : join(directory, DEVICE_SOCKET_FILE);
   const tokenPath = join(directory, DEVICE_TOKEN_FILE);
   const discoveryPath = join(directory, DEVICE_DISCOVERY_FILE);
-  const tooLong = deviceSocketTooLong(directory);
+  const tooLong = pipe ? undefined : deviceSocketTooLong(directory);
   if (tooLong !== undefined) throw tooLong;
   // Before anything in the folder is touched: another owner serving a device here keeps its cookie and its sidecar.
-  await discardStaleSocket(
-    endpoint,
-    "another owner is serving a device there; give this owner a device folder of its own (TAVI_DEVICE_DIR)",
-  );
+  const live = "another owner is serving a device there; give this owner a device folder of its own (TAVI_DEVICE_DIR)";
+  const release = pipe ? await claimFolder(directory, live) : undefined;
+  if (!pipe) await discardStaleSocket(endpoint, live);
+  // A fresh cookie each start, readable by the folder's group: a stopped owner's is never reused.
+  const token = randomBytes(32).toString("base64");
+  let cleared = false;
   const clear = (): void => {
+    // Once let go, the folder may be another owner's: a second call removes nothing.
+    if (cleared) return;
+    cleared = true;
     for (const path of [discoveryPath, tokenPath]) removeOwnFile(path);
     // Only a socket: anything else at its path was there before, and is not the owner's to remove.
-    if (lstatOrUndefined(endpoint)?.isSocket() === true) unlinkSync(endpoint);
+    if (!pipe && lstatOrUndefined(endpoint)?.isSocket() === true) unlinkSync(endpoint);
+    release?.();
   };
   /**
    * The folder's group, and `mode`: a new file on Linux takes the owner's own
    * group unless the folder is setgid, and the sidecar reads by the folder's.
+   * On Windows a file has the folder's own access list from its creation.
    */
   const share = (path: string, mode: number): void => {
+    if (group === undefined) return;
     chmodSync(path, mode);
     chownSync(path, -1, group);
   };
-  // A fresh cookie each start, readable by the folder's group: a stopped owner's is never reused.
-  const token = randomBytes(32).toString("base64");
   let server: IpcServer | undefined;
   let admitting = false;
-  /** Whether this owner holds the socket: until it does, nothing in the folder is its own to write or remove. */
+  /** Whether this owner holds the endpoint: until it does, nothing in the folder is its own to write or remove. */
   let bound = false;
   const allowed = new Set<string>(DEVICE_COMMANDS);
   try {
@@ -146,11 +170,12 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
     // Another owner starting here at the same moment binds first or fails here, before either touches the other's files.
     await server.listening;
     bound = true;
-    share(endpoint, 0o660);
+    if (pipe) protectPipe(endpoint);
+    else share(endpoint, 0o660);
     removeOwnFile(tokenPath);
     writeFileSync(tokenPath, token, { mode: 0o600, flag: "wx" });
     share(tokenPath, 0o640);
-    // As the owner's endpoint: a connection taken while the mode was set is destroyed unread.
+    // As the owner's endpoint: a connection taken while the access was set is destroyed unread.
     await new Promise<void>((resolve) => setImmediate(resolve));
     admitting = true;
     const discovery: DeviceDiscovery = {
@@ -166,6 +191,7 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
   } catch (error) {
     await server?.close().catch(() => {});
     if (bound) clear();
+    else release?.();
     throw error;
   }
   return { endpoint, server, clear };
@@ -196,6 +222,55 @@ function deviceFolder(directory: string): number {
     );
   }
   return stats.gid;
+}
+
+/**
+ * The device folder on Windows: made private to this account when missing;
+ * refused when it is a link, another account's, or others can reach it.
+ */
+function privateDeviceFolder(directory: string): undefined {
+  if (lstatOrUndefined(directory) === undefined) makePrivateDirectory(directory);
+  const stats = lstatSync(directory);
+  if (stats.isSymbolicLink() || !stats.isDirectory())
+    throw new TaviError("INVALID_INPUT", `the device folder ${directory} is not a folder`);
+  if (!ownedHere(directory, stats)) throw new TaviError("NOT_AUTHORIZED", `the device folder ${directory} belongs to another user`);
+  const problem = privacyProblem(directory, stats);
+  if (problem !== undefined)
+    throw new TaviError(
+      "NOT_AUTHORIZED",
+      `the device folder ${directory} is open to other users (${problem}); run: ${privateRemedy(directory, "directory")}`,
+    );
+  return undefined;
+}
+
+/** How long a claim waits for an owner that is just stopping to let go of its own. */
+const CLAIM_WAIT_MS = 1_000;
+const CLAIM_RETRY_MS = 50;
+
+/**
+ * Claims `directory` for this owner on Windows, and returns how to let go. A socket file is its folder's own claim: a
+ * second owner cannot bind it. A pipe has a fresh name each start, so the claim is a second pipe named after the
+ * folder, whose first instance only one process can make. Windows takes it away with the process, however it ends, so
+ * a crashed owner holds nothing. Nothing is ever said on it. `live` says why a claimed folder is refused.
+ */
+async function claimFolder(directory: string, live: string): Promise<() => void> {
+  const folder = createHash("sha256").update(realpathSync.native(directory).toLowerCase()).digest("hex");
+  const name = `\\\\.\\pipe\\tavi-device-claim-${folder}`;
+  const until = performance.now() + CLAIM_WAIT_MS;
+  for (;;) {
+    const claim = createServer((socket) => socket.destroy());
+    const failure = await new Promise<NodeJS.ErrnoException | undefined>((resolve) => {
+      claim.once("error", resolve);
+      claim.listen(name, () => resolve(undefined));
+    });
+    if (failure === undefined) {
+      claim.unref();
+      return () => claim.close();
+    }
+    if (failure.code !== "EADDRINUSE" && failure.code !== "EACCES") throw failure;
+    if (performance.now() >= until) throw new TaviError("UNAVAILABLE", `${directory} is in use: ${live}`);
+    await sleep(CLAIM_RETRY_MS);
+  }
 }
 
 /** The longest socket path bound: `sun_path` is 104 bytes on macOS and 108 on Linux, with room kept for its end. */

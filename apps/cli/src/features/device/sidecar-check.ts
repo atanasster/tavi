@@ -322,6 +322,8 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
     return { kind: "turn", taskId: turn.taskId, subscriptionId, created: true, replay: false };
   };
   let pendingApproval: { connection: IpcConnection; subscriptionId: string; turn: CheckTurn } | undefined;
+  /** The second turn's approval was answered by its id. */
+  let approvalAnswered = false;
 
   const answer = async (payload: DevicePayload, connection: IpcConnection, requestId: string, number: number): Promise<unknown> => {
     switch (payload.action) {
@@ -382,6 +384,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
         const waiting = pendingApproval;
         if (waiting !== undefined && waiting.turn.approvalId === payload.approvalId) {
           pendingApproval = undefined;
+          approvalAnswered = true;
           setImmediate(() => {
             push(waiting.connection, waiting.subscriptionId, {
               kind: "task.completed",
@@ -469,8 +472,10 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
     const first = turns[0];
     return first !== undefined && heard.some((one) => one.parsed?.action === "timing" && one.parsed.utteranceId === first.utteranceId);
   };
-  const open = async (): Promise<DeviceEndpoint> =>
-    await openDeviceEndpoint({
+  const open = async (): Promise<DeviceEndpoint> => {
+    /** Refusals before the endpoint is open are its own: on Windows, setting the pipe's access opens it as a client does. */
+    let opened = false;
+    const made = await openDeviceEndpoint({
       directory: options.directory,
       // The check holds no data directory: the device folder stands for one, and the proof is the check's own.
       dataDirectory: options.directory,
@@ -478,7 +483,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
       sessionId: `check-${run}-${String(generation)}`,
       startedAt: new Date().toISOString(),
       onDiagnostic: (message, fields) => {
-        if (!message.startsWith("refusing")) return;
+        if (!opened || !message.startsWith("refusing")) return;
         refusals.push(typeof fields?.["reason"] === "string" ? `${message}: ${fields["reason"]}` : message);
         signal.notify();
       },
@@ -525,6 +530,9 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
         return { ok: true, result: await answer(device, connection, requestId, number) };
       },
     });
+    opened = true;
+    return made;
+  };
 
   try {
     endpoint = await open();
@@ -561,7 +569,8 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
         await signal.until(() => turns.some((turn) => turn.generation === 2), withinMs);
         if (turns.some((turn) => turn.generation === 2)) {
           if (!unattended) say("answer the approval with the device's button", "decide");
-          await signal.until(() => pendingApproval === undefined, withinMs);
+          // The approval is pushed a moment after its turn is counted, so that none is pending does not say it was answered.
+          await signal.until(() => approvalAnswered, withinMs);
           await signal.until(() => false, SETTLE_MS);
         }
         // A screen's card: held by the person, or, unattended, by the screen's own test input.

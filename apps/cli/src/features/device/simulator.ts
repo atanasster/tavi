@@ -418,8 +418,9 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
     connection.onClose(() => {
       if (connection !== current) return;
       dropped = true;
-      // A turn the close cut off has no subscription left: it ends now, not at the event timeout.
-      for (const queue of queues) queue.close();
+      // A turn the close cut off has no subscription left: it ends now, not at the event timeout. One the owner has not
+      // answered yet has none to lose: its call is sent again, and its events come on the new connection.
+      for (const queue of queues) if (queue.subscriptionId !== undefined) queue.close();
     });
   };
   follow(current);

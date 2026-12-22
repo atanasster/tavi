@@ -23,19 +23,11 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
   { file: "tests/terminal.test.ts", reason: "a pseudo-terminal is driven through script(1)" },
   {
     file: "apps/cli/test/server/device-endpoint.test.ts",
-    reason: "a spoken device's endpoint is a Unix socket: a Windows owner opens none",
+    reason: "a folder shared with the sidecar's group by its mode, and one a mode makes unreadable, have no Windows equivalent",
   },
   {
     file: "apps/cli/test/server/two-owners.test.ts",
-    reason: "each owner's device endpoint is a Unix socket: a Windows owner opens none",
-  },
-  {
-    file: "apps/cli/test/features/device/sidecar-check.test.ts",
-    reason: "the check opens a device endpoint, a Unix socket with group modes: a Windows owner opens none",
-  },
-  {
-    file: "apps/cli/test/features/device/device-cli.test.ts",
-    reason: "the device folder is held private by its mode (0750) and its owner's uid: a Windows owner has no device folder",
+    reason: "a socket file a killed owner leaves, or whose path is too long to bind: a Windows owner's pipes have no file",
   },
   {
     file: "apps/cli/test/features/device/serial-line.test.ts",

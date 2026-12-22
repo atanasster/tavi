@@ -6,8 +6,18 @@ change behaviour or stored data.
 
 ## Unreleased
 
+### Added
+
+- A Windows owner under `tavi serve --profile device` opens the device
+  endpoint: a named pipe only its own account can open, published in
+  `device.json`, in a folder private to that account. `tavi device setup`,
+  `status`, `simulate`, `check-sidecar` and `serve --simulate` work there.
+
 ### Fixed
 
+- `tavi device simulate` hears the reply of a turn whose utterance was cut off
+  by the owner restarting, once it is sent again, and `check-sidecar` waits for
+  the approval it asked rather than for a moment.
 - `memory.propose` reads `updates` written as a list of one record id, or
   quoted again, as that id, so a model's replacement of a kept fact or lesson
   is filed instead of refused as a record that does not exist; more than one

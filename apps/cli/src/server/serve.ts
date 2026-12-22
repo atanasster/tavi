@@ -844,10 +844,10 @@ export async function serve(
       await refreshOsProbes(runtime, state);
     }
     await refreshSensorSources(runtime, state);
-    if (!(runtime.memoryProfile.deviceProfile && !pipe) && (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1"))
-      runtime.logger.warn("--simulate is ignored: it needs --profile device on a Unix owner");
-    // A Unix board's sidecar connects here; a Windows owner has no device endpoint.
-    if (runtime.memoryProfile.deviceProfile && !pipe) {
+    if (!runtime.memoryProfile.deviceProfile && (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1"))
+      runtime.logger.warn("--simulate is ignored: it needs --profile device");
+    // The device's sidecar connects here.
+    if (runtime.memoryProfile.deviceProfile) {
       // The owner's own state (switches, what it learned, its logs) is under the data directory, not the device folder,
       // which may be emptied at boot: an owner from before kept them there, and they move now.
       const stateFolder = await openDeviceState(options, (file) =>
@@ -4814,7 +4814,7 @@ async function dispatchCommand(
 
 /**
  * The error for an owner socket, or a device's, whose path is too long to bind, or undefined when both fit (and on
- * Windows, where the owner binds a named pipe and a device has no socket).
+ * Windows, where both are named pipes).
  */
 export function socketPathsTooLong(
   options: Pick<ServeOptions, "dataDirectory" | "deviceDirectory">,

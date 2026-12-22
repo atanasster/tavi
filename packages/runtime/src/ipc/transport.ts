@@ -26,7 +26,7 @@ import {
   type TextRef,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
-import { assertPipeOwnedHere, sleep } from "@tavi/node-kit";
+import { assertPipeOwnedHere, isPipeEndpoint, sleep } from "@tavi/node-kit";
 
 import { tokenMatches } from "./credentials.js";
 
@@ -149,7 +149,7 @@ export interface IpcServerOptions {
   /** Subscriptions one connection may hold at once. */
   readonly maxSubscriptionsPerConnection?: number;
   readonly maxConnections?: number;
-  /** Of `maxConnections`, how many may be waiting to authenticate at once. */
+  /** Of `maxConnections`, how many may be waiting to authenticate at once; a named pipe has a limit of its own for them. */
   readonly maxUnauthenticated?: number;
   readonly authDeadlineMs?: number;
   /**
@@ -248,7 +248,16 @@ function createCloseSignal(onListenerError: (error: unknown) => void): {
  */
 export function createIpcServer(options: IpcServerOptions): IpcServer {
   const maxConnections = options.maxConnections ?? IPC_MAX_CONNECTIONS;
-  const maxUnauthenticated = Math.min(options.maxUnauthenticated ?? IPC_MAX_UNAUTHENTICATED_CONNECTIONS, maxConnections);
+  /**
+   * On Windows, setting the pipe's access list and each client's check of who owns the pipe open it as a client does,
+   * and say nothing before they close it. So a pipe's silent connections have a limit of their own, room for the two
+   * opens at its start and for each waiting client's check beside its connection, and `maxConnections` counts the
+   * authenticated ones only.
+   */
+  const pipe = isPipeEndpoint(options.endpoint);
+  const maxUnauthenticated = pipe
+    ? 2 + 2 * IPC_MAX_UNAUTHENTICATED_CONNECTIONS
+    : Math.min(options.maxUnauthenticated ?? IPC_MAX_UNAUTHENTICATED_CONNECTIONS, maxConnections);
   // A feature the contract does not declare could never be dispatched, so
   // advertising it would be a lie in the other direction; refused loudly here
   // rather than surfacing as an `UNSUPPORTED` at a client's first call.
@@ -302,7 +311,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
       socket.destroy();
       return;
     }
-    if (sockets.size >= maxConnections) {
+    if (!pipe && sockets.size >= maxConnections) {
       diagnose("refusing connection: connection limit reached", { limit: maxConnections });
       socket.destroy();
       return;
@@ -676,6 +685,11 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
             // The reason is deliberately not disclosed: a wrong token and a wrong
             // session are the same answer to a caller that is not the owner.
             diagnose("refusing an unauthenticated client");
+            socket.destroy();
+            return;
+          }
+          if (pipe && sockets.size - waiting.size >= maxConnections) {
+            diagnose("refusing connection: connection limit reached", { limit: maxConnections });
             socket.destroy();
             return;
           }
