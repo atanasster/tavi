@@ -15,6 +15,8 @@ import {
   type DeviceQosLevel,
   type DeviceSimulateResult,
   type DeviceBriefResult,
+  type DeviceNoticeAnswer,
+  type DeviceNoticeResult,
   type DeviceClockResult,
   type DeviceCameraSpec,
   type DisplayCapabilities,
@@ -212,6 +214,8 @@ export interface DeviceCommandDependencies {
   readonly spokenReplies: Pick<SpokenReplies, "played" | "cut">;
   /** The short form of the reply a chat's last turn ended with, for a small screen (`brief.ts`). */
   readonly briefs?: Pick<SpokenBriefs, "make" | "stop">;
+  /** What came of a notice the watch brought (`device notice`); absent for a device that is sent none. */
+  readonly answerNotice?: (noticeId: string, answer: DeviceNoticeAnswer) => Promise<boolean>;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /**
@@ -347,7 +351,8 @@ export type DeviceAnswer =
         | DeviceFrameResult
         | DeviceSimulateResult
         | DeviceClockResult
-        | DeviceBriefResult;
+        | DeviceBriefResult
+        | DeviceNoticeResult;
     }
   | DeviceRefusal;
 
@@ -416,6 +421,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     const own = await deps.homeOf(workspaceId, principalId);
     return { ok: true, result: own === input.taskId ? ((await deps.briefs?.make(own)) ?? {}) : {} };
   }
+  if (input.action === "notice")
+    return { ok: true, result: { recorded: (await deps.answerNotice?.(input.noticeId, input.answer)) ?? false } };
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.

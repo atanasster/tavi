@@ -28,6 +28,7 @@ import {
   DEVICE_QOS_LEVELS,
   DEVICE_QOS_REASONS,
   DeviceEffectSchema,
+  DeviceNoticeIdSchema,
   sinceDeviceProtocol,
 } from "./device-ipc.js";
 import { RecognitionHintsSchema } from "./recognition-hints.js";
@@ -70,6 +71,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.effect",
   "device.cue",
   "device.hints",
+  "device.notice",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -324,6 +326,29 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    * Device protocol 10, on a device's watch subscription only, so no client protocol bump.
    */
   sinceDeviceProtocol(10, z.object({ ...envelope, kind: z.literal("device.hints"), hints: RecognitionHintsSchema })),
+  /**
+   * Something the owner has to tell the person at a named device unasked: a reminder set there, now due. `say` is to
+   * be heard, once, when neither the person nor the device is talking; `text` is to be read, on a device that shows
+   * words. It is told what came of it with `device notice`, and until it hears `said` it sends the notice again as a
+   * watch opens, under the same `noticeId`. Device protocol 12, on a device's watch subscription only, so no client
+   * protocol bump.
+   */
+  sinceDeviceProtocol(
+    12,
+    z.object({
+      ...envelope,
+      kind: z.literal("device.notice"),
+      noticeId: DeviceNoticeIdSchema,
+      notice: z.literal("reminder"),
+      say: z.string().min(1).max(EVENT_TEXT_BOUNDS.text),
+      text: z.string().min(1).max(EVENT_TEXT_BOUNDS.text),
+      lang: z.enum(SUPPORTED_LOCALES),
+      /** When it was due. */
+      dueAt: TimestampSchema,
+      /** Said well after that: the owner or the device was away. */
+      late: z.literal(true).optional(),
+    }),
+  ),
   /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
    * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
@@ -630,6 +655,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.effect",
   "device.cue",
   "device.hints",
+  "device.notice",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",

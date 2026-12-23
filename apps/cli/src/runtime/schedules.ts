@@ -14,6 +14,7 @@ import {
 } from "@tavi/contracts";
 import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/schedule-scheduler";
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
+import { createDeviceNotices } from "../features/device/notices.js";
 import { registerReminderTools } from "../features/reminders/tools.js";
 import { fireScheduleNow, type ScheduleFireNow } from "../features/schedules/actions.js";
 import type { ScheduleEmailFire, ScheduleWebhookFire } from "@tavi/agent-host/schedule-scheduler";
@@ -250,6 +251,15 @@ export function composeSchedules(composed: RoutinesContext) {
     isLocalConnection: isLocalConnectionId,
   };
   late.reminderTargets = reminderTargets;
+  // What a named device is told unasked: its reminders, said as they fall due.
+  const deviceNotices = createDeviceNotices({
+    dataDirectory: options.dataDirectory,
+    repositories: persistencePort.repositories,
+    localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
+    now: () => clock.now(),
+    ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    warn: (message, fields) => logger.warn(message, fields),
+  });
   // When the routine prunes last ran (ms): they reclaim old rows, which needs
   // no 30-second cadence.
   let prunedAt: number | undefined;
@@ -396,6 +406,7 @@ export function composeSchedules(composed: RoutinesContext) {
         };
   late.scheduleDependencies = scheduleDependencies;
   return {
+    deviceNotices,
     reminderTargets,
     scheduleDependencies,
     startReminderTask,

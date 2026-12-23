@@ -14,6 +14,8 @@ export const device = {
   "intent.timerCancelled": "Таймерът е спрян.",
   "intent.noTimer": "Няма пуснат таймер.",
   "intent.timerDone": "Таймерът изтече.",
+  "notice.reminder": "Напомняне: {text}",
+  "notice.reminderLate": "Имаше напомняне в {time}: {text}",
   "intent.volumeUp": "По-силно.",
   "intent.volumeDown": "По-тихо.",
   "command.volumeSet": "Звук {level}.",

@@ -78,6 +78,10 @@ describe("the contracts as JSON Schema", () => {
     expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":11/g)).toHaveLength(1);
   });
 
+  it("mark what device protocol 12 added: a notice on the watch, and what came of it", () => {
+    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":12/g)).toHaveLength(2);
+  });
+
   it("are valid draft 2020-12, and every definition compiles", () => {
     for (const [name, schema] of Object.entries(contractJsonSchemas().files)) {
       const validator = ajv();
@@ -218,7 +222,7 @@ describe("the wire vectors", () => {
       const field = contracts.newerDeviceFieldOf(payload, contracts.DEVICE_PROTOCOL_MIN_VERSION);
       return field === undefined ? [] : [field];
     });
-    expect(newer.map((field) => field.field)).toEqual(["source", "capabilities.hints", "taskId"]);
+    expect(newer.map((field) => field.field)).toEqual(["source", "capabilities.hints", "taskId", "noticeId"]);
     expect(refusals).toEqual(
       newer.map((field) => ({
         code: "INVALID_INPUT",

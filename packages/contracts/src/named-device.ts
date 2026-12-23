@@ -40,6 +40,11 @@ export function isDeviceChat(chat: Pick<TaskRecord, "chatKind" | "creationOperat
   return chat.chatKind === undefined && NAMED_DEVICE_KEY.test(chat.creationOperationKey ?? "");
 }
 
+/** The id of the named device whose own chat this is (`isDeviceChat`), if it is one. */
+export function deviceOfChat(chat: Pick<TaskRecord, "chatKind" | "creationOperationKey">): string | undefined {
+  return isDeviceChat(chat) ? chat.creationOperationKey?.split(":")[1] : undefined;
+}
+
 /** Tools of the hardware attached to the owner itself: its camera, its motors, its screens and its sensors. */
 const OWNERS_HARDWARE = ["camera.", "motion.", "display.", "sensors."] as const;
 

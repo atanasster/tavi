@@ -16,6 +16,9 @@ export const device = {
   "intent.noTimer": "There's no timer running.",
   /** Said when a timer runs out. */
   "intent.timerDone": "Your timer is done.",
+  /** A reminder set by speaking to the device, said there when it is due. */
+  "notice.reminder": "Reminder: {text}",
+  "notice.reminderLate": "You had a reminder at {time}: {text}",
   "intent.volumeUp": "Louder.",
   "intent.volumeDown": "Quieter.",
   /** What a command read with no model says as the device does it (`commands.ts`). */

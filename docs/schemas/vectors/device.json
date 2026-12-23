@@ -322,6 +322,33 @@
       "valid": false
     },
     {
+      "name": "a reminder put off by a press (device protocol 12; a connection below it that sends it is refused INVALID_INPUT)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "notice",
+        "noticeId": "fire-0001",
+        "answer": "later"
+      },
+      "valid": true
+    },
+    {
+      "name": "an answer to a notice that names none",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "notice",
+        "answer": "done"
+      },
+      "valid": false
+    },
+    {
+      "name": "a notice settled in the app before the device answered it",
+      "definition": "DeviceNoticeResult",
+      "value": {
+        "recorded": false
+      },
+      "valid": true
+    },
+    {
       "name": "speech from a marked sector, not acted on (device protocol 10)",
       "definition": "DeviceUtteranceResult",
       "value": {

@@ -77,8 +77,8 @@ export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MA
  * it is sent, as the line it is (newline-delimited JSON, one frame a line), and a frame too long to be read. Each
  * frame names its definition in `device-wire.schema.json`; the last request is one a device may not send, which the
  * schema refuses and the owner answers with `NOT_AUTHORIZED`. The newest session also uses what device protocol 10
- * added: an utterance's `source`, answered `ignored`, and a `device.hints` event on the watch; and what 11 added: a
- * reply's short form, asked for with `brief`. `oldestSession` opens in
+ * added: an utterance's `source`, answered `ignored`, and a `device.hints` event on the watch; what 11 added: a
+ * reply's short form, asked for with `brief`; and what 12 added: a reminder on the watch, answered with `notice`. `oldestSession` opens in
  * the oldest version the owner takes (`DEVICE_PROTOCOL_MIN_VERSION`): a sidecar built for it is still answered, in that
  * version, and its events carry the same envelope (`CLIENT_PROTOCOL_VERSION`) as the newest's; a field a later version
  * added (`source`, `capabilities.hints`), which its schema reads, is refused `INVALID_INPUT` on it. `refusedHellos`
@@ -118,6 +118,7 @@ export function deviceWireVectors({
   const source = { azimuthDeg: 145, confidence: 0.9 };
   const utterance = { action: "utterance", utteranceId: "u1", text: "and now the news", source };
   const brief = { action: "brief", taskId: "task_1" };
+  const notice = { action: "notice", noticeId: "fire-0001", answer: "done" };
   const settings = { action: "settings", capabilities: { kinds: ["presence.entered"], hints: true } };
   /** A request `payload`, and the owner's answer at device protocol 9: a field a later version added is refused. */
   const refusedAt9 = (requestId, payload, field, since = 10) => [
@@ -155,6 +156,28 @@ export function deviceWireVectors({
       valid: true,
       frame: { type: "response", requestId: "b1", ok: true, result: { brief: { kind: "weather", value: "24°", picture: "sun", note: "sunny" } } },
     },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: {
+          ...envelope,
+          sequence: 3,
+          kind: "device.notice",
+          noticeId: "fire-0001",
+          notice: "reminder",
+          say: "Reminder: take your pills",
+          text: "Take your pills",
+          lang: "en",
+          dueAt: "2026-12-06T08:00:00.000Z",
+        },
+      },
+    },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "n1", command: "device", payload: notice } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "n1", ok: true, result: { recorded: true } } },
     { from: "device", definition: "Request", valid: false, frame: { type: "request", requestId: "r1", command: "doctor", payload: {} } },
     {
       from: "owner",
@@ -187,6 +210,7 @@ export function deviceWireVectors({
       ...refusedAt9("u1", utterance, "source"),
       ...refusedAt9("s1", settings, "capabilities.hints"),
       ...refusedAt9("b1", brief, "taskId", 11),
+      ...refusedAt9("n1", notice, "noticeId", 12),
     ]),
     screenSession: lines([
       { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: DEVICE_PROTOCOL_VERSION, token, sessionId, client: "display" } },

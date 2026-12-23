@@ -1378,13 +1378,40 @@ async function openNamedDevices(
   }
 }
 
-/** A named device's watch: a subscription that stays open for what the owner may tell it, and gives the owner no camera. */
-function watchNamedDevice(connection: IpcConnection, requestId: string): { readonly subscriptionId: string } {
+/** A named device's watch: what the owner has to tell it (`device.notice`), and no camera for the owner. */
+function watchNamedDevice(
+  runtime: TaviRuntime,
+  connection: IpcConnection,
+  requestId: string,
+  deviceId: string,
+  workspaceId: string,
+  protocolVersion: number,
+): { readonly subscriptionId: string } {
   const subscriptionId = prefixedId("sub");
   // A connection watches once, as the owner's own device does.
   const earlier = cameraWatchOf.get(connection);
   if (earlier !== undefined) connection.dropSubscription(earlier);
-  connection.createSubscription({ subscriptionId, requestId, onDropped: () => {} });
+  let sequence = 0;
+  // The first is sent once the reminders missed are read, by when the watch's answer is out; the transport holds one that is not.
+  const release =
+    protocolVersion < 12
+      ? () => {}
+      : runtime.deviceNotices.watch(deviceId, workspaceId, (notice) => {
+          sequence += 1;
+          connection.sendEvent(subscriptionId, {
+            protocolVersion: CLIENT_PROTOCOL_VERSION,
+            epoch: "device",
+            sequence,
+            runId: "device",
+            attemptId: "device",
+            at: runtime.clock.now(),
+            kind: "device.notice",
+            ...notice,
+          });
+        });
+  connection.createSubscription({ subscriptionId, requestId, onDropped: release });
+  // A closed connection drops its subscriptions without `onDropped`.
+  connection.onClose(release);
   cameraWatchOf.set(connection, subscriptionId);
   return { subscriptionId };
 }
@@ -4693,7 +4720,8 @@ async function dispatchCommand(
           namedDeviceDependencies(deps, named, {
             homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
             startTurn: deps.startTurn,
-            watchCamera: () => watchNamedDevice(connection, requestId),
+            watchCamera: () => watchNamedDevice(runtime, connection, requestId, named.id, workspaceId, protocolVersion),
+            answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
             warn: deviceChats.warn,
           }),
           value,

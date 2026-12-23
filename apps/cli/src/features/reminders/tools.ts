@@ -21,6 +21,7 @@ import {
   type InvocationContext,
   type PersistencePort,
   type Reminder,
+  isDeviceChat,
   type ReminderDeliverTo,
   type ReminderWhen,
   type ToolSink,
@@ -364,6 +365,11 @@ function spokenCreate({ text, at, daily, operationKey: key }: z.infer<typeof spo
 
 export function registerReminderTools(registry: ToolRegistry, deps: ReminderToolDependencies): void {
   const reminders = deps.repositories.reminders;
+  /** Whether the chat a reminder is set in is a named device's: that device says it too. */
+  const setOnDevice = async (originTaskId: string): Promise<boolean> => {
+    const origin = await deps.repositories.tasks?.get(originTaskId);
+    return origin !== undefined && isDeviceChat(origin);
+  };
   const handlers: {
     readonly [K in keyof typeof operations]: (
       input: z.infer<(typeof operations)[K]>,
@@ -401,7 +407,9 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
           skippedNotices: created.skippedNotices,
           deliveredTo:
             created.reminder.deliverTo.kind === "app"
-              ? "the app"
+              ? (await setOnDevice(originTaskId))
+                ? "this device, and the app"
+                : "the app"
               : created.reminder.deliverTo.kind === "home"
                 ? "Home"
                 : "this conversation",

@@ -55,6 +55,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   interrupt: { source: 10 },
   // The whole action is 11's: its one field stands for it.
   brief: { taskId: 11 },
+  notice: { noticeId: 12 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -547,6 +548,17 @@ export type DeviceBriefResult = z.infer<typeof DeviceBriefResultSchema>;
 /** The longest the owner takes over a brief: past it the device is told there is none. */
 export const DEVICE_BRIEF_TIMEOUT_MS = 25_000;
 
+/** What names a notice on the device's watch (`device.notice`), and what came of it (`device notice`). */
+export const DeviceNoticeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,32}$/);
+/** What a device did with a notice: said it, or the person there pressed that it is done, or asked for it again later. */
+export const DEVICE_NOTICE_ANSWERS = ["said", "done", "later"] as const;
+export type DeviceNoticeAnswer = (typeof DEVICE_NOTICE_ANSWERS)[number];
+/** How long "later" puts a reminder off, in minutes. */
+export const DEVICE_NOTICE_LATER_MINUTES = 10;
+/** What `device notice` answers. `recorded: false`: it is no notice of this device's, or it was settled elsewhere. */
+export const DeviceNoticeResultSchema = z.object({ recorded: z.boolean() });
+export type DeviceNoticeResult = z.infer<typeof DeviceNoticeResultSchema>;
+
 /** The furthest one `device clock` step moves the owner's clock: a year and a day, in milliseconds. */
 export const DEVICE_CLOCK_ADVANCE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
 
@@ -683,6 +695,14 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * says ends it with none.
    */
   sinceDeviceProtocol(11, z.strictObject({ action: z.literal("brief"), taskId: IdSchema })),
+  /**
+   * What came of a notice the watch brought (`device.notice`, device protocol 12): `said` once its words were heard,
+   * after which it is not sent again; `done` or `later` (`DEVICE_NOTICE_LATER_MINUTES`) as the person answers it.
+   */
+  sinceDeviceProtocol(
+    12,
+    z.strictObject({ action: z.literal("notice"), noticeId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_NOTICE_ANSWERS) }),
+  ),
   /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
@@ -939,6 +959,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   codes: DeviceFrameResultSchema,
   sensor: DeviceSensorResultSchema,
   report: DeviceSensorResultSchema,
+  notice: DeviceNoticeResultSchema,
   simulate: DeviceSimulateResultSchema,
   clock: DeviceClockResultSchema,
 } as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
@@ -956,10 +977,12 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   (`DEVICE_PROTOCOL_SINCE`), and a 9 connection that sends such a field is refused `INVALID_INPUT`
  *   (`DEVICE_PAYLOAD_FIELDS_SINCE`).
  * - 11: a reply's short form for a small screen (`device brief`), refused `INVALID_INPUT` on a connection below it.
+ * - 12: a reminder said on the device it was asked of: the `device.notice` event on its watch, and what came of it
+ *   (`device notice`). The event goes only to a connection that agreed 12.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 11;
+export const DEVICE_PROTOCOL_VERSION = 12;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

@@ -1,4 +1,5 @@
 import type { SpokenBriefs } from "../features/device/brief.js";
+import type { DeviceNotices } from "../features/device/notices.js";
 import type { SpokenReplies } from "../features/device/heard.js";
 import type { OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
@@ -712,6 +713,8 @@ export interface TaviRuntime {
   readonly voicePrefill: (workspaceId: string, text: string, heard?: (taskId: string, messageId: string) => string | undefined) => boolean;
   /** A spoken reply's short form for a device's small screen (`device brief`). */
   readonly spokenBriefs: SpokenBriefs;
+  /** What a named device is told unasked: its reminders, as they fall due (`device.notice`). */
+  readonly deviceNotices: DeviceNotices;
   /** Admissions in flight through the decorator, so shutdown can drain them. */
   readonly admissions: AdmissionTracker;
   /**

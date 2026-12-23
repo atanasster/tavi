@@ -179,6 +179,11 @@ export interface ReminderDeliveryDependencies extends ReminderTargetDependencies
     readonly fire: ReminderFire;
     readonly text: string;
   }) => Promise<void>;
+  /**
+   * Say a fire delivered in the app on the named device it was set on too, where that one is there. Best effort: the
+   * app has it whatever becomes of this.
+   */
+  readonly sayOnDevice?: (input: { readonly reminder: Reminder; readonly fire: ReminderFire }) => Promise<void>;
   readonly now: () => string;
   /**
    * Whether the reminder's owner still acts in its workspace. One revoked from
@@ -341,7 +346,19 @@ export function createReminderDelivery(deps: ReminderDeliveryDependencies): Remi
           }
           return { outcome: posted ? "delivered" : "delivered-in-app", ...withTask() };
         }
-        if (replyTo === undefined) return { outcome: "delivered-in-app", ...withTask() };
+        if (replyTo === undefined) {
+          if (deliverTo.kind === "app" && !revoked) {
+            try {
+              await deps.sayOnDevice?.({ reminder, fire: late ? { ...fire, late } : fire });
+            } catch (error) {
+              deps.onDiagnostic?.("a reminder could not be said on its device; it was delivered in the app", {
+                reminderId: reminder.reminderId,
+                error: errorMessage(error),
+              });
+            }
+          }
+          return { outcome: "delivered-in-app", ...withTask() };
+        }
         try {
           const destination = deps.messaging.buildReplyDestination(replyTo.connectionId, {
             externalConversationId: replyTo.externalConversationId,

@@ -32,6 +32,7 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "spoken",
   "timing",
   "brief",
+  "notice",
   "sensor",
 ];
 const isMuteSwitch = (name: string | undefined): boolean => name === "mute.on" || name === "mute.off";
@@ -155,7 +156,9 @@ export async function startDeviceTurn(
 export function namedDeviceDependencies(
   base: DeviceCommandDependencies,
   device: ServedDevice,
-  own: Pick<DeviceCommandDependencies, "homeOf" | "startTurn" | "watchCamera"> & { readonly warn: DeviceChatDependencies["warn"] },
+  own: Pick<DeviceCommandDependencies, "homeOf" | "startTurn" | "watchCamera" | "answerNotice"> & {
+    readonly warn: DeviceChatDependencies["warn"];
+  },
 ): DeviceCommandDependencies {
   return {
     deviceId: device.id,
@@ -180,6 +183,7 @@ export function namedDeviceDependencies(
     homeOf: own.homeOf,
     startTurn: own.startTurn,
     watchCamera: own.watchCamera,
+    ...(own.answerNotice === undefined ? {} : { answerNotice: own.answerNotice }),
     sensors: sensorStateOf(device),
     sensorHub: async () => await sensorHubOf(device),
     saveSwitches: async (switches) => {

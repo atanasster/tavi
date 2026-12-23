@@ -27,6 +27,7 @@ import {
   renameNamedDevice,
 } from "../../src/features/device/named.js";
 import { deviceDirectoryOf, serve, type ServeHandle } from "../../src/server/serve.js";
+import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
 /** An owner serves devices by name: each through a folder of its own, in a chat of its own, and none told of another. */
@@ -76,9 +77,14 @@ const speaksOn: ModelPort = {
   },
 };
 
-async function start(directory: string, model: ModelPort = recording().model, deviceProfile = false): Promise<ServeHandle> {
+async function start(
+  directory: string,
+  model: ModelPort = recording().model,
+  deviceProfile = false,
+  options: Partial<TaviRuntimeOptions> = {},
+): Promise<ServeHandle> {
   const handle = await serve(
-    fixtureServeOptions(directory, { deviceProfile }),
+    fixtureServeOptions(directory, { deviceProfile, ...options }),
     { dataDirectory: directory, drainDeadlineMs: 2_000 },
     { stdout: () => {}, stderr: () => {}, isTty: false },
     { modelOverride: model },
@@ -325,6 +331,81 @@ describe("devices served by name", () => {
     await mini.say("And is it cold up there?", "cold");
     expect((await brief).result).toEqual({});
     expect(ended).toBe(true);
+  });
+
+  describe("a reminder set by speaking to a device", () => {
+    const reminding: Partial<TaviRuntimeOptions> = { reminderSweepEnabled: true, scheduleSweepEnabled: true, reminderSweepIntervalMs: 50 };
+    const watch = async (device: Attached, key: string) =>
+      await device.request("device", { action: "watch", camera: false } as never, `watch-${key}`);
+    const answer = async (device: Attached, noticeId: string, said: string) =>
+      (await device.request("device", { action: "notice", noticeId, answer: said } as never, `${said}-${noticeId}`)).result;
+    const notices = (device: Attached) => device.events.flatMap((event) => (event.kind === "device.notice" ? [event] : []));
+    const remind = async (handle: ServeHandle, originTaskId: string, text: string, key: string) => {
+      const now = new Date();
+      await handle.runtime.store.asPort().repositories.reminders.create({
+        reminderId: `rem-${key}`,
+        workspaceId: "default",
+        principalId: "operator",
+        text,
+        when: { kind: "once", at: new Date(now.getTime() + 150).toISOString() },
+        timezone: "Europe/Sofia",
+        deliverTo: { kind: "app" },
+        createdBy: "agent",
+        originTaskId,
+        operationKey: key,
+        now: now.toISOString(),
+      });
+    };
+    const fires = async (handle: ServeHandle, unseen: boolean) =>
+      await handle.runtime.store.asPort().repositories.reminders.fires({ workspaceId: "default", unseen, limit: 10 });
+
+    it("is said there and nowhere else, is in the app too, and leaves the app once it is done", async () => {
+      const directory = directories.create();
+      for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+      const handle = await start(directory, undefined, false, reminding);
+      const [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
+      const taskId = turnOf(await mini.say("Remind me", "ask"));
+      await settled(handle, taskId);
+      await watch(mini, "mini");
+      await watch(kitchen, "kitchen");
+      await remind(handle, taskId, "Вземи 2 хапчета", "pills");
+      await waitFor(() => notices(mini).length === 1);
+      const [notice] = notices(mini);
+      // In its own language, whatever the workspace's, and its number in words.
+      expect(notice).toMatchObject({ notice: "reminder", say: "Напомняне: Вземи две хапчета", text: "Вземи 2 хапчета", lang: "bg" });
+      const id = notice?.noticeId ?? "";
+      await waitFor(async () => (await fires(handle, true)).length === 1);
+      expect(await answer(kitchen, id, "done")).toEqual({ recorded: false });
+      expect(await answer(mini, id, "said")).toEqual({ recorded: true });
+      expect(await fires(handle, true)).toHaveLength(1);
+      expect(await answer(mini, id, "done")).toEqual({ recorded: true });
+      expect(await fires(handle, true)).toHaveLength(0);
+      expect(notices(kitchen)).toHaveLength(0);
+    });
+
+    it("waits for a device that is away, is said once, and comes back ten minutes after it is put off", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const handle = await start(directory, undefined, false, reminding);
+      const mini = await named(directory, "mini-tavi");
+      const taskId = turnOf(await mini.say("Remind me", "ask"));
+      await settled(handle, taskId);
+      await remind(handle, taskId, "Call Ana", "call");
+      await waitFor(async () => (await fires(handle, true)).length === 1);
+      await watch(mini, "first");
+      await waitFor(() => notices(mini).length === 1);
+      const id = notices(mini)[0]?.noticeId ?? "";
+      // Not said yet: sent again under the same name.
+      await watch(mini, "second");
+      await waitFor(() => notices(mini).length === 2);
+      expect(notices(mini)[1]?.noticeId).toBe(id);
+      expect(await answer(mini, id, "said")).toEqual({ recorded: true });
+      await watch(mini, "third");
+      expect(await answer(mini, id, "later")).toEqual({ recorded: true });
+      expect(notices(mini)).toHaveLength(2);
+      const put = (await fires(handle, false)).find((fire) => fire.outcome === "pending");
+      expect(Date.parse(put?.fireAt ?? "") - Date.now()).toBeGreaterThan(9 * 60_000);
+    });
   });
 
   it("serves its named devices beside its own device, whose speech goes on in Home", async () => {

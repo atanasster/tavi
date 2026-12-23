@@ -14,6 +14,10 @@ change behaviour or stored data.
   do what a typed message can, except use the camera, motion, device display
   and sensor tools. The reply is written to be read aloud, and the device approves
   nothing. `tools.voiceCore`, once set, limits what every device may use.
+- A reminder set by speaking to a named device is said there when it is due, and
+  shown in the app as before (`device.notice`, in device protocol 12). Done on
+  the device takes it off the app's list, and later brings it back in 10
+  minutes. One missed while the device was off is said when it returns.
 - `device brief`, in device protocol 11: a device with a small screen can ask
   for the short form of the reply it just said (a figure, a price and which way
   it went, the weather with a picture, a yes or no, a few words, a list or a
