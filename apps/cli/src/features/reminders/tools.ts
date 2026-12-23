@@ -317,13 +317,14 @@ const ASSESSORS: Readonly<Partial<Record<keyof typeof operations, Assessor>>> = 
     const t = cardWords(context);
     const parsed = operations.create.safeParse(input);
     if (!parsed.success) return assessment(t("approval.card.reminder.createAny"), true, []);
-    const prompt = parsed.data.prompt;
-    return assessment(
-      t("approval.card.reminder.create", { text: parsed.data.text }),
-      prompt !== undefined,
-      prompt === undefined ? [] : [t("approval.reason.reminder.startsTask")],
-      prompt === undefined ? undefined : t("approval.card.reminder.alsoTask", { prompt }),
-    );
+    const { prompt, text, when } = parsed.data;
+    const title = t("approval.card.reminder.create", { text });
+    // One that fires many times is more than what was said, whatever its words.
+    const often =
+      (when.kind === "repeat" && when.times.length > 1) ||
+      (when.kind === "event" && (when.notify?.length ?? 0) > REMINDER_DEFAULT_NOTIFY.length);
+    if (prompt === undefined) return { ...assessment(title, false, []), ...(often ? {} : { keepsOnly: text }) };
+    return assessment(title, true, [t("approval.reason.reminder.startsTask")], t("approval.card.reminder.alsoTask", { prompt }));
   },
   update: (input, context) => {
     const t = cardWords(context);
@@ -520,11 +521,9 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
     assess: (input, context) => {
       const t = cardWords(context);
       const parsed = spoken.safeParse(input);
-      return assessment(
-        parsed.success ? t("approval.card.reminder.create", { text: parsed.data.text }) : t("approval.card.reminder.createAny"),
-        false,
-        [],
-      );
+      if (!parsed.success) return assessment(t("approval.card.reminder.createAny"), false, []);
+      const { text } = parsed.data;
+      return { ...assessment(t("approval.card.reminder.create", { text }), false, []), keepsOnly: text };
     },
     handler: async ({ input, context, signal, contextLabel }) => {
       if (signal.aborted) throw new TaviError("CANCELLED", "reminders.spoken was cancelled");

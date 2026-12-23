@@ -12,6 +12,7 @@ import {
   evaluateGate,
   gateObservationOf,
   isAutomaticDecider,
+  isDeviceChat,
   isUntrusted,
   type SourceKind,
   injectionWarningReason,
@@ -43,7 +44,7 @@ import {
   DESKTOP_HOST_PREFIX,
 } from "@tavi/contracts";
 import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
-import { stringLeaves, urlKeysOf, personTexts, originKeyOf, knownUrlSetOf, typedPageEntry } from "../known-urls.js";
+import { stringLeaves, urlKeysOf, justSaid, personTexts, originKeyOf, knownUrlSetOf, typedPageEntry } from "../known-urls.js";
 import type { OfferScope } from "./offer.js";
 import { turnSkillCeiling } from "../skill-scope.js";
 import { inboundBody } from "../admission-input.js";
@@ -245,6 +246,8 @@ export function createGateScope(scope: OfferScope) {
     known?: () => ReadonlySet<string>,
     window?: () => readonly ProvenanceWindowEntry[],
     typedInto?: Set<string>,
+    /** Whether a call of this generation already keeps the person's own words. */
+    ownWords?: { kept: boolean },
   ): Promise<GateVerdict | undefined> => {
     const tainted = isUntrusted(label);
     const definition = options.tools.get(call.name);
@@ -359,6 +362,21 @@ export function createGateScope(scope: OfferScope) {
     }
     const origin = await originOf(current.runId);
     const taintMode = (await options.taintMode?.(current.invocation.workspaceId)) ?? "enforce";
+    // Read only for a call that keeps a person's words, in a chat that would ask about it. Typed in the web page, the
+    // person is where the card is.
+    const saysOwn =
+      tainted &&
+      taintMode !== "off" &&
+      assessment?.keepsOnly !== undefined &&
+      current.invocation.frontEnd !== "web" &&
+      ownWords?.kept !== true;
+    const chat = saysOwn ? await options.tasks.get(current.runId) : undefined;
+    const said =
+      chat !== undefined && isDeviceChat(chat)
+        ? justSaid(current.conversation, origin, (name) => options.tools.get(name)?.sink === "persist")
+        : undefined;
+    // Said once, kept once: the same words at a hundred times are not what the person asked for.
+    const deviceWords = said?.kept === false ? said.text : undefined;
     let verdict = evaluateGate({
       toolId: definition.id,
       effect: definition.effect,
@@ -382,9 +400,11 @@ export function createGateScope(scope: OfferScope) {
       ...(current.signedInBrowserApproved === true ? { signedInBrowserApproved: true } : {}),
       // The person's own words: a page path they wrote is theirs to open, tainted or not.
       ...(tainted && taintMode !== "off" ? { personTexts: personTexts(current.conversation, origin) } : {}),
+      ...(deviceWords === undefined ? {} : { deviceWords }),
       // The `allowed-tools` of the skills loaded this turn: a call outside them asks, or is refused unattended.
       skillCeiling: turnSkillCeiling(current.conversation),
     });
+    if (deviceWords !== undefined && ownWords !== undefined && verdict.decision === "allow") ownWords.kept = true;
     // A destructive tool's card says so, and is asked about each time: no grant for the session or for good.
     if (verdict.decision === "ask" && toolAnnotationsOf(definition).destructive)
       verdict = {
@@ -680,8 +700,20 @@ export function createGateScope(scope: OfferScope) {
       return built;
     };
     const verdicts: Record<string, GateVerdict> = {};
+    const ownWords = { kept: false };
     for (const call of calls) {
-      const verdict = await gateVerdictFor(current, call, label, await envelopeNow(), signal, invocation, known, window, typedInto);
+      const verdict = await gateVerdictFor(
+        current,
+        call,
+        label,
+        await envelopeNow(),
+        signal,
+        invocation,
+        known,
+        window,
+        typedInto,
+        ownWords,
+      );
       if (verdict !== undefined) verdicts[call.id] = verdict;
     }
     return verdicts;

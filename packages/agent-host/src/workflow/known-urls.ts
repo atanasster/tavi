@@ -52,6 +52,27 @@ export function personTexts(messages: readonly WorkflowMessage[], origin: string
 }
 
 /**
+ * What the person said last in `messages`, by the same rule, and whether a call that ran since has `kept` something.
+ * None in a turn that nobody's words began: a worker's mail that came after them did.
+ */
+export function justSaid(
+  messages: readonly WorkflowMessage[],
+  origin: string | null | undefined,
+  keeps: (toolName: string) => boolean,
+): { readonly text: string; readonly kept: boolean } | undefined {
+  const text = personTexts(messages, origin).at(-1);
+  if (text === undefined) return undefined;
+  const since = messages.slice(messages.findLastIndex((message) => isPersonMessage(message)) + 1);
+  if (since.some((message) => message.role === "user" && message.id.startsWith("mailbox-"))) return undefined;
+  return {
+    text,
+    kept: since.some(
+      (message) => message.role === "tool" && message.isError !== true && message.toolName !== undefined && keeps(message.toolName),
+    ),
+  };
+}
+
+/**
  * The sources whose words a tool result brings in from outside Tavi and its
  * models: only such a result makes the URLs it holds known. A
  * worker's or a peer's answer (`agent`), a past chat, a routine's output, a

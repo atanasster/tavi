@@ -77,6 +77,7 @@ export * from "./schedule-precheck.js";
 export * from "./provider-failures.js";
 export * from "./heartbeat.js";
 export * from "./known-url.js";
+export * from "./own-words.js";
 export * from "./model.js";
 export * from "./model-accounting.js";
 export * from "./router.js";

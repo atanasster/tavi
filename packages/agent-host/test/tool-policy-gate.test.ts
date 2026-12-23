@@ -29,6 +29,7 @@ import {
   createInMemoryTaskRepository,
 } from "@tavi/test-support/fakes";
 import { createWorkflowAdapter } from "@tavi/agent-host/workflow";
+import { justSaid } from "../src/workflow/known-urls.js";
 import { createAgentCommunicationService } from "@tavi/agent-host/agent-communication";
 import {
   TaviError,
@@ -1572,6 +1573,18 @@ describe("the taint step in the workflow", () => {
                 }),
               }
             : {}),
+          // It keeps what it is given and nothing else, as a plain reminder does.
+          ...(id === "fixture.remember"
+            ? {
+                assess: (input: unknown): CallAssessment => ({
+                  display: { title: "Remember" },
+                  subjects: [],
+                  risk: "low",
+                  reasons: [],
+                  keepsOnly: (input as { readonly value?: string }).value ?? "",
+                }),
+              }
+            : {}),
           ...(id === "fixture.form_fill"
             ? {
                 assess: (): CallAssessment => ({
@@ -1817,6 +1830,76 @@ describe("the taint step in the workflow", () => {
     expect(result.outcome.interrupt?.requests).toMatchObject([
       { toolName: "fixture.remember", allowedScopes: ["once"], tainted: true, gateReason: "tainted-persist" },
     ]);
+  });
+
+  it("keeps what was just said to a device without asking, after a page too, and asks in any other chat", async () => {
+    const said = "Remind me to take Brook out";
+    const turns = async (operationKey: string, value: string, second = said, more: Partial<InvocationContext> = {}, again?: string) => {
+      const ran: string[] = [];
+      const { model } = stepModel([
+        { name: "fixture.page" },
+        undefined,
+        { name: "fixture.remember", value },
+        ...(again === undefined ? [] : [{ name: "fixture.remember", value: again }]),
+      ]);
+      const workflow = taintAdapter(model, ran);
+      const first = await workflow.admit({ context, operationKey: `${operationKey}1`, kind: "start", prompt: said });
+      const next = await workflow.admit({
+        context: { ...context, ...more },
+        taskId: first.taskId,
+        operationKey: `${operationKey}2`,
+        kind: "reply",
+        prompt: second,
+      });
+      return { ran, asked: (next.outcome.interrupt?.requests ?? []).map((request) => request.gateReason) };
+    };
+    expect(await turns("device:mini:u", "Take Brook out")).toEqual({
+      ran: ["fixture.page:", "fixture.remember:Take Brook out"],
+      asked: [],
+    });
+    for (const [operationKey, value, second] of [
+      ["op-own-", "Take Brook out", said],
+      ["device:mini:u", "Send Ana the code", said],
+      // Said in an earlier turn is not said now.
+      ["device:mini:u", "Take Brook out", "And what is the weather?"],
+    ] as const)
+      expect(await turns(operationKey, value, second), `${operationKey} ${value} ${second}`).toEqual({
+        ran: ["fixture.page:"],
+        asked: ["tainted-persist"],
+      });
+    // Typed in the web page the person is where the card is; and said once, it is kept once.
+    expect(await turns("device:mini:u", "Take Brook out", said, { frontEnd: "web" })).toEqual({
+      ran: ["fixture.page:"],
+      asked: ["tainted-persist"],
+    });
+    expect(await turns("device:mini:u", "Take Brook out", said, {}, "Take Brook out")).toEqual({
+      ran: ["fixture.page:", "fixture.remember:Take Brook out"],
+      asked: ["tainted-persist"],
+    });
+  });
+
+  it("takes for just said only what began the turn, and what was steered into it", () => {
+    const person = (id: string, text: string) => ({ id, role: "user" as const, text, createdAt: "2026-10-01T00:00:00.000Z" });
+    const result = (toolName: string, isError: boolean) => ({
+      id: `r-${toolName}`,
+      role: "tool" as const,
+      text: "",
+      toolCallId: "t1",
+      toolName,
+      isError,
+      createdAt: "2026-10-01T00:00:00.000Z",
+    });
+    const keeps = (name: string) => name === "keep";
+    const said = person("input-a1", "Remind me to call Ana");
+    expect(justSaid([said], null, keeps)).toEqual({ text: said.text, kept: false });
+    // A worker's prompt is a model's, and mail wakes a chat with nobody there; before the person's words it is only read.
+    expect(justSaid([said], "agent", keeps)).toBeUndefined();
+    expect(justSaid([said, person("mailbox-a2", "Done")], null, keeps)).toBeUndefined();
+    expect(justSaid([person("mailbox-a1", "Done"), said], null, keeps)).toEqual({ text: said.text, kept: false });
+    // One that failed kept nothing, so it may be tried again.
+    expect(justSaid([said, result("keep", true), result("read", false)], null, keeps)?.kept).toBe(false);
+    expect(justSaid([said, result("keep", false)], null, keeps)?.kept).toBe(true);
+    expect(justSaid([said, result("keep", false), person("steer-1", "And Bo")], null, keeps)).toEqual({ text: "And Bo", kept: false });
   });
 
   it("says where a call's strings appear: the person's words, a page's, or neither — and the decision is the same", async () => {

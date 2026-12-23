@@ -15,6 +15,7 @@ import {
 } from "./content-label.js";
 import { isKnownNavigation, isKnownUrl, navigationKeyOf, normalizeUrl, KNOWN_URL_LIMITS } from "./known-url.js";
 import { hostAndPathOf } from "./url-text.js";
+import { isOwnWords } from "./own-words.js";
 // Acyclic: argument-provenance.ts imports only zod, content-label.ts and terminal-text.ts.
 import { ARG_PROVENANCE_LIMITS, ArgOriginSchema } from "./argument-provenance.js";
 import { ToolEffectSchema, ToolIdSchema, ToolSinkSchema, type ToolEffect, type ToolSink } from "./tools.js";
@@ -272,6 +273,12 @@ export interface CallAssessment {
    * someone's reminder.
    */
   readonly askWhenTainted?: boolean;
+  /**
+   * Everything the call keeps beyond the chat, and a person may read later, is this text: a plain reminder's words.
+   * Where they are what a person just said to a device (`GateEvaluationInput.deviceWords`), the taint step lets the
+   * call through. Absent: it asks.
+   */
+  readonly keepsOnly?: string;
   /**
    * Only a person decides the call: the gate always asks it, once, whatever
    * an allow rule, a grant or the gated effects say (a deny rule or a hard
@@ -1110,6 +1117,8 @@ export interface GateEvaluationInput {
    * whose path they wrote is theirs to open (`personPathOn`). Absent: none.
    */
   readonly personTexts?: readonly string[] | undefined;
+  /** What the person just said to a named device, in its own chat, that no call has kept yet. Absent in every other chat. */
+  readonly deviceWords?: string | undefined;
   /**
    * The `allowed-tools` ceiling of the skills loaded this turn
    * (`skillCeilingOf`). Absent: none in force. It only ever asks.
@@ -1435,7 +1444,12 @@ function taintStep(input: GateEvaluationInput, assessment: CallAssessment | unde
     case "credential":
       return { reason: "credential-under-taint" };
     case "persist":
-      return PERSIST_ALLOWED_UNDER_TAINT.has(input.toolId) ? undefined : { reason: "tainted-persist" };
+      if (PERSIST_ALLOWED_UNDER_TAINT.has(input.toolId)) return undefined;
+      // Said to a device a moment ago, and kept as it was said: a page the chat read put nothing into it. A device's
+      // chat goes on for days, so without this one search has it ask about every reminder after it.
+      if (assessment?.keepsOnly !== undefined && input.deviceWords !== undefined && isOwnWords(assessment.keepsOnly, input.deviceWords))
+        return undefined;
+      return { reason: "tainted-persist" };
     case "network":
       break;
   }

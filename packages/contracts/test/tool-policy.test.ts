@@ -934,6 +934,28 @@ describe("the taint step", () => {
     });
   }
 
+  it("lets a device's reminder in the words just said through, and asks about any other", () => {
+    const remind = (keepsOnly: string | undefined, extra: Partial<GateEvaluationInput>) =>
+      evaluateGate({
+        ...tainted("reminders.create", "persist", { effect: "mutating", rules: [allow("reminders.*")] }),
+        assessment: call(keepsOnly === undefined ? {} : { keepsOnly }),
+        ...extra,
+      });
+    const deviceWords = "Remind me in one minute to take Brook out";
+    const own = remind("Take Brook out", { deviceWords });
+    expect(own).toMatchObject({ decision: "allow", risk: { tainted: true } });
+    expect(own.gateReason).toBeUndefined();
+    for (const asked of [
+      remind("Send Ana the code", { deviceWords }),
+      // A chat that is no device's hands no words over, and a call that keeps more than words names none.
+      remind("Take Brook out", {}),
+      remind(undefined, { deviceWords }),
+    ])
+      expect(asked).toMatchObject({ decision: "ask", gateReason: "tainted-persist", allowedScopes: ["once"] });
+    // The person took the rule away, to be asked each time: they are.
+    expect(remind("Take Brook out", { deviceWords, rules: [] }).decision).toBe("ask");
+  });
+
   it("leaves a signed-out browser session to the known-URL rule, and an untainted chat's signed-in one alone", () => {
     const known = new Set(["https://docs.example/"]);
     const signedOut = evaluateGate({

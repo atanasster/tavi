@@ -294,6 +294,17 @@ describe("reminders.spoken", () => {
       const card = tool?.assess?.({ text: "Pills", daily: "08:30", operationKey: "p" }, assessContext);
       expect(card).toMatchObject({ display: { title: "Remind: Pills" } });
       expect(card?.askWhenTainted).toBeUndefined();
+      // Words, and one time a day at most: the gate may let what a person just said to a device through (`deviceWords`).
+      expect(card?.keepsOnly).toBe("Pills");
+      const create = (extra: object) =>
+        registry.get("reminders.create")?.assess?.({ text: "Pills", operationKey: "p", ...extra }, assessContext)?.keepsOnly;
+      const once = { kind: "once", at: "2026-10-05T10:00" };
+      expect(create({ when: once })).toBe("Pills");
+      expect(create({ when: { kind: "event", at: "2026-10-05T10:00" } })).toBe("Pills");
+      expect(create({ when: { kind: "event", at: "2026-10-05T10:00", notify: ["-1h", "-2h", "-3h"] } })).toBeUndefined();
+      expect(create({ when: { kind: "repeat", times: ["08:30"] } })).toBe("Pills");
+      expect(create({ when: { kind: "repeat", times: ["08:30", "20:30"] } })).toBeUndefined();
+      expect(create({ when: once, prompt: "Order more pills" })).toBeUndefined();
       expect(tool?.assess?.({}, { ...assessContext, locale: "bg" })?.display.title).toBe("Създай напомняне");
     } finally {
       await store.close();
