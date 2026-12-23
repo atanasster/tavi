@@ -37,6 +37,8 @@ export function rewoundFrom(conversation: readonly WorkflowMessage[], admissionI
   return conversation.findIndex((message) => ids.has(message.id));
 }
 
+const STOPPED_NOTE_PREFIX = "stopped-note-";
+
 /** What a wake says of a Stop: the mail is what this turn is for, not the work the person stopped. */
 const STOPPED_NOTE =
   "The person stopped your previous turn. Report what has arrived below, then end this turn: do not resume the work they stopped, unless they ask.";
@@ -53,7 +55,12 @@ export function stoppedNoteMessages(
   now: () => string,
 ): { readonly id: string; readonly role: "system"; readonly text: string; readonly createdAt: string }[] {
   const text = input.afterStop === true ? STOPPED_NOTE : replied ? STOPPED_REPLY_NOTE : undefined;
-  return text === undefined ? [] : [{ id: `stopped-note-${admissionId}`, role: "system", text, createdAt: now() }];
+  return text === undefined ? [] : [{ id: `${STOPPED_NOTE_PREFIX}${admissionId}`, role: "system", text, createdAt: now() }];
+}
+
+/** Whether `message` is a note `stoppedNoteMessages` wrote: the runtime's own, kept as a system message and sent where it stands. */
+export function isStoppedNote(message: Pick<WorkflowMessage, "id" | "role">): boolean {
+  return message.role === "system" && message.id.startsWith(STOPPED_NOTE_PREFIX);
 }
 
 /** How many new chats' unread seeds are kept for their next turn. */

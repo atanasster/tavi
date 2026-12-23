@@ -12,7 +12,9 @@ import {
   type ReachableChannel,
   type MemoryServicePort,
   RouterSettingsSchema,
+  TaviError,
   TRUSTED_PUBLIC,
+  TURN_STOPPED_MESSAGE,
   type RouterDecisionInput,
   type RouterPort,
   type RouterReceipt,
@@ -390,6 +392,46 @@ describe("prefix continuity across a chat's model calls", () => {
       });
       await twoTurns();
       expect(recorded).toEqual([["mem-1"]]);
+    });
+
+    it("keeps the chat's prefix when the turn before was stopped, and tells the model so where it happened", async () => {
+      const controller = new AbortController();
+      const { bodies, adapter } = harnessWith((index) => {
+        // The person presses stop while the second turn's answer is on its way.
+        if (index === 1) controller.abort(new TaviError("STOPPED", TURN_STOPPED_MESSAGE));
+        return new Response(sse([textChunk("done", null), textChunk("", "stop")]), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      }, v2);
+      const reply = (taskId: string, key: string, signal?: AbortSignal) =>
+        adapter.admit(
+          { context, taskId, operationKey: key, kind: "reply", prompt: `words of ${key}` },
+          signal === undefined ? {} : { signal },
+        );
+      const { taskId } = await adapter.admit({
+        context,
+        operationKey: "turn-1",
+        kind: "start",
+        prompt: "read my notes",
+        origin: "cli",
+        executionPolicy: ATTENDED_TASK_POLICY,
+      });
+      expect((await reply(taskId, "turn-2", controller.signal)).outcome.status).toBe("stopped");
+      expect((await reply(taskId, "turn-3")).outcome.status).toBe("completed");
+      expect((await reply(taskId, "turn-4")).outcome.status).toBe("completed");
+      expect(bodies).toHaveLength(4);
+      for (let index = 1; index < bodies.length; index += 1)
+        expect(prefixContinuity(bodies[index - 1]!, bodies[index]!), `call ${index + 1}`).toMatchObject({ hit: true, toolsMatch: true });
+      const sent = (JSON.parse(bodies[2]!) as { messages: { role: string; content: unknown }[] }).messages.map((message) => ({
+        role: message.role,
+        text: JSON.stringify(message.content),
+      }));
+      const note = sent.findIndex((message) => message.text.includes("do not resume the work they stopped"));
+      const words = (key: string) => sent.findIndex((message) => message.text.includes(`words of ${key}`));
+      expect(sent.filter((message) => message.role === "system").every((message) => !message.text.includes("do not resume"))).toBe(true);
+      expect(note).toBeGreaterThan(words("turn-2"));
+      expect(note).toBeLessThan(words("turn-3"));
     });
 
     describe("once a memory a kept block showed is forgotten", () => {

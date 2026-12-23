@@ -46,7 +46,7 @@ import { holdableTimeout } from "../models/scheduler.js";
 export const TASK_SUMMARY_MAX_OUTPUT_TOKENS = 60;
 /**
  * On a local connection: room for a reasoning model's thinking before its two lines. A local model may not honour
- * `reasoningEffort` (gpt-oss reasons whatever it is asked), and spent all 60 on thinking; the tokens cost nothing there.
+ * `reasoningEffort` (gpt-oss did not until it was sent its own switch), and spent all 60 on thinking; the tokens cost nothing there.
  */
 export const TASK_SUMMARY_LOCAL_MAX_OUTPUT_TOKENS = 1_024;
 /** How long one summary call may take. */

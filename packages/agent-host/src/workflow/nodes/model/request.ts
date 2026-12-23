@@ -6,6 +6,7 @@ import {
   type ModelCallSite,
   type WorkflowMessage,
 } from "@tavi/contracts";
+import { isStoppedNote } from "../../admission-input.js";
 import { mailboxLine, turnContextDelta, withCacheBreakpoints, withContextMessage, withContextBlockFolded } from "../../context-block.js";
 import { EPOCH_MARKER_PATTERN } from "../../epoch.js";
 import { modelIdentityFact } from "../../../prompts/system-prompt.js";
@@ -40,7 +41,9 @@ function toModelMessage(ctx: ModelCall, message: WorkflowMessage): ModelMessage 
   const envelope = envelopeOfMessage(current.runId, message);
   const converted: ModelMessage = {
     id: message.id,
-    role: message.role,
+    // A system message is lifted to the head of the request, ahead of the tools: one written mid-chat there would
+    // change the prefix every later call shares, and a local server would read the whole chat again.
+    role: isStoppedNote(message) ? "user" : message.role,
     text: envelope !== undefined && message.role === "user" ? wrapUntrusted(message.text, envelope, MAX_MESSAGE_TEXT_BYTES) : message.text,
     createdAt: now(),
   };

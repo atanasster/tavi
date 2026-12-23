@@ -149,14 +149,14 @@ export const ModelRequestSchema = z.object({
    * the preset takes it — OpenAI's `reasoning_effort` to a reasoning model, OpenRouter's `reasoning.effort` to an
    * OpenAI reasoning model there, and at `low` thinking turned off (`reasoning.enabled: false`) for Claude there,
    * which thinks unasked and could spend a short cap on it; at `low`, `llama-server`'s chat template is told not to
-   * think (`enable_thinking: false`), for the same reason — and to no other endpoint or wire. Absent: the provider's
+   * think (`enable_thinking: false`, and `reasoning_effort: low` for gpt-oss), for the same reason — and to no other endpoint or wire. Absent: the provider's
    * default. Constant within a chat turn: a change re-writes Anthropic's message cache. No `minimal`: OpenAI's
    * o-series and GPT-5.1 and later refuse it.
    */
   reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
   /**
    * A voice turn's call: its reply is read aloud, within `VOICE_MAX_OUTPUT_TOKENS`. On `llama-server` the chat
-   * template is told not to think (`enable_thinking: false`), since a small thinking model spends the whole cap
+   * template is told not to think (`enable_thinking: false`, and `reasoning_effort: low` for gpt-oss), since a small thinking model spends the whole cap
    * thinking and says nothing; every other endpoint is sent the call as it is.
    */
   spoken: z.literal(true).optional(),

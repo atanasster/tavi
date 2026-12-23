@@ -277,9 +277,9 @@ export function withSessionId(body: unknown, sessionId: string): string | undefi
 }
 
 /**
- * `body` asking `llama-server`'s chat template not to think (`chat_template_kwargs.enable_thinking: false`), beside
- * any template arguments it already has, unless it names `enable_thinking` itself; `undefined` when it is not a JSON
- * request. A template with no such switch ignores it.
+ * `body` asking `llama-server`'s chat template not to think, beside any template arguments it already has, unless it
+ * names either switch itself; `undefined` when it is not a JSON request. Two switches, since a template reads only its
+ * own and ignores the other: Qwen's `enable_thinking: false`, and gpt-oss's `reasoning_effort`, which has no off.
  */
 export function withThinkingOff(body: unknown): string | undefined {
   if (typeof body !== "string") return undefined;
@@ -291,8 +291,10 @@ export function withThinkingOff(body: unknown): string | undefined {
   }
   if (!isRecord(parsed)) return undefined;
   const kwargs = parsed["chat_template_kwargs"];
-  if (kwargs !== undefined && (!isRecord(kwargs) || kwargs["enable_thinking"] !== undefined)) return undefined;
-  return JSON.stringify({ ...parsed, chat_template_kwargs: { ...kwargs, enable_thinking: false } });
+  if (parsed["reasoning_effort"] !== undefined) return undefined;
+  if (kwargs !== undefined && (!isRecord(kwargs) || kwargs["enable_thinking"] !== undefined || kwargs["reasoning_effort"] !== undefined))
+    return undefined;
+  return JSON.stringify({ ...parsed, chat_template_kwargs: { ...kwargs, enable_thinking: false, reasoning_effort: "low" } });
 }
 
 /** `body` with `llama-server`'s `cache_prompt` (reuse the prefix the slot holds), unless it says; `undefined` when it is not a JSON request. */

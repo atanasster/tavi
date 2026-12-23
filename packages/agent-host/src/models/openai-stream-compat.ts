@@ -103,7 +103,7 @@ export interface WireObservation {
   /** Sent `cache_prompt` (`promptCache.cachePrompt`): set only on `llama-server`. */
   readonly cachePrompt?: boolean;
   /**
-   * Sent `chat_template_kwargs.enable_thinking: false` (`withThinkingOff`): set only on `llama-server`, for a spoken
+   * Sent `chat_template_kwargs` that turn thinking off, or down where it has no off (`withThinkingOff`): set only on `llama-server`, for a spoken
    * call or one that asks for little reasoning (`reasoningEffort: "low"`), where a thinking model could spend the whole
    * cap on it.
    */

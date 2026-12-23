@@ -365,7 +365,8 @@ describe("a chat the person stopped", ATTACHED, () => {
       prompt: "go on",
     });
     expect(replied?.outcome.status).toBe("completed");
-    expect(seen.at(-1)).toEqual(["a long job", "go on"]);
+    // The note that the turn was stopped keeps its place between the two, so what came before it is not read again.
+    expect(seen.at(-1)).toEqual(["a long job", expect.stringMatching(/^The person stopped your previous turn/), "go on"]);
     expect((await after.get(taskId))?.status).toBe("completed");
   });
 

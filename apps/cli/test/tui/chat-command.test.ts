@@ -3812,8 +3812,8 @@ describe("tavi chat continues a task across prompts", ATTACHED, () => {
     expect(await repositories.tasks.list(10)).toHaveLength(1);
     const taskId = (await repositories.tasks.list(10))[0]?.taskId ?? "";
     expect((await repositories.tasks.listAdmissions(taskId)).map((admission) => admission.kind)).toEqual(["start", "reply"]);
-    // The aborted turn's prompt is in the continued turn's context.
-    expect(seen.at(-1)).toEqual(["a long job", "try again"]);
+    // The aborted turn's prompt is in the continued turn's context, and the note that it was stopped comes after it.
+    expect(seen.at(-1)).toEqual(["a long job", expect.stringMatching(/^The person stopped your previous turn/), "try again"]);
     tty.type(CTRL_C);
     expect(await done).toBe(EXIT.ok);
   });

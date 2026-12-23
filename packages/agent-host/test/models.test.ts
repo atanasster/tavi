@@ -507,16 +507,16 @@ describe("prompt-cache routing by preset", () => {
     await adapter.stream(request({ spoken: true }), { signal, onEvent: () => {} });
     // A thinking model (Qwen3.5) otherwise spends a voice turn's whole cap thinking and says nothing.
     expect(local.map((body) => body["chat_template_kwargs"])).toEqual([
-      { enable_thinking: false },
+      { enable_thinking: false, reasoning_effort: "low" },
       undefined,
       undefined,
-      { enable_thinking: false },
+      { enable_thinking: false, reasoning_effort: "low" },
     ]);
     // `tavi setup vision`'s server (no preset, on this machine), and llama.cpp's preset written with 127.0.0.1 (SER8 RT-UI-4).
     for (const baseUrl of ["http://127.0.0.1:9941/v1", "http://127.0.0.1:9931/v1"]) {
       const own: Record<string, unknown>[] = [];
       await adapterOn(baseUrl, own).stream(request({ reasoningEffort: "low" }), { signal, onEvent: () => {} });
-      expect(own[0]?.["chat_template_kwargs"], baseUrl).toEqual({ enable_thinking: false });
+      expect(own[0]?.["chat_template_kwargs"], baseUrl).toEqual({ enable_thinking: false, reasoning_effort: "low" });
     }
     for (const baseUrl of ["http://localhost:11434/v1", "https://openrouter.ai/api/v1", "https://api.openai.com/v1"]) {
       const elsewhere: Record<string, unknown>[] = [];

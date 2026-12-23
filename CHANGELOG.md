@@ -29,6 +29,12 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A spoken answer from gpt-oss on `llama-server` is thought about briefly. The
+  model was asked not to think by a switch it does not have; it is now sent
+  its own (`reasoning_effort: low`) as well. So are its short background calls.
+- A chat goes on from what a local model has already read after a turn is
+  stopped or talked over. The note that says so changed the start of the
+  request, so the model read the whole chat again.
 - `tools.voiceCore` takes `web_search` and `web_fetch`, which it refused as no
   tool ids.
 - The web UI shows what was asked in a turn begun elsewhere (a device, a
