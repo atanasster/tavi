@@ -226,6 +226,8 @@ tavi device list
 - **Approvals.** It approves nothing: what waits for an approval is decided in the web UI.
 - **Reminders.** A reminder set by speaking to it is shown in the app when it is due, and the device says it too, in quiet hours as well, since you chose the time. If the device can take an answer, done there takes it off the app's list and later brings it back in 10 minutes. One that fell due while the device was off is said when it is back, with the time it was for, for up to six hours. A sidecar from before device protocol 12 is sent none.
 
+**Prices on its screen.** With a Finnhub key stored (Settings → General → **Share prices**, or `tavi credentials set finnhub`), ask it to follow a price: "keep Apple's price on the screen". The model is asked once, to begin; Tavi then reads the price itself each minute while the device is connected, and sends it on the device's watch (`device.live`, device protocol 12). It keeps up to four, a fifth taking the place of the oldest, until midnight where you are, for as long as you asked ("for an hour"), or until you say to stop. While the market is closed it is read every 10 minutes and marked closed; a price that comes late is marked so, and one that could not be read twice running is marked paused, with the last price it had.
+
 **Who can use it.** Anyone in the room can speak to it, and it answers from the same memory, files and connected apps as your other chats, wherever reading them needs no approval. Your standing **always allow** rules hold for what is said to it too. To limit that, list the tools it may use:
 
 ```bash

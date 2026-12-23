@@ -14,7 +14,10 @@ import {
 } from "@tavi/contracts";
 import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/schedule-scheduler";
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
+import { createLiveNumbers } from "../features/device/live.js";
 import { createDeviceNotices } from "../features/device/notices.js";
+import { finnhubReader } from "../features/prices/finnhub.js";
+import { registerPriceTools } from "../features/prices/tools.js";
 import { registerReminderTools } from "../features/reminders/tools.js";
 import { fireScheduleNow, type ScheduleFireNow } from "../features/schedules/actions.js";
 import type { ScheduleEmailFire, ScheduleWebhookFire } from "@tavi/agent-host/schedule-scheduler";
@@ -54,6 +57,7 @@ export function composeSchedules(composed: RoutinesContext) {
     materializeArtifact,
     messaging,
     options,
+    overrides,
     persistencePort,
     providerFailures,
     routineControl,
@@ -61,6 +65,7 @@ export function composeSchedules(composed: RoutinesContext) {
     routineRuns,
     routines,
     scheduleFires,
+    secrets,
     sitePolicy,
     store,
     tools,
@@ -260,6 +265,19 @@ export function composeSchedules(composed: RoutinesContext) {
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
+  // Prices, with the person's own Finnhub key, and those a named device keeps on its screen.
+  const prices =
+    overrides.pricesOverride ?? finnhubReader({ secret: async (reference) => await secrets.getSecret(reference), now: () => clock.now() });
+  const deviceLive = createLiveNumbers({
+    dataDirectory: options.dataDirectory,
+    tasks: persistencePort.repositories.tasks,
+    prices,
+    now: () => clock.now(),
+    zoneOf: async (workspaceId) => await workspaceZone.zoneOf(workspaceId),
+    ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    warn: (message, fields) => logger.warn(message, fields),
+  });
+  registerPriceTools(tools, { prices, live: deviceLive });
   // When the routine prunes last ran (ms): they reclaim old rows, which needs
   // no 30-second cadence.
   let prunedAt: number | undefined;
@@ -406,6 +424,7 @@ export function composeSchedules(composed: RoutinesContext) {
         };
   late.scheduleDependencies = scheduleDependencies;
   return {
+    deviceLive,
     deviceNotices,
     reminderTargets,
     scheduleDependencies,

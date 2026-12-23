@@ -10,7 +10,15 @@ import { PageHead, PageNote, Pending } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { BrowserProfile, NoThumbnailHosts } from "./BrowserSettings.js";
 import { LoadError } from "./FormParts.js";
-import { VideoTools, FlightSearch, SkillSuggestions, TaskSummaries, TasksHomeChoice, ToolDeferralChoice } from "./GeneralToolSettings.js";
+import {
+  VideoTools,
+  FlightSearch,
+  SharePrices,
+  SkillSuggestions,
+  TaskSummaries,
+  TasksHomeChoice,
+  ToolDeferralChoice,
+} from "./GeneralToolSettings.js";
 import { LanguageChoice } from "./LanguageChoice.js";
 import { ResetInstance } from "./ResetInstance.js";
 import { timeZoneOptions, workspaceSettingsActions } from "./workspace-api.js";
@@ -142,6 +150,7 @@ export function GeneralSettings({
         <NoThumbnailHosts answer={data} hosts={data.effective.browserNoThumbnailHosts} busy={busy} run={run} />
       )}
       {data.effective.travelFlightSearch === undefined || off("tavi.flights") ? null : <FlightSearch answer={data} busy={busy} run={run} />}
+      <SharePrices busy={busy} run={run} />
       {data.effective.skillSuggestions === undefined ? null : <SkillSuggestions answer={data} busy={busy} run={run} />}
       {data.effective.toolDeferral === undefined ? null : <ToolDeferralChoice answer={data} busy={busy} run={run} />}
       {data.effective.tasksHome === undefined ? null : <TasksHomeChoice answer={data} busy={busy} run={run} />}

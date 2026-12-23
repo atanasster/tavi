@@ -18,6 +18,11 @@ change behaviour or stored data.
   shown in the app as before (`device.notice`, in device protocol 12). Done on
   the device takes it off the app's list, and later brings it back in 10
   minutes. One missed while the device was off is said when it returns.
+- `prices.quote`: with a Finnhub key of your own (Settings → General → Share
+  prices, or `tavi credentials set finnhub`), the price of a US share, a fund,
+  Bitcoin or Ethereum in one step. Asked to follow one, a named device keeps it
+  on its screen, read each minute with no model call (`device.live`, in device
+  protocol 12).
 - `device brief`, in device protocol 11: a device with a small screen can ask
   for the short form of the reply it just said (a figure, a price and which way
   it went, the weather with a picture, a yes or no, a few words, a list or a

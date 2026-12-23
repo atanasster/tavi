@@ -26,6 +26,7 @@ import {
   removeNamedDevice,
   renameNamedDevice,
 } from "../../src/features/device/named.js";
+import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { deviceDirectoryOf, serve, type ServeHandle } from "../../src/server/serve.js";
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
@@ -82,12 +83,13 @@ async function start(
   model: ModelPort = recording().model,
   deviceProfile = false,
   options: Partial<TaviRuntimeOptions> = {},
+  prices?: PriceReader,
 ): Promise<ServeHandle> {
   const handle = await serve(
     fixtureServeOptions(directory, { deviceProfile, ...options }),
     { dataDirectory: directory, drainDeadlineMs: 2_000 },
     { stdout: () => {}, stderr: () => {}, isTty: false },
-    { modelOverride: model },
+    { modelOverride: model, ...(prices === undefined ? {} : { pricesOverride: prices }) },
   );
   running.push(() => handle.shutdown("test cleanup"));
   return handle;
@@ -406,6 +408,43 @@ describe("devices served by name", () => {
       const put = (await fires(handle, false)).find((fire) => fire.outcome === "pending");
       expect(Date.parse(put?.fireAt ?? "") - Date.now()).toBeGreaterThan(9 * 60_000);
     });
+  });
+
+  it("keeps a price it is asked to follow on that device's screen, from one call of the model", async () => {
+    const directory = directories.create();
+    for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+    const { model, requests } = recording(
+      createFixtureModel({
+        turns: [
+          { text: "", toolCalls: [{ id: "p1", name: "prices.quote", input: { name: "Apple", show: "live" } }] },
+          { text: "Apple is at 273 dollars." },
+        ],
+      }),
+    );
+    const apple = { symbol: "AAPL", title: "Apple" };
+    const handle = await start(
+      directory,
+      model,
+      false,
+      {},
+      {
+        configured: async () => true,
+        find: async () => apple,
+        quote: async () => ({ ...apple, price: 273.4, changePercent: -1.2, at: "2026-12-23T15:30:00.000Z", market: "open" }),
+      },
+    );
+    const [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
+    for (const [key, device] of Object.entries({ mini, kitchen }))
+      await device.request("device", { action: "watch", camera: false } as never, `watch-${key}`);
+    const shown = (device: Attached) => device.events.flatMap((event) => (event.kind === "device.live" ? [event.numbers] : []));
+    await settled(handle, turnOf(await mini.say("Keep Apple's price on the screen", "ask")));
+    await waitFor(() => shown(mini).at(-1)?.length === 1);
+    expect(shown(mini).at(-1)).toEqual([
+      { title: "Apple", value: "$273.40", change: "1.2%", up: false, state: "live", at: "2026-12-23T15:30:00.000Z" },
+    ]);
+    expect(shown(kitchen)).toEqual([[]]);
+    // It was up front, not behind a search.
+    expect(JSON.stringify(requests[0]?.tools)).toContain("prices_quote");
   });
 
   it("serves its named devices beside its own device, whose speech goes on in Home", async () => {

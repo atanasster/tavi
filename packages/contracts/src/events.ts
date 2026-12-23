@@ -28,6 +28,8 @@ import {
   DEVICE_QOS_LEVELS,
   DEVICE_QOS_REASONS,
   DeviceEffectSchema,
+  DEVICE_LIVE_MAX,
+  DeviceLiveNumberSchema,
   DeviceNoticeIdSchema,
   sinceDeviceProtocol,
 } from "./device-ipc.js";
@@ -72,6 +74,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.cue",
   "device.hints",
   "device.notice",
+  "device.live",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -112,6 +115,8 @@ export type ClientEventKind = z.infer<typeof ClientEventKindSchema>;
  */
 export const EVENT_TEXT_BOUNDS = {
   text: 64 * 1024,
+  // A notice's words as a device says them.
+  say: 64 * 1024,
   finalText: 128 * 1024,
   message: IPC_MAX_MESSAGE_CHARS,
   summary: IPC_MAX_MESSAGE_CHARS,
@@ -340,7 +345,7 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
       kind: z.literal("device.notice"),
       noticeId: DeviceNoticeIdSchema,
       notice: z.literal("reminder"),
-      say: z.string().min(1).max(EVENT_TEXT_BOUNDS.text),
+      say: z.string().min(1).max(EVENT_TEXT_BOUNDS.say),
       text: z.string().min(1).max(EVENT_TEXT_BOUNDS.text),
       lang: z.enum(SUPPORTED_LOCALES),
       /** When it was due. */
@@ -348,6 +353,15 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
       /** Said well after that: the owner or the device was away. */
       late: z.literal(true).optional(),
     }),
+  ),
+  /**
+   * The numbers the person asked a named device to keep on its screen, all of them as they stand, the one asked for
+   * last at the end; none takes them off. Sent as a watch opens when there are any, and when one changes. Device
+   * protocol 12, on a device's watch subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(
+    12,
+    z.object({ ...envelope, kind: z.literal("device.live"), numbers: z.array(DeviceLiveNumberSchema).max(DEVICE_LIVE_MAX) }),
   ),
   /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
@@ -656,6 +670,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.cue",
   "device.hints",
   "device.notice",
+  "device.live",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",

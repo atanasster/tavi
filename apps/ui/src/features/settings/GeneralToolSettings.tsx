@@ -4,6 +4,7 @@ import {
   DEFAULT_VIDEO_KEEP_DAYS,
   MAX_VIDEO_KEEP_DAYS,
   MCP_PLUGIN_PREFIX,
+  FINNHUB_CREDENTIAL_REF,
   SERPAPI_CREDENTIAL_REF,
   TasksHomeSchema,
   ToolDeferralSchema,
@@ -98,6 +99,7 @@ export function VideoTools({ answer, busy, run }: SettingSectionProps) {
 }
 /** Where a free SerpApi key is had: 250 searches a month. */
 const SERPAPI_SIGN_UP_URL = "https://serpapi.com/users/sign_up";
+const FINNHUB_SIGN_UP_URL = "https://finnhub.io/register";
 
 /**
  * Flight search: Kiwi.com's public search, and Google Flights beside it —
@@ -200,6 +202,72 @@ export function FlightSearch({ answer, busy, run }: SettingSectionProps) {
           <div className="actions">
             <Button type="submit" variant="primary" size="sm" disabled={busy !== undefined || key.trim() === ""}>
               {busy === "serpapi-key" ? t("settings.rhumb.storing") : t("settings.rhumb.store")}
+            </Button>
+          </div>
+        </form>
+      )}
+    </>
+  );
+}
+/** Share prices: the person's Finnhub key, with which a price is one quick answer and can be kept on a device's screen. */
+export function SharePrices({ busy, run }: Omit<SettingSectionProps, "answer">) {
+  const t = useT();
+  const { client } = useWorkspace();
+  // The references only, never a value. An owner that answers no list shows nothing here.
+  const credentials = useLoaded(() => credentialActions.list(client));
+  const listed = credentials.data?.credentials;
+  const [key, setKey] = useState("");
+  if (!Array.isArray(listed)) return null;
+  return (
+    <>
+      <h2>{t("settings.tools.prices.title")}</h2>
+      <p>
+        {withParts(t("settings.tools.prices.body"), {
+          finnhub: (
+            <a href={FINNHUB_SIGN_UP_URL} target="_blank" rel="noreferrer">
+              Finnhub
+            </a>
+          ),
+        })}
+      </p>
+      {listed.includes(FINNHUB_CREDENTIAL_REF) ? (
+        <div className="cluster">
+          <p className="muted">{t("settings.tools.prices.keyStored")}</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy !== undefined}
+            onClick={() =>
+              void run("finnhub-key", async () => {
+                const removed = await credentialActions.remove(client, FINNHUB_CREDENTIAL_REF);
+                if (removed.ok) credentials.reload();
+                return mapOutcome(removed, () => translateNow("settings.tools.prices.keyRemoved"));
+              })
+            }
+          >
+            {t("settings.tools.flights.removeKey")}
+          </Button>
+        </div>
+      ) : (
+        <form
+          className="form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (key.trim() === "") return;
+            void run("finnhub-key", async () => {
+              const stored = await credentialActions.set(client, { reference: FINNHUB_CREDENTIAL_REF, value: key });
+              if (stored.ok) {
+                setKey("");
+                credentials.reload();
+              }
+              return mapOutcome(stored, () => translateNow("settings.tools.prices.keySaved"));
+            });
+          }}
+        >
+          <KeyField label={t("settings.tools.prices.key")} id="finnhub-key" value={key} onChange={setKey} />
+          <div className="actions">
+            <Button type="submit" variant="primary" size="sm" disabled={busy !== undefined || key.trim() === ""}>
+              {busy === "finnhub-key" ? t("settings.rhumb.storing") : t("settings.rhumb.store")}
             </Button>
           </div>
         </form>

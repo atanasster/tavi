@@ -298,6 +298,7 @@ const NAMES: ReadonlySet<string> = new Set([
   "ChatGPT",
   "Todoist",
   "SerpApi",
+  "Finnhub",
   "Rhumb",
   "Telegram",
   "Discord",

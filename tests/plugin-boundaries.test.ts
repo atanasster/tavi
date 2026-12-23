@@ -208,8 +208,12 @@ const COMPOSITION: readonly CompositionOwner[] = [
   { packages: ["@tavi/plugin-sensors"], owners: { "features/sensor/sources.ts": "any" } },
   { packages: ["@tavi/plugin-site-skills"], owners: { "features/browser/site-skills-host.ts": "any" } },
   { packages: ["@tavi/plugin-local"], owners: { "runtime/channels.ts": "any" } },
-  // A spoken reply is cut into sentences where the device's speech stream is made.
-  { packages: ["@tavi/plugin-device"], owners: { "features/device/speech-stream.ts": ["./speech"] } },
+  // A spoken reply is cut into sentences where the device's speech stream is made, and a reminder's words are made
+  // fit to be said where it is sent to a device.
+  {
+    packages: ["@tavi/plugin-device"],
+    owners: { "features/device/speech-stream.ts": ["./speech"], "features/device/notices.ts": ["./speech"] },
+  },
   // The channels and the browser view are what the catalog ships; composition takes them from its BUILTIN_CHANNELS.
   // A channel's descriptor is read at once; its code only when its plugin starts.
   {

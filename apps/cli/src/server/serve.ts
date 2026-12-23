@@ -393,6 +393,7 @@ export { deviceDirectoryOf };
  */
 export interface ServeTestingOverrides {
   readonly modelOverride?: TaviRuntimeOverrides["modelOverride"];
+  readonly pricesOverride?: TaviRuntimeOverrides["pricesOverride"];
   readonly browserOverride?: TaviRuntimeOverrides["browserOverride"];
   readonly sandboxOverride?: TaviRuntimeOverrides["sandboxOverride"];
   readonly liveOverride?: TaviRuntimeOverrides["liveOverride"];
@@ -496,6 +497,7 @@ export async function serve(
       // `tavi ui` shows the live view, where a person can take the browser over.
       liveViewServed: true,
       ...(testing?.modelOverride === undefined ? {} : { modelOverride: testing.modelOverride }),
+      ...(testing?.pricesOverride === undefined ? {} : { pricesOverride: testing.pricesOverride }),
       ...(testing?.browserOverride === undefined ? {} : { browserOverride: testing.browserOverride }),
       ...(testing?.sandboxOverride === undefined ? {} : { sandboxOverride: testing.sandboxOverride }),
       ...(testing?.liveOverride === undefined ? {} : { liveOverride: testing.liveOverride }),
@@ -1378,7 +1380,7 @@ async function openNamedDevices(
   }
 }
 
-/** A named device's watch: what the owner has to tell it (`device.notice`), and no camera for the owner. */
+/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`), and no camera for the owner. */
 function watchNamedDevice(
   runtime: TaviRuntime,
   connection: IpcConnection,
@@ -1392,23 +1394,32 @@ function watchNamedDevice(
   const earlier = cameraWatchOf.get(connection);
   if (earlier !== undefined) connection.dropSubscription(earlier);
   let sequence = 0;
-  // The first is sent once the reminders missed are read, by when the watch's answer is out; the transport holds one that is not.
-  const release =
+  const envelope = () => {
+    sequence += 1;
+    return {
+      protocolVersion: CLIENT_PROTOCOL_VERSION,
+      epoch: "device",
+      sequence,
+      runId: "device",
+      attemptId: "device",
+      at: runtime.clock.now(),
+    } as const;
+  };
+  // The first is sent once what there is has been read, by when the watch's answer is out; the transport holds one that is not.
+  const releases =
     protocolVersion < 12
-      ? () => {}
-      : runtime.deviceNotices.watch(deviceId, workspaceId, (notice) => {
-          sequence += 1;
-          connection.sendEvent(subscriptionId, {
-            protocolVersion: CLIENT_PROTOCOL_VERSION,
-            epoch: "device",
-            sequence,
-            runId: "device",
-            attemptId: "device",
-            at: runtime.clock.now(),
-            kind: "device.notice",
-            ...notice,
-          });
-        });
+      ? []
+      : [
+          runtime.deviceNotices.watch(deviceId, workspaceId, (notice) =>
+            connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.notice", ...notice }),
+          ),
+          runtime.deviceLive.watch(deviceId, workspaceId, (numbers) =>
+            connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.live", numbers: [...numbers] }),
+          ),
+        ];
+  const release = (): void => {
+    for (const stop of releases) stop();
+  };
   connection.createSubscription({ subscriptionId, requestId, onDropped: release });
   // A closed connection drops its subscriptions without `onDropped`.
   connection.onClose(release);

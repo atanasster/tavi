@@ -327,6 +327,8 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "memory.propose",
   "web_search",
   "web_fetch",
+  // Offered once the person has stored a key for it: one step where a search takes several.
+  "prices.quote",
 ]);
 
 /** `tools` with every non-core tool marked `deferred` for `tools.profile: "compact"`. */

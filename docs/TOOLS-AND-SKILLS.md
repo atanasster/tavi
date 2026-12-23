@@ -495,6 +495,7 @@ an `agents:message:<agent-id>` grant for the agent they reach.
 | `plan.update` | read-only | none | trusted | listed | Keep a short plan for a task of several steps: send the whole list each time, marking one step in_progress while you work on it and each done when it is. |
 | `plugins.authoring_guide` | read-only | none | trusted | search | Read this before writing a Tavi plugin or mod (a hook into the turn, a slash command, a status line, a tool): the manifest and module format, the hook events… |
 | `plugins.validate` | read-only | persist | trusted | search | Check a plugin folder in your working folder or an attached folder as install would, without installing it; on macOS also run its register in a sandbox (no n… |
+| `prices.quote` | read-only | search | untrusted | listed | The price now of a US share, a fund or a large cryptocurrency, and how much it moved today. |
 | `projects.get` | read-only | none | trusted | search | List the configured projects and which data sources each one has. |
 | `reminders.cancel` | mutating | persist | trusted | search | Cancel one of this person's reminders. |
 | `reminders.create` | mutating | persist | trusted | listed | Create a reminder that tells this person something at a time. |

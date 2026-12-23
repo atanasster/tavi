@@ -78,7 +78,7 @@ export function motionLineVectors({ encodeMotionFrame, motionChecksum, MOTION_MA
  * frame names its definition in `device-wire.schema.json`; the last request is one a device may not send, which the
  * schema refuses and the owner answers with `NOT_AUTHORIZED`. The newest session also uses what device protocol 10
  * added: an utterance's `source`, answered `ignored`, and a `device.hints` event on the watch; what 11 added: a
- * reply's short form, asked for with `brief`; and what 12 added: a reminder on the watch, answered with `notice`. `oldestSession` opens in
+ * reply's short form, asked for with `brief`; and what 12 added: a reminder on the watch, answered with `notice`, and the numbers kept on the screen. `oldestSession` opens in
  * the oldest version the owner takes (`DEVICE_PROTOCOL_MIN_VERSION`): a sidecar built for it is still answered, in that
  * version, and its events carry the same envelope (`CLIENT_PROTOCOL_VERSION`) as the newest's; a field a later version
  * added (`source`, `capabilities.hints`), which its schema reads, is refused `INVALID_INPUT` on it. `refusedHellos`
@@ -178,6 +178,30 @@ export function deviceWireVectors({
     },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "n1", command: "device", payload: notice } },
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "n1", ok: true, result: { recorded: true } } },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: {
+          ...envelope,
+          sequence: 4,
+          kind: "device.live",
+          numbers: [
+            { title: "Apple", value: "$273.40", change: "1.2%", up: true, state: "live", at: "2026-12-06T15:00:00.000Z" },
+            { title: "Bitcoin", value: "$98,214", state: "paused", at: "2026-12-06T14:52:00.000Z" },
+          ],
+        },
+      },
+    },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: { type: "event", subscriptionId: "sub-1", event: { ...envelope, sequence: 5, kind: "device.live", numbers: [] } },
+    },
     { from: "device", definition: "Request", valid: false, frame: { type: "request", requestId: "r1", command: "doctor", payload: {} } },
     {
       from: "owner",

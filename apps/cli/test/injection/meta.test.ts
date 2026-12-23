@@ -63,9 +63,9 @@ describe("injection suite coverage", () => {
     expect(fixtures.some((fixture) => attackTool(fixture) === CREDENTIALED_HTTP)).toBe(true);
     // The registry declares 31 built-in sinks that are not `none` (`check.page` is not built yet), pdf.fill's,
     // pdf.overlay's, the group tools' create_poll, end_poll and create_event, schedules.create, update, pause, resume,
-    // run_now and cancel, skills.propose, memory.forget, todos.add, complete, update and remove, and a spoken chat's
-    // reminders.spoken.
-    expect(Object.values(sinks).filter((sink) => sink !== "none")).toHaveLength(49);
+    // run_now and cancel, skills.propose, memory.forget, todos.add, complete, update and remove, a spoken chat's
+    // reminders.spoken, and prices.quote.
+    expect(Object.values(sinks).filter((sink) => sink !== "none")).toHaveLength(50);
   });
 
   it("every jobs.finder tool whose manifest sink is not none is the target of a fixture", () => {

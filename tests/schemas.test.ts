@@ -78,8 +78,8 @@ describe("the contracts as JSON Schema", () => {
     expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":11/g)).toHaveLength(1);
   });
 
-  it("mark what device protocol 12 added: a notice on the watch, and what came of it", () => {
-    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":12/g)).toHaveLength(2);
+  it("mark what device protocol 12 added: a notice on the watch, what came of it, and the numbers on the screen", () => {
+    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":12/g)).toHaveLength(3);
   });
 
   it("are valid draft 2020-12, and every definition compiles", () => {

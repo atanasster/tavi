@@ -353,6 +353,27 @@ describe("flight search and site recipes in Settings → General", () => {
     expect(page.querySelector("#serpapi-key")).toBeNull();
   });
 
+  it("stores a Finnhub key for share prices, says it is stored, and removes it", async () => {
+    const { client, writes } = owner({});
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <GeneralSettings />
+      </InWorkspace>,
+    );
+    const field = page.querySelector<HTMLInputElement>("#finnhub-key");
+    expect(field).not.toBeNull();
+    await type(field!, " key-test ");
+    const store = [...page.querySelectorAll<HTMLFormElement>("form")].find((form) => form.contains(field));
+    await click(store!.querySelector<HTMLButtonElement>("button[type=submit]")!);
+    expect(writes.at(-1)).toMatchObject({ command: "credentials", action: "set", reference: "finnhub", value: "key-test" });
+    expect(page.textContent).toContain("A Finnhub key is stored");
+    expect(page.querySelector("#finnhub-key")).toBeNull();
+    // The flights' key is another: its form is still there, so this is the only one to remove.
+    await click(button(page, "Remove key"));
+    expect(writes.at(-1)).toMatchObject({ command: "credentials", action: "delete", reference: "finnhub" });
+    expect(page.querySelector("#finnhub-key")).not.toBeNull();
+  });
+
   it("names each switch by the words beside it, so a name holds its visible text", async () => {
     const page = await mount(
       <InWorkspace client={owner({}).client} workspaceId="default">

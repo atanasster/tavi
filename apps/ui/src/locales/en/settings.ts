@@ -416,6 +416,13 @@ export const settings = {
   "settings.tools.flights.noKey":
     "Without a key, Tavi reads Google Flights’ own page, which lists fares for one-way trips only: for a return trip, its one-way fares each way are shown beside Kiwi’s. With a free key from {serpapi} (250 searches a month), round trips are priced on Google Flights too.",
   "settings.tools.flights.key": "SerpApi key",
+  "settings.tools.prices.title": "Share prices",
+  "settings.tools.prices.body":
+    "With a free key from {finnhub}, the price of a US share, a fund, Bitcoin or Ethereum is one quick answer, and a named device can keep prices on its screen, read each minute. Finnhub is sent what is asked about and your key. Its free plan is for personal use.",
+  "settings.tools.prices.key": "Finnhub key",
+  "settings.tools.prices.keyStored": "A Finnhub key is stored: prices are read from Finnhub.",
+  "settings.tools.prices.keySaved": "Finnhub key stored: ask for the price of a US share.",
+  "settings.tools.prices.keyRemoved": "Finnhub key removed: prices are searched for on the web.",
   "settings.tools.summaries.title": "Task summaries",
   "settings.tools.summaries.body":
     "When a task finishes, one short model call gives it a title and a one-line summary for Activity. The {fast} role’s model writes it when one is bound, else the model the task itself used; a task that ran on a local model is never summarized by a remote one. Off, tasks keep the first line of their prompt as the title. Or use {command}.",

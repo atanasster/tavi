@@ -548,6 +548,24 @@ export type DeviceBriefResult = z.infer<typeof DeviceBriefResultSchema>;
 /** The longest the owner takes over a brief: past it the device is told there is none. */
 export const DEVICE_BRIEF_TIMEOUT_MS = 25_000;
 
+/** The most numbers a device keeps on its screen at once. */
+export const DEVICE_LIVE_MAX = 4;
+/** How a number kept up to date stands: read lately, behind by some minutes, its market closed, or not read of late. */
+export const DEVICE_LIVE_STATES = ["live", "late", "closed", "paused"] as const;
+/**
+ * One number a device keeps on its screen (`device.live`, device protocol 12), short as a brief's: `change` is by how
+ * much it moved, with no sign, and `up` which way; `at` is when the number is from.
+ */
+export const DeviceLiveNumberSchema = z.strictObject({
+  title: z.string().min(1).max(16),
+  value: z.string().min(1).max(12),
+  change: z.string().min(1).max(8).optional(),
+  up: z.boolean().optional(),
+  state: z.enum(DEVICE_LIVE_STATES),
+  at: z.iso.datetime(),
+});
+export type DeviceLiveNumber = z.infer<typeof DeviceLiveNumberSchema>;
+
 /** What names a notice on the device's watch (`device.notice`), and what came of it (`device notice`). */
 export const DeviceNoticeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,32}$/);
 /** What a device did with a notice: said it, or the person there pressed that it is done, or asked for it again later. */
@@ -978,7 +996,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   (`DEVICE_PAYLOAD_FIELDS_SINCE`).
  * - 11: a reply's short form for a small screen (`device brief`), refused `INVALID_INPUT` on a connection below it.
  * - 12: a reminder said on the device it was asked of: the `device.notice` event on its watch, and what came of it
- *   (`device notice`). The event goes only to a connection that agreed 12.
+ *   (`device notice`); and the numbers a device keeps on its screen, the `device.live` event there. Both events go
+ *   only to a connection that agreed 12.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
