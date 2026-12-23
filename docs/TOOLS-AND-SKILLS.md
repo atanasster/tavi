@@ -167,6 +167,10 @@ memory can be out of date, plus the guidance of any tool the core adds. `tavi se
 on that owner, and `tavi serve --profile device` starts with `voice`. Channel
 turns, workers and unattended runs keep the full list.
 
+The chat of a [device served by name](DEVICE.md#devices-by-name) lists its
+tools as `compact` does, whatever the profile, and is read aloud. Set
+`tools.voiceCore`, or `tools.profile voice`, and it is a `voice` chat instead.
+
 ### The 128-tool limit and the MCP budget
 
 One model request carries at most 128 tools (`MAX_MODEL_TOOLS`). A list is

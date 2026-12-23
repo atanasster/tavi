@@ -219,7 +219,24 @@ tavi device list
 
 **Its chat.** The first thing said to the device begins an ordinary chat, titled with its name, and everything it hears goes on there, not in Home. The chat is remembered by its id: rename the device and the same chat takes the new name when the device next speaks, unless you gave the chat a title of your own. "Stop", "repeat that" and talking over the reply act on that chat alone. Erase it, and the next thing said begins another. You can read it and write in it like any other chat.
 
-**What it may do.** Anyone in the room can speak to it, and it answers from the same memory as your other chats. So its chat has the voice tools only (`tools.voiceCore`) and the voice prompt, whatever the workspace's tool profile is and whoever writes in it, and never a tool of a camera, a motor, a screen or a sensor attached to Tavi itself. To keep your memory out of the room, set `tools.voiceCore` without `memory.search`. It approves nothing: what waits for an approval is decided in the web UI. It may send `settings`, `watch` without a camera, `utterance`, `interrupt`, `spoken`, `timing` and its mute switch (`sensor` with `mute.on` or `mute.off`); the rest is refused.
+**What it may do.** What is said to it can do what a typed message can. Its chat has the everyday tools up front (reminders, to-dos, memory, web search) and finds the rest with `tools.search`, as under [`tools.profile compact`](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice), so a local model does not read the whole list first. A turn has as many steps as a typed one, and at most 4,096 output tokens a step. Its replies are written to be read aloud, whoever writes in the chat: it starts on the voice prompt, unless you set a [prompt of your own](CONFIGURATION.md#system-prompt). Four things differ from a typed chat:
+
+- **The owner's own hardware.** It never uses the camera, motion, device display or sensor tools (`camera.*`, `motion.*`, `display.*`, `sensors.*`), and neither does an agent it starts. Desktop control (`desktop.*`) is not one of these: it works as in any chat, for the apps you granted it. The limit does not follow a task that a reminder, a schedule or a routine made from it starts later: that task runs in a chat of its own.
+- **Questions.** It asks in its reply, not with `operator.ask_user`: the next thing said to a device is a new message.
+- **Approvals.** It approves nothing: what waits for an approval is decided in the web UI.
+- **Reminders.** A reminder set through it is shown in the app when it is due. The device does not say it.
+
+**Who can use it.** Anyone in the room can speak to it, and it answers from the same memory, files and connected apps as your other chats, wherever reading them needs no approval. Your standing **always allow** rules hold for what is said to it too. To limit that, list the tools it may use:
+
+```bash
+tavi config set tools.voiceCore reminders.spoken,reminders.list,reminders.cancel,web_search
+```
+
+Every device's chat is then held to that list, with the limits of a [voice chat](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice): no `tools.search`, two model steps a turn and 512 output tokens a step. `tavi config unset tools.voiceCore` lifts it. On an owner under `tools.profile voice`, every attended chat has those limits, a device's too.
+
+The list limits tools, not memory: your preferences and the memories that match what was said are still given to the model each turn. To keep your memory out of the room, turn memory off in the device's chat, with the memory icon in its header ([MEMORY.md](MEMORY.md)).
+
+**What it may send.** It may send `settings`, `watch` without a camera, `utterance`, `interrupt`, `spoken`, `timing` and its mute switch (`sensor` with `mute.on` or `mute.off`); the rest is refused.
 
 **Its mute switch** is its own, and a device muted before a restart is still muted after it.
 

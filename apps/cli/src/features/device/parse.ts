@@ -132,7 +132,8 @@ Actions:
                              owner started with --simulate takes it
   add <id> [--name <name>]   Serve a device by name, on any tavi serve: it
                              speaks in an ordinary chat of its own, titled
-                             with its name, with the voice tools only, and
+                             with its name, can do what a typed chat can
+                             (tools.voiceCore, once set, limits it), and
                              approves nothing. It gets a device folder of its
                              own, <data-dir>/devices/<id>, for its sidecar.
                              Restart tavi serve to open it

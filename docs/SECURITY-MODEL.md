@@ -1144,6 +1144,13 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   (`isVoiceApprovableCall`); anything else needs the device's
   confirm button, which answers exactly the request it lit up for, or the web
   UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
+- **A device served by name speaks as you too.** Its endpoint opens its own
+  chat and no other, and approves nothing, by voice or by button. In that chat,
+  whoever is in the room can use whatever a typed chat uses without asking:
+  your memory, files and connected apps, and your **always allow** rules. It is
+  never offered the camera, motion, device display or sensor tools.
+  `tools.voiceCore` limits its tools, and turning memory off in its chat keeps
+  your memory out ([DEVICE.md](DEVICE.md#devices-by-name)).
 - **The inspector feed is the owner's own.** `inspect` (what the owner is
   doing, as ids and numbers) opens only on `ipc.sock`, which is the
   operator's: `0600` in a `0700` folder. `device.sock` and the `tavi ui`

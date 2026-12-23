@@ -10,8 +10,10 @@ change behaviour or stored data.
 
 - `tavi device add`, `list`, `rename` and `remove`: an ordinary Tavi serves up
   to 16 devices by name, each through a device endpoint of its own and in an
-  ordinary chat of its own, titled with its name. The chat has the voice tools
-  and the voice prompt only, and the device approves nothing.
+  ordinary chat of its own, titled with its name. What is said to a device can
+  do what a typed message can, except use the camera, motion, device display
+  and sensor tools. The reply is written to be read aloud, and the device approves
+  nothing. `tools.voiceCore`, once set, limits what every device may use.
 - A Windows owner under `tavi serve --profile device` opens the device
   endpoint: a named pipe only its own account can open, published in
   `device.json`, in a folder private to that account. `tavi device setup`,
@@ -27,6 +29,8 @@ change behaviour or stored data.
 
 ### Fixed
 
+- `tools.voiceCore` takes `web_search` and `web_fetch`, which it refused as no
+  tool ids.
 - The web UI shows what was asked in a turn begun elsewhere (a device, a
   channel, another page) while the chat is open. It said "No prompt shown"
   until the page was reloaded. A chat opened after the owner restarted shows

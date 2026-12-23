@@ -183,6 +183,8 @@ Keys:
                              only tools.voiceCore, no search, two model steps a
                              turn. Default: full
   tools.voiceCore            Comma-separated tool ids a voice chat may use (1-8).
+                             Once set, also all that the chat of a device
+                             served by name may use.
                              Default: reminders.spoken, reminders.list,
                              reminders.cancel, memory.search
   tasks.home                 tavi, or mcp:<server>: where you keep your tasks.
