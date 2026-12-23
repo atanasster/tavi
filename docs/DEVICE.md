@@ -310,14 +310,15 @@ A reply is spoken while the model is still writing it. The owner cuts the stream
 - A cut is never made inside a number (`1,234.50`), a URL, inline code or a link, nor after an abbreviation ("e.g.", "Dr.", „лв.“, „т.е.“) or an initial ("J.").
 - What a voice cannot say is left out: a fenced code block is dropped whole (indented under a list item too), markdown markers go, a link is read as its text and a URL as its site's name, and a table is read row by row, cell by cell.
 - Each chunk is read in the language it is written in, told by its script (Cyrillic is Bulgarian, Latin English), and says so (`lang`), so the device picks the voice for it: a reply in Bulgarian to an English workspace is said in Bulgarian. A chunk with no words ("21 °C.") goes with the one before it.
-- Numbers are written out in the chunk's language, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian):
-  - times ("15:05" is „петнадесет и пет“, "24:00" "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“), versions and addresses (`1.2.3` is "one dot two dot three");
-  - money with its cents ("$1.50" is "one dollar and fifty cents", „един долар и петдесет цента“) and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
-  - units ("21 °C", "15%", "50 km/h", "90°", "30 cm", „5 лв.“) and English ordinals ("22nd");
+- Numbers are written out in the chunk's language, English or Bulgarian, each read in its own format (`1,234.5` in English, `1 234,5` in Bulgarian, where a figure copied from an English page, `4,212.30`, is read by its own marks):
+  - times ("15:05" is "three oh five PM", „петнадесет и пет“; "14:30 ч." is „четиринадесет и тридесет часа“; "24:00" is "midnight"), dates ("2026-12-02" is "December second, two thousand twenty-six" / „втори декември две хиляди двадесет и шеста година“, "23 декември" is „двадесет и трети декември“) and years ("in 1989" is "in nineteen eighty-nine", „през 1989 г.“ is „през хиляда деветстотин осемдесет и девета година“);
+  - money with its cents, its sign, code or word before the amount or after it ("$1.50" is "one dollar and fifty cents", „1,50 долара“ is „един долар и петдесет цента“), what it is for ("€1.29/L") and a scale before the currency ("$2.5 billion" is "two point five billion dollars");
+  - units ("21 °C", "15%", "50 km/h", "28 min", "90°", "30 cm", „5 лв.“), English ordinals ("22nd") and Bulgarian ones („3-ти“);
+  - signs ("-4 °C" is "minus four degrees Celsius", with any dash a model writes for it), ranges ("5–7" is "five to seven", „пет до седем“), scores ("3-1" is "three to one", „три на едно“), sums ("7 × 8 = 56"), common fractions ("1/2"), and versions and addresses (`1.2.3` is "one dot two dot three");
   - a fraction's digits one by one ("3.14" is "three point one four"; in Bulgarian up to two digits are read as a number, „три цяло и двадесет и пет“).
-- In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, such as a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
+- In Bulgarian, „и“ comes before the last part („хиляда сто и двадесет“), and the number agrees with what it counts: „един час“, „една минута“, „два долара“, „две евро“, „двадесет и един градус“. A run of more than nine digits, or a phone number, is read digit by digit, and a number run into a letter ("5G") is left as it is. In another language the numbers are left for its speech engine to read.
 
-The voice prompt, which the device profile answers under, already asks the model for plain spoken sentences; the chunker is what keeps a reply that ignores it from being read out as symbols.
+The voice prompt, which the device profile answers under, asks the model for plain spoken sentences with their numbers in digits: a small model copies a figure right where it misspells it in words, above all in Bulgarian, and the chunker says it. The chat and a small screen's `brief` keep the digits. The chunker also keeps a reply that ignores the prompt from being read out as symbols.
 
 ### Fillers
 

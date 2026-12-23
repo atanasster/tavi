@@ -34,6 +34,12 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A spoken answer gives the numbers it was given. The voice prompt asked the
+  model to write them in words, which a small model misspells, above all in
+  Bulgarian; it now writes digits (`tavi-voice-2`), and the device says them.
+  Times, prices with the sign after the amount, dates, years, ranges, scores,
+  minus signs and more units are read out as a person says them, and a
+  Bulgarian number agrees with the word after it.
 - A spoken answer from gpt-oss on `llama-server` is thought about briefly. The
   model was asked not to think by a switch it does not have; it is now sent
   its own (`reasoning_effort: low`) as well. So are its short background calls.

@@ -760,9 +760,15 @@ describe("the versioned template registry", () => {
       "tavi-default-5",
       "tavi-default-2-heartbeat",
       "tavi-voice-1",
+      "tavi-voice-2",
     ]);
     expect(systemPromptTemplate(HEARTBEAT_SYSTEM_PROMPT_VERSION)?.text).toBe(HEARTBEAT_SYSTEM_PROMPT);
     expect(systemPromptTemplate(VOICE_SYSTEM_PROMPT_VERSION)?.text).toBe(VOICE_SYSTEM_PROMPT);
+    // tavi-voice-2 is tavi-voice-1 with numbers written in digits, which the device says in words.
+    expect(VOICE_SYSTEM_PROMPT.replace(/^Write numbers.*$/m, "")).toBe(
+      systemPromptTemplate("tavi-voice-1")?.text.replace(/^Say numbers.*$/m, ""),
+    );
+    expect(VOICE_SYSTEM_PROMPT).toContain("in digits");
     expect(SHIPPED_SYSTEM_PROMPT_VERSION).toBe("tavi-default-5");
     // tavi-default-5 is tavi-default-4 with the one sentence on LaTeX.
     const plainSums =

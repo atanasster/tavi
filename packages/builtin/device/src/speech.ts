@@ -51,6 +51,8 @@ const ABBREVIATIONS = new Set([
   "vs.",
   "no.",
   "approx.",
+  "a.m.",
+  "p.m.",
   "т.е.",
   "напр.",
   "лв.",
@@ -62,6 +64,12 @@ const ABBREVIATIONS = new Set([
   "стр.",
   "мин.",
   "ч.",
+  "сек.",
+  "бр.",
+  "год.",
+  "хил.",
+  "млн.",
+  "млрд.",
   "т.нар.",
   "др.",
 ]);
@@ -283,14 +291,20 @@ export function cleanMarkdown(raw: string, lineStart = true): string {
         .join(", ");
     text = text.replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d{1,3}[.)]\s+|>\s?)/, "");
   }
-  return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
-    .replace(/https?:\/\/(?:www\.)?([^/\s)]+?)(?:[/?#][^\s)]*?)?(?=[.!?,;]*(?:\s|\)|$))/g, "$1")
-    .replace(/\*{1,3}|~~/g, "")
-    .replace(/(^|[^\p{L}\p{N}])_{1,3}(?=\S)|(?<=\S)_{1,3}(?=[^\p{L}\p{N}]|$)/gu, "$1")
-    .replace(/<\/?[a-z][^>]*>/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    text
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
+      .replace(/https?:\/\/(?:www\.)?([^/\s)]+?)(?:[/?#][^\s)]*?)?(?=[.!?,;]*(?:\s|\)|$))/g, "$1")
+      // A star between two numbers multiplies them.
+      .replace(/(?<=\d)\s*(?<!\*)\*(?!\*)\s*(?=\d)/g, " × ")
+      .replace(/\*{1,3}|~~/g, "")
+      .replace(/(^|[^\p{L}\p{N}])_{1,3}(?=\S)|(?<=\S)_{1,3}(?=[^\p{L}\p{N}]|$)/gu, "$1")
+      .replace(/<\/?[a-z][^>]*>/gi, "")
+      // A space no line breaks at stays between digits, where it groups thousands ("6 871"): `speakable` reads it.
+      .replace(/(?<!\d)[\u00a0\u2009\u202f]|[\u00a0\u2009\u202f](?!\d)/gu, " ")
+      .replace(/[^\S\u00a0\u2009\u202f]+/gu, " ")
+      .trim()
+  );
 }

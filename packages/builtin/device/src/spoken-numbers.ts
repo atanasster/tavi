@@ -1,49 +1,21 @@
 /**
- * Numbers as a voice says them, in English and Bulgarian: dates, versions and
- * addresses, times, money (with its cents), units, ordinals and plain
- * numbers. Each language reads its own number format — `1,234.5` in English,
+ * Numbers as a voice says them, in English and Bulgarian: dates and years,
+ * times, money (with its cents), units, ranges and scores, signs, ordinals and
+ * plain numbers. The voice prompt has the model write digits, which it copies
+ * right where it misspells words, so this is where a reply's figures become
+ * words. Each language reads its own number format — `1,234.5` in English,
  * `1 234,5` in Bulgarian — and agrees counted words with their number the way
  * the language does („двадесет и един градус“, „два долара“, „две евро“).
  */
-
-type Gender = "m" | "f" | "n";
-
-/** A counted word: its gender (Bulgarian agreement) and its forms after one and after more. */
-interface Counted {
-  readonly gender: Gender;
-  readonly one: string;
-  readonly many: string;
-}
-
-interface Currency extends Counted {
-  /** Its hundredth (cent, penny), spoken after the whole amount when there are two decimal digits. */
-  readonly minor: Counted;
-}
-
-interface Language {
-  /** A number in this language's format: its thousands grouping and decimal mark. */
-  readonly number: string;
-  /** The whole part's digits and the fraction's, from a match of `number`. */
-  readonly parse: (raw: string) => { readonly whole: string; readonly fraction?: string };
-  readonly integer: (n: number, gender?: Gender) => string;
-  /** Whether a count of `n` takes a counted word's singular. */
-  readonly takesOne: (n: number) => boolean;
-  readonly decimal: (whole: string, fraction: string) => string;
-  readonly and: string;
-  readonly minus: string;
-  /** What joins the parts of a version or an address: 1.2.3, 192.168.0.1. */
-  readonly dot: string;
-  readonly date: (year: number, month: number, day: number) => string | undefined;
-  readonly time: (hours: number, minutes: number, seconds?: number) => string;
-  readonly ordinal?: (n: number) => string;
-  /** Words that scale an amount after it ($2.5 billion, $5k), with the spoken word. */
-  readonly magnitudes: ReadonlyArray<readonly [RegExp, string]>;
-  readonly units: ReadonlyArray<readonly [RegExp, Counted]>;
-  readonly currencies: Readonly<Record<string, Currency>>;
-}
+import { BULGARIAN } from "./spoken-bulgarian.js";
+import { ENGLISH } from "./spoken-english.js";
+import { type Counted, type Currency, digitByDigit, type Gender, keptStop, type Language } from "./spoken-language.js";
 
 /** Up to this many digits a whole number is read as a number; a longer run (a phone number, an id) digit by digit. */
 const MAX_NUMBER_DIGITS = 9;
+
+/** Fewer digits than this, in groups after a 0 or a +, are not taken for a phone number. */
+const MIN_PHONE_DIGITS = 7;
 
 /**
  * `text` with its numbers, dates, times, money and units written out in
@@ -51,325 +23,191 @@ const MAX_NUMBER_DIGITS = 9;
  * its TTS engine to read.
  */
 export function speakable(text: string, language: string): string {
-  const lang = language === "bg" ? BG : language === "en" ? EN : undefined;
-  if (lang === undefined) return text;
-  const n = lang.number;
-  const whole = (digits: string, gender: Gender = "n"): string =>
-    digits.length > MAX_NUMBER_DIGITS ? digitByDigit(lang, digits) : lang.integer(Number(digits), gender);
-  /** An amount, and whether what it counts takes its singular. */
-  const amount = (raw: string, gender: Gender = "n"): { spoken: string; one: boolean } => {
-    const parsed = lang.parse(raw);
-    if (parsed.fraction === undefined) return { spoken: whole(parsed.whole, gender), one: lang.takesOne(Number(parsed.whole)) };
-    return { spoken: lang.decimal(whole(parsed.whole), parsed.fraction), one: false };
-  };
-  const counted = (raw: string, word: Counted): string => {
-    const { spoken, one } = amount(raw, word.gender);
-    return `${spoken} ${one ? word.one : word.many}`;
-  };
-  let out = text;
-  // Dates: 2026-12-02.
-  out = out.replace(
+  const lang = language === "bg" ? BULGARIAN : language === "en" ? ENGLISH : undefined;
+  if (lang === undefined || !/\p{N}/u.test(text)) return text;
+  return [plainSigns, isoDates, phones, versions, fractions, sums, ranges, lang.phrases, ratios, signs, money, units, plainNumbers].reduce(
+    (said, step) => step(said, lang),
+    text,
+  );
+}
+
+/** A whole number's words. */
+function whole(lang: Language, digits: string, gender: Gender = "n"): string {
+  // "0888" is a number to dial, not eight hundred.
+  return digits.length > MAX_NUMBER_DIGITS || (digits.length > 1 && digits.startsWith("0"))
+    ? digitByDigit(lang, digits)
+    : lang.integer(Number(digits), gender);
+}
+
+/** An amount, and whether what it counts takes its singular. */
+function amount(lang: Language, raw: string, gender: Gender = "n"): { readonly spoken: string; readonly one: boolean } {
+  const { whole: digits, fraction } = lang.parse(raw);
+  return fraction === undefined
+    ? { spoken: whole(lang, digits, gender), one: lang.takesOne(Number(digits)) }
+    : { spoken: lang.decimal(whole(lang, digits), fraction), one: false };
+}
+
+function counted(lang: Language, raw: string, word: Counted): string {
+  const { spoken, one } = amount(lang, raw, word.gender);
+  return `${spoken} ${one ? word.one : word.many}`;
+}
+
+/** One kind of space and dash about the figures: a model writes narrow spaces ("26 °C"), and U+2011 for a minus. */
+function plainSigns(text: string): string {
+  return (
+    text
+      // Thousands grouped by a space no line breaks at, in any language's text.
+      .replace(/(?<![\d.,])\d{1,3}(?:[\u00a0\u2009\u202f]\d{3}){1,5}(?!\d)/gu, (match) => match.replace(/\D/gu, ""))
+      // "15 30" for 15:30, as gpt-oss writes a time now and then: no thousands have two digits after the space.
+      .replace(/(?<![\p{N}.,:]|\d[\u00a0\u2009\u202f])([01]?\d|2[0-3])[\u2009\u202f]([0-5]\d)(?![\p{N}.,:]\d|\d)/gu, "$1:$2")
+      .replace(/[\u00a0\u2007\u2009\u202f]/gu, " ")
+      .replace(/[\u2010\u2011\u2212]/gu, "-")
+      .replace(/℃/gu, "°C")
+      .replace(/º(?=\s?[CFС])/gu, "°")
+  );
+}
+
+/** 2026-12-02. */
+function isoDates(text: string, lang: Language): string {
+  return text.replace(
     /\b(\d{4})-(\d{2})-(\d{2})\b/g,
     (match, y: string, m: string, d: string) => lang.date(Number(y), Number(m), Number(d)) ?? match,
   );
-  // Versions and addresses: 1.2.3, 192.168.0.1.
-  out = out.replace(/(?<![\p{N}.])\d+(?:\.\d+){2,}(?![\p{N}])/gu, (match) =>
-    match
-      .split(".")
-      .map((part) => whole(part))
-      .join(` ${lang.dot} `),
+}
+
+/** A phone number in groups ("0888 123 456", "+359 2 123 4567", "555-1234"): digit by digit, with a pause between the groups. */
+function phones(text: string, lang: Language): string {
+  return text.replace(
+    /(?<![\p{N}.,-])(?:\+\d{1,3}|0\d{1,4}|\(?\d{3}\)?(?=[ -]\d{3}-\d{4})|\d{3}(?=-\d{4}))(?:[ -]\d{1,4}){1,5}(?![\p{N}:])/gu,
+    (match) =>
+      match.replace(/\D/gu, "").length < MIN_PHONE_DIGITS
+        ? match
+        : `${match.startsWith("+") ? `${lang.plus} ` : ""}${(match.match(/\d+/gu) ?? []).map((group) => digitByDigit(lang, group)).join(", ")}`,
   );
-  // Times of day: 9:05, 15:30, 24:00, 12:30:45.
-  out = out.replace(/\b([01]?\d|2[0-4]):([0-5]\d)(?::([0-5]\d))?\b/g, (_match, h: string, m: string, s: string | undefined) =>
-    lang.time(Number(h), Number(m), s === undefined ? undefined : Number(s)),
+}
+
+/** Versions and addresses: 1.2.3, 192.168.0.1. A date with full stops is Bulgarian's own (`phrases`). */
+function versions(text: string, lang: Language): string {
+  return text.replace(/(?<![\p{N}.])\d+(?:\.\d+){2,}(?![\p{N}])/gu, (match) =>
+    /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(match) && lang === BULGARIAN
+      ? match
+      : match
+          .split(".")
+          .map((part) => whole(lang, part))
+          .join(` ${lang.dot} `),
   );
-  // A minus sign before a number at a word's start: the number itself is written out below.
-  out = out.replace(/(^|[\s(])[-−](?=\d)/g, (_match, before: string) => `${before}${lang.minus} `);
-  // Money: a currency sign, the amount, and a scale after it ($2.5 billion, $5k).
-  const magnitude = lang.magnitudes.map(([pattern]) => pattern.source).join("|");
-  out = out.replace(
-    // The euro sign as an escape: no bundler may escape a raw template, and the built file stays one byte a character.
-    new RegExp(String.raw`([$\u20AC£])\s?(${n})(?:\s?(${magnitude}))?(?![\p{L}\p{N}])`, "gu"),
-    (match, sign: string, raw: string, scale: string | undefined) => {
-      const currency = lang.currencies[sign];
-      if (currency === undefined) return match;
-      if (scale !== undefined) {
-        const word = lang.magnitudes.find(([pattern]) => new RegExp(`^(?:${pattern.source})$`, "u").test(scale))?.[1] ?? scale;
-        return `${amount(raw).spoken} ${word} ${currency.many}`;
-      }
-      const parsed = lang.parse(raw);
-      if (parsed.fraction?.length !== 2) return counted(raw, currency);
-      const cents = Number(parsed.fraction);
-      const units = Number(parsed.whole) === 0 ? "" : counted(parsed.whole, currency);
-      const minor = cents === 0 ? "" : counted(String(cents), currency.minor);
-      return [units, minor].filter((part) => part !== "").join(` ${lang.and} `) || counted("0", currency);
+}
+
+const FRACTION_SIGNS: Readonly<Record<string, string>> = { "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4" };
+
+/** 1/2, 2 ½. */
+function fractions(text: string, lang: Language): string {
+  return text
+    .replace(/(\d)?([½⅓⅔¼¾])/gu, (_match, before: string | undefined, sign: string) =>
+      before === undefined ? (FRACTION_SIGNS[sign] ?? sign) : `${before} ${FRACTION_SIGNS[sign] ?? sign}`,
+    )
+    .replace(/(?<![\p{N}.,/])(?:(\d+)\s)?([1-3]\/[2-4])(?![\p{N}/])/gu, (match, before: string | undefined, fraction: string) => {
+      const said = lang.fractions[fraction];
+      if (said === undefined) return match;
+      return before === undefined ? said[0] : `${before} ${lang.and} ${said[1]}`;
+    });
+}
+
+/** The signs of a sum: "7 × 8 = 56". A dash or a colon between two numbers is one only beside an equals sign. */
+function sums(text: string, lang: Language): string {
+  const times = text
+    .replace(/(?<=[\d)])\s?[×⋅·]\s?(?=[\d(])/gu, ` ${lang.times} `)
+    .replace(/(?<=[\d)])\s?÷\s?(?=[\d(])/gu, ` ${lang.dividedBy} `);
+  if (!/\d[%€]?\s?=\s?[$€£¥-]?\d/u.test(times)) return times;
+  return times
+    .replace(/(?<=[\d)])\s?\*\s?(?=[\d(])|(?<=\d)\s[xх]\s(?=\d)/gu, ` ${lang.times} `)
+    .replace(/(?<=[\d)])\s?[/:]\s?(?=[\d(])/gu, ` ${lang.dividedBy} `)
+    .replace(/(?<=[\d)%])\s?\+\s?(?=[\d($€£¥])/gu, ` ${lang.plus} `)
+    .replace(/(?<=[\d)%])(\s?)[-–]\1(?=[\d($€£¥])/gu, ` ${lang.minus} `)
+    .replace(/\s?=\s?/gu, ` ${lang.equals} `);
+}
+
+/** A dash between two numbers: a range ("5–7 °C") or a score ("3-1"). Times and dates keep theirs for `phrases`. */
+function ranges(text: string, lang: Language): string {
+  const scored = lang.scoring?.test(text) === true;
+  return text.replace(
+    /(?<![\p{L}\p{N}.,/:]|[\p{L}\p{N}]-)((?:\d+[ ,.]){0,5}\d+)(\s?(?:[%€£$]|°\s?[CFС]?))?(\s?)[-–—]\3(?=(-?)[$€£]?(\d+)(?!\d*[-–:/]\d))/gu,
+    (match, left: string, unit: string | undefined, _space: string, minus: string, right: string, offset: number, line: string) => {
+      // "Лудогорец 0 - 1 Славия": a name after the second number.
+      const named = /^\d+\s\p{Lu}/u.test(line.slice(offset + match.length));
+      const rising = !named && (unit !== undefined || minus !== "" || /[ ,.]/u.test(left) || Number(left) < Number(right));
+      return `${left}${unit ?? ""} ${rising && !scored ? lang.to : lang.score} `;
     },
   );
-  // Units after a number: 20%, 21 °C, 50 km/h.
+}
+
+/** What is left between two numbers once the times and dates are said: a score or a ratio ("1:3"), or a slash ("4/5"). */
+function ratios(text: string, lang: Language): string {
+  return text
+    .replace(/(?<![\p{L}\p{N}.,/:-])(\d{1,3})(\s?):\2(\d{1,3})(?![\p{N}:/-]|[.,]\d)/gu, `$1 ${lang.score} $3`)
+    .replace(/(?<![\p{L}\p{N}.,/:-])(\d{1,3})\/(\d{1,3})(?![\p{L}\p{N}/]|[.,]\d)/gu, (_match, left: string, right: string) =>
+      [left, lang.slash(Number(left), Number(right)), right].filter((part) => part !== "").join(" "),
+    );
+}
+
+/** A sign before a number at a word's start: the number itself is written out by a later step. */
+function signs(text: string, lang: Language): string {
+  return text
+    .replace(/(^|[\s(])[-–](?=[$€£¥]?\d)/g, (_match, before: string) => `${before}${lang.minus} `)
+    .replace(/(^|[\s(])\+\s?(?=[$€£¥]?\d)/g, (_match, before: string) => `${before}${lang.plus} `)
+    .replace(/[~≈]\s?(?=[$€£¥]?\d)/gu, `${lang.about} `)
+    .replace(/№\s?(?=\d)/gu, `${lang.numbered} `);
+}
+
+/** Money: a currency sign, code or word, the amount, a scale after it ($2.5 billion, $5k) and what it is for (€1.29/L). */
+function money(text: string, lang: Language): string {
+  const scale = lang.magnitudes.map(({ written }) => written.source).join("|");
+  const said = (currency: Currency, raw: string, scaled: string | undefined): string => {
+    if (scaled !== undefined) {
+      const word = lang.magnitudes.find(({ written }) => new RegExp(`^(?:${written.source})$`, "u").test(scaled));
+      return `${amount(lang, raw, word?.gender).spoken} ${word?.said ?? scaled} ${currency.many}`;
+    }
+    const { whole: digits, fraction } = lang.parse(raw);
+    if (fraction?.length !== 2 || currency.minor === undefined) return counted(lang, raw, currency);
+    const cents = Number(fraction);
+    const units = Number(digits) === 0 ? "" : counted(lang, digits, currency);
+    const minor = cents === 0 ? "" : counted(lang, String(cents), currency.minor);
+    return [units, minor].filter((part) => part !== "").join(` ${lang.and} `) || counted(lang, "0", currency);
+  };
+  const each = (unit: string | undefined): string => (unit === undefined ? "" : ` ${lang.per} ${lang.each[unit] ?? unit}`);
+  const per = "(?:\\s?/\\s?(\\p{L}+))?(?![\\p{L}\\p{N}])";
+  let out = text;
+  for (const currency of lang.currencies)
+    out = out
+      .replace(
+        new RegExp(`(?<![\\p{L}\\p{N}/])(?:${currency.before.source})\\s?(${lang.number})(?:\\s?(${scale}))?${per}`, "gu"),
+        (_match, raw: string, scaled: string | undefined, unit: string | undefined) => `${said(currency, raw, scaled)}${each(unit)}`,
+      )
+      .replace(
+        new RegExp(`(?<![\\p{L}\\p{N}])(${lang.number})(?:\\s?(${scale}))?\\s?(${currency.after.source})${per}`, "gu"),
+        (_match, raw: string, scaled: string | undefined, written: string, unit: string | undefined, offset: number, line: string) =>
+          `${said(currency, raw, scaled)}${each(unit)}${unit === undefined ? keptStop(written, line.slice(offset + _match.length)) : ""}`,
+      );
+  return out;
+}
+
+/** Units after a number: 20%, 21 °C, 50 km/h. */
+function units(text: string, lang: Language): string {
+  let out = text;
   for (const [unit, word] of lang.units)
-    out = out.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])(${n})\s?(?:${unit.source})(?![\p{L}])`, "gu"), (_match, raw: string) =>
-      counted(raw, word),
+    out = out.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}])(${lang.number})\\s?(?:${unit.source})(?![\\p{L}\\p{N}²³])`, "gu"),
+      (match, raw: string, offset: number, line: string) =>
+        `${counted(lang, raw, word)}${keptStop(match, line.slice(offset + match.length))}`,
     );
-  // English ordinals: 1st, 22nd.
-  const ordinal = lang.ordinal;
-  if (ordinal !== undefined)
-    out = out.replace(/\b(\d+)(st|nd|rd|th)\b/g, (match, digits: string) =>
-      digits.length > MAX_NUMBER_DIGITS ? match : ordinal(Number(digits)),
-    );
-  // Plain numbers; one run into a letter ("5G", "x2") is a name, left for the TTS engine.
-  return out.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])(${n})(?![\p{L}\p{N}])`, "gu"), (_match, raw: string) => amount(raw).spoken);
+  return out;
 }
 
-function digitByDigit(lang: Language, digits: string): string {
-  return [...digits].map((digit) => lang.integer(Number(digit))).join(" ");
+/** Plain numbers; one run into a letter ("5G", "x2") is a name, left for the TTS engine. */
+function plainNumbers(text: string, lang: Language): string {
+  return text.replace(
+    new RegExp(`(?<![\\p{L}\\p{N}])(${lang.number})(?![\\p{L}\\p{N}])`, "gu"),
+    (match, raw: string, offset: number, line: string) =>
+      amount(lang, raw, lang.genderOf?.(line.slice(offset + match.length), Number(lang.parse(raw).whole))).spoken,
+  );
 }
-
-const EN_ONES = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-  "thirteen",
-  "fourteen",
-  "fifteen",
-  "sixteen",
-  "seventeen",
-  "eighteen",
-  "nineteen",
-];
-const EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-const EN_SCALES = [
-  [1_000_000_000, "billion"],
-  [1_000_000, "million"],
-  [1000, "thousand"],
-] as const;
-const EN_MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-function enInteger(n: number): string {
-  if (n < 20) return EN_ONES[n] ?? String(n);
-  if (n < 100) return `${EN_TENS[Math.floor(n / 10)]}${n % 10 === 0 ? "" : `-${EN_ONES[n % 10]}`}`;
-  if (n < 1000) return `${EN_ONES[Math.floor(n / 100)]} hundred${n % 100 === 0 ? "" : ` ${enInteger(n % 100)}`}`;
-  for (const [size, name] of EN_SCALES)
-    if (n >= size) return `${enInteger(Math.floor(n / size))} ${name}${n % size === 0 ? "" : ` ${enInteger(n % size)}`}`;
-  return String(n);
-}
-
-const EN_IRREGULAR_ORDINALS: Readonly<Record<string, string>> = {
-  one: "first",
-  two: "second",
-  three: "third",
-  five: "fifth",
-  eight: "eighth",
-  nine: "ninth",
-  twelve: "twelfth",
-};
-
-function enOrdinal(n: number): string {
-  const words = enInteger(n);
-  const last = /[a-z]+$/.exec(words)?.[0] ?? "";
-  const head = words.slice(0, words.length - last.length);
-  const irregular = EN_IRREGULAR_ORDINALS[last];
-  if (irregular !== undefined) return `${head}${irregular}`;
-  if (last.endsWith("y")) return `${head}${last.slice(0, -1)}ieth`;
-  return `${words}th`;
-}
-
-const EN: Language = {
-  number: String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`,
-  parse: (raw) => {
-    const [whole = "0", fraction] = raw.replace(/,/g, "").split(".");
-    return fraction === undefined ? { whole } : { whole, fraction };
-  },
-  integer: (n) => enInteger(n),
-  takesOne: (n) => n === 1,
-  decimal: (whole, fraction) => `${whole} point ${digitByDigit(EN, fraction)}`,
-  and: "and",
-  minus: "minus",
-  dot: "dot",
-  date: (year, month, day) => {
-    const name = EN_MONTHS[month - 1];
-    if (name === undefined || day < 1 || day > 31) return undefined;
-    return `${name} ${enOrdinal(day)}, ${enInteger(year)}`;
-  },
-  time: (hours, minutes, seconds) => {
-    if (hours === 24 && minutes === 0) return "midnight";
-    const hour = enInteger(hours);
-    const clock = minutes === 0 ? `${hour} o'clock` : `${hour} ${minutes < 10 ? `oh ${enInteger(minutes)}` : enInteger(minutes)}`;
-    if (seconds === undefined) return clock;
-    return `${clock} and ${enInteger(seconds)} ${seconds === 1 ? "second" : "seconds"}`;
-  },
-  ordinal: enOrdinal,
-  magnitudes: [
-    [/thousand|k\b/, "thousand"],
-    [/million|M\b/, "million"],
-    [/billion|bn\b|B\b/, "billion"],
-    [/trillion/, "trillion"],
-  ],
-  units: [
-    [/%/, { gender: "n", one: "percent", many: "percent" }],
-    [/°\s?C/, { gender: "n", one: "degree Celsius", many: "degrees Celsius" }],
-    [/°\s?F/, { gender: "n", one: "degree Fahrenheit", many: "degrees Fahrenheit" }],
-    // An angle: what a device that moves says it turned.
-    [/°/, { gender: "n", one: "degree", many: "degrees" }],
-    [/km\/h/, { gender: "n", one: "kilometer per hour", many: "kilometers per hour" }],
-    [/km/, { gender: "n", one: "kilometer", many: "kilometers" }],
-    [/kg/, { gender: "n", one: "kilogram", many: "kilograms" }],
-    [/cm/, { gender: "n", one: "centimeter", many: "centimeters" }],
-  ],
-  currencies: {
-    $: { gender: "n", one: "dollar", many: "dollars", minor: { gender: "n", one: "cent", many: "cents" } },
-    "€": { gender: "n", one: "euro", many: "euros", minor: { gender: "n", one: "cent", many: "cents" } },
-    "£": { gender: "n", one: "pound", many: "pounds", minor: { gender: "n", one: "penny", many: "pence" } },
-  },
-};
-
-const BG_ONES = ["нула", "едно", "две", "три", "четири", "пет", "шест", "седем", "осем", "девет"];
-const BG_TEENS = [
-  "десет",
-  "единадесет",
-  "дванадесет",
-  "тринадесет",
-  "четиринадесет",
-  "петнадесет",
-  "шестнадесет",
-  "седемнадесет",
-  "осемнадесет",
-  "деветнадесет",
-];
-const BG_TENS = ["", "", "двадесет", "тридесет", "четиридесет", "петдесет", "шестдесет", "седемдесет", "осемдесет", "деветдесет"];
-const BG_HUNDREDS = ["", "сто", "двеста", "триста", "четиристотин", "петстотин", "шестстотин", "седемстотин", "осемстотин", "деветстотин"];
-const BG_MONTHS = ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"];
-/** Ordinals of 1–9, masculine: първи, втори …; the feminine ends in -а (първа, втора). */
-const BG_ORDINAL_ONES = ["", "първи", "втори", "трети", "четвърти", "пети", "шести", "седми", "осми", "девети"];
-
-/** 1 and 2 agree with what they count: един/два (masculine), една/две (feminine), едно/две (neuter). */
-function bgOne(n: number, gender: Gender): string {
-  if (n === 1) return gender === "m" ? "един" : gender === "f" ? "една" : "едно";
-  if (n === 2) return gender === "m" ? "два" : "две";
-  return BG_ONES[n] ?? String(n);
-}
-
-/** The parts of 1–999, in order: hundreds, tens, ones (a teen is one part). */
-function bgParts(n: number, gender: Gender): string[] {
-  const parts: string[] = [];
-  if (n >= 100) parts.push(BG_HUNDREDS[Math.floor(n / 100)] ?? "");
-  const rest = n % 100;
-  if (rest >= 20) {
-    parts.push(BG_TENS[Math.floor(rest / 10)] ?? "");
-    if (rest % 10 !== 0) parts.push(bgOne(rest % 10, gender));
-  } else if (rest >= 10) parts.push(BG_TEENS[rest - 10] ?? "");
-  else if (rest > 0) parts.push(bgOne(rest, gender));
-  return parts;
-}
-
-/** Bulgarian puts „и“ before the last part: двадесет и едно, сто и пет, хиляда сто и двадесет. */
-function bgJoin(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(" ")} и ${parts.at(-1)}`;
-}
-
-function bgIntegerParts(n: number, gender: Gender): string[] {
-  const parts: string[] = [];
-  const millions = Math.floor(n / 1_000_000);
-  const thousands = Math.floor((n % 1_000_000) / 1000);
-  if (millions > 0) parts.push(millions === 1 ? "един милион" : `${bgJoin(bgParts(millions, "m"))} милиона`);
-  if (thousands > 0) parts.push(thousands === 1 ? "хиляда" : `${bgJoin(bgParts(thousands, "f"))} хиляди`);
-  parts.push(...bgParts(n % 1000, gender));
-  return parts;
-}
-
-function bgInteger(n: number, gender: Gender = "n"): string {
-  if (n === 0) return "нула";
-  if (n >= 1_000_000_000) return digitByDigit(BG, String(n));
-  return bgJoin(bgIntegerParts(n, gender));
-}
-
-/**
- * The ordinal of `n` (masculine, or feminine for „година“): only its last part
- * changes — двадесет и първи, две хиляди двадесет и шеста. Undefined when the
- * last part is a round hundred or thousand, whose ordinal fuses with what is
- * before it.
- */
-function bgOrdinal(n: number, gender: "m" | "f"): string | undefined {
-  if (n <= 0 || n % 100 === 0) return undefined;
-  const parts = bgIntegerParts(n, "m");
-  const rest = n % 100;
-  const last = rest < 10 ? BG_ORDINAL_ONES[rest] : rest % 10 === 0 || rest < 20 ? `${parts.at(-1)}и` : BG_ORDINAL_ONES[rest % 10];
-  if (last === undefined) return undefined;
-  const word = gender === "f" ? `${last.slice(0, -1)}а` : last;
-  return bgJoin([...parts.slice(0, -1), word]);
-}
-
-const BG: Language = {
-  // Bulgarian groups thousands with a space and marks decimals with a comma (a point is read as one too).
-  number: String.raw`\d{1,3}(?:[  ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?`,
-  parse: (raw) => {
-    const [whole = "0", fraction] = raw.replace(/[  ]/g, "").split(/[.,]/);
-    return fraction === undefined ? { whole } : { whole, fraction };
-  },
-  integer: bgInteger,
-  // A masculine count ending in one takes the singular (двадесет и един градус), except eleven.
-  takesOne: (n) => n % 10 === 1 && n % 100 !== 11,
-  // Up to two digits with no leading zero are read as a number („три цяло и двадесет и пет“), others digit by digit.
-  decimal: (whole, fraction) =>
-    /^[1-9]\d?$/.test(fraction) ? `${whole} цяло и ${bgInteger(Number(fraction))}` : `${whole} цяло ${digitByDigit(BG, fraction)}`,
-  and: "и",
-  minus: "минус",
-  dot: "точка",
-  date: (year, month, day) => {
-    const name = BG_MONTHS[month - 1];
-    const dayWord = day >= 1 && day <= 31 ? bgOrdinal(day, "m") : undefined;
-    if (name === undefined || dayWord === undefined) return undefined;
-    const yearWord = bgOrdinal(year, "f");
-    return `${dayWord} ${name} ${yearWord === undefined ? `${bgInteger(year)} година` : `${yearWord} година`}`;
-  },
-  time: (hours, minutes, seconds) => {
-    if (hours === 24 && minutes === 0) return "полунощ";
-    const clock =
-      minutes === 0 ? `${bgInteger(hours, "m")} ${hours === 1 ? "час" : "часа"}` : `${bgInteger(hours, "m")} и ${bgInteger(minutes, "f")}`;
-    if (seconds === undefined) return clock;
-    return `${clock} и ${bgInteger(seconds, "f")} ${seconds === 1 ? "секунда" : "секунди"}`;
-  },
-  magnitudes: [
-    [/хиляди|хил\./, "хиляди"],
-    [/милиона|млн\./, "милиона"],
-    [/милиарда|млрд\./, "милиарда"],
-  ],
-  units: [
-    [/%/, { gender: "m", one: "процент", many: "процента" }],
-    [/°\s?C/, { gender: "m", one: "градус по Целзий", many: "градуса по Целзий" }],
-    [/°/, { gender: "m", one: "градус", many: "градуса" }],
-    [/км\/ч|km\/h/, { gender: "m", one: "километър в час", many: "километра в час" }],
-    [/км|km/, { gender: "m", one: "километър", many: "километра" }],
-    [/кг|kg/, { gender: "m", one: "килограм", many: "килограма" }],
-    [/см|cm/, { gender: "m", one: "сантиметър", many: "сантиметра" }],
-    [/лв\.?/, { gender: "m", one: "лев", many: "лева" }],
-  ],
-  currencies: {
-    $: { gender: "m", one: "долар", many: "долара", minor: { gender: "m", one: "цент", many: "цента" } },
-    "€": { gender: "n", one: "евро", many: "евро", minor: { gender: "m", one: "цент", many: "цента" } },
-    "£": { gender: "m", one: "паунд", many: "паунда", minor: { gender: "n", one: "пени", many: "пенса" } },
-  },
-};
