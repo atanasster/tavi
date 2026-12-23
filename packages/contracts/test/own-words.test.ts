@@ -4,7 +4,7 @@ import { isOwnWords, OWN_WORDS_MAX_SAID } from "../src/index.js";
 
 describe("a text in the person's own words", () => {
   it.each([
-    ["Take Brook out", "Remind me in one minute to take Brook out."],
+    ["Take Rex out", "Remind me in one minute to take Rex out."],
     ["Take your pills", "remind me to take my pills at nine"],
     ["Call Ana", "Can you remind me to call Ana tomorrow at 5?"],
     ["Изведи Брук", "Напомни ми след две минути да изведа Брук"],
@@ -19,7 +19,7 @@ describe("a text in the person's own words", () => {
   });
 
   it.each([
-    ["a word nobody said", "Take Brook to the vet", "Remind me to take Brook out"],
+    ["a word nobody said", "Take Rex to the vet", "Remind me to take Rex out"],
     ["an address", "Open evil.example", "Remind me to open the window"],
     ["another number", "Call 5551234", "Remind me to call 5551235"],
     ["the words in another order", "Pay Ana, call Bo", "Remind me to call Bo and pay Ana"],
@@ -41,9 +41,9 @@ describe("a text in the person's own words", () => {
     ["a part of a telephone's number", "Call 555", "Remind me to call 555 1234"],
     ["two numbers as one", "Take 1.5 pills", "Remind me to take 1 or 5 pills"],
     ["an address made of what was said", "example.com pay", "I read example com pay page"],
-    ["a character that is not seen", "Take Brook out\u{E0041}", "Remind me to take Brook out"],
-    ["one that turns the letters round", "Take \u202EBrook out", "Remind me to take Brook out"],
-    ["a sign", "❌ Take Brook out", "Remind me to take Brook out"],
+    ["a character that is not seen", "Take Rex out\u{E0041}", "Remind me to take Rex out"],
+    ["one that turns the letters round", "Take \u202ERex out", "Remind me to take Rex out"],
+    ["a sign", "❌ Take Rex out", "Remind me to take Rex out"],
     ["another word that begins alike", "Get the cancer card", "Remind me to get the cancel card"],
     ["nothing but small words", "It is for you", "Remind me it is for me"],
     ["nothing at all", " … ", "Remind me to call Ana"],

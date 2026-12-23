@@ -82,7 +82,9 @@ export interface SpeechStreamOptions {
   /** Whether this call may be approved by voice (`isVoiceApprovableCall`): its approval says so. */
   readonly voiceApprovable: (toolName: string, input: unknown) => boolean;
   /** An approval was sent to the device: the only ones `device decide` may answer. */
-  readonly asked: (approvalId: string) => void;
+  readonly asked: (event: ApprovalRequired) => void;
+  /** Whether what waits now comes on a card of the device's too, which has its own words (`onCard`): read as it is asked. */
+  readonly onCard?: () => boolean;
   /** Where the turn's chunks are noted, so what the person heard of it is known (`SpokenReplies.begin`), given its task. */
   readonly spoken?: (taskId: string) => SpokenTurn;
   /** The reply's first chunk closes at its first clause once it is `SHORT_FIRST_CLAUSE_CHARS` long (`voice.shortFirstChunk`). */
@@ -104,7 +106,7 @@ export interface SpeechStreamOptions {
   };
 }
 
-type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
+export type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
 
 /**
  * A block's mood tag taken off its text (`MoodTagReader`), and where what is left stands in the block: a chunk ends at
@@ -154,7 +156,7 @@ class TagTaken {
  * button answers, whether a "yes" may answer it, and not the call's input,
  * the rule it would save, or why it was asked, which stay on the owner.
  */
-function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): ApprovalRequired {
+function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean, onCard: boolean): ApprovalRequired {
   // Named, not spread: a field added to the event later reaches the device only once it is listed here.
   const { display } = event;
   return {
@@ -177,6 +179,7 @@ function spokenApproval(event: ApprovalRequired, voiceApprovable: boolean): Appr
     ...(display === undefined ? {} : { display: { title: display.title, ...(display.destructive === true ? { destructive: true } : {}) } }),
     ...(event.policyStopped === undefined ? {} : { policyStopped: event.policyStopped }),
     ...(voiceApprovable ? { voiceApprovable: true } : {}),
+    ...(onCard ? { onCard: true } : {}),
   };
 }
 
@@ -371,8 +374,11 @@ export function speechStream(language: Locale, options: SpeechStreamOptions): Sp
       const phrase = MODEL_UNAVAILABLE_CODES.has(event.errorCode) ? "modelUnavailable" : "turnFailed";
       said.push(ephemeral(event, devicePhrasesIn(language)[phrase], { phrase }));
     }
-    if (event.kind === "approval.required") options.asked(event.approvalId);
-    const out = event.kind === "approval.required" ? spokenApproval(event, options.voiceApprovable(event.toolName, event.input)) : event;
+    if (event.kind === "approval.required") options.asked(event);
+    const out =
+      event.kind === "approval.required"
+        ? spokenApproval(event, options.voiceApprovable(event.toolName, event.input), options.onCard?.() === true)
+        : event;
     const done = TURN_ENDS.has(event.kind);
     if (done) spoken?.end();
     return { events: PASSED.has(event.kind) ? [...said, out] : said, done };

@@ -1833,7 +1833,7 @@ describe("the taint step in the workflow", () => {
   });
 
   it("keeps what was just said to a device without asking, after a page too, and asks in any other chat", async () => {
-    const said = "Remind me to take Brook out";
+    const said = "Remind me to take Rex out";
     const turns = async (operationKey: string, value: string, second = said, more: Partial<InvocationContext> = {}, again?: string) => {
       const ran: string[] = [];
       const { model } = stepModel([
@@ -1853,27 +1853,27 @@ describe("the taint step in the workflow", () => {
       });
       return { ran, asked: (next.outcome.interrupt?.requests ?? []).map((request) => request.gateReason) };
     };
-    expect(await turns("device:mini:u", "Take Brook out")).toEqual({
-      ran: ["fixture.page:", "fixture.remember:Take Brook out"],
+    expect(await turns("device:mini:u", "Take Rex out")).toEqual({
+      ran: ["fixture.page:", "fixture.remember:Take Rex out"],
       asked: [],
     });
     for (const [operationKey, value, second] of [
-      ["op-own-", "Take Brook out", said],
+      ["op-own-", "Take Rex out", said],
       ["device:mini:u", "Send Ana the code", said],
       // Said in an earlier turn is not said now.
-      ["device:mini:u", "Take Brook out", "And what is the weather?"],
+      ["device:mini:u", "Take Rex out", "And what is the weather?"],
     ] as const)
       expect(await turns(operationKey, value, second), `${operationKey} ${value} ${second}`).toEqual({
         ran: ["fixture.page:"],
         asked: ["tainted-persist"],
       });
     // Typed in the web page the person is where the card is; and said once, it is kept once.
-    expect(await turns("device:mini:u", "Take Brook out", said, { frontEnd: "web" })).toEqual({
+    expect(await turns("device:mini:u", "Take Rex out", said, { frontEnd: "web" })).toEqual({
       ran: ["fixture.page:"],
       asked: ["tainted-persist"],
     });
-    expect(await turns("device:mini:u", "Take Brook out", said, {}, "Take Brook out")).toEqual({
-      ran: ["fixture.page:", "fixture.remember:Take Brook out"],
+    expect(await turns("device:mini:u", "Take Rex out", said, {}, "Take Rex out")).toEqual({
+      ran: ["fixture.page:", "fixture.remember:Take Rex out"],
       asked: ["tainted-persist"],
     });
   });

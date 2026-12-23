@@ -74,6 +74,24 @@ describe("the devices served by name", () => {
     expect(refused.err).toContain('no device is called "kitchen"');
   });
 
+  it("lets a device approve on its screen only while its person says so, whatever it is called", async () => {
+    const directory = directories.create();
+    await run(directory, "add", "mini-tavi");
+    expect((await run(directory, "list")).out).toContain("approves nothing");
+    expect((await run(directory, "approvals", "mini-tavi", "on")).code).toBe(EXIT.ok);
+    expect((await run(directory, "rename", "mini-tavi", "Desk")).code).toBe(EXIT.ok);
+    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "Desk", approves: true }]);
+    expect((await run(directory, "list")).out).toContain("approves on its screen");
+    expect((await run(directory, "approvals", "mini-tavi", "off")).code).toBe(EXIT.ok);
+    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "Desk" }]);
+    expect((await run(directory, "approvals", "kitchen", "on")).err).toContain('no device is called "kitchen"');
+    // One removed and added again starts with nothing allowed.
+    await run(directory, "approvals", "mini-tavi", "on");
+    await run(directory, "remove", "mini-tavi");
+    await run(directory, "add", "mini-tavi");
+    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "mini-tavi" }]);
+  });
+
   it("refuses a device whose socket's path would be too long to open", async () => {
     const directory = join(directories.create(), "a-long-way-down-in-some-other-folder");
     const refused = await run(directory, "add", "x".repeat(32));
@@ -84,6 +102,8 @@ describe("the devices served by name", () => {
   it("asks for what a command misses, and takes no more", () => {
     expect(() => parseDevice(["add"])).toThrow("needs the device's id");
     expect(() => parseDevice(["rename", "mini-tavi"])).toThrow("needs its new name");
+    expect(() => parseDevice(["approvals", "mini-tavi", "always"])).toThrow("takes on or off");
+    expect(() => parseDevice(["approvals", "mini-tavi"])).toThrow("on or off");
     expect(() => parseDevice(["remove", "a", "b"])).toThrow("takes the device's id only");
     expect(() => parseDevice(["list", "a"])).toThrow("takes no positional arguments");
   });

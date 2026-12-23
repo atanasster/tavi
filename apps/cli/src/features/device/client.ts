@@ -37,7 +37,14 @@ import {
 } from "./audio.js";
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
 import { deviceStateDirectoryOf } from "./state.js";
-import { addNamedDevice, namedDeviceFolder, readNamedDevices, removeNamedDevice, renameNamedDevice } from "./named.js";
+import {
+  addNamedDevice,
+  namedDeviceFolder,
+  readNamedDevices,
+  removeNamedDevice,
+  renameNamedDevice,
+  setNamedDeviceApprovals,
+} from "./named.js";
 import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
@@ -110,6 +117,8 @@ export async function deviceCliCommand(
         return await listDevices(options, io, host);
       case "rename":
         return renameDevice(options, io);
+      case "approvals":
+        return setApprovals(options, io);
       case "remove":
         return removeDevice(options, io);
     }
@@ -161,8 +170,8 @@ async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io:
       ? "no device is served by name: add one with tavi device add <id>\n"
       : devices
           .map(
-            ({ id, name, folder, answers }) =>
-              `${id}\t${name}\t${answers ? "the owner answers" : "no owner answers: start or restart tavi serve"}\t${folder}\n`,
+            ({ id, name, approves, folder, answers }) =>
+              `${id}\t${name}\t${answers ? "the owner answers" : "no owner answers: start or restart tavi serve"}\t${approves === true ? "approves on its screen" : "approves nothing"}\t${folder}\n`,
           )
           .join(""),
   );
@@ -172,6 +181,19 @@ async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io:
 function renameDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
   const device = renameNamedDevice(options.dataDirectory, options.deviceId ?? "", options.deviceName ?? "");
   print(io, options, { device }, `${device.id} is called ${device.name}: its chat takes the name when it next speaks\n`);
+  return EXIT.ok;
+}
+
+function setApprovals(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
+  const device = setNamedDeviceApprovals(options.dataDirectory, options.deviceId ?? "", options.deviceApprovals === true);
+  print(
+    io,
+    options,
+    { device },
+    device.approves === true
+      ? `${device.id} may approve changes to your reminders and to-dos: anyone who can press its buttons can\n`
+      : `${device.id} approves nothing: what waits for you is decided in the web UI\n`,
+  );
   return EXIT.ok;
 }
 

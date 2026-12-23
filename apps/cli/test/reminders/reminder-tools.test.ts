@@ -33,7 +33,7 @@ afterEach(() => directories.cleanup());
 
 const NOW = new Date("2026-10-01T10:00:00.000Z"); // Thursday
 
-async function fixture() {
+async function fixture(clock: { now: Date } = { now: NOW }) {
   const directory = directories.create("tavi-reminder-tools-");
   const store = await SqliteStore.open({ databasePath: join(directory, "tavi.sqlite"), artifactsDirectory: join(directory, "artifacts") });
   const repositories = store.asPort().repositories;
@@ -66,10 +66,13 @@ async function fixture() {
   });
   const registry = new ToolRegistry();
   let serial = 0;
+  /** What a device's screen was told is set. */
+  const set: string[] = [];
   registerReminderTools(registry, {
     repositories,
     isLocalConnection: (connectionId) => connectionId.startsWith("local:"),
-    now: () => NOW,
+    now: () => clock.now,
+    reminderSet: (reminder) => void set.push(reminder.reminderId),
     newId: () => `id-${(serial += 1)}`,
   });
   const context = (principalId: string, runId: string): InvocationContext => ({
@@ -85,10 +88,43 @@ async function fixture() {
       signal: AbortSignal.timeout(5_000),
       ...(contextLabel === undefined ? {} : { contextLabel }),
     });
-  return { store, repositories, registry, context, call };
+  return { store, repositories, registry, context, call, set };
 }
 
 const dentist = { text: "Dentist appointment", when: { kind: "event", at: "2026-10-05T10:00+02:00" }, operationKey: "dentist" } as const;
+
+describe("a reminder some minutes from now", () => {
+  it("is counted from when it is set, however long the person took to allow it", async () => {
+    const clock = { now: NOW };
+    const { call, context, store, set } = await fixture(clock);
+    try {
+      const asked = { text: "Call Ana", when: { kind: "in", minutes: 2 }, operationKey: "ana" };
+      clock.now = new Date(NOW.getTime() + 50_000);
+      const made = (await call("create", asked, context("alice", "t-chat"))) as { output: { nextFireAt: string } };
+      expect(JSON.stringify(made)).toContain("2026-10-01T10:02:50.000Z");
+      expect(set).toHaveLength(1);
+      // The same call again makes no second one, and is no news to a screen.
+      clock.now = new Date(NOW.getTime() + 60_000);
+      expect(JSON.stringify(await call("create", asked, context("alice", "t-chat")))).toContain("2026-10-01T10:02:50.000Z");
+      expect(set).toHaveLength(1);
+      const change = { reminderId: set[0], when: { kind: "in", minutes: 30 } };
+      expect(JSON.stringify(await call("update", change, context("alice", "t-chat")))).toContain('"changed":true');
+      // The same change a moment later is the same half hour, and not a new one.
+      clock.now = new Date(NOW.getTime() + 90_000);
+      const again = JSON.stringify(await call("update", change, context("alice", "t-chat")));
+      expect(again).toContain('"changed":false');
+      expect(again).toContain("2026-10-01T10:31:00.000Z");
+      clock.now = new Date(NOW.getTime() + 60_000);
+      const spoken = { text: "Call Ivo", inMinutes: 10, operationKey: "ivo" };
+      expect(JSON.stringify(await call("spoken", spoken, context("alice", "t-chat")))).toContain("2026-10-01T10:11:00.000Z");
+      await expect(call("spoken", { ...spoken, daily: "08:00", operationKey: "two" }, context("alice", "t-chat"))).rejects.toThrow(
+        "give one of at, inMinutes or daily",
+      );
+    } finally {
+      store.close();
+    }
+  });
+});
 
 describe("reminders.create", () => {
   it("names every repeat there is, and tells the model to say so when asked for another, promising no one-off that reschedules itself", async () => {

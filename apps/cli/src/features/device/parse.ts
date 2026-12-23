@@ -17,7 +17,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. `add|list|rename|remove`: the devices an ordinary owner serves by name. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. `add|list|rename|approvals|remove`: the devices an ordinary owner serves by name. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -33,6 +33,7 @@ const DEVICE_ACTIONS = [
   "add",
   "list",
   "rename",
+  "approvals",
   "remove",
   "ui",
 ] as const;
@@ -46,6 +47,7 @@ type DeviceAction = Exclude<DeviceActionName, "ui">;
 const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefined>> = {
   add: ["the device's id"],
   rename: ["the device's id", "its new name"],
+  approvals: ["the device's id", "on or off"],
   remove: ["the device's id"],
 };
 
@@ -134,7 +136,8 @@ Actions:
                              speaks in an ordinary chat of its own, titled
                              with its name, can do what a typed chat can
                              (tools.voiceCore, once set, limits it), and
-                             approves nothing. It gets a device folder of its
+                             approves nothing until you let it (approvals). It
+                             gets a device folder of its
                              own, <data-dir>/devices/<id>, for its sidecar.
                              Restart tavi serve to open it
   list                       The devices served by name, their folders, and
@@ -142,6 +145,11 @@ Actions:
   rename <id> <name>         Call a device something else. Its id, folder and
                              chat stay; the chat takes the name when the
                              device next speaks, unless you retitled it
+  approvals <id> on|off      Whether a device with a screen may approve what
+                             waits for you, with its buttons: changes to your
+                             own reminders and to-dos, and nothing else. Off
+                             until you turn it on, since anyone in the room
+                             can press them
   remove <id>                Serve a device no longer, from its next request.
                              Its chat stays
   ui                         The web UI for setup and approvals, as tavi ui
@@ -260,6 +268,8 @@ export interface DeviceCliOptions {
   /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
   readonly deviceId?: string;
   readonly deviceName?: string;
+  /** (approvals) Whether that device may approve on its screen. */
+  readonly deviceApprovals?: boolean;
   readonly deviceDirectory?: string;
   readonly group?: string;
   readonly manifest?: string;
@@ -399,6 +409,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     add: ["--name", "--format", "--data-dir"],
     list: ["--format", "--data-dir"],
     rename: ["--format", "--data-dir"],
+    approvals: ["--format", "--data-dir"],
     remove: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
@@ -446,6 +457,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (action === "ui") return deviceUi(flags);
   const missing = NAMED_DEVICE_ARGUMENTS[action]?.[positionals.length];
   if (missing !== undefined) throw new UsageError(`device ${action} needs ${missing}`, DEVICE_USAGE);
+  if (action === "approvals" && positionals[1] !== "on" && positionals[1] !== "off")
+    throw new UsageError("device approvals takes on or off", DEVICE_USAGE);
   const format = flags.get("--format");
   if (format !== undefined && format !== "text" && format !== "json") throw new UsageError("--format must be text or json", DEVICE_USAGE);
   const group = flags.get("--group");
@@ -573,6 +586,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         utterances: action === "simulate" ? positionals : undefined,
         deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined ? undefined : positionals[0],
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
+        deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,

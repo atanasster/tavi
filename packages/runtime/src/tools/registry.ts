@@ -184,6 +184,7 @@ export class ToolRegistry implements ToolRegistryPort {
         promptGuidance: origin === "built-in" ? registration.promptGuidance : undefined,
         // A built-in's word that a "yes" on a spoken device may approve it; a plugin's tool is approved with the button.
         voiceApprovable: origin === "built-in" ? registration.voiceApprovable : undefined,
+        deviceApprovable: origin === "built-in" ? registration.deviceApprovable : undefined,
         // A built-in's compact spoken form; a plugin's tool is offered wherever it is allowed.
         voiceOnly: origin === "built-in" ? registration.voiceOnly : undefined,
         // A built-in's filler while a call runs long on a spoken device; a plugin's tool gets the generic pool.
@@ -270,6 +271,7 @@ export class ToolRegistry implements ToolRegistryPort {
         promptGuidance: parsed.data.promptGuidance,
         proves: parsed.data.proves,
         voiceApprovable: parsed.data.voiceApprovable,
+        deviceApprovable: parsed.data.deviceApprovable,
         voiceOnly: parsed.data.voiceOnly,
         voiceFiller: parsed.data.voiceFiller,
         assess: registration.assess,

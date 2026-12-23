@@ -48,7 +48,7 @@ export const sinceDeviceProtocol = <Schema extends z.ZodType>(version: number, s
 
 /** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  settings: { "capabilities.hints": 10 },
+  settings: { "capabilities.hints": 10, "capabilities.cards": 13 },
   wake: { source: 10 },
   utterance: { source: 10 },
   partial: { source: 10 },
@@ -56,6 +56,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   // The whole action is 11's: its one field stands for it.
   brief: { taskId: 11 },
   notice: { noticeId: 12 },
+  card: { cardId: 13 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -577,6 +578,25 @@ export const DEVICE_NOTICE_LATER_MINUTES = 10;
 export const DeviceNoticeResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceNoticeResult = z.infer<typeof DeviceNoticeResultSchema>;
 
+/**
+ * What a card on a small screen is (`device.card`): `ask`, a call that waits for the person's yes; `careful`, one that
+ * cannot be undone, which starts on no; `set`, a reminder just made there, with a way back; `undone`, that way taken;
+ * `app`, something only the app may approve; `gone`, no card any more.
+ */
+export const DEVICE_CARDS = ["ask", "careful", "set", "undone", "app", "gone"] as const;
+export type DeviceCardKind = (typeof DEVICE_CARDS)[number];
+/** The most characters of a card's words, and of the note under them. */
+export const DEVICE_CARD_TITLE_MAX = 80;
+export const DEVICE_CARD_NOTE_MAX = 30;
+/** How long a card that waits for an answer stays: after that its request is the app's alone. */
+export const DEVICE_CARD_ASK_SECONDS = 60;
+/** What the person made of a card: `yes` allows the call, or keeps the reminder; `no` refuses it, or takes the reminder back. */
+export const DEVICE_CARD_ANSWERS = ["yes", "no"] as const;
+export type DeviceCardAnswer = (typeof DEVICE_CARD_ANSWERS)[number];
+/** What `device card` answers. `recorded: false`: the card is not this device's, is over, or was settled elsewhere. */
+export const DeviceCardResultSchema = z.object({ recorded: z.boolean() });
+export type DeviceCardResult = z.infer<typeof DeviceCardResultSchema>;
+
 /** The furthest one `device clock` step moves the owner's clock: a year and a day, in milliseconds. */
 export const DEVICE_CLOCK_ADVANCE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
 
@@ -722,6 +742,12 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     z.strictObject({ action: z.literal("notice"), noticeId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_NOTICE_ANSWERS) }),
   ),
   /**
+   * What the person at a named device made of a card on its screen (`device.card`, device protocol 13), once. An
+   * `ask` or `careful` card's yes approves the call it shows, where the person lets that device approve
+   * (`tavi device approvals`).
+   */
+  sinceDeviceProtocol(13, z.strictObject({ action: z.literal("card"), cardId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_CARD_ANSWERS) })),
+  /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
    * confirm button, by voice ("yes", "no"), or by touch on the device's own
@@ -746,6 +772,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
         kinds: z.array(z.string().regex(SENSOR_KIND_PATTERN)).max(SENSOR_MAX_CAPABILITIES),
         /** Device protocol 10: it takes recognition hints (`hints`, `device.hints`). */
         hints: sinceDeviceProtocol(10, z.boolean().optional()),
+        /** Device protocol 13: it has a screen for cards, and a way to answer one (`device.card`). */
+        cards: sinceDeviceProtocol(13, z.boolean().optional()),
       })
       .optional(),
   }),
@@ -978,6 +1006,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   sensor: DeviceSensorResultSchema,
   report: DeviceSensorResultSchema,
   notice: DeviceNoticeResultSchema,
+  card: DeviceCardResultSchema,
   simulate: DeviceSimulateResultSchema,
   clock: DeviceClockResultSchema,
 } as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
@@ -998,10 +1027,13 @@ export const DEVICE_ANSWER_SCHEMAS = {
  * - 12: a reminder said on the device it was asked of: the `device.notice` event on its watch, and what came of it
  *   (`device notice`); and the numbers a device keeps on its screen, the `device.live` event there. Both events go
  *   only to a connection that agreed 12.
+ * - 13: a named device's small screen asks for an approval, and shows a reminder just made there: the `device.card`
+ *   event on its watch, what the person made of it (`device card`), and that it has such a screen
+ *   (`capabilities.cards`). An `approval.required` whose words come on a card says so (`onCard`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 12;
+export const DEVICE_PROTOCOL_VERSION = 13;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

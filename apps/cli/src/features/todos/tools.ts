@@ -306,6 +306,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
       effect: name === "list" ? "read-only" : "mutating",
       // Removing ends a to-do for good; a second removal changes nothing more.
       ...(name === "remove" ? { annotations: { destructive: true, idempotent: true } } : {}),
+      ...(name === "list" ? {} : { deviceApprovable: true }),
       requiredPermissions: ["tools.invoke"],
       inputSchema: schema,
       ...(assess === undefined ? {} : { assess }),

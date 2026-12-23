@@ -1,5 +1,6 @@
 import type { SpokenBriefs } from "../features/device/brief.js";
 import type { LiveNumbers } from "../features/device/live.js";
+import type { DeviceCards } from "../features/device/cards.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
 import type { SpokenReplies } from "../features/device/heard.js";
@@ -717,6 +718,7 @@ export interface TaviRuntime {
   readonly spokenBriefs: SpokenBriefs;
   /** What a named device is told unasked: its reminders, as they fall due (`device.notice`). */
   readonly deviceNotices: DeviceNotices;
+  readonly deviceCards: DeviceCards;
   /** The numbers a named device keeps on its screen (`device.live`). */
   readonly deviceLive: LiveNumbers;
   /** Admissions in flight through the decorator, so shutdown can drain them. */

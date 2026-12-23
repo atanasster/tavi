@@ -1380,7 +1380,10 @@ async function openNamedDevices(
   }
 }
 
-/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`), and no camera for the owner. */
+/** The device protocol a named device is asked on its own screen from (`device.card`). */
+const CARDS_SINCE = 13;
+
+/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`), and no camera for the owner. */
 function watchNamedDevice(
   runtime: TaviRuntime,
   connection: IpcConnection,
@@ -1388,6 +1391,8 @@ function watchNamedDevice(
   deviceId: string,
   workspaceId: string,
   protocolVersion: number,
+  /** Whether the device said it has a screen for cards. */
+  screen: () => boolean,
 ): { readonly subscriptionId: string } {
   const subscriptionId = prefixedId("sub");
   // A connection watches once, as the owner's own device does.
@@ -1416,6 +1421,13 @@ function watchNamedDevice(
           runtime.deviceLive.watch(deviceId, workspaceId, (numbers) =>
             connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.live", numbers: [...numbers] }),
           ),
+          ...(protocolVersion < CARDS_SINCE
+            ? []
+            : [
+                runtime.deviceCards.watch(deviceId, workspaceId, screen, (card) =>
+                  connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.card", ...card }),
+                ),
+              ]),
         ];
   const release = (): void => {
     for (const stop of releases) stop();
@@ -1569,7 +1581,10 @@ function openSubscription(
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
     // What a named device says is its own: the owner's bodies, captions and cards show nothing of it.
-    if (namedConnections.has(connection)) {
+    const device = namedConnections.get(connection);
+    if (device !== undefined) {
+      // However it was settled, here or in the app, its card is over.
+      if (spoken.done || spoken.events.some((out) => out.kind === "approval.settled")) runtime.deviceCards.settled(device.id);
       if (spoken.done) ended.add(subscriptionId);
       return sent && !spoken.done;
     }
@@ -3182,7 +3197,11 @@ function spokenOptions(
   operationKey?: string,
   connection?: IpcConnection,
 ): SpeechStreamOptions {
-  const named = connection !== undefined && namedConnections.has(connection);
+  const device = connection === undefined ? undefined : namedConnections.get(connection);
+  const named = device !== undefined;
+  // A card reaches a device that watches, which it may begin, or stop, in the middle of a turn.
+  const takesCards = connection !== undefined && named && deviceProtocolVersionOf(connection) >= CARDS_SINCE;
+  const onCard = (): boolean => takesCards && runtime.deviceCards.watched(device.id);
   return {
     fromStart,
     ...voice,
@@ -3201,9 +3220,14 @@ function spokenOptions(
         }),
     voiceApprovable: named ? () => false : voiceApprovableOn(runtime),
     filler: { delayMs: FILLER_DELAY_MS, choose: fillerChooserOf(runtime), stillWorkingMs: STILL_WORKING_AFTER_MS },
-    asked: (approvalId) => {
-      // A named device answers no approval, so none is noted as asked of one.
-      if (named) return;
+    onCard,
+    asked: (event) => {
+      // A named device answers on a card, where it has one, and never with `device decide`.
+      if (device !== undefined) {
+        if (onCard()) runtime.deviceCards.asked(device.id, event);
+        return;
+      }
+      const { approvalId } = event;
       state.deviceAsked.delete(approvalId);
       state.deviceAsked.add(approvalId);
       for (const oldest of state.deviceAsked) {
@@ -4475,9 +4499,9 @@ async function dispatchCommand(
                 speechStream(locale, {
                   ...options,
                   waitingOn,
-                  asked: (approvalId) => {
+                  asked: (event) => {
                     askedAgain = true;
-                    options.asked(approvalId);
+                    options.asked(event);
                   },
                 }),
               );
@@ -4730,9 +4754,41 @@ async function dispatchCommand(
         return await deviceCommand(
           namedDeviceDependencies(deps, named, {
             homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
-            startTurn: deps.startTurn,
-            watchCamera: () => watchNamedDevice(runtime, connection, requestId, named.id, workspaceId, protocolVersion),
+            startTurn: async (...turn) => {
+              // Something new was said: what waited for a yes is refused by it, and its card goes at once.
+              runtime.deviceCards.talked(named.id);
+              return await deps.startTurn(...turn);
+            },
+            stopTurn: async (home) => {
+              // "Stop" is no yes either: what waits is the app's from now on.
+              runtime.deviceCards.talked(named.id);
+              return await deps.stopTurn(home);
+            },
+            watchCamera: () =>
+              watchNamedDevice(
+                runtime,
+                connection,
+                requestId,
+                named.id,
+                workspaceId,
+                protocolVersion,
+                () => sensorStateOf(named).cardsTaken,
+              ),
             answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
+            answerCard: async (cardId, answer) =>
+              await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {
+                const decided = await decideRound(decisionDependencies(runtime, await ownerTarget()), {
+                  taskId,
+                  workspaceId,
+                  expectedSteps: steps,
+                  verdict: approved ? "approve" : "reject",
+                  decidedBy: `device:${named.id}`,
+                  via: "device",
+                });
+                if (!decided.ok)
+                  runtime.logger.warn("a card's answer was not taken", { device: named.id, taskId, code: decided.error.code });
+                return decided.ok;
+              }),
             warn: deviceChats.warn,
           }),
           value,

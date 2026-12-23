@@ -15,6 +15,7 @@ import {
   type DeviceQosLevel,
   type DeviceSimulateResult,
   type DeviceBriefResult,
+  type DeviceCardAnswer,
   type DeviceNoticeAnswer,
   type DeviceNoticeResult,
   type DeviceClockResult,
@@ -216,6 +217,8 @@ export interface DeviceCommandDependencies {
   readonly briefs?: Pick<SpokenBriefs, "make" | "stop">;
   /** What came of a notice the watch brought (`device notice`); absent for a device that is sent none. */
   readonly answerNotice?: (noticeId: string, answer: DeviceNoticeAnswer) => Promise<boolean>;
+  /** What the person made of a card the watch brought (`device card`); absent for a device that is sent none. */
+  readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /**
@@ -376,6 +379,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (input.capabilities !== undefined) {
       deps.sensors.capabilities = input.capabilities.kinds;
       deps.sensors.hintsTaken = input.capabilities.hints === true;
+      deps.sensors.cardsTaken = input.capabilities.cards === true;
     }
     const hints = await deps.hintsOf?.();
     const scheduler = deps.schedulerStatus?.();
@@ -423,6 +427,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   if (input.action === "notice")
     return { ok: true, result: { recorded: (await deps.answerNotice?.(input.noticeId, input.answer)) ?? false } };
+  if (input.action === "card") return { ok: true, result: { recorded: (await deps.answerCard?.(input.cardId, input.answer)) ?? false } };
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.

@@ -15,6 +15,7 @@ import {
 import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/schedule-scheduler";
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
+import { createDeviceCards } from "../features/device/cards.js";
 import { createDeviceNotices } from "../features/device/notices.js";
 import { finnhubReader } from "../features/prices/finnhub.js";
 import { registerPriceTools } from "../features/prices/tools.js";
@@ -60,6 +61,7 @@ export function composeSchedules(composed: RoutinesContext) {
     overrides,
     persistencePort,
     providerFailures,
+    redactionOn,
     routineControl,
     routineNews,
     routineRuns,
@@ -183,6 +185,19 @@ export function composeSchedules(composed: RoutinesContext) {
     isLocalConnection: isLocalConnectionId,
     now: () => new Date(clock.now()),
     newId: () => clock.newId("reminder").replace(/^reminder-/, ""),
+    reminderSet: (reminder) => deviceCards.reminderSet(reminder),
+  });
+  // What a named device's small screen asks the person there, and shows them of what they just set.
+  const deviceCards = createDeviceCards({
+    dataDirectory: options.dataDirectory,
+    repositories: persistencePort.repositories,
+    tools,
+    localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
+    zoneOf: async (workspaceId) => await workspaceZone.zoneOf(workspaceId),
+    masks: async (workspaceId) => await redactionOn(workspaceId),
+    now: () => clock.now(),
+    newId: () => clock.newId("card"),
+    warn: (message, fields) => logger.warn(message, fields),
   });
   // To-dos share the reminders store, and where a due time is said.
   registerTodoTools(tools, {
@@ -426,6 +441,7 @@ export function composeSchedules(composed: RoutinesContext) {
   return {
     deviceLive,
     deviceNotices,
+    deviceCards,
     reminderTargets,
     scheduleDependencies,
     startReminderTask,

@@ -20,7 +20,11 @@ const said = (spoken: SpokenEvents): string[] => [
 /** A device's stream in English, on which a lamp may be switched by voice. */
 const sentApprovals: string[] = [];
 const spoken = (fromStart: boolean) =>
-  speechStream("en", { fromStart, voiceApprovable: (toolName) => toolName === "house.lamp", asked: (id) => sentApprovals.push(id) });
+  speechStream("en", {
+    fromStart,
+    voiceApprovable: (toolName) => toolName === "house.lamp",
+    asked: ({ approvalId }) => sentApprovals.push(approvalId),
+  });
 
 describe("speechStream", () => {
   it("passes an approval with what to say and whether a yes may answer it, never the call's input or the rule it saves", () => {

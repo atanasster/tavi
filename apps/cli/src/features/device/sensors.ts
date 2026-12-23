@@ -36,6 +36,8 @@ export interface SensorState {
   lastActed: SensorDecisionLine | undefined;
   /** Whether the sidecar said it takes recognition hints (`settings`' `capabilities.hints`), once it said what it can do. */
   hintsTaken: boolean | undefined;
+  /** Whether the sidecar said it has a screen for cards (`settings`' `capabilities.cards`). */
+  cardsTaken: boolean;
   /** The last request acted on from a direction, rounded to 5°, on the monotonic clock: what a "stop" or "not you" soon after dismisses. */
   lastVoice: { readonly azimuthDeg: number; readonly atMs: number } | undefined;
   /** Speech not acted on since the owner started, for where it came from: by sector (`formatVoiceSector`), and by beam. */
@@ -59,6 +61,7 @@ function createSensorState(): SensorState {
     capabilities: undefined,
     lastActed: undefined,
     hintsTaken: undefined,
+    cardsTaken: false,
     lastVoice: undefined,
     ignoredSpeech: { total: 0, sectors: new Map(), beams: 0 },
   };

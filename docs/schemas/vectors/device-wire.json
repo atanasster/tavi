@@ -141,7 +141,7 @@
   "sessionAbout": "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. The session also uses what device protocol 10 added: an utterance's source, answered ignored, and a device.hints event. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope, and a field a later version added (source, capabilities.hints) refused INVALID_INPUT. screenSession: a screen renderer's connection, whose hello says client display (device protocol 10 and later): a request that is not device display, device input or unsubscribe is answered NOT_AUTHORIZED, before it attaches. refusedHellos: a hello naming a version outside that range, which the owner answers by closing the connection. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
   "files": {
     "device.json": {
-      "protocolVersion": 12,
+      "protocolVersion": 13,
       "minProtocolVersion": 9,
       "sessionId": "dev-session-1",
       "endpoint": "/run/tavi-device/device.sock",
@@ -158,11 +158,11 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 12,
+        "protocolVersion": 13,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":12,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":13,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
     },
     {
       "from": "owner",
@@ -170,14 +170,14 @@
       "valid": true,
       "frame": {
         "type": "ready",
-        "protocolVersion": 12,
+        "protocolVersion": 13,
         "sessionId": "dev-session-1",
         "features": [
           "device",
           "unsubscribe"
         ]
       },
-      "line": "{\"type\":\"ready\",\"protocolVersion\":12,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+      "line": "{\"type\":\"ready\",\"protocolVersion\":13,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
     },
     {
       "from": "device",
@@ -441,6 +441,84 @@
       "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":5,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.live\",\"numbers\":[]}}"
     },
     {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 6,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.card",
+          "cardId": "card-0001",
+          "card": "ask",
+          "title": "Add “eggs” to your to-dos",
+          "note": "After a web search",
+          "say": "Add eggs to your to-dos. Shall I?",
+          "lang": "en",
+          "seconds": 60
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":6,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.card\",\"cardId\":\"card-0001\",\"card\":\"ask\",\"title\":\"Add “eggs” to your to-dos\",\"note\":\"After a web search\",\"say\":\"Add eggs to your to-dos. Shall I?\",\"lang\":\"en\",\"seconds\":60}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "c1",
+        "command": "device",
+        "payload": {
+          "action": "card",
+          "cardId": "card-0001",
+          "answer": "yes"
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"c1\",\"command\":\"device\",\"payload\":{\"action\":\"card\",\"cardId\":\"card-0001\",\"answer\":\"yes\"}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "c1",
+        "ok": true,
+        "result": {
+          "recorded": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"c1\",\"ok\":true,\"result\":{\"recorded\":true}}"
+    },
+    {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 7,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.card",
+          "cardId": "card-0001",
+          "card": "gone",
+          "lang": "en"
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":7,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.card\",\"cardId\":\"card-0001\",\"card\":\"gone\",\"lang\":\"en\"}}"
+    },
+    {
       "from": "device",
       "definition": "Request",
       "valid": false,
@@ -677,6 +755,37 @@
         }
       },
       "line": "{\"type\":\"response\",\"requestId\":\"n1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"noticeId is device protocol 12; this connection agreed 9\"}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "c1",
+        "command": "device",
+        "payload": {
+          "action": "card",
+          "cardId": "card-0001",
+          "answer": "yes"
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"c1\",\"command\":\"device\",\"payload\":{\"action\":\"card\",\"cardId\":\"card-0001\",\"answer\":\"yes\"}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "c1",
+        "ok": false,
+        "error": {
+          "code": "INVALID_INPUT",
+          "message": "cardId is device protocol 13; this connection agreed 9"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"c1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"cardId is device protocol 13; this connection agreed 9\"}}"
     }
   ],
   "screenSession": [
@@ -686,12 +795,12 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 12,
+        "protocolVersion": 13,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1",
         "client": "display"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":12,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":13,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
     },
     {
       "from": "owner",
@@ -699,14 +808,14 @@
       "valid": true,
       "frame": {
         "type": "ready",
-        "protocolVersion": 12,
+        "protocolVersion": 13,
         "sessionId": "dev-session-1",
         "features": [
           "device",
           "unsubscribe"
         ]
       },
-      "line": "{\"type\":\"ready\",\"protocolVersion\":12,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+      "line": "{\"type\":\"ready\",\"protocolVersion\":13,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
     },
     {
       "from": "device",
@@ -757,11 +866,11 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 13,
+        "protocolVersion": 14,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":13,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":14,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
     }
   ],
   "tooLong": {

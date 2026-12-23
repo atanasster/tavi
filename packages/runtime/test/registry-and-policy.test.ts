@@ -63,6 +63,15 @@ describe("ToolRegistry", () => {
     expect(registry.get("acme.echo")?.voiceApprovable).toBeUndefined();
   });
 
+  it("keeps a built-in's word that a device's own screen may approve it, and never a plugin's", () => {
+    const registry = new ToolRegistry();
+    const { sink: _sink, ...unstated } = baseDefinition;
+    registry.register({ ...baseDefinition, deviceApprovable: true, handler: async () => ({}) });
+    registry.registerExternal({ ...unstated, id: "acme.echo", deviceApprovable: true, handler: async () => ({}) });
+    expect(registry.get("fixture.echo")?.deviceApprovable).toBe(true);
+    expect(registry.get("acme.echo")?.deviceApprovable).toBeUndefined();
+  });
+
   it("keeps a built-in's filler for a spoken device, and never a plugin's", () => {
     const registry = new ToolRegistry();
     const { sink: _sink, ...unstated } = baseDefinition;

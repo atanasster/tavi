@@ -33,6 +33,7 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "timing",
   "brief",
   "notice",
+  "card",
   "sensor",
 ];
 const isMuteSwitch = (name: string | undefined): boolean => name === "mute.on" || name === "mute.off";
@@ -50,7 +51,8 @@ export function namedDeviceRefusal(device: ServedDevice, value: DevicePayload): 
   const refused = (code: string, message: string): DeviceAnswer => ({ ok: false, error: { code, message } });
   if (!readNamedDevices(device.dataDirectory).some((one) => one.id === device.id))
     return refused("NOT_AUTHORIZED", `${device.id} is no longer a device of this tavi: add it again with tavi device add`);
-  if (value.action === "decide") return refused("NOT_AUTHORIZED", "a named device approves nothing: decide it in the web UI");
+  if (value.action === "decide")
+    return refused("NOT_AUTHORIZED", "a named device answers what it is asked on its screen (device card): decide the rest in the web UI");
   if (
     !NAMED_DEVICE_ACTIONS.includes(value.action) ||
     (value.action === "sensor" && !isMuteSwitch(value.event ?? value.kind)) ||
@@ -156,7 +158,7 @@ export async function startDeviceTurn(
 export function namedDeviceDependencies(
   base: DeviceCommandDependencies,
   device: ServedDevice,
-  own: Pick<DeviceCommandDependencies, "homeOf" | "startTurn" | "watchCamera" | "answerNotice"> & {
+  own: Pick<DeviceCommandDependencies, "homeOf" | "startTurn" | "stopTurn" | "watchCamera" | "answerNotice" | "answerCard"> & {
     readonly warn: DeviceChatDependencies["warn"];
   },
 ): DeviceCommandDependencies {
@@ -174,7 +176,6 @@ export function namedDeviceDependencies(
     sensorRulesOf: base.sensorRulesOf,
     transcripts: base.transcripts,
     followTurn: base.followTurn,
-    stopTurn: base.stopTurn,
     stopTurnOf: base.stopTurnOf,
     homeBusy: base.homeBusy,
     spokenReplies: base.spokenReplies,
@@ -182,8 +183,10 @@ export function namedDeviceDependencies(
     markHeard: base.markHeard,
     homeOf: own.homeOf,
     startTurn: own.startTurn,
+    stopTurn: own.stopTurn,
     watchCamera: own.watchCamera,
     ...(own.answerNotice === undefined ? {} : { answerNotice: own.answerNotice }),
+    ...(own.answerCard === undefined ? {} : { answerCard: own.answerCard }),
     sensors: sensorStateOf(device),
     sensorHub: async () => await sensorHubOf(device),
     saveSwitches: async (switches) => {
@@ -201,6 +204,6 @@ export function namedDeviceDependencies(
     approvalOf: base.approvalOf,
     voiceApprovable: () => false,
     asked: () => false,
-    decide: async () => ({ ok: false, error: { code: "NOT_AUTHORIZED", message: "a named device approves nothing" } }),
+    decide: async () => ({ ok: false, error: { code: "NOT_AUTHORIZED", message: "a named device answers with device card" } }),
   };
 }

@@ -31,6 +31,10 @@ import {
   DEVICE_LIVE_MAX,
   DeviceLiveNumberSchema,
   DeviceNoticeIdSchema,
+  DEVICE_CARD_ASK_SECONDS,
+  DEVICE_CARD_NOTE_MAX,
+  DEVICE_CARD_TITLE_MAX,
+  DEVICE_CARDS,
   sinceDeviceProtocol,
 } from "./device-ipc.js";
 import { RecognitionHintsSchema } from "./recognition-hints.js";
@@ -75,6 +79,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.hints",
   "device.notice",
   "device.live",
+  "device.card",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -134,6 +139,9 @@ export const EVENT_TEXT_BOUNDS = {
   // A plugin's status line and notice.
   line: 200,
   notice: 2_000,
+  // What a card on a small screen says, and the line under it.
+  title: DEVICE_CARD_TITLE_MAX,
+  note: DEVICE_CARD_NOTE_MAX,
 } as const;
 
 /** A plugin's status line: at most this long; an empty or absent line clears it. */
@@ -364,6 +372,26 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     z.object({ ...envelope, kind: z.literal("device.live"), numbers: z.array(DeviceLiveNumberSchema).max(DEVICE_LIVE_MAX) }),
   ),
   /**
+   * A card for a named device's small screen, in place of any before (`DEVICE_CARDS`): `title` is what it is about,
+   * `note` one line under that, and `say` what the device says as it comes. It stays `seconds`; `gone` takes it off
+   * sooner. `ask`, `careful` and `set` are answered with `device card`, once. Device protocol 13, on a device's watch
+   * subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(
+    13,
+    z.object({
+      ...envelope,
+      kind: z.literal("device.card"),
+      cardId: DeviceNoticeIdSchema,
+      card: z.enum(DEVICE_CARDS),
+      title: z.string().min(1).max(EVENT_TEXT_BOUNDS.title).optional(),
+      note: z.string().min(1).max(EVENT_TEXT_BOUNDS.note).optional(),
+      say: z.string().min(1).max(EVENT_TEXT_BOUNDS.say).optional(),
+      lang: z.enum(SUPPORTED_LOCALES),
+      seconds: z.number().int().min(1).max(DEVICE_CARD_ASK_SECONDS).optional(),
+    }),
+  ),
+  /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
    * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
    * with the scene's `rev`. No other subscription carries them, so no client protocol bump.
@@ -493,6 +521,11 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
      * device's confirm button. Additive.
      */
     voiceApprovable: z.literal(true).optional(),
+    /**
+     * On a named device's turn: what waits comes on its watch too, as a card with its own words to say
+     * (`device.card`), so a sidecar that speaks says those and not `summary`. Device protocol 13.
+     */
+    onCard: sinceDeviceProtocol(13, z.literal(true).optional()),
   }),
   z.object({
     ...envelope,
@@ -671,6 +704,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.hints",
   "device.notice",
   "device.live",
+  "device.card",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",

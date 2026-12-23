@@ -62,7 +62,12 @@ export interface ReminderToolDependencies {
   readonly isLocalConnection: (connectionId: string) => boolean;
   readonly now: () => Date;
   readonly newId: () => string;
+  /** Told of each reminder the agent makes, once: a device it was asked on shows it, with a way back. */
+  readonly reminderSet?: (reminder: Reminder) => void;
 }
+
+/** The furthest ahead a reminder is set by how long from now, in minutes: past that a person means a day and a time. */
+const IN_MAX_MINUTES = 2 * 24 * 60;
 
 const id = z.string().min(1).max(128);
 const time = z
@@ -81,8 +86,13 @@ const notice = z
   .string()
   .regex(/^-[1-9]\d{0,4}[mhd](@([01]\d|2[0-3]):[0-5]\d)?$/)
   .describe('A notice before the event: "-15m", "-2h", "-1d" (same time the day before) or "-1d@20:00" (20:00 the day before)');
+const minutesAhead = z.number().int().min(1).max(IN_MAX_MINUTES).describe("How many minutes from now, up to two days");
 const when = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("once").describe("Remind once, at `at`"), at: instant }),
+  z.strictObject({
+    kind: z.literal("in").describe('Remind once, `minutes` from now: for "in 10 minutes", "in two hours"'),
+    minutes: minutesAhead,
+  }),
   z.strictObject({
     kind: z.literal("event").describe("An appointment at `at`: remind with each notice before it (not at the event itself)"),
     at: instant,
@@ -168,17 +178,18 @@ const operations = {
 const spoken = z.strictObject({
   text: z.string().min(1).max(500).describe("What to say when it fires"),
   at: z.string().regex(DATE_TIME).optional().describe("Once: local date and time, 2026-10-05T10:00"),
+  inMinutes: minutesAhead.optional().describe('Once, for "in 10 minutes"'),
   daily: time.optional().describe("Every day instead"),
   operationKey,
 });
 const SPOKEN_DESCRIPTION =
-  "Set a reminder: text and `at` or `daily`. Read times against the local time in the facts; say the answer's readBack.";
+  "Set a reminder: text and one of `inMinutes`, `at` or `daily`. Read times against the local time in the facts; say the answer's readBack.";
 
 const LIMITS = `Times must be in the future and at most ${Math.round(REMINDER_MAX_AHEAD_DAYS / 365)} years ahead; a repeat fires at most ${REMINDER_MAX_TIMES_PER_DAY} times a day; a workspace holds at most ${REMINDER_MAX_ACTIVE_PER_WORKSPACE} active reminders.`;
 const DESCRIPTIONS: Readonly<Record<keyof typeof operations, string>> = {
   create:
     'Create a reminder that tells this person something at a time. Not for a prompt run at set times (schedules.create), research that publishes a report (routines.create) or something to do with no time (todos.add): "remind me to check the train" is a reminder with a `prompt`. ' +
-    "Kinds: `once` at a time; `event` for an appointment, which fires its notices before it — by default the evening before at 20:00 and one hour before (say so); `repeat` at up to six times a day on chosen weekdays, monthly (a day of the month, or the nth weekday) or yearly (a birthday, a renewal). " +
+    "Kinds: `once` at a time; `in` some minutes from now, counted from when it is set; `event` for an appointment, which fires its notices before it — by default the evening before at 20:00 and one hour before (say so); `repeat` at up to six times a day on chosen weekdays, monthly (a day of the month, or the nth weekday) or yearly (a birthday, a renewal). " +
     "The only repeats are days of the week, monthly and yearly. Asked for any other interval (every two weeks, every three months), say plainly that a reminder can't repeat that, and offer the nearest one that can, or a single reminder; a one-off never reschedules itself, so never say it will, and a `prompt` is no way round this. " +
     `Resolve "next Monday" and "9 PM" against the current local time in the runtime facts; write \`at\` as a local time. ${LIMITS} ` +
     "It is delivered to this conversation (or in the app); you cannot choose another destination. Repeat the answer's `readBack` to the person word for word, and mention any `skippedNotices`. " +
@@ -258,9 +269,11 @@ export function instantOf(at: string, timezone: string): string {
   return new Date(instantForLocalTime(local, timezone).getTime() + second * 1000).toISOString();
 }
 
-/** A schedule as the model wrote it, with local times read in `timezone` and an event's default notices filled in. */
-function whenOf(input: z.infer<typeof when>, timezone: string): ReminderWhen {
+/** A schedule as the model wrote it, with local times read in `timezone`, spans counted from `now` and an event's default notices filled in. */
+function whenOf(input: z.infer<typeof when>, timezone: string, now: Date): ReminderWhen {
   if (input.kind === "repeat") return input;
+  // From when it is set, not from when it was asked for: a person may take a minute to say yes to it.
+  if (input.kind === "in") return { kind: "once", at: new Date(now.getTime() + input.minutes * 60_000).toISOString() };
   const at = instantOf(input.at, timezone);
   return input.kind === "event" ? { ...input, at, notify: input.notify ?? [...REMINDER_DEFAULT_NOTIFY] } : { ...input, at };
 }
@@ -357,11 +370,17 @@ const ASSESSORS: Readonly<Partial<Record<keyof typeof operations, Assessor>>> = 
   },
 };
 
-/** A `reminders.spoken` call as `reminders.create` takes it, or `INVALID_INPUT` without exactly one of `at` and `daily`. */
-function spokenCreate({ text, at, daily, operationKey: key }: z.infer<typeof spoken>): z.infer<typeof operations.create> {
-  if (at !== undefined && daily === undefined) return { text, when: { kind: "once", at }, operationKey: key };
-  if (daily !== undefined && at === undefined) return { text, when: { kind: "repeat", times: [daily] }, operationKey: key };
-  throw new TaviError("INVALID_INPUT", "reminders.spoken: give one of at or daily");
+/** A `reminders.spoken` call as `reminders.create` takes it, or `INVALID_INPUT` without exactly one of `at`, `inMinutes` and `daily`. */
+function spokenCreate({ text, at, inMinutes, daily, operationKey: key }: z.infer<typeof spoken>): z.infer<typeof operations.create> {
+  const given: z.infer<typeof when>[] = [
+    ...(at === undefined ? [] : [{ kind: "once" as const, at }]),
+    ...(inMinutes === undefined ? [] : [{ kind: "in" as const, minutes: inMinutes }]),
+    ...(daily === undefined ? [] : [{ kind: "repeat" as const, times: [daily] }]),
+  ];
+  const [only, more] = given;
+  if (only === undefined || more !== undefined)
+    throw new TaviError("INVALID_INPUT", "reminders.spoken: give one of at, inMinutes or daily");
+  return { text, when: only, operationKey: key };
 }
 
 export function registerReminderTools(registry: ToolRegistry, deps: ReminderToolDependencies): void {
@@ -389,7 +408,7 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
         principalId: context.principalId,
         text: input.text,
         ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
-        when: whenOf(input.when, timezone),
+        when: whenOf(input.when, timezone, now),
         timezone,
         deliverTo: await deliverToOf(deps, context, originTaskId),
         createdBy: "agent",
@@ -400,6 +419,7 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
         ...(contextLabel === undefined || isTrustedPublic(contextLabel) ? {} : { label: contextLabel }),
         now: now.toISOString(),
       });
+      if (created.created) deps.reminderSet?.(created.reminder);
       return labelledByReminders(
         {
           ...view(created.reminder, now),
@@ -438,13 +458,16 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
     update: async (input, context, contextLabel) => {
       const now = deps.now();
       const current = await ownReminder(deps, context, input.reminderId);
-      const next = input.when === undefined ? undefined : whenOf(input.when, input.timezone ?? current.timezone);
-      // The same change again (a retried call) changes nothing.
+      const next = input.when === undefined ? undefined : whenOf(input.when, input.timezone ?? current.timezone, now);
+      const same = (when: ReminderWhen): boolean => JSON.stringify(normalizeReminderWhen(when)) === JSON.stringify(current.when);
+      // The same change again (a retried call) changes nothing; "in 10 minutes" counts from when it was first made.
+      const again =
+        input.when?.kind === "in" ? whenOf(input.when, input.timezone ?? current.timezone, new Date(current.updatedAt)) : undefined;
       const unchanged =
         (input.text === undefined || input.text === current.text) &&
         (input.prompt === undefined || (input.prompt ?? undefined) === current.prompt) &&
         (input.timezone === undefined || input.timezone === current.timezone) &&
-        (next === undefined || JSON.stringify(normalizeReminderWhen(next)) === JSON.stringify(current.when));
+        (next === undefined || same(next) || (again !== undefined && same(again)));
       if (unchanged) return labelledByReminders({ ...view(current, now), changed: false }, [current]);
       // Changed under taint or from private data: its label joins what it already held; a clean change keeps that.
       const relabel =
@@ -491,6 +514,7 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
       ...(name === "cancel" ? { annotations: { destructive: true, idempotent: true } } : {}),
       // "Remind me at five" and "snooze it" are said to a spoken device, and a "yes" there approves them.
       ...(name === "create" || name === "snooze" ? { voiceApprovable: true } : {}),
+      ...(name === "list" ? {} : { deviceApprovable: true }),
       // What a spoken device says while it runs long (`voice-fillers.ts`).
       voiceFiller: name === "list" ? "checking" : "onIt",
       requiredPermissions: ["tools.invoke"],
@@ -514,6 +538,7 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
     effect: "mutating",
     voiceOnly: true,
     voiceApprovable: true,
+    deviceApprovable: true,
     voiceFiller: "onIt",
     requiredPermissions: ["tools.invoke"],
     inputSchema: spoken,

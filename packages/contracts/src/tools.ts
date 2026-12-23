@@ -177,6 +177,12 @@ export const ToolDefinitionSchema = z.object({
    */
   voiceApprovable: z.boolean().optional(),
   /**
+   * A call of this tool may be approved on a named device's own screen, with its buttons, where the person lets that
+   * device approve (`tavi device approvals`). A built-in's declaration only, for the person's own reminders and lists,
+   * and honoured only where `isDeviceApprovableCall` agrees. Absent means the web UI.
+   */
+  deviceApprovable: z.boolean().optional(),
+  /**
    * Offered only to a spoken chat whose voice core names it (`tools.voiceCore`): a
    * compact form of tools every other chat is offered in full. A built-in's declaration only.
    */
@@ -222,6 +228,21 @@ export function isVoiceApprovable(
 export function isVoiceApprovableCall(tool: Parameters<typeof isVoiceApprovable>[0], input: unknown): boolean {
   const prompt = typeof input === "object" && input !== null ? (input as { readonly prompt?: unknown }).prompt : undefined;
   return isVoiceApprovable(tool) && (prompt === undefined || prompt === null || prompt === "");
+}
+
+/**
+ * Whether this call of `tool` may be approved on a named device's screen (`device.card`). A press there is a person in
+ * the room and no more, so it holds to what stays on this machine, as a voice does; unlike a voice it may end
+ * something for good, on a card that says so and starts on no. A call that leaves an instruction to run later is the
+ * app's.
+ */
+export function isDeviceApprovableCall(
+  tool: Omit<Parameters<typeof isVoiceApprovable>[0], "voiceApprovable"> & Pick<ToolDefinition, "deviceApprovable">,
+  input: unknown,
+): boolean {
+  const { annotations: _said, ...rest } = tool;
+  const { destructive: _destructive, ...annotations } = toolAnnotationsOf(tool);
+  return isVoiceApprovableCall({ ...rest, annotations, voiceApprovable: tool.deviceApprovable }, input);
 }
 
 /** A tool's annotations, each stated or derived from its effect. */

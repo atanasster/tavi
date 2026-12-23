@@ -212,7 +212,11 @@ const COMPOSITION: readonly CompositionOwner[] = [
   // fit to be said where it is sent to a device.
   {
     packages: ["@tavi/plugin-device"],
-    owners: { "features/device/speech-stream.ts": ["./speech"], "features/device/notices.ts": ["./speech"] },
+    owners: {
+      "features/device/speech-stream.ts": ["./speech"],
+      "features/device/notices.ts": ["./speech"],
+      "features/device/cards.ts": ["./speech"],
+    },
   },
   // The channels and the browser view are what the catalog ships; composition takes them from its BUILTIN_CHANNELS.
   // A channel's descriptor is read at once; its code only when its plugin starts.

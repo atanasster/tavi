@@ -8,6 +8,7 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
   DeviceDiscoverySchema,
+  TODO_ALLOW_RULE_ID,
   type ClientEvent,
   type DeviceUtteranceResult,
   type ModelPort,
@@ -25,6 +26,7 @@ import {
   namedDeviceFolder,
   removeNamedDevice,
   renameNamedDevice,
+  setNamedDeviceApprovals,
 } from "../../src/features/device/named.js";
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { deviceDirectoryOf, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -445,6 +447,125 @@ describe("devices served by name", () => {
     expect(shown(kitchen)).toEqual([[]]);
     // It was up front, not behind a search.
     expect(JSON.stringify(requests[0]?.tools)).toContain("prices_quote");
+  });
+
+  describe("a card on a device's screen", () => {
+    const cards = (device: Attached) => device.events.flatMap((event) => (event.kind === "device.card" ? [event] : []));
+    const asked = (device: Attached) => device.events.flatMap((event) => (event.kind === "approval.required" ? [event] : []));
+    const watch = async (device: Attached, screen = true) => {
+      await device.request("device", { action: "settings", capabilities: { kinds: [], cards: screen } } as never, "settings");
+      await device.request("device", { action: "watch", camera: false } as never, "watch");
+    };
+    const answer = async (device: Attached, cardId: string, said: "yes" | "no") =>
+      (await device.request("device", { action: "card", cardId, answer: said } as never, `${said}-${cardId}`)).result;
+    const milk = { id: "t1", name: "todos.add", input: { text: "milk", operationKey: "milk" } };
+    const gated: Partial<TaviRuntimeOptions> = { approvalRequiredFor: ["mutating"] };
+    /** An owner that asks before every change: the rule that lets a person's own list go unasked is taken away. */
+    const asking = async (directory: string) => {
+      const model = createFixtureModel({ turns: [{ text: "", toolCalls: [milk] }, { text: "Done." }] });
+      const handle = await start(directory, model, false, gated);
+      await handle.runtime.store.asPort().repositories.toolPolicy.deleteRule("default", TODO_ALLOW_RULE_ID);
+      return handle;
+    };
+    const todos = async (handle: ServeHandle) =>
+      (
+        await handle.runtime.store
+          .asPort()
+          .repositories.reminders.listTodos({ workspaceId: "default", principalId: "operator", statuses: ["open"], limit: 10 })
+      ).todos.map((todo) => todo.text);
+
+    it("asks there, where the person lets it, and what waited is done on a yes", async () => {
+      const directory = directories.create();
+      for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      const handle = await asking(directory);
+      const [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
+      await watch(mini);
+      await watch(kitchen);
+      const taskId = turnOf(await mini.say("Add milk to my list", "ask"));
+      await waitFor(() => cards(mini).length === 1);
+      const [card] = cards(mini);
+      expect(card).toMatchObject({ card: "ask", title: "Add “milk” to your to-dos", seconds: 60 });
+      // Its words are the card's to say; the request itself is still told, and answered on the card alone.
+      expect(asked(mini)[0]).toMatchObject({ onCard: true, input: null });
+      const decided = await mini.request(
+        "device",
+        { action: "decide", approvalId: asked(mini)[0]?.approvalId, approved: true, by: "button" } as never,
+        "decide",
+      );
+      expect(decided).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+      expect(await answer(kitchen, card?.cardId ?? "", "yes")).toEqual({ recorded: false });
+      expect(await answer(mini, card?.cardId ?? "", "yes")).toEqual({ recorded: true });
+      await settled(handle, taskId);
+      expect(await todos(handle)).toEqual(["milk"]);
+      expect(await handle.runtime.store.asPort().repositories.approvals.get(asked(mini)[0]?.approvalId ?? "")).toMatchObject({
+        state: "granted",
+        decidedBy: "device:mini-tavi",
+      });
+      expect(cards(kitchen)).toEqual([]);
+    });
+
+    it("goes when the person says stop, and approves nothing after it", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      const handle = await asking(directory);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      await mini.say("Add milk to my list", "ask");
+      await waitFor(() => cards(mini).length === 1);
+      await mini.say("Stop", "stop");
+      await waitFor(() => cards(mini).at(-1)?.card === "gone");
+      expect(await answer(mini, cards(mini)[0]?.cardId ?? "", "yes")).toEqual({ recorded: false });
+      expect(await todos(handle)).toEqual([]);
+    });
+
+    it("names the app until then, and goes when the person says something else", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const handle = await asking(directory);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      await mini.say("Add milk to my list", "ask");
+      await waitFor(() => cards(mini).length === 1);
+      expect(cards(mini)[0]).toMatchObject({ card: "app", say: "That needs your OK in the Tavi app." });
+      expect(await answer(mini, cards(mini)[0]?.cardId ?? "", "yes")).toEqual({ recorded: false });
+      const next = turnOf(await mini.say("No, leave it", "no"));
+      await waitFor(() => cards(mini).at(-1)?.card === "gone");
+      await settled(handle, next);
+      expect(await todos(handle)).toEqual([]);
+    });
+
+    it("shows a reminder just set by speaking to it, which a no takes back", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const when = { kind: "in", minutes: 2 };
+      const model = createFixtureModel({
+        turns: [
+          { text: "", toolCalls: [{ id: "r1", name: "reminders.create", input: { text: "Call Ana", when, operationKey: "ana" } }] },
+          { text: "I'll remind you." },
+        ],
+      });
+      const handle = await start(directory, model);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      const before = Date.now();
+      await settled(handle, turnOf(await mini.say("Remind me in 2 minutes to call Ana", "ask")));
+      await waitFor(() => cards(mini).length === 1);
+      const [card] = cards(mini);
+      expect(card).toMatchObject({ card: "set", title: "Call Ana", seconds: 8 });
+      const list = async () =>
+        (
+          await handle.runtime.store
+            .asPort()
+            .repositories.reminders.list({ workspaceId: "default", principalId: "operator", statuses: ["active"], limit: 10 })
+        ).reminders;
+      const [set] = await list();
+      expect(Date.parse(set?.nextFireAt ?? "") - before).toBeGreaterThanOrEqual(120_000);
+      expect(await answer(mini, card?.cardId ?? "", "no")).toEqual({ recorded: true });
+      expect(await list()).toEqual([]);
+      await waitFor(() => cards(mini).at(-1)?.card === "undone");
+    });
   });
 
   it("serves its named devices beside its own device, whose speech goes on in Home", async () => {

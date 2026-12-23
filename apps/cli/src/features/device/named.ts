@@ -24,10 +24,14 @@ export const NAMED_DEVICES_MAX = 16;
 export interface NamedDevice {
   readonly id: string;
   readonly name: string;
+  /** Its screen may approve what stays on this machine (`tavi device approvals`): off until the person turns it on. */
+  readonly approves?: true;
 }
 
 const NamedDevicesSchema = z.object({
-  devices: z.array(z.object({ id: NamedDeviceIdSchema, name: NamedDeviceNameSchema })).max(NAMED_DEVICES_MAX),
+  devices: z
+    .array(z.object({ id: NamedDeviceIdSchema, name: NamedDeviceNameSchema, approves: z.literal(true).optional() }))
+    .max(NAMED_DEVICES_MAX),
 });
 
 /** The folder device `id`'s sidecar connects through: its socket, cookie and discovery record. */
@@ -48,7 +52,11 @@ export function readNamedDevices(dataDirectory: string): readonly NamedDevice[] 
     throw new TaviError("UNAVAILABLE", `the list of devices ${path} could not be read: ${errorMessage(error)}`);
   }
   try {
-    return NamedDevicesSchema.parse(JSON.parse(text)).devices;
+    return NamedDevicesSchema.parse(JSON.parse(text)).devices.map(({ id, name, approves }) => ({
+      id,
+      name,
+      ...(approves === undefined ? {} : { approves }),
+    }));
   } catch {
     throw new TaviError("UNAVAILABLE", `the list of devices ${path} is not one tavi wrote: mend it, or move it aside and add them again`);
   }
@@ -94,14 +102,25 @@ export function addNamedDevice(dataDirectory: string, id: string, name = id): Na
 /** Calls device `id` `name` from now on: its id, its folder and its chat stay. */
 export function renameNamedDevice(dataDirectory: string, id: string, name: string): NamedDevice {
   const devices = readNamedDevices(dataDirectory);
-  listed(devices, id);
   const device = {
-    id,
+    ...listed(devices, id),
     name: nameOf(
       name,
       devices.filter((one) => one.id !== id),
     ),
   };
+  writeNamedDevices(
+    dataDirectory,
+    devices.map((one) => (one.id === id ? device : one)),
+  );
+  return device;
+}
+
+/** Lets device `id` approve on its own screen, or no longer. An owner that is running holds to it from the next answer. */
+export function setNamedDeviceApprovals(dataDirectory: string, id: string, on: boolean): NamedDevice {
+  const devices = readNamedDevices(dataDirectory);
+  const { approves: _before, ...rest } = listed(devices, id);
+  const device: NamedDevice = on ? { ...rest, approves: true } : rest;
   writeNamedDevices(
     dataDirectory,
     devices.map((one) => (one.id === id ? device : one)),

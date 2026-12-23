@@ -14,6 +14,7 @@ import { makePrivateDirectory, writeJsonAtomic } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { changeText, priceText, type Priced, type PriceQuote, type PriceReader } from "../prices/finnhub.js";
+import { REAL_DEVICE_TIME } from "./device-time.js";
 import { namedDeviceStateFolder } from "./named.js";
 
 /**
@@ -54,7 +55,7 @@ export interface LiveNumbersDependencies {
   /** Whether the person still acts in the workspace: nothing is read for one who does not. */
   readonly ownerAllowed: (workspaceId: string, principalId: string) => boolean;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
-  /** Runs `act` once after `ms`, and answers how to call it off; absent, `setTimeout`. */
+  /** Runs `act` once after `ms`, and answers how to call it off; absent, a real timer. */
   readonly after?: (ms: number, act: () => void) => () => void;
 }
 
@@ -78,9 +79,9 @@ interface Watching {
 }
 
 const soon = (ms: number, act: () => void): (() => void) => {
-  const timer = setTimeout(act, ms);
-  timer.unref();
-  return () => clearTimeout(timer);
+  const timer = REAL_DEVICE_TIME.setTimeout(act, ms);
+  timer.unref?.();
+  return () => REAL_DEVICE_TIME.clearTimeout(timer);
 };
 
 export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
