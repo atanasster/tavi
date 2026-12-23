@@ -2591,9 +2591,10 @@ Keys:
   word every time.
 - `voice.endpointMs`: `200`–`3000` — the silence that ends what you say to a
   spoken device, in ms; 60% of it after the device asked a question. Unset: 600.
-- `voice.sessionIdleMs`: `0`–`86400000` — under `tavi serve --profile device`
-  only: once a spoken device's Home has been idle this long, in ms, it is folded
-  in the background so the next turn starts short. Unset: 600000. `0` never.
+- `voice.sessionIdleMs`: `0`–`86400000` — once a spoken device has been quiet
+  this long, in ms, the next turn starts short: a device served by name begins a
+  new chat, and under `tavi serve --profile device` Home is folded in the
+  background. Unset: 600000. `0` never.
 - `voice.speculativePrefill`: `on` or `off` — under `tavi serve --profile device`
   only: a spoken device's stable partial transcript starts the model reading
   the prompt before you have finished speaking, so the reply starts sooner.

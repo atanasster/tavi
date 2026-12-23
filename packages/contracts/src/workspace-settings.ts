@@ -510,9 +510,9 @@ export const WorkspaceSettingsSchema = z.strictObject({
    */
   voiceEndpointMs: z.number().int().min(MIN_VOICE_ENDPOINT_MS).max(MAX_VOICE_ENDPOINT_MS).optional(),
   /**
-   * `voice.sessionIdleMs`: once a spoken device's Home chat has been idle this long, in milliseconds, it is
-   * folded in the background, so the next thing said starts on a short context. `0` never. Read only under
-   * `--profile device`. Absent: `DEVICE_VOICE_SESSION_IDLE_MS`.
+   * `voice.sessionIdleMs`: once a spoken device's chat has been idle this long, in milliseconds, the next thing
+   * said starts on a short context: under `--profile device` Home is folded in the background, and a device served
+   * by name begins a new chat. `0` never. Absent: `DEVICE_VOICE_SESSION_IDLE_MS`.
    */
   voiceSessionIdleMs: z.number().int().min(0).max(MAX_VOICE_SESSION_IDLE_MS).optional(),
   /**
@@ -854,7 +854,7 @@ export interface VoiceTurnTaking {
 }
 
 /**
- * `voice.sessionIdleMs` in force on a device (`--profile device`, the only owner that folds Home while idle):
+ * `voice.sessionIdleMs` in force on a spoken device, the owner's own (`--profile device`) or one served by name:
  * the workspace's, else ten minutes. `0` is off.
  */
 export function voiceSessionIdleMsOf(settings: WorkspaceSettings): number {

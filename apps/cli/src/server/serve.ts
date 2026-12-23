@@ -187,6 +187,7 @@ import {
   type PairedScreen,
   type DisplayFrame,
   type DisplaySink,
+  formatReminderTime,
   isVoiceApprovableCall,
   voiceSessionIdleMsOf,
   speculativePrefillOn,
@@ -4309,6 +4310,38 @@ async function dispatchCommand(
       const deviceChats: DeviceChatDependencies = {
         tasks: repositories.tasks,
         rename: async (input) => await repositories.taskSummaries.rename(input),
+        quietSince: async (taskId) => {
+          const idleMs = voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings);
+          const last = idleMs <= 0 ? undefined : await repositories.tasks.latestAdmission(taskId);
+          // A turn that runs, is being stopped or waits for the person: the chat is in use, however long that takes.
+          if (last === undefined || last.result === null || last.result.status === "waiting") return undefined;
+          return Date.parse(runtime.clock.now()) - Date.parse(last.updatedAt) >= idleMs ? last.updatedAt : undefined;
+        },
+        carried: async (taskId) => {
+          const chat = await repositories.tasks.get(taskId);
+          if (chat === undefined) return {};
+          const scope = { workspaceId: chat.workspaceId, principalId: chat.principalId };
+          try {
+            const { signal } = new AbortController();
+            const route = await runtime.taskRouting.replay?.({ scope, taskId, signal, isCurrent: () => true });
+            return definedOnly({
+              memory: chat.memoryMode,
+              // Only one the person chose: a chat on the default follows the default.
+              model: route?.origin === "explicit" ? route.target : undefined,
+              chatInstructions: (await repositories.chatInstructions.current(taskId))?.text,
+            });
+          } catch (error) {
+            if (TaviError.from(error).code === "NOT_CONFIGURED") return undefined;
+            throw error;
+          }
+        },
+        leftTitle: async ({ taskId, title, since }) => {
+          if ((await repositories.tasks.get(taskId))?.title !== title) return undefined;
+          const locale = await workspaceLocaleOf(repositories.workspaceSettings)(workspaceId);
+          const zone = await workspaceZoneOf(repositories.workspaceSettings)(workspaceId);
+          const now = new Date(runtime.clock.now());
+          return `${title} · ${formatReminderTime(new Date(since), zone, now, coreIn(locale))}`;
+        },
         warn: (message, fields) => runtime.logger.warn(message, fields),
       };
       const motionLink = motionLinks.get(runtime);
@@ -4440,7 +4473,7 @@ async function dispatchCommand(
               deviceChats,
               named,
               turn,
-              async (intoChat) => await admit({}, intoChat),
+              async (intoChat, begin = {}) => await admit(begin, intoChat),
               async (work) => await oneAtATime(`device\u0000${named.stateFolder}`, work),
             );
           const chat = turn.chat;

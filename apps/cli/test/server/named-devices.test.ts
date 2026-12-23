@@ -243,6 +243,108 @@ describe("devices served by name", () => {
     expect(await titled(handle, chat)).toBe("Mine");
   });
 
+  describe("once its chat was quiet for long enough", () => {
+    const QUIET_MS = 1_000;
+    const quiet = async () => await new Promise((resolve) => setTimeout(resolve, QUIET_MS + 100));
+    const quietAfter = async (handle: ServeHandle, voiceSessionIdleMs = QUIET_MS) => {
+      const { workspaceSettings } = handle.runtime.store.asPort().repositories;
+      const { revision } = await workspaceSettings.get("default");
+      await workspaceSettings.set({
+        workspaceId: "default",
+        settings: { voiceSessionIdleMs },
+        expectedRevision: revision,
+        actor: "operator",
+        now: new Date().toISOString(),
+      });
+    };
+
+    it("begins afresh, and dates the chat it left", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const { model, requests } = recording();
+      const handle = await start(directory, model);
+      const device = await named(directory, "mini-tavi");
+      const first = turnOf(await device.say("Tell me about lighthouses", "u1"));
+      await settled(handle, first);
+      await quietAfter(handle);
+      await quiet();
+      // Said together, they begin one chat, which knows nothing of the one before.
+      const [second, too] = await Promise.all([device.say("Something new", "u2"), device.say("And more", "u3")]);
+      const fresh = turnOf(second);
+      expect(fresh).not.toBe(first);
+      expect(turnOf(too)).toBe(fresh);
+      await settled(handle, fresh);
+      expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain("lighthouses");
+      expect(await titled(handle, fresh)).toBe("mini-tavi");
+      expect(await titled(handle, first)).toMatch(/^mini-tavi · .*\d\d:\d\d$/);
+
+      await quiet();
+      // A retry of something said in it is that turn again, in that chat, and asks no model.
+      const before = requests.length;
+      expect(turnOf(await device.say("And more", "u3"))).toBe(fresh);
+      expect(requests).toHaveLength(before);
+      // A title the person gave the one it leaves stays, whatever the device is called since.
+      await handle.runtime.store.asPort().repositories.taskSummaries.rename({ taskId: fresh, title: "Mine" });
+      renameNamedDevice(directory, "mini-tavi", "Desk");
+      const third = turnOf(await device.say("Something else", "u4"));
+      expect(third).not.toBe(fresh);
+      await settled(handle, third);
+      expect(await titled(handle, fresh)).toBe("Mine");
+      expect(await titled(handle, third)).toBe("Desk");
+
+      // 0 keeps one chat for good.
+      await quietAfter(handle, 0);
+      await quiet();
+      expect(turnOf(await device.say("And again", "u5"))).toBe(third);
+    });
+
+    it("keeps what the person set in the chat it left, memory turned off above all", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const handle = await start(directory);
+      const device = await named(directory, "mini-tavi");
+      const { tasks, chatInstructions } = handle.runtime.store.asPort().repositories;
+      const first = turnOf(await device.say("Tell me something", "u1"));
+      await settled(handle, first);
+      await tasks.setMemoryMode({ taskId: first, mode: "off", now: new Date().toISOString() });
+      await chatInstructions.record({
+        taskId: first,
+        text: "Answer in one sentence.",
+        author: "operator:ui",
+        expectedRevision: 0,
+        now: new Date().toISOString(),
+      });
+      await quietAfter(handle);
+      await quiet();
+      const second = turnOf(await device.say("Something new", "u2"));
+      expect(second).not.toBe(first);
+      expect((await tasks.get(second))?.memoryMode).toBe("off");
+      expect((await chatInstructions.current(second))?.text).toBe("Answer in one sentence.");
+    });
+
+    it("is not left while a turn is being stopped, nor kept by the time of day", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const handle = await start(directory, speaksOn);
+      const device = await named(directory, "mini-tavi");
+      await quietAfter(handle);
+      const first = turnOf(await device.say("Tell me something long", "u1"));
+      await quiet();
+      await device.request("device", { action: "interrupt", speechMs: 1_000 } as never, "cut");
+      expect(turnOf(await device.say("No, I meant tomorrow", "u2"))).toBe(first);
+      const { tasks } = handle.runtime.store.asPort().repositories;
+      await waitFor(() => tasks.hasRunningAdmission(first));
+      await waitFor(async () => {
+        await device.request("device", { action: "interrupt", speechMs: 1_000 } as never, `cut-${String(Date.now())}`);
+        return (await tasks.latestAdmission(first))?.result?.status === "stopped";
+      });
+      await quiet();
+      // Answered with no model, it is said in the chat there is and does not make it a fresh one.
+      expect((await device.say("What time is it?", "u3")).kind).toBe("intent");
+      expect(turnOf(await device.say("Something new", "u4"))).not.toBe(first);
+    });
+  });
+
   it("stops and mutes one device and not the other, and is still muted after a restart", async () => {
     const directory = directories.create();
     addNamedDevice(directory, "mini-tavi");
