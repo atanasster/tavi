@@ -1581,6 +1581,36 @@ describe("the canvas store", () => {
         expect(fake.subscribes.at(-1)?.options.from).toEqual(runs[0]?.run.cursor);
       });
 
+      it("shows what is being asked on a chat opened while its turn runs, once", async () => {
+        sequence = 0;
+        keys = 0;
+        const turn = (prompt: string, running: boolean) => ({
+          kind: "reply",
+          intent: { prompt },
+          state: running ? "claimed" : "committed",
+          result: running ? null : { status: "completed" },
+        });
+        // The owner restarted since the first two: the stream holds only the turn that runs.
+        const admissions = [turn("the first", false), turn("the second", false), turn("asked on the device", true)];
+        const { client, fake } = fakeClient((command, payload) => {
+          if (command !== "tasks") return { ok: true, result: {} };
+          if ((payload as { action?: string }).action === "transcript") return { ok: true, result: { entries: [] } };
+          return { ok: true, result: { found: true, task: { status: "working", workspaceId: "default" }, admissions } };
+        });
+        fake.subscribeResponse = { ok: true, result: { replayed: 1 } };
+        const store = createCanvasStore(client, options);
+        await store.openTask("task-1");
+        const onEvent = fake.subscribes.at(-1)?.options.onEvent;
+        onEvent?.(began("2026-10-19T11:45:00.000Z"));
+        await settle();
+        await settle();
+        const runs = store.getSnapshot().runs;
+        expect(runs.map((run) => run.prompt)).toEqual(["asked on the device"]);
+        expect(runs[0]?.run.status).toBe("running");
+        // The ones before it, still listed; its own only once.
+        expect(runs[0]?.recordedPrompts).toEqual(["the first", "the second"]);
+      });
+
       it("leaves a turn nobody asked for without a prompt", async () => {
         const { store, own, onEvent } = await caughtUp(
           1,
@@ -2330,6 +2360,63 @@ describe("the canvas store", () => {
       await settle();
       await settle();
       expect(store.getSnapshot().runs.map((run) => run.memoryUsed?.records.length)).toEqual([4, 1]);
+    });
+
+    describe("a chat opened while its turn runs, the owner restarted since the ones before it", () => {
+      const running = { intent: { prompt: "asked on the device" }, state: "claimed", result: null, createdAt: "2026-10-04T00:05:00.000Z" };
+      const opened = async (entries: readonly unknown[], transcriptOk = true) => {
+        sequence = 0;
+        keys = 0;
+        const before = ran("prompt 1", "prompt 2").map((admission) => ({ ...admission, result: { status: "completed" } }));
+        const record = { task: { status: "working", workspaceId: "default" }, admissions: [...before, { kind: "reply", ...running }] };
+        const { client, fake } = fakeClient((command, payload) => {
+          if (command !== "tasks") return { ok: true, result: {} };
+          const asked = payload as { action?: string; before?: number };
+          if (asked.action !== "transcript") return { ok: true, result: record };
+          if (asked.before !== undefined) return { ok: true, result: { entries: [] } };
+          return transcriptOk
+            ? { ok: true, result: { entries, nextBefore: 1 } }
+            : { ok: false, error: { code: "UNAVAILABLE", message: "not now" } };
+        });
+        fake.subscribeResponse = { ok: true, result: { replayed: 0 } };
+        const store = createCanvasStore(client, options);
+        store.setHome(true);
+        await store.openTask("task-1");
+        for (let turn = 0; turn < 4; turn += 1) await settle();
+        return { store, onEvent: fake.subscribes.at(-1)?.options.onEvent };
+      };
+
+      it("shows each turn with its answer, then the one running, with what it was asked", async () => {
+        // The last was saved after the running turn began: the running turn's own, which its stream tells.
+        const { store, onEvent } = await opened([usedTurn(1, 0, 0), usedTurn(2, 1, 0), usedTurn(3, 6, 0)]);
+        const shown = () => store.getSnapshot().runs.map((run) => [run.prompt, run.run.status]);
+        expect(shown()).toEqual([
+          ["prompt 1", "completed"],
+          ["prompt 2", "completed"],
+          ["asked on the device", "running"],
+        ]);
+        expect(store.getSnapshot().runs.map((run) => run.notice)).toEqual([undefined, undefined, undefined]);
+        expect(store.getSnapshot().earlier).toEqual({ "task-1": 1 });
+        const at = "2026-10-04T00:06:00.000Z";
+        onEvent?.({ ...event("text.delta", { blockId: "b", text: "Rain." }), at });
+        onEvent?.({ ...event("task.completed", { finalText: "Rain." }), at });
+        await settle();
+        expect(shown().at(-1)).toEqual(["asked on the device", "completed"]);
+        expect(shown()).toHaveLength(3);
+      });
+
+      it("queues what is typed behind it, never in Home", async () => {
+        const { store } = await opened([usedTurn(1, 0, 0)]);
+        expect(store.getSnapshot().next).toEqual({ kind: "queue", taskId: "task-1" });
+      });
+
+      it("lists the recorded prompts, as before, when the saved history cannot be read", async () => {
+        const { store } = await opened([], false);
+        const runs = store.getSnapshot().runs;
+        expect(runs).toHaveLength(1);
+        for (const prompt of ["prompt 1", "prompt 2", "asked on the device"]) expect(runs[0]?.prompt).toContain(prompt);
+        expect(runs[0]?.notice).toBeDefined();
+      });
     });
 
     it("keeps what the newest turn used when the saved history fills its entry", async () => {

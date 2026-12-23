@@ -336,7 +336,41 @@ export function installRecord(ctx: StoreContext): void {
         return;
       }
       if (recorded.kind === "live") {
-        settle((run) => run);
+        const inFlight = (document.admissions ?? []).findLast(
+          (admission) => admission.result === null && (admission.state === "claimed" || admission.state === "pending"),
+        );
+        const opened = ctx.find(id);
+        // An entry with turns of its own is not the one in flight.
+        if (inFlight === undefined || opened === undefined || opened.prompt !== "" || opened.run.transcript.length > 0) {
+          settle((run) => run);
+          return;
+        }
+        const asked = runningPromptOf(document);
+        // The turns before the one in flight, which the stream no longer holds: its own, saved since, the stream tells.
+        const page =
+          shownBefore === 0 && prompts.length > (asked === undefined ? 0 : 1)
+            ? await loadTranscriptPage(client, options.workspaceId, taskId)
+            : undefined;
+        if (ctx.disposed) return;
+        const began = Date.parse(inFlight.createdAt);
+        const before = page?.ok === true ? page.value.entries.filter((entry) => !(Date.parse(entry.createdAt) >= began)) : [];
+        // In flight, so what is typed waits behind it. Its own prompt alone, where the turns before are shown with theirs.
+        settle((run) => ({
+          ...(before.length === 0
+            ? run
+            : {
+                ...without(without(without(run, "merged"), "notice"), "fileNames"),
+                prompt: asked?.prompt ?? "",
+                ...shownFiles(asked?.files),
+              }),
+          run: { ...run.run, status: "running" },
+        }));
+        if (page?.ok === true && before.length > 0)
+          withEarlier(
+            taskId,
+            page.value,
+            ctx.state.runs.flatMap((run) => (run.id === id ? [...before.map(savedRun), run] : [run])),
+          );
         return;
       }
       // A queued event is newer evidence than this terminal snapshot. Let

@@ -35,6 +35,10 @@ change behaviour or stored data.
   channel, another page) while the chat is open. It said "No prompt shown"
   until the page was reloaded. A chat opened after the owner restarted shows
   such turns too, each with what was asked, and offers the turns before them.
+- A chat opened in the web UI while its turn runs shows what that turn was
+  asked, above the answer as it comes. After the owner restarted, it also shows
+  the turns before with their answers, not every prompt in one message, and
+  what is typed waits behind the turn that runs instead of going to Home.
 - The web UI shows what a device answered at once ("what time is it") in the
   chat, in its place among the turns, when the chat is opened and while it is
   open. The chat list counts such an answer as the chat's latest activity.

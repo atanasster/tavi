@@ -84,16 +84,28 @@ export function installReplay(ctx: StoreContext): void {
         .catch(() => undefined);
     }
     /**
-     * A turn that began elsewhere while the page held the chat: what was asked is read from the record while the turn
-     * runs, so it is drawn above the answer as it comes. One that ended first gets it from its saved turn (`readUsed`).
+     * The turn running once the replay is through, begun elsewhere: what was asked is read from the record while the
+     * turn runs, so it is drawn above the answer as it comes, on a chat just opened as on one the page held. Read once
+     * a turn. One that ended first gets it from its saved turn (`readUsed`).
      */
-    const readRunningPrompt = (id: string): void => {
+    let promptRead: string | undefined;
+    const readRunningPrompt = (): void => {
+      const id = current;
+      if (replay.expected === undefined || replay.delivered < replay.expected || promptRead === id || settledNow()) return;
+      if (ctx.find(id)?.prompt !== "" || id === resume?.id) return;
+      promptRead = id;
       void loadTaskRecord(client, taskId, RECORD_READ)
         .then((answer) => {
           const asked = answer.ok ? runningPromptOf(answer.value) : undefined;
           // The record names the turn running now: this one, only while it is the newest and has not ended.
           if (ctx.disposed || asked === undefined || id !== current || settledNow()) return;
-          ctx.update(id, (run) => (run.prompt === "" ? { ...run, prompt: asked.prompt, ...shownFiles(asked.files) } : run));
+          ctx.update(id, (run) => {
+            if (run.prompt !== "") return run;
+            // Listed apart with the recorded prompts until now: shown once, on its own turn.
+            const listed = run.recordedPrompts?.lastIndexOf(asked.prompt) ?? -1;
+            const recordedPrompts = run.recordedPrompts?.filter((_, index) => index !== listed);
+            return { ...run, ...(recordedPrompts && { recordedPrompts }), prompt: asked.prompt, ...shownFiles(asked.files) };
+          });
         })
         .catch(() => undefined);
     };
@@ -155,11 +167,11 @@ export function installReplay(ctx: StoreContext): void {
               ...ctx.state,
               runs: [...ctx.state.runs, ctx.entry(current, "", { restored: true, continues: taskId, run: initialRunState({ taskId }) })],
             });
-            if (resume) readRunningPrompt(current);
           }
           ctx.apply(current, event);
           if (ends) ended.push({ id: current, at: event.at });
           pairPrompts();
+          readRunningPrompt();
           readUsed();
           projectCancel();
           // Replayed whole and settled, whatever came last (a hand-back's row is no end): let go, or the chat's next turn
@@ -192,6 +204,7 @@ export function installReplay(ctx: StoreContext): void {
           return;
         }
         pairPrompts();
+        readRunningPrompt();
         readUsed();
         projectCancel();
         release();
