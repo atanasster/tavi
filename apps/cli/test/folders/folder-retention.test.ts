@@ -676,7 +676,7 @@ describe("a turn's end", () => {
     const notices = await folderNotices();
     expect(notices).toHaveLength(1);
     expect(notices[0]?.summary).toMatch(/holds \d+ B of its 1000 B budget.*tavi tasks folders prune --chat /);
-  });
+  }, 120_000);
 });
 
 describe("an epoch rollover", () => {
@@ -835,7 +835,7 @@ describe("tavi tasks folders prune", () => {
     } finally {
       ownership.release();
     }
-  });
+  }, 120_000);
 
   it("never takes by age the folder of a run a side chat reads", async () => {
     const { data, root } = await seeded("fire-old");

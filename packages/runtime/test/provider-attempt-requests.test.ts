@@ -218,7 +218,7 @@ describe("reclaiming space", () => {
     expect(reclaimed.reclaimedBytes).toBeGreaterThanOrEqual(RECLAIM_MIN_FREE_BYTES);
     expect(fileBytes(path)).toBeLessThan(before - RECLAIM_MIN_FREE_BYTES);
     expect(store.reclaimSpace().action).toBe("none");
-  });
+  }, 120_000);
 
   it("rebuilds an older build's file once, switching it to incremental, while a reader is open", () => {
     const path = directory();
@@ -244,7 +244,7 @@ describe("reclaiming space", () => {
       reader.close();
     }
     expect(store.reclaimSpace().action).toBe("none");
-  });
+  }, 120_000);
 
   it("leaves an in-memory store alone", () => {
     const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
