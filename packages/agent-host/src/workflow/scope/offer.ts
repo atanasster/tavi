@@ -2,7 +2,7 @@ import type { RunnableConfig } from "@langchain/core/runnables";
 import {
   DEFAULT_VOICE_CORE,
   isDeviceChat,
-  namedDeviceVoiceCore,
+  isOwnersHardwareTool,
   MAX_MODEL_TOOLS,
   type FailoverCode,
   type ModelError,
@@ -48,6 +48,16 @@ import type { HookScope } from "./hooks.js";
 
 /** The longest input schema an undisclosed call's refusal carries whole. */
 const DISCLOSURE_SCHEMA_MAX_CHARS = 2_000;
+
+/**
+ * The tools a named device goes without: the owner's own hardware, in its chat and in a worker of that chat, and in the
+ * chat the question that waits for an answer, since the next thing said to a device is a message of its own and closes
+ * the wait. It asks in its reply.
+ */
+async function deviceWithholding(facts: Pick<StepFacts, "deviceChat" | "forDevice">): Promise<(toolId: string) => boolean> {
+  const [deviceChat, forDevice] = [await facts.deviceChat(), await facts.forDevice()];
+  return (toolId) => (forDevice && isOwnersHardwareTool(toolId)) || (deviceChat && toolId === ASK_USER_TOOL_ID);
+}
 
 /** A turn's models and tools: its baseline chain and failover, the tools it is offered and the steers it takes. */
 export function createOfferScope(scope: HookScope) {
@@ -173,19 +183,32 @@ export function createOfferScope(scope: HookScope) {
     const task = once(async () => await options.tasks.get(taskId));
     const policy = once(() => executionPolicyOf(taskId, task()));
     const origin = once(() => originOf(taskId, task()));
-    // A named device's chat is a voice chat whatever the workspace's profile: whoever is in the room speaks in it.
     const deviceChat = once(async () => {
       const row = await task();
       return row !== undefined && isDeviceChat(row);
     });
-    const toolProfile = once(async () => ((await deviceChat()) ? "voice" : await options.toolProfile?.(invocation.workspaceId)));
+    const forDevice = once(async () => {
+      if (await deviceChat()) return true;
+      const chatId = invocation.chatTaskId;
+      if (chatId === undefined || chatId === taskId) return false;
+      const chat = await options.tasks.get(chatId);
+      return chat !== undefined && isDeviceChat(chat);
+    });
+    // A named device's chat can do what a typed one can, its everyday tools up front and the rest behind `tools.search`:
+    // the whole list is tens of seconds of reading for a local model. It is held to `tools.voiceCore` where the person
+    // set one, to keep something out of the room, and on an owner whose every chat is.
+    const toolProfile = once(async () => {
+      const profile = await options.toolProfile?.(invocation.workspaceId);
+      if (profile === "voice" || !(await deviceChat())) return profile;
+      return (await options.voiceCoreSet?.(invocation.workspaceId)) === true ? "voice" : "compact";
+    });
     const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
     const voiceCore = once(async () => {
       // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
-      const ofDevice = await deviceChat();
-      if (!ofDevice && ((await toolProfile()) !== "voice" || !(await attended()))) return undefined;
+      if ((await toolProfile()) !== "voice" || !((await deviceChat()) || (await attended()))) return undefined;
       const core = (await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE;
-      return new Set(ofDevice ? namedDeviceVoiceCore(core) : core);
+      const withheld = await deviceWithholding({ deviceChat, forDevice });
+      return new Set(core.filter((id) => !withheld(id)));
     });
     return {
       task,
@@ -201,7 +224,10 @@ export function createOfferScope(scope: HookScope) {
       layout: once(async () => await options.promptLayout?.(invocation.workspaceId)),
       toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, taskId)),
       toolProfile,
+      deviceChat,
+      forDevice,
       voiceCore,
+      readAloud: once(async () => (await deviceChat()) || (await voiceCore()) !== undefined),
       // A spoken turn's list is its voice core alone: no other tool's offer check runs (the browser's loads Playwright).
       offered: once(async () => {
         const core = await voiceCore();
@@ -224,7 +250,8 @@ export function createOfferScope(scope: HookScope) {
     // A policy's allowlist (a heartbeat tick's) narrows further, `tools.search` included.
     // Paused memory offers no memory tool and no past-chat search; capture off, no `memory.propose`.
     // A chat with memory off, or a private one, none of them either.
-    const [origin, channel, rules, narrowed, policy, memorySettings, chatMemory] = await Promise.all([
+    // What a named device goes without is hidden too, from a worker of its chat as from the chat.
+    const [origin, channel, rules, narrowed, policy, memorySettings, chatMemory, withheldFromDevice] = await Promise.all([
       facts.origin(),
       facts.channel(),
       facts.rules(),
@@ -232,6 +259,7 @@ export function createOfferScope(scope: HookScope) {
       facts.policy(),
       facts.memorySettings(),
       facts.chatMemory(),
+      deviceWithholding(facts),
     ]);
     const denied = rules.filter(
       (rule) => rule.decision === "deny" && rule.argMatcher === undefined && ruleAppliesToTurn(rule, origin, channel, invocation.frontEnd),
@@ -252,6 +280,7 @@ export function createOfferScope(scope: HookScope) {
         { hasDelivery: invocation.scheduleDelivery !== undefined },
       ) ||
       (worker && toolId === SESSIONS_SEARCH_TOOL_ID) ||
+      withheldFromDevice(toolId) ||
       memoryToolWithheld(memorySettings, toolId, chatMemory, origin) !== undefined;
   };
   /**
@@ -361,9 +390,11 @@ export function createOfferScope(scope: HookScope) {
     if (narrowed !== undefined && name !== TOOL_SEARCH_ID && !narrowed(name)) return "This agent does not use this tool";
     if (!policyAllowsTool(await executionPolicyOf(current.runId), name)) return "This task cannot use this tool";
     // A spoken chat's tools are its voice core: any other is refused, called by name or not.
-    const voiceCore = await stepFactsOf(current.invocation, current.runId).voiceCore();
+    const facts = stepFactsOf(current.invocation, current.runId);
+    const voiceCore = await facts.voiceCore();
     if (voiceCore !== undefined && !voiceCore.has(name)) return "A spoken chat can use only its voice tools (tools.voiceCore)";
     if (voiceCore === undefined && options.tools.get(name)?.voiceOnly === true) return "Only a spoken chat uses this tool";
+    if ((await deviceWithholding(facts))(name)) return "A device's chat cannot use this tool";
     // A memory tool withheld by the workspace's settings is refused too, not only left unoffered.
     const withheld = memoryToolWithheld(
       await memorySettingsOf(current.invocation.workspaceId),
@@ -512,7 +543,13 @@ export interface StepFacts {
   readonly toolProfile: () => Promise<import("@tavi/contracts").ToolProfile | undefined>;
   /** Whether the step is an attended chat's: an attended origin under an attended policy. */
   readonly attended: () => Promise<boolean>;
-  /** `tools.voiceCore` as a set, for an attended chat under `tools.profile: "voice"`; undefined for any other task. */
+  /** Whether the task is a named device's own chat (`isDeviceChat`). */
+  readonly deviceChat: () => Promise<boolean>;
+  /** Whether the step works for a named device: in its chat, or in a worker of that chat at any depth. */
+  readonly forDevice: () => Promise<boolean>;
+  /** Whether the step's reply is read aloud: a named device's chat, or one held to a voice core. */
+  readonly readAloud: () => Promise<boolean>;
+  /** `tools.voiceCore` as a set, for a chat held to it (`toolProfile` `voice`); undefined for any other task. */
   readonly voiceCore: () => Promise<ReadonlySet<string> | undefined>;
   readonly offered: () => Promise<readonly ToolDefinition[]>;
 }

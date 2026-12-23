@@ -169,7 +169,7 @@ describe("devices served by name", () => {
     expect(page.entries).toHaveLength(2);
   });
 
-  it("offers the chat the voice tools and the voice prompt from its first call, whoever writes in it", async () => {
+  it("offers the chat what a typed one has and the voice prompt from its first call, whoever writes in it", async () => {
     const directory = directories.create();
     addNamedDevice(directory, "mini-tavi");
     const { model, requests } = recording();
@@ -178,9 +178,11 @@ describe("devices served by name", () => {
     const chat = turnOf(await mini.say("Tell me something", "u1"));
     await settled(handle, chat);
     const tools = () => (requests.at(-1)?.tools ?? []).map((tool) => tool.name).sort();
-    const spoken = ["memory_search", "reminders_cancel", "reminders_list", "reminders_spoken"];
     expect(requests.length).toBeGreaterThan(0);
-    expect(tools()).toEqual(spoken);
+    // The everyday tools, and the search that finds the rest.
+    const everyday = tools();
+    expect(everyday).toEqual(expect.arrayContaining(["memory_search", "reminders_create", "todos_add", "tools_search"]));
+    for (const none of ["operator_ask_user", "reminders_spoken"]) expect(everyday).not.toContain(none);
     expect(JSON.stringify(requests[0])).toContain(JSON.stringify(VOICE_SYSTEM_PROMPT.split("\n")[0]).slice(1, -1));
     /** What a front end on this computer sends: a reply into `taskId`, or the first words in Home. */
     const typed = async (operationKey: string, taskId?: string): Promise<void> => {
@@ -196,10 +198,22 @@ describe("devices served by name", () => {
       expect(requests.length).toBeGreaterThan(before);
     };
     await typed("typed-1", chat);
-    expect(tools()).toEqual(spoken);
-    // Home on the same owner keeps the full set.
+    expect(tools()).toEqual(everyday);
+    // Home on the same owner lists them all.
     await typed("typed-2");
-    expect(tools().length).toBeGreaterThan(spoken.length);
+    expect(tools().length).toBeGreaterThan(everyday.length);
+    // A list the person sets keeps the rest out of the room, from the next thing said.
+    const { workspaceSettings } = handle.runtime.store.asPort().repositories;
+    const { settings, revision } = await workspaceSettings.get("default");
+    await workspaceSettings.set({
+      workspaceId: "default",
+      settings: { ...settings, voiceCore: ["reminders.list"] },
+      expectedRevision: revision,
+      actor: "operator",
+      now: "2026-12-02T00:00:00.000Z",
+    });
+    await typed("typed-3", chat);
+    expect(tools()).toEqual(["reminders_list"]);
   });
 
   it("keeps the chat over a rename and a restart, and leaves a title the person gave it", async () => {

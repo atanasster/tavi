@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { deviceOperationKey, isDeviceChat, namedDeviceVoiceCore } from "@tavi/contracts";
+import { deviceOperationKey, isDeviceChat, isOwnersHardwareTool } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -127,9 +127,8 @@ describe("a named device's chat", () => {
     expect(isDeviceChat({ creationOperationKey: null })).toBe(false);
   });
 
-  it("is offered no tool of the owner's own hardware, even one the workspace listed", () => {
-    expect(namedDeviceVoiceCore(["memory.search", "camera.look", "motion.move", "display.show", "sensors.snapshot"])).toEqual([
-      "memory.search",
-    ]);
+  it("tells the tools of the owner's own hardware, which no named device's chat uses, from the rest", () => {
+    const ids = ["memory.search", "web_search", "camera.look", "motion.move", "display.show", "sensors.snapshot"];
+    expect(ids.filter((id) => !isOwnersHardwareTool(id))).toEqual(["memory.search", "web_search"]);
   });
 });

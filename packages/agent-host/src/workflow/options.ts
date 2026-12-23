@@ -388,6 +388,11 @@ export interface WorkflowAdapterOptions {
   readonly toolProfile?: (workspaceId: string) => Promise<import("@tavi/contracts").ToolProfile>;
   /** `tools.voiceCore`: the tools a `voice` chat is offered. Absent: `DEFAULT_VOICE_CORE`. */
   readonly voiceCore?: (workspaceId: string) => Promise<readonly string[]>;
+  /**
+   * Whether the person set `tools.voiceCore` themselves: a named device's chat is then held to it. Absent, or false: such
+   * a chat may use what a typed one may, except on an owner under `tools.profile` `voice`.
+   */
+  readonly voiceCoreSet?: (workspaceId: string) => Promise<boolean>;
   /** `voice.moodTag`: a spoken turn's runtime facts ask its reply to begin with a mood tag. Absent: off. */
   readonly moodTag?: (workspaceId: string) => Promise<boolean>;
   /**

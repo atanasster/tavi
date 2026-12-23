@@ -143,10 +143,10 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     memoryProposeOffered: proposeAuthorized && turnMemory !== undefined,
     // A spoken turn's facts are the few its two steps need (`tools.profile voice`).
     ...((await facts.voiceCore()) === undefined ? {} : { spoken: true }),
+    // Read aloud with a typed chat's tools (a named device's chat): the whole facts, and what a voice changes of them.
+    ...((await facts.readAloud()) ? { readAloud: true } : {}),
     // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.
-    ...((await facts.voiceCore()) !== undefined && (await options.moodTag?.(current.invocation.workspaceId)) === true
-      ? { moodTag: true }
-      : {}),
+    ...((await facts.readAloud()) && (await options.moodTag?.(current.invocation.workspaceId)) === true ? { moodTag: true } : {}),
     memoryInUse:
       turnMemory !== undefined ||
       (heartbeatTurn && options.memory !== undefined && memorySettings.enabled && options.heartbeatMemoryShown?.(current.runId) === true),

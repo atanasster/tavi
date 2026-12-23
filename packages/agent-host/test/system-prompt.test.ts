@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { coreEnglish } from "@tavi/contracts/locales/core";
 
-import { absentWorkspaceSystemPrompt, SCHEDULE_NOTHING_TO_REPORT, TaviError, type TaskRecord } from "@tavi/contracts";
+import { absentWorkspaceSystemPrompt, MOOD_TAG_INSTRUCTION, SCHEDULE_NOTHING_TO_REPORT, TaviError, type TaskRecord } from "@tavi/contracts";
 
 import {
   tasksHomeGuidance,
@@ -243,6 +243,13 @@ describe("renderRuntimeFacts", () => {
     expect(spoken).toContain("- a finding");
     expect(renderStepFacts({ ...base, finalStep: true })).toContain("say plainly what you did not get to");
     expect(renderRuntimeFacts({ ...base, spoken: true })).toContain("never to be read out");
+    // A device's chat with a typed one's tools: the whole block, said to be read aloud, and the same last step.
+    const aloud = renderRuntimeFacts({ ...base, readAloud: true, toolSearchOffered: true, moodTag: true });
+    expect(aloud).toContain("A device reads your reply out loud");
+    expect(aloud).toContain("Some tools wait behind tools.search");
+    expect(aloud).toContain(MOOD_TAG_INSTRUCTION);
+    expect(renderStepFacts({ ...base, readAloud: true, finalStep: true })).toContain("Never mention steps, tool calls, limits");
+    expect(renderRuntimeFacts(base)).not.toContain("reads your reply out loud");
   });
 
   it("tells a spoken turn that can move the device to make every move in the step whose calls are run", () => {

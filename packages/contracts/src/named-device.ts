@@ -43,7 +43,7 @@ export function isDeviceChat(chat: Pick<TaskRecord, "chatKind" | "creationOperat
 /** Tools of the hardware attached to the owner itself: its camera, its motors, its screens and its sensors. */
 const OWNERS_HARDWARE = ["camera.", "motion.", "display.", "sensors."] as const;
 
-/** The voice tools a named device's chat is offered: never one that acts on, or looks through, another body than its own. */
-export function namedDeviceVoiceCore(core: readonly string[]): readonly string[] {
-  return core.filter((id) => !OWNERS_HARDWARE.some((family) => id.startsWith(family)));
+/** Whether a tool acts on, or looks through, the owner's own hardware: a named device's chat never uses another body than its own. */
+export function isOwnersHardwareTool(id: string): boolean {
+  return OWNERS_HARDWARE.some((family) => id.startsWith(family));
 }

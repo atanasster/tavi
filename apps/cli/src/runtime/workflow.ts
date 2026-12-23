@@ -339,6 +339,8 @@ export function composeWorkflow(composed: AskingContext) {
           memoryProfile.toolProfileOverride ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.voiceCore`: the tools a `voice` chat is offered; unset, with those of the device's camera and motors.
         voiceCore: async (workspaceId) => effectiveVoiceCore((await readMemos.workspaceSettings.get(workspaceId)).settings, tools),
+        // Set by the person, it holds a named device's chat too, which otherwise has what a typed chat has.
+        voiceCoreSet: async (workspaceId) => (await readMemos.workspaceSettings.get(workspaceId)).settings.voiceCore !== undefined,
         // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.
         moodTag: async (workspaceId) => moodTagOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.parallelReads`, read only for a step with independent reads to run together.

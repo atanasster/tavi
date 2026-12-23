@@ -969,6 +969,119 @@ describe("prefix continuity across a chat's model calls", () => {
       expect(bodies.join("")).not.toContain("should not run");
     });
 
+    describe("a named device's chat", () => {
+      const tool = (id: string, more: Partial<DeclaredToolDefinition> = {}): DeclaredToolDefinition => ({
+        ...definition,
+        id,
+        description: `The tool ${id}`,
+        ...more,
+      });
+      const offered = [
+        tool("web_search"),
+        tool("memory.search"),
+        tool("reminders.spoken", { voiceOnly: true }),
+        tool("camera.look"),
+        tool("operator.ask_user"),
+        definition,
+      ];
+      const names = (body: string) =>
+        ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((one) => one.function.name).sort();
+      type Call = string | { readonly name: string; readonly arguments: Record<string, unknown> };
+      /** What a device hears first, answered by `calls` in order and then in words. `worker`: by a worker of its chat instead. */
+      const said = async (calls: readonly Call[], extra: Record<string, unknown> = {}, worker = false) => {
+        let answered = 0;
+        let calling = !worker;
+        const { bodies, adapter } = harnessWith(
+          () => {
+            const next = calling ? calls[answered++] : undefined;
+            const call = typeof next === "string" ? { name: next, arguments: {} } : next;
+            return new Response(
+              sse(
+                call === undefined
+                  ? [textChunk("done", null), textChunk("", "stop")]
+                  : [toolCallChunk({ id: `call-${String(answered)}`, ...call }), textChunk("", "tool_calls")],
+              ),
+              { status: 200, headers: { "content-type": "text/event-stream" } },
+            );
+          },
+          {
+            promptLayout: async () => "v2",
+            toolProfile: async () => "full",
+            voiceCore: async () => ["memory.search", "camera.look"],
+            tools: registryWith(offered, Object.fromEntries(offered.map((one) => [one.id, { ran: one.id }]))),
+            ...extra,
+          },
+        );
+        const admitted = await adapter.admit({
+          context,
+          operationKey: "device:mini-tavi:u1",
+          kind: "start",
+          prompt: "what is the weather",
+          origin: "ipc",
+          executionPolicy: ATTENDED_TASK_POLICY,
+        });
+        if (!worker) return { bodies, status: admitted.outcome.status };
+        calling = true;
+        const before = bodies.length;
+        const work = await adapter.admit({
+          context: { ...context, chatTaskId: admitted.taskId },
+          operationKey: "worker-1",
+          kind: "start",
+          chatKind: "worker",
+          prompt: "look at the door",
+          origin: "ipc",
+          executionPolicy: ATTENDED_TASK_POLICY,
+        });
+        return { bodies: bodies.slice(before), status: work.outcome.status };
+      };
+
+      it("can do what a typed chat can: its everyday tools listed, the rest found, more than two steps", async () => {
+        const { bodies, status } = await said(["web_search", "notes.read", "memory_search"]);
+        expect(status).toBe("completed");
+        // The rest wait behind the search: the whole list is long for a local model to read.
+        expect(names(bodies[0]!)).toEqual(["memory_search", "tools_search", "web_search"]);
+        expect(bodies).toHaveLength(4);
+        for (const ran of ["web_search", "notes.read", "memory.search"]) expect(bodies[3]).toContain(`ran\\":\\"${ran}`);
+        // Its reply is read aloud, whatever it may use.
+        expect(bodies[0]).toContain("A device reads your reply out loud");
+        expect(bodies[0]).toMatch(/"max_(completion_)?tokens":4096\b/);
+      });
+
+      it("uses none of the owner's own hardware, and no question that waits, by name or not", async () => {
+        const { bodies } = await said(["camera.look", "operator.ask_user", "reminders.spoken"]);
+        expect(names(bodies[0]!)).not.toContain("operator_ask_user");
+        expect(bodies[1]).toContain("A device's chat cannot use this tool");
+        expect(bodies[2]?.split("A device's chat cannot use this tool")).toHaveLength(3);
+        expect(bodies[3]).toContain("Only a spoken chat uses this tool");
+        expect(bodies.join("")).not.toContain('ran\\":');
+      });
+
+      it("finds none of that hardware by searching, nor is told of its family", async () => {
+        const search = { name: "tools_search", arguments: { query: "select:camera.look,notes.read" } };
+        const { bodies } = await said([search]);
+        expect(bodies[0]).not.toContain("camera.*");
+        expect(names(bodies[1]!)).toContain("notes_read");
+        expect(names(bodies[1]!)).not.toContain("camera_look");
+      });
+
+      it("lends none of it to a worker of the chat, which is otherwise a worker like any other", async () => {
+        const { bodies } = await said(["camera.look", "notes.read"], {}, true);
+        expect(names(bodies[0]!)).not.toContain("camera_look");
+        expect(names(bodies[0]!)).toContain("notes_read");
+        expect(bodies[1]).toContain("A device's chat cannot use this tool");
+        expect(bodies[2]).toContain('ran\\":\\"notes.read');
+      });
+
+      it("is held to the voice tools the person set, and on an owner whose every chat is", async () => {
+        for (const extra of [{ voiceCoreSet: async () => true }, { toolProfile: async () => "voice" }]) {
+          const { bodies } = await said(["web_search"], extra);
+          expect(names(bodies[0]!)).toEqual(["memory_search"]);
+          expect(bodies[1]).toContain("A spoken chat can use only its voice tools");
+          expect(bodies[0]).toMatch(/"max_(completion_)?tokens":512\b/);
+        }
+      });
+    });
+
     it("asks a spoken turn for a mood tag only when the workspace has it on, and no other turn", async () => {
       const done = () =>
         new Response(sse([textChunk("done", null), textChunk("", "stop")]), {

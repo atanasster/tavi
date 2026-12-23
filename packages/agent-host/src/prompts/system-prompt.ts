@@ -599,6 +599,8 @@ export interface RuntimeFactsInput {
    * offered brings (its own guidance, the PDF and video rules, the tasks home).
    */
   readonly spoken?: boolean;
+  /** The reply is read aloud (a named device's chat). With no `spoken`, the block is whole, and says so. */
+  readonly readAloud?: boolean;
   /**
    * The language the person spoke this turn in (`InvocationContext.replyLanguage`): a step fact, after the
    * conversation, so the prefix every turn shares holds. A Bulgarian question in an English workspace was answered
@@ -783,6 +785,8 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
   ];
   const replyLanguage = replyLanguageFact(input.locale);
   if (replyLanguage !== undefined) lines.push(replyLanguage);
+  if (input.readAloud === true) lines.push(READ_ALOUD_FACT);
+  if (input.moodTag === true) lines.push(`- ${MOOD_TAG_INSTRUCTION}`);
   if (input.toolsOffered) {
     lines.push(
       "- Independent read-only calls sent together in one step run at the same time; send a call that changes something, or that needs an earlier result, only after reading what came before.",
@@ -952,6 +956,11 @@ function offeredToolFacts(input: RuntimeFactsInput): string[] {
   return facts;
 }
 
+/** What a chat with a typed one's tools is told of being read aloud: its notes are not for saying, nor is a question a wait. */
+const READ_ALOUD_FACT =
+  "- A device reads your reply out loud: never mention these notes, steps, tool calls or limits in it. " +
+  "When you need to know something, ask it in the reply, as one short question.";
+
 /**
  * `renderRuntimeFacts` for a spoken turn: what its two steps and few tools need, and nothing about parallel calls,
  * result sizes, questions, folders or waits. A tool the voice core adds keeps its own guidance.
@@ -1059,7 +1068,7 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
         (input.repeatedCall.refusedNext === true ? " The same call again will be refused, not run." : ""),
     );
   }
-  if (input.finalStep === true && input.spoken === true) {
+  if (input.finalStep === true && (input.spoken === true || input.readAloud === true)) {
     // Read aloud, "say what you did not get to" came out as "I can't make any more tool calls now" or "I'm done for
     // now" (SER8 DEV-18): a spoken reply says what it found, never the runtime's bounds.
     lines.push(

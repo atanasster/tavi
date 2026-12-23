@@ -228,8 +228,13 @@ export const DEFAULT_TOOL_PROFILE: ToolProfile = "full";
  * their compact spoken form, and memory.
  */
 export const DEFAULT_VOICE_CORE: readonly string[] = ["reminders.spoken", "reminders.list", "reminders.cancel", "memory.search"];
-/** A spoken reply is read aloud: its output is never more than this many tokens, a tool call's arguments included. */
+/** A voice core's reply is read aloud: its output is never more than this many tokens, a tool call's arguments included. */
 export const VOICE_MAX_OUTPUT_TOKENS = 512;
+/**
+ * The same for a named device's chat with a typed one's tools (`isDeviceChat`): read aloud too, with more room to think and
+ * to write a call in.
+ */
+export const DEVICE_CHAT_MAX_OUTPUT_TOKENS = 4_096;
 /** The most tools `tools.voiceCore` may name: a small model on a small board reads every one, every turn. */
 export const VOICE_CORE_MAX = 8;
 /** The model steps a `voice` turn may take: one to call a tool, one to say what it did. */
