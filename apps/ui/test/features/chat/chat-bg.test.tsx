@@ -38,7 +38,7 @@ describe("the chat in Bulgarian", () => {
     );
     const text = page.textContent ?? "";
     expect(text).toContain("Попитай Tavi нещо, за да започнеш чат.");
-    expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Започни нов чат…\nEnter изпраща · Shift+Enter за нов ред");
+    expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Започни нов чат…");
     expect(labels(page)).toContain("Прикачи PDF, снимка, видео, GIF, аудио, текст или код");
     expect(text).toContain("Изпрати");
     for (const word of ["Ask Tavi something", "New chat", "Configure model", "Send", "Attach PDF"]) expect(text).not.toContain(word);

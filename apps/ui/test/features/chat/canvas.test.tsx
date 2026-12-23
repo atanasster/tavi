@@ -390,8 +390,7 @@ describe("the canvas", () => {
       { kind: "run.started", threadId: "t", workspaceId: "default" },
       { kind: "task.completed", finalText: "first answer" },
     ]);
-    // Its first line: the second says the keys (`COMPOSER_KEYS`).
-    const placeholder = (html: string): string | undefined => /<textarea[^>]*placeholder="([^"]*)"/.exec(html)?.[1]?.split("\n")[0];
+    const placeholder = (html: string): string | undefined => /<textarea[^>]*placeholder="([^"]*)"/.exec(html)?.[1];
     const canvas = (props: Partial<Parameters<typeof Canvas>[0]>, state: CanvasState = { connection: "ready", runs: [] }) =>
       renderToStaticMarkup(
         <InWorkspace>
@@ -414,9 +413,6 @@ describe("the canvas", () => {
     };
     // Another chat: its title is in the header, so the box says only "Continue this chat…".
     expect(placeholder(canvas({}, held))).toBe("Continue this chat…");
-    expect(/<textarea[^>]*placeholder="Continue this chat…\nEnter to send · Shift\+Enter for a new line"/.test(canvas({}, held))).toBe(
-      true,
-    );
     expect(
       placeholder(
         canvas(

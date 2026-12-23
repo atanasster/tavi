@@ -20,6 +20,11 @@ change behaviour or stored data.
   directory on a drive that holds no sockets (exFAT) or with too long a path.
   `tavi remote connect` follows the owner's socket wherever it is.
 
+### Changed
+
+- The web UI's message box has a one-line placeholder: **Continue this chat…**,
+  without the line about Enter and Shift+Enter under it. The keys are the same.
+
 ### Fixed
 
 - The web UI shows what was asked in a turn begun elsewhere (a device, a

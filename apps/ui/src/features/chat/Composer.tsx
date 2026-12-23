@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ReactNode, type FormEvent, type Keybo
 import type { PluginCommandView } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
-import { usePhone } from "../../hooks/page.js";
 import { useRowKeys } from "../../hooks/use-row-keys.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import { nextPart } from "../../lib/parts.js";
@@ -78,7 +77,6 @@ export function Composer({
   readonly commands?: readonly PluginCommandView[] | undefined;
 }) {
   const t = useT();
-  const phone = usePhone();
   const [prompt, setPrompt] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   // Two files can share a name: each attachment's key is its own, so removing one leaves the rest in place.
@@ -217,16 +215,7 @@ export function Composer({
           // Named as its placeholder says ("Message Home"), not "prompt".
           aria-label={composerName(disabled ? undefined : placeholder)}
           value={prompt}
-          placeholder={
-            disabled
-              ? t("chat.composer.waitingOwner")
-              : unconfigured
-                ? t("chat.composer.noModel")
-                : // The keys, on a second line, where there is a keyboard to press them: not on a phone.
-                  phone
-                  ? placeholder
-                  : `${placeholder}\n${t("chat.composer.keys")}`
-          }
+          placeholder={disabled ? t("chat.composer.waitingOwner") : unconfigured ? t("chat.composer.noModel") : placeholder}
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
             // Enter that confirms an input method's composition is not a send.

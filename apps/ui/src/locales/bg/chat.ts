@@ -9,7 +9,6 @@ export const chat = {
   "chat.composer.name": "Съобщение",
   "chat.composer.waitingOwner": "Свързвам се със сървъра на Tavi…",
   "chat.composer.noModel": "Няма пуснат модел: рестартирай `tavi serve` с модел, за да пращаш",
-  "chat.composer.keys": "Enter изпраща · Shift+Enter за нов ред",
   "chat.composer.commands": "Команди на плъгини",
   "chat.composer.attached": "Прикачени файлове",
   "chat.composer.photoUnseen":

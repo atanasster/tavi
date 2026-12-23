@@ -479,8 +479,7 @@ connection reports a context window to be a percentage of.
 
 The message box's placeholder says where a message goes (**Message Home…**,
 **Start a new chat…**, **Continue this chat…**: the chat's title is in the header
-above it) and, with a keyboard, a second line, **Enter to send · Shift+Enter for
-a new line**.
+above it). **Enter** sends, **Shift+Enter** starts a new line.
 
 The chat's header is one line: its title, its status (a coloured dot on a
 phone, the word read to a screen reader), and at the far end its tools as

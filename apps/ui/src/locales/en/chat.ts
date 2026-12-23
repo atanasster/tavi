@@ -6,7 +6,6 @@ export const chat = {
   "chat.composer.name": "Message",
   "chat.composer.waitingOwner": "Waiting for the owner…",
   "chat.composer.noModel": "No model is running: restart `tavi serve` with one to send",
-  "chat.composer.keys": "Enter to send · Shift+Enter for a new line",
   "chat.composer.commands": "Plugin commands",
   "chat.composer.attached": "Attached files",
   "chat.composer.photoUnseen": "This chat's model can't see pictures, and no model is set to describe them, so it won't see this photo.",
