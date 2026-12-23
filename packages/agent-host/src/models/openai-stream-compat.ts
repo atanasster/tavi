@@ -80,6 +80,7 @@ import {
   wirePrefixHash,
   withPromptCacheBreakpoints,
   withReasoning,
+  withAnswerForm,
   withCachePrompt,
   withThinkingOff,
   withSessionId,
@@ -108,6 +109,8 @@ export interface WireObservation {
    * cap on it.
    */
   readonly thinkingOff?: boolean;
+  /** Sent as `response_format` (`ModelRequest.answerForm`): set only on `llama-server`. */
+  readonly answerForm?: { readonly name: string; readonly schema: Readonly<Record<string, unknown>> };
   /** Sent as OpenRouter's `reasoning` object (an effort, or thinking off): set only on OpenRouter. */
   readonly reasoning?: Readonly<Record<string, string | boolean>>;
   prefixHash?: string;
@@ -639,8 +642,10 @@ export function createOpenAiCompatibleTransport(
       observation?.sessionId === undefined ? markedBody : (withSessionId(markedBody ?? body, observation.sessionId) ?? markedBody);
     const sessionBody = observation?.cachePrompt === true ? (withCachePrompt(cachedBody ?? body) ?? cachedBody) : cachedBody;
     const thinkingBody = observation?.thinkingOff === true ? (withThinkingOff(sessionBody ?? body) ?? sessionBody) : sessionBody;
+    const formBody =
+      observation?.answerForm === undefined ? thinkingBody : (withAnswerForm(thinkingBody ?? body, observation.answerForm) ?? thinkingBody);
     const effortBody =
-      observation?.reasoning === undefined ? thinkingBody : (withReasoning(thinkingBody ?? body, observation.reasoning) ?? thinkingBody);
+      observation?.reasoning === undefined ? formBody : (withReasoning(formBody ?? body, observation.reasoning) ?? formBody);
     const parserBody = withPdfFileParser(effortBody ?? body, options.pdfEngine);
     const finalBody = parserBody ?? effortBody ?? (body === init?.body ? undefined : body);
     if (observation !== undefined) {

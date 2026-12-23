@@ -278,6 +278,55 @@ describe("devices served by name", () => {
     expect(await code({ action: "settings" }, "h")).toBe("NOT_AUTHORIZED");
   });
 
+  it("makes the short form of what a device just said, from the call that said it, and of nobody else's chat", async () => {
+    const directory = directories.create();
+    for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+    const { model, requests } = recording(
+      createFixtureModel({
+        turns: [
+          { text: "Mount Everest is 8,849 metres tall." },
+          { text: '{"kind":"number","title":"Everest","value":"8,849 m","note":"tallest of 14"}' },
+        ],
+      }),
+    );
+    const handle = await start(directory, model);
+    const mini = await named(directory, "mini-tavi");
+    const taskId = turnOf(await mini.say("How tall is Mount Everest?", "tall"));
+    await settled(handle, taskId);
+    const kitchen = await named(directory, "kitchen");
+    expect((await kitchen.request("device", { action: "brief", taskId } as never, "not-mine")).result).toEqual({});
+    const asked = await mini.request("device", { action: "brief", taskId } as never, "brief");
+    // The note's figure is nowhere in the reply: it is left out.
+    expect(asked.result).toEqual({ brief: { kind: "number", title: "Everest", value: "8,849 m" } });
+    const [said, made] = [requests.at(-2), requests.at(-1)];
+    expect(made?.messages.slice(0, said?.messages.length)).toEqual(said?.messages);
+    expect(made).toMatchObject({ model: said?.model, connectionId: said?.connectionId, tools: said?.tools, toolChoice: "none" });
+    expect(made?.answerForm?.name).toBe("screen");
+  });
+
+  it("ends a short form being made when the person speaks", async () => {
+    const directory = directories.create();
+    addNamedDevice(directory, "mini-tavi");
+    const said = createFixtureModel({ turns: [{ text: "Mount Everest is 8,849 metres tall." }, { text: "Sure." }] });
+    let ended = false;
+    const handle = await start(directory, {
+      ...said,
+      stream: async (request, options) => {
+        if (options.site !== "brief") return await said.stream(request, options);
+        const outcome = await speaksOn.stream(request, options);
+        ended = true;
+        return outcome;
+      },
+    });
+    const mini = await named(directory, "mini-tavi");
+    const taskId = turnOf(await mini.say("How tall is Mount Everest?", "tall"));
+    await settled(handle, taskId);
+    const brief = mini.request("device", { action: "brief", taskId } as never, "brief");
+    await mini.say("And is it cold up there?", "cold");
+    expect((await brief).result).toEqual({});
+    expect(ended).toBe(true);
+  });
+
   it("serves its named devices beside its own device, whose speech goes on in Home", async () => {
     const directory = directories.create();
     addNamedDevice(directory, "mini-tavi");

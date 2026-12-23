@@ -51,6 +51,8 @@ const TURN_INTERNAL_SITES: ReadonlySet<ModelCallSite> = new Set([
   "worker",
   // The prompt of the turn the person is still speaking: the turn reuses what it read.
   "prefill",
+  // A device's screen is waiting on it, and the person's next words end it (`device brief`).
+  "brief",
 ]);
 const BACKGROUND_SITES: ReadonlySet<ModelCallSite> = new Set([
   "heartbeat",

@@ -4510,6 +4510,7 @@ async function dispatchCommand(
         reflexesOf: async () => await motionReflexesOf(runtime, workspaceId),
         ...(motionLinks.has(runtime) ? { refreshReflexes: async () => await motionLinks.get(runtime)?.refreshReflexes() } : {}),
         spokenReplies: runtime.spokenReplies,
+        briefs: runtime.spokenBriefs,
         ...definedOnly({
           logStages: state.deviceStages,
           logDecision: state.deviceDecisions,

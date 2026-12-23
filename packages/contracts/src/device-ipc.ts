@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { IdSchema } from "./ids.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
 import {
   CAMERA_ZONES,
@@ -52,6 +53,8 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   utterance: { source: 10 },
   partial: { source: 10 },
   interrupt: { source: 10 },
+  // The whole action is 11's: its one field stands for it.
+  brief: { taskId: 11 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -507,6 +510,43 @@ export type DeviceTimingResult = z.infer<typeof DeviceTimingResultSchema>;
 export const DeviceSpokenResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceSpokenResult = z.infer<typeof DeviceSpokenResultSchema>;
 
+/** The pictures a weather brief may carry: a device draws its own of each. */
+export const DEVICE_BRIEF_PICTURES = ["sun", "moon", "cloud", "rain", "snow", "storm", "fog"] as const;
+const briefText = (most: number) => z.string().min(1).max(most);
+const briefTitle = briefText(16).optional();
+const briefNote = briefText(24).optional();
+/**
+ * The one thing of a spoken reply worth keeping in view, for a device with a small screen (device protocol 11):
+ * short enough to be read at arm's length. A figure in it is one the reply or this turn's tools gave
+ * (`checkedBrief`). The device chooses how each kind is drawn.
+ */
+export const DeviceBriefSchema = z.discriminatedUnion("kind", [
+  /** One figure, time, date or length; `title` is what it is of. */
+  z.strictObject({ kind: z.literal("number"), title: briefTitle, value: briefText(12), note: briefNote }),
+  /** A price that moved: `change` is by how much, with no sign, and `up` which way. */
+  z.strictObject({ kind: z.literal("change"), title: briefTitle, value: briefText(12), change: briefText(8), up: z.boolean() }),
+  z.strictObject({ kind: z.literal("weather"), value: briefText(6), picture: z.enum(DEVICE_BRIEF_PICTURES), note: briefNote }),
+  z.strictObject({ kind: z.literal("yesno"), yes: z.boolean(), note: briefNote }),
+  z.strictObject({ kind: z.literal("words"), text: briefText(40) }),
+  z.strictObject({ kind: z.literal("list"), title: briefTitle, items: z.array(briefText(22)).min(2).max(6) }),
+  /** What the reply asked the person to choose between. */
+  z.strictObject({ kind: z.literal("choice"), items: z.array(briefText(12)).min(2).max(3) }),
+]);
+export type DeviceBrief = z.infer<typeof DeviceBriefSchema>;
+
+/**
+ * What `device brief` answers. No `brief`: the reply has nothing worth showing (small talk), none could be made, or
+ * the person has said something since. `private`: it came from something of the person's own (their calendar, memory,
+ * files), so a device others can see holds it back until it is asked for.
+ */
+export const DeviceBriefResultSchema = z.object({
+  brief: DeviceBriefSchema.optional(),
+  private: z.literal(true).optional(),
+});
+export type DeviceBriefResult = z.infer<typeof DeviceBriefResultSchema>;
+/** The longest the owner takes over a brief: past it the device is told there is none. */
+export const DEVICE_BRIEF_TIMEOUT_MS = 25_000;
+
 /** The furthest one `device clock` step moves the owner's clock: a year and a day, in milliseconds. */
 export const DEVICE_CLOCK_ADVANCE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
 
@@ -636,6 +676,13 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     /** From hearing the person talk over the device to its speech falling silent, when they did. */
     flushMs: z.number().int().nonnegative().max(600_000).optional(),
   }),
+  /**
+   * Asks for the short form of the reply the turn in `taskId` just ended with, for a small screen
+   * (`DeviceBriefResult`, device protocol 11). It is made once asked for, by a model call after the reply, so ask at
+   * the turn's end and only with a screen to show it on; the answer may take seconds, and the next thing the person
+   * says ends it with none.
+   */
+  sinceDeviceProtocol(11, z.strictObject({ action: z.literal("brief"), taskId: IdSchema })),
   /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
@@ -876,6 +923,7 @@ export type DeviceSensorResult = z.infer<typeof DeviceSensorResultSchema>;
  * answer comes from the screen's own route (`device display`).
  */
 export const DEVICE_ANSWER_SCHEMAS = {
+  brief: DeviceBriefResultSchema,
   wake: DeviceWakeResultSchema,
   utterance: DeviceUtteranceResultSchema,
   partial: DevicePartialResultSchema,
@@ -907,10 +955,11 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   event (the settings answer's `hints` go at every version). These go only to a connection that agreed 10
  *   (`DEVICE_PROTOCOL_SINCE`), and a 9 connection that sends such a field is refused `INVALID_INPUT`
  *   (`DEVICE_PAYLOAD_FIELDS_SINCE`).
+ * - 11: a reply's short form for a small screen (`device brief`), refused `INVALID_INPUT` on a connection below it.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 10;
+export const DEVICE_PROTOCOL_VERSION = 11;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

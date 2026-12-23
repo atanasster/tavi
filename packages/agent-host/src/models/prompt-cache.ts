@@ -297,6 +297,25 @@ export function withThinkingOff(body: unknown): string | undefined {
   return JSON.stringify({ ...parsed, chat_template_kwargs: { ...kwargs, enable_thinking: false, reasoning_effort: "low" } });
 }
 
+/** `body` holding the answer to `form` (`response_format`), unless it says; `undefined` when it is not a JSON request. */
+export function withAnswerForm(
+  body: unknown,
+  form: { readonly name: string; readonly schema: Readonly<Record<string, unknown>> },
+): string | undefined {
+  if (typeof body !== "string") return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed) || parsed["response_format"] !== undefined) return undefined;
+  return JSON.stringify({
+    ...parsed,
+    response_format: { type: "json_schema", json_schema: { name: form.name, strict: true, schema: form.schema } },
+  });
+}
+
 /** `body` with `llama-server`'s `cache_prompt` (reuse the prefix the slot holds), unless it says; `undefined` when it is not a JSON request. */
 export function withCachePrompt(body: unknown): string | undefined {
   if (typeof body !== "string") return undefined;

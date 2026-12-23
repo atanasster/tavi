@@ -68,10 +68,12 @@ describe("ignoredSpeechOf", () => {
 
 describe("device protocol fields by version", () => {
   it("names a speech source from a connection below 10, and never a sensor's own source", () => {
-    expect(DEVICE_PROTOCOL_VERSION).toBe(10);
+    expect(DEVICE_PROTOCOL_VERSION).toBe(11);
     const said = { action: "utterance", text: "Stop", utteranceId: "u1", source: { azimuthDeg: 145 } };
     expect(newerDeviceFieldOf(said, DEVICE_PROTOCOL_MIN_VERSION)).toEqual({ field: "source", since: 10 });
     expect(newerDeviceFieldOf(said, 10)).toBeUndefined();
+    expect(newerDeviceFieldOf({ action: "brief", taskId: "t1" } as never, 10)).toEqual({ field: "taskId", since: 11 });
+    expect(newerDeviceFieldOf({ action: "brief", taskId: "t1" } as never, 11)).toBeUndefined();
     const sensed = { action: "sensor", source: "cam0" };
     expect(newerDeviceFieldOf(sensed, DEVICE_PROTOCOL_MIN_VERSION)).toBeUndefined();
   });

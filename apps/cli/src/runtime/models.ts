@@ -1,3 +1,4 @@
+import { createSpokenBriefs } from "../features/device/brief.js";
 import { recordingVoicePrefix, speculativePrefill, type SpokenReplyHolder } from "./voice-warm-up.js";
 import { cameraFrameOf } from "../features/device/camera.js";
 import { providerCredentialRevision } from "../features/models/credential-revision.js";
@@ -834,16 +835,24 @@ export async function composeModels(composed: PluginsContext) {
   // A device's spoken turns open with the prefix its next start's warm-up sends (`voice-warm-up.ts`),
   // and its last spoken reply's call is what a partial transcript's prefill repeats.
   const spokenReplyCalls: SpokenReplyHolder = { last: undefined };
+  // A spoken reply's short form for a device's screen (`device brief`) goes on from the call that wrote it.
+  const spokenBriefs = createSpokenBriefs({
+    now: () => clock.now(),
+    newId: () => clock.newId("attempt"),
+    signal: providerLifetime.signal,
+    warn: (message, fields) => logger.warn(message, fields),
+  });
+  const spokenModels = spokenBriefs.recording(scheduled);
   const modelAdapter = memoryProfile.deviceProfile
     ? recordingVoicePrefix(
-        scheduled,
+        spokenModels,
         options.dataDirectory,
         // Home's turns are the spoken ones, typed into Home or not: both run under the voice tools.
         async (context) => (await persistencePort.repositories.tasks.homeOf(context.workspaceId, context.principalId)) === context.runId,
         (message, fields) => logger.warn(message, fields),
         spokenReplyCalls,
       )
-    : scheduled;
+    : spokenModels;
   const voicePrefill = speculativePrefill({
     models: modelAdapter,
     replies: spokenReplyCalls,
@@ -878,6 +887,7 @@ export async function composeModels(composed: PluginsContext) {
     modelAccounting,
     modelAdapter,
     modelScheduler,
+    spokenBriefs,
     voicePrefill,
     providerFailures,
     modelConnectionLocality,

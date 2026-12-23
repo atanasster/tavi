@@ -8,6 +8,7 @@ import {
   wirePrefixHash,
   withPromptCacheBreakpoints,
   withCachePrompt,
+  withAnswerForm,
   withThinkingOff,
   withSessionId,
 } from "../src/models/prompt-cache.js";
@@ -370,6 +371,14 @@ describe("a call's cache policy, Gemini on OpenRouter and the session id", () =>
     expect(withThinkingOff(JSON.stringify({ chat_template_kwargs: { reasoning_effort: "high" } }))).toBeUndefined();
     expect(withThinkingOff(JSON.stringify({ reasoning_effort: "high" }))).toBeUndefined();
     expect(withThinkingOff("not json")).toBeUndefined();
+    const form = { name: "screen", schema: { type: "object" } };
+    expect(JSON.parse(withAnswerForm(JSON.stringify({ model: "m", tools: [] }), form) ?? "{}")).toEqual({
+      model: "m",
+      tools: [],
+      response_format: { type: "json_schema", json_schema: { name: "screen", strict: true, schema: { type: "object" } } },
+    });
+    expect(withAnswerForm(JSON.stringify({ response_format: { type: "text" } }), form)).toBeUndefined();
+    expect(withAnswerForm("not json", form)).toBeUndefined();
     expect(withSessionId("not json", "task-1")).toBeUndefined();
   });
 });

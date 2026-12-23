@@ -380,6 +380,8 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
       case "spoken":
       case "timing":
         return { recorded: true };
+      case "brief":
+        return {};
       case "decide": {
         const waiting = pendingApproval;
         if (waiting !== undefined && waiting.turn.approvalId === payload.approvalId) {

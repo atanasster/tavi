@@ -74,6 +74,10 @@ describe("the contracts as JSON Schema", () => {
     expect(since).toHaveLength(9);
   });
 
+  it("mark what device protocol 11 added: a reply's short form asked for", () => {
+    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":11/g)).toHaveLength(1);
+  });
+
   it("are valid draft 2020-12, and every definition compiles", () => {
     for (const [name, schema] of Object.entries(contractJsonSchemas().files)) {
       const validator = ajv();
@@ -202,7 +206,7 @@ describe("the wire vectors", () => {
     expect(hello?.["protocolVersion"]).toBe(contracts.DEVICE_PROTOCOL_VERSION);
     expect(oldestSession[0]?.frame["protocolVersion"]).toBe(contracts.DEVICE_PROTOCOL_MIN_VERSION);
     expect(oldestSession[4]?.frame).toEqual(session[4]?.frame);
-    // What device protocol 10 added is used at 10, and refused at 9 as the owner refuses it.
+    // What later device protocols added is used at the newest, and refused at 9 as the owner refuses it.
     const payloads = (steps: typeof session) =>
       steps.flatMap(({ frame }) => (frame["type"] === "request" ? [frame["payload"] as { action: string }] : []));
     expect(payloads(session).some((payload) => contracts.newerDeviceFieldOf(payload, contracts.DEVICE_PROTOCOL_MIN_VERSION))).toBe(true);
@@ -214,7 +218,7 @@ describe("the wire vectors", () => {
       const field = contracts.newerDeviceFieldOf(payload, contracts.DEVICE_PROTOCOL_MIN_VERSION);
       return field === undefined ? [] : [field];
     });
-    expect(newer.map((field) => field.field)).toEqual(["source", "capabilities.hints"]);
+    expect(newer.map((field) => field.field)).toEqual(["source", "capabilities.hints", "taskId"]);
     expect(refusals).toEqual(
       newer.map((field) => ({
         code: "INVALID_INPUT",

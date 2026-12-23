@@ -580,6 +580,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       (request.spoken === true || request.reasoningEffort === "low")
         ? { thinkingOff: true }
         : {}),
+      ...(capabilities.cachePrompt === true && request.answerForm !== undefined ? { answerForm: request.answerForm } : {}),
       ...openrouterReasoning(connection.baseUrl, request),
     };
     // Sign in with ChatGPT's connection speaks the Responses API, and so does OpenAI's native computer tool.

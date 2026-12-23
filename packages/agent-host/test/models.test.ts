@@ -497,6 +497,17 @@ describe("prompt-cache routing by preset", () => {
     expect(ollama[0]).not.toHaveProperty("cache_prompt");
   });
 
+  it("holds llama-server to the form an answer is asked in, and no other endpoint", async () => {
+    const signal = new AbortController().signal;
+    const answerForm = { name: "brief", schema: { type: "object" } };
+    const local: Record<string, unknown>[] = [];
+    await adapterOn("http://localhost:9931/v1", local).stream(request({ answerForm }), { signal, onEvent: () => {} });
+    expect(JSON.stringify(local[0]?.["response_format"])).toContain('"json_schema"');
+    const elsewhere: Record<string, unknown>[] = [];
+    await adapterOn("https://api.openai.com/v1", elsewhere).stream(request({ answerForm }), { signal, onEvent: () => {} });
+    expect(elsewhere[0]).not.toHaveProperty("response_format");
+  });
+
   it("asks llama-server's chat template not to think on a spoken call or one that wants little reasoning, and no other call or endpoint", async () => {
     const signal = new AbortController().signal;
     const local: Record<string, unknown>[] = [];

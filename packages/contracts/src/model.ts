@@ -167,6 +167,12 @@ export const ModelRequestSchema = z.object({
    */
   toolChoice: z.enum(["auto", "none"]).optional(),
   /**
+   * The JSON form the answer is held to, as a JSON Schema. Sent to `llama-server` only (as `response_format`), which
+   * takes it beside tools when `toolChoice` is `none`; elsewhere it is left out, so a caller reads the answer as text
+   * that may not be of the form.
+   */
+  answerForm: z.strictObject({ name: z.string().regex(/^[a-z_]{1,32}$/), schema: z.record(z.string(), z.unknown()) }).optional(),
+  /**
    * Native vendor computer-use tool configuration for vision sub-loops (`anthropic` or `openai`).
    * Mapped to the vendor's built-in computer tool only on a connection that supports it.
    */
@@ -245,6 +251,8 @@ export const MODEL_CALL_SITES = [
   "warm-up",
   // A spoken device's partial transcript, read into the local model before the person has finished (`device partial`).
   "prefill",
+  // A spoken reply's short form for a device's small screen (`device brief`).
+  "brief",
   "extract",
   "extract-repair",
   "find",

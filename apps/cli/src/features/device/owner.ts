@@ -14,6 +14,7 @@ import {
   type DeviceFrameResult,
   type DeviceQosLevel,
   type DeviceSimulateResult,
+  type DeviceBriefResult,
   type DeviceClockResult,
   type DeviceCameraSpec,
   type DisplayCapabilities,
@@ -67,6 +68,7 @@ import { deviceFillers, devicePhrasesIn } from "./fillers.js";
 import type { DeviceStagesLine } from "./stages.js";
 import { isFrameOf, type CameraFrame, type DeviceCamera } from "./camera.js";
 import { CAMERA_LOOK_TOOL_ID } from "./camera-tool.js";
+import type { SpokenBriefs } from "./brief.js";
 import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { type IgnoredSpeechCounts, sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
@@ -208,6 +210,8 @@ export interface DeviceCommandDependencies {
   readonly sensorPromptOf: (workspaceId: string, event: SensorTurnName) => Promise<string | undefined>;
   /** What the device said of each Home reply, and where the person talked over it. */
   readonly spokenReplies: Pick<SpokenReplies, "played" | "cut">;
+  /** The short form of the reply a chat's last turn ended with, for a small screen (`brief.ts`). */
+  readonly briefs?: Pick<SpokenBriefs, "make" | "stop">;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /**
@@ -342,7 +346,8 @@ export type DeviceAnswer =
         | DeviceWatchResult
         | DeviceFrameResult
         | DeviceSimulateResult
-        | DeviceClockResult;
+        | DeviceClockResult
+        | DeviceBriefResult;
     }
   | DeviceRefusal;
 
@@ -406,6 +411,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (done && recorded) deps.playback?.ended?.(taskId, chunkIndex);
     return { ok: true, result: { recorded } };
   }
+  if (input.action === "brief") {
+    // The device's own chat only: another's is nothing it may show, and answers as a reply with nothing to show does.
+    const own = await deps.homeOf(workspaceId, principalId);
+    return { ok: true, result: own === input.taskId ? ((await deps.briefs?.make(own)) ?? {}) : {} };
+  }
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.
@@ -444,6 +454,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     const home = await deps.homeOf(workspaceId, principalId);
     // Cut before the turn is stopped, so the stopped turn is saved marked where it was cut.
     const heard = input.heard;
+    if (home !== undefined) deps.briefs?.stop(home);
     if (home !== undefined)
       await cutReply(deps, home, heard?.taskId === home ? { chunkIndex: heard.chunkIndex, chars: heard.chars } : undefined);
     const turnStopped = home !== undefined && (await deps.stopTurn(home));

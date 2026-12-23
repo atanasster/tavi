@@ -14,6 +14,11 @@ change behaviour or stored data.
   do what a typed message can, except use the camera, motion, device display
   and sensor tools. The reply is written to be read aloud, and the device approves
   nothing. `tools.voiceCore`, once set, limits what every device may use.
+- `device brief`, in device protocol 11: a device with a small screen can ask
+  for the short form of the reply it just said (a figure, a price and which way
+  it went, the weather with a picture, a yes or no, a few words, a list or a
+  choice). It is made after the reply, so the voice starts no later, and shows
+  no figure that the reply or the turn's tools did not give.
 - A Windows owner under `tavi serve --profile device` opens the device
   endpoint: a named pipe only its own account can open, published in
   `device.json`, in a folder private to that account. `tavi device setup`,

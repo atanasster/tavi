@@ -4,6 +4,7 @@
   "title": "Tavi device socket: payloads, answers and events",
   "description": "What a device's sidecar sends the owner on device.sock (DevicePayload, the device command's payload), what the owner answers each action with (x-tavi-answers), and the events it sends a device (DeviceEvent).",
   "x-tavi-answers": {
+    "brief": "#/$defs/DeviceBriefResult",
     "wake": "#/$defs/DeviceWakeResult",
     "utterance": "#/$defs/DeviceUtteranceResult",
     "partial": "#/$defs/DevicePartialResult",
@@ -400,6 +401,26 @@
             "utteranceId"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "brief"
+            },
+            "taskId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "action",
+            "taskId"
+          ],
+          "additionalProperties": false,
+          "x-tavi-since": 11
         },
         {
           "type": "object",
@@ -1321,6 +1342,213 @@
       "required": [
         "recorded"
       ]
+    },
+    "DeviceBriefResult": {
+      "type": "object",
+      "properties": {
+        "brief": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "number"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "change"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12
+                },
+                "change": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8
+                },
+                "up": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "value",
+                "change",
+                "up"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "weather"
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "picture": {
+                  "type": "string",
+                  "enum": [
+                    "sun",
+                    "moon",
+                    "cloud",
+                    "rain",
+                    "snow",
+                    "storm",
+                    "fog"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                }
+              },
+              "required": [
+                "kind",
+                "value",
+                "picture"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "yesno"
+                },
+                "yes": {
+                  "type": "boolean"
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                }
+              },
+              "required": [
+                "kind",
+                "yes"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "words"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "list"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "items": {
+                  "minItems": 2,
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 22
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "items"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "choice"
+                },
+                "items": {
+                  "minItems": 2,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "private": {
+          "type": "boolean",
+          "const": true
+        }
+      }
     },
     "DeviceTimingResult": {
       "type": "object",

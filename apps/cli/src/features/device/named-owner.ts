@@ -31,6 +31,7 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "interrupt",
   "spoken",
   "timing",
+  "brief",
   "sensor",
 ];
 const isMuteSwitch = (name: string | undefined): boolean => name === "mute.on" || name === "mute.off";
@@ -174,6 +175,7 @@ export function namedDeviceDependencies(
     stopTurnOf: base.stopTurnOf,
     homeBusy: base.homeBusy,
     spokenReplies: base.spokenReplies,
+    ...(base.briefs === undefined ? {} : { briefs: base.briefs }),
     markHeard: base.markHeard,
     homeOf: own.homeOf,
     startTurn: own.startTurn,
