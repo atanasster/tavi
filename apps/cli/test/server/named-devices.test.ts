@@ -8,6 +8,7 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
   DeviceDiscoverySchema,
+  pendingRoundFromAdmission,
   TODO_ALLOW_RULE_ID,
   type ClientEvent,
   type DeviceUtteranceResult,
@@ -605,6 +606,25 @@ describe("devices served by name", () => {
         decidedBy: "device:mini-tavi",
       });
       expect(cards(kitchen)).toEqual([]);
+    });
+
+    it("is declined by a spoken no", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      const handle = await asking(directory);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      await mini.say("Add milk to my list", "ask");
+      await waitFor(() => cards(mini).length === 1);
+      expect(cards(mini)[0]?.card).toBe("ask");
+      const taskId = turnOf(await mini.say("No", "no"));
+      await settled(handle, taskId);
+      expect(cards(mini).at(-1)?.card).toBe("gone");
+      expect(await answer(mini, cards(mini)[0]?.cardId ?? "", "yes")).toEqual({ recorded: false });
+      // Nor does it wait in the app any longer.
+      expect(pendingRoundFromAdmission(await handle.runtime.store.asPort().repositories.tasks.latestAdmission(taskId))).toBeUndefined();
+      expect(await todos(handle)).toEqual([]);
     });
 
     it("goes when the person says stop, and approves nothing after it", async () => {
