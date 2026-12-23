@@ -56,6 +56,25 @@ describe("a chat's saved history", () => {
     expect(transcripts.page("task-1", { limit: 1 }).entries[0]?.turn.heard).toEqual({ chars: 0 });
   });
 
+  it("marks the chat changed when an answer no turn ran for is saved, once, and leaves a turn's own time to its task", () => {
+    const { tasks, transcripts } = fixture().asPort().repositories;
+    const updated = () => tasks.get("task-1")?.updatedAt;
+    const before = updated();
+    transcripts.append({ taskId: "task-1", admissionId: "adm-1", turn: turn("weather"), createdAt: AT });
+    expect(updated()).toBe(before);
+    const quick = {
+      taskId: "task-1",
+      admissionId: "say-1",
+      turn: { ...turn("what time is it"), purpose: "intent" as const },
+      createdAt: AT,
+    };
+    transcripts.append(quick);
+    const after = updated();
+    expect(Date.parse(after ?? "")).toBeGreaterThan(Date.parse(before ?? ""));
+    transcripts.append(quick);
+    expect(updated()).toBe(after);
+  });
+
   it("appends a turn per admission, idempotently, and pages back oldest first", () => {
     const transcripts = fixture().asPort().repositories.transcripts;
     for (let index = 1; index <= 5; index += 1)

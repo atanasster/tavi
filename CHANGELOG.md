@@ -22,6 +22,13 @@ change behaviour or stored data.
 
 ### Fixed
 
+- The web UI shows what was asked in a turn begun elsewhere (a device, a
+  channel, another page) while the chat is open. It said "No prompt shown"
+  until the page was reloaded. A chat opened after the owner restarted shows
+  such turns too, each with what was asked, and offers the turns before them.
+- The web UI shows what a device answered at once ("what time is it") in the
+  chat, in its place among the turns, when the chat is opened and while it is
+  open. The chat list counts such an answer as the chat's latest activity.
 - `tavi device simulate` hears the reply of a turn whose utterance was cut off
   by the owner restarting, once it is sent again, and `check-sidecar` waits for
   the approval it asked rather than for a moment.

@@ -1414,6 +1414,185 @@ describe("the canvas store", () => {
       expect(fake.subscribes.length).toBe(before + 1);
     });
 
+    describe("a turn begun elsewhere, on a chat this page holds", () => {
+      const listed = (updatedAt: string) => ({
+        taskId: "task-1",
+        workspaceId: "default",
+        status: "idle",
+        origin: "ipc",
+        createdAt: "2026-10-19T08:31:13.144Z",
+        updatedAt,
+        needs: [],
+        counts: { admissions: 2, tools: null },
+      });
+      const saved = (seq: number, prompt: string, at: string, more: Record<string, unknown> = {}) => ({
+        taskId: "task-1",
+        seq,
+        turn: { admissionKind: "reply", prompt, items: [], outcome: { status: "completed", finalText: "green" }, ...more },
+        createdAt: at,
+      });
+      /** The page's own turn is done; then the list says the chat changed, and the page follows it again. */
+      const caughtUp = async (replayed: number, record: Record<string, unknown>, entries: readonly unknown[]) => {
+        let row = listed("2026-10-19T11:44:28.006Z");
+        const { fake, store } = await finished((command, payload) => {
+          const action = (payload as { action?: string }).action;
+          if (command !== "tasks") return { ok: true, result: {} };
+          if (action === "list") return { ok: true, result: { action: "list", rows: [row], truncated: false } };
+          return { ok: true, result: action === "transcript" ? { entries } : record };
+        });
+        const own = store.getSnapshot().runs.map((run) => run.prompt);
+        fake.subscribeResponse = { ok: true, result: { replayed } };
+        await store.loadSessions();
+        row = listed("2026-10-19T11:45:02.120Z");
+        await store.loadSessions();
+        await settle();
+        return { store, own, onEvent: fake.subscribes.at(-1)?.options.onEvent };
+      };
+      const began = (at: string) => ({ ...event("text.delta", { blockId: "b2", text: "green" }), attemptId: "attempt-2", at });
+      const ended = (at: string) => ({ ...event("task.completed", { finalText: "green" }), attemptId: "attempt-2", at });
+
+      it("shows what was asked while it runs, and never takes another turn's prompt", async () => {
+        const record = {
+          task: { status: "working" },
+          admissions: [
+            { kind: "start", intent: { prompt: "the page's own" }, state: "committed", result: { status: "completed" } },
+            { kind: "reply", intent: { prompt: "asked on the device", files: ["mug.jpg"] }, state: "claimed", result: null },
+            { kind: "reply", intent: { prompt: "still queued" }, state: "pending", result: null },
+          ],
+        };
+        const { store, own, onEvent } = await caughtUp(1, record, []);
+        onEvent?.(began("2026-10-19T11:45:00.000Z"));
+        await settle();
+        const runs = store.getSnapshot().runs;
+        expect(runs.map((run) => run.prompt)).toEqual([...own, "asked on the device"]);
+        expect(runs.at(-1)?.run.status).toBe("running");
+        expect(runs.at(-1)?.fileNames).toEqual(["mug.jpg"]);
+      });
+
+      it("shows what was asked from its saved turn when it ended before the page saw it, not a quick answer's", async () => {
+        const record = {
+          task: { status: "completed" },
+          admissions: [{ kind: "reply", intent: { prompt: "not this way" }, state: "committed", result: { status: "completed" } }],
+        };
+        const { store, own, onEvent } = await caughtUp(2, record, [
+          saved(2, "what time is it", "2026-10-19T11:45:01.000Z", { purpose: "intent" }),
+          saved(3, "asked on the device", "2026-10-19T11:45:01.100Z"),
+        ]);
+        onEvent?.(began("2026-10-19T11:45:00.000Z"));
+        onEvent?.(ended("2026-10-19T11:45:01.000Z"));
+        await settle();
+        await settle();
+        const runs = store.getSnapshot().runs;
+        expect(runs.map((run) => run.prompt)).toEqual([...own, "asked on the device"]);
+        expect(runs.at(-1)?.memorySeq).toBe(3);
+      });
+
+      it("shows a device's quick answers in their places, once, without following the chat again", async () => {
+        let row = listed("2026-10-19T11:44:28.006Z");
+        const quick = (seq: number, prompt: string, at: string) => ({
+          ...saved(seq, prompt, at, { purpose: "intent" }),
+          turn: {
+            admissionKind: "reply",
+            prompt,
+            items: [{ kind: "text", text: "It's 7:13 PM." }],
+            outcome: { status: "completed", finalText: "It's 7:13 PM." },
+            purpose: "intent",
+          },
+        });
+        const own = saved(1, "name a colour", "2026-09-19T12:00:00.500Z");
+        let entries: unknown[] = [own, quick(2, "what time is it", "2026-09-19T12:00:09.000Z")];
+        const { fake, store } = await finished((command, payload) => {
+          const action = (payload as { action?: string }).action;
+          if (command !== "tasks") return { ok: true, result: {} };
+          if (action === "list") return { ok: true, result: { action: "list", rows: [row], truncated: false } };
+          return { ok: true, result: action === "transcript" ? { entries } : {} };
+        });
+        await settle();
+        const prompts = () => store.getSnapshot().runs.map((run) => run.prompt);
+        expect(prompts()).toEqual(["name a colour", "what time is it"]);
+        expect(store.getSnapshot().continuing).toBe("task-1");
+        await store.loadSessions();
+        const before = fake.subscribes.length;
+        entries = [...entries, quick(3, "what day is it", "2026-10-19T11:45:02.000Z")];
+        row = listed("2026-10-19T11:45:02.120Z");
+        await store.loadSessions();
+        await store.loadSessions();
+        expect(prompts()).toEqual(["name a colour", "what time is it", "what day is it"]);
+        expect(fake.subscribes.length).toBe(before);
+        // A turn ran as well: the stream has it.
+        entries = [...entries, quick(4, "louder", "2026-10-19T11:46:00.000Z"), saved(5, "asked on the device", "2026-10-19T11:46:30.000Z")];
+        row = listed("2026-10-19T11:46:30.120Z");
+        await store.loadSessions();
+        expect(prompts()).toEqual(["name a colour", "what time is it", "what day is it", "louder"]);
+        expect(fake.subscribes.slice(before).map((subscribe) => subscribe.options.from)).toEqual([store.getSnapshot().runs[0]?.run.cursor]);
+      });
+
+      it("shows new turns from the history when the chat was read back from it, with no stream to follow", async () => {
+        sequence = 0;
+        keys = 0;
+        let row = listed("2026-10-19T11:44:28.006Z");
+        let entries: unknown[] = [saved(1, "name a colour", "2026-10-19T11:44:28.000Z")];
+        const record = {
+          found: true,
+          task: { status: "completed", workspaceId: "default" },
+          admissions: [{ kind: "start", intent: { prompt: "name a colour" }, state: "committed", result: { status: "completed" } }],
+          history: { tools: [], partial: false },
+        };
+        const { client, fake } = fakeClient((command, payload) => {
+          const action = (payload as { action?: string }).action;
+          if (command !== "tasks") return { ok: true, result: {} };
+          if (action === "list") return { ok: true, result: { action: "list", rows: [row], truncated: false } };
+          return { ok: true, result: action === "transcript" ? { entries } : record };
+        });
+        fake.subscribeResponse = { ok: true, result: { replayed: 0 } };
+        const store = createCanvasStore(client, options);
+        await store.openTask("task-1");
+        await settle();
+        await settle();
+        await store.loadSessions();
+        const before = fake.subscribes.length;
+        entries = [...entries, saved(2, "asked on the device", "2026-10-19T11:45:02.000Z")];
+        row = listed("2026-10-19T11:45:02.120Z");
+        await store.loadSessions();
+        expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["name a colour", "asked on the device"]);
+        expect(store.getSnapshot().continuing).toBe("task-1");
+        expect(fake.subscribes.length).toBe(before);
+      });
+
+      it("reopens a chat that ends in a quick answer from its last turn's place, not from the beginning", async () => {
+        const { fake, store } = await finished((_command, payload) =>
+          (payload as { action?: string }).action === "transcript"
+            ? {
+                ok: true,
+                result: {
+                  entries: [
+                    saved(1, "name a colour", "2026-09-19T12:00:00.500Z"),
+                    saved(2, "what time is it", "2026-09-19T12:00:09.000Z", { purpose: "intent" }),
+                  ],
+                },
+              }
+            : { ok: true, result: {} },
+        );
+        await settle();
+        const runs = store.getSnapshot().runs;
+        expect(runs.map((run) => run.quick)).toEqual([undefined, true]);
+        await store.openTask("task-1");
+        expect(runs[0]?.run.cursor).toBeDefined();
+        expect(fake.subscribes.at(-1)?.options.from).toEqual(runs[0]?.run.cursor);
+      });
+
+      it("leaves a turn nobody asked for without a prompt", async () => {
+        const { store, own, onEvent } = await caughtUp(
+          1,
+          { task: { status: "working" }, admissions: [{ kind: "report", intent: {}, state: "claimed", result: null }] },
+          [],
+        );
+        onEvent?.(began("2026-10-19T11:45:00.000Z"));
+        await settle();
+        expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual([...own, ""]);
+      });
+    });
+
     it("keeps the chat's finished turn as it was when catching up fails, and tries again on the next refresh", async () => {
       const listed = {
         taskId: "task-1",
@@ -1933,6 +2112,37 @@ describe("the canvas store", () => {
       const runs = store.getSnapshot().runs;
       expect(runs.map((run) => run.prompt)).toEqual(["", ""]);
       expect(runs[0]?.recordedPrompts).toEqual(["dropped", "name a colour", "another"]);
+    });
+
+    it("takes each turn's prompt from its saved turn when the replay holds only the last ones, and offers the earlier", async () => {
+      sequence = 0;
+      keys = 0;
+      const record = { task: { status: "completed" }, admissions: ran("prompt 1", "prompt 2", "prompt 3") };
+      const { client, fake } = fakeClient((_command, payload) => {
+        const asked = payload as { action?: string; before?: number };
+        if (asked.action !== "transcript") return { ok: true, result: record };
+        return {
+          ok: true,
+          result: {
+            entries: asked.before === 2 ? [usedTurn(1, 0, 0)] : [usedTurn(1, 0, 0), usedTurn(2, 1, 0), usedTurn(3, 2, 0)],
+          },
+        };
+      });
+      fake.subscribeResponse = { ok: true, result: { replayed: 3 } };
+      const store = createCanvasStore(client, { ...options, memory: memoryOf(remembered).memory });
+      await settle();
+      replayTwoTurns(fake.subscribes[0]?.options.onEvent);
+      await settle();
+      await settle();
+      const shown = () => store.getSnapshot().runs.map((run) => [run.prompt, run.recordedPrompts]);
+      expect(shown()).toEqual([
+        ["prompt 2", undefined],
+        ["prompt 3", undefined],
+      ]);
+      expect(store.getSnapshot().earlier).toEqual({ "task-1": 2 });
+      store.loadEarlier("task-1");
+      await settle();
+      expect(shown().map(([prompt]) => prompt)).toEqual(["prompt 1", "prompt 2", "prompt 3"]);
     });
 
     it("shows a record-only reload's prompt once", async () => {

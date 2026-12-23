@@ -4,7 +4,7 @@ import { errorMessage } from "@tavi/contracts/util";
 
 import { loadTaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
-import { cancelReasonOf, promptFilesOf, promptsOf, RECORD_READ, shownFiles } from "./record.js";
+import { cancelReasonOf, promptFilesOf, promptsOf, RECORD_READ, runningPromptOf, shownFiles } from "./record.js";
 import { without } from "./runs.js";
 import { refusedAs, said, type Said } from "./said.js";
 import type { CanvasRun, EndedTurn, RestoredTask } from "./types.js";
@@ -75,13 +75,28 @@ export function installReplay(ctx: StoreContext): void {
           recorded = read;
           recordedFiles = promptFilesOf(answer.value);
           cancelReason = cancelReasonOf(answer.value);
-          ctx.update(first, (run) => ({ ...run, recordedPrompts: read }));
+          // Its own saved turn may have told what it was asked first (`attachMemoryUsed`).
+          ctx.update(first, (run) => (run.prompt === "" ? { ...run, recordedPrompts: read } : run));
           pairPrompts();
           projectCancel();
           release();
         })
         .catch(() => undefined);
     }
+    /**
+     * A turn that began elsewhere while the page held the chat: what was asked is read from the record while the turn
+     * runs, so it is drawn above the answer as it comes. One that ended first gets it from its saved turn (`readUsed`).
+     */
+    const readRunningPrompt = (id: string): void => {
+      void loadTaskRecord(client, taskId, RECORD_READ)
+        .then((answer) => {
+          const asked = answer.ok ? runningPromptOf(answer.value) : undefined;
+          // The record names the turn running now: this one, only while it is the newest and has not ended.
+          if (ctx.disposed || asked === undefined || id !== current || settledNow()) return;
+          ctx.update(id, (run) => (run.prompt === "" ? { ...run, prompt: asked.prompt, ...shownFiles(asked.files) } : run));
+        })
+        .catch(() => undefined);
+    };
     /** The task's cancel, when its record says so: no stream may carry it, so it goes over the last turn once the replay is through. */
     let cancelReason = remembered.cancelled;
     const projectCancel = (): void => {
@@ -140,6 +155,7 @@ export function installReplay(ctx: StoreContext): void {
               ...ctx.state,
               runs: [...ctx.state.runs, ctx.entry(current, "", { restored: true, continues: taskId, run: initialRunState({ taskId }) })],
             });
+            if (resume) readRunningPrompt(current);
           }
           ctx.apply(current, event);
           if (ends) ended.push({ id: current, at: event.at });

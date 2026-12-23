@@ -60,6 +60,8 @@ export interface CanvasRun {
   readonly restored?: boolean;
   /** A chat with no turn yet (a Home a schedule started): there is nothing of it to draw. */
   readonly noTurn?: boolean;
+  /** Answered at once by a device, with no turn run (`purpose: "intent"`): it is in the chat's saved history and on no stream. */
+  readonly quick?: true;
   /** A saved turn's place in its task's history: where the chat's notices go among its turns. */
   readonly seq?: number;
   /**

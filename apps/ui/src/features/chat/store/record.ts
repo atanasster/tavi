@@ -1,4 +1,12 @@
-import { initialRunState, pendingRoundsOf, recordedStateOf, type RecordedTask, type RunState, seedSuspension } from "@tavi/client/browser";
+import {
+  initialRunState,
+  pendingRoundsOf,
+  recordedStateOf,
+  type RecordedTask,
+  type RunState,
+  seedSuspension,
+  turnEnded,
+} from "@tavi/client/browser";
 import {
   type ApprovalsListResult,
   MEMORY_USED_READS,
@@ -24,6 +32,13 @@ export function promptsOf(record: RecordedTask): string[] {
     const prompt = admissionPrompt(admission);
     return prompt === undefined ? [] : [prompt];
   });
+}
+
+/** What the turn now running was asked, and its files: undefined when none runs, or the one that does has no prompt. */
+export function runningPromptOf(record: RecordedTask): { readonly prompt: string; readonly files: readonly string[] } | undefined {
+  const running = (record.admissions ?? []).findLast((admission) => admission.state === "claimed" && admission.result === null);
+  const prompt = running === undefined ? undefined : admissionPrompt(running);
+  return running === undefined || prompt === undefined ? undefined : { prompt, files: admissionFiles(running) };
 }
 
 /** The files each of `promptsOf`'s prompts carried, by name, in the same order: `[]` for one with none (UI-36). */
@@ -54,7 +69,7 @@ export const RECORD_READ = { timeoutMs: null, refused: "refused" } as const;
 
 /** A task's record and saved history, read back where the stream no longer holds them. */
 export function installRecord(ctx: StoreContext): void {
-  const { client, options, recordReleased, held, reading } = ctx;
+  const { client, options, recordReleased, held, reading, placeLost } = ctx;
   /** A saved turn as a page entry: its prompt, its text and tool lines, and how it ended. */
   const savedRun = (saved: SavedTurn): CanvasRun => {
     const attemptId = savedAttemptId(saved);
@@ -81,6 +96,7 @@ export function installRecord(ctx: StoreContext): void {
         run,
         ...shownFiles(saved.turn.files),
       }),
+      ...(saved.turn.purpose === "intent" ? { quick: true as const } : {}),
       seq: saved.seq,
       memorySeq: saved.seq,
       ...(saved.turn.memoryUsed === undefined ? {} : { memoryUsed: saved.turn.memoryUsed }),
@@ -101,10 +117,49 @@ export function installRecord(ctx: StoreContext): void {
     return saved;
   };
   /**
+   * The quick answers among `saved` the page does not show (every turn, with `all`), each after the chat's last turn
+   * saved before it (or, for a turn whose saved turn is not found yet, ended before it). One older than every turn
+   * shown is left out: the turns around it are not on the page either.
+   */
+  const putSaved = (taskId: string, saved: readonly SavedTurn[], all = false): void => {
+    let runs = ctx.state.runs;
+    for (const entry of saved) {
+      if (!all && entry.turn.purpose !== "intent") continue;
+      const ofChat = (run: CanvasRun): boolean => run.queued !== true && ctx.chatOf(run) === taskId;
+      const seqOf = (run: CanvasRun): number | undefined => run.seq ?? run.memorySeq;
+      if (runs.some((run) => ofChat(run) && seqOf(run) === entry.seq)) continue;
+      const after = runs.findLastIndex((run) => {
+        if (!ofChat(run)) return false;
+        const seq = seqOf(run);
+        if (seq !== undefined) return seq < entry.seq;
+        return turnEnded(run.run.status) && run.lastAt !== undefined && Date.parse(run.lastAt) <= Date.parse(entry.createdAt);
+      });
+      if (after === -1) continue;
+      runs = [...runs.slice(0, after + 1), savedRun(entry), ...runs.slice(after + 1)];
+    }
+    if (runs !== ctx.state.runs) ctx.publish({ ...ctx.state, runs });
+  };
+  const takeSaved = async (taskId: string): Promise<boolean> => {
+    const ofChat = ctx.state.runs.filter((run) => ctx.chatOf(run) === taskId);
+    const known = Math.max(0, ...ofChat.map((run) => run.seq ?? run.memorySeq ?? 0));
+    if (known === 0) return false;
+    const page = await loadTranscriptPage(client, options.workspaceId, taskId);
+    if (ctx.disposed || !page.ok) return false;
+    const fresh = page.value.entries.filter((entry) => entry.seq > known);
+    // Read back from the history alone, the page holds no place to follow the stream from: its new turns are read there too.
+    const unfollowed = !ofChat.some((run) => run.run.cursor !== undefined && !placeLost.has(run.id));
+    putSaved(taskId, unfollowed ? fresh : page.value.entries, unfollowed);
+    // More were saved than one page holds: what the rest are is not known.
+    const whole = fresh.length < page.value.entries.length || page.value.nextBefore === undefined;
+    return whole && fresh.length > 0 && (unfollowed || fresh.every((entry) => entry.turn.purpose === "intent"));
+  };
+  /**
    * What turns of a chat used, once they settled: a turn sent from this page, or those a replay
    * drew. A turn's saved turn is the chat's first saved at or after its end and before the next
    * turn's end (the turn is saved just after its end event), read a few times while the owner
-   * saves the newest. Best effort: no chip, rather than a wrong one.
+   * saves the newest. Best effort: no chip, rather than a wrong one. A turn the page has no prompt for
+   * (begun elsewhere, or replayed without those before it) takes it from its saved turn too, and the
+   * turns before the first one shown are offered as earlier history.
    */
   const attachMemoryUsed = (taskId: string, ended: readonly EndedTurn[], tries = 0): void => {
     const oldest = Date.parse(ended[0]?.at ?? "");
@@ -113,9 +168,11 @@ export function installRecord(ctx: StoreContext): void {
     void savedSince(taskId, oldest)
       .then((saved) => {
         if (ctx.disposed) return;
+        // A device's quick answer ran no turn, so it is never the saved turn of one that ended.
+        const answered = saved.filter((entry) => entry.turn.purpose !== "intent");
         const found = new Map(
           ended.flatMap((turn, index) => {
-            const own = savedTurnAfter(saved, turn.at);
+            const own = savedTurnAfter(answered, turn.at);
             const next = ended[index + 1]?.at;
             return own === undefined || (next !== undefined && Date.parse(own.createdAt) >= Date.parse(next))
               ? []
@@ -124,16 +181,25 @@ export function installRecord(ctx: StoreContext): void {
         );
         if (!found.has(last.id) && tries < MEMORY_USED_READS)
           setTimeout(() => attachMemoryUsed(taskId, [last], tries + 1), MEMORY_USED_RETRY_MS);
-        if (found.size === 0) return;
+        if (found.size === 0) {
+          putSaved(taskId, saved);
+          return;
+        }
+        const first = ctx.state.runs.find((run) => ctx.chatOf(run) === taskId);
+        const firstOwn = first?.restored === true && first.prompt === "" ? found.get(first.id) : undefined;
+        const before = firstOwn?.turn.prompt !== undefined && firstOwn.seq > 1 ? firstOwn.seq : undefined;
         ctx.publish(
           {
             ...ctx.state,
+            ...(before === undefined ? {} : { earlier: { ...ctx.state.earlier, [taskId]: before } }),
             runs: ctx.state.runs.map((run) => {
               const own = found.get(run.id);
               if (own === undefined || run.memorySeq !== undefined) return run;
+              const asked = run.restored === true && run.prompt === "" ? own.turn.prompt : undefined;
               return {
-                ...run,
+                ...(asked === undefined ? run : without(run, "recordedPrompts")),
                 memorySeq: own.seq,
+                ...(asked === undefined ? {} : { prompt: asked, ...shownFiles(own.turn.files) }),
                 ...(own.turn.memoryUsed === undefined ? {} : { memoryUsed: own.turn.memoryUsed }),
                 // A taint the stream did not carry (joined late, an older owner) is kept from the saved turn.
                 ...(own.turn.tainted === true && run.run.tainted !== true ? { run: { ...run.run, ...savedTaint(own) } } : {}),
@@ -142,6 +208,8 @@ export function installRecord(ctx: StoreContext): void {
           },
           false,
         );
+        // Once the turns around them have their places in the history.
+        putSaved(taskId, saved);
         // The read shows its own failure on the run; this only ends the chain.
       })
       .catch(() => undefined);
@@ -221,7 +289,8 @@ export function installRecord(ctx: StoreContext): void {
       const chat = at === -1 ? undefined : ctx.chatOf(runs[at] as CanvasRun);
       const shownBefore = runs
         .slice(0, Math.max(at, 0))
-        .filter((run) => chat !== undefined && ctx.chatOf(run) === chat)
+        // A quick answer's words are no admission's: the record does not list them.
+        .filter((run) => chat !== undefined && ctx.chatOf(run) === chat && run.quick !== true)
         .reduce((count, run) => count + (run.recordedPrompts?.length ?? 0) + (run.prompt === "" ? 0 : 1), 0);
       const prompts = promptsOf(document).slice(shownBefore);
       const files = promptFilesOf(document).slice(shownBefore).flat();
@@ -236,9 +305,10 @@ export function installRecord(ctx: StoreContext): void {
           // The "reading where it stands" notice is answered now; a change may set its own.
           return change({
             ...without(without(run, "notice"), "recordedPrompts"),
-            ...(prompts.length ? { prompt: prompts.join("\n\n"), ...shownFiles(files) } : {}),
+            // Known already, it stands: the record's list is the whole chat's, and the page may hold only its last turns.
+            ...(prompts.length && run.prompt === "" ? { prompt: prompts.join("\n\n"), ...shownFiles(files) } : {}),
             // Several turns' prompts in one entry: no one turn to rewind to.
-            ...(prompts.length > 1 ? { merged: true as const } : {}),
+            ...(prompts.length > 1 && run.prompt === "" ? { merged: true as const } : {}),
             ...(document.history === undefined
               ? {}
               : {
@@ -387,5 +457,5 @@ export function installRecord(ctx: StoreContext): void {
       })
       .catch(() => undefined);
   };
-  Object.assign(ctx, { savedRun, attachMemoryUsed, cancelled, readRecord, loadEarlier } satisfies Partial<StoreContext>);
+  Object.assign(ctx, { savedRun, takeSaved, attachMemoryUsed, cancelled, readRecord, loadEarlier } satisfies Partial<StoreContext>);
 }

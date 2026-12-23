@@ -128,7 +128,9 @@ export function installSessions(ctx: StoreContext): void {
           changedSince)
       ) {
         if (changedSince) settledSince.set(shownRow.taskId, shownRow.updatedAt);
-        ctx.catchUp(shownRow.taskId, { at: shownRow.updatedAt });
+        // Nothing new but what the history tells (a device's quick answers): the last turn is not read again.
+        const only = changedSince && turnEnded(shown.run.status) && (await ctx.takeSaved(shownRow.taskId));
+        if (!only) ctx.catchUp(shownRow.taskId, { at: shownRow.updatedAt });
       }
       // The workers' needs of each root read, again while the list says its workers wait or the page still shows one.
       for (const [root, held] of Object.entries(ctx.state.workers ?? {})) {
@@ -164,7 +166,9 @@ export function installSessions(ctx: StoreContext): void {
       ctx.publish({ ...ctx.state, runs: [...ctx.state.runs.filter((run) => run.run.taskId !== taskId), ...existing] });
       if (turnEnded(last.run.status) && !reopening.has(taskId)) {
         reopening.add(taskId);
-        ctx.restore({ taskId, conversationId: conversations.get(taskId) ?? "" }, [], last);
+        // A quick answer has no place on the stream: taken up from the turn before it.
+        const place = existing.findLast((run) => run.quick !== true) ?? last;
+        ctx.restore({ taskId, conversationId: conversations.get(taskId) ?? "" }, [], place);
       }
       return;
     }

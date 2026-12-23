@@ -39,7 +39,7 @@ import {
   TOPIC_CONVERSATION_SEPARATOR,
   TaviError,
 } from "@tavi/contracts";
-import { clip, isRecord } from "@tavi/contracts/util";
+import { clip, isRecord, nowTimestamp } from "@tavi/contracts/util";
 
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
@@ -354,6 +354,10 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
           JSON.stringify(turn),
           input.createdAt,
         );
+        // An answer no turn ran for (a device's fast intent) moves the chat itself: no status of its task does, and
+        // the chat list, and a page showing the chat, tell by this time that something was said.
+        if (turn.purpose === "intent")
+          stmt(db, "UPDATE tavi_tasks SET updated_at = max(updated_at, ?) WHERE task_id = ?").run(nowTimestamp(), input.taskId);
         return next;
       })
       .immediate();

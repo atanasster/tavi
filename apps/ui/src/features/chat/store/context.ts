@@ -66,6 +66,12 @@ interface StoreOps {
   savedRun(saved: SavedTurn): CanvasRun;
   /** What turns of a chat used, once they settled, oldest first. */
   attachMemoryUsed(taskId: string, ended: readonly EndedTurn[], tries?: number): void;
+  /**
+   * What was saved since the page last read the chat, put in its place: a device's quick answers, and every turn when the
+   * page has no place on the chat's stream to follow it from (read back from its history after an owner restart). True
+   * when that is all that is new: there is nothing to catch up with.
+   */
+  takeSaved(taskId: string): Promise<boolean>;
   /** The task of entry `id` was cancelled, for `reason`: its last turn reads so, and what was queued behind it is not sent. */
   cancelled(id: string, taskId: string, reason: string): void;
   /** What a resync erased from the stream, read back from the task's record. */
