@@ -181,7 +181,7 @@ stateDiagram-v2
 
 ### Reference replacements
 
-A replacement reaches parity with a built-in once it is granted the same reviewed permissions, with one exception: a plugin's tool never adds a line to the system prompt (`promptGuidance` is a built-in tool's alone), so a replacement for a built-in tool says how it should be used in its `description`. Nor is a plugin's tool approved by a spoken "yes" on a device (`voiceApprovable` is a built-in's alone too): it waits for the device's confirm button or the web UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
+A replacement reaches parity with a built-in once it is granted the same reviewed permissions, with one exception: a plugin's tool never adds a line to the system prompt (`promptGuidance` is a built-in tool's alone), so a replacement for a built-in tool says how it should be used in its `description`. Nor is a plugin's tool approved by a spoken "yes" on a device (`voiceApprovable` is a built-in's alone too), nor on the screen of a device served by name (`deviceApprovable`): it waits for the device's confirm button or the web UI, and on a device served by name for the web UI alone ([DEVICE.md](DEVICE.md#approving-on-the-device)).
 
 Each of these examples stands in for a built-in once that built-in is
 disabled, through the same path it used. Install, approve with

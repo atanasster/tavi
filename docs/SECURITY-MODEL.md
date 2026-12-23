@@ -661,7 +661,15 @@ covers:
   `heartbeat.propose`, `plugins.validate`, and file writes outside the chat's
   own folder — an `http.request` whose `saveTo` names a host-folder file
   included, as each `saveTo` is assessed as the `fs.write` that creates that
-  file.
+  file. One thing passes: in a chat held with a device served by name, a plain
+  reminder (no task, at most one time a day, or an event with at most two
+  notices) whose text is an unbroken run of the words just said to that device.
+  Small words ("your" for "my", "the") and a word's ending may differ; no other
+  word may be added, left out or swapped, no "not" may be left behind, and no
+  character may be hidden. So no words of a page's can be in it. Its time is
+  the model's reading of what was said, and is not compared. It passes once
+  for each thing said, not in a turn a worker's result began, and not for words
+  typed in the web UI.
 
 ### Once the chat also holds private data
 
@@ -1145,7 +1153,14 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   confirm button, which answers exactly the request it lit up for, or the web
   UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
 - **A device served by name speaks as you too.** Its endpoint opens its own
-  chat and no other, and approves nothing, by voice or by button. In that chat,
+  chat and no other, and approves nothing by voice. By button it approves only
+  where you turned that on for it (`tavi device approvals`, off by default), on
+  a card its owner sent to its screen, and only a built-in marked
+  `deviceApprovable` that stays on this machine, moves nothing and leaves
+  nothing to run later (`isDeviceApprovableCall`): your own reminders and
+  to-dos. The card carries the whole of what it approves, and is answered once,
+  by that device, within its minute; the approval is recorded as
+  `device:<id>`. A press is whoever is in the room, not you. In that chat,
   whoever is in the room can use whatever a typed chat uses without asking:
   your memory, files and connected apps, and your **always allow** rules. It is
   never offered the camera, motion, device display or sensor tools.

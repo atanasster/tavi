@@ -13,11 +13,25 @@ change behaviour or stored data.
   ordinary chat of its own, titled with its name. What is said to a device can
   do what a typed message can, except use the camera, motion, device display
   and sensor tools. The reply is written to be read aloud, and the device approves
-  nothing. `tools.voiceCore`, once set, limits what every device may use.
+  nothing until you let it (`tavi device approvals`, below). `tools.voiceCore`,
+  once set, limits what every device may use.
+- A named device begins a new chat once its last one was quiet for
+  `voice.sessionIdleMs` (10 minutes; `0` never). The new one keeps the memory
+  setting, model and instructions of the last, which gets its date in the title
+  unless you gave it one of your own.
 - A reminder set by speaking to a named device is said there when it is due, and
   shown in the app as before (`device.notice`, in device protocol 12). Done on
   the device takes it off the app's list, and later brings it back in 10
   minutes. One missed while the device was off is said when it returns.
+- `tavi device approvals <id> on`: a named device with a screen asks for your
+  yes there, and its buttons answer (`device.card`, in device protocol 13). It
+  may approve changes to your own reminders and to-dos only, each shown whole
+  on the card; the rest names the app. Off by default.
+- A plain reminder in the words just said to a named device is set without
+  asking, also after a web search in that chat, and shown on the device for a
+  few seconds with a way to take it back.
+- A reminder can be set a number of minutes from now ("in 10 minutes"), counted
+  from when it is made, not from when it was asked for.
 - `prices.quote`: with a Finnhub key of your own (Settings → General → Share
   prices, or `tavi credentials set finnhub`), the price of a US share, a fund,
   Bitcoin or Ethereum in one step. Asked to follow one, a named device keeps it

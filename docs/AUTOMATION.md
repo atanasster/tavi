@@ -778,7 +778,8 @@ The Command Center counts fired reminders nobody has acknowledged yet, and
 rule for the reminder tools, shown in Settings → Permissions and `tavi
 permissions list` as `seeded-reminders`; remove it to be asked each time, and it
 stays removed. In a chat that read untrusted content, a reminder asks first, since it
-outlasts the chat. A reminder that would start a task, or change or cancel one, is
+outlasts the chat, unless it is a plain one in the words you just
+[said to a named device](DEVICE.md#devices-by-name). A reminder that would start a task, or change or cancel one, is
 still asked about when the conversation holds content from the web or a
 document. Once approved, a reminder made (or changed) in such a chat remembers
 it: the task it starts begins as if it had read that content too, so what that
