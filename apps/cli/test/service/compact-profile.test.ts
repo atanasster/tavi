@@ -98,7 +98,7 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
           {
             action: "set",
             key: "tools.voiceCore",
-            value: "reminders.create, memory.search,reminders.create",
+            value: "reminders.create, memory.search,reminders.create,web_search",
             format: "json",
             dataDirectory: dir,
           },
@@ -108,6 +108,7 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
       expect((JSON.parse(core.stdout) as { effective: { voiceCore: string[] } }).effective.voiceCore).toEqual([
         "reminders.create",
         "memory.search",
+        "web_search",
       ]);
       for (const bad of ["", "Reminders", "a,b,c,d,e,f,g,h,i"]) {
         const refused = makeIo();
@@ -118,7 +119,7 @@ describe("Tier 4 compact tool profile & prompt preset CLI parsing", () => {
       }
       const shown = makeIo();
       expect(await configCommand({ action: "get", key: "tools.voiceCore", format: "text", dataDirectory: dir }, shown.io)).toBe(0);
-      expect(shown.stdout).toContain("reminders.create,memory.search");
+      expect(shown.stdout).toContain("reminders.create,memory.search,web_search");
 
       const promptOut = makeIo();
       const code = await systemPromptCommand({ action: "set", preset: "compact", format: "json", dataDirectory: dir }, promptOut.io);

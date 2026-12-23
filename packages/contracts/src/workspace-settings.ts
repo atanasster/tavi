@@ -33,6 +33,7 @@ import {
 } from "./model-accounting.js";
 import { EffectiveMemorySettingsSchema, MemorySettingsSchema, effectiveMemorySettings } from "./memory-settings.js";
 import { DEFAULT_TAINT_MODE, TaintModeSchema, type TaintMode } from "./tool-policy.js";
+import { ToolIdSchema } from "./tools.js";
 import { normalizeSandboxGrant, SANDBOX_DOMAINS_MAX } from "./sandbox.js";
 import { plainTextSchema } from "./ideas.js";
 import { parseTokenCount } from "./schedules.js";
@@ -233,8 +234,8 @@ export const VOICE_MAX_OUTPUT_TOKENS = 512;
 export const VOICE_CORE_MAX = 8;
 /** The model steps a `voice` turn may take: one to call a tool, one to say what it did. */
 export const VOICE_MAX_STEPS = 2;
-/** A tool id as `tools.voiceCore` stores it: `family.name`, lower case. */
-const VOICE_CORE_TOOL_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u;
+/** The dotted ids `tools.voiceCore` has always stored: wider than `ToolIdSchema`, whose family takes no underscore. */
+const VOICE_CORE_DOTTED_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u;
 
 /**
  * Where the person keeps their tasks (`tasks.home`): `tavi`, Tavi's own
@@ -413,7 +414,11 @@ export const WorkspaceSettingsSchema = z.strictObject({
   /** Upfront tool profile (`tools.profile`): `full` (default), `compact` (small core + `tools.search`) or `voice`. */
   toolProfile: ToolProfileSchema.optional(),
   /** The tools a `voice` chat is offered (`tools.voiceCore`), by id. Absent: `DEFAULT_VOICE_CORE`. */
-  voiceCore: z.array(z.string().regex(VOICE_CORE_TOOL_ID).max(128)).min(1).max(VOICE_CORE_MAX).optional(),
+  voiceCore: z
+    .array(z.union([ToolIdSchema, z.string().regex(VOICE_CORE_DOTTED_ID).max(128)]))
+    .min(1)
+    .max(VOICE_CORE_MAX)
+    .optional(),
   /** Where the person keeps their tasks (`TasksHome`). Absent: `tavi`. */
   tasksHome: TasksHomeSchema.optional(),
   /**

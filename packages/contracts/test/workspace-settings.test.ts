@@ -61,7 +61,15 @@ describe("WorkspaceSettingsSchema", () => {
     expect(voiceCoreOf({})).toEqual(DEFAULT_VOICE_CORE);
     expect(voiceCoreOf({ voiceCore: ["reminders.create"] })).toEqual(["reminders.create"]);
     expect(WorkspaceSettingsSchema.safeParse({ toolProfile: "voice" }).success).toBe(true);
-    for (const voiceCore of [[], ["Reminders.Create"], ["x"], Array.from({ length: VOICE_CORE_MAX + 1 }, (_, i) => `a.t${i}`)]) {
+    // The web tools are of no family, and are tools all the same.
+    expect(WorkspaceSettingsSchema.safeParse({ voiceCore: ["web_search", "web_fetch", "memory.search"] }).success).toBe(true);
+    for (const voiceCore of [
+      [],
+      ["Reminders.Create"],
+      ["x"],
+      ["web_searches"],
+      Array.from({ length: VOICE_CORE_MAX + 1 }, (_, i) => `a.t${i}`),
+    ]) {
       expect(WorkspaceSettingsSchema.safeParse({ voiceCore }).success, JSON.stringify(voiceCore)).toBe(false);
     }
   });
