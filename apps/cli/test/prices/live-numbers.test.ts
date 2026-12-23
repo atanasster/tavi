@@ -66,7 +66,7 @@ function setUp(directory = directories.create()) {
 }
 
 describe("the numbers a named device keeps on its screen", () => {
-  it("reads each minute while the device watches, sends what changed, and reads nothing once it is gone", async () => {
+  it("reads every fifteen seconds while the device watches, sends what changed, and reads nothing once it is gone", async () => {
     const { at, live, next, reads, sent, timers, watch } = setUp();
     const leave = watch();
     await live.follow(asking("mini"), priced("Apple"));
@@ -75,7 +75,7 @@ describe("the numbers a named device keeps on its screen", () => {
       { title: "Apple", value: "$273.40", change: "1.2%", up: true, state: "live", at: "2026-12-23T10:00:00.000Z" },
     ]);
     at.price = 274;
-    expect(await next()).toBe(60_000);
+    expect(await next()).toBe(15_000);
     await waitFor(() => sent.length === 2);
     expect(sent[1]?.[0]?.value).toBe("$274.00");
     await waitFor(() => timers.size === 1);
@@ -108,14 +108,14 @@ describe("the numbers a named device keeps on its screen", () => {
     expect(await live.stop(asking("mini"))).toBe(0);
   });
 
-  it("ends with the day where the person is, or after the time asked for", async () => {
+  it("ends with the day where the person is, and is kept once however often it is asked for", async () => {
     const { at, live, next, sent, timers, watch } = setUp();
     watch();
     // Noon in Sofia: twelve hours are left.
     expect(await live.follow(asking("mini"), priced("Apple"))).toEqual({ until: "2026-12-23T22:00:00.000Z" });
-    // The same one again, for a while: it is kept once.
-    expect(await live.follow(asking("mini"), priced("Apple"), 1)).toEqual({ until: "2026-12-23T10:01:00.000Z" });
+    await live.follow(asking("mini"), priced("Apple"));
     await waitFor(() => sent.at(-1)?.length === 1);
+    at.now = Date.parse("2026-12-23T21:59:59.000Z");
     await next();
     await waitFor(() => sent.at(-1)?.length === 0);
     expect(timers.size).toBe(0);
@@ -124,14 +124,13 @@ describe("the numbers a named device keeps on its screen", () => {
     expect(await live.follow(asking("mini"), priced("Apple"))).toEqual({ until: "2026-12-23T22:50:00.000Z" });
   });
 
-  it("is said to be paused after two readings missed, with the last price it had", async () => {
+  it("is said to be paused after a minute of readings missed, with the last price it had", async () => {
     const { at, live, next, sent, watch } = setUp();
     watch();
     await live.follow(asking("mini"), priced("Apple"));
     await waitFor(() => sent.length === 1);
     at.fails = true;
-    await next();
-    await next();
+    for (let missed = 0; missed < 4; missed += 1) await next();
     await waitFor(() => sent.length === 2);
     expect(sent[1]).toMatchObject([{ value: "$273.40", state: "paused", at: "2026-12-23T10:00:00.000Z" }]);
     at.fails = false;

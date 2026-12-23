@@ -7,18 +7,16 @@ import type { PriceReader } from "./finnhub.js";
 
 /** The price tool's id. */
 export const PRICE_TOOL_ID = "prices.quote";
-/** The longest a price is kept on a device's screen. */
-const LIVE_MAX_MINUTES = 24 * 60;
 
+// No length to ask for: with one in the schema a small model gives a price an end nobody asked for. It is told to stop.
 const InputSchema = z.strictObject({
   name: z.string().trim().min(1).max(60).optional().describe('The company, in English, or its symbol: "Apple", "AAPL", "Bitcoin"'),
   show: z
     .enum(["once", "live", "stop"])
     .optional()
     .describe(
-      '"live": keep it on this device\'s screen, read each minute, when asked to follow or stream it; "stop": take it off (no name: all)',
+      '"once": only answer; "live": keep it on this device\'s screen, read again every few seconds until midnight: for keep, show, follow, stream, or anything about the screen or display; "stop": take it off (no name: all)',
     ),
-  minutes: z.number().int().min(1).max(LIVE_MAX_MINUTES).optional().describe('With "live": for how long; omit for the rest of the day'),
 });
 
 export interface PriceToolDependencies {
@@ -36,7 +34,8 @@ export function registerPriceTools(registry: ToolRegistry, deps: PriceToolDepend
     sink: "search",
     version: "1.0.0",
     description:
-      "The price now of a US share, a fund or a large cryptocurrency, and how much it moved today. Use it for any question about a price of these, before a web search. Not for shares listed outside the US.",
+      // What it can do beyond answering is said here: a small model told of it only by `show` says it cannot.
+      "The price now of a US share, a fund or a large cryptocurrency, and how much it moved today. It can also keep a price on this device's screen, read again every few seconds, and take it off. Use it for any question about a price of these, before a web search, and whenever asked to keep, show, follow, stream or stop showing one. Not for shares listed outside the US.",
     effect: "read-only",
     annotations: { openWorld: true },
     untrustedOutput: true,
@@ -61,7 +60,7 @@ async function quoted(deps: PriceToolDependencies, input: z.infer<typeof InputSc
   if (input.show === "stop") return { stopped: await deps.live.stop(context, found?.symbol) };
   if (found === undefined) throw new TaviError("INVALID_INPUT", `${PRICE_TOOL_ID}: name says what to price`);
   const quote = await deps.prices.quote(found, signal);
-  const onScreen = input.show === "live" ? await deps.live.follow(context, found, input.minutes) : undefined;
+  const onScreen = input.show === "live" ? await deps.live.follow(context, found) : undefined;
   return {
     name: quote.title,
     symbol: quote.symbol,

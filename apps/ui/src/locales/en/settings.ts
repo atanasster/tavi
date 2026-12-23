@@ -418,7 +418,7 @@ export const settings = {
   "settings.tools.flights.key": "SerpApi key",
   "settings.tools.prices.title": "Share prices",
   "settings.tools.prices.body":
-    "With a free key from {finnhub}, the price of a US share, a fund, Bitcoin or Ethereum is one quick answer, and a named device can keep prices on its screen, read each minute. Finnhub is sent what is asked about and your key. Its free plan is for personal use.",
+    "With a free key from {finnhub}, the price of a US share, a fund, Bitcoin or Ethereum is one quick answer, and a named device can keep prices on its screen, read every 15 seconds. Finnhub is sent what is asked about and your key. Its free plan is for personal use.",
   "settings.tools.prices.key": "Finnhub key",
   "settings.tools.prices.keyStored": "A Finnhub key is stored: prices are read from Finnhub.",
   "settings.tools.prices.keySaved": "Finnhub key stored: ask for the price of a US share.",

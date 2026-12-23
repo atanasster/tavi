@@ -53,7 +53,7 @@ describe("prices from Finnhub", () => {
     expect(asked.map((request) => request.address).join()).not.toContain("key-of-mine");
   });
 
-  it("reads a price at most once a minute whoever asks, and again a minute later", async () => {
+  it("reads a price at most once in ten seconds whoever asks, and again after them", async () => {
     const { asked, at, reader } = finnhub({ quote: quote(273.4, 1.2, 5), "stock/market-status": { isOpen: true } });
     expect(await reader.quote(APPLE, signal)).toEqual({
       ...APPLE,
@@ -62,10 +62,10 @@ describe("prices from Finnhub", () => {
       at: "2026-12-23T15:29:55.000Z",
       market: "open",
     });
-    at.now += 30_000;
+    at.now += 6_000;
     await reader.quote(APPLE, signal);
     expect(asked.filter((request) => request.path === "quote")).toHaveLength(1);
-    at.now += 30_000;
+    at.now += 6_000;
     await reader.quote(APPLE, signal);
     expect(asked.filter((request) => request.path === "quote")).toHaveLength(2);
   });

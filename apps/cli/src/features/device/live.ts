@@ -18,19 +18,22 @@ import { namedDeviceStateFolder } from "./named.js";
 
 /**
  * The numbers a named device keeps on its screen (`device.live`): prices followed by asking for them there. The model
- * is asked once, to begin; from then on they are read here, each minute, for as long as the device watches.
+ * is asked once, to begin; from then on they are read here, every few seconds, for as long as the device watches.
  *
- * Each ends: at the time asked for, when told to stop, or with the day. A closed market is looked at seldom. One that
+ * Each ends when told to stop, or with the day. A closed market is looked at seldom. One that
  * cannot be read says so after `PAUSED_AFTER` tries, with the last price it had. They are kept over a restart, and
  * while the device is away nothing is read: nobody is looking.
  */
 
-/** How often a number that moves is read, and one whose market is closed. */
-const EVERY_MS = 60_000;
+/**
+ * How often a number that moves is read, and one whose market is closed. Four numbers four times a minute, and whether the
+ * market is open, are 17 of the 60 calls a minute Finnhub's free plan allows.
+ */
+const EVERY_MS = 15_000;
 const CLOSED_EVERY_MS = 10 * 60_000;
 /** After this many readings missed one after another, it is said to be paused. */
-const PAUSED_AFTER = 2;
-/** With no time asked for they end with the day, but one asked for late in the evening is still seen for an hour. */
+const PAUSED_AFTER = 4;
+/** They end with the day, but one asked for late in the evening is still seen for an hour. */
 const LEAST_MS = 60 * 60_000;
 
 const LIVE_FILE = "live.json";
@@ -58,8 +61,8 @@ export interface LiveNumbersDependencies {
 export interface LiveNumbers {
   /** The device watches: it is sent what it shows now, and each change from here on. Answers how to stop. */
   watch(deviceId: string, workspaceId: string, send: (numbers: readonly DeviceLiveNumber[]) => void): () => void;
-  /** Shows a price on the device whose chat asks, for `minutes` or the rest of the day. The oldest gives way to a fifth. */
-  follow(context: InvocationContext, priced: Priced, minutes?: number): Promise<{ readonly until: string; readonly instead?: string }>;
+  /** Shows a price on the device whose chat asks, for the rest of the day. The oldest gives way to a fifth. */
+  follow(context: InvocationContext, priced: Priced): Promise<{ readonly until: string; readonly instead?: string }>;
   /** Takes one off that device's screen, or all of them: how many went. */
   stop(context: InvocationContext, symbol?: string): Promise<number>;
 }
@@ -193,10 +196,10 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
         if (watching.get(deviceId) === mine) watching.delete(deviceId);
       };
     },
-    async follow(context, priced, minutes) {
+    async follow(context, priced) {
       const deviceId = await deviceOf(context);
       const now = nowMs();
-      const lasts = minutes === undefined ? Math.max(LEAST_MS, await restOfDay(context.workspaceId, new Date(now))) : minutes * 60_000;
+      const lasts = Math.max(LEAST_MS, await restOfDay(context.workspaceId, new Date(now)));
       const until = new Date(now + lasts).toISOString();
       const before = keptOn(deviceId);
       const others = (before?.workspaceId === context.workspaceId ? before.followed : []).filter(

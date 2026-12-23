@@ -21,7 +21,7 @@ change behaviour or stored data.
 - `prices.quote`: with a Finnhub key of your own (Settings → General → Share
   prices, or `tavi credentials set finnhub`), the price of a US share, a fund,
   Bitcoin or Ethereum in one step. Asked to follow one, a named device keeps it
-  on its screen, read each minute with no model call (`device.live`, in device
+  on its screen, read every 15 seconds with no model call (`device.live`, in device
   protocol 12).
 - `device brief`, in device protocol 11: a device with a small screen can ask
   for the short form of the reply it just said (a figure, a price and which way

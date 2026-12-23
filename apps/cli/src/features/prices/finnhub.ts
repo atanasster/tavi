@@ -16,8 +16,8 @@ import { guardedFetch } from "../mcp/fetch.js";
 const ORIGIN = "https://finnhub.io";
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 1024 * 1024;
-/** Under a minute, so that a screen that asks each minute is given a new one each time. */
-const QUOTE_KEPT_MS = 50_000;
+/** Under the time between a screen's readings (`device/live.ts`), so that each is given a new one. */
+const QUOTE_KEPT_MS = 10_000;
 const MARKET_KEPT_MS = 60_000;
 /** A last trade this old, with the market open, is a price that comes late. */
 const LATE_AFTER_MS = 5 * 60_000;
