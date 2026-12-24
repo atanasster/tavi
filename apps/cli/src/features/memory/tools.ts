@@ -654,11 +654,11 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
         throw new TaviError("NOT_AUTHORIZED", `This chat already asked to forget ${MEMORY_FORGET_PER_TASK_MAX} memories`);
       }
       forgetCounts.set(counted, asked + 1);
-      // Operator authority only from the operator's own click on this very call: `approvedBy` is
-      // set only for a person who saw it, and the CLI's own decision is `operator`.
+      // Operator authority only from a click on this very call, by the chat's own person or the operator:
+      // `approvedBy` is set only for a person who saw it, and the CLI's own decision is `operator`.
       // No operator known for the workspace: nobody's click is the operator's, so nothing is forgotten.
       const operator = hooks.operatorOf?.(context.workspaceId);
-      if (operator === undefined || approvedBy === undefined || (approvedBy !== operator && approvedBy !== "operator")) {
+      if (operator === undefined || approvedBy === undefined || ![operator, "operator", context.principalId].includes(approvedBy)) {
         throw new TaviError("NOT_AUTHORIZED", "Only the person's own approval forgets a memory; they can forget it in Memory");
       }
       // Read as the chat may read it, then held to what the card showed.

@@ -7,7 +7,7 @@ import { decidableRound } from "./store/runs.js";
 import type { CanvasRun, CanvasStore } from "./store/types.js";
 import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
-import { MAIN_ADMIN, scopesFor, useAdmin } from "../shell/Workspace.js";
+import { MAIN_ADMIN } from "../shell/Workspace.js";
 import { CallLine, describeRequest } from "./ApprovalParts.js";
 import { withParts } from "../../ui/with-parts.js";
 
@@ -37,16 +37,19 @@ export function roundGroupName(
 /**
  * `lastingChat`: the run is a turn of a chat that never ends — a Home, or a
  * messaging conversation's chat — where "Allow for this chat" lasts a day or
- * until the chat rolls over, and says so: "Allow until tomorrow".
+ * until the chat rolls over, and says so: "Allow until tomorrow". `theirs`: the chat is another person's, whose chats
+ * an "Always allow" is for.
  */
 export function Approvals({
   run,
   onDecide,
   lastingChat = false,
+  theirs = false,
 }: {
   readonly run: CanvasRun;
   readonly onDecide: CanvasStore["decide"];
   readonly lastingChat?: boolean;
+  readonly theirs?: boolean;
 }) {
   // A decided round is not drawn here: the chat panel's Activity lists it
   // (`decisionsOf`), so answered questions do not crowd the transcript.
@@ -55,7 +58,7 @@ export function Approvals({
     <>
       {run.run.pending.map((pending) => (
         <section className="round" aria-label={t("chat.approval.required")} key={pending.steps}>
-          <Pending run={run} round={pending} onDecide={onDecide} lastingChat={lastingChat} />
+          <Pending run={run} round={pending} onDecide={onDecide} lastingChat={lastingChat} theirs={theirs} />
         </section>
       ))}
     </>
@@ -116,9 +119,9 @@ export function deciderName(decidedBy: string, { me, people }: DecisionReader, a
       : "--approval";
 }
 
-/** The scopes every call of the round offers whoever answers; an older owner offers none beyond once. */
-function roundScopes(round: PendingRound, admin: boolean): readonly ApprovalScope[] {
-  return scopesFor<ApprovalScope>(admin, ["once", "session", "always"]).filter((scope) =>
+/** The scopes every call of the round offers; an older owner offers none beyond once. */
+function roundScopes(round: PendingRound): readonly ApprovalScope[] {
+  return (["once", "session", "always"] as const).filter((scope) =>
     round.requests.every((request) => (request.allowedScopes ?? ["once"]).includes(scope)),
   );
 }
@@ -185,11 +188,13 @@ function Pending({
   round,
   onDecide,
   lastingChat,
+  theirs,
 }: {
   readonly run: CanvasRun;
   readonly round: PendingRound;
   readonly onDecide: CanvasStore["decide"];
   readonly lastingChat: boolean;
+  readonly theirs: boolean;
 }) {
   const t = useT();
   const session = sessionScopeWords(lastingChat);
@@ -198,7 +203,7 @@ function Pending({
   // The reason field is asked for only when there is something to deny: after
   // Deny, or for the calls a person unchecked.
   const [rejecting, setRejecting] = useState(false);
-  const scopes = roundScopes(round, useAdmin());
+  const scopes = roundScopes(round);
   // A scoped approval covers the checked calls only; an unchecked call is rejected, as with the main button.
   const isChecked = (request: PendingRound["requests"][number]) => !rejected.includes(request.callId);
   // The typed reason goes with each unchecked call, which it is the reason for.
@@ -386,7 +391,9 @@ function Pending({
           {scopes.includes("always") && saved.length > 0 ? (
             <Button
               disabled={!approvable}
-              title={t("chat.approval.always.title", { rules: saved.flatMap(ruleSubjects).join("; ") })}
+              title={t(theirs ? "chat.approval.always.theirs.title" : "chat.approval.always.title", {
+                rules: saved.flatMap(ruleSubjects).join("; "),
+              })}
               onClick={() => act(chosen(), "always")}
             >
               {t("chat.approval.alwaysAllow")}
@@ -406,7 +413,7 @@ function Pending({
       )}
       {!rejecting && group === undefined && scopes.includes("always") && saved.length > 0 ? (
         <Notice>
-          {withParts(t("chat.approval.always.notice"), {
+          {withParts(t(theirs ? "chat.approval.always.theirs.notice" : "chat.approval.always.notice"), {
             rules: saved
               .flatMap((request) => ruleSubjects(request).map((subject, index) => ({ key: `${request.callId}:${index}`, subject })))
               .map(({ key, subject }, index) => (

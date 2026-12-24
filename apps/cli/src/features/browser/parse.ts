@@ -47,11 +47,12 @@ close options:
   --workspace <id>           Workspace (default: default)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
 
-clear-profile: forget the workspace's browser profile — the cookies, consent
-choices and sign-ins the agent's browser keeps between sessions. On a live
-\`tavi serve\` it closes the workspace's open browser sessions first.
+clear-profile: forget your browser profile — the cookies, consent choices and
+sign-ins the agent's browser keeps between sessions. On a live \`tavi serve\`
+it closes the sessions open on it first. Each person has a profile of their own.
 
 clear-profile options:
+  --everyone                 Every person's profile in the workspace, not yours alone
   --workspace <id>           Workspace (default: default)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
 
@@ -124,6 +125,7 @@ export interface BrowserClearProfileOptions {
   readonly action: "clear-profile";
   readonly dataDirectory?: string;
   readonly workspaceId: string;
+  readonly everyone?: true;
 }
 
 export interface BrowserRecipesOptions {
@@ -304,6 +306,7 @@ function parseBrowserClearProfile(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(argv, {
     usage,
     valued: ["--workspace", "--data-dir"],
+    switches: ["--everyone"],
     unknown: (name) => `browser clear-profile does not accept ${name}`,
     positional: (token) => `browser clear-profile takes no arguments, received ${JSON.stringify(token)}`,
   });
@@ -311,7 +314,12 @@ function parseBrowserClearProfile(argv: readonly string[]): ParsedCommand {
   const { flags } = args;
   return {
     command: "browser",
-    browser: { action: "clear-profile", workspaceId: flags.get("--workspace") ?? "default", ...dataDirectoryFlag(flags) },
+    browser: {
+      action: "clear-profile",
+      workspaceId: flags.get("--workspace") ?? "default",
+      ...(args.switches.has("--everyone") ? { everyone: true as const } : {}),
+      ...dataDirectoryFlag(flags),
+    },
   };
 }
 

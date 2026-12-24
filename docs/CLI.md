@@ -219,7 +219,7 @@ Under one owner, several front ends — terminals, chat, schedules, attached cli
 - **A round raised by a chat-started task goes to that chat**, or to the chat its delegation root came from.
   - The owner sends it once per round, with a token and the calls' display and risk, and records it in `tavi approvals show <task-id>`.
   - From the chat, `(approve|allow) [token|task-id] [once|session|always]` and `(reject|deny) [token|task-id] [reason…]` decide it under the same round key as every other front end; a token for a round that has moved on is refused.
-  - A `session` decision adds a grant for the rest of this chat (in Home or a messaging chat: a day, or until it rolls over), an `always` decision adds a workspace allow rule matching exactly the command, request or destination that was shown, and either applies only where the call's verdict offered that scope.
+  - A `session` decision adds a grant for the rest of this chat (in Home or a messaging chat: a day, or until it rolls over), an `always` decision adds an allow rule for the chats of the person whose chat it is, matching exactly the command, request or destination that was shown, and either applies only where the call's verdict offered that scope.
   - Where the connector has interactions (Telegram), the round carries buttons whose data is only `r:<token>:<o|s|a|d>`: a press is ingested like a message — the presser's binding resolved, the update deduplicated — and decided through the same path, with the principal check applied to the presser; ❌ makes the presser's next message in that conversation the (optional) reason (two minutes, then rejected without one).
   - A decided round's message is edited to show the outcome and lose its buttons where the connector can edit; either way the chat is told who decided it, via what and when in the person's time zone (a group chat's is the workspace's), by the name the person was given (`✅ Approved for this chat by Ana via Telegram at 16:02 EET.`). A card with buttons says to press one, or reply `approve` or `reject` with a reason; one without buttons (email, a client that shows none) spells out the round's token, and a notice that could not be sent is retried.
   - A chat round not decided within 24 hours (`serve --approval-expiry <hours>`) is rejected by `policy:expired`, the model reads that it timed out, and the chat is told.
@@ -874,7 +874,7 @@ a tool produced.
   it was called with, how long it took, and its result or error.
 - **Approval rounds** are one card each, listing every gated call of the
   round. Press `y` to approve the whole round once, `s` for the rest of this
-  chat (in Home or a messaging chat: a day, or until it rolls over), `a` always (a workspace rule matching exactly what the card shows),
+  chat (in Home or a messaging chat: a day, or until it rolls over), `a` always (a rule for the chats of the person whose chat it is, matching exactly what the card shows),
   `n` to reject it, or `N` to reject it with a reason you type (Enter sends,
   Esc cancels); `s` and `a` work only where every call of the round offers
   that scope, and a round is decided as a whole. A foreground or
@@ -2257,11 +2257,12 @@ An unknown idea id exits `2` (`Idea <id> does not exist`).
 
 ### `tavi heartbeat`
 
-The workspace operator's heartbeat ([HEARTBEAT.md](HEARTBEAT.md)): the `heartbeat` command. Under a live `tavi serve` every action runs on
+The heartbeat of whoever set Tavi up ([HEARTBEAT.md](HEARTBEAT.md)): the `heartbeat` command. Under a live `tavi serve` every action runs on
 the owner over IPC; with none, the data directory is opened directly — every
 action is a store write — except `run-now`, which needs the owner's host.
-Only the operator has a heartbeat in this version: the owner refuses any other
-principal (`NOT_AUTHORIZED`).
+In a household everyone with an account has a heartbeat of their own, which they
+change on their own page or in their chats; for anyone else the owner refuses it
+(`NOT_AUTHORIZED`).
 
 ```bash
 tavi heartbeat <action> [options]
@@ -3682,13 +3683,14 @@ It stops after `--frames`, once every session it watched has ended, or on Ctrl-C
 
 ### `tavi browser clear-profile`
 
-Forgets the workspace's browser profile: the cookies, consent choices and sign-ins the agent's browser keeps between sessions. On a live `tavi serve` it closes the workspace's open browser sessions first.
+Forgets the browser profile of whoever set Tavi up: the cookies, consent choices and sign-ins the agent's browser keeps for them between sessions. Everyone else has a profile of their own, which `--everyone` forgets too. On a live `tavi serve` it closes the browser sessions open on them first.
 
 ```bash
-tavi browser clear-profile [--workspace <id>] [--data-dir <path>]
+tavi browser clear-profile [--everyone] [--workspace <id>] [--data-dir <path>]
 ```
 
 #### Options
+- `--everyone`: Every person's profile in the workspace.
 - `--workspace <id>`: Workspace (default `default`).
 - `--data-dir <path>`: Data directory (default: `$TAVI_DATA_DIR`, else your user data directory).
 

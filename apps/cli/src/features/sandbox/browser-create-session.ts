@@ -62,6 +62,7 @@ export function registerBrowserCreateSession(registry: ToolRegistry, ctx: Browse
       // the session is recorded against it.
       const session = await ctx.browser.createSession({
         workspaceId: context.workspaceId,
+        principalId: context.principalId,
         taskId: context.runId,
         ...(callId === undefined ? {} : { callId }),
         ...(parsed.data.profile === undefined ? {} : { profile: parsed.data.profile }),

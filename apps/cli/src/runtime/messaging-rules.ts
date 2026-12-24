@@ -43,6 +43,22 @@ export function messagingProfileRules(allowed: readonly string[], liftedInOwnCha
     }));
 }
 
+/** The tools that act on the computer Tavi runs on, or on a device beside it. */
+const HOST_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*"] as const;
+
+/** What a chat of someone who is not an admin is held back from: the host itself. No rule of theirs or anyone's lifts it. */
+export const MEMBER_PROFILE_RULES: readonly ToolRule[] = HOST_TOOLS.map((toolPattern) => ({
+  ruleId: `profile-member-${toolPattern}`,
+  workspaceId: "*",
+  toolPattern,
+  decision: "deny",
+  source: "shipped",
+  createdBy: "tavi",
+  createdVia: "config",
+  createdAt: "2026-12-24T00:00:00.000Z",
+  note: coreEnglish("permissions.note.memberHost"),
+}));
+
 /**
  * A chat turn's rules with its chat's grants in force: in a
  * one-to-one chat its contact's, in a room (or a thread of it) the room's. A

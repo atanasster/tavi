@@ -59,7 +59,6 @@ describe("the level each page request needs", () => {
       ["memory", "consolidate-now"],
       ["memory", "review-now"],
       ["skills", "trace"],
-      ["permissions", "rules"],
       ["workspace-settings", "set"],
     ] as const)
       expect(ask(command, action), `${command} ${action ?? ""}`).toBe("admin");
@@ -70,6 +69,9 @@ describe("the level each page request needs", () => {
       ["plugins", "ui"],
       ["channels", "catalog"],
       ["system-prompt", "preview"],
+      ["permissions", "rules"],
+      ["permissions", "remove"],
+      ["browser", "clear-profile"],
       ["workspace-settings", "get"],
       ["agents"],
       ["run"],

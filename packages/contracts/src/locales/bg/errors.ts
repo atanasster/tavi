@@ -11,8 +11,6 @@ export const errors = {
   "error.owner.shuttingDown": "Сървърът на Tavi спира",
   "error.task.notFound": "Чатът {taskId} не съществува",
   "error.approval.notFound": "Одобрението {approvalId} не съществува",
-  "error.approval.alwaysAdminOnly":
-    "Само администратор може да избере „Разрешавай винаги“: правилото важи за всички тук. Разреши го веднъж или за този чат",
   "error.artifact.notFound": "Файлът {artifactId} не съществува",
   "error.notice.notFound": "Съобщението {noticeId} не съществува",
   "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",

@@ -297,6 +297,24 @@ describe("a file pre-check", () => {
     });
   });
 
+  it("reads no file for a person who may no longer reach the host's", async () => {
+    const { root, checkFile } = folders();
+    const path = join(root, "notes.txt");
+    writeFileSync(path, "first");
+    let admin = true;
+    const check = createSchedulePrecheck({
+      fetchPage: pages({}).fetchPage,
+      checkFile,
+      mayReadFiles: async (workspaceId, principalId) =>
+        admin && workspaceId === schedule.workspaceId && principalId === schedule.principalId,
+      now: () => NOW,
+    });
+    const file: SchedulePrecheck = { kind: "file-changed", target: path };
+    expect(await check(schedule, file, undefined, signal)).toMatchObject({ kind: "first" });
+    admin = false;
+    expect(await check(schedule, file, undefined, signal)).toEqual({ kind: "failed", reason: expect.stringContaining("admins") });
+  });
+
   it("is refused when a schedule is saved with a file outside the owner's --fs-root, and kept as its real path inside it", async () => {
     const { root, checkFile } = folders();
     writeFileSync(join(root, "notes.txt"), "x");

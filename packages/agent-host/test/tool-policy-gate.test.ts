@@ -889,6 +889,8 @@ describe("tool policy gate", () => {
             (rule) =>
               rule.createdVia === "channel" &&
               rule.fromApproval === true &&
+              // It holds in the chats of the person whose chat this is.
+              rule.principalId === context.principalId &&
               rule.decision === "allow" &&
               rule.toolPattern === "fixture.shell",
           ),

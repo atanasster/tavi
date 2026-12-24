@@ -10,7 +10,7 @@ import type { SettingActionProps, SettingSectionProps } from "./types.js";
 import { workspaceSettingsActions } from "./workspace-api.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { Command } from "../../ui/Command.js";
 import { shortDay } from "../../lib/time.js";
 import { withParts } from "../../ui/with-parts.js";
@@ -18,24 +18,29 @@ import { withParts } from "../../ui/with-parts.js";
 /** The list as the field shows it: comma-separated, `none` for an empty one. */
 const hostsText = (hosts: readonly string[]): string => (hosts.length === 0 ? "none" : hosts.join(", "));
 /**
- * The agent's browser profile: the cookies, consent choices and sign-ins its
- * browser keeps between sessions, cleared here after a confirmation. Clearing
- * closes the workspace's open browser sessions first.
+ * The reader's browser profile: the cookies, consent choices and sign-ins the
+ * agent's browser keeps between their sessions, cleared here after a
+ * confirmation. Clearing closes the sessions open on it first.
  */
 export function BrowserProfile({ busy, run }: SettingActionProps) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const [confirming, setConfirming] = useState(false);
   return (
     <>
       <h2>{t("settings.browser.profile.title")}</h2>
-      <p>{withParts(t("settings.browser.profile.body"), { command: <Command>tavi browser clear-profile</Command> })}</p>
+      <p>
+        {t("settings.browser.profile.body")}
+        {admin ? (
+          <> {withParts(t("settings.browser.profile.command"), { command: <Command>tavi browser clear-profile</Command> })}</>
+        ) : null}
+      </p>
       <div className="actions">
         <Button variant="danger-ghost" disabled={busy !== undefined} onClick={() => setConfirming(true)}>
           {busy === "browser-profile" ? t("settings.browser.profile.clearing") : t("settings.browser.profile.clear")}
         </Button>
       </div>
-      <SiteRecipes />
       {confirming ? (
         <Confirm
           title={t("settings.browser.profile.confirmTitle")}
@@ -80,7 +85,7 @@ function recipeStepText(step: {
       : `${step.role ?? translateNow("settings.browser.recipes.element")}${step.label === undefined ? "" : ` “${step.label}”`}`;
   return `${step.kind} ${target}${step.value === undefined ? "" : ` (${step.value})`}`;
 }
-function SiteRecipes() {
+export function SiteRecipes() {
   const t = useT();
   const { workspaceId } = useWorkspace();
   const { client } = useWorkspace();

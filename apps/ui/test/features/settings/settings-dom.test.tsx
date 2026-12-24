@@ -285,6 +285,43 @@ it("offers Remove only for an operator allow rule, since a page may not remove a
   expect(page.textContent).toContain("tavi permissions rm");
 });
 
+it("shows a member whose rules are theirs, and offers to remove those alone", async () => {
+  const rule = (ruleId: string, principalId?: string): ToolRule => ({
+    ruleId,
+    workspaceId: "default",
+    ...(principalId === undefined ? {} : { principalId }),
+    toolPattern: `tool.${ruleId}`,
+    decision: "allow",
+    source: "operator",
+    createdBy: "me",
+    createdVia: "bridge",
+    createdAt: "2026-01-01T00:00:00Z",
+  });
+  const client: SettingsClient = {
+    request: (_command, payload) =>
+      Promise.resolve({
+        ok: true,
+        result: (payload as { action: string }).action === "rules" ? { rules: [rule("own", "operator"), rule("shared")] } : { grants: [] },
+      }),
+  };
+  const page = await mount(
+    <InWorkspace client={client} admin={false}>
+      <PermissionsSettings />
+    </InWorkspace>,
+  );
+  expect(
+    [...page.querySelectorAll("li.row")].map((row) => [
+      row.textContent?.includes("Your chats only"),
+      button(row as HTMLElement, "Remove") !== undefined,
+    ]),
+  ).toEqual([
+    [true, true],
+    [false, false],
+  ]);
+  expect(page.textContent).not.toContain("tavi permissions");
+  unmountAll();
+});
+
 it("says a rule's decision, and a note Tavi wrote, in Bulgarian; the owner's own note as written", async () => {
   const rule = (ruleId: string, decision: ToolRule["decision"], note: string): ToolRule => ({
     ruleId,

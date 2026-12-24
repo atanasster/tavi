@@ -35,21 +35,10 @@ describe("what a request's level lets whoever asks have", () => {
     }
   });
 
-  it("keeps a rule for everyone, a chat's model, and the computer's own folders and files, from a member's own commands", () => {
+  it("keeps everybody's browser profiles, a chat's model, and the computer's own folders and files, from a member's own commands", () => {
     for (const [command, payload] of [
       ["run", { prompt: "hi", model: { connectionId: "c", model: "costly" } }],
-      ["approve", { taskId: "t", scope: "always", verdict: "approve" }],
-      [
-        "approve",
-        {
-          taskId: "t",
-          decisions: [
-            { callId: "a", approved: true },
-            { callId: "b", approved: true, scope: "always" },
-          ],
-        },
-      ],
-      ["approvals", { action: "approve", taskId: "t", scope: "always" }],
+      ["browser", { action: "clear-profile", everyone: true }],
       ["schedules", { action: "add", folder: "/srv/photos" }],
       ["schedules", { action: "update", precheck: "file-changed:/srv/list.txt" }],
       ["schedules", { action: "update", precheck: " File-Changed /srv/list.txt" }],
@@ -59,7 +48,9 @@ describe("what a request's level lets whoever asks have", () => {
     }
     for (const [command, payload] of [
       ["run", { prompt: "hi" }],
-      ["approve", { taskId: "t", scope: "session", verdict: "approve" }],
+      ["approve", { taskId: "t", scope: "always", verdict: "approve" }],
+      ["approvals", { action: "approve", taskId: "t", scope: "always" }],
+      ["browser", { action: "clear-profile" }],
       ["approve", { taskId: "t", decisions: [{ callId: "a", approved: true, scope: "once" }] }],
       ["schedules", { action: "update", folder: null, precheck: null }],
       ["schedules", { action: "add", precheck: "page-changed:https://news.example" }],

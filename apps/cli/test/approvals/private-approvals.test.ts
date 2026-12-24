@@ -194,6 +194,52 @@ describe("a room's approval round", () => {
     );
   });
 
+  it("asks a member with an account over their own call, and the operator over anyone else's", async () => {
+    const { runtime, messages, answered, bind } = await harness([propose, { text: "done" }]);
+    await bind("op-1", "alice");
+    await bind("sam-1", "p-sam");
+    await bind("ana-1", "ana");
+    const { repositories } = runtime.store.asPort();
+    await runtime.store.setMeta("hub.mode", "hub", nowTimestamp());
+    const sam = {
+      workspaceId: "default",
+      principalId: "p-sam",
+      name: "Sam",
+      role: "member",
+      state: "active",
+      now: nowTimestamp(),
+    } as const;
+    await repositories.people.add(sam);
+    const direct = (sender: string): InboundEvent => ({
+      ...roomMessage("remember that the sky is blue", sender),
+      externalConversationId: `dm-${sender}`,
+      conversationKind: "direct",
+    });
+    const roundOf = async (sender: string) => {
+      const taskId = (await repositories.messagingConversations.get("conn-g", `dm-${sender}`))?.taskId ?? "";
+      return { taskId, token: (await repositories.approvalRounds.get(taskId, 1))?.token ?? "" };
+    };
+    await runtime.messaging.ingest(direct("ana-1"));
+    expect(messages().at(-1)?.buttons).toBeUndefined();
+    await runtime.messaging.ingest(direct("sam-1"));
+    const { taskId, token } = await roundOf("sam-1");
+    expect(
+      messages()
+        .at(-1)
+        ?.buttons?.flat()
+        .map((button) => button.data),
+    ).toContain(`r:${token}:o`);
+    // The operator decides Ana's, who has no account, and not Sam's.
+    await runtime.messaging.ingest(press(`r:${token}:o`, "op-1", "dm-op-1"));
+    expect((await repositories.tasks.get(taskId))?.status).toBe("waiting");
+    const anas = await roundOf("ana-1");
+    await runtime.messaging.ingest(press(`r:${anas.token}:o`, "ana-1", "dm-ana-1"));
+    expect((await repositories.tasks.get(anas.taskId))?.status).toBe("waiting");
+    expect(answered).toHaveLength(2);
+    await runtime.messaging.ingest(press(`r:${token}:o`, "sam-1", "dm-sam-1"));
+    await waitFor(async () => (await repositories.tasks.get(taskId))?.status === "completed");
+  });
+
   it("speaks the household's language in a room, and a person's own in their own chat", async () => {
     const { runtime, messages, bind } = await harness([propose, { text: "done" }, propose, { text: "done" }]);
     await bind("op-1", "alice");

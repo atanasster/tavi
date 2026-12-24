@@ -29,6 +29,8 @@ export interface SessionRecord {
   minValidEpoch?: number | undefined;
   url: string;
   readonly workspaceId: string;
+  /** Whose profile it is a page of (`profileKey`). */
+  readonly profileKey: string;
   /** The task that opened it, when the caller said; artifacts it makes carry it as their run. */
   readonly taskId: string | undefined;
   /** The durable history row's id, when one was written. */
@@ -44,7 +46,7 @@ export interface SessionRecord {
   /** Idle reaper timer started when `taskEnded` marks the session inactive. */
   idleTimer?: ReturnType<typeof setTimeout> | undefined;
   readonly context: BrowserContext;
-  /** Its context is the workspace's profile, which other sessions share: closing the session closes its page, never the context. */
+  /** Its context is a persistent profile, which other sessions share: closing the session closes its page, never the context. */
   readonly shared: boolean;
   /** The active page the session shows. */
   page: Page;
@@ -111,6 +113,13 @@ export interface SessionRecord {
   readonly refs: RefRegistry;
 }
 
+export interface OpenProfile {
+  readonly workspaceId: string;
+  readonly context: Promise<BrowserContext>;
+  /** Sessions being opened on it, not among the runtime's `sessions` yet. */
+  opening: number;
+}
+
 /**
  * One `createPlaywrightBrowser` adapter's state, made once by the factory and
  * passed to the functions that act for it: the launch it uses, the browser and
@@ -137,10 +146,10 @@ export interface BrowserRuntime {
   counter: number;
   readonly sessions: Map<string, SessionRecord>;
   browserPromise: Promise<Browser> | undefined;
-  /** Each workspace's persistent profile, once opened; dropped when it closes, so the next session opens it again. */
-  readonly profiles: Map<string, Promise<BrowserContext>>;
-  /** A workspace's profile being cleared: opening it again waits for that. */
-  readonly clearing: Map<string, Promise<void>>;
+  /** Each persistent profile opened, by `profileKey`, the one used last at the end; dropped when it closes, so the next session opens it again. */
+  readonly profiles: Map<string, OpenProfile>;
+  /** The workspaces of which a profile is being cleared or closed (`whileClosing`): opening one there waits for that. */
+  readonly closing: Map<string, Promise<void>>;
   /** Profile pages a session has taken, marked the moment they are picked: two sessions opening at once never share one. */
   readonly claimedPages: Set<Page>;
   userAgentPromise: Promise<string | undefined> | undefined;

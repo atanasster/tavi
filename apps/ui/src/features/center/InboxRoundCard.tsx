@@ -7,7 +7,7 @@ import { confirmCallsText, REJECT_REASON_MAX } from "../chat/Approvals.js";
 import { AppLink } from "../shell/AppLink.js";
 import { useChannelNames } from "../shell/ChannelNames.js";
 import { taskPath } from "../shell/route.js";
-import { scopesFor, useAdmin } from "../shell/Workspace.js";
+import { usePerson } from "../shell/Workspace.js";
 import type { loadRoundCalls } from "./approvals-api.js";
 import { expiryLabel, scopeButton, type PendingRoundCard } from "./inbox-model.js";
 import { Button } from "../../ui/Button.js";
@@ -61,7 +61,10 @@ export function RoundCard({
 }) {
   const t = useT();
   const channels = useChannelNames();
-  const scopes = scopesFor(useAdmin(), card.allowedScopes);
+  const me = usePerson();
+  /** A rule an "always" makes is of the person whose chat asked, whoever decides. */
+  const theirs = card.principalId !== undefined && card.principalId !== me;
+  const scopes = card.allowedScopes;
   /** A critical round's approval, held for its second step. */
   const [armed, setArmed] = useState<RoundDecision>();
   /** The calls left unticked, when a round is decided per call. */
@@ -335,7 +338,7 @@ export function RoundCard({
         </div>
       )}
       {scopes.includes("always") && armed === undefined ? (
-        <p className="center-card-hint meta">{t("center.roundCard.alwaysHint")}</p>
+        <p className="center-card-hint meta">{t(theirs ? "center.roundCard.alwaysTheirsHint" : "center.roundCard.alwaysHint")}</p>
       ) : null}
       {outcome?.kind === "error" ? <Failure>{outcome.message}</Failure> : null}
     </li>

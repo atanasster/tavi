@@ -80,7 +80,15 @@ zone left at "As the household" is the one in Settings → General; one of your 
 is what Tavi uses with you, on the page, in your chats and on your channels, and
 your heartbeat's hours go by it. Schedules, reminders and to-dos made before a
 change keep the zone they were made in. A name somebody else here has is refused.
+**Clear browser profile…** forgets the sign-ins and cookies the agent's browser
+keeps for you; nobody else's agent uses them.
 A new password signs you out on every other device.
+
+Everyone decides for their own chats: what waits for a yes is in your Command
+Center and notifications if it is in your chat, and in nobody else's. **Always
+allow** makes a rule for your chats only, which you can remove in Settings →
+**Permissions**. A member's agent cannot use the computer's screen, camera and
+folders, or the device beside it ([SECURITY-MODEL.md](SECURITY-MODEL.md#in-a-household)).
 
 ### People
 

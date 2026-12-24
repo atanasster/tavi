@@ -10,7 +10,7 @@ import type { Browser, BrowserContext, Download, Locator, Page } from "playwrigh
 import { stat } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -2121,6 +2121,96 @@ describe("createPlaywrightBrowser — identity and profiles", () => {
     const launches = launchPersistent.mock.calls.length;
     await during;
     expect(launchPersistent.mock.calls.length).toBe(launches + 1);
+  });
+
+  it("keeps a profile for each person, and clears one's, or everyone's in the workspace", async () => {
+    const directory = temp.create("tavi-profile-people-");
+    const opened = new Map<string, ReturnType<typeof fakeProfile>>();
+    const adapter = createPlaywrightBrowser({
+      stagingDirectory: tmpdir(),
+      launch: async () => ({ version: () => "153.0.1.2", close: async () => {} }) as unknown as Browser,
+      launchPersistent: async (where) => {
+        const profile = fakeProfile();
+        opened.set(relative(directory, where), profile);
+        return profile;
+      },
+      profileDirectory: (workspaceId, principalId) => join(directory, workspaceId, principalId ?? "own"),
+      profileDirectories: (workspaceId) => [join(directory, workspaceId)],
+    });
+    const session = async (principalId?: string, workspaceId = "w1") =>
+      (await adapter.createSession({ workspaceId, ...(principalId === undefined ? {} : { principalId }) })).sessionId;
+    const [own, sams, elsewhere] = [await session(), await session("p-sam"), await session("p-sam", "w2")];
+    expect([...opened.keys()]).toEqual([join("w1", "own"), join("w1", "p-sam"), join("w2", "p-sam")]);
+
+    expect(await adapter.clearProfile?.("w1", { principalId: "p-sam" })).toEqual({ closed: 1 });
+    await expect(adapter.observe(sams)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(stat(join(directory, "w1", "p-sam"))).rejects.toMatchObject({ code: "ENOENT" });
+    await adapter.observe(own);
+    expect(opened.get(join("w1", "own"))?.close).not.toHaveBeenCalled();
+
+    await session("p-sam");
+    expect(await adapter.clearProfile?.("w1", { everyone: true })).toEqual({ closed: 2 });
+    await expect(stat(join(directory, "w1"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(opened.get(join("w1", "own"))?.close).toHaveBeenCalledTimes(1);
+    await adapter.observe(elsewhere);
+  });
+
+  it("closes the profiles nobody browses in, but the one used last", async () => {
+    const directory = temp.create("tavi-profile-idle-");
+    const opened: { readonly who: string; readonly profile: ReturnType<typeof fakeProfile> }[] = [];
+    const adapter = createPlaywrightBrowser({
+      stagingDirectory: tmpdir(),
+      launch: async () => ({ version: () => "153.0.1.2", close: async () => {} }) as unknown as Browser,
+      launchPersistent: async (where) => {
+        const profile = fakeProfile();
+        opened.push({ who: relative(directory, where), profile });
+        return profile;
+      },
+      profileDirectory: (_workspaceId, principalId) => join(directory, principalId ?? "own"),
+    });
+    const session = async (principalId: string) => (await adapter.createSession({ workspaceId: "w1", principalId })).sessionId;
+    const closed = (): readonly string[] =>
+      opened.filter(({ profile }) => vi.mocked(profile.close).mock.calls.length > 0).map(({ who }) => who);
+    const [ana, leo] = [await session("p-ana"), await session("p-leo")];
+    expect(closed()).toEqual([]);
+    await adapter.close(leo);
+    // Leo's was used last: it stays warm, as one person's alone does.
+    expect(closed()).toEqual([]);
+    await adapter.close(ana);
+    await vi.waitFor(() => expect(closed()).toEqual(["p-ana"]));
+    await session("p-ana");
+    await vi.waitFor(() => expect(closed()).toEqual(["p-ana", "p-leo"]));
+    expect(opened.map(({ who }) => who)).toEqual(["p-ana", "p-leo", "p-ana"]);
+  });
+
+  it("clears one person's profile and everybody's one after the other, and opens none meanwhile", async () => {
+    const directory = temp.create("tavi-profile-queue-");
+    const said: string[] = [];
+    const leaving = Promise.withResolvers<void>();
+    const adapter = createPlaywrightBrowser({
+      stagingDirectory: tmpdir(),
+      launch: async () => ({ version: () => "153.0.1.2", close: async () => {} }) as unknown as Browser,
+      launchPersistent: async (where) => {
+        said.push(`opened ${relative(directory, where)}`);
+        const profile = fakeProfile();
+        vi.mocked(profile.close).mockImplementation(async () => await leaving.promise);
+        return profile;
+      },
+      profileDirectory: (_workspaceId, principalId) => join(directory, principalId ?? "own"),
+      profileDirectories: () => [directory],
+    });
+    await adapter.createSession({ workspaceId: "w1", principalId: "p-sam" });
+    const work = [
+      adapter.clearProfile?.("w1", { principalId: "p-sam" }).then(() => said.push("cleared Sam's")),
+      adapter.clearProfile?.("w1", { everyone: true }).then(() => said.push("cleared everybody's")),
+      adapter.createSession({ workspaceId: "w1", principalId: "p-leo" }),
+    ];
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(said).toEqual(["opened p-sam"]);
+    await stat(directory);
+    leaving.resolve();
+    await Promise.all(work);
+    expect(said).toEqual(["opened p-sam", "cleared Sam's", "cleared everybody's", "opened p-leo"]);
   });
 
   it("gives two sessions opening at once their own pages", async () => {

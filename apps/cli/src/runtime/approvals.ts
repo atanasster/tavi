@@ -40,6 +40,7 @@ export function composeApprovals(composed: RunEventsContext) {
     options,
     overrides,
     persistencePort,
+    readMemos,
     recordedProviders,
     runEventBus,
     scheduleFires,
@@ -173,8 +174,9 @@ export function composeApprovals(composed: RunEventsContext) {
     localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
     reachOf: (taskId) => memoryReachOf(persistencePort.repositories, taskId),
     readPin: async () => (await secrets.getSecret(APPROVAL_PIN_CREDENTIAL_REF)) ?? undefined,
-    // A person's rounds are the workspace operator's to decide (Allowed people).
+    // The rounds of someone without an account are the workspace operator's to decide (Allowed people).
     operatorOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
+    hasAccount: (workspaceId, principalId) => readMemos.hasAccount(workspaceId, principalId),
     onDiagnostic: (message, fields) => logger.warn(message, fields),
   });
   late.channelApprovals = channelApprovals;

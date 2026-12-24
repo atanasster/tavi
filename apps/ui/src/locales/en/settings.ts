@@ -463,6 +463,8 @@ export const settings = {
   "settings.permissions.origin.ideas": "ideas' prepared first steps",
   "settings.permissions.anyCall": "any call",
   "settings.permissions.allWorkspaces": "All workspaces",
+  "settings.permissions.yourChats": "Your chats only",
+  "settings.permissions.theirChats": "Only {name}'s chats",
   "settings.permissions.onlyFirst": "Only {who}",
   "settings.permissions.only": "only {who}",
   "settings.permissions.grantBy": "in {chat}{id}, by {by}",
@@ -474,6 +476,8 @@ export const settings = {
     "Each tool call is checked when the model makes it: a built-in list refuses a few destructive commands outright, then deny, ask and allow rules apply (deny wins), then what approvals allowed for the rest of a task. Anything else that changes something or reaches outside waits for your approval.",
   "settings.permissions.howToAdd":
     "Add a rule with {add}, or by approving a call with {always}. This page removes only allow rules; remove a deny or ask rule with {rm}, since dropping one widens what runs unasked.",
+  "settings.permissions.howToAddOwn":
+    "Approving a call with {always} adds a rule here. It holds in your own chats, and you can remove it. The others hold for everyone, and an admin sees to them.",
   "settings.permissions.alwaysAllow": "Always allow",
   "settings.permissions.untrustedRegion": "untrusted content",
   "settings.permissions.untrusted": "Untrusted content",
@@ -563,12 +567,13 @@ export const settings = {
 
   "settings.browser.profile.title": "Browser profile",
   "settings.browser.profile.body":
-    "The agent’s browser keeps a profile for this workspace: cookies, the choices you made on consent banners, and the sites you signed in to when it handed you the browser. Clearing it signs the agent out everywhere and closes its open browser sessions. Or use {command}.",
+    "The agent’s browser keeps a profile for you: cookies, the choices you made on consent banners, and the sites you signed in to when it handed you the browser. Clearing it signs the agent out everywhere and closes the browser sessions open for you.",
+  "settings.browser.profile.command": "Or use {command}.",
   "settings.browser.profile.clearing": "Clearing…",
   "settings.browser.profile.clear": "Clear browser profile…",
   "settings.browser.profile.confirmTitle": "Clear the browser profile?",
   "settings.browser.profile.confirmMessage":
-    "Cookies, consent choices and sign-ins are forgotten, and the agent's open browser sessions in this workspace close.",
+    "Cookies, consent choices and sign-ins are forgotten, and the browser sessions the agent has open for you close.",
   "settings.browser.profile.confirmAction": "Clear profile",
   "settings.browser.profile.cleared": "Browser profile cleared.",
   "settings.browser.profile.clearedClosed": {

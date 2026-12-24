@@ -105,22 +105,9 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
 
 /** The same while people sign in to this Tavi: what is a person's own, and what is everybody's, an admin's to see to. */
 export const HOUSEHOLD_GROUPS: readonly SettingsGroup[] = [
-  said("shell.route.settingsGroup.you", { views: ["account", "devices"] }),
+  said("shell.route.settingsGroup.you", { views: ["account", "devices", "permissions"] }),
   said("shell.route.settingsGroup.home", {
-    views: [
-      "household",
-      "general",
-      "models",
-      "apps",
-      "messaging",
-      "people",
-      "plugins",
-      "permissions",
-      "search",
-      "credentials",
-      "system-prompt",
-      "ideas",
-    ],
+    views: ["household", "general", "models", "apps", "messaging", "people", "plugins", "search", "credentials", "system-prompt", "ideas"],
   }),
 ];
 
@@ -144,8 +131,8 @@ const CENTER_SECTION_NAMES: ReadonlySet<string> = new Set(CENTER_SECTIONS.map((s
 /** The view a bare `/settings` names, and the one a reader who has not opened Settings sees. */
 export const DEFAULT_SETTINGS_VIEW: SettingsView = "models";
 
-/** The settings views that are a person's own; the rest are the household's, an admin's to open. */
-const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["account", "devices"];
+/** The settings views with something of a person's own; the rest are the household's, an admin's to open. */
+const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["account", "devices", "permissions"];
 
 /** The settings view shown for the one an address names: a member's own, whatever it names. */
 export const settingsViewFor = (view: SettingsView, admin: boolean): SettingsView =>

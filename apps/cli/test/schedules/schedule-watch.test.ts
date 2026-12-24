@@ -133,9 +133,11 @@ async function fixture() {
   const timers = manualTimers(clock, () => inFlight.size === 0);
   const watches = fakeWatches();
   const logs: string[] = [];
+  const rights = { admin: true };
   const watchers = createScheduleWatchers({
     schedules: repositories.schedules,
     checkFile,
+    mayReadFiles: async () => rights.admin,
     fire: (schedule) => {
       inFlight.add(schedule.scheduleId);
       return fireScheduleNow(schedule, scheduling, () => inFlight.delete(schedule.scheduleId), "watch");
@@ -147,7 +149,24 @@ async function fixture() {
     now: () => clock.now,
     log: (_level, message) => logs.push(message),
   });
-  return { root, rule, file, checkFile, store, repositories, clock, pages, admitted, scheduling, watcher, timers, watches, watchers, logs };
+  return {
+    root,
+    rule,
+    file,
+    checkFile,
+    store,
+    repositories,
+    clock,
+    pages,
+    admitted,
+    scheduling,
+    watcher,
+    timers,
+    watches,
+    watchers,
+    logs,
+    rights,
+  };
 }
 
 describe("tavi schedules watch", () => {
@@ -452,6 +471,20 @@ describe("a file watcher", () => {
     await f.timers.advance(30_000);
     expect(f.watchers.watching().get(f.watcher.scheduleId)).toBe(real);
     expect([...f.watches.open.keys()]).toEqual([real]);
+    expect(f.admitted).toHaveLength(1);
+    f.watchers.stop();
+  });
+
+  it("says nothing of a change while its person may not reach the host's files", async () => {
+    const f = await fixture();
+    await f.watchers.start();
+    f.rights.admin = false;
+    f.watches.change(f.checkFile(f.file));
+    await f.timers.advance(90_000);
+    expect(f.admitted).toHaveLength(0);
+    f.rights.admin = true;
+    f.watches.change(f.checkFile(f.file));
+    await f.timers.advance(30_000);
     expect(f.admitted).toHaveLength(1);
     f.watchers.stop();
   });

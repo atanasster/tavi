@@ -121,6 +121,8 @@ export const ToolRuleSchema = z.strictObject({
   ruleId: IdSchema,
   /** `*` for a shipped rule, which applies in every workspace. */
   workspaceId: z.string().min(1).max(128),
+  /** The person whose chats it holds in, as an `always` approval in one of them is; absent, everybody's in the workspace. */
+  principalId: IdSchema.optional(),
   toolPattern: ToolPatternSchema,
   argMatcher: ArgMatcherSchema.optional(),
   bindingHash: z
@@ -662,7 +664,8 @@ export const LASTING_CHAT_GRANT_MS = 24 * 60 * 60 * 1000;
 
 /** Durable rules and session grants. */
 interface ToolPolicyRepositoryPortDefinition {
-  listRules(workspaceId: string): readonly ToolRule[];
+  /** A workspace's rules; with `principalId`, those that hold in that person's chats: everybody's, and their own. */
+  listRules(workspaceId: string, principalId?: string): readonly ToolRule[];
   getRule(workspaceId: string, ruleId: string): ToolRule | undefined;
   /** Insert or replace by `ruleId`. */
   putRule(rule: ToolRule): ToolRule;
@@ -899,6 +902,7 @@ const RULE_NOTE_KEYS: readonly CanvasCoreKey[] = [
   "permissions.note.proposal",
   "permissions.note.messagingLifted",
   "permissions.note.messagingAllow",
+  "permissions.note.memberHost",
 ];
 const RULE_NOTES = new Map(RULE_NOTE_KEYS.map((key) => [canvasCoreEnglish(key), key] as const));
 

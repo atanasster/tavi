@@ -113,13 +113,17 @@ as after a Playwright update that wants a newer Chromium than the one installed.
 
 ### The profile
 
-Each workspace keeps a browser **profile** under
-`<data-dir>/browser-profiles/<workspace>-<hash>/`: cookies, the choices made on
-consent banners and the sites you signed in to when the agent handed you the
-browser carry over to later sessions. Because every session shares it, every
-browser read counts as personal data. Settings → General → **Clear browser
-profile…**, or `tavi browser clear-profile [--workspace <id>]`, forgets it and
-closes the workspace's open browser sessions first.
+Each person keeps a browser **profile** of their own in a workspace: cookies, the
+choices made on consent banners and the sites you signed in to when the agent
+handed you the browser carry over to later sessions, and only to yours. Yours,
+as the one who set Tavi up, is under
+`<data-dir>/browser-profiles/<workspace>-<hash>/`; everyone else's, people who
+write on a channel included, is a folder in `<workspace>-<hash>-people/` beside
+it. Because all of a person's sessions share it, every browser read counts as
+personal data. **Clear browser profile…** forgets yours and closes your open
+browser sessions first: in Settings → General, or in Settings → My account while
+the hub is on. `tavi browser clear-profile [--workspace <id>]` does it for the
+one who set Tavi up, and with `--everyone` for every person in the workspace.
 
 A session opened with `profile: "ephemeral"` (`browser.create_session`) uses
 none of it: a signed-out browser context with no stored cookies, which keeps
@@ -180,7 +184,7 @@ flowchart TD
   granted -- yes --> runs["the call runs on that host"]
   granted -- no --> card["card: this chat wants to use the browser on the host"]
   card -- "Allow for this chat" --> grant["grant scoped to that host"]
-  card -- "Always allow" --> rule["workspace rule for that host"]
+  card -- "Always allow" --> rule["rule for that host, in your chats"]
   card -- Deny --> denied["call denied"]
   grant --> runs
   rule --> runs
@@ -203,7 +207,7 @@ browser **on that site only**:
   that site with no query or fragment and a path your messages name
   (`/login`); typing asks once each time (see
   [SECURITY-MODEL.md](SECURITY-MODEL.md)).
-- **Always allow**: a workspace rule per browser tool for that site; the
+- **Always allow**: a rule for your chats per browser tool for that site; the
   browser never asks again there (remove them in Settings → Permissions). Not
   offered once the task has read web or document content; allowing it for the
   chat still is.
@@ -1048,7 +1052,7 @@ cancelled when the owner starts: its browser closed with the process.
 ```bash
 tavi browser history [--live] [--limit N] [--format text|json] [--workspace <id>]
 tavi browser close <session-id> | --inactive [--workspace <id>]
-tavi browser clear-profile [--workspace <id>]
+tavi browser clear-profile [--everyone] [--workspace <id>]
 tavi browser recipes [--forget <host> | --forget-all] [--replay <host> | --stop-replay <host>] [--format text|json] [--workspace <id>]
 tavi browser live <task-id> --out <dir> [--session <id>] [--width <px>] [--frames <n>] [--workspace <id>]
 ```
@@ -1057,7 +1061,7 @@ tavi browser live <task-id> --out <dir> [--session <id>] [--width <px>] [--frame
 | :--- | :--- |
 | `history` | The sessions tasks opened in the last 30 days, newest first (`--live`: only open ones; `--limit` default 20). Through a running owner, or from the data directory |
 | `close` | Close one session, or every session whose task has ended (`--inactive`); recorded as closed by the operator |
-| `clear-profile` | Forget the workspace's browser profile (cookies, consent choices, sign-ins); on a live owner it closes the workspace's open sessions first |
+| `clear-profile` | Forget your browser profile (cookies, consent choices, sign-ins), or with `--everyone` that of every person in the workspace; on a live owner it closes the sessions open on it first |
 | `recipes` | The steps that last led to results on each site; `--forget <host>` or `--forget-all` first; `--replay <host>` marks a site's recipe to replay, `--stop-replay <host>` unmarks it |
 | `live` | A debug aid: on a running owner, watch a task's sessions (and its sub-agents') and write each frame to `<dir>` as a JPEG (`<session>-<n>.jpg`, width 160–960, default 640), printing pages, hidden pages and ends. Tavi keeps no frame; the files are yours |
 

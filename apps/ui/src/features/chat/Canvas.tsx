@@ -12,13 +12,13 @@ import { StatusNote } from "../../ui/Parts.js";
 import { firstTurnOf } from "../chat-panel/turns.js";
 import { headerStatusLabel, retryPromptOf, TASK_STATUS_LABELS, type Session } from "../shell/shell.js";
 import { PrivateChatMark } from "./MemoryMode.js";
-import { useTimeZone } from "../shell/Workspace.js";
+import { usePerson, useTimeZone } from "../shell/Workspace.js";
 import { WorkerNeedCards, workersWait, type WorkerRoundDecide } from "../workers/WorkerNeeds.js";
 import type { UploadAttachment } from "./attachments.js";
 import { Composer } from "./Composer.js";
 import { EpochDivider, NoticeCards, epochDividersByRun, noticeTitle, noticesByRun } from "./Notices.js";
 import { latestPlan } from "./plan.js";
-import { lastingChatOf, RunView } from "./RunView.js";
+import { lastingChatOf, RunView, theirChatOf } from "./RunView.js";
 import { abortableRun, chatPluginStatus } from "./store/runs.js";
 import type { CanvasRun, CanvasState, CanvasStore, WorkerNeeds } from "./store/types.js";
 import { spoken } from "./store/said.js";
@@ -267,6 +267,7 @@ export function Canvas({
   const t = useT();
   /** The workspace's zone, the one a question's deadline and receipt are said in. */
   const timeZone = useTimeZone();
+  const me = usePerson();
   /** The chat shown, when older turns of its saved history are still to be read. */
   const earlierTask = session?.taskId !== undefined && state.earlier?.[session.taskId] !== undefined ? session.taskId : undefined;
   const scroller = useRef<HTMLDivElement>(null);
@@ -464,6 +465,7 @@ export function Canvas({
                 run={run}
                 timeZone={timeZone}
                 lastingChat={lastingChatOf(run, state)}
+                theirs={theirChatOf(run, state, me)}
                 firstTurn={firstTurnOf(runs, index)}
                 earlierBegins={run.restored === true && runs[index - 1]?.restored !== true}
                 connected={state.connection === "ready"}

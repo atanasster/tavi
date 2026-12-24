@@ -10,18 +10,11 @@ interface AdminPart<C extends IpcCommand> {
   readonly words: Parameters<typeof refuseKeyed>[1];
 }
 
-const always: AdminPart<"approve" | "approvals"> = {
-  // The rule it writes holds for the whole household.
-  named: (payload) =>
-    payload.scope === "always" || ("decisions" in payload && payload.decisions?.some(({ scope }) => scope === "always") === true),
-  words: "error.approval.alwaysAdminOnly",
-};
-
 const ADMIN_PARTS: { readonly [C in IpcCommand]?: AdminPart<C> } = {
   // A chat keeps the model its first message names, as `models set-chat` would set it.
   run: { named: ({ model }) => model !== undefined, words: "error.people.adminOnly" },
-  approve: always,
-  approvals: always,
+  // Everybody's profile of the agent's browser at once.
+  browser: { named: (payload) => payload.action === "clear-profile" && payload.everyone === true, words: "error.people.adminOnly" },
   schedules: {
     // Both name a place on the computer Tavi runs on.
     named: ({ folder, precheck }) => typeof folder === "string" || /^\s*file-changed\b/i.test(precheck ?? ""),

@@ -7,7 +7,10 @@ import type { ToolsContext } from "./tools.js";
 
 /** The chats' folders, artifact materialization and each turn's folder. */
 export function composeFolders(composed: ToolsContext) {
-  const { access, chatNotices, clock, folderSpace, late, logger, options, persistencePort } = composed;
+  const { access, chatNotices, clock, folderSpace, late, logger, options, persistencePort, readMemos } = composed;
+  /** Whether the person may reach the computer itself, its folders and devices: the main admin, or an admin now. */
+  const mayUseHost = async (workspaceId: string, principalId: string): Promise<boolean> =>
+    access.resolveWorkspace(workspaceId)?.principalId === principalId || (await readMemos.isAdmin(workspaceId, principalId));
   // Each chat's working folder: resolved
   // once per admission and stamped on the turn as `folder`. `--fs-root` names
   // the folders a chat may attach; the file tools and the shell
@@ -21,6 +24,7 @@ export function composeFolders(composed: ToolsContext) {
     tasks: persistencePort.repositories.tasks,
     agentDelegations: persistencePort.repositories.agentDelegations,
     actsIn: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    hostFolders: async ({ workspaceId, principalId }) => await mayUseHost(workspaceId, principalId),
     // Folder taint: a side chat's parent, or a worker's root chat, tainted during a
     // turn not yet ended, as its checkpoint says now. No checkpoint yet is a clean chat.
     chatTainted: async (taskId) => {
@@ -47,7 +51,7 @@ export function composeFolders(composed: ToolsContext) {
     space: folderSpace,
     warn: (message, fields) => logger.warn(message, fields),
   });
-  return { chatFolders, materializeArtifact, turnFolder };
+  return { chatFolders, materializeArtifact, mayUseHost, turnFolder };
 }
 
 export type FoldersContext = ToolsContext & ReturnType<typeof composeFolders>;

@@ -310,6 +310,8 @@ export function createApproveNode(scope: WorkflowScope): WorkflowNode {
           await options.toolPolicy?.addRule?.({
             ruleId: `rule-${approvalKey}-${index}`,
             workspaceId: current.invocation.workspaceId,
+            // It holds in the chats of the person this one is of, and in nobody else's.
+            principalId: current.invocation.principalId,
             toolPattern: tool,
             ...(argMatcher === undefined ? {} : { argMatcher }),
             ...(verdict.bindingHash === undefined ? {} : { bindingHash: verdict.bindingHash }),

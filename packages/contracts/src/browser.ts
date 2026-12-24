@@ -50,6 +50,8 @@ export interface BrowserSessionHandle {
 
 export interface BrowserCreateSessionInput {
   readonly workspaceId: string;
+  /** Whose chat opens it, and so whose profile it is a page of; absent, the workspace's own. */
+  readonly principalId?: string;
   /**
    * The task that opens the session, from the tool's invocation context. With
    * it, an adapter that keeps browser history records the session against the
@@ -61,9 +63,15 @@ export interface BrowserCreateSessionInput {
   /**
    * `"ephemeral"` opens a fresh browser context with no stored cookies or
    * profile state (logged-out mode); `"persistent"` (the default) uses the
-   * workspace's profile when configured.
+   * profile of the session's person when configured.
    */
   readonly profile?: BrowserSessionProfile;
+}
+
+/** Whose browser profile: a person's, the workspace's own without one, or everyone's there. */
+export interface BrowserProfileOwner {
+  readonly principalId?: string | undefined;
+  readonly everyone?: boolean | undefined;
 }
 
 /** One opaque, scoped element reference from a specific observation — never authoritative outside the `epoch` it was observed under. */
@@ -985,12 +993,12 @@ export interface BrowserPort {
     readonly decided?: "denied";
   }): Promise<void>;
   /**
-   * Forget the workspace's browser profile — its cookies, consent choices and
-   * logins: every open session of the
-   * workspace is closed first, recorded as closed for that reason. Answers how
+   * Forget a person's browser profile in a workspace — its cookies, consent
+   * choices and logins — or, for `everyone`, each one there: every open session
+   * on it is closed first, recorded as closed for that reason. Answers how
    * many sessions it closed. Optional — an adapter that keeps no profile omits it.
    */
-  clearProfile?(workspaceId: string): Promise<{ readonly closed: number }>;
+  clearProfile?(workspaceId: string, whose?: BrowserProfileOwner): Promise<{ readonly closed: number }>;
   /**
    * Release whatever the adapter holds for its whole lifetime (a shared
    * browser process), closing any session still open. Called once, by the

@@ -685,9 +685,10 @@ export interface TaviRuntime {
   /**
    * Every tool rule in force in a workspace: shipped, this owner's
    * `serve --allow` flags, and the workspace's stored rules — what the gate
-   * evaluates, for `tavi permissions` to show.
+   * evaluates, for `tavi permissions` to show. With `principalId`, what holds in
+   * that person's chats; without, everybody's rules.
    */
-  readonly toolRulesInForce: (workspaceId: string) => Promise<readonly ToolRule[]>;
+  readonly toolRulesInForce: (workspaceId: string, principalId?: string) => Promise<readonly ToolRule[]>;
   /** Rounds and questions in the conversations tasks came from. */
   readonly channelApprovals: ChannelApprovals;
   /**

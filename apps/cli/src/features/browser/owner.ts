@@ -20,6 +20,7 @@ import {
   type ArtifactsReadPayload,
   type BrowserListAnswer,
   type BrowserPayload,
+  type BrowserPort,
   type BrowserSessionListing,
   type BrowserSessionView,
   type BrowserVisitsAnswer,
@@ -52,8 +53,8 @@ export interface BrowserDependencies {
   readonly taskTree?: (workspaceId: string, taskId: string) => Promise<readonly string[]>;
   /** Close a session the browser adapter holds, by its recorded id; false when it holds no such open session. Absent offline. */
   readonly closeSession?: (sessionId: string, reason: string) => Promise<boolean>;
-  /** Forget a workspace's browser profile, closing its open sessions; how many it closed. Offline, the profile's directory is removed. */
-  readonly clearProfile?: (workspaceId: string) => Promise<{ readonly closed: number }>;
+  /** Forget a browser profile, closing its open sessions; how many it closed. */
+  readonly clearProfile?: NonNullable<BrowserPort["clearProfile"]>;
   /** The data directory's `site-notes/`, where `propose-site-note` writes; absent, it is refused. */
   readonly siteNotesDirectory?: string;
 }
@@ -187,7 +188,8 @@ export async function browserCommand(
     }
     if (payload.action === "clear-profile") {
       if (deps.clearProfile === undefined) throw new TaviError("UNAVAILABLE", "this owner keeps no browser profile to clear");
-      return { ok: true, result: BrowserClearProfileAnswerSchema.parse(await deps.clearProfile(workspaceId)) };
+      const whoseProfile = payload.everyone === true ? { everyone: true } : { principalId: deps.principalOf(workspaceId) };
+      return { ok: true, result: BrowserClearProfileAnswerSchema.parse(await deps.clearProfile(workspaceId, whoseProfile)) };
     }
     if (payload.action === "close") {
       if ((payload.sessionId === undefined) === (payload.inactive === undefined)) {

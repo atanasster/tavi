@@ -697,7 +697,7 @@ describe("browser close", () => {
 });
 
 describe("browser clear-profile", () => {
-  const deps = (clearProfile?: (workspaceId: string) => Promise<{ closed: number }>): BrowserDependencies =>
+  const deps = (clearProfile?: BrowserDependencies["clearProfile"]): BrowserDependencies =>
     ({
       repositories: { browserHistory: {}, artifacts: {} },
       principalOf: (workspaceId: string) => (workspaceId === "default" ? "operator" : undefined),
@@ -706,14 +706,18 @@ describe("browser clear-profile", () => {
     }) as unknown as BrowserDependencies;
 
   it("clears a served workspace's profile through the adapter, and is refused without one", async () => {
-    const cleared: string[] = [];
-    expect(
-      await browserCommand(
-        deps(async (workspaceId) => (cleared.push(workspaceId), { closed: 2 })),
-        { action: "clear-profile", workspaceId: "default" },
-      ),
-    ).toEqual({ ok: true, result: { closed: 2 } });
-    expect(cleared).toEqual(["default"]);
+    const cleared: unknown[] = [];
+    const keeping = deps(async (...whose) => (cleared.push(whose), { closed: 2 }));
+    for (const payload of [{}, { everyone: true }] as const)
+      expect(await browserCommand(keeping, { action: "clear-profile", workspaceId: "default", ...payload })).toEqual({
+        ok: true,
+        result: { closed: 2 },
+      });
+    // Whoever asks clears their own.
+    expect(cleared).toEqual([
+      ["default", { principalId: "operator" }],
+      ["default", { everyone: true }],
+    ]);
     expect(await browserCommand(deps(), { action: "clear-profile", workspaceId: "default" })).toMatchObject({
       ok: false,
       error: { code: "UNAVAILABLE" },
@@ -735,25 +739,25 @@ describe("browser clear-profile", () => {
       command: "browser",
       browser: { action: "clear-profile", workspaceId: "w2" },
     });
+    expect(parseArgs(["browser", "clear-profile", "--everyone"])).toMatchObject({ browser: { everyone: true } });
     expect(() => parseArgs(["browser", "clear-profile", "extra"])).toThrow(UsageError);
     expect(() => parseArgs(["browser", "clear-profile", "--inactive"])).toThrow(UsageError);
   });
 
   it("removes the profile's directory offline, where no owner holds it", async () => {
     const dataDirectory = directories.create();
-    const profile = browserProfileDirectory(dataDirectory, "default");
-    mkdirSync(join(profile, "Default"), { recursive: true });
-    let out = "";
-    const code = await main(["browser", "clear-profile", "--data-dir", dataDirectory], {
-      io: {
-        stdout: (text) => void (out += text),
-        stderr: () => undefined,
-        isTty: false,
-      },
-    });
-    expect(code).toBe(EXIT.ok);
-    expect(out).toBe("Cleared the browser profile of workspace default.\n");
-    expect(existsSync(profile)).toBe(false);
+    const [own, sams] = [undefined, "p-sam"].map((person) => browserProfileDirectory(dataDirectory, "default", person)) as [string, string];
+    for (const profile of [own, sams]) mkdirSync(join(profile, "Default"), { recursive: true });
+    const clear = async (...flags: string[]): Promise<string> => {
+      let out = "";
+      const io = { stdout: (text: string) => void (out += text), stderr: () => undefined, isTty: false };
+      expect(await main(["browser", "clear-profile", ...flags, "--data-dir", dataDirectory], { io })).toBe(EXIT.ok);
+      return out;
+    };
+    expect(await clear()).toBe("Cleared the browser profile of workspace default.\n");
+    expect([existsSync(own), existsSync(sams)]).toEqual([false, true]);
+    expect(await clear("--everyone")).toBe("Cleared every person's browser profile in workspace default.\n");
+    expect(existsSync(sams)).toBe(false);
   });
 
   it("parses tavi browser recipes", () => {
@@ -809,6 +813,9 @@ describe("browser clear-profile", () => {
 
   it("names a profile directory per workspace that a strange id cannot escape", () => {
     expect(browserProfileDirectory("/data", "default")).toMatch(/^\/data\/browser-profiles\/default-[0-9a-f]{12}$/);
+    expect(browserProfileDirectory("/data", "default", "../p")).toMatch(
+      /^\/data\/browser-profiles\/default-[0-9a-f]{12}-people\/___p-[0-9a-f]{12}$/,
+    );
     expect(browserProfileDirectory("/data", "../etc")).toMatch(/^\/data\/browser-profiles\/___etc-[0-9a-f]{12}$/);
     expect(browserProfileDirectory("/data", "a/b")).not.toBe(browserProfileDirectory("/data", "a_b"));
   });

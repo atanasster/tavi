@@ -48,6 +48,7 @@ describe("a chat, and what is in it", () => {
       ["artifacts", { includeDecided: true }],
       ["browser", { action: "list" }],
       ["permissions", { action: "grants" }],
+      ["permissions", { action: "rules" }],
     ];
     const ids = (chats: Chats) => Object.values(chats);
     const holds = (answer: unknown, chats: Chats) => ids(chats).some((id) => JSON.stringify(answer).includes(id));

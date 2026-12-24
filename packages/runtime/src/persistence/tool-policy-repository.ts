@@ -40,11 +40,12 @@ export class SqliteToolPolicyRepository implements ToolPolicyRepositoryPort {
   }
 
   /** The workspace's rules, and the owner-wide ones a Connected apps page stored at `*`. */
-  listRules(workspaceId: string): readonly ToolRule[] {
+  listRules(workspaceId: string, principalId?: string): readonly ToolRule[] {
     const rows = stmt(
       this.#db(),
-      "SELECT rule_json AS json FROM tavi_tool_rules WHERE workspace_id IN (?, '*') ORDER BY created_at, rule_id",
-    ).all(workspaceId) as { json: string }[];
+      `SELECT rule_json AS json FROM tavi_tool_rules WHERE workspace_id IN (@workspaceId, '*')
+         AND (@principalId IS NULL OR principal_id IS NULL OR principal_id = @principalId) ORDER BY created_at, rule_id`,
+    ).all({ workspaceId, principalId: principalId ?? null }) as { json: string }[];
     return readAll(rows, (value) => ToolRuleSchema.parse(value));
   }
 
@@ -74,13 +75,14 @@ export class SqliteToolPolicyRepository implements ToolPolicyRepositoryPort {
       throw new TaviError("INVALID_INPUT", "An owner-wide rule cannot allow");
     stmt(
       this.#db(),
-      `INSERT INTO tavi_tool_rules (workspace_id, rule_id, tool_pattern, decision, rule_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO tavi_tool_rules (workspace_id, rule_id, principal_id, tool_pattern, decision, rule_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (workspace_id, rule_id) DO UPDATE SET
-           tool_pattern = excluded.tool_pattern, decision = excluded.decision, rule_json = excluded.rule_json`,
+           principal_id = excluded.principal_id, tool_pattern = excluded.tool_pattern, decision = excluded.decision, rule_json = excluded.rule_json`,
     ).run(
       parsed.data.workspaceId,
       parsed.data.ruleId,
+      parsed.data.principalId ?? null,
       parsed.data.toolPattern,
       parsed.data.decision,
       JSON.stringify(parsed.data),

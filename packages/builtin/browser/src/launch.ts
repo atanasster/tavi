@@ -1,12 +1,12 @@
 import { mkdir, rm } from "node:fs/promises";
 
-import { TaviError, BROWSER_CLOSE_REASON_PROFILE_CLEARED } from "@tavi/contracts";
+import { TaviError, BROWSER_CLOSE_REASON_PROFILE_CLEARED, type BrowserProfileOwner } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { LaunchOptions, Page, Browser, BrowserContextOptions, BrowserContext } from "playwright";
 
 import { userAgentFor, signAgentRequest, contextOptionsFor } from "./identity.js";
 import { startEgressProxy, egressProxyOption, egressLaunchArgs } from "./egress-proxy.js";
-import type { BrowserRuntime } from "./session-types.js";
+import type { BrowserRuntime, OpenProfile } from "./session-types.js";
 import { closeSession } from "./sessions.js";
 import { ACTION_TIMEOUT_MS, NAVIGATION_TIMEOUT_MS } from "./timing.js";
 
@@ -133,16 +133,23 @@ function userAgent(ctx: BrowserRuntime, useSharedBrowser = false): Promise<strin
   return ctx.userAgentPromise;
 }
 
-/** `workspaceId`'s profile, opened once in `directory`; a failure is not cached. */
-function openProfile(
-  ctx: BrowserRuntime,
-  workspaceId: string,
-  directory: string,
-  contextOptions: BrowserContextOptions,
-): Promise<BrowserContext> {
-  let profile = ctx.profiles.get(workspaceId);
-  if (profile === undefined) {
-    profile = (async () => {
+/** Which profile is a person's in a workspace: its directory, where profiles are kept. */
+export const profileKey = (ctx: BrowserRuntime, workspaceId: string, principalId: string | undefined): string =>
+  ctx.options.profileDirectory?.(workspaceId, principalId) ?? `${workspaceId}\u0000${principalId ?? ""}`;
+
+/** The profile kept in `directory`, opened once, for a session being opened on it; a failure is not cached. */
+function openProfile(ctx: BrowserRuntime, workspaceId: string, directory: string, contextOptions: BrowserContextOptions): OpenProfile {
+  const kept = ctx.profiles.get(directory);
+  if (kept !== undefined) {
+    kept.opening += 1;
+    ctx.profiles.delete(directory);
+    ctx.profiles.set(directory, kept);
+    return kept;
+  }
+  const opened: OpenProfile = {
+    workspaceId,
+    opening: 1,
+    context: (async () => {
       await mkdir(directory, { recursive: true });
       const context = await ctx.launchPersistent(directory, { ...(await launchOptionsNow(ctx)), ...contextOptions });
       context.setDefaultTimeout?.(ACTION_TIMEOUT_MS);
@@ -154,17 +161,16 @@ function openProfile(
         await context.close().catch(() => undefined);
         throw error;
       }
-      context.on("close", () => {
-        if (ctx.profiles.get(workspaceId) === profile) ctx.profiles.delete(workspaceId);
-      });
+      context.on("close", gone);
       return context;
-    })();
-    ctx.profiles.set(workspaceId, profile);
-    profile.catch(() => {
-      if (ctx.profiles.get(workspaceId) === profile) ctx.profiles.delete(workspaceId);
-    });
+    })(),
+  };
+  function gone(): void {
+    if (ctx.profiles.get(directory) === opened) ctx.profiles.delete(directory);
   }
-  return profile;
+  ctx.profiles.set(directory, opened);
+  opened.context.catch(gone);
+  return opened;
 }
 
 /**
@@ -194,40 +200,53 @@ async function attachRequestRoute(ctx: BrowserRuntime, context: BrowserContext):
 }
 
 /**
- * A new session's context and page: a page of the workspace's profile, or a
+ * A new session's context and page: a page of its person's profile, or a
  * fresh context of the shared browser. A profile that will not open (another
  * process holds it) is reported and fallen back from; a browser that is not
- * installed is not, since the fallback would fail the same way.
+ * installed is not, since the fallback would fail the same way. `listed` is
+ * called once the session is among the runtime's own: until then its profile
+ * is not taken for one nobody uses.
  */
 export async function openSessionPage(
   ctx: BrowserRuntime,
   workspaceId: string,
+  principalId: string | undefined,
   sessionProfile?: "persistent" | "ephemeral",
-): Promise<{ readonly context: BrowserContext; readonly page: Page; readonly shared: boolean }> {
+): Promise<{ readonly context: BrowserContext; readonly page: Page; readonly shared: boolean; readonly listed: () => void }> {
   const contextOptions = contextOptionsFor(ctx.identity, await userAgent(ctx, sessionProfile === "ephemeral"));
-  const directory = sessionProfile === "ephemeral" ? undefined : ctx.options.profileDirectory?.(workspaceId);
+  const directory = sessionProfile === "ephemeral" ? undefined : ctx.options.profileDirectory?.(workspaceId, principalId);
   // A profile being cleared is gone before a session opens on it: never its old context, nor a launch on a directory being deleted.
-  if (directory !== undefined) await ctx.clearing.get(workspaceId);
+  while (directory !== undefined && ctx.closing.has(workspaceId)) await ctx.closing.get(workspaceId);
   if (directory !== undefined) {
     if (ctx.disposed) throw new TaviError("UNAVAILABLE", "The browser has been shut down");
+    const opening = openProfile(ctx, workspaceId, directory, contextOptions);
+    const listed = (): void => {
+      opening.opening -= 1;
+    };
     let profile: BrowserContext | undefined;
     try {
-      profile = await openProfile(ctx, workspaceId, directory, contextOptions);
+      profile = await opening.context;
     } catch (error) {
+      listed();
       if (error instanceof TaviError && error.code === "CAPABILITY_MISSING") throw error;
       ctx.options.onWarning?.(
-        `the browser profile for workspace ${workspaceId} could not be opened, so this session starts without it: ${errorMessage(error)}`,
+        `a browser profile of workspace ${workspaceId} could not be opened, so this session starts without it: ${errorMessage(error)}`,
       );
     }
     if (profile !== undefined) {
-      await attachRequestRoute(ctx, profile);
-      // A profile opens with a blank page: the first session takes it rather than leaving it behind.
-      const page =
-        profile.pages().find((candidate) => !ctx.claimedPages.has(candidate) && candidate.url() === "about:blank") ??
-        (await profile.newPage());
-      ctx.claimedPages.add(page);
-      page.once("close", () => ctx.claimedPages.delete(page));
-      return { context: profile, page, shared: true };
+      try {
+        await attachRequestRoute(ctx, profile);
+        // A profile opens with a blank page: the first session takes it rather than leaving it behind.
+        const page =
+          profile.pages().find((candidate) => !ctx.claimedPages.has(candidate) && candidate.url() === "about:blank") ??
+          (await profile.newPage());
+        ctx.claimedPages.add(page);
+        page.once("close", () => ctx.claimedPages.delete(page));
+        return { context: profile, page, shared: true, listed };
+      } catch (error) {
+        listed();
+        throw error;
+      }
     }
   }
   const browser = await ensureBrowser(ctx);
@@ -235,23 +254,30 @@ export async function openSessionPage(
   context.setDefaultTimeout?.(ACTION_TIMEOUT_MS);
   context.setDefaultNavigationTimeout?.(NAVIGATION_TIMEOUT_MS);
   await attachRequestRoute(ctx, context);
-  return { context, page: await context.newPage(), shared: false };
+  return { context, page: await context.newPage(), shared: false, listed: () => undefined };
 }
 
-/** Closes the workspace's sessions and profile and removes its directory; `clearProfile` keeps a session from opening on it meanwhile. */
-export async function clearNow(ctx: BrowserRuntime, workspaceId: string): Promise<{ readonly closed: number }> {
+/** Closes a person's sessions and profile, or everyone's in the workspace, and removes what is kept of it; run `whileClosing`, so no session opens on it meanwhile. */
+export async function clearNow(ctx: BrowserRuntime, workspaceId: string, whose: BrowserProfileOwner): Promise<{ readonly closed: number }> {
+  const key = profileKey(ctx, workspaceId, whose.principalId);
+  const cleared = (one: { readonly workspaceId: string }, itsKey: string): boolean =>
+    whose.everyone === true ? one.workspaceId === workspaceId : itsKey === key;
   let closed = 0;
   for (const session of ctx.sessions.values()) {
-    if (session.workspaceId !== workspaceId || session.state !== "open") continue;
+    if (!cleared(session, session.profileKey) || session.state !== "open") continue;
     // Best effort: clearing the profile goes on; the session is dropped either way.
     await closeSession(ctx, session, BROWSER_CLOSE_REASON_PROFILE_CLEARED).catch(() => undefined);
     closed += 1;
   }
-  const profile = ctx.profiles.get(workspaceId);
-  ctx.profiles.delete(workspaceId);
-  // Best effort: cleanup of something that may already be closed or gone; nothing waits on it.
-  await (await profile?.catch(() => undefined))?.close().catch(() => undefined);
-  const directory = ctx.options.profileDirectory?.(workspaceId);
-  if (directory !== undefined) await rm(directory, { recursive: true, force: true });
+  for (const [itsKey, profile] of [...ctx.profiles]) {
+    if (!cleared(profile, itsKey)) continue;
+    ctx.profiles.delete(itsKey);
+    // Best effort: cleanup of something that may already be closed or gone; nothing waits on it.
+    await (await profile.context.catch(() => undefined))?.close().catch(() => undefined);
+  }
+  const own = ctx.options.profileDirectory?.(workspaceId, whose.principalId);
+  const directories =
+    (whose.everyone === true ? ctx.options.profileDirectories?.(workspaceId) : undefined) ?? (own === undefined ? [] : [own]);
+  for (const directory of directories) await rm(directory, { recursive: true, force: true });
   return { closed };
 }

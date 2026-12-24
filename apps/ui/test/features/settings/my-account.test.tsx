@@ -33,6 +33,7 @@ async function account(refusal?: { readonly code: string; readonly message: stri
       const effective = { timezone: "Europe/Sofia", locale: "en" };
       return { ok: true, result: { workspaceId: "default", revision: 1, settings: {}, effective, hostTimezone: "UTC" } };
     }
+    if (command === "browser") return { ok: true, result: { closed: 1 } };
     const payload = given as PeoplePayload;
     if (payload.action !== "me") asked.push(payload);
     if (payload.action !== "me" && refusal !== undefined) return { ok: false, error: refusal };
@@ -52,6 +53,15 @@ async function account(refusal?: { readonly code: string; readonly message: stri
 }
 
 describe("My account", () => {
+  it("clears what the agent's browser keeps for this person", async () => {
+    const { view } = await account();
+    // The command is a terminal's, which a member has none of.
+    expect(view.textContent).not.toContain("tavi browser clear-profile");
+    await clickSettled(button(view, "Clear browser profile…"));
+    await clickSettled(button(document.body, "Clear profile"));
+    expect(view.textContent).toContain("Browser profile cleared; 1 browser session closed.");
+  });
+
   it("calls the person what they say, and keeps their tile under the new name", async () => {
     rememberPerson({ id: "p-sam", name: "Sam" });
     const { view, asked, changed } = await account();

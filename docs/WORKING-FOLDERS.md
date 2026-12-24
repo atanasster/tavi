@@ -49,6 +49,8 @@ each case.
   `sandbox.run` starts there. It is the managed folder by default, or a
   **host primary**: a folder on your computer under one of the owner's
   `--fs-root` folders (never your home folder itself).
+- **In a household**, a member's chat has its managed folder alone: folders of the
+  computer Tavi runs on are for its admins. Who stops being one loses them at once.
 - **Attachments**: other host folders under an `--fs-root` that the chat may
   also use, **read-only (`ro`, the default) or read-write (`rw`)**. A chat
   attaches at most 16. Attachments may not overlap each other or the primary;

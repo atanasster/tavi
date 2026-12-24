@@ -15,6 +15,7 @@ import { Select } from "../../ui/Select.js";
 import { KeptUsername } from "../../ui/KeptUsername.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { personRenamed } from "../startup/person.js";
+import { BrowserProfile } from "./BrowserSettings.js";
 import { timeZoneOptions, workspaceSettingsActions } from "./workspace-api.js";
 
 type Profile = Omit<Extract<PeoplePayload, { action: "profile" }>, "action">;
@@ -25,7 +26,7 @@ const HOUSEHOLD = "";
 /** Set as a new language is saved: the page is drawn anew in it, and the new one still says it was. */
 let savedAnew = false;
 
-/** Settings → My account: what this person is called, the language and time zone Tavi uses with them, and their password. */
+/** Settings → My account: what this person is called, the language and time zone Tavi uses with them, their password, and what its browser keeps for them. */
 export function MyAccount({ onChanged }: { readonly onChanged: () => void }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
@@ -128,6 +129,7 @@ export function MyAccount({ onChanged }: { readonly onChanged: () => void }) {
             </Field>
           </div>
           <ChangePassword name={person.name} />
+          {household.data?.disabledPlugins?.includes("tavi.browser") === true ? null : <BrowserProfile busy={busy} run={run} />}
         </>
       )}
     </section>

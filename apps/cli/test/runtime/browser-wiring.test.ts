@@ -1,6 +1,7 @@
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
+import { browserProfileDirectories, browserProfileDirectory } from "../../src/features/browser/profile.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import type { createOwnerBrowser } from "../../src/features/browser/host.js";
@@ -56,9 +57,9 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-async function compose(): Promise<TaviRuntime> {
+async function compose(dataDirectory = directories.create()): Promise<TaviRuntime> {
   const runtime = await composeTaviRuntime(
-    fixtureRuntimeOptions(directories.create(), { approvalRequiredFor: [], browserAllowedHosts: ["shop.example"] }),
+    fixtureRuntimeOptions(dataDirectory, { approvalRequiredFor: [], browserAllowedHosts: ["shop.example"] }),
     { requireModelTransport: false },
   );
   runtimes.push(runtime);
@@ -75,6 +76,15 @@ describe("the browser's production wiring", () => {
     const session = await runtime.browser.createSession({ workspaceId: "default", taskId: "t1" });
     expect(built.browser).toBeDefined();
     expect(session.sessionId).toBeTruthy();
+  });
+
+  it("keeps the main admin's profile where the workspace's was, and gives everybody else their own", async () => {
+    const data = directories.create();
+    const runtime = await compose(data);
+    await runtime.browser.createSession({ workspaceId: "default", taskId: "t1" });
+    expect(built.browser?.profileDirectory?.("default", "operator")).toBe(browserProfileDirectory(data, "default"));
+    expect(built.browser?.profileDirectory?.("default", "p-sam")).toBe(browserProfileDirectory(data, "default", "p-sam"));
+    expect(built.browser?.profileDirectories?.("default")).toEqual(browserProfileDirectories(data, "default"));
   });
 
   it("asks the browser tools which frames a session may read: its page's own host, never another", async () => {

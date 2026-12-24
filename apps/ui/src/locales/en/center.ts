@@ -135,7 +135,8 @@ export const center = {
   "center.roundCard.sessionTitle": "Runs without asking for the rest of this chat",
   "center.roundCard.denyEllipsis": "Deny…",
   "center.roundCard.deciding": "Deciding…",
-  "center.roundCard.alwaysHint": `Always allow saves a workspace rule; revoke it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.permissions")}.`,
+  "center.roundCard.alwaysHint": `Always allow saves a rule for your chats; revoke it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.permissions")}.`,
+  "center.roundCard.alwaysTheirsHint": `Always allow saves a rule for the chats of the person this chat belongs to; revoke it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.permissions")}.`,
   "center.roundCard.inputCut": {
     one: "… {count} more characters — follow the card's link for the whole input.",
     other: "… {count} more characters — follow the card's link for the whole input.",

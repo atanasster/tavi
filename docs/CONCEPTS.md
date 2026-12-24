@@ -133,8 +133,9 @@ it as a service, shutdown, recovery after a crash and upgrading are in
 ## Workspaces and principals
 
 Everything happens in a workspace (`default`) as a principal (`operator`).
-Commands take `--workspace` and `--principal`. Settings (`tavi config`), the
-browser profile, saved permission rules, agents and recipes are per workspace.
+Commands take `--workspace` and `--principal`. Settings (`tavi config`), rules
+added with `tavi permissions add`, agents and recipes are per workspace; a
+browser profile, and what was allowed always from a chat, are each person's.
 
 ## Chats and turns
 
@@ -395,7 +396,7 @@ question, "This chat wants to use the browser", naming the site it asked for:
 - **Allow for this chat**: the browser may open any http(s) site for the rest
   of this chat. In Home or a messaging chat this is **Allow until tomorrow**: a
   day, or until the chat rolls over.
-- **Always allow**: a workspace rule for `browser.*`; the browser never asks
+- **Always allow**: a rule for `browser.*` in your chats; the browser never asks
   again (remove it in Settings → Permissions). Not offered once the task has
   read web or document content.
 - **Deny**, with an optional reason.
@@ -427,9 +428,10 @@ other host. A `file:` or other non-web URL is refused without asking.
 **Sessions and profiles.** A browser session is kept open when its task ends,
 so the chat's next turn finds its pages and sign-ins as they were; it is closed
 by `tavi browser close <session-id>` or `tavi browser close --inactive`. Each
-workspace keeps a browser profile under `<data-dir>/browser-profiles/`
+person in a workspace keeps a browser profile of their own under `<data-dir>/browser-profiles/`
 (cookies, consent choices, sign-ins); Settings → General → **Clear browser
-profile…** or `tavi browser clear-profile [--workspace <id>]` forgets it.
+profile…** (Settings → My account while the hub is on) or `tavi browser
+clear-profile [--workspace <id>]` forgets yours.
 
 **History is kept 30 days.** Each session's pages are recorded by scheme, host,
 port and path only (no query string, fragment or user info), with a small

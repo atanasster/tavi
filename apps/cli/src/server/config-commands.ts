@@ -1637,7 +1637,8 @@ export async function appsOwnerCommand(
       channelStatus: (connectionId) => runtime.channels.statusOf(connectionId),
       channelSetup: (connectionId) => runtime.messaging.probeOf?.(connectionId)?.setup,
       rules: {
-        inForce: (workspaceId) => runtime.toolRulesInForce(workspaceId),
+        // What the reader may run unasked: everybody's rules and their own.
+        inForce: (workspaceId) => runtime.toolRulesInForce(workspaceId, extra.listedFor?.(workspaceId)),
         put: async (rule) => await repositories.toolPolicy.putRule(rule),
         remove: async (workspaceId, ruleId) => {
           const removed = await repositories.toolPolicy.deleteRule(workspaceId, ruleId);

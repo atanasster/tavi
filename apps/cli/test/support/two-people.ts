@@ -5,14 +5,18 @@ import { expect } from "vitest";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { householdOf, SAM, withSam } from "./household.js";
 
-/** Asks for the tool its chat's prompt names, once. */
+/** Asks for the tool its chat's prompt names, once, and says what came of it. */
 const asksForItsPrompt: ModelPort = {
   stream: async (request): Promise<ModelOutcome> => {
     const said = JSON.stringify(request.messages);
-    const tool = said.includes("capture") ? "fixture.capture" : "browser.create_session";
+    const { attemptId } = request;
+    const result = request.messages.findLast((message) => message.role === "tool");
+    if (result !== undefined)
+      return { status: "completed", attemptId, text: JSON.stringify(result), toolCalls: [], finishReason: "stop", usage: {} };
+    const tool = said.includes("capture") ? "fixture.capture" : said.includes("countertop") ? "display.show" : "browser.create_session";
     return {
       status: "completed",
-      attemptId: request.attemptId,
+      attemptId,
       text: "",
       toolCalls: [{ id: "call-a", name: tool, input: {} }],
       finishReason: "tool-calls",
@@ -31,10 +35,20 @@ const namesNoWorkspace = (command: string, payload: Record<string, unknown>): bo
 export const WORDS = { operator: "quillfeather", [SAM]: "marzipan" } as const;
 
 /** Two people's chats, each waiting for an approval, one for a review, with a browser session open in each. */
-export async function twoPeople(directory: string, running: (() => unknown)[]) {
+export async function twoPeople(
+  directory: string,
+  running: (() => unknown)[],
+  runtimeOptions: { readonly fsRoots?: readonly string[] } = {},
+) {
   const household = await householdOf(directory, running, {
     prepare: withSam,
-    runtime: { defaultConnectionId: "fixture-conn", approvalRequiredFor: ["mutating"], devFixtureTools: true, scheduleSweepEnabled: false },
+    runtime: {
+      defaultConnectionId: "fixture-conn",
+      approvalRequiredFor: ["mutating"],
+      devFixtureTools: true,
+      scheduleSweepEnabled: false,
+      ...runtimeOptions,
+    },
     overrides: {
       modelOverride: asksForItsPrompt,
       sandboxOverride: createFixtureSandbox({ mode: "echo" }),
@@ -45,11 +59,15 @@ export async function twoPeople(directory: string, running: (() => unknown)[]) {
   const [admin, member] = [await household.signIn("Laptop"), await household.join("Sam")];
   const { runtime } = household.owner.handle;
   const { repositories } = runtime.store.asPort();
-  const chat = async (principalId: string, prompt: string): Promise<string> => {
+  const said = async (principalId: string, prompt: string) => {
     const context = { workspaceId: "default", principalId, runId: "pending-admission", caller: "test" };
     const started = await runtime.workflow?.admit({ context, operationKey: `${principalId}-${prompt}`, kind: "start", prompt });
-    expect(started?.outcome.status).toBe("waiting");
-    return started?.taskId ?? "";
+    return { taskId: started?.taskId ?? "", outcome: started?.outcome };
+  };
+  const chat = async (principalId: string, prompt: string): Promise<string> => {
+    const { taskId, outcome } = await said(principalId, prompt);
+    expect(outcome?.status).toBe("waiting");
+    return taskId;
   };
   const seeded = async (principalId: keyof typeof WORDS) => {
     const approving = await chat(principalId, `browse ${WORDS[principalId]}`);
@@ -94,6 +112,20 @@ export async function twoPeople(directory: string, running: (() => unknown)[]) {
       createdBy: principalId,
       createdAt: new Date().toISOString(),
     });
+    const ruleId = `rule-${principalId}`;
+    await repositories.toolPolicy.putRule({
+      ruleId,
+      workspaceId: "default",
+      principalId,
+      toolPattern: "sandbox.run",
+      argMatcher: "ls",
+      decision: "allow",
+      source: "operator",
+      createdBy: principalId,
+      createdVia: "bridge",
+      createdAt: "2026-05-01T10:00:00.000Z",
+      fromApproval: true,
+    });
     const waitId = `wait-${principalId}`;
     await repositories.agentWaits.prepare({
       waitId,
@@ -103,7 +135,7 @@ export async function twoPeople(directory: string, running: (() => unknown)[]) {
     });
     await repositories.agentWaits.activate(waitId);
     const { rows } = await runtime.store.listArtifacts({ workspaceId: "default", taskId: reviewing, limit: 10 });
-    return { approving, reviewing, sessionId, conversationId, noticeId, grantId, waitId, artifactId: rows[0]?.artifactId ?? "" };
+    return { approving, reviewing, sessionId, conversationId, noticeId, grantId, ruleId, waitId, artifactId: rows[0]?.artifactId ?? "" };
   };
   const theirs = await seeded("operator");
   const mine = await seeded(SAM);
@@ -114,6 +146,8 @@ export async function twoPeople(directory: string, running: (() => unknown)[]) {
   return {
     runtime,
     repositories,
+    /** Says something in a new chat of a person's, and how its turn ended. */
+    said,
     theirs,
     mine,
     admin: asking(admin.caller),

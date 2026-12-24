@@ -29,8 +29,8 @@ export { newRefRegistry, type ObserveScope, type ScannedElement } from "./scan.j
  * Real `BrowserPort` adapter over Playwright. How the browser presents itself — display,
  * user agent, locale — is `identity.ts`'s.
  *
- * **A profile per workspace.** With `profileDirectory`, a workspace's sessions
- * are pages of one persistent Chromium profile kept there: a consent choice, a
+ * **A profile per person.** With `profileDirectory`, a person's sessions in a
+ * workspace are pages of one persistent Chromium profile kept there: a consent choice, a
  * cookie, a login a person made through the live view outlive the session and
  * the owner. Without it — or when the profile cannot be opened, say another
  * process holds it — each session gets a fresh context of one shared browser.
@@ -99,7 +99,7 @@ export function createPlaywrightBrowser(options: PlaywrightBrowserOptions): Brow
     sessions: new Map(),
     browserPromise: undefined,
     profiles: new Map(),
-    clearing: new Map(),
+    closing: new Map(),
     claimedPages: new Set(),
     userAgentPromise: undefined,
     disposed: false,

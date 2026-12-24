@@ -294,6 +294,17 @@ describe("waiting approvals", () => {
     expect(page.querySelector(".center-card-ctx")?.textContent).toBe("In Book train tickets · Ana");
   });
 
+  it("says whose chats an Always allow is for", async () => {
+    const allowedScopes: PendingListRow["allowedScopes"] = ["once", "always"];
+    const { client } = owner({
+      rows: [pending("a1", { allowedScopes }), pending("a2", { taskId: "t2", principalId: "p-ana", allowedScopes })],
+    });
+    const page = await mount(inbox(client));
+    await settle();
+    const hints = [...page.querySelectorAll(".center-card-hint")].flatMap((hint) => hint.textContent?.match(/saves a rule.*;/)?.[0] ?? []);
+    expect(hints).toEqual(["saves a rule for your chats;", "saves a rule for the chats of the person this chat belongs to;"]);
+  });
+
   it("asks a second, explicit step before approving a critical round, and sends the task card's approve", async () => {
     const { client, of } = owner({ rows: [pending("a1", { risk: "critical", allowedScopes: ["once"] })] });
     const page = await mount(inbox(client));
@@ -341,16 +352,20 @@ describe("waiting approvals", () => {
     expect(page.querySelector(".center-card-decided")?.textContent).toContain("Allowed for this chat · just now");
   });
 
-  it("offers a member no rule for everyone, and no way to revoke one", async () => {
+  it("offers a member a rule for their own chats, and the way to revoke one", async () => {
     const { client } = owner({
       rows: [pending("a1", { risk: "medium", allowedScopes: ["once", "session", "always"] })],
       history: () => ({ items: [approval("h1", { scope: "always", ruleId: "rule-1" })] }),
     });
     const page = await mount(inbox(client, { admin: false }));
     await settle();
-    expect(buttons(page.querySelector<HTMLElement>(".center-card")!, "")).toEqual(["Allow once", "Allow for this chat", "Deny…"]);
-    expect(page.querySelector(".center-history")?.textContent).toContain("Always");
-    expect(page.querySelector('.center-history a[href^="/settings/"]')).toBeNull();
+    expect(buttons(page.querySelector<HTMLElement>(".center-card")!, "")).toEqual([
+      "Allow once",
+      "Allow for this chat",
+      "Always allow",
+      "Deny…",
+    ]);
+    expect(page.querySelector('.center-history a[href^="/settings/permissions"]')).not.toBeNull();
   });
 
   it("says a Home's chat grant lasts until tomorrow, and the s key still takes it", async () => {

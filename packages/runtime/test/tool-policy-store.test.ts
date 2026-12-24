@@ -45,6 +45,24 @@ describe("SqliteToolPolicyRepository", () => {
     }
   });
 
+  it("gives a person everybody's rules and their own, and without a person all of them", () => {
+    const store = openStore();
+    try {
+      const policy = store.asPort().repositories.toolPolicy;
+      const [shared, sams, mayas] = [
+        rule,
+        { ...rule, ruleId: "rule-2", principalId: "p-sam" },
+        { ...rule, ruleId: "rule-3", principalId: "p-maya" },
+      ];
+      for (const one of [shared, sams, mayas]) policy.putRule(one);
+      expect(policy.listRules("default", "p-sam")).toEqual([shared, sams]);
+      expect(policy.listRules("default", "operator")).toEqual([shared]);
+      expect(policy.listRules("default")).toEqual([shared, sams, mayas]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("refuses to store a shipped or flag rule, or one with no workspace", () => {
     const store = openStore();
     try {

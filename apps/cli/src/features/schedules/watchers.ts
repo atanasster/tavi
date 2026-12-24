@@ -57,6 +57,8 @@ export interface ScheduleWatcherDependencies {
   readonly fire: (schedule: ScheduleRecord) => Promise<ScheduleFireNow>;
   /** Whether the schedule's owner may still act in its workspace. */
   readonly actsIn?: (workspaceId: string, principalId: string) => boolean;
+  /** Whether the schedule's person may reach the host's files now; absent, everyone may. */
+  readonly mayReadFiles?: (workspaceId: string, principalId: string) => Promise<boolean>;
   /** Absent: `watchFileChanges`. */
   readonly watchFile?: WatchFile;
   /** Tells the schedule's person something about its watch, once per `identity`. */
@@ -183,6 +185,8 @@ export function createScheduleWatchers(deps: ScheduleWatcherDependencies): Sched
       return;
     }
     if (deps.actsIn !== undefined && !deps.actsIn(schedule.workspaceId, schedule.principalId)) return;
+    if ((await deps.mayReadFiles?.(schedule.workspaceId, schedule.principalId)) === false) return;
+    if (stopped || watches.get(scheduleId) !== watched) return;
     let real: string | undefined;
     try {
       real = deps.checkFile(watched.target);

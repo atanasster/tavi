@@ -790,6 +790,11 @@ describe("memory tools", () => {
           }),
       };
     };
+    // Their own approval, where somebody else is the operator, and nobody else's.
+    const cycling = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body: "Rides a bicycle" });
+    const besideOlga = setup(() => "olga");
+    await expect((await forgetWith(besideOlga, cycling.recordId, "bob")).run()).rejects.toThrow(/Only the person's own approval/);
+    expect(await (await forgetWith(besideOlga, cycling.recordId, "alice")).run()).toMatchObject({ recordId: cycling.recordId });
     const secret = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body: "Has asthma", sensitivity: "sensitive" });
     const hidden = await forgetWith(
       setup(() => "alice"),

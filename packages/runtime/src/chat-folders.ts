@@ -307,6 +307,13 @@ export interface ChatFoldersOptions {
    */
   readonly chatTainted?: (taskId: string) => Promise<boolean>;
   readonly tasks: { get(taskId: string): Maybe<ChatFolderTask | undefined> };
+  /**
+   * Whether a chat's person may use folders of the computer Tavi runs on. Where
+   * they may not, the chat has its managed folder alone, whatever its record
+   * says: one who was an admin once keeps none of what they attached then.
+   * Absent, everyone may.
+   */
+  readonly hostFolders?: (task: ChatFolderTask) => Promise<boolean>;
   /** Where a worker's delegation is recorded: a worker uses its root chat's folder. */
   readonly agentDelegations: {
     getByWorkerTaskId(
@@ -352,6 +359,8 @@ interface Base {
   readonly primaryPath?: string | undefined;
   readonly attachments: readonly ChatFolderAttachment[];
 }
+
+const MANAGED_ONLY: Base = { primaryKind: "managed", attachments: [] };
 
 /** `path` under `root` or equal to it, by separator-aware `path.relative` — never a string prefix. */
 function pathWithin(path: string, root: string): boolean {
@@ -750,7 +759,7 @@ export class ChatFolders {
         ...(taintedFolders.length === 0 ? {} : { taintedFolders }),
       };
     }
-    const base: Base = row ?? (await this.#defaults(chat, 0));
+    const base: Base = (await this.#mayUseHost(chat)) ? (row ?? (await this.#defaults(chat, 0))) : MANAGED_ONLY;
     const entries = this.#hostEntries(base);
     const primary = entries.primary ?? managed;
     const attachments = [...entries.attachments];
@@ -814,6 +823,7 @@ export class ChatFolders {
     if (change.kind === "primary" || change.kind === "attach") {
       if (caller.frontEnd === "web" && caller.picked !== true) throw keyedError("NOT_AUTHORIZED", "error.folders.canvasCannotName");
       if (task.origin === "messaging") throw keyedError("NOT_AUTHORIZED", "error.folders.messagingOwnOnly");
+      if (!(await this.#mayUseHost(task))) throw keyedError("NOT_AUTHORIZED", "error.people.adminOnly");
     }
     // A reset reads only the revision, so a record that can no longer be read is still cleared.
     const row = change.kind === "reset" ? undefined : await this.#options.repository.get(taskId);
@@ -953,6 +963,10 @@ export class ChatFolders {
     if (!matches)
       throw keyedError("INVALID_INPUT", kind === "directory" ? "error.folders.notADirectory" : "error.folders.notAFile", { path: real });
     return real;
+  }
+
+  async #mayUseHost(task: ChatFolderTask): Promise<boolean> {
+    return (await this.#options.hostFolders?.(task)) !== false;
   }
 
   /** A folder's host entries as real paths, each checked as a turn checks it; the first that fails refuses. */

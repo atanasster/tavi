@@ -2722,7 +2722,7 @@
       "type": "table",
       "name": "tavi_tool_rules",
       "tbl_name": "tavi_tool_rules",
-      "sql": "CREATE TABLE tavi_tool_rules (\n  workspace_id TEXT NOT NULL,\n  rule_id      TEXT NOT NULL,\n  tool_pattern TEXT NOT NULL,\n  decision     TEXT NOT NULL CHECK (decision IN ('allow', 'ask', 'deny')),\n  rule_json    TEXT NOT NULL,\n  created_at   TEXT NOT NULL,\n  PRIMARY KEY (workspace_id, rule_id)\n)"
+      "sql": "CREATE TABLE tavi_tool_rules (\n  workspace_id TEXT NOT NULL,\n  rule_id      TEXT NOT NULL,\n  tool_pattern TEXT NOT NULL,\n  decision     TEXT NOT NULL CHECK (decision IN ('allow', 'ask', 'deny')),\n  rule_json    TEXT NOT NULL,\n  created_at   TEXT NOT NULL, principal_id TEXT,\n  PRIMARY KEY (workspace_id, rule_id)\n)"
     },
     {
       "type": "table",
@@ -3293,6 +3293,10 @@
       },
       {
         "migration_id": "0036_person_center_kind",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0037_rule_person",
         "applied_at": "<timestamp>"
       }
     ]

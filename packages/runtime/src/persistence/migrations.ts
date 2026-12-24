@@ -826,6 +826,19 @@ WHEN NEW.language IS NOT OLD.language OR NEW.timezone IS NOT OLD.timezone BEGIN
 END`);
     },
   },
+  {
+    // An "always allow" said over a call holds in the chats of the person it was said for, no longer in everybody's.
+    // Those said so far were the main admin's to say, so they are theirs; a rule an operator wrote stays everybody's.
+    id: "0037_rule_person",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_tool_rules ADD COLUMN principal_id TEXT");
+      db.prepare(
+        `UPDATE tavi_tool_rules SET principal_id = @principalId, rule_json = json_set(rule_json, '$.principalId', @principalId)
+          WHERE workspace_id = @workspaceId AND decision = 'allow'
+            AND (json_extract(rule_json, '$.fromApproval') = 1 OR json_extract(rule_json, '$.note') LIKE 'approved always in round %')`,
+      ).run(MAIN_ADMIN);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

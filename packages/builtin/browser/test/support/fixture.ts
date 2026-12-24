@@ -149,6 +149,9 @@ interface SessionRecord {
   taskId?: string;
   /** Its task ended; kept open for the next turn. */
   inactive?: boolean;
+  /** The workspace it is in, and whose it is there: the profile it would be a page of. */
+  readonly workspaceId: string;
+  readonly principalId?: string | undefined;
 }
 
 export function createFixtureBrowser(options: FixtureBrowserOptions = {}): BrowserPort {
@@ -202,6 +205,8 @@ export function createFixtureBrowser(options: FixtureBrowserOptions = {}): Brows
         url: "about:blank",
         elements: [],
         omitted: 0,
+        workspaceId: input.workspaceId,
+        principalId: input.principalId,
         ...(liveId === undefined ? {} : { liveId }),
         ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
       });
@@ -400,6 +405,17 @@ export function createFixtureBrowser(options: FixtureBrowserOptions = {}): Brows
         options.live?.activated(kept.liveId);
       }
       return { historyId: kept.liveId, taskId: kept.taskId };
+    },
+
+    async clearProfile(workspaceId, { principalId, everyone } = {}) {
+      let closed = 0;
+      for (const [sessionId, session] of sessions) {
+        if (session.state === "closed" || session.workspaceId !== workspaceId) continue;
+        if (everyone !== true && session.principalId !== principalId) continue;
+        sessions.set(sessionId, { ...session, state: "closed" });
+        closed += 1;
+      }
+      return { closed };
     },
 
     async closeRecorded(recordedSessionId: string, reason: string): Promise<boolean> {

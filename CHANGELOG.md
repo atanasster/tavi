@@ -28,6 +28,11 @@ change behaviour or stored data.
   and password. Tavi speaks to each person in their own language and goes by
   their own zone; the ones in Settings → General are for whoever chose none.
   Settings has two groups then, You and Our home, and a member sees only You.
+- In a household everyone approves what their own chats ask, and nobody else sees
+  it. *Always allow* is a rule for your own chats, listed in Settings →
+  Permissions, where a member removes theirs. A member's agent cannot use the
+  computer's screen, camera and folders, or the device beside it.
+- `tavi browser clear-profile --everyone` clears every person's browser profile.
 - Setup asks who will use Tavi: "Just me", or "My household", which makes your
   account and shows the addresses to open on your other devices. In
   `tavi onboard`, `tavi setup` and the web UI's Welcome. `tavi hub on --home`
@@ -92,6 +97,13 @@ change behaviour or stored data.
   their schedules, `agents.*` reaches only their chats and workers, and a file is
   read, sent or uploaded by its id only when it is from one of their chats or they
   sent it.
+- *Always allow* holds in the chats of the person whose chat it was said in. What
+  you allowed always before now holds in your own chats; people who write to Tavi
+  through a channel are asked about again. A rule made with `tavi permissions add`
+  still holds for everybody.
+- The agent's browser keeps a profile for each person. Yours stays as it was;
+  the chats of people who write through a channel start with an empty one, signed
+  in nowhere.
 - The web UI's message box has a one-line placeholder: **Continue this chat…**,
   without the line about Enter and Shift+Enter under it. The keys are the same.
 - Connecting an app on a page opened at a plain `http://` address of your network

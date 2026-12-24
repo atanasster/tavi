@@ -21,7 +21,7 @@ import type {
   BrowserLiveOptions,
 } from "./parse.js";
 import { browserCommand as runBrowserAction } from "./owner.js";
-import { browserProfileDirectory } from "./profile.js";
+import { browserProfileDirectories, browserProfileDirectory } from "./profile.js";
 import { browserLiveCli } from "./live-client.js";
 import { terminalText } from "../../shared/terminal-text.js";
 import { rm } from "node:fs/promises";
@@ -165,20 +165,21 @@ export async function browserCloseCommand(options: ResolvedDataDirectory<Browser
 
 /**
  * `tavi browser clear-profile`: on a live
- * owner, which closes the workspace's open sessions and the profile it holds
- * before removing it; with none, nothing holds the profile, so its directory is
- * removed here.
+ * owner, which closes the sessions open on the profile and the profile itself
+ * before removing it; with none, nothing holds it, so its directory is
+ * removed here. The terminal's own is the workspace's; `--everyone` is each person's.
  */
 export async function browserClearProfileCommand(options: ResolvedDataDirectory<BrowserClearProfileOptions>, io: CliIo): Promise<number> {
-  const payload: BrowserPayload = { action: "clear-profile", workspaceId: options.workspaceId };
+  const { dataDirectory, workspaceId, everyone } = options;
+  const payload: BrowserPayload = { action: "clear-profile", workspaceId, ...(everyone === undefined ? {} : { everyone }) };
   const print = (result: unknown): number => {
     const { closed } = BrowserClearProfileAnswerSchema.parse(result);
     io.stdout(
-      `Cleared the browser profile of workspace ${options.workspaceId}${closed === 0 ? "" : `, closing ${plural(closed, "browser session")}`}.\n`,
+      `Cleared ${everyone === true ? "every person's browser profile in" : "the browser profile of"} workspace ${workspaceId}${closed === 0 ? "" : `, closing ${plural(closed, "browser session")}`}.\n`,
     );
     return EXIT.ok;
   };
-  const onOwner = await configOnOwner(options.dataDirectory, "browser", io, {
+  const onOwner = await configOnOwner(dataDirectory, "browser", io, {
     label: "tavi browser clear-profile",
     mutates: true,
     build: () => payload,
@@ -186,7 +187,9 @@ export async function browserClearProfileCommand(options: ResolvedDataDirectory<
   });
   if (onOwner !== undefined) return onOwner;
   try {
-    await rm(browserProfileDirectory(options.dataDirectory, options.workspaceId), { recursive: true, force: true });
+    const directories =
+      everyone === true ? browserProfileDirectories(dataDirectory, workspaceId) : [browserProfileDirectory(dataDirectory, workspaceId)];
+    for (const directory of directories) await rm(directory, { recursive: true, force: true });
     return print({ closed: 0 });
   } catch (error) {
     return reportCommandFailure(error, io, "browser clear-profile failed");

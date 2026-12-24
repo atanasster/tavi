@@ -129,11 +129,14 @@ export interface ChannelApprovalDependencies {
   readonly channelName?: (connectionId: string) => string | undefined;
   /**
    * The principal a workspace belongs to. A round in the task of anyone else
-   * there — a person from Allowed people — is decided only by it: the person is
-   * told it waits for the operator, and offered no way to decide it. Without
-   * it, a task's own principal decides its rounds.
+   * there — a person from Allowed people — is decided only by it, unless they
+   * have an account (`hasAccount`): the person is told it waits for the
+   * operator, and offered no way to decide it. Without it, a task's own
+   * principal decides its rounds.
    */
   readonly operatorOf?: (workspaceId: string) => string | undefined;
+  /** Whether a person other than the operator has an account here, and so decides the rounds of their own chats; nobody does without it. */
+  readonly hasAccount?: (workspaceId: string, principalId: string) => Promise<boolean>;
   /** Its reader's time zone, which a round's deadline and decision times are shown in; UTC without it. */
   readonly timeZoneOf?: (workspaceId: string, principalId?: string) => Promise<string | undefined>;
   /** Its reader's language, which cards, receipts and buttons are said in; English without it. */
@@ -340,16 +343,25 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
   const { repositories } = deps;
   const ttlMs = deps.roundTtlMs ?? DEFAULT_CHANNEL_ROUND_TTL_MS;
 
-  /** Whether a task's rounds are its workspace operator's to decide, not its own principal's (a person from Allowed people). */
-  const operatorDecides = (task: { readonly workspaceId: string; readonly principalId: string }): boolean => {
-    const operator = deps.operatorOf?.(task.workspaceId);
-    return operator !== undefined && operator !== task.principalId;
+  /** Who decides a task's rounds: its own person where they have an account, or no operator is named; else the workspace's operator. */
+  const deciderOf = async ({
+    workspaceId,
+    principalId,
+  }: {
+    readonly workspaceId: string;
+    readonly principalId: string;
+  }): Promise<string> => {
+    const operator = deps.operatorOf?.(workspaceId);
+    if (operator === undefined || operator === principalId) return principalId;
+    return (await deps.hasAccount?.(workspaceId, principalId)) === true ? principalId : operator;
   };
-  /** Whether the actor may decide the task's rounds: the workspace's operator, or the task's own principal when none is named. */
-  const mayDecide = (
+  /** Whether a task's rounds are its workspace operator's to decide, not its own person's (someone from Allowed people without an account). */
+  const operatorDecides = async (task: { readonly workspaceId: string; readonly principalId: string }): Promise<boolean> =>
+    (await deciderOf(task)) !== task.principalId;
+  const mayDecide = async (
     task: { readonly workspaceId: string; readonly principalId: string },
     actor: { readonly workspaceId: string; readonly principalId: string },
-  ): boolean => task.workspaceId === actor.workspaceId && actor.principalId === (deps.operatorOf?.(task.workspaceId) ?? task.principalId);
+  ): Promise<boolean> => task.workspaceId === actor.workspaceId && actor.principalId === (await deciderOf(task));
   const OPERATOR_DECIDES = "channel.approval.operatorOnly" as const;
 
   /**
@@ -365,7 +377,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     if (deps.linkBase?.(replyTarget.connectionId) === undefined) return false;
     const task = await repositories.tasks.get(taskId);
     const recipient = await repositories.messagingIdentityBindings.get(replyTarget.connectionId, replyTarget.externalSenderId);
-    return task === undefined || recipient === undefined || !mayDecide(task, recipient);
+    return task === undefined || recipient === undefined || !(await mayDecide(task, recipient));
   };
 
   /** Where a task's rounds are announced: its own conversation, or its delegation root's. */
@@ -424,8 +436,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
 
   /**
    * Where a round raised in a room is shown: on a channel that reaches a sender one-to-one, the card goes
-   * to its decider's own chat — the operator, or the task's person when none
-   * is named — and the room hears only that it waits. `destination` is absent
+   * to its decider's own chat — and the room hears only that it waits. `destination` is absent
    * when the decider has no binding on the connection or the channel cannot
    * open their chat: the room is then told to approve in Tavi, and the card is
    * shown nowhere on the channel. Undefined: not a room's round, or a channel
@@ -439,7 +450,8 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     if (deps.messaging.capabilitiesOf(replyTarget.connectionId)?.groups?.directToSender !== true) return undefined;
     if (("audience" in replyTarget && replyTarget.audience === "one-to-one") || (await conversationKindOf(replyTarget)) === "direct")
       return undefined;
-    const decider = deps.operatorOf?.(round.workspaceId) ?? (await repositories.tasks.get(round.taskId))?.principalId;
+    const task = await repositories.tasks.get(round.taskId);
+    const decider = task === undefined ? deps.operatorOf?.(round.workspaceId) : await deciderOf(task);
     const sender =
       decider === undefined ? undefined : await repositories.messagingIdentityBindings.senderOf(replyTarget.connectionId, decider);
     if (sender === undefined) return { name: "the operator" };
@@ -610,7 +622,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       // A person's round is the operator's: the person is offered no buttons, links or token to decide it with,
       // nor is anyone but its decider on a connection with links (`linksWithheld`).
       const owner = await repositories.tasks.get(round.taskId);
-      const forOperator = owner === undefined || operatorDecides(owner) || (await linksWithheld(round.taskId, replyTarget));
+      const forOperator = owner === undefined || (await operatorDecides(owner)) || (await linksWithheld(round.taskId, replyTarget));
       const capabilities = deps.messaging.capabilitiesOf(replyTarget.connectionId);
       const t = await wordsOf(reader);
       // A fill this chat may not approve is offered ❌ alone.
@@ -809,16 +821,17 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     const zone = await zoneOf(reader);
     const t = await wordsOf(reader);
     const personHosts = await personHostsOf(round.taskId);
+    const byOperator = await operatorDecides(announcement.invocation);
     const direct =
       privately ||
       (!email &&
-        !operatorDecides(announcement.invocation) &&
+        !byOperator &&
         (announcement.invocation.messagingReplyTo?.audience === "one-to-one" || (await conversationKindOf(replyTarget)) === "direct"));
     const approvable = forms.every((form) => maskedApprovable(form));
     let listedAll = true;
     const render = (formView: "masked" | "labels", formApproval: "none" | "link" | undefined): string =>
       renderRoundText(announcement, round.token, undefined, {
-        ...(withheld || (!privately && operatorDecides(announcement.invocation)) ? { operatorDecides: true } : {}),
+        ...(withheld || (!privately && byOperator) ? { operatorDecides: true } : {}),
         ...(email ? { email: { links } } : {}),
         ...(maxTextLength === undefined ? {} : { maxTextLength }),
         ...(hasButtons ? { buttons: { ownChat } } : {}),
@@ -1275,7 +1288,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     // must not decide this task's rounds. A person's own task goes on below, so
     // a word that answers its question still reaches it; its rounds are the operator's.
     const ownTask = task !== undefined && task.workspaceId === actor.workspaceId && task.principalId === actor.principalId;
-    if (task === undefined || (!ownTask && !mayDecide(task, actor))) {
+    if (task === undefined || (!ownTask && !(await mayDecide(task, actor)))) {
       // Someone else's round, named by its token: worth a line in its audit trail.
       if (byToken !== undefined)
         await repositories.approvalRounds.appendEvent({
@@ -1339,8 +1352,8 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
         );
       return await refuse("no-round", t("channel.approval.decide.noRound", { taskId }));
     }
-    // A person's round is decided by the operator alone (Allowed people).
-    if (!mayDecide(task, actor)) return await refuse("operator-decides", t(OPERATOR_DECIDES));
+    // The round of someone without an account is the operator's alone (Allowed people).
+    if (!(await mayDecide(task, actor))) return await refuse("operator-decides", t(OPERATOR_DECIDES));
     // A form fill whose values this chat did not show in full, or showed masked without a verified source, is
     // approved only in Tavi; one announced by email, only through its link. Rejecting stays open.
     if (command.approved) {
@@ -1549,10 +1562,10 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
   const conversationTask = async (event: InboundEvent) =>
     (await repositories.messagingConversations.get(event.connectionId, event.externalConversationId))?.taskId;
 
-  /** Whether the actor may decide the round: its task's workspace operator (or, with none named, the task's own principal). */
+  /** Whether the actor may decide the round (`mayDecide`). */
   const ownsRound = async (round: ApprovalRoundRecord, actor: MemoryActor): Promise<boolean> => {
     const task = await repositories.tasks.get(round.taskId);
-    return task !== undefined && mayDecide(task, actor);
+    return task !== undefined && (await mayDecide(task, actor));
   };
   const isSettled = async (token: string): Promise<boolean> =>
     (await repositories.approvalRounds.getByToken(token))?.settledAt !== undefined;
@@ -1602,7 +1615,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       const task = await repositories.tasks.get(round.taskId);
       await acknowledge(
         t(
-          task !== undefined && task.principalId === actor.principalId && operatorDecides(task)
+          task !== undefined && task.principalId === actor.principalId && (await operatorDecides(task))
             ? OPERATOR_DECIDES
             : "channel.approval.notYours",
         ),

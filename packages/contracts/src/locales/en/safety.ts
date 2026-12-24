@@ -73,6 +73,7 @@ export const safety = {
     "A proposal needs no approval: it only files a suggestion, and its card is where you keep or discard it. Remove it to be asked each time.",
   "permissions.note.messagingLifted": "messaging profile: lifted in your own one-to-one chats by serve --messaging-allow-tool",
   "permissions.note.messagingAllow": "messaging profile: allow with serve --messaging-allow-tool",
+  "permissions.note.memberHost": "The computer Tavi runs on, and the device beside it, are for its admins to use",
   "provenance.origin.person": "from your message",
   "provenance.origin.unmatched": "not in this chat's recent text (written by the model, or older)",
   "provenance.origin.source": "appears in {source}",

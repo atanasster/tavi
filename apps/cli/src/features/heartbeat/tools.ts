@@ -28,9 +28,9 @@ import { saveHeartbeatChange } from "./owner.js";
  * Configuring the heartbeat by chat:
  * `heartbeat.status` reads it, and `heartbeat.propose` changes it — a
  * mutating call, so the gate asks and the card shows the change as a diff
- * against the revision the agent read. Both are the workspace operator's;
- * neither is ever offered to a heartbeat's own turn (its allowlist names
- * neither).
+ * against the revision the agent read. Each reaches the heartbeat of the
+ * chat's person, who is the operator or has an account; neither is ever
+ * offered to a heartbeat's own turn (its allowlist names neither).
  */
 
 export const HEARTBEAT_STATUS_TOOL_ID = "heartbeat.status";
@@ -82,6 +82,8 @@ export interface HeartbeatToolDependencies {
   readonly repositories: Pick<PersistencePort["repositories"], "heartbeats" | "workspaceSettings">;
   /** The operator a workspace is served for. */
   readonly principalOf: (workspaceId: string) => string | undefined;
+  /** Whether someone else there has an account, and with it a heartbeat of their own. */
+  readonly hasAccount: (workspaceId: string, principalId: string) => Promise<boolean>;
   readonly options: HeartbeatOptions;
   readonly now: () => Date;
 }
@@ -156,9 +158,9 @@ export function heartbeatDiff(before: HeartbeatConfig, after: HeartbeatConfig): 
 export function registerHeartbeatTools(tools: ToolRegistry, deps: HeartbeatToolDependencies): void {
   /** The config each person's last status read answered, by its revision: what the approval card diffs against. */
   const read = new Map<string, HeartbeatConfig>();
-  const operatorOnly = (context: InvocationContext): void => {
-    if (deps.principalOf(context.workspaceId) !== context.principalId)
-      throw new TaviError("NOT_AUTHORIZED", "The heartbeat is the workspace operator's: only they can read or change it");
+  const ownHeartbeat = async ({ workspaceId, principalId }: InvocationContext): Promise<void> => {
+    if (deps.principalOf(workspaceId) !== principalId && !(await deps.hasAccount(workspaceId, principalId)))
+      throw new TaviError("NOT_AUTHORIZED", "This person has no heartbeat: only someone with an account here does");
   };
 
   tools.register({
@@ -171,7 +173,7 @@ export function registerHeartbeatTools(tools: ToolRegistry, deps: HeartbeatToolD
     requiredPermissions: ["tools.invoke"],
     inputSchema: StatusInputSchema,
     handler: async ({ context }) => {
-      operatorOnly(context);
+      await ownHeartbeat(context);
       const state = await deps.repositories.heartbeats.get(context.workspaceId, context.principalId);
       const timezone =
         (await deps.repositories.workspaceSettings.get(context.workspaceId, context.principalId)).settings.timezone ?? hostTimeZone();
@@ -261,7 +263,7 @@ export function registerHeartbeatTools(tools: ToolRegistry, deps: HeartbeatToolD
       };
     },
     handler: async ({ input, context, contextLabel }) => {
-      operatorOnly(context);
+      await ownHeartbeat(context);
       const parsed = ProposeInputSchema.parse(input);
       // What the person approved was shown as a diff against the revision read: without that read, nothing was shown to approve.
       if (parsed.revision !== 0 && read.get(keyOf(context))?.revision !== parsed.revision)

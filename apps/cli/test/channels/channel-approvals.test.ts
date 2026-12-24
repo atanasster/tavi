@@ -433,7 +433,7 @@ describe("a round of many calls", () => {
     expect(text).toContain("approve abcdefgh session (any ");
   });
 
-  it("says a search's always is a rule for any search, in every chat", () => {
+  it("says a search's always is a rule for any search, in other chats too", () => {
     const requests = [
       { callId: "a", toolName: "web_search", summary: "s", input: {}, allowedScopes: ["once", "session", "always"] as const },
     ];
@@ -443,7 +443,7 @@ describe("a round of many calls", () => {
       undefined,
     );
     expect(text).toContain("approve abcdefgh session (any web_search call in this chat)");
-    expect(text).toContain("approve abcdefgh always (any web_search call, in every chat)");
+    expect(text).toContain("approve abcdefgh always (any web_search call, in other chats too)");
     // Under buttons, which are one word each, the card still says how wide Session and Always are.
     expect(
       renderRoundText(
@@ -452,7 +452,7 @@ describe("a round of many calls", () => {
         undefined,
         { buttons: { ownChat: true } },
       ),
-    ).toContain("Session allows any web_search call in this chat. Always allows any web_search call, in every chat.");
+    ).toContain("Session allows any web_search call in this chat. Always allows any web_search call, in other chats too.");
   });
 
   it("asks a browser round as one question: for this task by default, or always", () => {
@@ -477,7 +477,7 @@ describe("a round of many calls", () => {
     // One question for the browser: a bare approve allows it for the task.
     expect(text).toContain("🔐 This task wants to use the browser");
     expect(text).toContain("approve abcdefgh (the browser, for this chat)");
-    expect(text).toContain("approve abcdefgh always (the browser, in every chat)");
+    expect(text).toContain("approve abcdefgh always (the browser, in other chats too)");
     expect(roundButtons(requests, "abcdefgh")[0]?.map((button) => button.label)).toEqual(["✅ Allow for this chat", "♾ Always allow"]);
     // An email reply decides one call only, and says so.
     expect(

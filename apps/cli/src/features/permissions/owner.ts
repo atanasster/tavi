@@ -22,8 +22,8 @@ import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decis
  */
 export interface PermissionsDependencies {
   readonly repositories: Pick<PersistencePort["repositories"], "toolPolicy" | "tasks">;
-  /** Every rule the gate evaluates in a workspace, shipped and flag rules included. */
-  readonly rulesInForce: (workspaceId: string) => Promise<readonly ToolRule[]>;
+  /** Every rule the gate evaluates in a workspace, or in one person's chats there, shipped and flag rules included. */
+  readonly rulesInForce: (workspaceId: string, principalId?: string) => Promise<readonly ToolRule[]>;
   readonly now: () => string;
   /**
    * The grants in force, each with when it ends: a grant made before
@@ -31,8 +31,10 @@ export interface PermissionsDependencies {
    * it was made, read on the owner's clock.
    */
   readonly chatGrants: Pick<ChatGrants, "listInForce">;
-  /** The person whose chats' grants are reached; absent, everybody's in the workspace. */
+  /** The person whose chats' rules and grants are reached; absent, everybody's in the workspace. */
   readonly principalId?: string | undefined;
+  /** Whoever asks may remove their own rules alone, never one that holds for everybody. */
+  readonly removesOwnOnly?: boolean;
   /** The request came through the `tavi ui` bridge. */
   readonly fromBridge: boolean;
   /** How the change is recorded: `cli` offline, `ipc` or `bridge` on an owner. */
@@ -53,7 +55,7 @@ export async function permissionsCommand(deps: PermissionsDependencies, payload:
   const policy = deps.repositories.toolPolicy;
   switch (payload.action) {
     case "rules":
-      return { ok: true, result: { rules: await deps.rulesInForce(payload.workspaceId) } };
+      return { ok: true, result: { rules: await deps.rulesInForce(payload.workspaceId, deps.principalId) } };
     case "add": {
       if (deps.fromBridge) return refuseKeyed("NOT_AUTHORIZED", "error.permissions.pageCannotAdd");
       // As `serve --allow '*'` is: easy to type without meaning it.
@@ -81,7 +83,11 @@ export async function permissionsCommand(deps: PermissionsDependencies, payload:
     }
     case "remove": {
       // A shipped or flag rule is not stored: it is changed where it lives.
-      const known = (await deps.rulesInForce(payload.workspaceId)).find((rule) => rule.ruleId === payload.ruleId);
+      const known = (await deps.rulesInForce(payload.workspaceId, deps.principalId)).find((rule) => rule.ruleId === payload.ruleId);
+      // Another person's rule is not this one's to know of.
+      if (known === undefined && deps.principalId !== undefined)
+        return refuseKeyed("NOT_FOUND", "error.permissions.noRule", { ruleId: payload.ruleId, workspaceId: payload.workspaceId });
+      if (deps.removesOwnOnly === true && known?.principalId === undefined) return refuseKeyed("NOT_AUTHORIZED", "error.people.adminOnly");
       // Removing a deny or ask rule widens what runs unasked, so a page may
       // remove only an allow rule — which narrows it.
       if (deps.fromBridge && known?.decision !== "allow") {

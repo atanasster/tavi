@@ -77,6 +77,7 @@ export const safety = {
     "Предложението не иска одобрение: то само записва предложение, а картата му е мястото, където го пазиш или отхвърляш. Премахни правилото и всяко извикване ще чака одобрението ти.",
   "permissions.note.messagingLifted": "профил за съобщения: вдигнат в личните ти разговори чрез serve --messaging-allow-tool",
   "permissions.note.messagingAllow": "профил за съобщения: разреши го чрез serve --messaging-allow-tool",
+  "permissions.note.memberHost": "Компютърът, на който работи Tavi, и устройството до него се ползват само от администраторите",
   "provenance.origin.person": "от твоето съобщение",
   "provenance.origin.unmatched": "не е в скорошния текст на чата (написано от модела или по-старо)",
   "provenance.origin.source": "среща се в {source}",

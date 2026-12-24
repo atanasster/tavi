@@ -95,6 +95,35 @@ function folders(options: Partial<ChatFoldersOptions> & Pick<ChatFoldersOptions,
   return { service, tasks, delegations, rows, taints, task };
 }
 
+describe("a person who may not use the host's folders", () => {
+  it("has the chat's own folder alone, whatever its record says, and attaches nothing", async () => {
+    const { root, home, data } = layout();
+    let admin = true;
+    const { service, task } = folders({
+      dataDirectory: data,
+      homeDirectory: home,
+      fsRoots: [root],
+      hostFolders: async ({ principalId }) => principalId === "operator" || admin,
+    });
+    const sams = { workspaceId: "default", principalId: "p-sam" };
+    task("chat-1", { principalId: "p-sam" });
+    task("chat-2", { principalId: "p-sam" });
+    task("side-1", { principalId: "p-sam", chatKind: "side", parentChatId: "chat-1" });
+    const site = directory(join(root, "their-site"));
+    await service.set(sams, "chat-1", { kind: "primary", path: site }, { frontEnd: "local" });
+    expect((await service.resolve(sams, "chat-1")).primaryKind).toBe("host");
+    expect((await service.resolve(sams, "chat-2")).attachments).toHaveLength(1);
+    admin = false;
+    for (const chat of ["chat-1", "chat-2"])
+      expect(await service.resolve(sams, chat)).toMatchObject({ primaryKind: "managed", attachments: [] });
+    // A side chat reads its parent's own folder, and nothing of the host's.
+    const side = await service.resolve(sams, "side-1");
+    expect(side.attachments.map((attachment) => attachment.path)).toEqual([service.managedPath("default", "chat-1")]);
+    for (const change of [{ kind: "primary", path: site } as const, { kind: "attach", path: site, mode: "ro" } as const])
+      await expect(service.set(sams, "chat-2", change, { frontEnd: "local" })).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+  });
+});
+
 describe("the stored folder", () => {
   it("is written compare-and-set on its revision, and read back as written", () => {
     const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });

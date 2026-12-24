@@ -133,7 +133,8 @@ export const center = {
   "center.roundCard.sessionTitle": "Изпълнява се без питане до края на този чат",
   "center.roundCard.denyEllipsis": "Откажи…",
   "center.roundCard.deciding": "Решавам…",
-  "center.roundCard.alwaysHint": `„Разрешавай винаги“ запазва правило за работното пространство; отмени го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.permissions")}.`,
+  "center.roundCard.alwaysHint": `„Разрешавай винаги“ запазва правило за твоите чатове; отмени го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.permissions")}.`,
+  "center.roundCard.alwaysTheirsHint": `„Разрешавай винаги“ запазва правило за чатовете на човека, чийто е този чат; отмени го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.permissions")}.`,
   "center.roundCard.inputCut": {
     one: "… още {count} знак — отвори линка на картата за целия вход.",
     other: "… още {count} знака — отвори линка на картата за целия вход.",

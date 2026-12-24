@@ -134,7 +134,9 @@ three sources:
   here-document), which is still asked about — and refused by a heartbeat
   check or a routine's run, which nobody attends; store a rule with
   `permissions add --match-unparsed` for that.
-- **Operator** — rules you store.
+- **Operator** — rules you store. One stored by approving a call with *Always
+  allow* holds only in the chats of the person whose chat it was said in; one
+  added with `tavi permissions add` holds for everybody.
 
 A rule scoped to where a chat started (`web` for the canvas, `ipc` for
 `tavi chat`) also follows where each message is typed: a `web` deny or ask
@@ -219,6 +221,22 @@ messaging chat (the owner marks those rounds `lastingChat` in
 `tavi approvals list`), **Allow for this chat** elsewhere.
 A rule made for every workspace is labelled *All workspaces*, here and in
 `tavi permissions`.
+
+### In a household
+
+While the hub is on, each person decides for their own chats. A call waits in
+the chat, the Command Center and the notifications of the person whose chat it
+is, and nobody else is shown it. *Always allow* is a rule for that person's
+chats alone; Settings → Permissions marks it **Your chats only**, beside the
+rules that hold for everybody. A member can remove their own; one that holds for
+everybody is an admin's to remove. A terminal on Tavi's computer sees and
+removes them all.
+
+A member's agent has the tools an admin's has, except what reaches the computer
+Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
+`motion.*` and `sensors.*` are denied, no rule lifts that, and a member's chat
+has its own working folder with no folder of the computer attached. Somebody who
+stops being an admin loses both at once.
 
 ### The messaging profile
 
@@ -337,7 +355,7 @@ what each call does:
 ```text
 approve k3f9abcd            # this round only
 approve k3f9abcd session    # and exactly these commands/requests for the rest of this chat (a day at most, or until it rolls over)
-approve k3f9abcd always     # and a workspace rule that allows exactly them from now on
+approve k3f9abcd always     # and a rule for your chats that allows exactly them from now on
 reject k3f9abcd too risky   # the reason is what the model reads
 ```
 

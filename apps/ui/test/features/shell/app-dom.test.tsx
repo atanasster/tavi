@@ -1796,12 +1796,12 @@ describe("approval decisions", () => {
     expect(page.textContent).toContain(
       "Allow for this chat lets it use the browser on shop.example.com without asking again, for the rest of this chat. Opening another site asks again",
     );
-    expect(page.textContent).toContain("Always allow never asks again, in any chat");
+    expect(page.textContent).toContain("Always allow never asks again, in any of your chats");
     // The explanation is behind a closed disclosure under the buttons.
     const explain = page.querySelector<HTMLDetailsElement>(".approval-explain");
     expect(explain?.open).toBe(false);
     expect(explain?.querySelector("summary")?.textContent).toBe("What does this allow?");
-    expect(explain?.textContent).toContain("Always allow never asks again, in any chat");
+    expect(explain?.textContent).toContain("Always allow never asks again, in any of your chats");
     const press = (label: string) =>
       click([...page.querySelectorAll<HTMLButtonElement>(".round button")].find((button) => button.textContent === label));
     await press("Allow for this chat");
@@ -1980,7 +1980,9 @@ describe("approval decisions", () => {
     );
     await click(page.querySelectorAll<HTMLInputElement>(".round input[type=checkbox]")[2]);
     const always = [...page.querySelectorAll<HTMLButtonElement>(".round button")].find((button) => button.textContent === "Always allow")!;
-    expect(always.title).toBe("Saves a workspace rule allowing exactly: shell.exec git status; shell.exec git diff; any web_fetch call");
+    expect(always.title).toBe(
+      "Saves a rule for your chats, allowing exactly: shell.exec git status; shell.exec git diff; any web_fetch call",
+    );
     const notice = [...page.querySelectorAll(".round .notice")].find((node) => node.textContent?.startsWith("Always allow"));
     expect([...(notice?.querySelectorAll("code") ?? [])].map((node) => node.textContent)).toEqual([
       "shell.exec git status",
@@ -1989,6 +1991,18 @@ describe("approval decisions", () => {
     ]);
     expect(notice?.textContent).not.toContain("git status --short");
     expect(notice?.textContent).not.toContain("files.write");
+  });
+  it("says an Always allow in another person's chat is for their chats", async () => {
+    const always = { ...request("c1", "external"), allowedScopes: ["once", "always"] as const, subjects: ["git status"] };
+    const runs = [
+      run("ui-1", "p", { taskId: "task-1", status: "awaiting_approval", pending: [{ taskId: "task-1", steps: 1, requests: [always] }] }),
+    ];
+    const directory = listed(runs);
+    const theirs = { ...directory, rows: directory.rows.map((row) => ({ ...row, principalId: "p-ana" })) };
+    const { store } = fakeStore({ connection: "ready", runs, directory: theirs });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" />);
+    const notice = [...page.querySelectorAll(".round .notice")].find((node) => node.textContent?.startsWith("Always allow"));
+    expect(notice?.textContent).toContain("for the chats of the person this chat belongs to");
   });
   it("sends the typed reason with each unchecked call on Approve selected", async () => {
     const decided: unknown[] = [];

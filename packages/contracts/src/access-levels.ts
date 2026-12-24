@@ -245,15 +245,15 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     close: "member",
     recipes: "admin",
     "propose-site-note": "admin",
-    // One browser profile serves the household.
-    "clear-profile": "admin",
+    // The profile of whoever asks; everybody's at once is an admin's.
+    "clear-profile": "member",
   },
   permissions: {
     grants: "member",
     revoke: "member",
-    // Standing rules hold for the whole household.
-    rules: "admin",
-    remove: "admin",
+    // What holds in the reader's own chats; a rule that holds for everybody is an admin's to remove.
+    rules: "member",
+    remove: "member",
     add: "terminal",
   },
   // The household's settings, with the reads a chat page needs: none answers with a secret.

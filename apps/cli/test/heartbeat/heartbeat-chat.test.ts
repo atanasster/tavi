@@ -60,6 +60,7 @@ describe("heartbeat.status and heartbeat.propose", () => {
     registerHeartbeatTools(registry, {
       repositories,
       principalOf: () => "operator",
+      hasAccount: async (_workspaceId, principalId) => principalId === "p-sam",
       options: HEARTBEAT_PRODUCTION_OPTIONS,
       now: () => new Date(AT),
     });
@@ -68,6 +69,15 @@ describe("heartbeat.status and heartbeat.propose", () => {
     const assess = (input: unknown) => registry.get(HEARTBEAT_PROPOSE_TOOL_ID)?.assess?.(input, context());
     return { repositories, registry, call, assess };
   }
+
+  it("reads and changes the heartbeat of a person with an account, and of nobody without one", async () => {
+    const { call, repositories } = await tools();
+    expect(await call(HEARTBEAT_STATUS_TOOL_ID, {}, "p-sam")).toMatchObject({ configured: false, revision: 0 });
+    await call(HEARTBEAT_PROPOSE_TOOL_ID, { revision: 0, instructions: "The school's newsletter", reason: "Asked" }, "p-sam");
+    expect((await repositories.heartbeats.get("default", "p-sam"))?.config.instructions).toBe("The school's newsletter");
+    expect(await repositories.heartbeats.get("default", "operator")).toBeUndefined();
+    await expect(call(HEARTBEAT_STATUS_TOOL_ID, {}, "telegram-1")).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+  });
 
   it("is offered to no heartbeat turn, and a propose is a mutating call the person approves once", async () => {
     expect(policyAllowsTool(HEARTBEAT_TASK_POLICY, HEARTBEAT_STATUS_TOOL_ID)).toBe(false);
@@ -201,6 +211,7 @@ describe("a heartbeat proposed under taint", () => {
     registerHeartbeatTools(registry, {
       repositories,
       principalOf: () => "operator",
+      hasAccount: async (_workspaceId, principalId) => principalId === "p-sam",
       options: HEARTBEAT_PRODUCTION_OPTIONS,
       now: () => new Date(AT),
     });

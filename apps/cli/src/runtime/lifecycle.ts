@@ -159,6 +159,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     ocrLanguageOf,
     wakeRoutines,
     workflow,
+    memberProfileFor,
   } = composed;
   // Reconcile before admissions open: a checkpoint the application never observed
   // is recorded now, and a receipt with no checkpoint behind it is reported
@@ -442,12 +443,13 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       return notes;
     },
     channelPurging,
-    toolRulesInForce: async (workspaceId) => [
+    toolRulesInForce: async (workspaceId, principalId) => [
       ...SHIPPED_TOOL_RULES,
       // What a group or another person's chat is held to; a flag's tools say where they are lifted.
       ...messagingProfileRules([], options.messagingAllowTools ?? []),
+      ...(principalId === undefined ? [] : await memberProfileFor(workspaceId, principalId)),
       ...flagAllowRules(options.approvalExemptTools ?? []),
-      ...(await persistencePort.repositories.toolPolicy.listRules(workspaceId)),
+      ...(await persistencePort.repositories.toolPolicy.listRules(workspaceId, principalId)),
     ],
     runEventBus,
     inspectHub,

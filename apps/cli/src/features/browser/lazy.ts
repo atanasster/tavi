@@ -156,10 +156,10 @@ export function lazyBrowser(load: () => Promise<BrowserPort>): BrowserPort {
       await (await loadedEngine())?.pendingAction?.(input);
     },
     // The profile is on disk whether or not the engine ran: clearing it loads the engine.
-    async clearProfile(workspaceId) {
+    async clearProfile(workspaceId, whose) {
       const loaded = await browser();
       if (loaded.clearProfile === undefined) throw missing("clearProfile");
-      return await loaded.clearProfile(workspaceId);
+      return await loaded.clearProfile(workspaceId, whose);
     },
     async dispose() {
       disposed = true;

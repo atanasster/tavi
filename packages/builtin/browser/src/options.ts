@@ -9,14 +9,16 @@ import type { ThumbnailPage } from "./thumbnail.js";
 
 export interface PlaywrightBrowserOptions {
   readonly launch?: (options: LaunchOptions) => Promise<Browser>;
-  /** Opens a workspace's persistent profile. Defaults to `launchPersistentChromium`. */
+  /** Opens a persistent profile. Defaults to `launchPersistentChromium`. */
   readonly launchPersistent?: (userDataDir: string, options: LaunchOptions & BrowserContextOptions) => Promise<BrowserContext>;
   /** `headless` (the default) or `headed`: see `identity.ts`. */
   readonly display?: BrowserDisplay;
   /** The locale and timezone the browser reports; without them, Chromium's own. */
   readonly identity?: BrowserIdentity;
-  /** Where a workspace's persistent profile lives; without it, every session starts from a fresh context. */
-  readonly profileDirectory?: (workspaceId: string) => string;
+  /** Where a person's persistent profile in a workspace lives, or the workspace's own; without it, every session starts from a fresh context. */
+  readonly profileDirectory?: (workspaceId: string, principalId?: string) => string;
+  /** The folders that hold every profile of a workspace, for clearing them all; absent, `profileDirectory`'s of the workspace alone. */
+  readonly profileDirectories?: (workspaceId: string) => readonly string[];
   /** Something the browser fell back from (a profile it could not open); ignored when absent. */
   readonly onWarning?: (message: string) => void;
   /**

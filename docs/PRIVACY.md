@@ -119,7 +119,8 @@ the start in a new data directory, under a key in the OS keychain or else in
 encrypt`), approvals, memory and the browser
 profiles (`<data>/browser-profiles/`) are in your data directory. `tavi backup`
 copies the database and files; credentials only with `--include-credentials`,
-and never the credentials key or the browser profiles. The database holds the
+and never the credentials key or the browser profiles. Each person has a browser
+profile of their own, so nobody's agent browses with another's sign-ins. The database holds the
 hash of each person's password, so keep a backup as privately as the data
 directory; `tavi export` leaves the hashes out. A key kept in the OS
 keychain stays on this machine; `tavi credentials key --to-file` moves it into

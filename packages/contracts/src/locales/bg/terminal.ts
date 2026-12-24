@@ -15,7 +15,7 @@ export const terminal = {
   "tui.reason.prompt": "Причина",
 
   "tui.keys.group.allow": "д — разреши {name} за този чат",
-  "tui.keys.group.always": "в — винаги ({name}, във всеки чат)",
+  "tui.keys.group.always": "в — винаги ({name}, и в други чатове)",
   "tui.keys.group.refuse": "н — откажи",
   "tui.keys.group.refuseWhy": "Н — откажи с причина",
   "tui.keys.approve": "д — одобри",

@@ -8,7 +8,7 @@ import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { PageHead, PageNote, Pending } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
-import { BrowserProfile, NoThumbnailHosts } from "./BrowserSettings.js";
+import { BrowserProfile, NoThumbnailHosts, SiteRecipes } from "./BrowserSettings.js";
 import { LoadError } from "./FormParts.js";
 import {
   VideoTools,
@@ -160,7 +160,9 @@ export function GeneralSettings({
       {data.effective.tasksHome === undefined ? null : <TasksHomeChoice answer={data} busy={busy} run={run} />}
       {data.effective.redactToolResults === undefined ? null : <ToolResultRedaction answer={data} busy={busy} run={run} />}
       {data.effective.videoEnabled === undefined || off("tavi.video") ? null : <VideoTools answer={data} busy={busy} run={run} />}
-      {off("tavi.browser") ? null : <BrowserProfile busy={busy} run={run} />}
+      {/* Where people sign in, each clears their own under My account. */}
+      {off("tavi.browser") || household ? null : <BrowserProfile busy={busy} run={run} />}
+      {off("tavi.browser") ? null : <SiteRecipes />}
       <ResetInstance onReset={onReset} household={household} />
     </section>
   );

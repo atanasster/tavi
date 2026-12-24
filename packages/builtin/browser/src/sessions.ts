@@ -9,6 +9,7 @@ import { recordNavigation } from "./navigation.js";
 import { reportHistoryError } from "./observation.js";
 import { isChallengeFrame } from "./blocked.js";
 import { blockOf, trackStatus } from "./page-status.js";
+import { closeIdleProfiles } from "./profiles.js";
 import type { SessionRecord, StoredElementRef, BrowserRuntime } from "./session-types.js";
 import { within, LIVE_BOX_TIMEOUT_MS, TITLE_TIMEOUT_MS, ACTION_TIMEOUT_MS, NAVIGATION_TIMEOUT_MS } from "./timing.js";
 
@@ -254,6 +255,7 @@ export async function closeSession(ctx: BrowserRuntime, session: SessionRecord, 
   } finally {
     await removeStagedUploads(session);
   }
+  if (session.shared) void closeIdleProfiles(ctx, session.workspaceId);
   if (wasOpen && session.historyId !== undefined) ctx.options.live?.closed(session.historyId, reason);
   if (wasOpen && ctx.options.history !== undefined && session.historyId !== undefined) {
     try {

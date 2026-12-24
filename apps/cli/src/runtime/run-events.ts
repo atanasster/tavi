@@ -9,12 +9,13 @@ import { ideaChatEnded } from "../features/ideas/owner.js";
 import { errorMessage } from "@tavi/contracts/util";
 import { withBuiltinAgents } from "../features/agents/builtin.js";
 import { inOperatorDirectChat } from "./chat-scope.js";
-import { messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
+import { MEMBER_PROFILE_RULES, messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
 import type { ResearchToolsContext } from "./research-tools.js";
 
 /** The run event bus and live hub, aborts and admissions, and the messaging tool profile. */
 export function composeRunEvents(composed: ResearchToolsContext) {
-  const { access, browser, clock, late, liveSource, logger, messaging, options, ownerSession, persistencePort, sitePolicy } = composed;
+  const { access, browser, clock, late, liveSource, logger, mayUseHost, messaging, options, ownerSession, persistencePort, sitePolicy } =
+    composed;
 
   /**
    * The daemon's event fan-out.
@@ -109,7 +110,10 @@ export function composeRunEvents(composed: ResearchToolsContext) {
           delegated: true,
         });
   };
-  return { abortRegistry, admissions, liveHub, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
+  // The member profile: whose chat it is decides, whichever way the turn came in.
+  const memberProfileFor = async (workspaceId: string, principalId: string): Promise<readonly ToolRule[]> =>
+    (await mayUseHost(workspaceId, principalId)) ? [] : MEMBER_PROFILE_RULES;
+  return { abortRegistry, admissions, liveHub, memberProfileFor, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
 }
 
 export type RunEventsContext = ResearchToolsContext & ReturnType<typeof composeRunEvents>;

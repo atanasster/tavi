@@ -35,6 +35,7 @@ import {
   BROWSER_CLOSE_REASON_IDLE,
   BROWSER_CLOSE_REASON_RESTART,
   type BrowserPort,
+  type BrowserProfileOwner,
 } from "@tavi/contracts";
 import { errorMessage, definedOnly } from "@tavi/contracts/util";
 import { sleep, prefixedId } from "@tavi/node-kit";
@@ -52,7 +53,7 @@ import { captureForModel, resolveCaptureClip, collectRefMarks, drawMarksOnScreen
 import { readBoundedDownload, sniffDownloadMediaType } from "./download-media.js";
 import { visibleChildFrames, refusedFrames } from "./frames.js";
 import { followClick } from "./interactions.js";
-import { openSessionPage, clearNow } from "./launch.js";
+import { openSessionPage, clearNow, profileKey } from "./launch.js";
 import { liveAction, captureMainPdfNavigation, readPdfBytes, recordNavigation, reportAction, boxOf } from "./navigation.js";
 import { reportHistoryError, blockedHostsOf, refresh, pageSensitivity, refreshIfElementsChanged, withSensitivity } from "./observation.js";
 import {
@@ -83,13 +84,14 @@ import {
   recordInactive,
   removeStagedUploads,
 } from "./sessions.js";
+import { closeIdleProfiles, whileClosing } from "./profiles.js";
 import { within, untilAborted, stopDownload, TITLE_TIMEOUT_MS, pressModeOf } from "./timing.js";
 import { startDownloadMonitor, finishedDownload } from "./transfer.js";
 
 export function portOf(ctx: BrowserRuntime): BrowserPort {
   return {
     async createSession(input: BrowserCreateSessionInput): Promise<BrowserSessionHandle> {
-      const { context, page, shared } = await openSessionPage(ctx, input.workspaceId, input.profile);
+      const { context, page, shared, listed } = await openSessionPage(ctx, input.workspaceId, input.principalId, input.profile);
       const sessionId = `browser-session-${(ctx.counter += 1)}`;
       let historyId: string | undefined;
       if (ctx.options.history !== undefined && input.taskId !== undefined) {
@@ -112,6 +114,7 @@ export function portOf(ctx: BrowserRuntime): BrowserPort {
         epoch: 0,
         url: page.url(),
         workspaceId: input.workspaceId,
+        profileKey: profileKey(ctx, input.workspaceId, input.principalId),
         taskId: input.taskId,
         historyId,
         lastThumbnailAt: undefined,
@@ -154,6 +157,8 @@ export function portOf(ctx: BrowserRuntime): BrowserPort {
         });
       }
       ctx.sessions.set(sessionId, record);
+      listed();
+      void closeIdleProfiles(ctx, input.workspaceId);
       return { sessionId, state: "open" };
     },
 
@@ -831,10 +836,11 @@ export function portOf(ctx: BrowserRuntime): BrowserPort {
             }
           }
         }
+        await Promise.all(ctx.closing.values());
         const opened = [...ctx.profiles.values()];
         ctx.profiles.clear();
         // Best effort: cleanup of something that may already be closed or gone; nothing waits on it.
-        for (const profile of opened) await (await profile.catch(() => undefined))?.close().catch(() => undefined);
+        for (const profile of opened) await (await profile.context.catch(() => undefined))?.close().catch(() => undefined);
         const pending = ctx.browserPromise;
         ctx.browserPromise = undefined;
         // A launch that failed already reported its failure to its own caller; there is nothing to close.
@@ -849,17 +855,8 @@ export function portOf(ctx: BrowserRuntime): BrowserPort {
       }
     },
 
-    async clearProfile(workspaceId: string): Promise<{ readonly closed: number }> {
-      const { promise: cleared, resolve: done } = Promise.withResolvers<void>();
-      const previous = ctx.clearing.get(workspaceId);
-      ctx.clearing.set(workspaceId, cleared);
-      try {
-        await previous;
-        return await clearNow(ctx, workspaceId);
-      } finally {
-        done();
-        if (ctx.clearing.get(workspaceId) === cleared) ctx.clearing.delete(workspaceId);
-      }
+    async clearProfile(workspaceId: string, whose: BrowserProfileOwner = {}): Promise<{ readonly closed: number }> {
+      return await whileClosing(ctx, workspaceId, () => clearNow(ctx, workspaceId, whose));
     },
   };
 }

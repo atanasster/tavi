@@ -54,7 +54,7 @@ client.
 | `provider-bindings.key` | The key that binds credential-backed providers to their approvals. |
 | `web-providers.json` | Web search provider selection. |
 | `plugins/` | Installed and approved plugins, with each worker's home. |
-| `browser-profiles/` | Each workspace's agent browser profile (cookies, sign-ins). |
+| `browser-profiles/` | The agent's browser profiles (cookies, sign-ins): in each workspace one for whoever set Tavi up, and a folder beside it with one for each other person. |
 | `ui/` | Each workspace's session pins, archive and seen marks, as the web UI's sessions panel shows them: the main admin's in a file per workspace, and those of everyone else with an account in a folder beside it, a file per person. |
 | `video/` | `analyzers.json`, your analyser models (`video/models`) and per-run scratch. |
 | `sandbox/`, `sandbox-ca/` | The shell sandbox's state, and the certificate authority its proxy terminates credential hosts' TLS with (no command reads it). |

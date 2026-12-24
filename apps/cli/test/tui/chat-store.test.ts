@@ -526,7 +526,7 @@ describe("the chat store", () => {
     client.store.roundCalls(1, new Set(["call-a", "call-b"]));
     // One decision for the round, offered in the status row.
     expect(client.view().status).toBe(
-      "⏸ round 1: y allows the browser for this chat, a always (the browser, in every chat), n refuses it, N refuses with a reason",
+      "⏸ round 1: y allows the browser for this chat, a always (the browser, in other chats too), n refuses it, N refuses with a reason",
     );
     expect(client.view().decision).toEqual({ taskId: "task-0", steps: 1, scopes: ["once", "session", "always"], scopeGroup: "browser.*" });
     const lines = client.texts();
@@ -534,7 +534,7 @@ describe("the chat store", () => {
     // Every gated call of the round, on the card.
     expect(lines.filter((line) => line.startsWith("  • browser.create_session"))).toHaveLength(2);
     expect(lines).toContain(
-      "  y allows the browser for this chat, a always (the browser, in every chat), n refuses it, N refuses with a reason — or decide it in another terminal: tavi approvals approve|reject task-0",
+      "  y allows the browser for this chat, a always (the browser, in other chats too), n refuses it, N refuses with a reason — or decide it in another terminal: tavi approvals approve|reject task-0",
     );
     expect(client.texts()).toEqual(lines);
     // Sent: not offered again until the owner answers.

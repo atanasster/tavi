@@ -35,6 +35,8 @@ export interface SchedulePrecheckDependencies {
   ) => Promise<{ readonly status: number; readonly text: string }>;
   /** The owner's `--fs-root` rule for a file (`ChatFolders.checkReadableFile`): its real path, or a refusal. */
   readonly checkFile: (path: string) => string;
+  /** Whether the schedule's person may reach the host's files now; absent, everyone may. */
+  readonly mayReadFiles?: (workspaceId: string, principalId: string) => Promise<boolean>;
   /** The owner's site profiles, which a page or feed is held to as any unattended read is (`beforeNavigate`). */
   readonly sites?: Pick<SitePolicy, "beforeNavigate" | "taskEnded">;
   readonly now: () => string;
@@ -62,12 +64,14 @@ export async function precheckSiteRefusal(
  * model-free; it runs no tool. A page or feed is fetched as a watched page is,
  * from its own host only and where its site profile allows an unattended
  * read; a file is read only where the `--fs-root` rule
- * allows, checked again at each read. Anything that stops the read — a refusal,
+ * allows, and for a person who may reach it, checked again at each read. Anything that stops the read — a refusal,
  * an error answer, a file gone — is `failed`, never thrown.
  */
 export function createSchedulePrecheck(deps: SchedulePrecheckDependencies): NonNullable<ScheduleSchedulerDependencies["precheck"]> {
   return async (schedule, precheck, last, signal) => {
     try {
+      if (precheck.kind === "file-changed" && (await deps.mayReadFiles?.(schedule.workspaceId, schedule.principalId)) === false)
+        return { kind: "failed", reason: "a file of the computer Tavi runs on is for this Tavi's admins to watch" };
       if (precheck.kind === "file-changed") return compared(last, await fileFingerprint(deps, precheck.target), deps.now());
       const text = await fetched(deps, schedule, precheck, signal);
       if (precheck.kind === "page-changed") return compared(last, sha256Hex(text.replace(/\s+/g, " ").trim()), deps.now());

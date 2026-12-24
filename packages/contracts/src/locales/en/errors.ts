@@ -9,7 +9,6 @@ export const errors = {
   "error.owner.shuttingDown": "the owner is shutting down",
   "error.task.notFound": "Task {taskId} does not exist",
   "error.approval.notFound": "Approval {approvalId} does not exist",
-  "error.approval.alwaysAdminOnly": "Only an admin can allow it always: that holds for everyone here. Allow it once, or for this chat",
   "error.artifact.notFound": "File {artifactId} does not exist",
   "error.notice.notFound": "Notice {noticeId} does not exist",
   "error.ideas.mainAdminOnly": "Ideas are for the person who set Tavi up: they come from that person's own chats",

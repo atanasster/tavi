@@ -23,7 +23,7 @@ import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { Empty } from "../../ui/Empty.js";
 import { RowAction } from "../../ui/RowAction.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, usePeople, usePerson, useWorkspace } from "../shell/Workspace.js";
 import { AppLink } from "../shell/AppLink.js";
 import { taskPath } from "../shell/route.js";
 import { Command } from "../../ui/Command.js";
@@ -85,6 +85,16 @@ export function PermissionsSettings({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
+  const me = usePerson();
+  const people = usePeople();
+  /** Whose chats alone a rule holds in, where there is anyone else. */
+  const whose = (rule: ToolRule): string | undefined => {
+    if (rule.principalId === undefined || (admin && Object.keys(people ?? {}).length === 0)) return undefined;
+    return rule.principalId === me
+      ? t("settings.permissions.yourChats")
+      : t("settings.permissions.theirChats", { name: people?.[rule.principalId] ?? rule.principalId });
+  };
   const [pointed] = useState(() => highlight ?? (typeof window === "undefined" ? undefined : ruleFromHash(window.location.hash)));
   const rules = useLoaded(() => permissionActions.rules(client, workspaceId));
   const ownRules = (rules.data?.rules ?? []).filter((rule) => rule.source !== "shipped");
@@ -125,6 +135,12 @@ export function PermissionsSettings({
               <span className="badge badge-muted">{t("settings.permissions.allWorkspaces")}</span>
             </>
           ) : null}
+          {whose(rule) === undefined ? null : (
+            <>
+              {" "}
+              <span className="badge badge-muted">{whose(rule)}</span>
+            </>
+          )}
           {RULE_SOURCE_TAGS[rule.source] === undefined ? null : (
             <>
               {" "}
@@ -150,8 +166,9 @@ export function PermissionsSettings({
           </span>
         )}
       </span>
-      {/* The server removes only an allow rule from a page: dropping a deny or ask rule widens what runs unasked. */}
-      {rule.source === "operator" && rule.decision === "allow" ? (
+      {/* The server removes only an allow rule from a page: dropping a deny or ask rule widens what runs unasked. One that
+          holds for everybody is an admin's to remove. */}
+      {rule.source === "operator" && rule.decision === "allow" && (admin || rule.principalId !== undefined) ? (
         <span className="actions">
           <RowAction
             tone="danger"
@@ -226,14 +243,14 @@ export function PermissionsSettings({
     <section className="settings" aria-label={t("settings.permissions.region")}>
       <PageHead className="settings-head" title={t("settings.permissions.title")} description={t("settings.permissions.description")} />
       <Notice>
-        {withParts(t("settings.permissions.howToAdd"), {
+        {withParts(t(admin ? "settings.permissions.howToAdd" : "settings.permissions.howToAddOwn"), {
           add: <Command>tavi permissions add</Command>,
           always: <em>{t("settings.permissions.alwaysAllow")}</em>,
           rm: <Command>tavi permissions rm</Command>,
         })}
       </Notice>
       <PageNote tone={tone} note={note} />
-      {taint === undefined && detector === undefined ? null : (
+      {!admin || (taint === undefined && detector === undefined) ? null : (
         <section className="settings-panel" aria-label={t("settings.permissions.untrustedRegion")}>
           <h2 className="settings-section-title">{t("settings.permissions.untrusted")}</h2>
           <p className="settings-description">

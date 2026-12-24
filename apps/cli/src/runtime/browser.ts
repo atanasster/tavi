@@ -41,7 +41,7 @@ import {
   showSiteNotes,
   type EnabledSiteNote,
 } from "../features/browser/site-notes.js";
-import { browserDisplay, browserProfileDirectory } from "../features/browser/profile.js";
+import { browserDisplay, browserProfileDirectories, browserProfileDirectory } from "../features/browser/profile.js";
 import { createRecipeRecorder } from "../features/browser/site-recipes.js";
 import { registerBrowserTools } from "../features/sandbox/tools.js";
 import type { BrowserBoundary } from "./types.js";
@@ -141,7 +141,7 @@ export async function composeBrowser(composed: SandboxContext) {
           }),
         );
       return host.createOwnerBrowser({
-        // A profile per workspace, the operator's locale and zone, and a browser that says it is Chrome.
+        // A profile per person, the operator's locale and zone, and a browser that says it is Chrome.
         display: browserDisplay(),
         ...(confineBrowser
           ? {
@@ -170,7 +170,13 @@ export async function composeBrowser(composed: SandboxContext) {
             }
           : {}),
         identity: host.ownerBrowserIdentity(),
-        profileDirectory: (workspaceId) => browserProfileDirectory(options.dataDirectory, workspaceId),
+        profileDirectory: (workspaceId, principalId) =>
+          browserProfileDirectory(
+            options.dataDirectory,
+            workspaceId,
+            principalId === late.access.resolveWorkspace(workspaceId)?.principalId ? undefined : principalId,
+          ),
+        profileDirectories: (workspaceId) => browserProfileDirectories(options.dataDirectory, workspaceId),
         onWarning: (message) => logger.warn(message),
         stagingDirectory: ownerStagingDirectory(),
         live,

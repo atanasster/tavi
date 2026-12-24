@@ -49,6 +49,12 @@ export function lastingChatOf(run: CanvasRun, state: Pick<CanvasState, "home" | 
   if (run.toHome === true || (taskId !== undefined && taskId === state.home)) return true;
   return taskId !== undefined && state.directory?.rows.find((row) => row.taskId === taskId)?.origin === "messaging";
 }
+/** Whether a run's chat is another person's: what is allowed there for good is allowed in their chats, not the reader's. */
+export function theirChatOf(run: CanvasRun, state: Pick<CanvasState, "directory">, me: string): boolean {
+  const taskId = run.run.taskId ?? run.continues;
+  const owner = state.directory?.rows.find((row) => row.taskId === taskId)?.principalId;
+  return owner !== undefined && owner !== me;
+}
 /**
  * A person's message, its files as badges under it: a text file inlined in
  * the prompt opens its lines in a dialog (never in the bubble, however long),
@@ -129,6 +135,7 @@ export const RunView = memo(function RunView({
   run,
   timeZone,
   lastingChat = false,
+  theirs = false,
   firstTurn,
   earlierBegins = false,
   connected,
@@ -150,6 +157,8 @@ export const RunView = memo(function RunView({
   readonly timeZone: string | undefined;
   /** A turn of a Home or a messaging conversation's chat, where "Allow for this chat" lasts a day. */
   readonly lastingChat?: boolean;
+  /** The chat is another person's. */
+  readonly theirs?: boolean;
   /** Its first prompt's turn number, written as `data-turn` for the chat panel to find. */
   readonly firstTurn: number;
   /** The first of the turns read back: "Earlier in this chat" marks that one boundary, not each turn. */
@@ -315,7 +324,7 @@ export const RunView = memo(function RunView({
         />
       ) : null}
       <div ref={ask} data-waiting={round === undefined ? undefined : ""}>
-        <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} />
+        <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} theirs={theirs} />
       </div>
       {waiting === undefined ? null : waiting.handoff !== undefined && run.run.taskId !== undefined ? (
         <div data-waiting="">

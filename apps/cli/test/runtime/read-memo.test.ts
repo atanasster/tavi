@@ -5,7 +5,8 @@ import { createOwnerReadMemos } from "../../src/runtime/read-memo.js";
 /** The owner's memos of a turn's repeated reads, and the writes that drop them. */
 
 function harness() {
-  const reads = { settings: 0, delegations: 0, tasks: 0 };
+  const reads = { settings: 0, delegations: 0, tasks: 0, people: 0 };
+  let hub: string | undefined = "hub";
   let origin: string | undefined;
   let delegation: { readonly rootTaskId: string } | undefined;
   let listener: (operation: string, input: unknown) => void = () => {};
@@ -28,6 +29,16 @@ function harness() {
         return origin === undefined ? undefined : { taskId, origin };
       },
     },
+    people: {
+      get: async (_workspaceId: string, principalId: string) => {
+        reads.people += 1;
+        return { principalId, role: principalId === "p-maya" ? "admin" : "member" };
+      },
+      list: async () => {
+        reads.people += 1;
+        return [{ principalId: "p-sam", state: "active", primary: false }];
+      },
+    },
   } as unknown as PersistencePort["repositories"];
   const memos = createOwnerReadMemos(
     {
@@ -35,6 +46,7 @@ function harness() {
         listener = next;
         return () => {};
       },
+      getMeta: async () => hub,
     },
     repositories,
   );
@@ -42,6 +54,9 @@ function harness() {
     memos,
     reads,
     settle: (operation: string) => listener(operation, []),
+    setHub: (next: string) => {
+      hub = next;
+    },
     setOrigin: (next: string) => {
       origin = next;
     },
@@ -52,6 +67,27 @@ function harness() {
 }
 
 describe("createOwnerReadMemos", () => {
+  it("knows who is an admin and who has an account until somebody's row changes or the hub is turned off", async () => {
+    const { memos, reads, settle, setHub } = harness();
+    const said = async () => [
+      await memos.isAdmin("default", "p-sam"),
+      await memos.isAdmin("default", "p-maya"),
+      await memos.hasAccount("default", "p-sam"),
+      await memos.hasAccount("default", "telegram-1"),
+    ];
+    expect(await said()).toEqual([false, true, true, false]);
+    settle("repository.people.get");
+    settle("repository.tasks.admit");
+    await said();
+    expect(reads.people).toBe(3);
+    settle("repository.people.update");
+    await said();
+    expect(reads.people).toBe(6);
+    setHub("solo");
+    settle("store.setMeta");
+    expect(await said()).toEqual([true, true, false, false]);
+  });
+
   it("reads a workspace's settings once until a settings write settles", async () => {
     const { memos, reads, settle } = harness();
     await memos.workspaceSettings.get("default");

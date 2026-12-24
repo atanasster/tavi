@@ -58,7 +58,7 @@ export function closeBrowserSession(client: SettingsClient, workspaceId: string,
 }
 
 /**
- * Forget the workspace's browser profile — the cookies, consent choices and
+ * Forget the reader's own browser profile — the cookies, consent choices and
  * sign-ins the agent's browser keeps — closing its open sessions first.
  */
 export function clearBrowserProfile(client: SettingsClient, workspaceId: string): Promise<Outcome<BrowserClearProfileAnswer>> {

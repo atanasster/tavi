@@ -14,7 +14,7 @@ export const terminal = {
 
   /** A round's keys, as its card and the status row name them: the letters are the ones this language types. */
   "tui.keys.group.allow": "y allows {name} for this chat",
-  "tui.keys.group.always": "a always ({name}, in every chat)",
+  "tui.keys.group.always": "a always ({name}, in other chats too)",
   "tui.keys.group.refuse": "n refuses it",
   "tui.keys.group.refuseWhy": "N refuses with a reason",
   "tui.keys.approve": "y approves it",
@@ -31,10 +31,10 @@ export const terminal = {
    * wider than a terminal's row says them shorter here. English says them as the card does.
    */
   "tui.rowKeys.group.allow": "y allows {name} for this chat",
-  "tui.rowKeys.group.always": "a always ({name}, in every chat)",
+  "tui.rowKeys.group.always": "a always ({name}, in other chats too)",
   /** A grouped round's keys when the row names the group once, ahead of them. */
   "tui.rowKeys.group.allowIt": "y for this chat",
-  "tui.rowKeys.group.alwaysIt": "a always (in every chat)",
+  "tui.rowKeys.group.alwaysIt": "a always (in other chats too)",
   "tui.rowKeys.group.refuse": "n refuses it",
   "tui.rowKeys.group.refuseWhy": "N refuses with a reason",
   "tui.rowKeys.approve": "y approves it",

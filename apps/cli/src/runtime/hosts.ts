@@ -59,6 +59,7 @@ export function composeHosts(composed: FoldersContext) {
     resolvedPlugins,
     store,
     tools,
+    readMemos,
   } = composed;
   // The heartbeat: its providers are installed by their plugins; its host
   // runs in `serve` only, as the `tavi.heartbeat` plugin, and is what Check now and the IPC reach.
@@ -220,10 +221,11 @@ export function composeHosts(composed: FoldersContext) {
   const heartbeatOptions: HeartbeatOptions = heartbeatOptionsFor(
     overrides.heartbeatTiming?.intervalFloorMs ?? HEARTBEAT_PRODUCTION_OPTIONS.floorMs,
   );
-  // Configuring the heartbeat by chat: the operator's, and never a heartbeat turn's.
+  // Configuring the heartbeat by chat: each account holder's own, and never a heartbeat turn's.
   registerHeartbeatTools(tools, {
     repositories: persistencePort.repositories,
     principalOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
+    hasAccount: readMemos.hasAccount,
     options: heartbeatOptions,
     now: () => new Date(clock.now()),
   });

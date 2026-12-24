@@ -133,7 +133,12 @@ describe("the settings views", () => {
         <Settings view="credentials" account={account} />
       </WorkspaceProvider>,
     );
-    expect(shell.match(/center-nav-label">[^<]*/gu)?.map((label) => label.split(">")[1])).toEqual(["My account", "My devices", "Memory"]);
+    expect(shell.match(/center-nav-label">[^<]*/gu)?.map((label) => label.split(">")[1])).toEqual([
+      "My account",
+      "My devices",
+      "Permissions",
+      "Memory",
+    ]);
     expect(shell).toContain('aria-current="page"');
     expect(shell).toContain("<h1>My account</h1>");
     for (const absent of ["Credentials", "Our home"]) expect(shell).not.toContain(absent);

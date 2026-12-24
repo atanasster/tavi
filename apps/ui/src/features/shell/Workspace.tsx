@@ -77,10 +77,6 @@ export function usePerson(): string {
   return useContext(PersonContext);
 }
 
-/** The scopes an approval can be given for by whoever answers it: "always" is a rule for the household, so an admin's. */
-export const scopesFor = <S extends string>(admin: boolean, scopes: readonly S[]): readonly S[] =>
-  admin ? scopes : scopes.filter((scope) => scope !== "always");
-
 /**
  * Whether the page's person may change what the household shares: its models, apps, rules and settings.
  * The owner refuses a member's request for those, so a view offers them to an admin only.

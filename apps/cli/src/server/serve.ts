@@ -1906,7 +1906,7 @@ function browserDependencies(
         }),
     ...(runtime.browser.clearProfile === undefined
       ? {}
-      : { clearProfile: (workspaceId: string) => runtime.browser.clearProfile?.(workspaceId) ?? Promise.resolve({ closed: 0 }) }),
+      : { clearProfile: (workspaceId, whose) => runtime.browser.clearProfile?.(workspaceId, whose) ?? Promise.resolve({ closed: 0 }) }),
   };
 }
 
@@ -4053,6 +4053,7 @@ async function dispatchCommand(
           now: () => runtime.clock.now(),
           chatGrants: runtime.chatGrants,
           principalId: listedFor(viewer, value.workspaceId),
+          removesOwnOnly: caller.via === "sign-in" && caller.role !== "admin",
           fromBridge: isPage(caller),
           via: isPage(caller) ? "bridge" : "ipc",
         },
@@ -4743,7 +4744,13 @@ async function dispatchCommand(
         motionCommand: async (workspace, motion, locale) => {
           const link = motionLinks.get(runtime);
           if (link === undefined) return false;
-          if (!motionAllowedBy(await runtime.toolRulesInForce(workspace), motion.toolId)) return false;
+          if (
+            !motionAllowedBy(
+              await runtime.toolRulesInForce(workspace, runtime.access.resolveWorkspace(workspace)?.principalId),
+              motion.toolId,
+            )
+          )
+            return false;
           // Said as it starts. It stops with a spoken stop, talking over it, or shutdown; how else it ends is said
           // once the controller says so, since no turn is waiting to hear it.
           const signal = AbortSignal.any([state.shutdown.signal, spokenMoveStop(runtime).signal]);

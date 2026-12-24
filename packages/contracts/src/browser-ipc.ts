@@ -70,10 +70,15 @@ export const BrowserPayloadSchema = z.discriminatedUnion("action", [
     workspaceId: IdSchema.optional(),
     host: z.string().min(1).max(253),
   }),
-  /** Forget the workspace's browser profile — cookies, consent choices, logins — closing its open sessions first. */
+  /**
+   * Forget the browser profile of whoever asks — cookies, consent choices,
+   * logins — closing its open sessions first; with `everyone`, every person's
+   * in the workspace.
+   */
   z.strictObject({
     action: z.literal("clear-profile"),
     workspaceId: IdSchema.optional(),
+    everyone: z.literal(true).optional(),
   }),
   z.strictObject({
     action: z.literal("visits"),
