@@ -562,8 +562,7 @@ export function composeWorkflow(composed: AskingContext) {
     routed === undefined
       ? undefined
       : {
-          checkpoints: routed.checkpoints,
-          ...(routed.openHome === undefined ? {} : { openHome: routed.openHome }),
+          ...routed,
           admit: async (input, invokeOptions) => {
             const scheduling = late.scheduleDependencies;
             if (scheduling === undefined) return routed.admit(input, invokeOptions);

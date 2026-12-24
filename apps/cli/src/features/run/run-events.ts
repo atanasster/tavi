@@ -768,8 +768,7 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
   };
 
   return {
-    checkpoints: workflow.checkpoints,
-    ...(workflow.openHome === undefined ? {} : { openHome: workflow.openHome }),
+    ...workflow,
 
     async admit(input: AdmitInput, invokeOptions?: WorkflowInvokeOptions): Promise<AdmissionResult> {
       /** Known up front for a resume; for a start, once the task row exists. */

@@ -6,6 +6,7 @@ import { type BaseCheckpointSaver, ERROR, INTERRUPT, RESUME, emptyCheckpoint } f
 import { expect, it, afterEach } from "vitest";
 import { temporaryDirectories } from "@tavi/test-support";
 import { AsyncCheckpointSaver } from "../src/workflow/checkpoint.js";
+import { latestCheckpointOf, listCheckpoints } from "../src/workflow/graph.js";
 import { DatabaseClient } from "../../runtime/src/persistence/client.js";
 
 const directories = temporaryDirectories();
@@ -333,5 +334,40 @@ it("per-channel checkpoints send only the channels a step changed", async () => 
     expect(perChannel?.bytes ?? Number.POSITIVE_INFINITY).toBeLessThan((inline?.bytes ?? 0) * 0.6);
   } finally {
     await client.close();
+  }
+});
+
+it.each([
+  ["pinned", false],
+  ["worker", false],
+  ["worker", true],
+] as const)("knows when a thread was last written, from the %s saver's rows (per-channel checkpoints: %s)", async (kind, channelBlobs) => {
+  const directory = directories.create("tavi-graph-time-");
+  const path = join(directory, "db.sqlite");
+  const client = await DatabaseClient.open({ databasePath: path });
+  const native = new Database(path);
+  const worker = new AsyncCheckpointSaver(client.checkpoints, undefined, { channelBlobs });
+  const saver = kind === "pinned" ? new SqliteSaver(native) : worker;
+  try {
+    const graph = new StateGraph(Annotation.Root({ said: Annotation<string>() }))
+      .addNode("say", ({ said }) => ({ said: `${said}!` }))
+      .addEdge(START, "say")
+      .addEdge("say", END)
+      .compile({ checkpointer: saver });
+    const before = Date.now();
+    await graph.invoke({ said: "hello" }, { configurable: { thread_id: "conversation" } });
+    const after = Date.now();
+    const rows = await listCheckpoints(worker, "conversation", 10);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const { createdAt } of rows) {
+      expect(Date.parse(createdAt ?? "")).toBeGreaterThanOrEqual(before);
+      expect(Date.parse(createdAt ?? "")).toBeLessThanOrEqual(after);
+    }
+    expect((await latestCheckpointOf(worker, "conversation"))?.createdAt).toBe(rows[0]?.createdAt);
+    expect(await latestCheckpointOf(worker, "none")).toBeUndefined();
+  } finally {
+    await worker.close();
+    await client.close();
+    native.close();
   }
 });

@@ -102,7 +102,7 @@ import {
 } from "../features/device/motion.js";
 import { MOTION_GOAL_TIMEOUT_MS, motionAllowedBy, registerMotionTools } from "../features/device/motion-tools.js";
 import { setAttachedDeviceTools } from "../features/device/voice-tools.js";
-import { startHomeIdleFold } from "../features/device/idle-fold.js";
+import { type HomeIdleFoldDependencies, startHomeIdleFold } from "../features/device/idle-fold.js";
 import { type DeviceCommandDependencies, deviceCommand, HELD_RESCORE_MS, rescoreHeld } from "../features/device/owner.js";
 import { speechStream, type SpeechStreamOptions, type SpeechTransform, type SpokenEvents } from "../features/device/speech-stream.js";
 import { fillerChooser } from "../features/device/fillers.js";
@@ -1870,30 +1870,36 @@ function browserDependencies(
   };
 }
 
-/** The device workspace's Home, folded in the background while idle (`voice.sessionIdleMs`), until shutdown. */
-function startDeviceIdleFold(runtime: TaviRuntime, state: DispatchState): void {
+/**
+ * What a look at `workspaceId`'s Home reads and folds it with (`homeIdleFold`); undefined for an owner whose workflow
+ * folds nothing while idle.
+ */
+export function homeIdleFoldDependencies(runtime: TaviRuntime, workspaceId: string): HomeIdleFoldDependencies | undefined {
   const workflow = runtime.workflow;
   const prepare = workflow?.prepareIdleFold;
-  if (workflow === undefined || prepare === undefined) return;
+  if (workflow === undefined || prepare === undefined) return undefined;
   const { repositories } = runtime.store.asPort();
-  const workspaceId = state.target.workspaceId;
-  startHomeIdleFold(
-    {
-      idleMs: async () => voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings),
-      home: async () => {
-        const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
-        const taskId = principalId === undefined ? undefined : await repositories.tasks.homeOf(workspaceId, principalId);
-        const task = taskId === undefined ? undefined : await repositories.tasks.get(taskId);
-        return task === undefined ? undefined : { taskId: task.taskId, threadId: task.threadId };
-      },
-      busy: (taskId) => runtime.abortRegistry.has(taskId),
-      lastWriteAt: async (threadId) => (await workflow.checkpoints.latest(threadId))?.createdAt ?? undefined,
-      prepare: (input) => prepare(input),
-      now: () => Date.parse(runtime.clock.now()),
-      onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+  return {
+    idleMs: async () => voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings),
+    home: async () => {
+      const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+      const taskId = principalId === undefined ? undefined : await repositories.tasks.homeOf(workspaceId, principalId);
+      const task = taskId === undefined ? undefined : await repositories.tasks.get(taskId);
+      return task === undefined ? undefined : { taskId: task.taskId, threadId: task.threadId };
     },
-    state.shutdown.signal,
-  );
+    busy: (taskId) => runtime.abortRegistry.has(taskId),
+    lastWriteAt: async (threadId) => (await workflow.checkpoints.latest(threadId))?.createdAt ?? undefined,
+    prepare: (input) => prepare(input),
+    // The clock checkpoints are stamped by: the owner's own may be stepped (`--simulate`), and theirs is not.
+    now: () => Date.now(),
+    onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
+  };
+}
+
+/** The device workspace's Home, folded in the background while idle (`voice.sessionIdleMs`), until shutdown. */
+function startDeviceIdleFold(runtime: TaviRuntime, state: DispatchState): void {
+  const deps = homeIdleFoldDependencies(runtime, state.target.workspaceId);
+  if (deps !== undefined) startHomeIdleFold(deps, state.shutdown.signal);
 }
 
 /** Whether a call of a registered tool may be approved by voice on a spoken device. */

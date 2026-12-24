@@ -39,17 +39,11 @@ export async function listCheckpoints(
       checkpointId: String(row.config.configurable?.["checkpoint_id"]),
       checkpointNamespace: String(row.config.configurable?.["checkpoint_ns"] ?? ""),
       parentCheckpointId: row.parentConfig?.configurable?.["checkpoint_id"] ?? null,
-      createdAt: readCreatedAt(row.metadata),
+      // LangGraph stamps the checkpoint itself; its metadata carries no time.
+      createdAt: row.checkpoint.ts,
     });
   }
   return rows;
-}
-
-/** Checkpoint metadata carries `created_at` in older saver versions. */
-function readCreatedAt(metadata: unknown): string | null {
-  if (typeof metadata !== "object" || metadata === null) return null;
-  const value = (metadata as { created_at?: unknown }).created_at;
-  return typeof value === "string" ? value : null;
 }
 
 /** The task graph: first, model, approve, tools, review and finalize, and the edges between them. */

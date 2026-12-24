@@ -93,8 +93,7 @@ export function withRoutineCheckpoints(
   },
 ): WorkflowPort {
   return {
-    checkpoints: workflow.checkpoints,
-    ...(workflow.openHome === undefined ? {} : { openHome: workflow.openHome }),
+    ...workflow,
     admit: async (input, options) => {
       if (input.kind !== "deadline" || input.taskId === undefined) return workflow.admit(input, options);
       const held = host.held.get(input.taskId);

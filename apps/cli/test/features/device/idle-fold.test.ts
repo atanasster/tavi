@@ -80,7 +80,12 @@ describe("Home's idle fold on a spoken device", () => {
     busy.state.busy = true;
     await busy.look();
     expect(busy.prepared).toEqual([]);
+    // It wrote nothing as it ended: the quiet still counts from when it was last seen running.
     busy.state.busy = false;
+    busy.state.minutes = 29;
+    await busy.look();
+    expect(busy.prepared).toEqual([]);
+    busy.state.minutes = 30;
     await busy.look();
     expect(busy.prepared).toHaveLength(1);
 

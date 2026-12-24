@@ -37,6 +37,8 @@ export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal
    * time it last saved) folds no turn early, and one stepped back holds no fold off.
    */
   let seen: { readonly write: string; readonly idleMs: number; readonly atMs: number } | undefined;
+  /** When a turn was last seen running: one cut off writes nothing as it ends, so its last write may be long before that. */
+  let busyAtMs: number | undefined;
   let running = false;
   return async () => {
     if (running || signal.aborted) return;
@@ -45,7 +47,11 @@ export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal
       const idleMs = await deps.idleMs();
       if (idleMs <= 0) return;
       const home = await deps.home();
-      if (home === undefined || deps.busy(home.taskId)) return;
+      if (home === undefined) return;
+      if (deps.busy(home.taskId)) {
+        busyAtMs = monotonicMs();
+        return;
+      }
       const lastWrite = await deps.lastWriteAt(home.threadId);
       if (lastWrite === undefined || lastWrite === preparedFor) return;
       if (seen?.write !== lastWrite) {
@@ -54,6 +60,7 @@ export function homeIdleFold(deps: HomeIdleFoldDependencies, signal: AbortSignal
         seen = { write: lastWrite, idleMs: Math.max(0, deps.now() - at), atMs: monotonicMs() };
       }
       if (seen.idleMs + (monotonicMs() - seen.atMs) < idleMs) return;
+      if (busyAtMs !== undefined && monotonicMs() - busyAtMs < idleMs) return;
       preparedFor = lastWrite;
       await deps.prepare({ threadId: home.threadId, signal });
     } catch (error) {

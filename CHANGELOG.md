@@ -57,6 +57,11 @@ change behaviour or stored data.
 
 ### Fixed
 
+- Under `tavi serve --profile device`, Home is folded in the background once it
+  has been quiet for `voice.sessionIdleMs` (10 minutes; `0` never), so the next
+  thing said starts short. The setting was there, and the fold never ran. It
+  waits for a turn that runs or needs your approval, and counts the quiet from
+  the turn's end.
 - A spoken answer gives the numbers it was given. The voice prompt asked the
   model to write them in words, which a small model misspells, above all in
   Bulgarian; it now writes digits (`tavi-voice-2`), and the device says them.
