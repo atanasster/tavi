@@ -445,7 +445,7 @@ describe("tavi channels", () => {
           } as T;
         }
         if (action === "people") {
-          return { people: [], operator: "operator" } as T;
+          return { people: [], me: "operator", household: [] } as T;
         }
         if (action === "pair") {
           return {
@@ -526,7 +526,7 @@ describe("tavi channels", () => {
               ingress: { host: "127.0.0.1", port: 8025 },
             } as T;
           }
-          if (action === "people") return { people: [], operator: "operator" } as T;
+          if (action === "people") return { people: [], me: "operator", household: [] } as T;
           if (action === "pair") {
             return {
               pairingId: "22222222-2222-4222-8222-222222222222",
@@ -584,7 +584,7 @@ describe("tavi channels", () => {
             ingress: { host: "127.0.0.1", port: 8025 },
           } as T;
         }
-        if (action === "people") return { people: [], operator: "operator" } as T;
+        if (action === "people") return { people: [], me: "operator", household: [] } as T;
         if (action === "pair") {
           return {
             pairingId: "33333333-3333-4333-8333-333333333333",
@@ -639,7 +639,7 @@ describe("tavi channels", () => {
               ingress: { host: "127.0.0.1", port: 8025 },
             } as T;
           }
-          if (action === "people") return { people: [], operator: "operator" } as T;
+          if (action === "people") return { people: [], me: "operator", household: [] } as T;
           if (action === "pair") {
             return {
               pairingId: "44444444-4444-4444-8444-444444444444",
@@ -657,6 +657,37 @@ describe("tavi channels", () => {
         },
       ),
     ).rejects.toThrow(/link ID expired/);
+  });
+
+  it.each([
+    ["sam", "p-sam"],
+    ["p-sam", "p-sam"],
+    ["kim", "kim"],
+    ["bo", "bo"],
+  ])("links %s as the person known by that id, or else by that name", async (given, principalId) => {
+    const parsed = parseChannels(["link", "telegram-default", "--principal", given, "--yes"]);
+    if (parsed.command !== "channels" || parsed.channels === undefined) throw new Error("expected channels command");
+    const requests: unknown[] = [];
+    const household = [
+      { principalId: "p-kim", name: "Kim" },
+      { principalId: "p-sam", name: "Sam" },
+      { principalId: "kim", name: "Kim's sister" },
+    ];
+    await runChannelsCli(
+      parsed.channels,
+      async <T>(payload: unknown): Promise<T> => {
+        requests.push(payload);
+        const { action } = payload as { readonly action: string };
+        if (action === "list")
+          return { connections: [{ connectionId: "telegram-default", providerId: "telegram", label: "Telegram" }] } as T;
+        if (action === "people") return { people: [], me: "operator", household } as T;
+        if (action === "pair")
+          return { pairingId: "55555555-5555-4555-8555-555555555555", code: "778899AA", expiresAt: "2026-10-20T10:10:00.000Z" } as T;
+        return (action === "pairing" ? { state: "claimed", sender: "1" } : { ok: true }) as T;
+      },
+      { stdout: () => undefined, stderr: () => undefined, sleep: async () => undefined },
+    );
+    expect(requests).toContainEqual({ action: "pair", workspaceId: "default", connectionId: "telegram-default", principalId });
   });
 });
 

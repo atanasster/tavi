@@ -152,29 +152,28 @@ describe("Settings → People", () => {
   it("makes a new link in place of one that was lost, and says so when it could not", async () => {
     const { asked, press, dialog } = await household({ invites: [invite] });
     await press("Make a new link for Nana");
-    expect(asked).toEqual([
-      { action: "cancel-invite", inviteId: "i1" },
-      { action: "invite", name: "Nana", role: "member" },
-    ]);
+    expect(asked).toEqual([{ action: "invite", name: "Nana", role: "member", replaces: "i1" }]);
     expect(dialog().querySelector("code")?.textContent).toContain(TOKEN);
     const failing = await household({ invites: [invite] }, { refuse: { invite: () => ({ code: "CONFLICT", message: "no" }) } });
     await failing.press("Make a new link for Nana");
-    expect(failing.view.textContent).toContain("The old link was cancelled, and no new one was made");
+    expect(failing.view.textContent).toContain("no");
+    const known = await household({ invites: [{ ...invite, principalId: "ana" }] });
+    await known.press("Make a new link for Nana");
+    expect(known.asked).toEqual([{ action: "invite", name: "Nana", role: "member", personId: "ana", replaces: "i1" }]);
+  });
+
+  it("invites somebody a channel knows as the person they are", async () => {
+    const ana = { person: person("ana", "Ana", { state: "no-sign-in" }), signIns: [] };
+    const { asked, press, inDialog } = await household({ people: [MAYA, ana] });
+    await press("Invite Ana");
+    await inDialog("Make the link");
+    expect(asked).toEqual([{ action: "invite", name: "Ana", role: "member", personId: "ana" }]);
   });
 
   it("keeps an admin's old invite until the password a new one takes was given", async () => {
-    let proven = false;
-    let cancelled = false;
     const refuse: Refusals = {
-      invite: (payload) => {
-        proven ||= (payload as { password?: string }).password !== undefined;
-        if (!proven) return { code: "PASSWORD_NEEDED", message: "type it again" };
-        return cancelled ? undefined : { code: "CONFLICT", message: "There is already an invite for Nana" };
-      },
-      "cancel-invite": () => {
-        cancelled = true;
-        return undefined;
-      },
+      invite: (payload) =>
+        (payload as { password?: string }).password === undefined ? { code: "PASSWORD_NEEDED", message: "type it again" } : undefined,
     };
     const { asked, press, dialog, inDialog, view } = await household({ invites: [{ ...invite, role: "admin" }] }, { refuse });
     await press("Make a new link for Nana");
@@ -186,7 +185,8 @@ describe("Settings → People", () => {
     await fill(dialog().querySelector('input[type="password"]'), "right");
     await inDialog("Go on");
     expect(dialog().querySelector("code")?.textContent).toContain(TOKEN);
-    expect(asked.map(({ action }) => action)).toEqual(["invite", "invite", "invite", "cancel-invite", "invite"]);
+    expect(asked.map(({ action }) => action)).toEqual(["invite", "invite", "invite"]);
+    expect(asked.at(-1)).toMatchObject({ replaces: "i1", password: "right" });
   });
 
   it("signs a person's device out, changes their role and removes them, each once it is sure", async () => {

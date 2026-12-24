@@ -160,10 +160,8 @@ export function ChannelsStep(props: ConnectStepProps) {
   const featured = (props.step.featured ?? [])
     .map((id) => loaded.value.catalog.find((descriptor) => descriptor.providerId === id))
     .filter((descriptor): descriptor is ChannelDescriptor => descriptor !== undefined);
-  const operator = loaded.value.people.operator;
-  const bound = new Set(
-    loaded.value.people.people.filter((person) => person.principalId === operator).map((person) => person.connectionId),
-  );
+  const { me } = loaded.value.people;
+  const bound = new Set(loaded.value.people.people.filter((person) => person.principalId === me).map((person) => person.connectionId));
   const ofFeatured = loaded.value.list.connections.filter(
     (connection) => connection.enabled && featured.some((descriptor) => descriptor.providerId === connection.providerId),
   );
@@ -192,14 +190,14 @@ export function ChannelsStep(props: ConnectStepProps) {
   const pairingOn = added ?? (unpaired === undefined ? undefined : { connectionId: unpaired.connectionId, label: unpaired.label });
   return (
     <div className="welcome-connect">
-      {operator === undefined ? (
+      {me === undefined ? (
         <Notice>{t("welcome.channels.noOperator")}</Notice>
       ) : pairingOn !== undefined ? (
         <PairOperator
           client={client}
           workspaceId={workspaceId}
           channel={pairingOn}
-          principalId={operator}
+          principalId={me}
           onPaired={() => {
             setPairedOn(pairingOn.label);
             void reload();

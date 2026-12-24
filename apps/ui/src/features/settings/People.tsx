@@ -21,7 +21,7 @@ import { InviteDialog, LinkDialog, RoleSelect } from "./InviteDialog.js";
 /** What is open over the page. */
 type Open =
   /** Asked for a name and a role, or, with a `link`, showing the one just made. */
-  | { readonly what: "invite"; readonly name?: string; readonly link?: PeopleLinkResult }
+  | { readonly what: "invite"; readonly person?: Person; readonly link?: PeopleLinkResult }
   | { readonly what: "reset"; readonly link: PeopleLinkResult }
   | { readonly what: "role"; readonly person: Person; readonly role: PersonRole }
   | { readonly what: "remove"; readonly person: Person };
@@ -48,19 +48,11 @@ export function People({ account, origin }: { readonly account: AccountActions; 
           ),
     );
   /** A link is said only when it is made: for one that was lost, another takes its place. */
-  const renew = async ({ id, name, role }: InviteForPerson): Promise<Outcome<undefined>> => {
-    if (role === "admin") {
-      // Asked first: the owner wants the password before it finds the old invite in the way, which still works if none is given.
-      const first = await askHousehold<PeopleLinkResult>({ action: "invite", name, role });
-      if (first.ok) setOpen({ what: "invite", link: first.value });
-      if (first.ok || first.code !== "CONFLICT") return mapOutcome(first, () => undefined);
-    }
-    const cancelled = await askHousehold({ action: "cancel-invite", inviteId: id });
-    if (!cancelled.ok) return cancelled;
-    const made = await askHousehold<PeopleLinkResult>({ action: "invite", name, role });
-    if (!made.ok) return { ok: false, message: translateNow("settings.household.noNewLink", { reason: made.message }) };
-    setOpen({ what: "invite", link: made.value });
-    return { ok: true, value: undefined };
+  const renew = async ({ id, name, role, principalId }: InviteForPerson): Promise<Outcome<undefined>> => {
+    const personId = principalId === null ? {} : { personId: principalId };
+    const made = await askHousehold<PeopleLinkResult>({ action: "invite", name, role, ...personId, replaces: id });
+    if (made.ok) setOpen({ what: "invite", link: made.value });
+    return mapOutcome(made, () => undefined);
   };
   const everyone = data?.people ?? [];
   const accounts = everyone.filter(({ person }) => person.primary || person.state === "active");
@@ -170,7 +162,7 @@ export function People({ account, origin }: { readonly account: AccountActions; 
               <span className="actions">
                 <RowAction
                   aria-label={t("settings.household.inviteLabel", { name: person.name })}
-                  onClick={() => setOpen({ what: "invite", name: person.name })}
+                  onClick={() => setOpen({ what: "invite", person })}
                 >
                   {t("settings.household.inviteThem")}
                 </RowAction>
@@ -233,7 +225,7 @@ export function People({ account, origin }: { readonly account: AccountActions; 
         ))}
       </dl>
       {open?.what === "invite" ? (
-        <InviteDialog name={open.name} link={open.link} askHousehold={askHousehold} origin={origin} onMade={reload} onClose={close} />
+        <InviteDialog person={open.person} link={open.link} askHousehold={askHousehold} origin={origin} onMade={reload} onClose={close} />
       ) : null}
       {open?.what === "reset" ? <LinkDialog link={open.link} origin={origin} onClose={close} /> : null}
       {open?.what === "role" ? (

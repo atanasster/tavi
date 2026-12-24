@@ -77,6 +77,8 @@ export const errors = {
   "error.channels.noConnection": "No such connection in this workspace",
   "error.channels.noConnectionId": "No connection {connectionId} in workspace {workspaceId} (`tavi channels list`)",
   "error.channels.otherChannel": "Connection {connectionId} is a {channel} connection",
+  "error.channels.mainAdminOnly": "{name} set this Tavi up: only they, or the computer it runs on, may allow a sender as them",
+  "error.channels.personRemoved": "{name} ({principalId}) was removed from this Tavi: allow the sender as another person",
   "error.channels.reservedId": "{connectionId} is reserved: the webhook listener's own routes use it",
   "error.channels.enterBeforeEnabling": "Enter {fields} before enabling {channel}.",
   "error.channels.fieldsJoined": "{first} and {last}",

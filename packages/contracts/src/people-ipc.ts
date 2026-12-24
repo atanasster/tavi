@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { HUB_MODES, HubReachSchema, PasswordInputSchema } from "./hub-ipc.js";
+import { HUB_MODES, HubReachSchema } from "./hub-ipc.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
+import { PasswordInputSchema } from "./password-input.js";
 import {
   type InviteForPerson,
   PersonNameSchema,
@@ -58,8 +59,19 @@ export const PeoplePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("set-password"), name: PersonNameSchema, next: PasswordInputSchema }),
   /** Everyone, each one's devices, and the invites still good. */
   z.strictObject({ action: z.literal("list") }),
-  /** A link that makes an account, once. */
-  z.strictObject({ action: z.literal("invite"), name: PersonNameSchema, role: PersonRoleSchema, ...again }),
+  /**
+   * A link that makes an account, once. `personId` is somebody a channel knows already, who then keeps what is theirs;
+   * without it, somebody a channel knows by exactly this name is meant all the same. `replaces` is an invite of theirs
+   * whose link was lost, which stops working once this one is made.
+   */
+  z.strictObject({
+    action: z.literal("invite"),
+    name: PersonNameSchema,
+    role: PersonRoleSchema,
+    personId: IdSchema.optional(),
+    replaces: IdSchema.optional(),
+    ...again,
+  }),
   z.strictObject({ action: z.literal("cancel-invite"), inviteId: IdSchema }),
   /** Another role: the person is signed out everywhere, and signs in to it. */
   z.strictObject({ action: z.literal("role"), personId: IdSchema, role: PersonRoleSchema, ...again }),

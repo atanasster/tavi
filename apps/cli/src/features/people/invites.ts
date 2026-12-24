@@ -13,6 +13,7 @@ import {
   type SignInDevice,
   type SignInEnterResult,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
 
 import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
@@ -48,8 +49,17 @@ interface Made<L extends LinkForPerson> {
 }
 
 export interface Invites {
-  /** Someone new, or someone Tavi knows from a channel by that name, who then keeps what is theirs. */
-  readonly make: (person: { readonly name: string; readonly role: PersonRole }, by: Person) => Promise<Made<InviteForPerson> | IpcRefusal>;
+  /** Someone new, or someone Tavi knows from a channel, by `personId` or that name, who then keeps what is theirs. */
+  readonly make: (
+    person: {
+      readonly name: string;
+      readonly role: PersonRole;
+      readonly personId?: string | undefined;
+      /** An invite of theirs whose link was lost: it stops working once this one is made. */
+      readonly replaces?: string | undefined;
+    },
+    by: Person,
+  ) => Promise<Made<InviteForPerson> | IpcRefusal>;
   /** A link for a person with an account to choose a new password with; one made before it stops working. */
   readonly makeReset: (person: Person, by: Person) => Promise<Made<ResetForPerson> | IpcRefusal>;
   /** The invites still good, the newest first. */
@@ -107,9 +117,11 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
   /** Keep a new link, and answer it with its token; refused when whoever makes it is no admin any more. */
   const keep = async <L extends Omit<LinkForPerson, "usedAt">>(
     link: L,
+    replaces?: string,
   ): Promise<{ readonly invite: L & { usedAt: null }; readonly token: string } | IpcRefusal> => {
     const token = randomBytes(TOKEN_BYTES).toString("base64url");
-    const kept = await people.addInvite({ workspaceId, tokenSha256: sha256Hex(token), invite: link as Omit<Invite, "usedAt"> });
+    const invite = link as Omit<Invite, "usedAt">;
+    const kept = await people.addInvite({ workspaceId, tokenSha256: sha256Hex(token), invite, ...definedOnly({ replaces }) });
     if (!kept) return refuseKeyed("NOT_AUTHORIZED", "error.people.adminOnly");
     return { invite: { ...link, usedAt: null }, token };
   };
@@ -117,22 +129,31 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
   const nameTaken = (name: string): IpcRefusal => refuseKeyed("CONFLICT", "error.people.nameTaken", { name });
 
   return {
-    make: async ({ name, role }, by) =>
+    make: async ({ name, role, personId, replaces }, by) =>
       await alone(async () => {
-        const known = await people.byName(workspaceId, name);
+        const named = await people.byName(workspaceId, name);
+        const known = personId === undefined ? named : await people.get(workspaceId, personId);
+        if (personId !== undefined && (known === undefined || known.state === "removed"))
+          return refuseKeyed("NOT_FOUND", "error.people.notHere");
         if (known !== undefined && (known.primary || known.state !== "no-sign-in")) return nameTaken(known.name);
-        if ((await list()).some((one) => personNameKey(one.name) === personNameKey(name)))
-          return refuseKeyed("CONFLICT", "error.people.invitePending", { name });
-        return await keep({
-          kind: "invite",
-          id: newId("invite"),
-          principalId: known?.principalId ?? null,
-          name,
-          role,
-          createdBy: by.principalId,
-          createdAt: stamp(),
-          expiresAt: stamp(now() + INVITE_MS),
-        } as const);
+        if (named !== undefined && named.principalId !== known?.principalId) return nameTaken(named.name);
+        const waiting = (one: InviteForPerson): boolean =>
+          one.id !== replaces &&
+          (personNameKey(one.name) === personNameKey(name) || (known !== undefined && one.principalId === known.principalId));
+        if ((await list()).some(waiting)) return refuseKeyed("CONFLICT", "error.people.invitePending", { name });
+        return await keep(
+          {
+            kind: "invite",
+            id: newId("invite"),
+            principalId: known?.principalId ?? null,
+            name,
+            role,
+            createdBy: by.principalId,
+            createdAt: stamp(),
+            expiresAt: stamp(now() + INVITE_MS),
+          } as const,
+          replaces,
+        );
       }),
 
     makeReset: async ({ principalId }, by) =>

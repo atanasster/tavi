@@ -7,6 +7,7 @@ import type {
 } from "../internal-contracts.js";
 import {
   TaviError,
+  type BindingNameFrom,
   type InboundEvent,
   type MessagingConversationTask,
   type MessagingIdentityBinding,
@@ -26,6 +27,7 @@ import {
   StoredOutboundMessageSchema,
   StoredSendOutcomeSchema,
 } from "../json-column.js";
+import { knowBoundPerson, nameBindings, removeBindings } from "./bound-people.js";
 import type { StoreContext } from "./context.js";
 
 /** Held messages kept for one unbound sender on one connection: anyone can message a bot, and each one is a row. */
@@ -404,7 +406,7 @@ export class SqliteMessagingIdentityBindingRepository implements MessagingIdenti
     this.#store = store;
   }
 
-  bind(binding: MessagingIdentityBinding): void {
+  bind(binding: MessagingIdentityBinding, nameFrom?: BindingNameFrom): void {
     // Transactional check-then-write: `bind`'s contract needs to distinguish "already bound to this same principal"
     // (idempotent no-op) from "already bound to a DIFFERENT principal"
     // (CONFLICT) — a plain `INSERT ... ON CONFLICT` can express "replace"
@@ -417,6 +419,9 @@ export class SqliteMessagingIdentityBindingRepository implements MessagingIdenti
     // SQLITE_BUSY/constraint failure instead of a typed CONFLICT.
     this.#store.transactionImmediate(() => {
       const existing = this.get(binding.connectionId, binding.externalSenderId);
+      const known = existing === undefined || existing.principalId === binding.principalId;
+      // Whoever a sender is allowed as is one of the household's people, whose name every sender of theirs carries.
+      const displayName = known ? knowBoundPerson(this.#store.handle, binding, nameFrom) : undefined;
       if (existing !== undefined) {
         if (existing.principalId !== binding.principalId) {
           throw new TaviError(
@@ -426,7 +431,7 @@ export class SqliteMessagingIdentityBindingRepository implements MessagingIdenti
         }
         // Identical re-bind: idempotent, matches this file's other ON CONFLICT
         // DO NOTHING precedents — but a name given now replaces the one before.
-        if (binding.displayName !== undefined && binding.displayName !== existing.displayName) this.#nameEverywhere(binding);
+        if (displayName !== undefined && displayName !== existing.displayName) this.#nameEverywhere(binding, displayName);
         return;
       }
       this.#store.handle
@@ -442,17 +447,14 @@ export class SqliteMessagingIdentityBindingRepository implements MessagingIdenti
           principalId: binding.principalId,
           approvedBy: binding.approvedBy,
           createdAt: binding.createdAt,
-          displayName: binding.displayName ?? null,
+          displayName: displayName ?? null,
         });
-      if (binding.displayName !== undefined) this.#nameEverywhere(binding);
+      if (displayName !== undefined) this.#nameEverywhere(binding, displayName);
     });
   }
 
-  /** A person has one name: it is written to every binding of theirs in the workspace. */
-  #nameEverywhere(binding: MessagingIdentityBinding): void {
-    this.#store.handle
-      .prepare(`UPDATE tavi_messaging_identity_bindings SET display_name = ? WHERE workspace_id = ? AND principal_id = ?`)
-      .run(binding.displayName ?? null, binding.workspaceId, binding.principalId);
+  #nameEverywhere(binding: MessagingIdentityBinding, name: string): void {
+    nameBindings(this.#store.handle, binding.workspaceId, binding.principalId, name);
   }
 
   setTrustUnverified(connectionId: string, externalSenderId: string, trust: MessagingTrustUnverified | null): boolean {
@@ -465,9 +467,9 @@ export class SqliteMessagingIdentityBindingRepository implements MessagingIdenti
   }
 
   unbind(connectionId: string, externalSenderId: string): void {
-    this.#store.handle
-      .prepare(`DELETE FROM tavi_messaging_identity_bindings WHERE connection_id = ? AND external_sender_id = ?`)
-      .run(connectionId, externalSenderId);
+    this.#store.transactionImmediate(() => {
+      removeBindings(this.#store.handle, "connection_id = ? AND external_sender_id = ?", connectionId, externalSenderId);
+    });
   }
 
   get(connectionId: string, externalSenderId: string): MessagingIdentityBinding | undefined {

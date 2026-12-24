@@ -2,7 +2,7 @@ import { PERSON_KEEP_DAYS, TaviError, type MemoryServicePort, type PeopleReposit
 import type { DatabaseClient } from "@tavi/runtime";
 
 export interface PersonPurgeDependencies {
-  readonly people: Pick<PeopleRepositoryPort, "list">;
+  readonly people: Pick<PeopleRepositoryPort, "list" | "forgetUnknown">;
   readonly store: Pick<DatabaseClient, "personBelongings" | "purgePerson">;
   readonly memory: Pick<MemoryServicePort, "forget">;
   readonly workspaceIds: () => readonly string[];
@@ -18,11 +18,14 @@ export interface PersonPurgeDependencies {
  * Erases everybody taken out `PERSON_KEEP_DAYS` ago or longer: their chats and memory each as forgetting one does, so
  * nothing kept elsewhere brings them back, then their files, and last every row of theirs, in one go. Stopped midway,
  * the next sweep does what is left: they are here until their last row goes. One that fails holds up nobody else's.
+ * Somebody a channel knew once, with no sender left and no invite still good, is forgotten here too.
  */
 export async function purgeRemovedPeople(deps: PersonPurgeDependencies): Promise<number> {
   const before = new Date(Date.parse(deps.now()) - PERSON_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
   let purged = 0;
   for (const workspaceId of deps.workspaceIds()) {
+    // Whom only an invite kept here, and it ran out.
+    await deps.people.forgetUnknown(workspaceId, deps.now());
     for (const { principalId, removedAt } of await deps.people.list(workspaceId, { removed: true })) {
       if (removedAt === null || removedAt > before) continue;
       const person = { workspaceId, principalId };

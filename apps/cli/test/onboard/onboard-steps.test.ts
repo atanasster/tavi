@@ -490,7 +490,7 @@ describe("the channel step", () => {
         detail: "Bot @tavi_test_bot.",
         setup: { lines: ["Bot @tavi_test_bot."], link: { label: "Open the chat", url: "https://t.me/tavi_test_bot" } },
       },
-      "channels:people": { people: [], operator: "alice" },
+      "channels:people": { people: [], me: "alice", household: [] },
       "workspace-settings:get": { settings: { operatorName: "Alice" }, effective: { timezone: "UTC" } },
       "channels:pair": {
         pairingId: "11111111-1111-4111-8111-111111111111",

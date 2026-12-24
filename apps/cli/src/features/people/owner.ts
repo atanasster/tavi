@@ -53,6 +53,11 @@ export interface PeopleOwner {
   /** Who a request that names a person is from: refused, before anything is run, when they are not signed in on its device. */
   readonly callerOf: (named: IpcCaller) => Promise<Caller | IpcRefusal>;
   readonly people: (payload: PeoplePayload, caller: Caller) => Promise<IpcAnswer<unknown>>;
+  /**
+   * Why a caller may not let a sender on a channel speak as a person: nothing, when they may. Whoever speaks as somebody
+   * with an account reads their chats, so it takes what a link for a new password takes.
+   */
+  readonly refusedToSpeakFor: (principalId: string, caller: Caller, password: string | undefined) => Promise<IpcRefusal | undefined>;
   readonly signIn: (
     payload: SignInPayload,
     from: { readonly connection: IpcConnection; readonly requestId: string },
@@ -247,6 +252,15 @@ export function createPeopleOwner({
           return { ok: true, result: {} };
         }
       }
+    },
+
+    refusedToSpeakFor: async (principalId, caller, password) => {
+      if (caller.via !== "sign-in" || caller.principalId === principalId) return undefined;
+      const whose = await people.get(workspaceId, principalId);
+      if (whose === undefined || (!whose.primary && whose.state !== "active")) return undefined;
+      if (whose.primary) return refuseKeyed("NOT_AUTHORIZED", "error.channels.mainAdminOnly", { name: whose.name });
+      const asking = await personOf(caller);
+      return asking === undefined ? refuseKeyed("NOT_FOUND", "error.people.noAccounts") : await unproven(caller, asking, password);
     },
 
     signIn: async (payload, { connection, requestId }) => {

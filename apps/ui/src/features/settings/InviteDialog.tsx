@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 
-import { linkPath, type PeopleLinkResult, type PersonRole } from "@tavi/contracts";
+import { linkPath, type PeopleLinkResult, type Person, type PersonRole } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
 import { localDay } from "../../lib/time.js";
@@ -16,7 +16,7 @@ import { LinkAddressChoice, useLinkAddress } from "./LinkAddress.js";
 
 /** Invite someone: a name and a role, then a link to send them or to scan off this screen. */
 export function InviteDialog({
-  name: given = "",
+  person,
   link: made,
   askHousehold,
   onMade,
@@ -24,7 +24,7 @@ export function InviteDialog({
   origin,
 }: {
   /** Somebody Tavi knows from a channel already. */
-  readonly name?: string | undefined;
+  readonly person?: Pick<Person, "principalId" | "name"> | undefined;
   /** An invite made already: its link is shown at once. */
   readonly link?: PeopleLinkResult | undefined;
   readonly askHousehold: AskHousehold;
@@ -35,7 +35,7 @@ export function InviteDialog({
   readonly origin?: string | undefined;
 }) {
   const t = useT();
-  const [name, setName] = useState(given);
+  const [name, setName] = useState(person?.name ?? "");
   const [role, setRole] = useState<PersonRole>("member");
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -49,7 +49,12 @@ export function InviteDialog({
   };
   const invite = async (): Promise<void> =>
     await work(async () => {
-      const answer = await askHousehold<PeopleLinkResult>({ action: "invite", name: name.trim(), role });
+      const answer = await askHousehold<PeopleLinkResult>({
+        action: "invite",
+        name: name.trim(),
+        role,
+        ...(person === undefined ? {} : { personId: person.principalId }),
+      });
       if (!answer.ok) return answer.message;
       setLink(answer.value);
       onMade();

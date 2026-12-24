@@ -11,8 +11,9 @@ import {
 import { Modal } from "../../ui/Modal.js";
 import { BusyFieldset, Failure, Pending, StatusNote } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
-import { NO_PERSON, personPayload, PersonFields } from "./ChannelPeople.js";
+import { NO_PERSON, personNamed, personPayload, PersonFields } from "./ChannelPeople.js";
 import { request } from "./channels-api.js";
+import { useProven } from "./household-api.js";
 import { readStoredJson, writeStoredJson } from "../../lib/storage.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
@@ -51,7 +52,7 @@ export function TestSend({
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   const [people, setPeople] = useState<ChannelsPeopleAnswer["people"]>();
-  const [operator, setOperator] = useState<string>();
+  const [known, setKnown] = useState<Pick<ChannelsPeopleAnswer, "me" | "household">>({ household: [] });
   const [last] = useState(() => readLastRecipient(workspaceId, connection.connectionId));
   const [person, setPerson] = useState(OTHER_RECIPIENT);
   const [to, setTo] = useState(last?.direct === false ? last.to : "");
@@ -70,7 +71,7 @@ export function TestSend({
     }
     const own = answer.value.people.filter((candidate) => candidate.connectionId === connection.connectionId);
     setPeople(own);
-    setOperator(answer.value.operator);
+    setKnown(answer.value);
     return own;
   }, [client, workspaceId, connection.connectionId]);
   useEffect(() => {
@@ -178,7 +179,7 @@ export function TestSend({
           connectionId={connection.connectionId}
           sender={allowable}
           descriptor={descriptor}
-          operator={operator}
+          known={known}
           onAllowed={(note) => {
             setSent(undefined);
             setResult(note);
@@ -194,17 +195,18 @@ function AllowFromTest({
   connectionId,
   sender,
   descriptor,
-  operator,
+  known,
   onAllowed,
 }: {
   connectionId: string;
   sender: string;
   descriptor: ChannelDescriptor;
-  operator: string | undefined;
+  known: Pick<ChannelsPeopleAnswer, "me" | "household">;
   onAllowed: (note: string) => void;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const { askProven, dialog } = useProven();
   const [person, setPerson] = useState(NO_PERSON);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -212,32 +214,46 @@ function AllowFromTest({
     if (busy) return;
     setBusy(true);
     setFailure(undefined);
-    const answer = await request(client, { action: "allow", workspaceId, connectionId, sender, ...personPayload(person, descriptor) });
+    const answer = await askProven((password) =>
+      request(client, {
+        action: "allow",
+        workspaceId,
+        connectionId,
+        sender,
+        ...personPayload(person, descriptor),
+        ...(password === undefined ? {} : { password }),
+      }),
+    );
     setBusy(false);
     if (!answer.ok) {
       setFailure(answer.message);
       return;
     }
-    onAllowed(t("settings.testSend.allowed", { principal: person.principal.trim(), senderLabel: descriptor.sender.label, sender }));
+    onAllowed(
+      t("settings.testSend.allowed", { principal: personNamed(person, known.household), senderLabel: descriptor.sender.label, sender }),
+    );
   };
   return (
-    <form
-      className="settings-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void allow();
-      }}
-    >
-      <BusyFieldset busy={busy} className="settings-fields">
-        <p className="settings-description">{t("settings.testSend.allowPrompt", { sender, senderLabel: descriptor.sender.label })}</p>
-        <PersonFields descriptor={descriptor} value={person} onChange={setPerson} operator={operator} />
-        <div className="actions">
-          <Button variant="primary" type="submit">
-            {busy ? t("ui.parts.saving") : t("settings.testSend.allow")}
-          </Button>
-        </div>
-        <Failure message={failure} />
-      </BusyFieldset>
-    </form>
+    <>
+      <form
+        className="settings-panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void allow();
+        }}
+      >
+        <BusyFieldset busy={busy} className="settings-fields">
+          <p className="settings-description">{t("settings.testSend.allowPrompt", { sender, senderLabel: descriptor.sender.label })}</p>
+          <PersonFields descriptor={descriptor} value={person} onChange={setPerson} me={known.me} household={known.household} />
+          <div className="actions">
+            <Button variant="primary" type="submit">
+              {busy ? t("ui.parts.saving") : t("settings.testSend.allow")}
+            </Button>
+          </div>
+          <Failure message={failure} />
+        </BusyFieldset>
+      </form>
+      {dialog}
+    </>
   );
 }

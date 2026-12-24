@@ -18,6 +18,7 @@ import {
 
 import type { PeopleRepositoryPort } from "../internal-contracts.js";
 import type { Database } from "../sqlite-loader.js";
+import { forgetUnknownPeople, nameBindings } from "./bound-people.js";
 
 interface PersonRow {
   readonly principal_id: string;
@@ -162,24 +163,30 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
       throw new TaviError("CONFLICT", "the main admin can be neither removed nor made a member");
     if ((next.state === "removed") !== (next.removedAt !== null))
       throw new TaviError("INVALID_INPUT", "a person is removed at a time, and only a removed one has it");
-    this.#write(next.name, () =>
-      this.#db()
-        .prepare(
-          `UPDATE tavi_people SET name = ?, name_key = ?, role = ?, state = ?, language = ?, timezone = ?, removed_at = ?
+    const db = this.#db();
+    // Whoever has an account goes by its name on their channels too.
+    const renamed = next.state === "active" && (current.state !== "active" || next.name !== current.name);
+    db.transaction(() => {
+      this.#write(next.name, () =>
+        db
+          .prepare(
+            `UPDATE tavi_people SET name = ?, name_key = ?, role = ?, state = ?, language = ?, timezone = ?, removed_at = ?
             WHERE workspace_id = ? AND principal_id = ?`,
-        )
-        .run(
-          next.name,
-          personNameKey(next.name),
-          next.role,
-          next.state,
-          next.language,
-          next.timezone,
-          next.removedAt,
-          ref.workspaceId,
-          ref.principalId,
-        ),
-    );
+          )
+          .run(
+            next.name,
+            personNameKey(next.name),
+            next.role,
+            next.state,
+            next.language,
+            next.timezone,
+            next.removedAt,
+            ref.workspaceId,
+            ref.principalId,
+          ),
+      );
+      if (renamed) nameBindings(db, ref.workspaceId, ref.principalId, next.name);
+    })();
     return next;
   }
 
@@ -301,12 +308,21 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
     return rows.map((row) => row.id);
   }
 
-  addInvite(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly invite: Omit<Invite, "usedAt"> }): boolean {
+  addInvite(input: {
+    readonly workspaceId: string;
+    readonly tokenSha256: string;
+    readonly invite: Omit<Invite, "usedAt">;
+    readonly replaces?: string;
+  }): boolean {
     const value = InviteSchema.parse({ ...input.invite, usedAt: null });
     const db = this.#db();
     return db.transaction(() => {
       const by = { workspaceId: input.workspaceId, principalId: value.createdBy };
       if (!this.#isAdmin(by)) return false;
+      if (input.replaces !== undefined) this.#useUp(input.workspaceId, input.replaces, value.createdAt);
+      // Allowed on a channel by that name since the invite was asked for: it is theirs.
+      const named = value.kind === "invite" && value.principalId === null ? this.byName(input.workspaceId, value.name) : undefined;
+      const known = named?.state === "no-sign-in" && !named.primary ? named.principalId : null;
       db.prepare(
         `INSERT INTO tavi_invites (id, token_sha256, workspace_id, kind, principal_id, name, role, created_by, created_at, expires_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -315,7 +331,7 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
         input.tokenSha256,
         input.workspaceId,
         value.kind,
-        value.principalId,
+        value.principalId ?? known,
         value.name,
         value.role,
         value.createdBy,
@@ -373,11 +389,24 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
   }
 
   cancelInvite(workspaceId: string, id: string, now: string): boolean {
-    return (
-      this.#db()
-        .prepare("UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND id = ? AND used_at IS NULL")
-        .run(now, workspaceId, id).changes > 0
-    );
+    return this.#db().transaction(() => {
+      const principalId = this.#useUp(workspaceId, id, now);
+      if (principalId === undefined) return false;
+      if (principalId !== null) forgetUnknownPeople(this.#db(), workspaceId, now, principalId);
+      return true;
+    })();
+  }
+
+  forgetUnknown(workspaceId: string, now: string): number {
+    return forgetUnknownPeople(this.#db(), workspaceId, now);
+  }
+
+  /** Uses a link up, and answers whom it was for: `null` for somebody not known here, nothing when it was not good. */
+  #useUp(workspaceId: string, id: string, now: string): string | null | undefined {
+    const row = this.#db()
+      .prepare("UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND id = ? AND used_at IS NULL RETURNING principal_id")
+      .get(now, workspaceId, id) as Pick<InviteRow, "principal_id"> | undefined;
+    return row?.principal_id;
   }
 
   /** Names the person in the files they sent that no chat took: until now their account on a channel said whose those are. */

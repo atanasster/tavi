@@ -365,7 +365,6 @@ export const settings = {
   "settings.household.invited": "Invited. The link ends on {date}",
   "settings.household.newLink": "New link",
   "settings.household.newLinkLabel": "Make a new link for {name}",
-  "settings.household.noNewLink": "The old link was cancelled, and no new one was made: {reason}",
   "settings.household.cancelInvite": "Cancel invite",
   "settings.household.cancelLabel": "Cancel {name}'s invite",
   "settings.household.cancelled": "{name}'s invite is cancelled: its link no longer works.",
@@ -1061,6 +1060,10 @@ export const settings = {
   "settings.people.thisIsMe": "This is me",
   "settings.people.thisIsMeHelp":
     "Your own account on this channel: its chats join yours in Tavi, and you approve its actions right in the chat.",
+  "settings.people.who": "Who is this?",
+  "settings.people.someoneNew": "Someone new",
+  "settings.people.whoHelp":
+    "Choose somebody Tavi knows here, and what they write on this channel is theirs, with their own chats and memory.",
   "settings.people.personId": "Person ID",
   "settings.people.personIdPlaceholder": "e.g. sam",
   "settings.people.personIdHelp":

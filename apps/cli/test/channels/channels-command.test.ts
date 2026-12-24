@@ -13,7 +13,7 @@ import type {
 import { temporaryDirectories, fakeFetch } from "@tavi/test-support";
 
 import { channelSecretRef } from "../../src/features/channels/settings.js";
-import { channelsCommand, type ChannelsCommandDependencies } from "../../src/features/channels/owner.js";
+import { channelsCommand, newlySpokenFor, type ChannelsCommandDependencies } from "../../src/features/channels/owner.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import {
@@ -328,13 +328,13 @@ describe("the channels command", () => {
     expect((await run<ChannelsListAnswer>({ action: "list", workspaceId: "default" })).connections).toEqual([]);
     // Nobody reaches the agent through it, and what was left pending on it is settled as uncertain.
     expect((await run<{ people: unknown[] }>({ action: "people", workspaceId: "default" })).people).toEqual([]);
-    // The operator's own principal comes with it, for allowing a sender as them ("This is me").
+    // Whoever asks is named by their principal, for allowing a sender as them ("This is me").
     expect(
       await run(
         { action: "people", workspaceId: "default" },
-        { operatorOf: (workspaceId) => (workspaceId === "default" ? "operator" : undefined) },
+        { askerOf: (workspaceId) => (workspaceId === "default" ? "operator" : undefined) },
       ),
-    ).toEqual({ people: [], operator: "operator" });
+    ).toEqual({ people: [], me: "operator", household: [{ principalId: "operator", name: "Admin" }] });
     expect(await outbox.get("stuck")).toMatchObject({
       state: "resolved",
       outcome: { status: "uncertain", parts: [{ error: "connection deleted before the send was confirmed" }] },
@@ -484,6 +484,53 @@ describe("the channels command", () => {
     await expect(run({ action: "revoke", workspaceId: "default", connectionId: chat.connectionId, sender: "42" })).rejects.toThrow(
       /No matching allowed person/,
     );
+  });
+
+  it("records which admin allowed a sender and trusted them, and allows nobody as somebody who was removed", async () => {
+    const { run, runtime } = await owner();
+    const mail = await run<ChannelsSaveAnswer>({
+      action: "save",
+      workspaceId: "default",
+      providerId: "mailgun",
+      enabled: false,
+      settings: { domain: "mg.example.com" },
+    });
+    const { people, messagingIdentityBindings: bindings } = runtime.store.asPort().repositories;
+    const at = { workspaceId: "default", connectionId: mail.connectionId };
+    const sender = "ana@example.com";
+    await run({ action: "allow", ...at, sender, principalId: "ana", trustUnverified: true }, { approver: "person:Sam" });
+    expect(await bindings.get(mail.connectionId, sender)).toMatchObject({
+      approvedBy: "person:Sam",
+      trustUnverified: { setBy: "person:Sam" },
+    });
+    const leo = { workspaceId: "default", principalId: "leo" };
+    await people.add({ ...leo, name: "Leo", role: "member", state: "active", now: "2026-03-01T00:00:00.000Z" });
+    await people.update(leo, { state: "removed", removedAt: "2026-03-02T00:00:00.000Z" });
+    const refused = { code: "CONFLICT", i18n: { key: "error.channels.personRemoved" } };
+    await expect(run({ action: "allow", ...at, sender: "leo@example.com", principalId: "leo" })).rejects.toMatchObject(refused);
+    const listening = { configured: () => runtime.channels.configured(), list: () => [] };
+    await expect(run({ action: "pair", ...at, principalId: "leo" }, { channels: listening })).rejects.toMatchObject(refused);
+  });
+
+  it("asks who speaks for whom only of a sender not allowed as them yet, or trusted anew", async () => {
+    const { run, runtime } = await owner();
+    const { messagingIdentityBindings: bindings } = runtime.store.asPort().repositories;
+    const chat = await run<ChannelsSaveAnswer>({
+      action: "save",
+      workspaceId: "default",
+      providerId: "telegram",
+      enabled: false,
+      settings: {},
+    });
+    const at = { workspaceId: "default", connectionId: chat.connectionId, principalId: "ana" };
+    const allow = { action: "allow", ...at, sender: "42" } as const;
+    expect(await newlySpokenFor(bindings, allow)).toBe("ana");
+    expect(await newlySpokenFor(bindings, { action: "pair", ...at })).toBe("ana");
+    await run(allow);
+    expect(await newlySpokenFor(bindings, { ...allow, trustUnverified: false })).toBeUndefined();
+    expect(await newlySpokenFor(bindings, { ...allow, trustUnverified: true })).toBe("ana");
+    expect(await newlySpokenFor(bindings, { ...allow, principalId: "bo" })).toBe("bo");
+    expect(await newlySpokenFor(bindings, { action: "people", workspaceId: "default" })).toBeUndefined();
   });
 
   it("pairs a person by a code they send, allowed only once the operator confirms who sent it", async () => {

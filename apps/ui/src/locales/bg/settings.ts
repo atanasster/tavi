@@ -373,7 +373,6 @@ export const settings = {
   "settings.household.invited": "Има покана. Връзката важи до {date}",
   "settings.household.newLink": "Нова връзка",
   "settings.household.newLinkLabel": "Създай нова връзка за {name}",
-  "settings.household.noNewLink": "Старата връзка е отменена, а нова не е създадена: {reason}",
   "settings.household.cancelInvite": "Отмени поканата",
   "settings.household.cancelLabel": "Отмени поканата на {name}",
   "settings.household.cancelled": "Поканата на {name} е отменена: връзката ѝ вече не работи.",
@@ -1067,6 +1066,10 @@ export const settings = {
   "settings.people.thisIsMe": "Това съм аз",
   "settings.people.thisIsMeHelp":
     "Твоят акаунт в този канал: чатовете му се присъединяват към твоите в Tavi, а действията му одобряваш направо в чата.",
+  "settings.people.who": "Кой е това?",
+  "settings.people.someoneNew": "Някой нов",
+  "settings.people.whoHelp":
+    "Избери човек, когото Tavi познава тук, и писаното от него в този канал ще е негово, със своите му чатове и памет.",
   "settings.people.personId": "ID на човека",
   "settings.people.personIdPlaceholder": "напр. sam",
   "settings.people.personIdHelp":

@@ -1150,6 +1150,9 @@ interface MessagingOutboxRepositoryPortDefinition {
 
 export type MessagingOutboxRepositoryPort = AsyncRepository<MessagingOutboxRepositoryPortDefinition>;
 
+/** Who chose the name a sender is allowed under: an admin of the home, or the sender, on the platform. */
+export type BindingNameFrom = "admin" | "sender";
+
 /**
  * Durable storage for `MessagingIdentityBinding` rows. `bind`'s refusal on
  * a conflicting rebind is the concrete
@@ -1182,8 +1185,11 @@ interface MessagingIdentityBindingRepositoryPortDefinition {
    * `MemoryActor` whose `workspaceId` disagrees with the
    * connection the event arrived on. Higher-level callers (`channels allow`,
    * `confirm-pair`) verify the connection's workspace before calling `bind`.
+   *
+   * `nameFrom` says who chose `binding.displayName`, an admin unless given: a sender's own word names only somebody
+   * nobody named.
    */
-  bind(binding: MessagingIdentityBinding): void;
+  bind(binding: MessagingIdentityBinding, nameFrom?: BindingNameFrom): void;
   /**
    * Turns a binding's `trustUnverified` override on (`trust`) or off
    * (`null`). Returns false, changing nothing, when the pair is not bound: an

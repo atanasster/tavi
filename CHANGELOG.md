@@ -22,6 +22,12 @@ change behaviour or stored data.
   or a QR code, see who is signed in and where, change a role, send a link for a
   new password, and take someone out. The link opens a page where its person
   chooses a password and is in.
+- Whoever you allow on a messaging channel is one of the people Tavi knows: Settings
+  → Allowed people offers them by name, and an invite from Settings → People gives
+  them an account with the chats and memory they already have. *This is me* there
+  is whoever is signed in. `tavi channels link --principal` takes a name too. Allowing
+  a sender as somebody else's account asks an admin for their password again, and
+  nobody but the main admin allows one as the main admin.
 - Sign in on another device, in the account button's menu: scan a QR code or type
   eight letters on the other device, then allow it from the first. No password to
   type; the code works once, for five minutes.

@@ -13,6 +13,7 @@ import {
   grantInForce,
   grantRefusal,
   ToolPatternSchema,
+  type BindingNameFrom,
   type ChannelsGrantsAnswer,
   type ChannelConnectionView,
   type ChannelDescriptor,
@@ -102,6 +103,7 @@ export interface ChannelsCommandDependencies {
     PersistencePort["repositories"],
     | "messagingConnections"
     | "messagingIdentityBindings"
+    | "people"
     | "channelIngress"
     | "messagingOutbox"
     | "channelRooms"
@@ -131,6 +133,10 @@ export interface ChannelsCommandDependencies {
   readonly localizeCatalog?: (descriptors: readonly ChannelDescriptor[]) => readonly ChannelDescriptor[];
   /** The workspace's operator, whom a room's introduction names. */
   readonly operatorOf?: (workspaceId: string) => string | undefined;
+  /** Whose request this is, by the principal they act as in a workspace: whom "This is me" allows a sender as. */
+  readonly askerOf?: (workspaceId: string) => string | undefined;
+  /** Who a sender allowed now is recorded as allowed by, when somebody signed in asks. */
+  readonly approver?: string;
   /** The workspace's language: what a room is told and a connection's test message are said in it; English without it. */
   readonly localeOf?: WorkspaceLocaleOf;
   /** Erases artifacts, rows and bodies (a forgotten sender's files). */
@@ -615,10 +621,13 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     case "rooms":
       return await channelRooms(deps, payload);
     case "people": {
-      const operator = deps.operatorOf?.(payload.workspaceId);
+      const me = deps.askerOf?.(payload.workspaceId);
       return {
         people: (await bindings.list(payload.workspaceId)).filter((binding) => !isLocalConnectionId(binding.connectionId)),
-        ...(operator === undefined ? {} : { operator }),
+        ...(me === undefined ? {} : { me }),
+        household: (await deps.repositories.people.list(payload.workspaceId))
+          .filter((person) => !person.primary || deps.approver === undefined || person.principalId === me)
+          .map(({ principalId, name }) => ({ principalId, name })),
       };
     }
     case "allow":
@@ -627,6 +636,7 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
     case "pair": {
       const { record } = descriptorForSenderAction(deps, payload.workspaceId, payload.connectionId, payload.trustUnverified);
       refuseUnlessListening(deps, payload.connectionId);
+      await refuseRemoved(deps, payload);
       const pairing = deps.pairings.start({
         connectionId: payload.connectionId,
         workspaceId: payload.workspaceId,
@@ -669,14 +679,18 @@ async function answer(deps: ChannelsCommandDependencies, payload: ChannelsPayloa
       if (found === undefined || sender === undefined) throw keyedError("CONFLICT", "error.channels.codeNotSent");
       const { pairing } = found;
       const name = pairing.name ?? pairing.claimedName;
-      await allowSender(deps, {
-        workspaceId: pairing.workspaceId,
-        connectionId: pairing.connectionId,
-        sender,
-        principalId: pairing.principalId,
-        ...(name === undefined ? {} : { name }),
-        ...(pairing.trustUnverified === undefined ? {} : { trustUnverified: pairing.trustUnverified }),
-      });
+      await allowSender(
+        deps,
+        {
+          workspaceId: pairing.workspaceId,
+          connectionId: pairing.connectionId,
+          sender,
+          principalId: pairing.principalId,
+          ...(name === undefined ? {} : { name }),
+          ...(pairing.trustUnverified === undefined ? {} : { trustUnverified: pairing.trustUnverified }),
+        },
+        pairing.name === undefined ? "sender" : "admin",
+      );
       deps.pairings.end(pairing.pairingId);
       return { ok: true };
     }
@@ -1036,6 +1050,30 @@ function descriptorForSenderAction(
   return { record, descriptor };
 }
 
+/** Nobody is allowed as somebody taken out of the home: what they left waits to be erased. */
+async function refuseRemoved(
+  deps: ChannelsCommandDependencies,
+  { workspaceId, principalId }: { readonly workspaceId: string; readonly principalId: string },
+): Promise<void> {
+  const person = await deps.repositories.people.get(workspaceId, principalId);
+  if (person?.state === "removed") throw keyedError("CONFLICT", "error.channels.personRemoved", { name: person.name, principalId });
+}
+
+/** Whom a request would let one more sender speak as, or anybody who writes in their name: nobody, for a sender allowed as them already. */
+export async function newlySpokenFor(
+  bindings: Pick<PersistencePort["repositories"]["messagingIdentityBindings"], "list">,
+  payload: ChannelsPayload,
+): Promise<string | undefined> {
+  if (payload.action === "pair") return payload.principalId;
+  if (payload.action !== "allow") return undefined;
+  if (payload.trustUnverified === true) return payload.principalId;
+  const allowed = (await bindings.list(payload.workspaceId)).some(
+    (one) =>
+      one.connectionId === payload.connectionId && one.externalSenderId === payload.sender && one.principalId === payload.principalId,
+  );
+  return allowed ? undefined : payload.principalId;
+}
+
 /** Allows a sender on a connection as a person, in its channel's sender form. */
 async function allowSender(
   deps: ChannelsCommandDependencies,
@@ -1047,8 +1085,10 @@ async function allowSender(
     readonly name?: string | undefined;
     readonly trustUnverified?: boolean | undefined;
   },
+  nameFrom: BindingNameFrom = "admin",
 ): Promise<void> {
   const bindings = deps.repositories.messagingIdentityBindings;
+  const approvedBy = deps.approver ?? "local settings operator";
   const { descriptor } = descriptorForSenderAction(deps, input.workspaceId, input.connectionId, input.trustUnverified);
   const sender = channelIdentity(input.sender, descriptor.sender);
   if (sender === undefined)
@@ -1059,21 +1099,21 @@ async function allowSender(
     });
   const previous = await bindings.get(input.connectionId, sender);
   if (previous !== undefined && previous.workspaceId !== input.workspaceId) throw keyedError("CONFLICT", "error.channels.senderElsewhere");
-  await bindings.bind({
-    connectionId: input.connectionId,
-    externalSenderId: sender,
-    workspaceId: input.workspaceId,
-    principalId: input.principalId,
-    approvedBy: "local settings operator",
-    createdAt: deps.now(),
-    ...(input.name === undefined ? {} : { displayName: input.name }),
-  });
+  await refuseRemoved(deps, input);
+  await bindings.bind(
+    {
+      connectionId: input.connectionId,
+      externalSenderId: sender,
+      workspaceId: input.workspaceId,
+      principalId: input.principalId,
+      approvedBy,
+      createdAt: deps.now(),
+      ...(input.name === undefined ? {} : { displayName: input.name }),
+    },
+    nameFrom,
+  );
   if (input.trustUnverified !== undefined) {
-    await bindings.setTrustUnverified(
-      input.connectionId,
-      sender,
-      input.trustUnverified ? { setBy: "local settings operator", setAt: deps.now() } : null,
-    );
+    await bindings.setTrustUnverified(input.connectionId, sender, input.trustUnverified ? { setBy: approvedBy, setAt: deps.now() } : null);
   }
 }
 

@@ -28,6 +28,7 @@ import {
   type ChannelsRoomsAnswer,
   type ChannelsSaveAnswer,
   type ChannelsTestAnswer,
+  personNameKey,
 } from "@tavi/contracts";
 import { zodIssues } from "@tavi/contracts/zod-util";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
@@ -607,8 +608,14 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
     case "link":
     case "pair": {
       const connection = await resolveConnection(options.target);
-      const principalId =
-        options.principalId ?? (await ask<ChannelsPeopleAnswer>({ action: "people", workspaceId })).operator ?? "operator";
+      const { household, me } = await ask<ChannelsPeopleAnswer>({ action: "people", workspaceId });
+      // Somebody known here is named by their id or by their name; any other id is a person of its own.
+      const given = options.principalId ?? me ?? "operator";
+      const known =
+        household.find((person) => person.principalId === given) ??
+        household.find((person) => personNameKey(person.name) === personNameKey(given));
+      const principalId = known?.principalId ?? given;
+      const called = (options.principalId === undefined ? undefined : known?.name) ?? principalId;
       const started = await ask<ChannelsPairAnswer>({
         action: "pair",
         workspaceId,
@@ -646,7 +653,7 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
           if (!approved) {
             try {
               approved = await confirm(
-                `${t("prompt.channels.allowPairing", { who, as: field(options.name ?? principalId) })} ${yesNoHint(false, t)} `,
+                `${t("prompt.channels.allowPairing", { who, as: field(options.name ?? called) })} ${yesNoHint(false, t)} `,
               );
             } catch (error) {
               await ask<{ readonly ok: true }>({ action: "cancel-pair", workspaceId, pairingId: started.pairingId }).catch(() => undefined);
@@ -666,7 +673,7 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
               ...(status.senderName === undefined ? {} : { senderName: status.senderName }),
               principalId,
             },
-            `${t("cli.channels.pair.linked", { who, as: field(principalId), connection: connection.connectionId })}\n`,
+            `${t("cli.channels.pair.linked", { who, as: field(called), connection: connection.connectionId })}\n`,
           );
           return;
         }

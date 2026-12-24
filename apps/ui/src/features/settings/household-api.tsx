@@ -13,36 +13,48 @@ import { useWorkspace } from "../shell/Workspace.js";
 /** One of an admin's `people` requests, sent; it answers once the owner has, the password asked for when it wants one. */
 export type AskHousehold = <T>(payload: PeoplePayload) => Promise<Outcome<T>>;
 
+/** Sends an admin's request, with their password when it is asked for. */
+type Send<T> = (password?: string) => Promise<Outcome<T>>;
+/** A request sent; it answers once the owner has, the password asked for when it wants one. */
+type AskProven = <T>(send: Send<T>) => Promise<Outcome<T>>;
+
 interface Asking {
-  readonly payload: PeoplePayload;
+  readonly send: Send<unknown>;
   readonly settle: (outcome: Outcome<unknown>) => void;
 }
 
 /**
- * An admin's changes to the household's people. An admin who signed in on this device a while ago gives their password
- * again: `dialog`, which the view draws, asks for it and sends the same change once more.
+ * What an admin who signed in on this device a while ago gives their password again for: `dialog`, which the view draws
+ * outside any form of its own, asks for it and sends the same request once more.
  */
-export function useHousehold(): { readonly askHousehold: AskHousehold; readonly dialog: ReactNode } {
-  const { client } = useWorkspace();
+export function useProven(): { readonly askProven: AskProven; readonly dialog: ReactNode } {
   const [asking, setAsking] = useState<Asking>();
-  const askHousehold: AskHousehold = async <T,>(payload: PeoplePayload): Promise<Outcome<T>> => {
-    const answer = await ask<T>(client, "people", payload);
+  const askProven: AskProven = async <T,>(send: Send<T>): Promise<Outcome<T>> => {
+    const answer = await send();
     if (answer.ok || answer.code !== IPC_PASSWORD_NEEDED) return answer;
-    return await new Promise((settle) => setAsking({ payload, settle: settle as Asking["settle"] }));
+    return await new Promise((settle) => setAsking({ send, settle: settle as Asking["settle"] }));
   };
   const settled = (outcome: Outcome<unknown>): void => {
     asking?.settle(outcome);
     setAsking(undefined);
   };
-  return { askHousehold, dialog: asking === undefined ? null : <PasswordAgain payload={asking.payload} onSettled={settled} /> };
+  return { askProven, dialog: asking === undefined ? null : <PasswordAgain send={asking.send} onSettled={settled} /> };
+}
+
+/** An admin's changes to the household's people. */
+export function useHousehold(): { readonly askHousehold: AskHousehold; readonly dialog: ReactNode } {
+  const { client } = useWorkspace();
+  const { askProven, dialog } = useProven();
+  const askHousehold: AskHousehold = async <T,>(payload: PeoplePayload): Promise<Outcome<T>> =>
+    await askProven((password) => ask<T>(client, "people", password === undefined ? payload : { ...payload, password }));
+  return { askHousehold, dialog };
 }
 
 /** The codes a wrong password is refused with, or one of too many: the dialog stays for another. */
 const TRY_AGAIN: ReadonlySet<string | undefined> = new Set(["NOT_AUTHORIZED", "RATE_LIMITED", IPC_PASSWORD_NEEDED]);
 
-function PasswordAgain({ payload, onSettled }: { readonly payload: PeoplePayload; readonly onSettled: Asking["settle"] }) {
+function PasswordAgain({ send, onSettled }: { readonly send: Send<unknown>; readonly onSettled: Asking["settle"] }) {
   const t = useT();
-  const { client } = useWorkspace();
   const [password, setPassword] = useState("");
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -50,7 +62,7 @@ function PasswordAgain({ payload, onSettled }: { readonly payload: PeoplePayload
     if (working || password === "") return;
     setWorking(true);
     setFailure(undefined);
-    const answer = await ask<unknown>(client, "people", { ...payload, password });
+    const answer = await send(password);
     if (answer.ok || !TRY_AGAIN.has(answer.code)) {
       onSettled(answer);
       return;

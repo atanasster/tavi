@@ -4,6 +4,7 @@ import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { dailyRoutine } from "../support/daily-routine.js";
+import { PASSWORD } from "../support/hub-owner.js";
 import { householdOf, SAM, withSam, type Asker } from "../support/household.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-caller-acts-" });
@@ -61,6 +62,58 @@ describe("a second account", () => {
 
     const said = await sam<{ taskId: string }>("reply", { conversationId: `home:${SAM}`, text: "and again", clientMessageId: "sam-2" });
     expect(said.taskId).toBe(mine.taskId);
+  });
+
+  it("keeps what its person had from a channel, once they join by an invite", async () => {
+    const { bridge, terminal, owner, repositories } = await home();
+    await repositories.messagingIdentityBindings.bind({
+      connectionId: "telegram-1",
+      externalSenderId: "42",
+      workspaceId: "default",
+      principalId: "ana",
+      approvedBy: "operator",
+      createdAt: "2026-03-01T00:00:00.000Z",
+      displayName: "Ana",
+    });
+    await owner.handle.runtime.memory.remember({
+      actor: { principalId: "ana", workspaceId: "default", caller: "messaging:telegram-1", authority: "operator" },
+      scope: { kind: "personal", principalId: "ana" },
+      kind: "fact",
+      body: "Ana keeps bees",
+    });
+    expect(await repositories.people.get("default", "ana")).toMatchObject({ name: "Ana", state: "no-sign-in" });
+    const invited = await terminal.ask("people", { action: "invite", name: "Ana", role: "member", personId: "ana" });
+    const { token } = invited.result as { token: string };
+    const device = { label: "Ana's phone", via: "lan" };
+    const joined = await bridge.ask("sign-in", { action: "join", token, name: "Anna", password: PASSWORD, keep: true, device });
+    const { personId, signInId } = (joined.result as { signIn: IpcCaller }).signIn;
+    expect(personId).toBe("ana");
+    const ana = async (command: string, payload: Record<string, unknown>) =>
+      (await bridge.ask(command, { workspaceId: "default", ...payload }, { personId, signInId })).result;
+    expect(JSON.stringify(await ana("memory", { action: "list" }))).toContain("bees");
+    const first = await ana("run", { target: "home", approval: "client", prompt: "hi", principal: "operator", operationKey: "ana-1" });
+    expect(await repositories.tasks.homeOf("default", "ana")).toBe((first as { taskId: string }).taskId);
+    // The channel calls them as they call themself now.
+    expect(await repositories.messagingIdentityBindings.get("telegram-1", "42")).toMatchObject({ principalId: "ana", displayName: "Anna" });
+  });
+
+  it("is whom an admin allows a sender as with This is me", async () => {
+    const { admin, host, bridge, terminal, signIn } = await home();
+    const list = { action: "people" };
+    expect(await admin("channels", list)).toMatchObject({ me: "operator" });
+    expect(await host("channels", list)).toMatchObject({ me: "operator" });
+    expect(await terminal.ask("people", { action: "role", personId: SAM, role: "admin" })).toMatchObject({ ok: true });
+    const { caller } = await signIn("Sam's laptop", "Sam");
+    expect((await bridge.ask("channels", { ...list, workspaceId: "default" }, caller)).result).toEqual({
+      people: [],
+      me: SAM,
+      household: [{ principalId: SAM, name: "Sam" }],
+    });
+    // Whoever spoke as the main admin would read their chats.
+    for (const payload of [{ action: "allow", sender: "42" }, { action: "pair" }])
+      expect(
+        await bridge.ask("channels", { ...payload, workspaceId: "default", connectionId: "telegram-1", principalId: "operator" }, caller),
+      ).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED", i18n: { key: "error.channels.mainAdminOnly" } } });
   });
 
   it("remembers, reminds and watches for its own person", async () => {

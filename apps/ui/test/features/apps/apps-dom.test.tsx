@@ -271,7 +271,7 @@ function owner(
         return { ok: true, result: { channels: [CHAT, ROOMS, POST] } } as ClientResponse;
       if (command === "channels" && body["action"] === "list") return { ok: true, result: { connections: [] } } as ClientResponse;
       if (command === "channels" && body["action"] === "people")
-        return { ok: true, result: { operator: "operator", people: [] } } as ClientResponse;
+        return { ok: true, result: { me: "operator", people: [], household: [] } } as ClientResponse;
       if (command === "channels" && body["action"] === "save") return { ok: true, result: { connectionId: "chat-1" } } as ClientResponse;
       if (command === "channels" && body["action"] === "probe") return { ok: true, result: { ok: true } } as ClientResponse;
       if (command === "apps" && body["action"] === "test" && options.keyUnchecked === true)

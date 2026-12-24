@@ -61,7 +61,7 @@ fresh install, with the model's waits sped up.
   name and a password ([CLI](docs/CLI.md#tavi-hub)), add another device by scanning a QR code, see your devices, and sign one
   out from another. Settings → People invites each person of the home with a link or
   a QR code ([Web UI](docs/WEB-UI.md#people)), and they choose their own password,
-  name, language and time zone. Everyone approves what their own chats ask, and what somebody you take out left is erased after 30 days. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps
+  name, language and time zone. Somebody you allowed on a messaging channel can be invited too, and keeps the chats and memory they have. Everyone approves what their own chats ask, and what somebody you take out left is erased after 30 days. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps
   the page up after a restart of the computer ([OPERATIONS](docs/OPERATIONS.md#running-the-owner)).
 - **Work without you.** Reminders, schedules, multi-agent research routines
   that publish cited reports, and a heartbeat that checks on things and tells

@@ -17,7 +17,7 @@ import type {
   SandboxStatus,
 } from "@tavi/contracts";
 import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
-import { channelsCommand } from "../features/channels/owner.js";
+import { channelsCommand, newlySpokenFor } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
 import { browserNotInstalled } from "../features/browser/lazy.js";
@@ -1731,8 +1731,10 @@ async function refreshAccountTools(runtime: TaviRuntime): Promise<void> {
 }
 
 /** What the channels command needs from the owner's runtime. */
-function channelsDependencies(runtime: TaviRuntime): Parameters<typeof channelsCommand>[0] {
+function channelsDependencies(runtime: TaviRuntime, caller: Caller): Parameters<typeof channelsCommand>[0] {
   return {
+    askerOf: actingAs(runtime.access, caller),
+    ...(caller.via === "sign-in" ? { approver: actorOf(caller) } : {}),
     dataDirectory: runtime.dataDirectory,
     repositories: runtime.store.asPort().repositories,
     channels: runtime.channels,
@@ -3992,10 +3994,16 @@ async function dispatchCommand(
       return answer;
     },
     channels: async (value) => {
+      const spokenFor = await newlySpokenFor(repositories.messagingIdentityBindings, value);
+      if (spokenFor !== undefined) {
+        const password = "password" in value ? value.password : undefined;
+        const refused = await accountsOf(state).people.refusedToSpeakFor(spokenFor, caller, password);
+        if (refused !== undefined) return refused;
+      }
       try {
         // The canvas's channel setup reads a plugin channel's words in its reader's language.
         const locale = value.action === "catalog" ? await pluginLocaleOf(value.workspaceId) : undefined;
-        const dependencies = channelsDependencies(runtime);
+        const dependencies = channelsDependencies(runtime, caller);
         const snapshotOf =
           locale === undefined
             ? undefined
@@ -4079,7 +4087,7 @@ async function dispatchCommand(
       try {
         const locale = await pluginLocaleOf("workspaceId" in value ? value.workspaceId : undefined);
         return await appsOwnerCommand(runtime, value, actorOf(caller), {
-          channels: (payload) => channelsCommand(channelsDependencies(runtime), payload),
+          channels: (payload) => channelsCommand(channelsDependencies(runtime, caller), payload),
           declineConnect: (waitId, workspaceId) =>
             runtime.connectWaits.decline(
               waitId,

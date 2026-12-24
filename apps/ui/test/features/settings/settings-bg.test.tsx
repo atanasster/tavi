@@ -81,7 +81,7 @@ describe("Settings in Bulgarian", () => {
         credentialsEncrypted: true,
         ingress: { host: "127.0.0.1", port: 8025 },
       },
-      people: { people: [], operator: "operator" },
+      people: { people: [], me: "operator", household: [] },
       pair: { pairingId: "00000000-0000-4000-8000-000000000001", code: "ABCDEFGH", expiresAt: "2026-10-09T10:10:00.000Z" },
       pairing: { state: "claimed", sender: "+15550123", connectionId: "pager-1", principalId: "bo" },
     };

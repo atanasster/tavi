@@ -68,14 +68,14 @@ async function mount(
   people = false,
   connections = list.connections,
   peopleRows: readonly Record<string, unknown>[] = [],
-  operator?: string,
+  me?: string,
   extra: Record<string, unknown> = {},
 ) {
   const writes: Record<string, unknown>[] = [];
   const answers: Record<string, unknown> = {
     catalog: { channels: [pager, letters] },
     list: { ...list, connections },
-    people: { people: peopleRows, ...(operator === undefined ? {} : { operator }) },
+    people: { people: peopleRows, household: [], ...(me === undefined ? {} : { me }) },
     save: { connectionId: "pager-1" },
     test: { status: "accepted" },
     ingress: { applied: false, notApplied: "port in use" },
@@ -238,6 +238,58 @@ it("allows the operator's own sender as them with This is me, and marks their ro
   // Without the operator's principal there is nothing to offer.
   await mount(true);
   expect(host.querySelector('[aria-label="This is me"]')).toBeNull();
+});
+
+it("allows a sender as somebody Tavi knows here, chosen by name, and says their name", async () => {
+  const household = [
+    { principalId: "operator", name: "Maya" },
+    { principalId: "person-1", name: "Sam" },
+  ];
+  const writes = await mount(true, list.connections, [], "operator", { people: { people: [], me: "operator", household } });
+  await open(field("Who is this?"));
+  expect(offeredWords()).toEqual(["Someone new", "Sam"]);
+  await close();
+  await pick(field("Who is this?"), "person-1");
+  // They have an id and a name already.
+  expect(host.querySelector('[aria-label="Person ID"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Display name"]')).toBeNull();
+  await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Pair with a code")!.click());
+  expect(host.textContent).toContain("Pair Sam");
+  await fill("Phone number", "+15550100");
+  await submit(host.querySelector("form")!);
+  expect(writes).toContainEqual({
+    action: "allow",
+    workspaceId: "default",
+    connectionId: "pager-1",
+    sender: "+15550100",
+    principalId: "person-1",
+  });
+  // Your own sender needs no choosing.
+  await act(async () => field("This is me").click());
+  expect(host.querySelector('[aria-label="Who is this?"]')).toBeNull();
+});
+
+it("asks for the admin's password when a sender would speak as somebody's account, and allows them with it", async () => {
+  const household = [{ principalId: "person-1", name: "Sam" }];
+  const refusal = { code: "PASSWORD_NEEDED", message: "type it again" };
+  const answers = { people: { people: [], me: "operator", household }, allow: { refusal } as unknown, pair: { refusal } as unknown };
+  const writes = await mount(true, list.connections, [], "operator", answers);
+  await pick(field("Who is this?"), "person-1");
+  await fill("Phone number", "+15550100");
+  await submit(host.querySelector("form")!);
+  const password = (): HTMLInputElement | null => host.querySelector('dialog input[type="password"]');
+  expect(password()).not.toBeNull();
+  expect(host.querySelector("form form")).toBeNull();
+  // Closed, nothing is allowed.
+  await click("Close dialog");
+  expect(host.textContent).toContain("Nothing was changed.");
+  await submit(host.querySelector("form")!);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(password(), "right");
+    password()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await submit(password()!.closest("form")!);
+  expect(writes.filter((write) => write["action"] === "allow").at(-1)).toMatchObject({ principalId: "person-1", password: "right" });
 });
 
 it("saves the webhook listener's settings, saying when it could not move, and removes a connection once confirmed", async () => {
@@ -614,7 +666,7 @@ it("signs a saved OAuth connection in through a window of its own, and says who 
         const input = payload as Record<string, unknown>;
         writes.push(input);
         if (input["action"] === "catalog") return { ok: true, result: { channels: [inbox] } };
-        if (input["action"] === "people") return { ok: true, result: { people: [] } };
+        if (input["action"] === "people") return { ok: true, result: { people: [], household: [] } };
         if (input["action"] === "list")
           return {
             ok: true,
@@ -685,7 +737,7 @@ it("asks for credential encryption before an OAuth connection can be signed in, 
       const input = payload as Record<string, unknown>;
       asked.push({ command, payload: input });
       if (input["action"] === "catalog") return { ok: true, result: { channels: [inbox] } };
-      if (input["action"] === "people") return { ok: true, result: { people: [] } };
+      if (input["action"] === "people") return { ok: true, result: { people: [], household: [] } };
       if (input["action"] === "list")
         return {
           ok: true,
@@ -796,7 +848,7 @@ it("asks before a sign-out, naming the app that keeps the sign-in, and says so o
       const input = payload as Record<string, unknown>;
       writes.push(input);
       if (input["action"] === "catalog") return { ok: true, result: { channels: [gmail] } };
-      if (input["action"] === "people") return { ok: true, result: { people: [] } };
+      if (input["action"] === "people") return { ok: true, result: { people: [], household: [] } };
       if (input["action"] === "list")
         return {
           ok: true,
@@ -848,7 +900,7 @@ it("shows a group channel's rooms and grants: turns a room's context on, saves a
   const answers: Record<string, unknown> = {
     catalog: { channels: [grouped] },
     list: { ...list, connections: [{ ...list.connections[0]!, connectionId: "huddle-1", providerId: "huddle", label: "Huddle" }] },
-    people: { people: [] },
+    people: { people: [], household: [] },
     rooms: {
       rooms: [
         {
@@ -945,7 +997,7 @@ it("lists a group channel's rooms with their trigger and health, adds one from t
   const answers: Record<string, unknown> = {
     catalog: { channels: [grouped] },
     list: { ...list, connections: [{ ...list.connections[0]!, connectionId: "huddle-1", providerId: "huddle", label: "Huddle" }] },
-    people: { people: [] },
+    people: { people: [], household: [] },
     rooms: {
       rooms: [room("room-7", "Game night", ["mention", "reply"]), room("room-8", "Old room", ["mention"], "pending")],
       candidates: [
@@ -1031,7 +1083,7 @@ it("removing a purging channel's connection says what goes in 24 hours, how to e
   const answers: Record<string, unknown> = {
     catalog: { channels: [pager] },
     list,
-    people: { people: [] },
+    people: { people: [], household: [] },
     "remove-preview": {
       retention: "purge-on-remove",
       conversations: 2,
@@ -1188,7 +1240,7 @@ it("asks who may reach a connection just added", async () => {
 
 it("shows a channel's connections on its app page: settings, saved secrets and the people allowed", async () => {
   const ana = { connectionId: "pager-1", externalSenderId: "+15550100", principalId: "ana", workspaceId: "default" };
-  const answers: Record<string, unknown> = { catalog: { channels: [pager, letters] }, list, people: { people: [ana] } };
+  const answers: Record<string, unknown> = { catalog: { channels: [pager, letters] }, list, people: { people: [ana], household: [] } };
   const client: SettingsClient = {
     request: async (_command, payload) => ({
       ok: true,

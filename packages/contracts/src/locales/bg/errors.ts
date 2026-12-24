@@ -77,6 +77,9 @@ export const errors = {
   "error.channels.noConnection": "В това работно пространство няма такава връзка",
   "error.channels.noConnectionId": "В работното пространство {workspaceId} няма връзка {connectionId} (`tavi channels list`)",
   "error.channels.otherChannel": "Връзката {connectionId} е към {channel}",
+  "error.channels.mainAdminOnly":
+    "{name} настрои този Tavi: само {name} или компютърът, на който работи, може да разреши подател като него",
+  "error.channels.personRemoved": "{name} ({principalId}) вече не е в този Tavi: разреши подателя като друг човек",
   "error.channels.reservedId": "{connectionId} е запазено име: използват го адресите на приемника за уебхукове",
   "error.channels.enterBeforeEnabling": "Въведи {fields}, преди да включиш {channel}.",
   "error.channels.fieldsJoined": "{first} и {last}",

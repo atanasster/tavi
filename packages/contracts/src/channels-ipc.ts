@@ -12,7 +12,9 @@ import type {
   MessagingProbeResult,
   MessagingSetup,
 } from "./messaging.js";
+import { PasswordInputSchema } from "./password-input.js";
 import { PageOriginSchema } from "./mcp-ipc.js";
+import type { Person } from "./people.js";
 import { MESSAGING_DISPLAY_NAME_MAX } from "./messaging.js";
 
 /**
@@ -33,6 +35,8 @@ const ConnectionId = z
  * `/hooks/schedules/…` (a schedule's webhook) itself, so a connection by either name would share their routes.
  */
 export const RESERVED_CHANNEL_CONNECTION_IDS: ReadonlySet<string> = new Set(["p", "schedules"]);
+/** The admin's own password, asked for again (`IPC_PASSWORD_NEEDED`) before a sender may speak as somebody else's account. */
+const again = { password: PasswordInputSchema.optional() };
 const SettingValue = z.union([z.string().max(2048), z.number(), z.boolean()]);
 
 export const ChannelsPayloadSchema = z.discriminatedUnion("action", [
@@ -147,6 +151,7 @@ export const ChannelsPayloadSchema = z.discriminatedUnion("action", [
       name: z.string().trim().min(1).max(MESSAGING_DISPLAY_NAME_MAX).optional(),
       /** Only on a channel that authenticates each message (email): admit this person's unverified messages. */
       trustUnverified: z.boolean().optional(),
+      ...again,
     })
     .strict(),
   z
@@ -162,6 +167,7 @@ export const ChannelsPayloadSchema = z.discriminatedUnion("action", [
       name: z.string().trim().min(1).max(MESSAGING_DISPLAY_NAME_MAX).optional(),
       /** As `allow`'s: applied when the pairing is confirmed. */
       trustUnverified: z.boolean().optional(),
+      ...again,
     })
     .strict(),
   /** How a pairing stands: waiting for its code, or claimed by a sender for the operator to confirm. */
@@ -478,6 +484,8 @@ export interface ChannelsOAuthStatusAnswer {
 
 export interface ChannelsPeopleAnswer {
   readonly people: readonly MessagingIdentityBinding[];
-  /** The workspace operator's own principal: a sender allowed under it is the operator, not another person. */
-  readonly operator?: string;
+  /** The principal of whoever asks: a sender allowed under it is them, not another person. */
+  readonly me?: string;
+  /** Whom the caller may allow a sender as: those with an account, and those a channel knows; never another's main admin. */
+  readonly household: readonly Pick<Person, "principalId" | "name">[];
 }

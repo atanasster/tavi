@@ -115,7 +115,8 @@ Actions:
 Options:
   --name <text>                add/set: the connection's own name; link/pair:
                                the person's display name
-  --principal <id>             link/pair: person ID to bind (default: the
+  --principal <id|name>        link/pair: person to bind, by ID or, for one
+                               Tavi knows, by name (default: the
                                workspace operator)
   --sender <id>                unlink/revoke: the sender ID to revoke
   --trust-unverified           link/pair: admit unverified messages on a
@@ -162,7 +163,7 @@ export interface ChannelsCommandOptions {
   /** `secret`: the secret's key; `forget-sender`/`unlink`/`revoke`: the sender id. */
   readonly field?: string;
   readonly name?: string;
-  /** `link`/`pair`: the principal id to bind (defaults to the workspace operator). */
+  /** `link`/`pair`: the principal id to bind, or the name of somebody known here (defaults to the workspace operator). */
   readonly principalId?: string;
   /** `unlink`/`revoke`: the sender id to revoke. */
   readonly sender?: string;

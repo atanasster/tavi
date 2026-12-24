@@ -99,8 +99,11 @@ signs in, on how many devices, and the invites nobody answered yet.
   let the person scan its QR code off your screen; it works once, for seven
   days. When this Tavi has an address at home and one over Tailscale, choose
   which the link carries: a Tailscale one opens only on a device that is in your
-  Tailscale network. The link is shown once. **New link** on the list cancels a
-  lost one and makes another.
+  Tailscale network. The link is shown once. **New link** on the list makes
+  another in place of a lost one, which stops working.
+- Somebody you allowed on a messaging channel is on the list too, as *Known from
+  a channel only*. **Invite** makes their account: they keep the chats and
+  memory they have from that channel.
 - Whoever opens the link says what they are called, chooses a password and is in
   their own Tavi. The link's token leaves the address bar before anything is
   asked for. A link already used, cancelled or past its time says so.
@@ -112,13 +115,14 @@ signs in, on how many devices, and the invites nobody answered yet.
   erased, 30 days later. Until then `tavi people export` on Tavi's computer
   makes a copy for them ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)).
 - When you signed in more than fifteen minutes ago, a change of role, a removal, a
-  password link and an invite of another admin ask for your password again.
+  password link, an invite of another admin and a channel sender allowed as
+  somebody else's account ask for your password again.
 - With one admin only, the page suggests naming a second, who can help when the
   first is away or has lost their phone.
 
 `tavi people` does the same in a terminal ([CLI.md](CLI.md#tavi-people)).
-**Allowed people**, further down in Settings, is about something else: who may
-write to Tavi on a messaging channel.
+**Allowed people**, further down in Settings, is where a sender on a messaging
+channel is allowed as one of these people, or as somebody new.
 
 ### On a device
 
@@ -1386,7 +1390,7 @@ these views:
     account, and changing the channel's OAuth app asks each of its connections
     to connect again.
   - Your own account on a channel is allowed with **This is me** in Allowed
-    people (shown as *you*): it takes this workspace's principal, so its chats
+    people (shown as *you*): it acts as whoever is signed in, so its chats
     join yours in the app (and Home, with `chat.home-dm`) and you approve its
     rounds with the buttons in that chat. An account already allowed under
     another ID is first revoked (**Revoke access**), then allowed again.

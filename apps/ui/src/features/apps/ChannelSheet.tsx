@@ -42,7 +42,7 @@ export function ChannelSheet({
     const descriptor = catalog.value.channels.find((candidate) => candidate.providerId === providerId);
     return descriptor === undefined
       ? { ok: false as const, message: translateNow("apps.channel.notInstalled", { channel: name }) }
-      : { ok: true as const, value: { descriptor, operator: people.value.operator } };
+      : { ok: true as const, value: { descriptor, me: people.value.me } };
   }, [client, workspaceId, providerId, name]);
   const t = useT();
   const { value: loaded } = useLatest(read);
@@ -67,7 +67,7 @@ export function ChannelSheet({
         <AddedStep
           descriptor={loaded.value.descriptor}
           added={added}
-          operator={loaded.value.operator}
+          me={loaded.value.me}
           paired={paired}
           client={client}
           workspaceId={workspaceId}
@@ -82,7 +82,7 @@ export function ChannelSheet({
 function AddedStep(props: {
   readonly descriptor: ChannelDescriptor;
   readonly added: Added;
-  readonly operator: string | undefined;
+  readonly me: string | undefined;
   readonly paired: boolean;
   readonly client: SettingsClient;
   readonly workspaceId: string;
@@ -91,14 +91,14 @@ function AddedStep(props: {
 }) {
   const t = useT();
   const { added } = props;
-  // A channel that pairs: the person pairs themself here, unless a workspace has no operator to pair.
-  if (props.descriptor.pairing !== undefined && props.operator !== undefined && !props.paired)
+  // A channel that pairs: the person pairs themself here, unless a workspace has nobody of theirs to pair.
+  if (props.descriptor.pairing !== undefined && props.me !== undefined && !props.paired)
     return (
       <PairOperator
         client={props.client}
         workspaceId={props.workspaceId}
         channel={added}
-        principalId={props.operator}
+        principalId={props.me}
         onPaired={props.onPaired}
       />
     );

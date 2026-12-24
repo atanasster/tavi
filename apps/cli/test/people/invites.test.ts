@@ -186,6 +186,22 @@ describe("an invite", () => {
     expect(await people.get("default", "p-mira")).toMatchObject({ role: "admin", state: "active" });
   });
 
+  it("is for the person meant, whatever name it is made under", async () => {
+    const { invites, people, admin } = await home();
+    const ref = { workspaceId: "default", principalId: "p-mira" };
+    await people.add({ ...ref, name: "Mira", role: "member", state: "no-sign-in", now: "2026-02-01T00:00:00.000Z" });
+    const make = async (name: string, personId: string) => await invites.make({ name, role: "member", personId }, admin);
+    expect(await make("Mira", "p-nobody")).toMatchObject(refusedWith("notHere", "NOT_FOUND"));
+    expect(await make("Admin", "p-mira")).toMatchObject(refusedWith("nameTaken", "CONFLICT"));
+    expect(await make("Mira", "operator")).toMatchObject(refusedWith("nameTaken", "CONFLICT"));
+    const made = await make("Miroslava", "p-mira");
+    if ("ok" in made) throw new Error(made.error.message);
+    // One at a time for a person too, whichever name the second gives them.
+    expect(await make("Mira", "p-mira")).toMatchObject(refusedWith("invitePending", "CONFLICT"));
+    expect(await invites.join(answer(made.token, { name: "Miroslava" }))).toMatchObject({ signIn: { personId: "p-mira" } });
+    expect((await people.list("default")).map((person) => person.name)).toEqual(["Admin", "Miroslava"]);
+  });
+
   it("is one for a name, also when two are made at once, and over once its person has an account or was removed", async () => {
     const { invites, people, admin } = await home();
     const ref = { workspaceId: "default", principalId: "p-mira" };

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { PasswordInputSchema } from "./password-input.js";
 import { PersonNameSchema } from "./people.js";
 
 /**
@@ -15,10 +16,6 @@ export const HUB_MODE_KEY = "hub.mode";
 /** Whether accounts and network addresses are on (`hub`), or Tavi is one person's on this computer (`solo`). */
 export const HUB_MODES = ["solo", "hub"] as const;
 export type HubMode = (typeof HUB_MODES)[number];
-
-/** The longest secret a payload carries: past every password the policy takes, so a long one is refused in its words. */
-const SECRET_MAX = 1024;
-export const PasswordInputSchema = z.string().min(1).max(SECRET_MAX);
 
 /** The fewest characters a new password has. */
 export const PASSWORD_MIN = 8;

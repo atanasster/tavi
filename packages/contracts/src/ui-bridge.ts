@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { IdSchema } from "./ids.js";
 import { IPC_COMMANDS, type IpcCommand } from "./ipc.js";
-import { HUB_MODES, PasswordInputSchema } from "./hub-ipc.js";
+import { HUB_MODES } from "./hub-ipc.js";
+import { PasswordInputSchema } from "./password-input.js";
 import { PairingWaitsSchema, LinkTokenSchema } from "./people-ipc.js";
 import { SignInCodeSchema, PersonNameSchema } from "./people.js";
 import { TextRefSchema } from "./text-ref.js";

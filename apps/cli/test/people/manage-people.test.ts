@@ -177,6 +177,36 @@ describe("an admin and the household's people", () => {
     expect(await ask(again, kim)).toMatchObject({ ok: true });
   });
 
+  it("lets an admin have a sender speak for another account once they prove themself, and never for the main admin", async () => {
+    const { accounts, pageOf, joined, pass, store } = await home();
+    const kims = await joined("Kim", "admin");
+    const kim = await pageOf(kims);
+    const sam = (await joined("Sam")).signIn.personId;
+    await store.repositories.people.add({
+      workspaceId: "default",
+      principalId: "ana",
+      name: "Nana",
+      role: "member",
+      state: "no-sign-in",
+      now: "2026-03-01T08:00:00.000Z",
+    });
+    const refused = async (principalId: string, password?: string, caller = kim) =>
+      await accounts.people.refusedToSpeakFor(principalId, caller, password);
+    expect(await refused(sam)).toBeUndefined();
+    pass(15 * MINUTE);
+    expect(await refused(sam)).toMatchObject(refusedWith("passwordAgain", "PASSWORD_NEEDED"));
+    expect(await refused(sam, NEXT)).toMatchObject(refusedWith("wrongCurrentPassword", "NOT_AUTHORIZED"));
+    // Themself, whoever has no account to read, and anybody at the host.
+    for (const principalId of [kims.signIn.personId, "ana", "somebody-new"]) expect(await refused(principalId)).toBeUndefined();
+    for (const principalId of [sam, "operator"]) expect(await refused(principalId, undefined, HOST)).toBeUndefined();
+    pass(5 * MINUTE);
+    expect(await refused(sam, PASSWORD)).toBeUndefined();
+    expect(await refused("operator", PASSWORD)).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED", i18n: { key: "error.channels.mainAdminOnly" } },
+    });
+  });
+
   it.each([
     ["removed", { action: "remove" }],
     ["made a member", { action: "role", role: "member" }],

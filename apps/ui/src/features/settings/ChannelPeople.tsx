@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
+  actorWords,
   MESSAGING_DISPLAY_NAME_MAX,
   type ChannelConnectionView,
   type ChannelDescriptor,
   type ChannelsPairAnswer,
   type ChannelsPairingAnswer,
+  type ChannelsPeopleAnswer,
 } from "@tavi/contracts";
 
 import { useAction } from "../../hooks/use-action.js";
@@ -18,6 +20,7 @@ import { ActionNote, BusyFieldset, Failure, Notice, PageNote } from "../../ui/Pa
 import { PairingLinkBox, claimedSenderLabel, shownPairingCode } from "../../ui/QrCode.js";
 import { Select } from "../../ui/Select.js";
 import { request, type Loaded, labelOf } from "./channels-api.js";
+import { useProven } from "./household-api.js";
 import { Button } from "../../ui/Button.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useWorkspace } from "../shell/Workspace.js";
@@ -186,9 +189,13 @@ function PairingPanel({
     </section>
   );
 }
+type Household = ChannelsPeopleAnswer["household"];
+
 /** What allowing a person asks besides their sender. */
 interface PersonInput {
   readonly principal: string;
+  /** Chosen among those Tavi knows here, rather than given an id: they have a name already. */
+  readonly chosen?: boolean;
   readonly name: string;
   readonly trustUnverified: boolean;
   readonly me?: boolean;
@@ -206,36 +213,66 @@ export function personPayload(
     ...(perMessage && person.trustUnverified ? { trustUnverified: true } : {}),
   };
 }
+/** What a person about to be allowed is called: by the name given, else as Tavi knows them, else by their id. */
+export function personNamed(person: PersonInput, household: Household): string {
+  const principalId = person.principal.trim();
+  return person.name.trim() || (household.find((known) => known.principalId === principalId)?.name ?? principalId);
+}
 /** The person fields of Allowed people, also asked when a test's target is allowed from the Test dialog. */
 export function PersonFields({
   descriptor,
   value,
   onChange,
-  operator,
+  me: self,
+  household,
 }: {
   descriptor: ChannelDescriptor | undefined;
   value: PersonInput;
   onChange: (value: PersonInput) => void;
-  operator?: string | undefined;
+  /** The reader's own principal. */
+  me?: string | undefined;
+  household: Household;
 }) {
   const t = useT();
-  // Your own sender is you, under this workspace's principal: its chats are yours in Tavi and its approvals are decided where it asks.
-  const me = operator !== undefined && value.me === true;
+  // Your own sender is you, under your own principal: its chats are yours in Tavi and its approvals are decided where it asks.
+  const me = self !== undefined && value.me === true;
+  const others = household.filter((person) => person.principalId !== self);
+  const chosen = value.chosen === true;
   return (
     <>
-      {operator === undefined ? null : (
+      {self === undefined ? null : (
         <label>
           <input
             type="checkbox"
             aria-label={t("settings.people.thisIsMe")}
             checked={me}
-            onChange={(event) => onChange({ ...value, me: event.target.checked, principal: event.target.checked ? operator : "" })}
+            onChange={(event) =>
+              onChange({ ...value, chosen: false, me: event.target.checked, principal: event.target.checked ? self : "" })
+            }
           />{" "}
           {t("settings.people.thisIsMe")}
           <span className="settings-description">{t("settings.people.thisIsMeHelp")}</span>
         </label>
       )}
-      {me ? null : (
+      {me || others.length === 0 ? null : (
+        <label>
+          {t("settings.people.who")}
+          <Select
+            aria-label={t("settings.people.who")}
+            value={chosen ? value.principal : ""}
+            onChange={(event) => onChange({ ...value, principal: event.target.value, chosen: event.target.value !== "", name: "" })}
+          >
+            <option value="">{t("settings.people.someoneNew")}</option>
+            {others.map((person) => (
+              <option key={person.principalId} value={person.principalId}>
+                {person.name}
+              </option>
+            ))}
+          </Select>
+          <span className="settings-description">{t("settings.people.whoHelp")}</span>
+        </label>
+      )}
+      {me || chosen ? null : (
         <label>
           {t("settings.people.personId")}
           <input
@@ -249,18 +286,20 @@ export function PersonFields({
           <span className="settings-description">{t("settings.people.personIdHelp")}</span>
         </label>
       )}
-      <label>
-        {t("settings.people.displayNameOptional")}
-        <input
-          aria-label={t("settings.people.displayName")}
-          maxLength={MESSAGING_DISPLAY_NAME_MAX}
-          value={value.name}
-          placeholder={t("settings.people.displayNamePlaceholder")}
-          onChange={(event) => onChange({ ...value, name: event.target.value })}
-        />
-        {/* Said under the field, as the fields above say theirs: a phone's field cut this short as a placeholder. */}
-        <span className="settings-description">{t("settings.people.displayNameHelp")}</span>
-      </label>
+      {chosen ? null : (
+        <label>
+          {t("settings.people.displayNameOptional")}
+          <input
+            aria-label={t("settings.people.displayName")}
+            maxLength={MESSAGING_DISPLAY_NAME_MAX}
+            value={value.name}
+            placeholder={t("settings.people.displayNamePlaceholder")}
+            onChange={(event) => onChange({ ...value, name: event.target.value })}
+          />
+          {/* Said under the field, as the fields above say theirs: a phone's field cut this short as a placeholder. */}
+          <span className="settings-description">{t("settings.people.displayNameHelp")}</span>
+        </label>
+      )}
       {descriptor?.sender.authentication === "per-message" ? (
         <label>
           <input
@@ -325,15 +364,20 @@ export function PeopleEditor({
   const [pairingBusy, setPairingBusy] = useState(false);
   /** The channel a code was refused for because it isn't running. */
   const [notRunning, setNotRunning] = useState<string>();
+  // A sender who speaks as somebody with an account reads their chats: an admin proves who they are for it.
+  const { askProven, dialog } = useProven();
   const pair = async (): Promise<void> => {
     if (connection === undefined || pairingBusy) return;
     setPairingBusy(true);
-    const answer = await request<ChannelsPairAnswer>(client, {
-      action: "pair",
-      workspaceId,
-      connectionId: connection.connectionId,
-      ...personPayload(person, descriptor),
-    });
+    const answer = await askProven((password) =>
+      request<ChannelsPairAnswer>(client, {
+        action: "pair",
+        workspaceId,
+        connectionId: connection.connectionId,
+        ...personPayload(person, descriptor),
+        ...(password === undefined ? {} : { password }),
+      }),
+    );
     setPairingBusy(false);
     if (!answer.ok) {
       const stopped = notRunningChannel(answer);
@@ -343,25 +387,28 @@ export function PeopleEditor({
     }
     setNotRunning(undefined);
     say(undefined);
-    const name = person.name.trim();
+    const name = personNamed(person, person.chosen === true ? data.household : []);
     setPairing({
       ...answer.value,
       connectionId: connection.connectionId,
       principalId: person.principal.trim(),
-      ...(name === "" ? {} : { name }),
-      me: data.operator !== undefined && person.me === true,
+      ...(name === person.principal.trim() ? {} : { name }),
+      me: data.me !== undefined && person.me === true,
     });
   };
   const allow = async () => {
     if (busy !== undefined || connection === undefined) return;
     await run("allow", async () => {
-      const answer = await request(client, {
-        action: "allow",
-        workspaceId,
-        connectionId: connection.connectionId,
-        sender: sender.trim(),
-        ...personPayload(person, descriptor),
-      });
+      const answer = await askProven((password) =>
+        request(client, {
+          action: "allow",
+          workspaceId,
+          connectionId: connection.connectionId,
+          sender: sender.trim(),
+          ...personPayload(person, descriptor),
+          ...(password === undefined ? {} : { password }),
+        }),
+      );
       if (!answer.ok) return answer;
       setSender("");
       setPerson(NO_PERSON);
@@ -387,7 +434,7 @@ export function PeopleEditor({
             <li className="row" key={`${person.connectionId}:${person.externalSenderId}`}>
               <div>
                 <strong>{person.displayName ?? person.principalId}</strong>
-                {person.principalId === data.operator ? (
+                {person.principalId === data.me ? (
                   <>
                     {" "}
                     <span className="badge">{t("settings.people.you")}</span>
@@ -395,7 +442,9 @@ export function PeopleEditor({
                 ) : null}
                 <p className="settings-description">
                   {person.externalSenderId} · {connectionLabel(person.connectionId)}
-                  {person.trustUnverified === undefined ? "" : ` · ${t("settings.people.trusts", { setBy: person.trustUnverified.setBy })}`}
+                  {person.trustUnverified === undefined
+                    ? ""
+                    : ` · ${t("settings.people.trusts", { setBy: actorWords(person.trustUnverified.setBy) })}`}
                 </p>
               </div>
               <div className="actions">
@@ -469,7 +518,7 @@ export function PeopleEditor({
                 placeholder={descriptor?.sender.placeholder}
               />
             </label>
-            <PersonFields descriptor={descriptor} value={person} onChange={setPerson} operator={data.operator} />
+            <PersonFields descriptor={descriptor} value={person} onChange={setPerson} me={data.me} household={data.household} />
             <div className="actions">
               <Button
                 variant="ghost"
@@ -514,6 +563,7 @@ export function PeopleEditor({
           }}
         />
       )}
+      {dialog}
       {remove ? (
         <Confirm
           title={t("settings.people.revokeTitle")}

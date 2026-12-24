@@ -6,7 +6,6 @@ import type {
 } from "./internal-contracts.js";
 import {
   ApprovalRoundDeliveryRecordSchema,
-  LOCAL_CONNECTION_PREFIX,
   MessagingGrantRecordSchema,
   TaviError,
   grantRefusal,
@@ -23,23 +22,7 @@ import {
 } from "@tavi/contracts";
 
 import type { Database } from "./sqlite-loader.js";
-
-/**
- * Remove identity bindings, and with them each person only they knew: someone who has an account, or whom another
- * channel still knows, stays. Answers how many bindings went.
- */
-function removeBindings(db: Database, where: string, ...values: readonly string[]): number {
-  const removed = db
-    .prepare(`DELETE FROM tavi_messaging_identity_bindings WHERE ${where} RETURNING workspace_id, principal_id`)
-    .all(...values) as { readonly workspace_id: string; readonly principal_id: string }[];
-  const forget = db.prepare(`
-DELETE FROM tavi_people
-WHERE workspace_id = ? AND principal_id = ? AND is_primary = 0 AND state = 'no-sign-in'
-  AND NOT EXISTS (SELECT 1 FROM tavi_messaging_identity_bindings b
-    WHERE b.workspace_id = tavi_people.workspace_id AND b.principal_id = tavi_people.principal_id AND b.connection_id NOT GLOB ?)`);
-  for (const binding of removed) forget.run(binding.workspace_id, binding.principal_id, `${LOCAL_CONNECTION_PREFIX}*`);
-  return removed.length;
-}
+import { removeBindings } from "./store/bound-people.js";
 
 // The host's records for group chats: listed rooms, where each approval round was delivered,
 // and connections waiting to be purged.

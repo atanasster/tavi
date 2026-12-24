@@ -579,7 +579,7 @@ async function pairOn(
 ): Promise<boolean> {
   const singleLine = (text: string): string => printable(text).replace(/\s+/g, " ");
   const people = await context.transport.request<ChannelsPeopleAnswer>("channels", { action: "people", workspaceId: context.workspaceId });
-  const principalId = people.operator ?? "operator";
+  const principalId = people.me ?? "operator";
   const settings = await context.transport.request<WorkspaceSettingsAnswer>("workspace-settings", {
     action: "get",
     workspaceId: context.workspaceId,

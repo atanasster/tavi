@@ -1,21 +1,14 @@
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  IdSchema,
-  LOCAL_CONNECTION_PREFIX,
-  OPERATOR_NAME_MAX,
-  PersonNameSchema,
-  personNameKey,
-  TaviError,
-  TimestampSchema,
-} from "@tavi/contracts";
+import { IdSchema, LOCAL_CONNECTION_PREFIX, personNameKey, TaviError, TimestampSchema } from "@tavi/contracts";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 
 import { BASELINE_SCHEMA } from "./baseline-schema.js";
 import { PROFILE_FORMAT, PROFILE_FORMAT_KEY } from "./profile-format.js";
 import { SNAPSHOT_DATABASE } from "./snapshot-files.js";
 import type { Database } from "./sqlite-loader.js";
+import { freePersonName } from "./store/bound-people.js";
 
 /**
  * Application schema migrations.
@@ -858,16 +851,10 @@ function seedPeople(db: Database): void {
     readonly primary: boolean;
     readonly createdAt: string;
   }): void => {
-    const base = person.names.map((name) => PersonNameSchema.safeParse(name)).find((name) => name.success)?.data ?? "Someone";
     // Two people a channel knows by one name are told apart: a sign-in names one person.
-    let name = base;
-    const keyOf = (candidate: string): string => JSON.stringify([person.workspaceId, personNameKey(candidate)]);
-    for (let number = 2; taken.has(keyOf(name)); number += 1) {
-      const suffix = ` ${String(number)}`;
-      // Never half of an emoji: SQLite would store every such half as the same character.
-      name = `${base.slice(0, OPERATOR_NAME_MAX - suffix.length).replace(/\p{Surrogate}$/u, "")}${suffix}`;
-    }
-    taken.add(keyOf(name));
+    const keyOf = (nameKey: string): string => JSON.stringify([person.workspaceId, nameKey]);
+    const name = freePersonName(person.names, (nameKey) => taken.has(keyOf(nameKey)));
+    taken.add(keyOf(personNameKey(name)));
     insert.run(
       person.workspaceId,
       person.principalId,

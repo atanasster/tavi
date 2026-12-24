@@ -212,7 +212,7 @@ function channelOwner(extra: Record<string, unknown> = {}) {
   return owner({
     "channels:catalog": { channels: [TELEGRAM] },
     "channels:list": { connections: [], oauthClients: {} },
-    "channels:people": { people: [], operator: "robin" },
+    "channels:people": { people: [], me: "robin", household: [] },
     "channels:save": { connectionId: "telegram" },
     "onboarding:created": STATUS,
     "channels:probe": {
@@ -442,7 +442,8 @@ describe("the channels step", () => {
             createdAt: "2026-10-20T00:00:00Z",
           },
         ],
-        operator: "robin",
+        me: "robin",
+        household: [],
       },
     });
     const page = await mount(
@@ -465,7 +466,7 @@ describe("the channels step", () => {
     await click(button(page, "Telegram (in Settings)"));
     expect(onSettings).toHaveBeenCalledWith("messaging");
     unmountAll();
-    const nobody = channelOwner({ "channels:people": { people: [] } });
+    const nobody = channelOwner({ "channels:people": { people: [], household: [] } });
     const alone = await mount(
       <ChannelsStep client={nobody.client} workspaceId="default" step={CHANNELS_STEP} onStatus={() => {}} onSettings={() => {}} />,
     );

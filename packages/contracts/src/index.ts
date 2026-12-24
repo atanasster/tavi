@@ -41,6 +41,7 @@ export * from "./ipc.js";
 export * from "./device-ipc.js";
 export * from "./named-device.js";
 export * from "./people.js";
+export * from "./password-input.js";
 export * from "./people-ipc.js";
 export * from "./hub-ipc.js";
 export * from "./people-store.js";

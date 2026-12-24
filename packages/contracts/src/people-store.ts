@@ -79,7 +79,13 @@ interface PeopleRepositoryPortDefinition {
    * Keep a new link under its token's SHA-256. False, and nothing kept, when whoever makes it (`createdBy`) is not here
    * any more, or is no admin and the link is not one that signs in a device of their own.
    */
-  addInvite(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly invite: Omit<Invite, "usedAt"> }): boolean;
+  addInvite(input: {
+    readonly workspaceId: string;
+    readonly tokenSha256: string;
+    readonly invite: Omit<Invite, "usedAt">;
+    /** A link this one takes the place of: withdrawn with it, or not at all. */
+    readonly replaces?: string;
+  }): boolean;
   /** The link a token's digest belongs to, used or past its time included: which it is, is the reader's to say. */
   inviteByToken(tokenSha256: string): StoredInvite | undefined;
   /** The links still good, the newest first. */
@@ -95,8 +101,10 @@ interface PeopleRepositoryPortDefinition {
     tokenSha256: string,
     account: { readonly name: string; readonly hash: string; readonly principalId: string; readonly now: string },
   ): Person | undefined;
-  /** Withdraw a link; false when it was already used, or is not here. */
+  /** Withdraw a link, and forget whom only it knew; false when it was already used, or is not here. */
   cancelInvite(workspaceId: string, id: string, now: string): boolean;
+  /** Forget everybody nothing knows any more: no account, no link still good and no sender. Answers how many. */
+  forgetUnknown(workspaceId: string, now: string): number;
 }
 
 export interface StoredSignIn extends SignIn {
