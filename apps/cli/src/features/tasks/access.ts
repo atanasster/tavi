@@ -1,4 +1,12 @@
-import { keyedError, type ArtifactRecord, type PersistencePort, type TaskRecord } from "@tavi/contracts";
+import {
+  isChatMember,
+  isOwnTask,
+  keyedError,
+  openInSharedChat,
+  type ArtifactRecord,
+  type PersistencePort,
+  type TaskRecord,
+} from "@tavi/contracts";
 
 import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
 
@@ -14,10 +22,16 @@ export interface ChatViewer {
 }
 
 /** What `task` is to `viewer`; undefined when it is not there for them, which is all they are ever told. */
-export function chatAccess(viewer: ChatViewer, task: Pick<TaskRecord, "workspaceId" | "principalId"> | undefined): ChatAccess | undefined {
+export function chatAccess(
+  viewer: ChatViewer,
+  task: Pick<TaskRecord, "workspaceId" | "principalId" | "members" | "chatPrincipalId"> | undefined,
+): ChatAccess | undefined {
   if (task === undefined) return undefined;
   if (!viewer.ownOnly) return "own";
-  return viewer.principalOf(task.workspaceId) === task.principalId ? "own" : undefined;
+  const principalId = viewer.principalOf(task.workspaceId);
+  if (principalId === undefined) return undefined;
+  if (isOwnTask(task, principalId)) return "own";
+  return isChatMember(task, principalId) ? "member" : undefined;
 }
 
 /** Whose chats a list for `viewer` holds, for the query itself; undefined for everybody's. */
@@ -44,18 +58,37 @@ const recordOf = (value: unknown): Readonly<Record<string, unknown>> =>
 export type ChatReferenceRepositories = Pick<PersistencePort["repositories"], "tasks" | "approvals" | "artifacts" | "transcripts">;
 
 /**
- * The refusal of a request that names a chat, or something of a chat, that is not there for `viewer`; undefined when
- * all it names is. Whether it exists for somebody else is never said: both are the same answer.
+ * Why a request is not answered, when it names a chat, or something of one, that is not `viewer`'s to ask this of. One
+ * that is not there for them is refused, and whether it exists for somebody else is never said: both are the same
+ * answer. One they were added to is refused what only its own person may do (`openInSharedChat`), in words that say so,
+ * for they can see it.
  */
 export async function refusedChatReference(
   viewer: ChatViewer,
   repositories: ChatReferenceRepositories,
+  command: string,
   payload: unknown,
 ): Promise<IpcRefusal | undefined> {
   if (!viewer.ownOnly) return undefined;
+  let shared = false;
+  const refusal = await refusedReference(viewer, repositories, payload, () => (shared = true));
+  if (refusal !== undefined) return refusal;
+  return shared && !openInSharedChat(command, payload) ? refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson") : undefined;
+}
+
+async function refusedReference(
+  viewer: ChatViewer,
+  repositories: ChatReferenceRepositories,
+  payload: unknown,
+  sharedOne: () => void,
+): Promise<IpcRefusal | undefined> {
   const named = recordOf(payload);
   const missing = (id: string): IpcRefusal => refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: id });
-  const reaches = async (taskId: string): Promise<boolean> => chatAccess(viewer, await repositories.tasks.get(taskId)) !== undefined;
+  const reaches = async (taskId: string): Promise<boolean> => {
+    const access = chatAccess(viewer, await repositories.tasks.get(taskId));
+    if (access === "member") sharedOne();
+    return access !== undefined;
+  };
 
   /** A file in no chat yet is whose it was sent by, as its label says. */
   const sent = ({ workspaceId, label }: ArtifactRecord): boolean => {

@@ -1,3 +1,4 @@
+import type { ChatMember } from "../chat-members.js";
 import { z } from "zod";
 import type { PromptSelectionPolicy, SerializableAdmitRequest } from "../async-persistence.js";
 import type { TaskExecutionPolicy } from "../execution-policy.js";
@@ -129,6 +130,13 @@ export interface TaskRecord {
   readonly memoryMode?: ChatMemoryMode;
   /** When memory was last turned back on for the chat (`0132`): nothing said before it is captured. */
   readonly memoryOnAt?: string;
+  /**
+   * Who else is in the chat, first added first (`isChatMember` reads it): principals, or `EVERYONE_AT_HOME`. Absent
+   * when it is shared with nobody. A worker's are its chat's. Set by `get`; a record from a list has none.
+   */
+  readonly members?: readonly string[];
+  /** On a worker somebody a chat is shared with set to work: that chat's own person. Set by `get`. */
+  readonly chatPrincipalId?: string;
 }
 
 /**
@@ -172,6 +180,11 @@ export interface AdmissionRecord {
    * own for an approval, a deadline or a cancel. Absent when the chat had none.
    */
   readonly instructionsRevision?: number;
+  /**
+   * Whose turn it is: whoever sent its prompt; an approval, a deadline or a cancel keeps its turn's. Absent on one
+   * recorded before chats could be shared: the chat's own person's.
+   */
+  readonly askedBy?: string;
 }
 
 /**
@@ -407,6 +420,12 @@ interface TaskRepositoryPortDefinition {
    * `NOT_FOUND`. Answers the task as it is after the call.
    */
   setMemoryMode(input: { readonly taskId: string; readonly mode: "on" | "off"; readonly now: string }): TaskRecord;
+  /** Add somebody to a chat; false when they were in it already, or are its own person. */
+  addMember(member: ChatMember): boolean;
+  /** Take somebody out of a chat; false when they were not in it. */
+  removeMember(taskId: string, principalId: string): boolean;
+  /** Who a chat is shared with, first added first. */
+  listMembers(taskId: string): readonly ChatMember[];
 }
 
 export type TaskRepositoryPort = Omit<AsyncRepository<TaskRepositoryPortDefinition>, "admit" | "openHome"> & {

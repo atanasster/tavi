@@ -28,6 +28,7 @@ interface AdmissionRow {
   created_at: string;
   updated_at: string;
   instructions_revision: number | null;
+  asked_by: string | null;
 }
 
 /**
@@ -68,6 +69,7 @@ function toAdmissionRecord(row: AdmissionRow): AdmissionRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ...(row.instructions_revision === null ? {} : { instructionsRevision: row.instructions_revision }),
+    ...(row.asked_by === null ? {} : { askedBy: row.asked_by }),
   };
 }
 

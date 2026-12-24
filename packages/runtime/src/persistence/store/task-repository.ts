@@ -21,6 +21,10 @@ import {
   type BoundTaskPromptSnapshot,
   type TaskPromptSnapshotRecord,
   keepsShippedTemplate,
+  ChatMemberSchema,
+  type ChatMember,
+  isChatMember,
+  isOwnTask,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { deleteIdeasCiting } from "../ideas-repository.js";
@@ -46,6 +50,9 @@ import {
 } from "./task-prompt-snapshots.js";
 import { getTask, listTasks, toTaskRecord, updateTaskStatus, type TaskRow } from "./tasks.js";
 import { stmt } from "../statement-cache.js";
+
+/** Whether `principalId` may take a turn in a task: it is their own, or they were added to its chat. */
+const takesTurnsOf = (task: TaskRecord, principalId: string): boolean => isOwnTask(task, principalId) || isChatMember(task, principalId);
 
 /**
  * Durable task and admission records.
@@ -143,10 +150,11 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       if (request.taskId !== undefined) {
         const target = getTask(this.#store, request.taskId);
         // Ownership is derived from the caller's context, never from a supplied
-        // id: a follow-up admission may not target another principal's task
+        // id: a follow-up admission may target its principal's own task, or one
+        // of a chat they were added to, and no other principal's.
         // The two cases are indistinguishable to the caller so an
         // unauthorized id does not confirm the task exists.
-        if (target === undefined || target.workspaceId !== request.workspaceId || target.principalId !== request.principalId) {
+        if (target === undefined || target.workspaceId !== request.workspaceId || !takesTurnsOf(target, request.principalId)) {
           throw new TaviError("NOT_FOUND", `Task ${request.taskId} does not exist`);
         }
         const existing = this.getAdmission(target.taskId, request.operationKey);
@@ -390,11 +398,12 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       updatedAt: now,
     };
     const instructionsRevision = this.#pinnedInstructions(task.taskId, request.kind);
+    const askedBy = this.#askerOf(task, request);
     stmt(
       this.#store.handle,
       `INSERT INTO tavi_admissions
-           (admission_id, task_id, operation_key, kind, intent, intent_hash, state, result, created_at, updated_at, instructions_revision, prompt_pin)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (admission_id, task_id, operation_key, kind, intent, intent_hash, state, result, created_at, updated_at, instructions_revision, prompt_pin, asked_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       admission.admissionId,
       admission.taskId,
@@ -408,8 +417,19 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       admission.updatedAt,
       instructionsRevision ?? null,
       promptPin ?? null,
+      askedBy,
     );
-    return instructionsRevision === undefined ? admission : { ...admission, instructionsRevision };
+    return { ...admission, askedBy, ...(instructionsRevision === undefined ? {} : { instructionsRevision }) };
+  }
+
+  /** Whose turn an admission is: a prompt's is its sender's; what resumes a turn that waits keeps that turn's. */
+  #askerOf(task: TaskRecord, request: AdmitRequest): string {
+    if (request.kind === "start" || request.kind === "reply") return request.principalId;
+    const row = stmt(
+      this.#store.handle,
+      "SELECT asked_by FROM tavi_admissions WHERE task_id = ? AND state = 'committed' AND json_extract(result, '$.status') = 'waiting' ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+    ).get(task.taskId) as { asked_by: string | null } | undefined;
+    return row?.asked_by ?? task.principalId;
   }
 
   /**
@@ -546,6 +566,35 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       if (task === undefined) throw new TaviError("NOT_FOUND", `Task ${input.taskId} does not exist`);
       return task;
     });
+  }
+
+  addMember(member: ChatMember): boolean {
+    const { taskId, principalId, addedBy, addedAt } = ChatMemberSchema.parse(member);
+    return this.#store.transactionImmediate(() => {
+      const task = getTask(this.#store, taskId);
+      if (task === undefined) throw new TaviError("NOT_FOUND", `Task ${taskId} does not exist`);
+      if (task.principalId === principalId) return false;
+      return (
+        stmt(
+          this.#store.handle,
+          "INSERT OR IGNORE INTO tavi_chat_members (task_id, principal_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+        ).run(taskId, principalId, addedBy, addedAt).changes > 0
+      );
+    });
+  }
+
+  removeMember(taskId: string, principalId: string): boolean {
+    return (
+      stmt(this.#store.handle, "DELETE FROM tavi_chat_members WHERE task_id = ? AND principal_id = ?").run(taskId, principalId).changes > 0
+    );
+  }
+
+  listMembers(taskId: string): readonly ChatMember[] {
+    const rows = stmt(
+      this.#store.handle,
+      "SELECT task_id AS taskId, principal_id AS principalId, added_by AS addedBy, added_at AS addedAt FROM tavi_chat_members WHERE task_id = ? ORDER BY added_at, rowid",
+    ).all(taskId);
+    return rows.map((row) => ChatMemberSchema.parse(row));
   }
 
   #findTaskByOperationKey(workspaceId: string, principalId: string, operationKey: string): TaskRecord | undefined {

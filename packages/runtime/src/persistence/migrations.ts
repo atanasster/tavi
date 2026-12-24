@@ -832,6 +832,22 @@ END`);
       ).run(MAIN_ADMIN);
     },
   },
+  {
+    // Who a chat is shared with, `*` for everyone at home; and whose turn each admission is, NULL on one from before
+    // for the chat's own person.
+    id: "0038_chat_members",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_chat_members (
+  task_id      TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,
+  principal_id TEXT NOT NULL,
+  added_by     TEXT NOT NULL,
+  added_at     TEXT NOT NULL,
+  PRIMARY KEY (task_id, principal_id)
+)`);
+      db.exec("CREATE INDEX tavi_chat_members_person_idx ON tavi_chat_members (principal_id, task_id)");
+      db.exec("ALTER TABLE tavi_admissions ADD COLUMN asked_by TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1153,6 +1169,7 @@ export const APPLICATION_TABLES = [
   "tavi_gate_observations",
   "tavi_transcript_entries",
   "tavi_chat_instructions",
+  "tavi_chat_members",
   "tavi_chat_steers",
   "tavi_chat_notices",
   "tavi_task_prompt_pins",

@@ -104,6 +104,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_chat_members_1",
+      "tbl_name": "tavi_chat_members",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_chat_notices_1",
       "tbl_name": "tavi_chat_notices",
       "sql": null
@@ -1118,6 +1124,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_chat_members_person_idx",
+      "tbl_name": "tavi_chat_members",
+      "sql": "CREATE INDEX tavi_chat_members_person_idx ON tavi_chat_members (principal_id, task_id)"
+    },
+    {
+      "type": "index",
       "name": "tavi_chat_notices_source_idx",
       "tbl_name": "tavi_chat_notices",
       "sql": "CREATE UNIQUE INDEX tavi_chat_notices_source_idx ON tavi_chat_notices (task_id, source_key)"
@@ -1876,7 +1888,7 @@
       "type": "table",
       "name": "tavi_admissions",
       "tbl_name": "tavi_admissions",
-      "sql": "CREATE TABLE tavi_admissions (\n    admission_id  TEXT PRIMARY KEY,\n    task_id       TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n    operation_key TEXT NOT NULL,\n    kind          TEXT NOT NULL,\n    intent        TEXT NOT NULL,\n    intent_hash   TEXT NOT NULL,\n    state         TEXT NOT NULL,\n    -- Durable outcome, so replaying a committed or suspended admission returns a\n    -- known result instead of re-running the graph.\n    result        TEXT,\n    created_at    TEXT NOT NULL,\n    updated_at    TEXT NOT NULL\n  , instructions_revision INTEGER, prompt_pin INTEGER)"
+      "sql": "CREATE TABLE tavi_admissions (\n    admission_id  TEXT PRIMARY KEY,\n    task_id       TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n    operation_key TEXT NOT NULL,\n    kind          TEXT NOT NULL,\n    intent        TEXT NOT NULL,\n    intent_hash   TEXT NOT NULL,\n    state         TEXT NOT NULL,\n    -- Durable outcome, so replaying a committed or suspended admission returns a\n    -- known result instead of re-running the graph.\n    result        TEXT,\n    created_at    TEXT NOT NULL,\n    updated_at    TEXT NOT NULL\n  , instructions_revision INTEGER, prompt_pin INTEGER, asked_by TEXT)"
     },
     {
       "type": "table",
@@ -1991,6 +2003,12 @@
       "name": "tavi_chat_instructions",
       "tbl_name": "tavi_chat_instructions",
       "sql": "CREATE TABLE tavi_chat_instructions (\n  task_id     TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  revision    INTEGER NOT NULL CHECK (revision >= 1),\n  text        TEXT NOT NULL,\n  author      TEXT NOT NULL,\n  recorded_at TEXT NOT NULL,\n  PRIMARY KEY (task_id, revision)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_chat_members",
+      "tbl_name": "tavi_chat_members",
+      "sql": "CREATE TABLE tavi_chat_members (\n  task_id      TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  principal_id TEXT NOT NULL,\n  added_by     TEXT NOT NULL,\n  added_at     TEXT NOT NULL,\n  PRIMARY KEY (task_id, principal_id)\n)"
     },
     {
       "type": "table",
@@ -3297,6 +3315,10 @@
       },
       {
         "migration_id": "0037_rule_person",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0038_chat_members",
         "applied_at": "<timestamp>"
       }
     ]

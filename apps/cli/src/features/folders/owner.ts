@@ -14,6 +14,8 @@ import {
   FOLDER_READ_MAX_BYTES,
   MANAGED_FOLDER_LABEL,
   TaviError,
+  isChatMember,
+  isOwnTask,
   keyedError,
   byteSize,
   type BrowseAnswer,
@@ -101,7 +103,10 @@ function refusal(error: unknown): IpcAnswer<never> {
   return refusalFrom(error, TaviError.from(error).details);
 }
 
-/** The workspace's operator, and the chat when it is theirs in that workspace; `NOT_FOUND` alike for anything else. */
+/**
+ * The chat's person, when that is who asks, or somebody it is shared with, in that workspace; `NOT_FOUND` alike for
+ * anything else. What somebody it is shared with may ask was decided before this (`refusedChatReference`).
+ */
 async function chatScope(
   deps: FolderCommandDependencies,
   workspaceId: string | undefined,
@@ -112,9 +117,9 @@ async function chatScope(
   if (principalId === undefined)
     throw keyedError("NOT_FOUND", "error.workspace.notConfigured", { workspaceId: workspace }, { details: { workspaceId: workspace } });
   const task = await deps.repositories.tasks.get(taskId);
-  if (task === undefined || task.workspaceId !== workspace || task.principalId !== principalId)
+  if (task === undefined || task.workspaceId !== workspace || (!isOwnTask(task, principalId) && !isChatMember(task, principalId)))
     throw keyedError("NOT_FOUND", "error.task.notFound", { taskId });
-  return { workspaceId: workspace, principalId };
+  return { workspaceId: workspace, principalId: task.principalId };
 }
 
 /** A resolved folder as `show` answers it, with its budget when the owner keeps one. */

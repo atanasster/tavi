@@ -14,6 +14,7 @@ export const errors = {
   "error.artifact.notFound": "Файлът {artifactId} не съществува",
   "error.notice.notFound": "Съобщението {noticeId} не съществува",
   "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",
+  "error.task.onlyItsPerson": "Това може да направи само човекът, чийто е чатът",
   "error.task.notInWorkspace": "В това работно пространство няма чат {taskId}",
   "error.task.notInWorkspaceUnnamed": "В това работно пространство не е посочен чат",
   "error.task.homeNeverCancelled":
@@ -166,6 +167,7 @@ export const errors = {
   "error.folders.workerNotChat": "{taskId} е помощник, а не чат: задай папката на чата, за който работи",
   "error.folders.canvasCannotName": "Уеб интерфейсът не може да посочи папка на компютъра. Избери я от списъка с папки",
   "error.folders.messagingOwnOnly": "Чат, започнат от разговор в канал, работи само в собствената си папка",
+  "error.folders.sharedOwnOnly": "Споделен чат работи само в собствената си папка",
   "error.folders.alreadyHasFolder": "Чатът {taskId} вече има папка. Смени я с {command}",
   "error.folders.sideChatWidenedRo":
     "{path} се застъпва с „{label}“ — папка, която този страничен чат има от основния си чат само за четене. Страничният чат не може да пише в нея повече, отколкото основният му е дал",

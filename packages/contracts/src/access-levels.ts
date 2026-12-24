@@ -415,6 +415,32 @@ export function pageAccessLevel(command: string, payload: unknown): AccessLevel 
   return typeof action === "string" && Object.hasOwn(row, action) ? row[action] : undefined;
 }
 
+/**
+ * What somebody a chat is shared with may ask of it, by command and action: read it, and talk in it. Everything else
+ * that names the chat, or something in it, is its own person's alone: a new action stays theirs until it has a row here.
+ */
+const SHARED_CHAT_ACTIONS: {
+  readonly [C in UiBridgeCommand]?: readonly ActionOf<IpcParsedPayload<C>>[];
+} = {
+  reply: [""],
+  subscribe: [""],
+  abort: [""],
+  tasks: ["", "prompts", "transcript", "notices", "label"],
+  approvals: ["list", "show", "history", "needs"],
+  artifacts: ["", "read"],
+  "chat-context": ["get", "export"],
+  folder: ["show", "files", "read"],
+  agents: ["", "list", "tree"],
+  models: ["chat"],
+};
+
+/** Whether somebody a chat is shared with may ask this of it; the payload need not be parsed yet. */
+export function openInSharedChat(command: string, payload: unknown): boolean {
+  if (!Object.hasOwn(SHARED_CHAT_ACTIONS, command)) return false;
+  const action = typeof payload === "object" && payload !== null ? ((payload as { readonly action?: unknown }).action ?? "") : "";
+  return (SHARED_CHAT_ACTIONS[command as UiBridgeCommand] as readonly unknown[]).includes(action);
+}
+
 /** Whether a person of `role` may do what needs `level`. A page never may what only the terminal does. */
 export function mayAsk(role: PersonRole, level: AccessLevel | undefined): boolean {
   return level === "member" || (level === "admin" && role === "admin");

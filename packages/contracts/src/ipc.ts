@@ -576,6 +576,8 @@ export const ApprovalsPayloadSchema = z
       context.addIssue({ code: "custom", path: ["rootTaskId"], message: "rootTaskId applies to approvals needs only" });
     if (value.rootTaskId !== undefined && value.taskId !== undefined)
       context.addIssue({ code: "custom", path: ["rootTaskId"], message: "approvals needs takes a taskId or a rootTaskId, not both" });
+    if (value.approvalId !== undefined && ["list", "needs", "history"].includes(value.action))
+      context.addIssue({ code: "custom", path: ["approvalId"], message: `approvalId does not narrow approvals ${value.action}` });
     if (value.action === "answer") {
       if (value.taskId === undefined)
         context.addIssue({ code: "custom", path: ["taskId"], message: "approvals answer needs the task whose question it answers" });

@@ -12,6 +12,7 @@ export const errors = {
   "error.artifact.notFound": "File {artifactId} does not exist",
   "error.notice.notFound": "Notice {noticeId} does not exist",
   "error.ideas.mainAdminOnly": "Ideas are for the person who set Tavi up: they come from that person's own chats",
+  "error.task.onlyItsPerson": "Only the person whose chat this is can do that",
   "error.task.notInWorkspace": "No task {taskId} in this workspace",
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",
   "error.task.homeNeverCancelled":
@@ -165,6 +166,7 @@ export const errors = {
   "error.folders.workerNotChat": "task {taskId} is a worker, not a chat: set the folder of the chat it works for",
   "error.folders.canvasCannotName": "The canvas cannot name a host folder; pick one from the folder list instead",
   "error.folders.messagingOwnOnly": "A chat a messaging conversation started works only in its own folder",
+  "error.folders.sharedOwnOnly": "A shared chat works only in its own folder",
   "error.folders.alreadyHasFolder": "Chat {taskId} already has a folder; change it with {command}",
   "error.folders.sideChatWidenedRo":
     '{path} overlaps "{label}", a folder this side chat has from its parent chat read-only; a side chat cannot write more of it than its parent gave it',

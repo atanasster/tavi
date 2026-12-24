@@ -154,6 +154,8 @@ export const TranscriptEntrySchema = z.strictObject({
   /** The task's own order, from 1. */
   seq: z.number().int().positive(),
   admissionId: IdSchema.optional(),
+  /** Whose turn it was, when not the chat's own person's: somebody it is shared with, or was. */
+  askedBy: IdSchema.optional(),
   turn: TranscriptTurnSchema,
   createdAt: TimestampSchema,
 });

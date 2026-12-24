@@ -46,6 +46,7 @@ export * from "./people-ipc.js";
 export * from "./hub-ipc.js";
 export * from "./people-store.js";
 export * from "./access-levels.js";
+export * from "./chat-members.js";
 export * from "./inspect.js";
 export * from "./sensor-kinds.js";
 export * from "./sensor-rules.js";

@@ -30,8 +30,8 @@ import { pendingRoundRefusal, refuse, type IpcAnswer } from "../shared/ipc-decis
  * the turn it admits goes on after it, on the task's stream.
  *
  * The sender is the conversation's task's own principal, never one the
- * request names: a follow-up admission is refused unless its principal is the
- * task's, and the local connection binds its sender to that principal.
+ * request names, also when somebody the chat is shared with wrote it: the
+ * local connection binds its sender to that principal.
  */
 
 export interface ReplyDependencies {
@@ -70,7 +70,7 @@ async function turnRunning(tasks: Pick<PersistencePort["repositories"]["tasks"],
 
 const reaches = (
   { principalOf = () => undefined, ownOnly = false }: Pick<ReplyDependencies, "principalOf" | "ownOnly">,
-  task: Pick<TaskRecord, "workspaceId" | "principalId">,
+  task: Pick<TaskRecord, "workspaceId" | "principalId" | "members">,
 ): boolean => chatAccess({ principalOf, ownOnly }, task) !== undefined;
 
 const noConversation = (conversationId: string, workspaceId: string): IpcAnswer<ReplyResult> =>

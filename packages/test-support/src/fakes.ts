@@ -12,6 +12,8 @@ import {
   admissionIdentity,
   assertOriginPairing,
   assertChatPairing,
+  isChatMember,
+  type ChatMember,
   latestSettledAdmission,
   canonicalizeAdmission,
   type AdmissionOutcome,
@@ -280,6 +282,13 @@ export function createInMemoryTaskRepository(
   /** The base each task selected at admission, mirroring `tavi_task_prompt_snapshots`. */
   const snapshots = new Map<string, TaskPromptSnapshotRecord>();
   const keyOf = (taskId: string, operationKey: string): string => `${taskId}::${operationKey}`;
+  /** Whose turn an admission is, as the store: a prompt's sender's, and what resumes a waiting turn keeps that turn's. */
+  const askerOf = (task: TaskRecord, { kind, principalId }: { readonly kind: string; readonly principalId: string }): string =>
+    kind === "start" || kind === "reply"
+      ? principalId
+      : ([...admissions.values()].findLast(
+          (admission) => admission.taskId === task.taskId && admission.state === "committed" && admission.result?.status === "waiting",
+        )?.askedBy ?? task.principalId);
   /** Each task's per-turn base pins, mirroring `tavi_task_prompt_pins`: pin `n` is entry `n - 1`. */
   const pins = new Map<string, BoundTaskPromptSnapshot[]>();
   /** The pin each admission runs under, mirroring `tavi_admissions.prompt_pin`. */
@@ -396,6 +405,13 @@ export function createInMemoryTaskRepository(
     return list.length + 1;
   };
 
+  const chatMembers = new Map<string, readonly ChatMember[]>();
+  const setMembers = (task: TaskRecord, members: readonly ChatMember[]): void => {
+    chatMembers.set(task.taskId, members);
+    const { members: _before, ...rest } = task;
+    tasks.set(task.taskId, members.length === 0 ? rest : { ...rest, members: members.map((one) => one.principalId) });
+  };
+
   return {
     recordToolCall: async () => undefined,
     listCallsForTools: async () => [],
@@ -437,7 +453,11 @@ export function createInMemoryTaskRepository(
         assertBounded(request.intent, "admission intent");
         if (request.taskId !== undefined) {
           const target = tasks.get(request.taskId);
-          if (target === undefined || target.workspaceId !== request.workspaceId || target.principalId !== request.principalId) {
+          if (
+            target === undefined ||
+            target.workspaceId !== request.workspaceId ||
+            (target.principalId !== request.principalId && !isChatMember(target, request.principalId))
+          ) {
             throw new TaviError("NOT_FOUND", `Task ${request.taskId} does not exist`);
           }
           const existing = admissions.get(keyOf(target.taskId, request.operationKey));
@@ -458,6 +478,7 @@ export function createInMemoryTaskRepository(
             result: null,
             createdAt: now,
             updatedAt: now,
+            askedBy: askerOf(target, request),
           };
           admissions.set(keyOf(target.taskId, admission.operationKey), admission);
           if (promptPin !== undefined) admissionPins.set(admission.admissionId, promptPin);
@@ -525,6 +546,7 @@ export function createInMemoryTaskRepository(
           result: null,
           createdAt: now,
           updatedAt: now,
+          askedBy: request.principalId,
         };
         // Resolved and validated *before* anything is published, through the same
         // writer the port exposes. The durable repository runs the initializer
@@ -661,6 +683,26 @@ export function createInMemoryTaskRepository(
       }
       return tasks.get(task.taskId) as TaskRecord;
     },
+
+    async addMember(member): Promise<boolean> {
+      const task = tasks.get(member.taskId);
+      if (task === undefined) throw new TaviError("NOT_FOUND", `Task ${member.taskId} does not exist`);
+      const members = chatMembers.get(member.taskId) ?? [];
+      if (task.principalId === member.principalId || members.some((one) => one.principalId === member.principalId)) return false;
+      setMembers(task, [...members, member]);
+      return true;
+    },
+
+    async removeMember(taskId, principalId): Promise<boolean> {
+      const task = tasks.get(taskId);
+      const members = chatMembers.get(taskId) ?? [];
+      const left = members.filter((one) => one.principalId !== principalId);
+      if (task === undefined || left.length === members.length) return false;
+      setMembers(task, left);
+      return true;
+    },
+
+    listMembers: async (taskId) => chatMembers.get(taskId) ?? [],
   };
 }
 

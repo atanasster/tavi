@@ -3453,9 +3453,12 @@ async function dispatchCommand(
   /** The language this page reads plugins' words in; none for a terminal, whose listings stay English. */
   const pluginLocaleOf = async (workspaceId = DEFAULT_WORKSPACE_ID) =>
     await canvasPluginLocale(repositories.workspaceSettings, workspaceId, isPage(caller), principalOf(workspaceId));
-  // One gate for every command: whatever chat a request names is its person's, or is not found.
-  const unreachable = await refusedChatReference(viewer, repositories, parsed.value);
-  if (unreachable !== undefined) return unreachable;
+  // One gate for every command: whatever chat a request names is its person's, or one they were added to, or is not found.
+  const elsewhere = await refusedChatReference(viewer, repositories, command, parsed.value);
+  if (elsewhere !== undefined) return elsewhere;
+  /** Whose things a list holds: all of the one chat it is narrowed to, which the gate just let by, else the caller's own. */
+  const listedOf = (workspaceId: string, narrowedTo: string | undefined): string | undefined =>
+    narrowedTo === undefined ? listedFor(viewer, workspaceId) : undefined;
   const named = (parsed.value as { readonly workspaceId?: unknown } | null)?.workspaceId;
   const commandWorkspace = typeof named === "string" ? named : undefined;
   // One handler per command: the table is exhaustive over `IpcCommand`, so a
@@ -3553,7 +3556,7 @@ async function dispatchCommand(
           repositories,
           {
             workspaceId,
-            principalId: listedFor(viewer, workspaceId),
+            principalId: listedOf(workspaceId, approvalsInput.taskId ?? approvalsInput.rootTaskId),
             ...(approvalsInput.taskId === undefined ? {} : { taskId: approvalsInput.taskId }),
             // A root chat's workers' questions and handoffs, answered from the root.
             ...(approvalsInput.rootTaskId === undefined ? {} : { rootTaskId: approvalsInput.rootTaskId }),
@@ -3591,7 +3594,7 @@ async function dispatchCommand(
             since,
             until,
             toolId,
-            principalId: listedFor(viewer, workspaceId) ?? principalId,
+            principalId: listedOf(workspaceId, taskId) ?? principalId,
             taskId,
           }),
         });
@@ -3605,7 +3608,7 @@ async function dispatchCommand(
       // attached run lists the round it is about to ask.
       const pending = await repositories.approvalInbox.pending({
         workspaceId,
-        ...definedOnly({ principalId: listedFor(viewer, workspaceId) }),
+        ...definedOnly({ principalId: listedOf(workspaceId, approvalsInput.taskId) }),
         // Already bounded by `ApprovalsPayloadSchema` (`.max(1000)`).
         limit: approvalsInput.limit ?? 50,
         ...(approvalsInput.taskId === undefined ? {} : { taskId: approvalsInput.taskId }),
@@ -3638,11 +3641,14 @@ async function dispatchCommand(
       if ("action" in taskInput && taskInput.action === "list") {
         const { action: _action, ...asked } = taskInput;
         const listedIn = asked.workspaceId ?? DEFAULT_WORKSPACE_ID;
-        const filters = ownOnly ? { ...asked, workspaceId: listedIn, principalId: listedFor(viewer, listedIn) } : asked;
+        // A page lists what is there for its person, whoever it names.
+        const reader = listedFor(viewer, listedIn);
+        const { principalId: _whose, ...theirs } = asked;
+        const filters = reader === undefined ? asked : { ...theirs, workspaceId: listedIn };
         // A chat's notes are counted as the operator keeps them, as its panel lists them: by the memory
         // service, after the page query, never by the list's own SQL.
         // A list without a workspace spans every one: each workspace's rows are counted as its operator keeps them.
-        const page = await runtime.store.listTaskSessions(filters);
+        const page = await runtime.store.listTaskSessions(filters, reader);
         const byWorkspace = new Map<string, string[]>();
         for (const row of page.rows) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.taskId]);
         const counted = await Promise.all(
@@ -4337,7 +4343,10 @@ async function dispatchCommand(
       }
       if ("action" in payload)
         return await artifactsReadCommand(browserDependencies(runtime, repositories, { principalOf, ownOnly }), payload);
-      return { ok: true, result: await runtime.store.listArtifacts(payload, listedFor(viewer, payload.workspaceId)) };
+      return {
+        ok: true,
+        result: await runtime.store.listArtifacts(payload, listedOf(payload.workspaceId, payload.taskId ?? payload.artifactIds?.[0])),
+      };
     },
     browser: async (value) => {
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.

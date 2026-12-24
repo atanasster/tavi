@@ -9,7 +9,9 @@ import { PERSON_MEMORY_ROWS, personMemory, type PersonMemoryRecord } from "./mem
 /**
  * What the database holds of one person: which rows of which table are theirs,
  * for an export that gives all of it and for the purge that erases it. A table
- * that is not in `PERSON_ROWS` is the household's or the host's.
+ * that is not in `PERSON_ROWS` is the household's or the host's. A turn
+ * somebody took in another person's chat is that chat's: it is not in their
+ * copy, and stays when they are erased.
  */
 
 /** Rows under a person's own principal; every condition here is bound `@workspaceId` and `@principalId`. */
@@ -43,6 +45,8 @@ export const PERSON_ROWS = {
   tavi_browser_sessions: inChat,
   tavi_cancellations: inChat,
   tavi_chat_instructions: inChat,
+  // Who theirs are shared with, and the ones of others they were added to.
+  tavi_chat_members: `${inChat} OR (principal_id = @principalId AND task_id IN (SELECT task_id FROM tavi_tasks WHERE workspace_id = @workspaceId))`,
   tavi_chat_steers: inChat,
   tavi_checkpoint_blobs: inThread,
   tavi_checkpoint_receipts: inChat,

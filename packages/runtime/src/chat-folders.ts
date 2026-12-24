@@ -260,7 +260,11 @@ export interface ChatFolderTask {
   readonly origin: TaskOrigin | null;
   readonly chatKind?: ChatKind;
   readonly parentChatId?: string;
+  /** Who else is in the chat (`TaskRecord.members`): a shared chat has its managed folder alone. */
+  readonly members?: readonly string[];
 }
+
+const isShared = (chat: ChatFolderTask): boolean => (chat.members?.length ?? 0) > 0;
 
 type Maybe<T> = T | Promise<T>;
 
@@ -717,7 +721,9 @@ export class ChatFolders {
    * The folder one turn of a chat sees, resolved once per admission.
    *
    * A worker's is its root chat's. A turn held to a messaging channel
-   * sees the managed folder only. A chat with no record gets its
+   * sees the managed folder only, and so does a shared chat's, whatever its
+   * record says: a folder of the computer, or of the chat it was opened from,
+   * was given to its person and not to whoever they added. A chat with no record gets its
    * origin's defaults (c), a side chat inheriting its parent's attachments
    * and its parent's managed folder read-only (f). Every host entry is
    * realpathed, `stat`ed and checked against the current roots, and a chat
@@ -749,7 +755,7 @@ export class ChatFolders {
     };
     const row = chat.chatKind === "worker" ? undefined : await this.#options.repository.get(chat.taskId);
     const revision = row?.revision ?? 0;
-    if (turn.heldChannel === "messaging") {
+    if (turn.heldChannel === "messaging" || isShared(chat)) {
       return {
         primary: managed,
         primaryKind: "managed",
@@ -823,6 +829,7 @@ export class ChatFolders {
     if (change.kind === "primary" || change.kind === "attach") {
       if (caller.frontEnd === "web" && caller.picked !== true) throw keyedError("NOT_AUTHORIZED", "error.folders.canvasCannotName");
       if (task.origin === "messaging") throw keyedError("NOT_AUTHORIZED", "error.folders.messagingOwnOnly");
+      if (isShared(task)) throw keyedError("NOT_AUTHORIZED", "error.folders.sharedOwnOnly");
       if (!(await this.#mayUseHost(task))) throw keyedError("NOT_AUTHORIZED", "error.people.adminOnly");
     }
     // A reset reads only the revision, so a record that can no longer be read is still cleared.

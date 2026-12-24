@@ -153,6 +153,29 @@ describe("what the database holds of a person", () => {
     expect(rowsOf(LEO)).toEqual(leos);
   });
 
+  it("takes them out of a chat of somebody else's, which stays", async () => {
+    const store = open();
+    const { tasks } = store.asPort().repositories;
+    await people(store).add({ ...SAM, name: "Sam", role: "member", state: "active", now: AT });
+    await tasks.admit({
+      workspaceId: "default",
+      principalId: "operator",
+      operationKey: "chat",
+      kind: "start",
+      intent: { prompt: "hi" },
+      checkpointNamespace: "",
+      now: () => AT,
+      newTaskId: () => "chat",
+      newThreadId: () => "thread",
+      newAdmissionId: () => "admission",
+    });
+    for (const principalId of [SAM.principalId, "p-leo"])
+      await tasks.addMember({ taskId: "chat", principalId, addedBy: "operator", addedAt: AT });
+    store.handle.prepare("UPDATE tavi_people SET state = 'removed', removed_at = ? WHERE principal_id = ?").run(AT, SAM.principalId);
+    expect(store.purgePerson(SAM, AT)).toBe(true);
+    expect((await tasks.get("chat"))?.members).toEqual(["p-leo"]);
+  });
+
   it("leaves nothing of what it erased in the database's log", async () => {
     const store = open();
     fill(store, [SAM.principalId]);

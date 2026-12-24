@@ -1,4 +1,4 @@
-import { PAGE_ACCESS_LEVELS } from "@tavi/contracts";
+import { EVERYONE_AT_HOME, openInSharedChat, PAGE_ACCESS_LEVELS } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -75,6 +75,7 @@ async function recordsOf(asker: Asking, { repositories }: Household, principalId
     ],
   });
   await ask("ui-preferences", { action: "set", preferences: { pins: [approving], archived: [], seen: {} } });
+  const { rows } = await ask<{ rows: { record: { approvalId: string } }[] }>("approvals", { action: "list", taskId: approving });
   const { attachment } = await ask<{ attachment: { artifactId: string } }>("artifacts", {
     action: "upload",
     uploadId: "upload-1",
@@ -94,6 +95,7 @@ async function recordsOf(asker: Asking, { repositories }: Household, principalId
     runId: run.runId,
     itemId,
     uploadId: attachment.artifactId,
+    approvalId: rows[0]?.record.approvalId ?? "",
     followId: followed.subscriptionId,
     watchId: watched.subscriptionId,
   };
@@ -138,12 +140,12 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
     { taskId: approving, expectedSteps: 1, verdict: "reject" },
   ],
   "approvals list": ({ approving }) => [{}, { taskId: approving }],
-  "approvals approve": ({ approving }) => [
+  "approvals approve": ({ approving, approvalId }) => [
     { taskId: approving, scope: "once" },
-    { approvalId: `${approving}:1:call-a`, scope: "session" },
+    { approvalId, scope: "session" },
   ],
-  "approvals reject": ({ approving }) => [{ taskId: approving }, { approvalId: `${approving}:1:call-a` }],
-  "approvals show": ({ approving }) => [{ taskId: approving }, { approvalId: `${approving}:1:call-a` }],
+  "approvals reject": ({ approving, approvalId }) => [{ taskId: approving }, { approvalId }],
+  "approvals show": ({ approving, approvalId }) => [{ taskId: approving }, { approvalId }],
   "approvals history": ({ approving, principalId }) => [{}, { taskId: approving }, { principalId }],
   "approvals needs": ({ approving }) => [{}, { taskId: approving }, { rootTaskId: approving }],
   "approvals answer": ({ reviewing, waitId }) => [
@@ -417,7 +419,12 @@ const memberActions = (): string[] =>
     .sort();
 
 /** What of `at` names it: every id, and the word all of it says. */
-const marksOf = ({ principalId, ...rest }: Belongings): readonly string[] => [...Object.values(rest), `home:${principalId}`];
+/** Everything that names somebody's things, one that holds another's name before it. */
+const marksOf = ({ principalId, approvalId, ...rest }: Belongings): readonly string[] => [
+  approvalId,
+  ...Object.values(rest),
+  `home:${principalId}`,
+];
 
 /** `value` with everything it names of `at` named as something that does not exist. */
 const absentIn = (value: unknown, at: Belongings): unknown =>
@@ -665,6 +672,87 @@ describe("one person's page, aimed at another person's things", () => {
     }
     expect(wrong).toEqual([]);
     expect(await kept(owner, at)).toEqual(before);
+  });
+});
+
+describe("a chat somebody was added to", () => {
+  /** What takes a turn or stops one: asked once everything else was. */
+  const MOVES = new Set(["reply", "abort"]);
+
+  it.each([
+    ["by name", SAM],
+    ["with everyone at home", EVERYONE_AT_HOME],
+  ])("is read whole, and nothing else of its person's is, when they are added %s", async (_how, principalId) => {
+    const { household, admins } = await home();
+    const { approving } = admins;
+    const { tasks } = household.repositories;
+    await tasks.addMember({ taskId: approving, principalId, addedBy: "operator", addedAt: new Date().toISOString() });
+    const before = await kept(household.admin, admins);
+    // What the chat itself holds, with the word it was started with.
+    const inTheChat = new Set([approving, admins.word, admins.sessionId, admins.noticeId, admins.grantId, admins.approvalId]);
+    const elsewhere = marksOf(admins).filter((mark) => !inTheChat.has(mark));
+    const wrong: string[] = [];
+    const opened = new Set<string>();
+    for (const [key, aim] of Object.entries(AIMED)) {
+      if (MOVES.has(key)) continue;
+      const [command = "", action] = key.split(" ");
+      for (const payload of aim(admins)) {
+        const request = { ...(action === undefined ? {} : { action }), ...payload };
+        const said = `${key} ${JSON.stringify(payload)}`;
+        const answer = await household.sam.ask(command, request);
+        const text = JSON.stringify(answer.result ?? {});
+        const open = openInSharedChat(command, request) || key === "tasks list";
+        // A notice names the chat its news is from, which is not there for whoever reads it here.
+        const hidden = [
+          ...elsewhere.filter((mark) => mark !== admins.reviewing || !/^(tasks|chat-context export)/.test(key)),
+          ...(open ? [] : inTheChat),
+        ];
+        const seen = hidden.filter((mark) => text.includes(mark));
+        if (seen.length > 0) wrong.push(`${said} shows ${seen.join(", ")}`);
+        if (JSON.stringify(payload) === JSON.stringify({ taskId: approving })) {
+          if (answer.ok) opened.add(key);
+          if (answer.ok !== openInSharedChat(command, request)) wrong.push(`${said} answers ${JSON.stringify(answer).slice(0, 300)}`);
+          if (!answer.ok && answer.error?.code !== "NOT_AUTHORIZED") wrong.push(`${said} is refused with ${JSON.stringify(answer.error)}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect([...opened].sort()).toEqual(
+      expect.arrayContaining(["tasks transcript", "approvals needs", "chat-context export", "folder files", "subscribe"]),
+    );
+    expect(await kept(household.admin, admins)).toEqual(before);
+
+    const stopped = await household.sam.ask("abort", { taskId: approving });
+    expect(stopped.error?.code).not.toBe("NOT_FOUND");
+  });
+
+  it("opens nothing beside it to somebody who names something in it", async () => {
+    const { household, admins } = await home();
+    const { approving, approvalId } = admins;
+    const mine = async (action: string) => (await household.sam.ask("approvals", { action })).result;
+    const before = await Promise.all(["list", "needs", "history"].map(mine));
+    await household.repositories.tasks.addMember({
+      taskId: approving,
+      principalId: SAM,
+      addedBy: "operator",
+      addedAt: new Date().toISOString(),
+    });
+    for (const action of ["list", "needs", "history"])
+      expect(await household.sam.ask("approvals", { action, approvalId })).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+    expect(await Promise.all(["list", "needs", "history"].map(mine))).toEqual(before);
+  });
+
+  it("is not there again for somebody taken out of it", async () => {
+    const { household, admins } = await home();
+    const { approving } = admins;
+    const { tasks } = household.repositories;
+    const read = () => household.sam.ask("tasks", { action: "transcript", taskId: approving });
+    const never = await read();
+    await tasks.addMember({ taskId: approving, principalId: SAM, addedBy: "operator", addedAt: new Date().toISOString() });
+    expect(await read()).toMatchObject({ ok: true });
+    expect(await tasks.removeMember(approving, SAM)).toBe(true);
+    expect(await read()).toEqual(never);
+    expect(JSON.stringify((await household.sam.ask("tasks", { action: "list" })).result)).not.toContain(approving);
   });
 });
 

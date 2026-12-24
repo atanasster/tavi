@@ -124,6 +124,26 @@ describe("a person who may not use the host's folders", () => {
   });
 });
 
+describe("a shared chat", () => {
+  it("has its own folder alone while it is shared, whatever its record or its parent says, and attaches nothing", async () => {
+    const { root, home, data } = layout();
+    const { service, task, tasks } = folders({ dataDirectory: data, homeDirectory: home, fsRoots: [root] });
+    const mine = { workspaceId: "default", principalId: "operator" };
+    task("home", { chatKind: "home" });
+    const side = task("side", { chatKind: "side", parentChatId: "home" });
+    const site = directory(join(root, "my-site"));
+    // The host's folder its parent has, and its parent's own.
+    expect((await service.resolve(mine, "side")).attachments).toHaveLength(2);
+    tasks.set("side", { ...side, members: ["p-sam"] });
+    expect(await service.resolve(mine, "side")).toMatchObject({ primaryKind: "managed", attachments: [] });
+    await expect(service.set(mine, "side", { kind: "attach", path: site, mode: "ro" }, { frontEnd: "local" })).rejects.toMatchObject({
+      code: "NOT_AUTHORIZED",
+    });
+    tasks.set("side", side);
+    expect((await service.resolve(mine, "side")).attachments).toHaveLength(2);
+  });
+});
+
 describe("the stored folder", () => {
   it("is written compare-and-set on its revision, and read back as written", () => {
     const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });

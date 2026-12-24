@@ -161,6 +161,8 @@ export const TaskListRowSchema = z
       .object({ kind: z.enum(CONVERSATION_HOME_KINDS), epoch: z.number().int().nonnegative() })
       .strict()
       .optional(),
+    /** Who else is in the chat, first added first (`TaskRecord.members`). Absent: nobody, or an older owner. */
+    members: z.array(IdSchema).min(1).optional(),
   })
   .strict();
 export type TaskListRow = z.infer<typeof TaskListRowSchema>;

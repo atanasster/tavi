@@ -201,15 +201,8 @@ describe("a room's approval round", () => {
     await bind("ana-1", "ana");
     const { repositories } = runtime.store.asPort();
     await runtime.store.setMeta("hub.mode", "hub", nowTimestamp());
-    const sam = {
-      workspaceId: "default",
-      principalId: "p-sam",
-      name: "Sam",
-      role: "member",
-      state: "active",
-      now: nowTimestamp(),
-    } as const;
-    await repositories.people.add(sam);
+    const sam = { workspaceId: "default", principalId: "p-sam" };
+    await repositories.people.update(sam, { state: "active" });
     const direct = (sender: string): InboundEvent => ({
       ...roomMessage("remember that the sky is blue", sender),
       externalConversationId: `dm-${sender}`,
@@ -245,18 +238,11 @@ describe("a room's approval round", () => {
     await bind("op-1", "alice");
     const { people } = runtime.store.asPort().repositories;
     await runtime.store.setMeta("hub.mode", "hub", nowTimestamp());
-    await people.add({
-      workspaceId: "default",
-      principalId: "alice",
-      name: "Alice",
-      role: "admin",
-      state: "active",
-      now: nowTimestamp(),
-    });
-    await people.update({ workspaceId: "default", principalId: "alice" }, { language: "bg" });
+    // Known from their channel; an account makes them one who decides.
+    await people.update({ workspaceId: "default", principalId: "alice" }, { state: "active", role: "admin", language: "bg" });
     await runtime.messaging.ingest(roomMessage("remember that the sky is blue", "op-1"));
     await waitFor(async () => messages().length === 2);
-    expect(messages().map(text).join("\n")).toContain("Waiting on the operator's approval");
+    expect(messages().map(text).join("\n")).toContain("Waiting on alice's approval");
     expect(messages().map(text).join("\n")).not.toMatch(/[а-я]/iu);
     const own = {
       ...roomMessage("remember that the sky is blue", "op-1"),

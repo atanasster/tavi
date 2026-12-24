@@ -1,6 +1,7 @@
 import { TASK_NEEDS_CTE } from "./task-needs.js";
 import { z } from "zod";
 import {
+  EVERYONE_AT_HOME,
   PLUMBING_ORIGINS_SQL,
   TOPIC_CONVERSATION_SEPARATOR,
   REMINDER_TASK_KEY_ISO_LENGTH,
@@ -110,8 +111,11 @@ const CHANNEL_KIND_SQL = (t: string) => `CASE
  * A row's `chatNotes` is not read here: memory is read through its service
  * only, so the owner adds each shown chat's count from
  * `MemoryServicePort.counts` after the page query.
+ *
+ * With `reader`, only what that person reaches: their own chats, the ones they
+ * were added to, and the workers of either.
  */
-export function queryTaskList(db: Database, input: TaskListFilters): TaskListResult {
+export function queryTaskList(db: Database, input: TaskListFilters, reader?: string): TaskListResult {
   const filters = TaskListFiltersSchema.parse(input);
   const needs = filters.needs ?? [];
   const inbox = needs.length > 0;
@@ -144,6 +148,7 @@ export function queryTaskList(db: Database, input: TaskListFilters): TaskListRes
       nested,
       ...narrowed,
       ...kinds,
+      ...(reader === undefined ? [] : [{ reader }]),
     ]),
   );
   const params: (string | number)[] = [];
@@ -165,6 +170,14 @@ export function queryTaskList(db: Database, input: TaskListFilters): TaskListRes
     add(`origin IN (${origins.map(() => "?").join(",")})`, ...origins);
   }
   if (filters.principalId !== undefined) add("principal_id = ?", filters.principalId);
+  if (reader !== undefined)
+    add(
+      `(principal_id = ? OR root_task_id IN (SELECT own.task_id FROM tavi_tasks own WHERE own.principal_id = ?)
+        OR COALESCE(root_task_id, task_id) IN (SELECT m.task_id FROM tavi_chat_members m WHERE m.principal_id IN (?, '${EVERYONE_AT_HOME}')))`,
+      reader,
+      reader,
+      reader,
+    );
   if (filters.channelKinds?.length) add(`channel_kind IN (${filters.channelKinds.map(() => "?").join(",")})`, ...filters.channelKinds);
   // `chat` is a task recorded with no kind: an ordinary chat.
   if (filters.chatKinds?.length) {
@@ -251,7 +264,8 @@ export function queryTaskList(db: Database, input: TaskListFilters): TaskListRes
     -- The chat's own instructions in force (its latest revision, not blank).
     -- Blank as the runtime reads it: whitespace of any kind, not spaces alone.
     EXISTS(SELECT 1 FROM tavi_chat_instructions c WHERE c.task_id=page.task_id AND trim(c.text, ' '||char(9)||char(10)||char(11)||char(12)||char(13))<>''
-      AND c.revision=(SELECT max(c2.revision) FROM tavi_chat_instructions c2 WHERE c2.task_id=page.task_id)) AS chat_instructions
+      AND c.revision=(SELECT max(c2.revision) FROM tavi_chat_instructions c2 WHERE c2.task_id=page.task_id)) AS chat_instructions,
+    (SELECT json_group_array(m.principal_id) FROM (SELECT principal_id FROM tavi_chat_members WHERE task_id=COALESCE(page.root_task_id, page.task_id) ORDER BY added_at, rowid) m) AS members
   FROM page ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC`)
     .all(...params, limit + 1) as {
     routine_name: string | null;
@@ -262,6 +276,7 @@ export function queryTaskList(db: Database, input: TaskListFilters): TaskListRes
     schedule_name: string | null;
     follow_ups: number;
     chat_instructions: number;
+    members: string;
 
     task_id: string;
     workspace_id: string;
@@ -343,6 +358,7 @@ export function queryTaskList(db: Database, input: TaskListFilters): TaskListRes
       ...(row.parent_chat_id === null ? {} : { parentChatId: row.parent_chat_id }),
       ...(row.memory_mode === null ? {} : { memoryMode: row.memory_mode }),
       ...optional("conversationHome", conversationHomeOf(row.conversation_home)),
+      ...(row.members === "[]" ? {} : { members: JSON.parse(row.members) as unknown }),
     })),
   });
 }

@@ -129,7 +129,26 @@ export function listTasks(store: StoreContext, limit: number): readonly TaskReco
 
 export function getTask(store: StoreContext, taskId: string): TaskRecord | undefined {
   const row = stmt(store.handle, "SELECT * FROM tavi_tasks WHERE task_id = ?").get(taskId) as TaskRow | undefined;
-  return row === undefined ? undefined : toTaskRecord(row);
+  if (row === undefined) return undefined;
+  return { ...toTaskRecord(row), ...chatOf(store, row) };
+}
+
+/** Who else is in a task's chat, and whose that chat is when the task is somebody else's worker in it. */
+function chatOf(store: StoreContext, row: TaskRow): Pick<TaskRecord, "members" | "chatPrincipalId"> {
+  const { root } = stmt(
+    store.handle,
+    "SELECT (SELECT coalesce(root_task_id, parent_task_id) FROM tavi_agent_delegation_admissions WHERE worker_task_id = ?) AS root",
+  ).get(row.task_id) as { readonly root: string | null };
+  const added = stmt(store.handle, "SELECT principal_id FROM tavi_chat_members WHERE task_id = ? ORDER BY added_at, rowid").all(
+    root ?? row.task_id,
+  ) as { readonly principal_id: string }[];
+  const members = added.length === 0 ? {} : { members: added.map((member) => member.principal_id) };
+  if (root === null) return members;
+  const own = stmt(store.handle, "SELECT principal_id FROM tavi_tasks WHERE task_id = ? AND workspace_id = ?").get(
+    root,
+    row.workspace_id,
+  ) as { readonly principal_id: string } | undefined;
+  return own === undefined || own.principal_id === row.principal_id ? members : { ...members, chatPrincipalId: own.principal_id };
 }
 
 export function updateTaskStatus(store: StoreContext, taskId: string, status: TaskStatus, finalText: string | null): void {

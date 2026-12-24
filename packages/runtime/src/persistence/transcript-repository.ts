@@ -56,6 +56,8 @@ interface EntryRow {
   readonly admission_id: string | null;
   readonly turn_json: string;
   readonly created_at: string;
+  /** Whose turn it was when not the chat's own person's, joined at read time from its admission. */
+  readonly asked_by?: string | null;
 }
 
 const toEntry = (row: EntryRow): TranscriptEntry =>
@@ -63,9 +65,15 @@ const toEntry = (row: EntryRow): TranscriptEntry =>
     taskId: row.task_id,
     seq: row.seq,
     ...(row.admission_id === null ? {} : { admissionId: row.admission_id }),
+    ...(row.asked_by == null ? {} : { askedBy: row.asked_by }),
     turn: JSON.parse(row.turn_json) as unknown,
     createdAt: row.created_at,
   });
+
+/** A chat's turns with whose each was; the caller adds what follows. */
+const ENTRY_SELECT = `SELECT e.*, (SELECT nullif(a.asked_by, t.principal_id) FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
+    WHERE a.admission_id = e.admission_id) AS asked_by
+  FROM tavi_transcript_entries e`;
 
 interface NoticeRow {
   readonly notice_id: string;
@@ -1428,7 +1436,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
     if (options.after !== undefined) return this.#pageAfter(taskId, options.after, limit);
     const rows = stmt(
       this.#db(),
-      `SELECT * FROM tavi_transcript_entries WHERE task_id = ? ${options.before === undefined ? "" : "AND seq < ?"} ORDER BY seq DESC LIMIT ?`,
+      `${ENTRY_SELECT} WHERE e.task_id = ? ${options.before === undefined ? "" : "AND e.seq < ?"} ORDER BY e.seq DESC LIMIT ?`,
     ).all(...(options.before === undefined ? [taskId, limit + 1] : [taskId, options.before, limit + 1])) as EntryRow[];
     const more = rows.length > limit;
     const entries = rows.slice(0, limit).reverse().map(toEntry);
@@ -1456,7 +1464,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
    * share none.
    */
   #pageAfter(taskId: string, after: number, limit: number): TranscriptPage {
-    const rows = stmt(this.#db(), "SELECT * FROM tavi_transcript_entries WHERE task_id = ? AND seq > ? ORDER BY seq LIMIT ?").all(
+    const rows = stmt(this.#db(), `${ENTRY_SELECT} WHERE e.task_id = ? AND e.seq > ? ORDER BY e.seq LIMIT ?`).all(
       taskId,
       after,
       limit + 1,
