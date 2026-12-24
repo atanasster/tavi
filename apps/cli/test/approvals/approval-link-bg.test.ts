@@ -41,116 +41,130 @@ function recorder() {
 }
 
 describe("an approval link's page in Bulgarian", () => {
-  it("says the round, its choice, its refusals and the page's own words in the workspace's language", async () => {
-    const directory = directories.create("tavi-approval-link-bg-");
-    const runtime = await composeTaviRuntime(
-      fixtureRuntimeOptions(directory, {
-        workspaces: [{ workspaceId: "default", principalId: "alice", permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
-        approvalRequiredFor: ["mutating", "external"],
-      }),
-      {
-        modelOverride: createFixtureModel({ turns: [propose, { text: "done" }] }),
-        approvalLinkBase: (connectionId) => (connectionId === "mail" ? BASE : undefined),
-        approvalEmailConnection: (connectionId) => connectionId === "mail",
-      },
-    );
-    try {
-      await askingForMemoryProposals(runtime);
-      const repositories = runtime.store.asPort().repositories;
-      const current = await repositories.workspaceSettings.get("default");
-      await repositories.workspaceSettings.set({
-        workspaceId: "default",
-        settings: { ...current.settings, locale: "bg" },
-        expectedRevision: current.revision,
-        actor: "operator",
-        now: "2026-01-01T00:00:00.000Z",
-      });
-      const instances: FixtureMessagingConnectorInstance[] = [];
-      runtime.messaging.registerConnector({
-        ...createFixtureMessagingConnectorDefinition({
-          sendOutcome: () => ({
-            status: "accepted",
-            retryable: false,
-            parts: [{ index: 0, status: "accepted", providerMessageId: "<m-1@mail>" }],
-          }),
-          onInstanceCreated: (instance) => instances.push(instance),
+  it.each([
+    { whose: "the workspace's language", own: false },
+    { whose: "the language the person it was sent to reads, in an English workspace", own: true },
+  ])(
+    "says the round, its choice, its refusals and the page's own words in $whose",
+    async ({ own }) => {
+      const directory = directories.create("tavi-approval-link-bg-");
+      const runtime = await composeTaviRuntime(
+        fixtureRuntimeOptions(directory, {
+          workspaces: [{ workspaceId: "default", principalId: "alice", permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
+          approvalRequiredFor: ["mutating", "external"],
         }),
-        destinationFromInbound: (replyTo) => ({ to: replyTo.externalSenderId }),
-      });
-      await runtime.messaging.openConnection({
-        connection: {
-          connectionId: "mail",
-          providerId: "fixture",
-          accountIdentity: "tavi@mail.example.test",
-          workspaceId: "default",
-          configRevision: 1,
-          enabled: true,
+        {
+          modelOverride: createFixtureModel({ turns: [propose, { text: "done" }] }),
+          approvalLinkBase: (connectionId) => (connectionId === "mail" ? BASE : undefined),
+          approvalEmailConnection: (connectionId) => connectionId === "mail",
         },
-        config: {},
-      });
-      await repositories.messagingIdentityBindings.bind({
-        connectionId: "mail",
-        externalSenderId: "alice@example.test",
-        workspaceId: "default",
-        principalId: "alice",
-        approvedBy: "operator",
-        createdAt: "2026-01-01T00:00:00.000Z",
-      });
-      const inbound: InboundEvent = {
-        connectionId: "mail",
-        providerEventId: "<e-1@example.test>",
-        kind: "message",
-        externalSenderId: "alice@example.test",
-        externalConversationId: "tavi@mail.example.test",
-        externalMessageId: "<e-1@example.test>",
-        occurredAt: "2026-01-01T00:00:00.000Z",
-        receivedAt: "2026-01-01T00:00:00.000Z",
-        content: "remember that the sky is blue",
-        senderAuthentication: "pass",
-      };
-      await runtime.messaging.ingest(inbound);
-      const taskId = (await repositories.messagingConversations.get("mail", "tavi@mail.example.test"))?.taskId ?? "";
-      const round = await repositories.approvalRounds.get(taskId, 1);
-      const text = (instances[0]?.sent ?? []).map((message) => (message.parts[0] as { content?: string }).content ?? "").join("\n");
-      const links = [...text.matchAll(/https:\/\/mail\.example\.test\/tavi\/i\/([A-Za-z0-9_-]+)/g)].map((match) => match[1] ?? "");
-      expect(links.length).toBeGreaterThan(0);
-      const bg = coreIn("bg");
+      );
+      try {
+        await askingForMemoryProposals(runtime);
+        const repositories = runtime.store.asPort().repositories;
+        const current = await repositories.workspaceSettings.get("default");
+        await repositories.workspaceSettings.set({
+          workspaceId: "default",
+          settings: { ...current.settings, locale: own ? "en" : "bg" },
+          expectedRevision: current.revision,
+          actor: "operator",
+          now: "2026-01-01T00:00:00.000Z",
+        });
+        if (own) {
+          await runtime.store.setMeta("hub.mode", "hub", "2026-01-01T00:00:00.000Z");
+          const alice = { workspaceId: "default", principalId: "alice" };
+          await repositories.people.add({ ...alice, name: "Alice", role: "admin", state: "active", now: "2026-01-01T00:00:00.000Z" });
+          await repositories.people.update(alice, { language: "bg" });
+        }
+        const instances: FixtureMessagingConnectorInstance[] = [];
+        runtime.messaging.registerConnector({
+          ...createFixtureMessagingConnectorDefinition({
+            sendOutcome: () => ({
+              status: "accepted",
+              retryable: false,
+              parts: [{ index: 0, status: "accepted", providerMessageId: "<m-1@mail>" }],
+            }),
+            onInstanceCreated: (instance) => instances.push(instance),
+          }),
+          destinationFromInbound: (replyTo) => ({ to: replyTo.externalSenderId }),
+        });
+        await runtime.messaging.openConnection({
+          connection: {
+            connectionId: "mail",
+            providerId: "fixture",
+            accountIdentity: "tavi@mail.example.test",
+            workspaceId: "default",
+            configRevision: 1,
+            enabled: true,
+          },
+          config: {},
+        });
+        await repositories.messagingIdentityBindings.bind({
+          connectionId: "mail",
+          externalSenderId: "alice@example.test",
+          workspaceId: "default",
+          principalId: "alice",
+          approvedBy: "operator",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        });
+        const inbound: InboundEvent = {
+          connectionId: "mail",
+          providerEventId: "<e-1@example.test>",
+          kind: "message",
+          externalSenderId: "alice@example.test",
+          externalConversationId: "tavi@mail.example.test",
+          externalMessageId: "<e-1@example.test>",
+          occurredAt: "2026-01-01T00:00:00.000Z",
+          receivedAt: "2026-01-01T00:00:00.000Z",
+          content: "remember that the sky is blue",
+          senderAuthentication: "pass",
+        };
+        await runtime.messaging.ingest(inbound);
+        const taskId = (await repositories.messagingConversations.get("mail", "tavi@mail.example.test"))?.taskId ?? "";
+        const round = await repositories.approvalRounds.get(taskId, 1);
+        const text = (instances[0]?.sent ?? []).map((message) => (message.parts[0] as { content?: string }).content ?? "").join("\n");
+        const links = [...text.matchAll(/https:\/\/mail\.example\.test\/tavi\/i\/([A-Za-z0-9_-]+)/g)].map((match) => match[1] ?? "");
+        expect(links.length).toBeGreaterThan(0);
+        const bg = coreIn("bg");
 
-      const described = await runtime.channelApprovals.describeLink(links[0] ?? "");
-      expect(described).toMatchObject({
-        ok: true,
-        locale: "bg",
-        view: { title: `Искане ${round?.token} на задача ${taskId}`, choiceLabel: bg("channel.approval.link.once") },
-      });
+        const described = await runtime.channelApprovals.describeLink(links[0] ?? "");
+        expect(described).toMatchObject({
+          ok: true,
+          locale: "bg",
+          view: { title: `Искане ${round?.token} на задача ${taskId}`, choiceLabel: bg("channel.approval.link.once") },
+        });
 
-      const handler = createApprovalLinkHandler(runtime.channelApprovals, { publicUrl: BASE });
-      const shown = recorder();
-      await handler({ method: "GET", url: `/tavi/i/${links[0]}` } as never, shown.res as never);
-      expect(shown.page.html).toContain('<html lang="bg">');
-      expect(shown.page.html).toContain("Потвърди: <strong>");
-      expect(shown.page.html).toContain("Тази връзка работи веднъж. Нищо не се случва, докато не натиснеш бутона.");
+        const handler = createApprovalLinkHandler(runtime.channelApprovals, { publicUrl: BASE });
+        const shown = recorder();
+        await handler({ method: "GET", url: `/tavi/i/${links[0]}` } as never, shown.res as never);
+        expect(shown.page.html).toContain('<html lang="bg">');
+        expect(shown.page.html).toContain("Потвърди: <strong>");
+        expect(shown.page.html).toContain("Тази връзка работи веднъж. Нищо не се случва, докато не натиснеш бутона.");
 
-      expect(await runtime.channelApprovals.useLink(links[0] ?? "", {})).toMatchObject({ ok: true, locale: "bg" });
-      expect(await runtime.channelApprovals.useLink(links[0] ?? "", {})).toEqual({
-        ok: false,
-        message: "Тази връзка вече е използвана.",
-        locale: "bg",
-      });
-      // A token that names no link: the default workspace's language.
-      expect(await runtime.channelApprovals.describeLink("not-a-real-token-at-all")).toEqual({
-        ok: false,
-        message: "Тази връзка не е валидна.",
-        locale: "bg",
-      });
-      const refused = recorder();
-      await handler({ method: "PUT", url: `/tavi/i/${links[0]}` } as never, refused.res as never);
-      expect(refused.page.status).toBe(405);
-      expect(refused.page.html).toContain('<html lang="bg">');
-      expect(refused.page.html).toContain("Отвори връзката от имейла.");
-    } finally {
-      await runtime.close();
-    }
-  }, 60_000);
+        expect(await runtime.channelApprovals.useLink(links[0] ?? "", {})).toMatchObject({ ok: true, locale: "bg" });
+        expect(await runtime.channelApprovals.useLink(links[0] ?? "", {})).toEqual({
+          ok: false,
+          message: "Тази връзка вече е използвана.",
+          locale: "bg",
+        });
+        if (own) return;
+        // A token that names no link: the default workspace's language.
+        expect(await runtime.channelApprovals.describeLink("not-a-real-token-at-all")).toEqual({
+          ok: false,
+          message: "Тази връзка не е валидна.",
+          locale: "bg",
+        });
+        const refused = recorder();
+        await handler({ method: "PUT", url: `/tavi/i/${links[0]}` } as never, refused.res as never);
+        expect(refused.page.status).toBe(405);
+        expect(refused.page.html).toContain('<html lang="bg">');
+        expect(refused.page.html).toContain("Отвори връзката от имейла.");
+      } finally {
+        await runtime.close();
+      }
+    },
+    60_000,
+  );
 
   it("keeps an English page as it was, with lang en", async () => {
     const shown = recorder();

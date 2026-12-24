@@ -61,7 +61,7 @@ export type ScheduleAlertKind =
  * key without the compiler noticing.
  *
  * `text` is Tavi's words by key where it can be: the alert target reads it in
- * its workspace's language (`channelWords`), and Home in its reader's.
+ * its person's language (`channelWords`), and Home in its reader's.
  */
 export async function sendAlert(
   schedule: ScheduleRecord,
@@ -114,10 +114,10 @@ export async function sendAlert(
   }
 }
 
-/** The words the alert target reads: its workspace's language, English when it has none or it cannot be read. */
+/** The words the alert target reads: its person's language, English when it has none or it cannot be read. */
 async function alertWords(schedule: ScheduleRecord, deps: ScheduleSchedulerDependencies): Promise<CoreT> {
   try {
-    return (await deps.channelWords?.(schedule.workspaceId)) ?? coreEnglish;
+    return (await deps.channelWords?.(schedule)) ?? coreEnglish;
   } catch (error) {
     deps.log({ level: "warn", message: "a schedule alert's language could not be read; it is sent in English", detail: { error } });
     return coreEnglish;

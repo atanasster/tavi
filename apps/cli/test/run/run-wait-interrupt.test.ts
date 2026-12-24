@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import { EXIT, main } from "../../src/main.js";
 import type { RuntimeFactory } from "../../src/cli/runtime-options.js";
+import { fixturePromptPolicy } from "../support/prompt-policy.js";
 
 /**
  * `tavi run`'s `waitInterrupt`/`EXIT.taskWaiting` handling — the sibling
@@ -39,7 +40,24 @@ async function runWait(
     turns: [{ toolCall: { id: "call-1", name: "agents.wait", input: waitInput } }, { text: "done" }],
   });
 
-  const runtimeFactory: RuntimeFactory = (options) => composeTaviRuntime(options, { modelOverride: model });
+  const runtimeFactory: RuntimeFactory = async (options) => {
+    const runtime = await composeTaviRuntime(options, { modelOverride: model });
+    // The worker a wait names: only one of the person's own is waited on.
+    await runtime.store.asPort().repositories.tasks.admit({
+      prompt: fixturePromptPolicy,
+      workspaceId: "default",
+      principalId: "operator",
+      operationKey: "op-worker-1",
+      kind: "start",
+      intent: { prompt: "count the boats" },
+      checkpointNamespace: "",
+      newTaskId: "task-worker-1",
+      newThreadId: "thread-worker-1",
+      newAdmissionId: "adm-worker-1",
+      now: "2026-01-01T00:00:00.000Z",
+    });
+    return runtime;
+  };
   const result = capture();
   const code = await main(
     [

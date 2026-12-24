@@ -41,8 +41,8 @@ export interface RoutineNoticeDependencies {
    */
   readonly postHome: ChatNotices["postAlert"];
   readonly log: (message: string, fields: Record<string, unknown>) => void;
-  /** The words a target's channel is told in: the workspace's language. Absent, English. */
-  readonly channelWords?: (workspaceId: string) => Promise<CoreT>;
+  /** The words a target's channel is told in: its person's language. Absent, English. */
+  readonly channelWords?: (to: { readonly workspaceId: string; readonly principalId: string }) => Promise<CoreT>;
 }
 
 export interface RoutineNotices {
@@ -142,10 +142,10 @@ export function createRoutineNotices(deps: RoutineNoticeDependencies): RoutineNo
     input: { readonly key: string; readonly title: TextRef; readonly text: TextRef; readonly skipTarget?: string },
   ): Promise<boolean> => {
     const words = noticeWordsOf({ title: input.title, summary: input.text });
-    // The channel reads the workspace's language; Home stores the English with its key.
+    // The channel reads its person's language; Home stores the English with its key.
     let t: CoreT = coreEnglish;
     try {
-      t = (await deps.channelWords?.(run.workspaceId)) ?? coreEnglish;
+      t = (await deps.channelWords?.(run)) ?? coreEnglish;
     } catch (error) {
       deps.log("the workspace's language could not be read; a routine notice is sent in English", {
         routineId: run.routineId,

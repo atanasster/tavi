@@ -89,7 +89,7 @@ interface HeartbeatSlashDependencies extends HeartbeatCommandDependencies {
 
 export function heartbeatSlashCommand(slash: HeartbeatSlashDependencies): (input: ModCommandInput) => Promise<ModCommandResult> {
   return async ({ envelope, args }) => {
-    const t = await channelWords(workspaceLocaleOf(slash.repositories.workspaceSettings), envelope.workspaceId, slash.onDiagnostic);
+    const t = await channelWords(workspaceLocaleOf(slash.repositories.workspaceSettings), envelope, slash.onDiagnostic);
     const USAGE = usage(t);
     const theirs =
       slash.principalOf(envelope.workspaceId) === envelope.principalId ||

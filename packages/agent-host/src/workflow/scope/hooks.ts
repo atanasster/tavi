@@ -15,6 +15,7 @@ import {
   type ModHookResult,
   TaskOriginSchema,
   modFolderLabels,
+  turnReader,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { sensitiveCall } from "../dispatch.js";
@@ -56,8 +57,8 @@ export function createHookScope(scope: CoreScope) {
     const chatKind = (await options.tasks.get(taskId))?.chatKind;
     const heartbeatProvider = origin.success && origin.data === "heartbeat" ? options.heartbeatProviderOf?.(taskId) : undefined;
     const ideasProvider = origin.success && origin.data === "ideas" ? options.ideasProviderOf?.(taskId) : undefined;
-    // The workspace's language, for what a hook says to the person; absent when the owner reads none.
-    const locale = await options.workspaceLocale?.(invocation.workspaceId);
+    // The person's language, for what a hook says to the person; absent when the owner reads none.
+    const locale = await options.workspaceLocale?.(invocation.workspaceId, turnReader(invocation));
     return {
       workspaceId: invocation.workspaceId,
       principalId: invocation.principalId,

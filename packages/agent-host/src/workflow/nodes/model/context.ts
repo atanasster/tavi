@@ -170,7 +170,7 @@ export async function firstReady(step: ModelStep, after = -1): Promise<number> {
   return after === -1 ? 0 : -1;
 }
 
-/** The turn's query options: now, in the workspace's timezone when it has one. */
+/** The turn's query options: now, in its person's timezone, else the workspace's when it has one. */
 export function turnQueryOptions(step: ModelStep, timezone: string | undefined) {
   const { now } = step.scope;
   return { now: now(), ...(timezone === undefined ? {} : { timeZone: timezone }) };

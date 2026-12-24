@@ -110,6 +110,7 @@ import { rescheduleHeartbeat } from "../features/heartbeat/owner.js";
 import type { IpcAnswer } from "../shared/ipc-decisions.js";
 
 import { operatorActor } from "../features/people/caller.js";
+import { workspaceZoneOf } from "../features/memory/owner.js";
 import { answering, required, workspaceOf, type ConfigDependencies } from "./config-commands.js";
 
 /**
@@ -196,10 +197,15 @@ export function workspaceSettingsCommand(
         // A heartbeat's hours are local: a new timezone moves everybody's next check.
         const { heartbeats } = deps.repositories;
         if (input.key === "timezone" && heartbeats !== undefined) {
-          const timezone = (await settings.get(workspaceId)).settings.timezone ?? hostTimeZone();
+          const zoneOf = workspaceZoneOf(settings);
           const own = deps.workspacePrincipal?.(workspaceId);
           for (const principalId of new Set([...(own === undefined ? [] : [own]), ...(deps.peopleOf?.(workspaceId) ?? [])]))
-            await rescheduleHeartbeat(heartbeats, { workspaceId, principalId, timezone, now: new Date(deps.now()) });
+            await rescheduleHeartbeat(heartbeats, {
+              workspaceId,
+              principalId,
+              timezone: await zoneOf(workspaceId, principalId),
+              now: new Date(deps.now()),
+            });
         }
       }
       return workspaceSettingsAnswerFor(settings, workspaceId, deps.taintPolicy, await deps.disabledPlugins?.());

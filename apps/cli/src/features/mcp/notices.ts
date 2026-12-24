@@ -60,8 +60,8 @@ export interface McpNoticeDeliveryDeps {
   }) => Promise<void>;
   readonly now: () => string;
   readonly log?: (message: string, fields?: Readonly<Record<string, unknown>>) => void;
-  /** The words a channel is told in: the workspace's language. Absent, English. */
-  readonly channelWords?: (workspaceId: string) => Promise<CoreT>;
+  /** The words a channel is told in: its person's language. Absent, English. */
+  readonly channelWords?: (to: { readonly workspaceId: string; readonly principalId: string }) => Promise<CoreT>;
 }
 
 /** A notice in Tavi's words: what happened and what to do. */
@@ -199,7 +199,7 @@ export async function deliverMcpNotice(deps: McpNoticeDeliveryDeps, notice: McpN
     if (!sendNow) continue;
     let t: CoreT = coreEnglish;
     try {
-      t = (await deps.channelWords?.(workspaceId)) ?? coreEnglish;
+      t = (await deps.channelWords?.({ workspaceId, principalId: operator })) ?? coreEnglish;
     } catch (error) {
       deps.log?.("the workspace's language could not be read; an MCP notice is sent in English", {
         workspaceId,

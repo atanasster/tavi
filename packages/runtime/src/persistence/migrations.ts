@@ -814,6 +814,18 @@ END`);
       seedPeople(db);
     },
   },
+  {
+    // A person's own language or time zone bumps the `settings` center kind, as the workspace's does: each page they
+    // have open re-reads the summary, and with it what it speaks in.
+    id: "0036_person_center_kind",
+    up: (db) => {
+      db.exec(`CREATE TRIGGER tavi_people_center_settings_update AFTER UPDATE OF language, timezone ON tavi_people
+WHEN NEW.language IS NOT OLD.language OR NEW.timezone IS NOT OLD.timezone BEGIN
+  INSERT INTO tavi_center_versions (scope, kind, version) VALUES (NEW.workspace_id, 'settings', 1)
+  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;
+END`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

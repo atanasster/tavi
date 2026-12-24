@@ -11,7 +11,8 @@ language](#adding-a-language).
 
 ## Choosing a language
 
-One language for the whole workspace: each part of Tavi follows it once that
+One language for the whole workspace, and, while people sign in to this Tavi,
+a person's own from Settings → My account for what only they read: each part of Tavi follows it once that
 part is translated ([what follows it](#what-follows-the-language)). English is
 the default. `tavi onboard` asks for the language first on a first run (Enter
 keeps English), and a full `tavi setup` asks again. In the canvas, Welcome has
@@ -34,6 +35,11 @@ with the other workspace settings in [CONFIGURATION.md](CONFIGURATION.md#workspa
 | :--- | :--- |
 | `en` | English (the default) |
 | `bg` | Български (Bulgarian) |
+
+While people sign in to this Tavi (`tavi hub on`), this is the household's
+language, and each person may choose their own in Settings → My account: the
+canvas, their chats and what Tavi sends them then follow theirs. A room or group
+chat keeps the household's.
 
 The canvas follows the owner's setting. Every write of a workspace's settings
 (the picker, `tavi config set`, onboarding, a save in another tab) wakes the
@@ -139,7 +145,7 @@ Words Tavi stores in English and wrote itself (Home's default title, the
 notes on Tavi's own permission rules, the Soul page's layer labels) are shown in
 the workspace's language. Anything you renamed or wrote shows as written.
 
-Approval cards are written in the workspace's language when the call is
+Approval cards are written in their reader's language when the call is
 assessed: the gate tells each tool's assessor the language, and the card's
 title, detail and reasons are stored with the approval as they were said.
 Cards stored before a change stay in the language they were stored in. What
@@ -228,18 +234,19 @@ you read it in. Some details inside a notice are still in English: the cause a
 server gives for needing to sign in again, and the causes of a schedule's
 webhook or email trigger refusing a call. The agent reads notices in English.
 
-Messages Tavi sends to a chat app speak the workspace's language: approval
-requests with their buttons and receipts, questions and their choices, memory
-cards and the `/memory` and `/forget` answers, the heartbeat's items, digest,
+Messages Tavi sends to a chat app speak their reader's language (a group's is
+the workspace's): approval requests with their buttons and receipts, questions
+and their choices, memory cards and the `/memory` and `/forget` answers, the heartbeat's items, digest,
 buttons and `/heartbeat` status, reminders with their Done and Snooze buttons,
 the answer to `/new`, `/ideas` and the weekly ideas digest, a schedule's or
 routine's alert, a server notice, the notice a busy group chat gets, a group
 room's introduction, a channel's test message, the reply to mail from an
 unverified sender, a plugin command's refusal, and the notice of a round that
-was reset. Each is said in the language of the workspace whose chat it is.
+was reset. A page an emailed approval link opens speaks the language of the
+message it came in.
 Error details Tavi passes on as it got them (why a run failed, a provider's own
-message) stay as they were written, and so does the subject of a test email. A
-workspace whose language can't be read is answered in English.
+message) stay as they were written, and so does the subject of a test email. Where
+the language can't be read, English is used.
 
 What you type back is read in English and Bulgarian alike, whatever the
 workspace's language: an approval as `одобри` or `разреши` (with `веднъж`,

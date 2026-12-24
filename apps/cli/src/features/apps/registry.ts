@@ -18,11 +18,8 @@ import {
   type ToolRule,
   type WorkspaceSettings,
   type AppsCatalogAnswer,
-  localeOf,
 } from "@tavi/contracts";
-import { DEFAULT_LOCALE } from "@tavi/contracts/i18n";
-import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
-import { coreIn } from "@tavi/contracts/locales/core-server";
+import type { CoreT } from "@tavi/contracts/locales/core";
 
 import { readPluginManifest, readPluginSiteProfiles } from "@tavi/runtime";
 
@@ -87,6 +84,8 @@ export interface AppsContext {
   readonly getMeta: (key: string) => Promise<string | undefined>;
   readonly setMeta: (key: string, value: string) => Promise<void>;
   readonly workspaceSettings: (workspaceId: string) => Promise<WorkspaceSettings>;
+  /** The words its reader's apps are said in. */
+  readonly words: (workspaceId: string) => Promise<CoreT>;
   /** Every workspace the owner grants: an owner-wide page rule is decided against each one's rules. */
   readonly workspaceIds: () => readonly string[];
   /** Credential references the store holds (names only). */
@@ -173,12 +172,6 @@ export function snapshotSiteNotes(
   };
 }
 
-/** The words a workspace's apps are said in: its language's, English for English or none. */
-function appWords(settings: WorkspaceSettings): CoreT {
-  const locale = localeOf(settings);
-  return locale === DEFAULT_LOCALE ? coreEnglish : coreIn(locale);
-}
-
 /** Every app the workspace holds, worst health first, then by name. */
 export async function projectApps(context: AppsContext, workspaceId: string): Promise<ConnectableApp[]> {
   const views = await context.views();
@@ -192,11 +185,12 @@ export async function projectApps(context: AppsContext, workspaceId: string): Pr
     const shown = await context.mcp({ action: "show", pluginId: view.id });
     if (shown.ok) reviews.set(view.id, (shown.result as { readonly review: McpReview }).review);
   }
-  const [rules, settings, refs, connections] = await Promise.all([
+  const [rules, settings, refs, connections, t] = await Promise.all([
     context.rules.inForce(workspaceId),
     context.workspaceSettings(workspaceId),
     context.credentialRefs(),
     context.connections(workspaceId),
+    context.words(workspaceId),
   ]);
   const sharing = parseSharing(await context.getMeta(APPS_SHARING_SETTING));
   const grants = new Map<string, McpGrantFacts>();
@@ -219,7 +213,7 @@ export async function projectApps(context: AppsContext, workspaceId: string): Pr
       grants,
       now: context.now(),
       refused: parseRefused(await context.getMeta(APPS_REFUSED_SETTING)),
-      t: appWords(settings),
+      t,
     }),
     ...channelApps({
       connections,
@@ -231,7 +225,7 @@ export async function projectApps(context: AppsContext, workspaceId: string): Pr
       rules,
       ...(context.channelStatus === undefined ? {} : { statusOf: context.channelStatus }),
       ...(context.channelSetup === undefined ? {} : { setupOf: context.channelSetup }),
-      t: appWords(settings),
+      t,
     }),
     ...pluginApps({
       views,
@@ -336,8 +330,8 @@ export async function appsCatalog(
   input: { readonly query: string; readonly cursor?: string | undefined; readonly workspaceId: string },
 ): Promise<AppsCatalogAnswer> {
   const apps = await projectApps(context, input.workspaceId);
-  // A preset's name and summary in the workspace's language; a search finds it by its English words too.
-  const t = appWords(await context.workspaceSettings(input.workspaceId));
+  // A preset's name and summary in the reader's language; a search finds it by its English words too.
+  const t = await context.words(input.workspaceId);
   const presetEntries: CatalogEntry[] = [];
   for (const id of AVAILABLE_PRESETS) {
     const preset = presetOf(id, t);

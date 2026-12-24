@@ -458,7 +458,7 @@ export function composeSpec(input: SchedulesPayload, stored: ScheduleSpec | unde
 }
 
 /**
- * `schedules agenda`: every occurrence in the window, in the workspace's
+ * `schedules agenda`: every occurrence in the window, in its reader's
  * effective zone — the owner's IPC handler and the offline command both
  * answer through this.
  */
@@ -468,11 +468,13 @@ export async function scheduleAgenda(
   now: Date,
   /** Only this person's dates; everybody's when absent. */
   principalId?: string,
+  /** Who reads it, for the zone its times are in; `principalId` when absent. */
+  readerId: string | undefined = principalId,
 ): Promise<AgendaAnswer> {
   const workspaceId = input.workspaceId ?? DEFAULT_WORKSPACE_ID;
   const window = resolveAgendaWindow(input, now);
   if ("error" in window) throw new TaviError("INVALID_INPUT", window.error);
-  const timezone = (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone();
+  const timezone = (await repositories.workspaceSettings.get(workspaceId, readerId)).settings.timezone ?? hostTimeZone();
   const result = await repositories.center.agenda({
     workspaceId,
     now: now.toISOString(),
@@ -485,7 +487,7 @@ export async function scheduleAgenda(
 /**
  * `schedules preview`: when a cadence that is not saved would run next — the
  * form's live preview. The cadence is given as `add` takes it; no `timezone`
- * reads it in the workspace's effective zone. Its runs come from the engine
+ * reads it in the effective zone of whoever asks (`readerId`). Its runs come from the engine
  * the scheduler fires by, so the preview and the fires cannot disagree. A
  * cadence the schema refuses is refused in its words.
  */
@@ -493,10 +495,11 @@ export async function schedulePreview(
   repositories: Pick<PersistencePort["repositories"], "workspaceSettings">,
   input: SchedulesPayload,
   now: Date,
+  readerId?: string,
 ): Promise<SchedulePreviewResult> {
   const timezone =
     input.timezone ??
-    (await repositories.workspaceSettings.get(input.workspaceId ?? DEFAULT_WORKSPACE_ID)).settings.timezone ??
+    (await repositories.workspaceSettings.get(input.workspaceId ?? DEFAULT_WORKSPACE_ID, readerId)).settings.timezone ??
     hostTimeZone();
   if (!isValidTimeZone(timezone))
     throw keyedError("INVALID_INPUT", "error.schedule.unknownTimezone", { timezone: JSON.stringify(timezone) });
@@ -543,13 +546,14 @@ export async function scheduledWorkThisMonth(
   return scheduledWorkUsage(window, timezone, spend, principalId === undefined ? settings.scheduledMonthlyTokenBudget : undefined);
 }
 
-/** `schedules show`: the schedule with its most recent fires, read in the workspace's effective zone. */
+/** `schedules show`: the schedule with its most recent fires, read in the effective zone of whoever asks (`readerId`). */
 export async function scheduleShow(
   repositories: Pick<PersistencePort["repositories"], "schedules" | "workspaceSettings"> &
     Partial<Pick<PersistencePort["repositories"], "channelIngress" | "messagingConnections">>,
   schedule: ScheduleRecord,
+  readerId?: string,
 ): Promise<ScheduleShowResult> {
-  const timezone = (await repositories.workspaceSettings.get(schedule.workspaceId)).settings.timezone ?? hostTimeZone();
+  const timezone = (await repositories.workspaceSettings.get(schedule.workspaceId, readerId)).settings.timezone ?? hostTimeZone();
   // Where a call reaches its webhook, while it has one: the public address, or the listener's own on this machine.
   const webhookUrl =
     schedule.webhook === undefined ? undefined : await scheduleWebhookUrl(repositories.channelIngress, schedule.scheduleId);
@@ -570,8 +574,9 @@ export async function scheduleHistory(
   repositories: Pick<PersistencePort["repositories"], "schedules" | "workspaceSettings">,
   schedule: ScheduleRecord,
   limit: number = SCHEDULE_SHOW_FIRES,
+  readerId?: string,
 ): Promise<ScheduleHistoryResult> {
-  const timezone = (await repositories.workspaceSettings.get(schedule.workspaceId)).settings.timezone ?? hostTimeZone();
+  const timezone = (await repositories.workspaceSettings.get(schedule.workspaceId, readerId)).settings.timezone ?? hostTimeZone();
   return {
     scheduleId: schedule.scheduleId,
     name: schedule.name,

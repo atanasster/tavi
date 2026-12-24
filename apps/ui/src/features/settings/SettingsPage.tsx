@@ -8,6 +8,7 @@ import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
 import { GeneralSettings } from "./GeneralSettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
+import { MyAccount } from "./MyAccount.js";
 import { MyDevices } from "./MyDevices.js";
 import { People } from "./People.js";
 import type { AccountActions } from "../shell/account.js";
@@ -34,6 +35,7 @@ export function Settings({
   pluginRevision = 0,
   ideas = false,
   account,
+  onAccountChanged = () => undefined,
 }: {
   readonly view: SettingsView;
   /** A rule Permissions points out: the one an approval's "Always" row linked to. */
@@ -59,8 +61,10 @@ export function Settings({
   readonly pluginRevision?: number;
   /** The owner offers Ideas: Settings → Ideas is shown. */
   readonly ideas?: boolean;
-  /** People sign in to this Tavi: Settings → People and My devices are shown. */
+  /** People sign in to this Tavi: Settings → People, My account and My devices are shown. */
   readonly account?: AccountActions | undefined;
+  /** What the page says of its person may be another now: it reads them again. */
+  readonly onAccountChanged?: () => void;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -74,11 +78,13 @@ export function Settings({
   return (
     <>
       {view === "ideas" ? ideas ? <IdeasSettings key={workspaceId} /> : <Notice>{t("settings.page.noIdeas")}</Notice> : null}
-      {view === "household" || view === "devices" ? (
+      {view === "household" || view === "account" || view === "devices" ? (
         account === undefined ? (
           <Notice>{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</Notice>
         ) : view === "household" ? (
           <People account={account} />
+        ) : view === "account" ? (
+          <MyAccount onChanged={onAccountChanged} />
         ) : (
           <MyDevices account={account} />
         )

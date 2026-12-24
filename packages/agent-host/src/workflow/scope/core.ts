@@ -22,6 +22,7 @@ import {
   SESSIONS_SEARCH_TOOL_ID,
   type TaskRecord,
   type TaskRepositoryPort,
+  turnReader,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { runEpochMemoryFlush } from "../../memory/epoch-flush.js";
@@ -351,11 +352,11 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     if (provider?.provider.capture === undefined) return;
     if (!(await claimFlush(invocation.runId, epoch))) return;
     try {
-      // A date the flush gives ("until Friday") holds through that day in the workspace's zone.
+      // A date the flush gives ("until Friday") holds through that day in the person's zone.
       const timeZone =
         options.workspaceTimezone === undefined
           ? undefined
-          : await options.workspaceTimezone(invocation.workspaceId).catch(() => undefined);
+          : await options.workspaceTimezone(invocation.workspaceId, turnReader(invocation)).catch(() => undefined);
       // On the `extraction` role when bound, as the idle review is; else the turn's own target.
       const { proposed, recordIds, dropped } = await runEpochMemoryFlush({
         models,

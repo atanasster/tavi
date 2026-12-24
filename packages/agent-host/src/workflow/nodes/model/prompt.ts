@@ -1,4 +1,4 @@
-import { isPlumbingOrigin, MAX_TOOL_RESULT_BYTES, TaviError, type WorkflowMessage } from "@tavi/contracts";
+import { isPlumbingOrigin, MAX_TOOL_RESULT_BYTES, TaviError, turnReader, type WorkflowMessage } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { turnRecallKey, defaultEstimateTokens } from "../../../context/context.js";
 import {
@@ -50,8 +50,8 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
   const memorySettings = await facts.memorySettings();
   // `tasks.home`: a task app of the person's own takes their to-dos.
   const tasksHome = await options.tasksHomeServer?.(current.invocation.workspaceId);
-  // `workspace.locale`: other than English, the facts ask for replies in it and write the local time in its words.
-  const locale = await options.workspaceLocale?.(current.invocation.workspaceId);
+  // The person's language: other than English, the facts ask for replies in it and write the local time in its words.
+  const locale = await options.workspaceLocale?.(current.invocation.workspaceId, turnReader(current.invocation));
   const contextBudget = memorySettings.limits.contextTokens;
   // A chat with memory off, or a private one, is a no-memory call too.
   const chatMemoryOff = (await facts.chatMemory()).mode !== undefined;

@@ -68,8 +68,10 @@ async function fixture(
     home?: boolean;
     revoked?: readonly string[];
     modelReady?: { ready: boolean };
-    /** The workspace's language, which the fire's words, buttons and receipts speak. */
+    /** The language the fire's words, buttons and receipts speak: Alice's own, in an English workspace. */
     locale?: "bg";
+    /** chat-1 is a group's. */
+    group?: boolean;
   } = {},
 ) {
   const directory = directories.create("tavi-reminder-delivery-");
@@ -96,6 +98,7 @@ async function fixture(
     connectionId: "conn-a",
     externalConversationId: "chat-1",
     taskId: "t-alice",
+    ...(options.group === true ? { conversationKind: "group" as const } : {}),
     createdAt: T,
     replyTo: { connectionId: "conn-a", externalConversationId: "chat-1", externalSenderId: "user-alice" },
   });
@@ -165,13 +168,17 @@ async function fixture(
       ? {}
       : { ownerAllowed: (_workspaceId: string, principalId: string) => !options.revoked?.includes(principalId) }),
     onDiagnostic: (message) => diagnostics.push(message),
-    ...(locale === undefined ? {} : { localeOf: async () => locale }),
+    ...(locale === undefined
+      ? {}
+      : { localeOf: async (_workspaceId: string, principalId?: string) => (principalId === undefined ? "en" : locale) }),
   });
   const buttons = createReminderButtons({
     repositories,
     messaging,
     now: () => now,
-    ...(locale === undefined ? {} : { localeOf: async () => locale }),
+    ...(locale === undefined
+      ? {}
+      : { localeOf: async (_workspaceId: string, principalId?: string) => (principalId === undefined ? "en" : locale) }),
   });
   let serial = 0;
   const create = async (
@@ -663,7 +670,18 @@ describe("the buttons", () => {
     }
   });
 
-  it("are labelled, answered and settled in Bulgarian in a Bulgarian workspace, their data unchanged", async () => {
+  it("speak the workspace's language in a group, whoever's the reminder is", async () => {
+    const { create, fire, sent, store } = await fixture({ locale: "bg", group: true });
+    try {
+      await create({ text: "Take the pills" });
+      await fire(at(5));
+      expect(sent[0]?.buttons?.flat().map(({ label }) => label)).toEqual(["✅ Done", "⏰ Snooze 10 min", "⏰ Snooze 1 h"]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("are labelled, answered and settled in Bulgarian for someone who reads Bulgarian, their data unchanged", async () => {
     const { create, fire, fires, sent, buttons, press, answered, edited, store } = await fixture({ locale: "bg" });
     try {
       const reminder = await create({ text: "Изпий хапчетата" });

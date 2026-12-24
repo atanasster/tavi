@@ -29,17 +29,18 @@ import type { ExternalPluginLanguage } from "./external.js";
  */
 
 /**
- * The language a canvas request's plugin words are served in: the workspace's,
- * when it is not English; `undefined` (the English as installed) otherwise, and
+ * The language a canvas request's plugin words are served in: its reader's own
+ * (`principalId`), else the workspace's, when it is not English; `undefined` (the English as installed) otherwise, and
  * for the terminal, whose plugin listings stay English (scripts read them).
  */
 export async function canvasPluginLocale(
   settings: Pick<WorkspaceSettingsRepositoryPort, "get">,
   workspaceId: string,
   fromCanvas: boolean,
+  principalId?: string,
 ): Promise<Locale | undefined> {
   if (!fromCanvas) return undefined;
-  const locale = localeOf((await settings.get(workspaceId)).settings);
+  const locale = localeOf((await settings.get(workspaceId, principalId)).settings);
   return locale === "en" ? undefined : locale;
 }
 
@@ -105,62 +106,6 @@ export function localizedChannelDescriptors(
       manifests.set(snapshot.directory, localizedSnapshotManifest(snapshot.directory, locale, snapshot.contentHash));
     return manifests.get(snapshot.directory)?.channels.find((candidate) => candidate.providerId === descriptor.providerId) ?? descriptor;
   });
-}
-
-/**
- * Each workspace's language, answered at once for a reader that cannot wait
- * (a tool's `assess`): `seed`'s and, where the repository lists them, every
- * stored workspace's are read up front, so a workspace's first call is already
- * in its own language. A workspace with no stored settings has no language
- * set: English. Where nothing is listed, another workspace's is read on its
- * first ask, which meanwhile answers `seed`'s. Every workspace is read again
- * after each write to workspace settings (`onWrite`). `close` stops following
- * writes.
- */
-export async function workspaceLocales(
-  settings: Pick<WorkspaceSettingsRepositoryPort, "get"> & Partial<Pick<WorkspaceSettingsRepositoryPort, "list">>,
-  seed: string,
-  onWrite: (listener: (operation: string) => void) => () => void,
-): Promise<{ readonly of: (workspaceId: string) => Locale; readonly close: () => void }> {
-  const known = new Map<string, Locale>([[seed, localeOf((await settings.get(seed)).settings)]]);
-  const listed = async (): Promise<boolean> => {
-    if (settings.list === undefined) return false;
-    try {
-      for (const record of await settings.list()) known.set(record.workspaceId, localeOf(record.settings));
-      return true;
-    } catch {
-      // Unlisted: each workspace is read on its first ask instead.
-      return false;
-    }
-  };
-  const everyStored = await listed();
-  const reading = new Set<string>();
-  const read = (workspaceId: string): void => {
-    if (reading.has(workspaceId)) return;
-    reading.add(workspaceId);
-    void settings
-      .get(workspaceId)
-      .then((answer) => known.set(workspaceId, localeOf(answer.settings)))
-      // A workspace whose settings cannot be read keeps what it had, else the seed's.
-      .catch(() => undefined)
-      .finally(() => reading.delete(workspaceId));
-  };
-  const close = onWrite((operation) => {
-    if (!operation.startsWith("repository.workspaceSettings.") || /\.(get|list)$/.test(operation)) return;
-    for (const workspaceId of known.keys()) read(workspaceId);
-    // A workspace's first settings write adds its row: listed again, it is known before its first call.
-    if (everyStored) void listed();
-  });
-  return {
-    of: (workspaceId) => {
-      const locale = known.get(workspaceId);
-      if (locale !== undefined) return locale;
-      read(workspaceId);
-      // Every stored workspace was listed: one not among them has no language set.
-      return everyStored ? DEFAULT_LOCALE : (known.get(seed) ?? DEFAULT_LOCALE);
-    },
-    close,
-  };
 }
 
 /**

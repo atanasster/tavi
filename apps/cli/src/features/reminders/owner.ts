@@ -169,7 +169,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
         return {
           ok: true,
           result: {
-            timezone: await workspaceZone(deps, workspaceId),
+            timezone: await workspaceZone(deps, workspaceId, operator),
             reminders: listed.reminders.map((reminder) => reminderView(reminder, now)),
             ...(listed.nextCursor === undefined ? {} : { nextCursor: listed.nextCursor }),
           },
@@ -201,7 +201,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
           text: payload.text,
           ...(payload.prompt === undefined ? {} : { prompt: payload.prompt }),
           when: payload.when,
-          timezone: payload.timezone ?? (await workspaceZone(deps, workspaceId)),
+          timezone: payload.timezone ?? (await workspaceZone(deps, workspaceId, operator)),
           deliverTo: payload.deliverTo ?? { kind: "app" },
           createdBy: "user",
           ...(originTaskId === undefined ? {} : { originTaskId }),
@@ -294,7 +294,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
         return {
           ok: true,
           result: {
-            timezone: await workspaceZone(deps, workspaceId),
+            timezone: await workspaceZone(deps, workspaceId, operator),
             todos: [...listed.todos],
             ...(listed.nextCursor === undefined ? {} : { nextCursor: listed.nextCursor }),
           },
@@ -308,7 +308,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
           principalId: only ?? payload.principalId ?? operator,
           text: payload.text,
           ...definedOnly({ list: payload.list, notes: payload.notes, due: payload.due }),
-          timezone: payload.timezone ?? (await workspaceZone(deps, workspaceId)),
+          timezone: payload.timezone ?? (await workspaceZone(deps, workspaceId, operator)),
           deliverTo: { kind: "app" },
           createdBy: "user",
           operationKey: payload.operationKey ?? `operator:${newId()}`,
@@ -345,10 +345,11 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
   }
 }
 
-/** The workspace's effective zone, resolved per call like the runtime facts: the owner host's while none is set. */
+/** A person's effective zone, else the workspace's, resolved per call like the runtime facts: the owner host's while none is set. */
 export async function workspaceZone(
   deps: { readonly repositories: Pick<PersistencePort["repositories"], "workspaceSettings"> },
   workspaceId: string,
+  principalId?: string,
 ): Promise<string> {
-  return (await deps.repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone();
+  return (await deps.repositories.workspaceSettings.get(workspaceId, principalId)).settings.timezone ?? hostTimeZone();
 }

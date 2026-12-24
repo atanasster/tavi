@@ -1,3 +1,4 @@
+import { coreEnglish } from "@tavi/contracts/locales/core";
 import { chmodSync } from "node:fs";
 
 import { SiteProfileSchema, TaviError } from "@tavi/contracts";
@@ -273,6 +274,7 @@ function fake(
     setMeta: async (key, value) => {
       meta.set(key, value);
     },
+    words: async () => coreEnglish,
     workspaceSettings: async () => ({ mcpServers: views.map((view) => view.id), mcpPeople: [...(input.people ?? [])] }),
     workspaceIds: () => input.workspaces ?? ["default"],
     credentialRefs: async () => new Set(input.refs ?? []),

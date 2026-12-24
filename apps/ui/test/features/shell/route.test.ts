@@ -11,6 +11,7 @@ import {
   ROUTES,
   schedulePath,
   settingsPath,
+  HOUSEHOLD_GROUPS,
   SETTINGS_GROUPS,
   SETTINGS_VIEWS,
   type CenterSection,
@@ -220,7 +221,8 @@ describe("Connected apps' routes", () => {
     it("says the tables' words in the page's language when they are read", async () => {
       await setLocale("bg");
       expect(ROUTES.map((route) => route.label)).toEqual(["Чат", "Идеи", "Център", "Настройки"]);
-      expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(["Ти", "Работно пространство", "Връзки", "Контрол"]);
+      expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(["Работно пространство", "Връзки", "Контрол"]);
+      expect(HOUSEHOLD_GROUPS.map((group) => group.label)).toEqual(["Ти", "Нашият дом"]);
       expect(TASK_STATUS_LABELS.idle).toBe("готов");
     });
   });

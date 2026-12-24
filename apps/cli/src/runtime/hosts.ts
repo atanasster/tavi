@@ -2,8 +2,6 @@ import {
   TaviError,
   type ChatFolder,
   mcpSlugOf,
-  hostTimeZone,
-  localeOf,
   type HeartbeatOptions,
   type HeartbeatToolChoice,
   heartbeatOptionsFor,
@@ -34,6 +32,7 @@ import { registerHeartbeatTools } from "../features/heartbeat/tools.js";
 import { EARLIER_CHAT_KINDS } from "../features/tasks/notices.js";
 import { recordCancellation } from "../features/tasks/mutations.js";
 import { withoutLocalOrigin } from "../features/models/local-chats.js";
+import { mainReader } from "./main-reader.js";
 import type { FoldersContext } from "./folders.js";
 
 /** The heartbeat, ideas and onboarding provider registries, the ideas host and the heartbeat tools. */
@@ -71,6 +70,8 @@ export function composeHosts(composed: FoldersContext) {
   const onboardingProviders = new OnboardingProviderRegistry();
   // Plugins' screens: installed by their plugins, attached to the display hub once `serve` holds one.
   const pluginScreens = createPluginScreens();
+  // The ideas are the main admin's, said in their language and at their hours.
+  const reader = mainReader(persistencePort.repositories.workspaceSettings, access);
   // Read per workspace as each census is taken: MCP servers and mailbox tools are registered for every workspace and
   // answer only where they are allowed or connected, so what is enabled now, and allowed here, is what counts.
   const ideasCensusOf = async (workspaceId: string) => {
@@ -152,9 +153,9 @@ export function composeHosts(composed: FoldersContext) {
         }),
       );
     },
-    timezone: async (workspaceId) =>
-      (await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
-    locale: async (workspaceId) => localeOf((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
+    // Ideas are the workspace's own principal's: their day and their language.
+    timezone: reader.zoneOf,
+    locale: reader.localeOf,
     // The morning after setup is finished has ideas of its own: setup's completion is per install.
     freshSince: async () => (await persistencePort.repositories.onboarding.install()).completedAt,
     // A provider's turn: one tool-less call on the workspace's fast model, as its owner, recorded under the

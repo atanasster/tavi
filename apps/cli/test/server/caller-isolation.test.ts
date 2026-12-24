@@ -354,6 +354,7 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "people end-sign-in": () => [{ signInId: "none" }],
   // A wrong password is answered once, and the next must wait: whose it changes has its tests there too.
   "people password": () => [],
+  "people profile": () => [],
   "folder show": ({ approving }) => [{ taskId: approving }],
   "folder files": ({ approving }) => [{ taskId: approving }],
   "folder read": ({ approving }) => [{ taskId: approving, path: "notes.txt", offset: 0 }],

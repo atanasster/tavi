@@ -7,8 +7,6 @@ import { cancelOpenedPurges, rememberAccounts, type ChannelPurgeDependencies } f
 import {
   CHECKPOINTS_KEPT,
   SHIPPED_TOOL_RULES,
-  hostTimeZone,
-  localeOf,
   moodTagOn,
   maxOutputTokensOf,
   promptLayoutOf,
@@ -40,6 +38,8 @@ import { keptFindingsDigest } from "../features/tools/findings.js";
 import { createRoleTarget } from "../features/models/role-target.js";
 import { withRoutineCheckpoints } from "../features/routines/workflow.js";
 import { chatMemoryOf, heldChannelOf, heldConnectionOf, memoryReachOf, toolPolicyOrigin } from "./chat-scope.js";
+import { workspaceLocaleOf } from "../features/channels/channel-words.js";
+import { workspaceZoneOf } from "../features/memory/owner.js";
 import type { AskingContext } from "./asking.js";
 
 /** Stage 2's trigger for a local model whose window the catalog does not know: many run with a few thousand tokens. */
@@ -323,12 +323,12 @@ export function composeWorkflow(composed: AskingContext) {
           // Past the bound none can be told live: each is treated as forgotten, never sent unchecked.
           return new Set(revisionIds.filter((id) => !live.has(id)));
         },
-        // The workspace zone the runtime facts state the current local time in.
+        // The zone the runtime facts state the current local time in: the person's own, else the workspace's.
         // Read per call, so a `tavi config set`
         // reaches the next model call of a running task; unset is the host zone.
-        workspaceTimezone: async (workspaceId) => (await readMemos.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
+        workspaceTimezone: workspaceZoneOf(readMemos.workspaceSettings),
         // `workspace.locale`, read per call as the zone is: the runtime facts ask for replies in it.
-        workspaceLocale: async (workspaceId) => localeOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
+        workspaceLocale: workspaceLocaleOf(readMemos.workspaceSettings),
         // The workspace's `models.promptLayout`, read per call as the zone is.
         promptLayout: async (workspaceId) => promptLayoutOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `models.toolDeferral`: `auto` defers a chat's rarely used built-ins unless it runs on a local model.

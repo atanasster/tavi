@@ -44,6 +44,7 @@ import {
   disarmUrls,
   skillCeilingRefusal,
   DESKTOP_HOST_PREFIX,
+  turnReader,
 } from "@tavi/contracts";
 import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
 import { stringLeaves, urlKeysOf, justSaid, personTexts, originKeyOf, knownUrlSetOf, typedPageEntry } from "../known-urls.js";
@@ -256,8 +257,8 @@ export function createGateScope(scope: OfferScope) {
     if (definition === undefined) return undefined;
     let assessment: CallAssessment | undefined;
     if (definition.assess !== undefined) {
-      // The card is said in the workspace's language: the assessor is told it; the model never reads the card.
-      const locale = await options.workspaceLocale?.(invocation.workspaceId).catch(() => undefined);
+      // The card is said in the person's language: the assessor is told it; the model never reads the card.
+      const locale = await options.workspaceLocale?.(invocation.workspaceId, turnReader(invocation)).catch(() => undefined);
       const assessedIn = locale === undefined || locale === "en" ? invocation : { ...invocation, locale };
       try {
         // The definition's own schema, which is what dispatch validates with.

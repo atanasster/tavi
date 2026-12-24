@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { HUB_MODE_KEY } from "@tavi/contracts";
+
 import { DatabaseClient } from "../src/persistence/client.js";
 import { SqliteStore } from "../src/persistence/store.js";
 
@@ -90,6 +92,27 @@ describe("people", () => {
     expect(() => repository.update({ workspaceId: "default", principalId: "nobody" }, { name: "X" })).toThrow(
       expect.objectContaining({ code: "NOT_FOUND" }),
     );
+  });
+
+  it("puts a person's own language and zone over the workspace's, only while people sign in here", () => {
+    const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
+    stores.push(store);
+    const { people: repository, workspaceSettings } = store.asPort().repositories;
+    repository.add({ ...SAM, name: "Sam", role: "member", state: "active", now: at(1) });
+    repository.update(SAM, { language: "bg" });
+    const settings = { timezone: "Europe/Berlin", activitySummaries: false };
+    workspaceSettings.set({ workspaceId: "default", settings, expectedRevision: 0, actor: "operator:cli", now: at(1) });
+    const read = (principalId?: string) => workspaceSettings.get("default", principalId).settings;
+    expect(read("p-sam")).toEqual(settings);
+
+    store.setMeta(HUB_MODE_KEY, "hub", at(1));
+    expect(read("p-sam")).toEqual({ ...settings, locale: "bg" });
+    repository.update(SAM, { language: null, timezone: "Asia/Tokyo" });
+    expect(read("p-sam")).toEqual({ ...settings, timezone: "Asia/Tokyo" });
+    // Everybody else, somebody it does not know and the household itself read the workspace's.
+    for (const other of ["operator", "nobody", undefined]) expect(read(other)).toEqual(settings);
+    store.setMeta(HUB_MODE_KEY, "solo", at(2));
+    expect(read("p-sam")).toEqual(settings);
   });
 
   it("answers a password's hash only for someone still here", () => {

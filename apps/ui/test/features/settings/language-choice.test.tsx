@@ -113,6 +113,16 @@ describe("the language picker", () => {
     expect(writes.map((write) => write["expectedRevision"])).toEqual([2]);
   });
 
+  it("saves the household's language without switching the page, whose reader may have their own", async () => {
+    const { client, writes } = owner();
+    const page = await mount(<LanguageChoice client={client} workspaceId="default" household />);
+    await settle();
+    await pick(page.querySelector('[aria-label="Language"]'), "bg");
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await settle();
+    expect(currentLocale()).toBe("en");
+  });
+
   it("says why a refused pick was not saved and stays in its language", async () => {
     const { client } = owner();
     const settings = { answer: { ...(await settingsOf(client)), revision: 0 }, reload: vi.fn() };

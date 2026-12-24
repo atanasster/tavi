@@ -296,7 +296,7 @@ function deadlineText(deadlineAt: string, now: string | undefined, timeZone?: st
   return t("channel.time.dayTime", { day: zonedShortDay(at, zone, t), time });
 }
 
-/** `zone` when the runtime knows it, else UTC: a chat's times follow the workspace's zone. */
+/** `zone` when the runtime knows it, else UTC: a chat's times follow its reader's zone. */
 function usableZone(zone: string | undefined): string {
   if (zone === undefined || zone === "") return "UTC";
   try {
@@ -339,7 +339,7 @@ export function renderQuestionText(
     readonly deadlineAt?: string;
     readonly now?: string;
     readonly origin?: string;
-    /** The workspace's time zone, which the deadline is shown in; UTC when absent. */
+    /** The reader's time zone, which the deadline is shown in; UTC when absent. */
     readonly timeZone?: string;
   } = {},
   t: CoreT = coreEnglish,
@@ -812,7 +812,7 @@ const clockTime = (at: string, timeZone: string | undefined, t: CoreT): string =
 
 /** How a settlement names its decision's place and person; each optional. */
 export interface SettlementView {
-  /** The workspace's time zone; UTC when absent. */
+  /** The reader's time zone; UTC when absent. */
   readonly timeZone?: string;
   /** Who decided, as the chat knows them: a bound person's name, "Tavi's owner"; the principal id when absent. */
   readonly decider?: string;

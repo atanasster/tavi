@@ -107,6 +107,74 @@ describe("signed in", () => {
     expect(await bridge.ask("tasks", {}, { ...admin.caller, personId: "p-sam" })).toMatchObject({ error: { code: "SESSION_ENDED" } });
   });
 
+  it("speaks to each person in their own language and zone, and to the rest in the household's", async () => {
+    const { terminal, bridge, signIn, join } = await hub(withSam);
+    const zone = { action: "set", workspaceId: "default", key: "timezone", value: "Europe/Berlin" };
+    expect(await terminal.ask("workspace-settings", zone)).toMatchObject({ ok: true });
+    const [admin, sam] = [await signIn("Laptop"), await join("Sam")];
+    const profile = async (change: object, caller: IpcCaller) => await bridge.ask("people", { action: "profile", ...change }, caller);
+    const said = async (caller?: IpcCaller) => {
+      const { timezone, locale } = (await bridge.ask("center", { action: "summary", workspaceId: "default" }, caller)).result as {
+        timezone: string;
+        locale: string;
+      };
+      return [timezone, locale];
+    };
+    // A heartbeat checks within its person's hours, wherever they live.
+    const beat = {
+      action: "set",
+      workspaceId: "default",
+      changes: { enabled: true, everyMs: 1_800_000, activeHours: { start: "09:00", end: "10:00" } },
+    };
+    expect(await bridge.ask("heartbeat", beat, sam.caller)).toMatchObject({ ok: true });
+    const hourOfNextCheck = async (timeZone: string) => {
+      const { state } = (await bridge.ask("heartbeat", { action: "get", workspaceId: "default" }, sam.caller)).result as {
+        state: { nextTickAt: string };
+      };
+      return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit" }).format(new Date(state.nextTickAt));
+    };
+    expect(await hourOfNextCheck("Europe/Berlin")).toBe("09");
+
+    // Each page of theirs that is open hears of it, not only the one it was changed on.
+    const { cursor } = (await bridge.ask("center", { action: "summary", workspaceId: "default" }, sam.caller)).result as { cursor: string };
+    const watching = bridge.ask("center", { action: "watch", workspaceId: "default", cursor, timeoutMs: 20_000 }, sam.caller);
+    expect(await profile({ language: "bg", timezone: "Asia/Tokyo" }, sam.caller)).toMatchObject({
+      result: { person: { name: "Sam", language: "bg", timezone: "Asia/Tokyo" }, signInId: sam.caller.signInId },
+    });
+    expect(((await watching).result as { changed: string[] }).changed).toContain("settings");
+    expect(await said(sam.caller)).toEqual(["Asia/Tokyo", "bg"]);
+    expect(await said(admin.caller)).toEqual(["Europe/Berlin", "en"]);
+    expect(await said()).toEqual(["Europe/Berlin", "en"]);
+    expect(await hourOfNextCheck("Asia/Tokyo")).toBe("09");
+    const reminder = {
+      action: "create",
+      workspaceId: "default",
+      text: "Water the plants",
+      when: { kind: "once", at: new Date(Date.now() + 86_400_000).toISOString() },
+    };
+    expect(await bridge.ask("reminders", reminder, sam.caller)).toMatchObject({ result: { reminder: { timezone: "Asia/Tokyo" } } });
+
+    // Another setting of the household's leaves a person's own as it is, and none of their own is the household's again.
+    expect(await terminal.ask("workspace-settings", { ...zone, value: "Europe/Sofia" })).toMatchObject({ ok: true });
+    expect(await said(sam.caller)).toEqual(["Asia/Tokyo", "bg"]);
+    expect(await hourOfNextCheck("Asia/Tokyo")).toBe("09");
+    expect(await profile({ timezone: null, language: null }, sam.caller)).toMatchObject({ ok: true });
+    expect(await said(sam.caller)).toEqual(["Europe/Sofia", "en"]);
+    expect(await hourOfNextCheck("Europe/Sofia")).toBe("09");
+  });
+
+  it("lets a person be called something else, but not what somebody else here is called", async () => {
+    const { bridge, join } = await hub(withSam);
+    const { caller } = await join("Sam");
+    const called = async (name: string) => await bridge.ask("people", { action: "profile", name }, caller);
+    expect(await called("admin")).toMatchObject(refusedWith("nameTaken", "CONFLICT"));
+    expect(await called("Samuel")).toMatchObject({ result: { person: { name: "Samuel" } } });
+    const device = { label: "Tablet", via: "lan" };
+    const enter = { action: "enter", name: "Samuel", password: PASSWORD, keep: false, device };
+    expect(await bridge.ask("sign-in", enter)).toMatchObject({ ok: true });
+    expect(await bridge.ask("sign-in", { ...enter, name: "Sam" })).toMatchObject(refusedWith("wrongSignIn", "NOT_AUTHORIZED"));
+  });
+
   it("changes the password of whoever knows the present one, and signs the other devices out", async () => {
     const { bridge, signIn } = await hub();
     const [phone, laptop] = [await signIn("Phone"), await signIn("Laptop")];

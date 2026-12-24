@@ -42,7 +42,7 @@ export function ideasSlashCommand(
   },
 ): (input: ModCommandInput) => Promise<ModCommandResult> {
   return async ({ envelope, args }) => {
-    const t = await channelWords(workspaceLocaleOf(deps.repositories.workspaceSettings), envelope.workspaceId);
+    const t = await channelWords(workspaceLocaleOf(deps.repositories.workspaceSettings), envelope);
     const USAGE = t("channel.ideas.usage");
     if (deps.principalOf(envelope.workspaceId) !== envelope.principalId) return { text: t("channel.ideas.operatorOnly") };
     // Never where others read: a group, an email thread, or a channel place the owner could not tell.

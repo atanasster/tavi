@@ -14,6 +14,7 @@ import {
   type InvocationContext,
   type Todo,
   type ToolSink,
+  turnReader,
 } from "@tavi/contracts";
 import { zodIssues } from "@tavi/contracts/zod-util";
 import { definedOnly } from "@tavi/contracts/util";
@@ -211,7 +212,8 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
     ) => Promise<unknown>;
   } = {
     add: async (input, context, contextLabel) => {
-      const timezone = (await deps.repositories.workspaceSettings.get(context.workspaceId)).settings.timezone ?? hostTimeZone();
+      const timezone =
+        (await deps.repositories.workspaceSettings.get(context.workspaceId, turnReader(context))).settings.timezone ?? hostTimeZone();
       const originTaskId = await originTaskOf(deps, context);
       const added = await store.createTodo({
         todoId: `todo-${deps.newId()}`,

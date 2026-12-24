@@ -562,6 +562,10 @@ tavi config unset workspace.timezone
 A name the platform does not know is refused. The change applies to the next
 model call, including in a task that is already running.
 
+While people sign in to this Tavi (`tavi hub on`), this zone and the language are
+the household's: they are for everybody who has not chosen their own in Settings →
+My account.
+
 The web canvas says times in this zone too, not the browser's: a question's
 deadline and answer receipt, when a memory record was last used, routine runs
 and deliveries, instruction revisions and follow-ups. A time today shows alone

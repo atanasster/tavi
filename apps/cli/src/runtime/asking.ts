@@ -5,6 +5,7 @@ import {
   toolResultRedactionOn,
   taintModeOf,
   injectionDetectorModeOf,
+  turnReader,
   type InjectionDetectorMode,
   type TaintMode,
 } from "@tavi/contracts";
@@ -131,11 +132,11 @@ export function composeAsking(composed: ApprovalsContext) {
       throw new TaviError("UNAVAILABLE", "This schedule has no alert destination to ask in");
     }
     destination = destination ?? (alert === undefined ? undefined : { connectionId: alert.connectionId, chatId: alert.destination });
-    // Said in the workspace's language; English when it cannot be read.
-    const t = await channelWords(
-      workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
-      invocation.workspaceId,
-      (message, fields) => logger.warn(message, fields),
+    // Said in the language of whom it asks; English when it cannot be read.
+    // A question in a group is everybody's there: it is asked in the workspace's language.
+    const reader = { workspaceId: invocation.workspaceId, principalId: turnReader(invocation) };
+    const t = await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), reader, (message, fields) =>
+      logger.warn(message, fields),
     );
     const text = renderQuestionText(
       question,

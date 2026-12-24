@@ -11,6 +11,7 @@ import { Icon } from "../../ui/Icon.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { withParts } from "../../ui/with-parts.js";
 import type { Accounts } from "./accounts.js";
+import { KeptUsername } from "../../ui/KeptUsername.js";
 import { SignInFrame } from "./SignInFrame.js";
 
 /**
@@ -136,15 +137,7 @@ export function SignIn({
           </Field>
         ) : (
           // Not shown: a password manager saves and fills by the name beside the password.
-          <input
-            className="visually-hidden"
-            name="username"
-            value={picked}
-            autoComplete="username"
-            readOnly
-            tabIndex={-1}
-            aria-hidden="true"
-          />
+          <KeptUsername name={picked} />
         )}
         <Field label={picked === undefined ? t("signIn.password") : t("signIn.passwordOf", { name: picked })}>
           <input

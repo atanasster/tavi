@@ -66,6 +66,14 @@ language stay. Whoever forgets a password gets a link for a new one from an
 admin (Settings → People); the main admin sets theirs with `tavi people password
 <name>` on Tavi's computer. With the hub off none of this is shown.
 
+Settings → **My account** is each person's own: the name they sign in with and
+the others see, their language, their time zone and their password. A language or
+zone left at "As the household" is the one in Settings → General; one of your own
+is what Tavi uses with you, on the page, in your chats and on your channels, and
+your heartbeat's hours go by it. Schedules, reminders and to-dos made before a
+change keep the zone they were made in. A name somebody else here has is refused.
+A new password signs you out on every other device.
+
 ### People
 
 Settings → **People** is an admin's, and there while the hub is on: everyone who
@@ -1085,8 +1093,8 @@ legend:
   window, its start and end.
 - **Until (optional)**: the last date it runs on.
 - **Time zone**: a combobox of the zones this browser knows, the
-  workspace's first and marked "(workspace zone)"; another zone offers **Use
-  the workspace zone (…)** back.
+  your own first and marked "(your zone)"; another zone offers **Use
+  your zone (…)** back.
 - **Next 3 runs**: when it would run next, in its own zone, worked out by the
   owner's scheduler (`schedules preview`) a moment after you stop typing, so
   the preview and the fires cannot disagree; "It does not run again." for a
@@ -1242,7 +1250,11 @@ Settings' views are listed in the left column, in three groups — Workspace
 (General, Models, Web search, System prompt), Connections (Connected apps,
 Credentials, Channels, Allowed people) and Control (Plugins, Permissions,
 Ideas, listed only when the owner offers it) — and on a phone as a strip of
-tabs above the page. It has these views:
+tabs above the page. While the hub is on there are two groups instead: **You**
+([My account, My devices](#signing-in), and Memory, which opens Center →
+Identity) and **Our home**, with [People](#people) and all the views above. A
+member has the first only: the address of any other view opens My account. It has
+these views:
 
 - **General**: **Setup**, whose **Run setup again** goes through every setup
   step again (the model, about you, apps, channels, search and first ideas),
@@ -1562,6 +1574,6 @@ page follows it again.
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
 | **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript, Trajectory/Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
-| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
+| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My account`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture) for how the web canvas and terminal UI share `@tavi/client`.

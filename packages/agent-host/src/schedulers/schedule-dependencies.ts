@@ -124,8 +124,8 @@ export interface ScheduleSchedulerDependencies {
     /** `ref`: the alert's words by key, where they are Tavi's: Home says them in its reader's language. */
     alert: { readonly sourceKey: string; readonly text: string; readonly ref?: TextRef },
   ) => Promise<boolean>;
-  /** The words an alert to a chat app is said in: its workspace's language. Absent, English. */
-  readonly channelWords?: (workspaceId: string) => Promise<CoreT>;
+  /** The words an alert to a chat app is said in: its person's language. Absent, English. */
+  readonly channelWords?: (to: { readonly workspaceId: string; readonly principalId: string }) => Promise<CoreT>;
   /**
    * Stop a run that worked past its schedule's `maxRunMinutes`: cancel its
    * task and the workers it spawned, and settle the wait it is suspended on,

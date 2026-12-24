@@ -1,11 +1,9 @@
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { renderBriefHtml, type DailyBrief } from "@tavi/plugin-collectors";
 import type { PluginView } from "@tavi/contracts";
-import { delay } from "@tavi/test-support";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { BUILTIN_CHANNELS, BUILTIN_PLUGINS, builtinChannelDescriptorIn, builtinViewIn } from "../../src/features/plugins/catalog.js";
-import { workspaceLocales } from "../../src/features/plugins/localized.js";
 import { BROWSER_VIEW_MANIFEST } from "@tavi/plugin-browser-view/manifest";
 import { GUARD_PLUGIN_ID } from "@tavi/plugin-guard/manifest";
 
@@ -107,60 +105,5 @@ describe("the built-in plugins in Bulgarian", () => {
       expect(html).toContain(part);
     // One project reads "1 project(s)", as English always said it.
     expect(await renderBriefHtml({ ...brief, projects: [brief.projects[1]!] })).toContain("· 1 project(s)</div>");
-  });
-});
-
-describe("each workspace's language, for a reader that cannot wait", () => {
-  it("answers each workspace in its own language, follows a settings write, and stops when closed", async () => {
-    const stored = new Map<string, "en" | "bg">([
-      ["default", "en"],
-      ["other", "bg"],
-    ]);
-    const settings = { get: async (workspaceId: string) => ({ settings: { locale: stored.get(workspaceId) } }) } as never;
-    let listener: ((operation: string) => void) | undefined;
-    let closed = false;
-    const languages = await workspaceLocales(settings, "default", (heard) => {
-      listener = heard;
-      return () => {
-        closed = true;
-      };
-    });
-    expect(languages.of("default")).toBe("en");
-    // Not read yet: the seed's, until its own lands.
-    expect(languages.of("other")).toBe("en");
-    await vi.waitFor(() => expect(languages.of("other")).toBe("bg"));
-    stored.set("default", "bg");
-    listener?.("repository.workspaceSettings.get");
-    await delay(5);
-    expect(languages.of("default")).toBe("en");
-    listener?.("repository.workspaceSettings.put");
-    await vi.waitFor(() => expect(languages.of("default")).toBe("bg"));
-    expect(languages.of("other")).toBe("bg");
-    languages.close();
-    expect(closed).toBe(true);
-  });
-
-  it("answers a Bulgarian workspace's first call in Bulgarian, and a workspace saved later once it is saved", async () => {
-    const stored = new Map<string, "en" | "bg">([
-      ["default", "en"],
-      ["team", "bg"],
-    ]);
-    const settings = {
-      get: async (workspaceId: string) => ({ workspaceId, settings: { locale: stored.get(workspaceId) } }),
-      list: async () => [...stored].map(([workspaceId, locale]) => ({ workspaceId, settings: { locale } })),
-    } as never;
-    let listener: ((operation: string) => void) | undefined;
-    const languages = await workspaceLocales(settings, "default", (heard) => {
-      listener = heard;
-      return () => undefined;
-    });
-    // Listed up front: the flight card on the team's first call is Bulgarian, not the default's English.
-    expect(languages.of("team")).toBe("bg");
-    // Never saved: no language set, so English, whatever the default speaks.
-    expect(languages.of("fresh")).toBe("en");
-    stored.set("later", "bg");
-    listener?.("repository.workspaceSettings.set");
-    await vi.waitFor(() => expect(languages.of("later")).toBe("bg"));
-    languages.close();
   });
 });

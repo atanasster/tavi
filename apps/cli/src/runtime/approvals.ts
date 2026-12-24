@@ -56,7 +56,7 @@ export function composeApprovals(composed: RunEventsContext) {
   connectWaitsRef.current = connectWaits;
   /**
    * Tells the chat a task came from, in one text part: false when it has none, or the send was refused. Words given
-   * as a function are said in the task's workspace's language.
+   * as a function are said in the language of the task's person.
    */
   const tellTaskChat = async (taskId: string, words: string | ((t: CoreT) => string), effectId: string): Promise<boolean> => {
     const target = await channelApprovals.replyTargetOf(taskId);
@@ -65,7 +65,7 @@ export function composeApprovals(composed: RunEventsContext) {
     const text =
       typeof words === "string"
         ? words
-        : words(await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), task.workspaceId));
+        : words(await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), task));
     const destination = messaging.buildReplyDestination(target.connectionId, {
       externalConversationId: target.externalConversationId,
       externalSenderId: target.externalSenderId,
@@ -168,9 +168,10 @@ export function composeApprovals(composed: RunEventsContext) {
         }),
       );
     },
-    // A round's deadline and decision are shown in the workspace's zone, as its reminders are.
+    // A round's deadline and decision are shown in its person's zone, as their reminders are.
     timeZoneOf: workspaceZoneOf(persistencePort.repositories.workspaceSettings),
     localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
+    reachOf: (taskId) => memoryReachOf(persistencePort.repositories, taskId),
     readPin: async () => (await secrets.getSecret(APPROVAL_PIN_CREDENTIAL_REF)) ?? undefined,
     // A person's rounds are the workspace operator's to decide (Allowed people).
     operatorOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,

@@ -106,7 +106,7 @@ export const AgendaItemSchema = z.strictObject({
 export type AgendaItem = z.infer<typeof AgendaItemSchema>;
 
 export const AgendaAnswerSchema = z.strictObject({
-  /** The workspace's effective zone (the owner host's while none is set). */
+  /** The asker's own zone, else the workspace's (the owner host's while none is set). */
   timezone: z.string().min(1).max(64),
   /** Sorted by `at`. */
   items: z.array(AgendaItemSchema).max(AGENDA_MAX_LIMIT),

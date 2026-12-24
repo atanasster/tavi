@@ -79,7 +79,7 @@ export async function centerCommand(deps: CenterDependencies, payload: CenterPay
     if (payload.action === "summary") {
       // The effective zone, resolved per call as the runtime facts resolve it,
       // so a `tavi config set workspace.timezone` moves "today" at once.
-      const { settings } = await deps.repositories.workspaceSettings.get(workspaceId);
+      const { settings } = await deps.repositories.workspaceSettings.get(workspaceId, principalId);
       const timezone = settings.timezone ?? hostTimeZone();
       const { proposed } = await deps.memory.counts({ actor: { principalId, workspaceId, caller: "center", authority: "operator" } });
       const result = await center.summary({

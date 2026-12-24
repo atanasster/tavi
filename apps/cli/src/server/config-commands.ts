@@ -1,5 +1,6 @@
 import { readAgentTree } from "../features/agents/tree.js";
 import { channelDescriptorOf, channelDescriptors } from "../features/channels/catalog.js";
+import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { pluginChannelPurgePreview, rememberedAccount, schedulePluginChannelPurges } from "../features/channels/purge.js";
 import { runPluginAction } from "../features/plugins/actions.js";
 import { localizedChannelDescriptors, localizedSnapshotManifest, pluginSnapshots } from "../features/plugins/localized.js";
@@ -1121,8 +1122,8 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
       ),
     );
   }
-  if (input.action === "agenda") return answering(() => scheduleAgenda(deps.repositories, input, deps.now(), owner));
-  if (input.action === "preview") return answering(() => schedulePreview(deps.repositories, input, deps.now()));
+  if (input.action === "agenda") return answering(() => scheduleAgenda(deps.repositories, input, deps.now(), owner, asking?.(workspaceId)));
+  if (input.action === "preview") return answering(() => schedulePreview(deps.repositories, input, deps.now(), asking?.(workspaceId)));
   if (input.action === "tools") return answering(() => scheduleTools(deps.repositories, deps.registeredTools?.() ?? []));
   if (input.action === "list") {
     return answering(async () => {
@@ -1187,9 +1188,9 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
         ),
       );
     case "show":
-      return answering(() => scheduleShow(deps.repositories, schedule));
+      return answering(() => scheduleShow(deps.repositories, schedule, asking?.(workspaceId)));
     case "history":
-      return answering(() => scheduleHistory(deps.repositories, schedule, input.limit));
+      return answering(() => scheduleHistory(deps.repositories, schedule, input.limit, asking?.(workspaceId)));
     case "enable":
     case "disable":
       return answering(async () =>
@@ -1289,6 +1290,7 @@ export function systemPromptCommand(
         input.taskId,
         deps.contextBudgetTokens === undefined ? undefined : await deps.contextBudgetTokens(workspaceId),
         deps.shippedSystemPrompt,
+        (deps.callerPrincipal ?? deps.workspacePrincipal)?.(workspaceId),
       );
     }
     // Whom the owner established the request is from — never a payload-supplied
@@ -1359,8 +1361,8 @@ export async function systemPromptAnswerFor(
  * Built by `composeSystemPromptLayers`, the function the workflow composes every
  * model request's base and persona with, so the preview cannot drift from what
  * the model receives. The generated layers (runtime facts, retrieved context)
- * depend on each call; the facts layer carries a sample rendering in the
- * workspace's zone at `now`.
+ * depend on each call; the facts layer carries a sample rendering in its
+ * person's zone at `now`.
  *
  * Exported so the offline CLI answers exactly what the owner answers.
  */
@@ -1375,6 +1377,8 @@ export async function systemPromptPreviewFor(
   taskId?: string,
   budgetTokens?: number,
   shippedPrompt: ShippedSystemPrompt = shippedSystemPrompt(false),
+  /** Whose next turn it is, for the language and time zone its facts are stated in; the workspace's without it. */
+  principalId?: string,
 ): Promise<SystemPromptPreview> {
   const record = await repositories.systemPrompts.get(workspaceId);
   // A stored override is described through the same check `get` makes, so a
@@ -1406,9 +1410,9 @@ export async function systemPromptPreviewFor(
       throw new TaviError("NOT_FOUND", `no agent ${JSON.stringify(agentId)} exists in workspace ${workspaceId}`);
     }
   }
-  const { settings } = await repositories.workspaceSettings.get(workspaceId);
+  const { settings } = await repositories.workspaceSettings.get(workspaceId, principalId);
   const timezone = settings.timezone ?? hostTimeZone();
-  // The workspace's language too, so the preview shows the reply-language line and local time the agent reads.
+  // Their language too, so the preview shows the reply-language line and local time the agent reads.
   const factsSample = sampleRuntimeFacts({ now, timezone }, localeOf(settings));
   const composed = composeSystemPromptLayers({
     base:
@@ -1600,6 +1604,8 @@ export async function appsOwnerCommand(
     readonly declineConnect?: (waitId: string, workspaceId: string) => Promise<void>;
     /** Whose chats the activity lists; undefined for everybody's. */
     readonly listedFor?: (workspaceId: string) => string | undefined;
+    /** Who reads the answer, whose language Tavi's own words in it are said in; the workspace's without it. */
+    readonly readerOf?: (workspaceId: string) => string | undefined;
     /** The canvas's language: plugins' and channels' words come from their language packs (`features/plugins/localized.ts`). */
     readonly locale?: Locale | undefined;
   } = {},
@@ -1643,6 +1649,8 @@ export async function appsOwnerCommand(
       getMeta: (key) => runtime.store.getMeta(key),
       setMeta: async (key, value) => await runtime.store.setMeta(key, value, runtime.clock.now()),
       workspaceSettings: async (workspaceId) => (await repositories.workspaceSettings.get(workspaceId)).settings,
+      words: async (workspaceId) =>
+        await channelWords(workspaceLocaleOf(repositories.workspaceSettings), { workspaceId, principalId: extra.readerOf?.(workspaceId) }),
       workspaceIds: () => runtime.access.workspaceIds(),
       mcpGrant: (pluginId) => runtime.mcp.oauth.tokens.grant(pluginId),
       checkMailConsent: async (connectionId) => {

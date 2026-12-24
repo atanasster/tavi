@@ -369,7 +369,7 @@ export const safety = {
   "approval.card.schedule.when": "Кога: {when}",
   "approval.card.schedule.next": "{cadence}; следващо пускане {time}",
   "approval.card.schedule.noRunLeft": "{cadence}; не остават пускания",
-  "approval.card.schedule.workspaceZone": "часовата зона на работното пространство",
+  "approval.card.schedule.workspaceZone": "твоята часова зона",
   "approval.card.schedule.deliverHome": "Публикува резултата от всяко пускане в „Начало“",
   "approval.card.schedule.deliverNone": "Не публикува нищо в „Начало“: само каквото всяко пускане изпрати само",
   "approval.card.schedule.stopsAfter": {

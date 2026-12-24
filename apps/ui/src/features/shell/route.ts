@@ -69,6 +69,7 @@ export type SettingsView =
   | "permissions"
   | "ideas"
   | "household"
+  | "account"
   | "devices";
 
 export const SETTINGS_VIEWS: readonly { readonly value: SettingsView; readonly label: string }[] = [
@@ -86,15 +87,41 @@ export const SETTINGS_VIEWS: readonly { readonly value: SettingsView; readonly l
   saidCoreEntry("ideas", "nav.settings.ideas"),
   // Offered only while people sign in to this Tavi.
   saidCoreEntry("household", "nav.settings.household"),
+  saidCoreEntry("account", "nav.settings.account"),
   saidCoreEntry("devices", "nav.settings.devices"),
 ];
 
-/** Settings' views in the nav's groups: the person's own, what the workspace runs, what it reaches, and what it is allowed. */
-export const SETTINGS_GROUPS: readonly { readonly label: string; readonly views: readonly SettingsView[] }[] = [
-  said("shell.route.settingsGroup.you", { views: ["devices"] }),
-  said("shell.route.settingsGroup.workspace", { views: ["household", "general", "models", "search", "system-prompt"] }),
+interface SettingsGroup {
+  readonly label: string;
+  readonly views: readonly SettingsView[];
+}
+
+/** Settings' views in the nav's groups, on one person's Tavi: what the workspace runs, what it reaches, and what it is allowed. */
+export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
+  said("shell.route.settingsGroup.workspace", { views: ["general", "models", "search", "system-prompt"] }),
   said("shell.route.settingsGroup.connections", { views: ["apps", "credentials", "messaging", "people"] }),
   said("shell.route.settingsGroup.control", { views: ["plugins", "permissions", "ideas"] }),
+];
+
+/** The same while people sign in to this Tavi: what is a person's own, and what is everybody's, an admin's to see to. */
+export const HOUSEHOLD_GROUPS: readonly SettingsGroup[] = [
+  said("shell.route.settingsGroup.you", { views: ["account", "devices"] }),
+  said("shell.route.settingsGroup.home", {
+    views: [
+      "household",
+      "general",
+      "models",
+      "apps",
+      "messaging",
+      "people",
+      "plugins",
+      "permissions",
+      "search",
+      "credentials",
+      "system-prompt",
+      "ideas",
+    ],
+  }),
 ];
 
 /** The Command Center's sections; one URL segment each. */
@@ -118,14 +145,11 @@ const CENTER_SECTION_NAMES: ReadonlySet<string> = new Set(CENTER_SECTIONS.map((s
 export const DEFAULT_SETTINGS_VIEW: SettingsView = "models";
 
 /** The settings views that are a person's own; the rest are the household's, an admin's to open. */
-const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["devices"];
-
-/** The settings views of a Tavi people sign in to: none of them is listed while nobody does. */
-export const ACCOUNT_SETTINGS_VIEWS: readonly SettingsView[] = ["household", "devices"];
+const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["account", "devices"];
 
 /** The settings view shown for the one an address names: a member's own, whatever it names. */
 export const settingsViewFor = (view: SettingsView, admin: boolean): SettingsView =>
-  admin || OWN_SETTINGS_VIEWS.includes(view) ? view : "devices";
+  admin || OWN_SETTINGS_VIEWS.includes(view) ? view : "account";
 
 const SETTINGS_VIEW_NAMES: ReadonlySet<string> = new Set(SETTINGS_VIEWS.map((view) => view.value));
 

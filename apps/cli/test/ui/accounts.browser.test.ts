@@ -242,8 +242,8 @@ describe("signing in to the web UI in a browser", () => {
     // An address that names a page of the household's opens the member's own.
     for (const view of ["models", "credentials", "permissions"]) {
       await page.goto(`${bridge.origin}/settings/${view}`);
-      await heading(page, "My devices");
-      expect(await page.locator(".settings-nav .center-nav-item").allInnerTexts()).toEqual(["My devices"]);
+      await heading(page, "My account");
+      expect(await page.locator(".settings-nav .center-nav-item").allInnerTexts()).toEqual(["My account", "My devices", "Memory"]);
     }
     await page.goto(`${bridge.origin}/welcome`);
     await page.getByRole("button", { name: "Account: Sam" }).waitFor();

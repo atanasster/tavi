@@ -12,6 +12,7 @@ import { Icon } from "../../ui/Icon.js";
 import { NewPassword } from "../../ui/NewPassword.js";
 import { Failure } from "../../ui/Parts.js";
 import type { Accounts } from "./accounts.js";
+import { KeptUsername } from "../../ui/KeptUsername.js";
 import { SignInFrame } from "./SignInFrame.js";
 
 /**
@@ -146,15 +147,7 @@ export function Join({
           </Field>
         ) : (
           // Not shown: a password manager keeps the new password by the name beside it.
-          <input
-            className="visually-hidden"
-            name="username"
-            value={name}
-            autoComplete="username"
-            readOnly
-            tabIndex={-1}
-            aria-hidden="true"
-          />
+          <KeptUsername name={name} />
         )}
         <NewPassword
           label={t("join.password")}

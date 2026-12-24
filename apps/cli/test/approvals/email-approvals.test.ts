@@ -44,7 +44,7 @@ async function harness(
   }
   const runtime = await composeTaviRuntime(
     fixtureRuntimeOptions(directory, {
-      workspaces: [{ workspaceId: "default", principalId: "alice", permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
+      workspaces: [{ workspaceId: "default", principalId: "operator", permissions: ["tools.invoke", "models.invoke", "runs.create"] }],
       approvalRequiredFor: ["mutating", "external"],
       ...(pin === undefined ? {} : { credentials: { "approvals.pin": { fromFile: pinFile } } }),
     }),
@@ -83,7 +83,7 @@ async function harness(
     connectionId: "mail",
     externalSenderId: "alice@example.test",
     workspaceId: "default",
-    principalId: "alice",
+    principalId: "operator",
     approvedBy: "operator",
     createdAt: "2026-01-01T00:00:00.000Z",
   });

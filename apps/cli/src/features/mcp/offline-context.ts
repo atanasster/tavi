@@ -1,5 +1,6 @@
 import { PluginRegistry, createEncryptedFileSecretStore, readPluginManifest, type DatabaseClient } from "@tavi/runtime";
 import { channelDescriptorOf, channelDescriptors, registerBuiltinChannelsOf } from "../channels/catalog.js";
+import { channelWords, workspaceLocaleOf } from "../channels/channel-words.js";
 import { BUILTIN_PLUGINS } from "../plugins/catalog.js";
 import { mcpAccountPersonal } from "../apps/sharing.js";
 import { projectApps, snapshotSiteNotes, snapshotSites, type AppsContext } from "../apps/registry.js";
@@ -92,6 +93,7 @@ async function weighSharedGrants(
     getMeta: (key) => store.getMeta(key),
     setMeta: readOnly,
     workspaceSettings: async (id) => (await repositories.workspaceSettings.get(id)).settings,
+    words: async (id) => await channelWords(workspaceLocaleOf(repositories.workspaceSettings), id),
     workspaceIds: () => workspaceIds,
     credentialRefs: async () => new Set((await listCredentialRefs(dataDirectory)).valid),
     mcpGrant: (pluginId) => tokens.grant(pluginId),

@@ -25,6 +25,7 @@ import {
   type ReminderDeliverTo,
   type ReminderWhen,
   type ToolSink,
+  turnReader,
 } from "@tavi/contracts";
 import { zodIssues } from "@tavi/contracts/zod-util";
 import { definedOnly } from "@tavi/contracts/util";
@@ -400,7 +401,9 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
     create: async (input, context, contextLabel) => {
       const now = deps.now();
       const timezone =
-        input.timezone ?? (await deps.repositories.workspaceSettings.get(context.workspaceId)).settings.timezone ?? hostTimeZone();
+        input.timezone ??
+        (await deps.repositories.workspaceSettings.get(context.workspaceId, turnReader(context))).settings.timezone ??
+        hostTimeZone();
       const originTaskId = await originTaskOf(deps, context);
       const created = await reminders.create({
         reminderId: `rem-${deps.newId()}`,

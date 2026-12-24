@@ -88,6 +88,7 @@ export const settings = {
   "settings.channels.notRunning": "{label} не работи, затова код, изпратен там, няма да пристигне. Оправи го в {link} — там пише защо.",
   "settings.channels.notRunningLink": `${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.channels")}`,
 
+  "settings.nav.memory": "Памет",
   "settings.nav.workspace": "Работно пространство {workspaceId}",
 
   "settings.page.noIdeas": "Сървърът на Tavi не предлага идеи.",
@@ -117,6 +118,7 @@ export const settings = {
   "settings.general.title": "Общи",
   "settings.general.description":
     "Как работи {workspace}: часовата зона, обобщенията, браузърът, видеото и другите настройки по-долу. Всяка има и команда {command} със същото име.",
+  "settings.general.household": "Езикът и часовата зона тук са общите за дома: за всеки, който не е избрал свои в „Моят профил“.",
   "settings.general.region": "общи",
   "settings.general.setup": "Първи стъпки",
   "settings.general.setupHint":
@@ -409,6 +411,20 @@ export const settings = {
   "settings.household.password": "Твоята парола",
   "settings.household.passwordSubmit": "Продължи",
   "settings.household.unchanged": "Нищо не е променено.",
+  "settings.account.title": "Моят профил",
+  "settings.account.description": "Как те нарича Tavi, на кой език ти говори и по коя часова зона. Тези настройки важат само за теб.",
+  "settings.account.name": "Твоето име",
+  "settings.account.nameHint": "С него влизаш и така те виждат другите у дома.",
+  "settings.account.languageHint": "Tavi ти говори на него тук, в чатовете и в каналите ти.",
+  "settings.account.timezoneHint": "По нея вървят дните ти и часовете на това, което поискаш от Tavi оттук нататък.",
+  "settings.account.household": "Като за дома: {value}",
+  "settings.account.saved": "Запазено.",
+  "settings.account.password": "Парола",
+  "settings.account.passwordAbout": "С нова парола достъпът от всички други твои устройства спира.",
+  "settings.account.passwordNow": "Сегашната ти парола",
+  "settings.account.passwordNext": "Нова парола",
+  "settings.account.passwordSubmit": "Смени паролата",
+  "settings.account.passwordChanged": "Паролата е сменена, а другите ти устройства вече нямат достъп.",
   "settings.devices.title": "Моите устройства",
   "settings.devices.description": "Къде си в профила си. Излезеш ли от устройство тук, достъпът му спира веднага, където и да е.",
   "settings.devices.empty": "Не си в профила си на никое устройство.",

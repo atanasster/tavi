@@ -13,7 +13,6 @@ import { readAgentTree } from "../features/agents/tree.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
-  DEFAULT_WORKSPACE_ID,
   flightSearchOn,
   pdfToolsOn,
   localeOf,
@@ -55,7 +54,6 @@ import { registerBrowserVisionTool } from "../features/browser/vision.js";
 import { BROWSER_WORKER_AGENT_ID } from "../features/agents/builtin.js";
 import { registerFindingsTools } from "../features/tools/findings.js";
 import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
-import { workspaceLocales } from "../features/plugins/localized.js";
 import { utilityTarget, visionTarget } from "../features/browser/models.js";
 import { registerDesktopTools } from "../features/desktop/tools.js";
 import type { ChannelsContext } from "./channels.js";
@@ -83,7 +81,6 @@ export async function composeTools(composed: ChannelsContext) {
     options,
     overrides,
     persistencePort,
-    providerLifetime,
     recipes,
     sandboxHost,
     secrets,
@@ -276,13 +273,7 @@ export async function composeTools(composed: ChannelsContext) {
         );
   if (flightsHost !== undefined) {
     const { registerOwnerFlightsTools } = flightsHost;
-    // Each workspace's language, followed after each settings write: a call's approval card is said in its workspace's.
-    const languages = await workspaceLocales(persistencePort.repositories.workspaceSettings, DEFAULT_WORKSPACE_ID, (listener) =>
-      composed.store.onWrite(listener),
-    );
-    providerLifetime.signal.addEventListener("abort", () => languages.close(), { once: true });
     registerOwnerFlightsTools(tools, {
-      locale: (workspaceId) => languages.of(workspaceId),
       secret: async (reference) => await secrets.getSecret(reference),
       findings: persistencePort.repositories.findings,
       now: () => clock.now(),

@@ -501,7 +501,7 @@ describe("new routines and schedules", () => {
     await click(button(page, "New routine"));
     const routineZone = document.querySelector<HTMLInputElement>('dialog input[aria-label="Time zone"]');
     expect(routineZone?.value).toBe("Asia/Kathmandu");
-    expect(routineZone?.closest(".cadence")?.textContent).toContain("(workspace zone)");
+    expect(routineZone?.closest(".cadence")?.textContent).toContain("(your zone)");
     await click(button(document.body, "Cancel"));
     await click(button(page, "New schedule"));
     expect(document.querySelector<HTMLInputElement>('dialog input[aria-label="Time zone"]')?.value).toBe("Asia/Kathmandu");

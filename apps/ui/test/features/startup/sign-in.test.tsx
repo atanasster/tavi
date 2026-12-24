@@ -3,7 +3,15 @@ import type { UiSignedInAnswer, UiSignInRequest } from "@tavi/contracts";
 import { act } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { forgetPerson, leaveNotice, namesSeen, openedFor, rememberPerson, takeNotice } from "../../../src/features/startup/person.js";
+import {
+  forgetPerson,
+  leaveNotice,
+  namesSeen,
+  openedFor,
+  personRenamed,
+  rememberPerson,
+  takeNotice,
+} from "../../../src/features/startup/person.js";
 import { SignIn } from "../../../src/features/startup/SignIn.js";
 import { browserLocale, LOCALE_STORAGE_KEY, setLocale, storedLocale } from "../../../src/lib/i18n.js";
 import type { Outcome } from "../../../src/lib/ipc.js";
@@ -161,6 +169,17 @@ describe("what a browser remembers of its people", () => {
     rememberPerson({ id: "p1", name: "Ana" });
     expect(window.localStorage.getItem("tavi.chatpanel.seen")).toBeNull();
     expect(openedFor("p0")).toBe(true);
+  });
+
+  it("shows somebody under their new name, in the same place", () => {
+    rememberPerson({ id: "p1", name: "Ana" });
+    rememberPerson({ id: "p2", name: "Sam" });
+    personRenamed("Ana", "Anna");
+    expect(namesSeen()).toEqual(["Sam", "Anna"]);
+    personRenamed("Anna", "Sam");
+    expect(namesSeen()).toEqual(["Sam"]);
+    personRenamed("Nobody", "Leo");
+    expect(namesSeen()).toEqual(["Sam"]);
   });
 
   it("says once what the page before it left to say", () => {

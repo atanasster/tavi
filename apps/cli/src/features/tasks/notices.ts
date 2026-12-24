@@ -484,9 +484,9 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
 
     async postEarlierChats(home) {
       // With `chat.home` off there is no Home to post into.
-      const settings = (await deps.repositories.workspaceSettings.get(home.workspaceId)).settings;
+      const settings = (await deps.repositories.workspaceSettings.get(home.workspaceId, home.principalId)).settings;
       if (!homeChatOn(settings)) return;
-      // A chat with no title is named in the workspace's language, as the titles around it are the person's own words.
+      // A chat with no title is named in the person's language, as the titles around it are the person's own words.
       const untitled = coreIn(localeOf(settings))("pastChats.search.untitled");
       // A chat from a messaging conversation is not listed: its title is a group's or a sender's words.
       // Nor is a run: it is no chat the person had.

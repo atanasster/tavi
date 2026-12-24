@@ -31,6 +31,8 @@ import {
   renderTextRef,
   textRef,
   TextRefSchema,
+  turnReader,
+  type MemoryReach,
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
@@ -132,10 +134,12 @@ export interface ChannelApprovalDependencies {
    * it, a task's own principal decides its rounds.
    */
   readonly operatorOf?: (workspaceId: string) => string | undefined;
-  /** The workspace's time zone, which a round's deadline and decision times are shown in; UTC without it. */
-  readonly timeZoneOf?: (workspaceId: string) => Promise<string | undefined>;
-  /** The workspace's language, which cards, receipts and buttons are said in; English without it. */
+  /** Its reader's time zone, which a round's deadline and decision times are shown in; UTC without it. */
+  readonly timeZoneOf?: (workspaceId: string, principalId?: string) => Promise<string | undefined>;
+  /** Its reader's language, which cards, receipts and buttons are said in; English without it. */
   readonly localeOf?: WorkspaceLocaleOf;
+  /** `"chat-only"` for a task of a group chat, whose cards everybody there reads; no task is a group's without it. */
+  readonly reachOf?: (taskId: string) => Promise<MemoryReach | undefined>;
   /** The hosts a task's people wrote in their own messages (lower-case, ASCII): a card leaves them linked. None when absent. */
   readonly personHostsOf?: (taskId: string) => Promise<ReadonlySet<string>>;
   /** The operator's PIN a critical round's link page asks for; `undefined` when none is set. */
@@ -284,18 +288,33 @@ export interface ChannelApprovals {
 /** A messaging task's reply target, as its conversation recorded it. */
 type ReplyTargetRecord = NonNullable<InvocationContext["messagingReplyTo"]>;
 
+/** Who reads a card or a receipt; with no person named, the workspace's language and zone are theirs. */
+interface Reader {
+  readonly workspaceId: string;
+  readonly principalId?: string | undefined;
+}
+
 export function createChannelApprovals(deps: ChannelApprovalDependencies): ChannelApprovals {
-  /** The workspace's zone, or undefined (shown as UTC) when it cannot be read. */
-  const zoneOf = async (workspaceId: string): Promise<string | undefined> => {
+  /** Who reads what is said in a task's chat: `person`, or the workspace as a whole in a group's. */
+  const readerIn = async (taskId: string | undefined, person: Reader): Promise<Reader> => {
+    if (taskId === undefined || deps.reachOf === undefined) return person;
+    const reach = await deps.reachOf(taskId).catch((): MemoryReach => "chat-only");
+    return reach === "chat-only" ? { workspaceId: person.workspaceId } : person;
+  };
+  /** Whom a task's cards speak to: its own person, else its workspace as a whole. */
+  const readerOf = async ({ taskId, workspaceId }: { readonly taskId: string; readonly workspaceId: string }): Promise<Reader> =>
+    await readerIn(taskId, (await deps.repositories.tasks.get(taskId).catch(() => undefined)) ?? { workspaceId });
+  /** The reader's zone, or undefined (shown as UTC) when it cannot be read. */
+  const zoneOf = async ({ workspaceId, principalId }: Reader): Promise<string | undefined> => {
     try {
-      return await deps.timeZoneOf?.(workspaceId);
+      return await deps.timeZoneOf?.(workspaceId, principalId);
     } catch (error) {
       deps.onDiagnostic?.("the workspace's time zone could not be read; a card shows UTC", { workspaceId, error: errorMessage(error) });
       return undefined;
     }
   };
-  /** The workspace's words: its language, or English when it cannot be read. */
-  const wordsOf = (workspaceId: string | undefined): Promise<CoreT> => channelWords(deps.localeOf, workspaceId, deps.onDiagnostic);
+  /** The reader's words: their language, or English when it cannot be read. */
+  const wordsOf = (reader: Reader | undefined): Promise<CoreT> => channelWords(deps.localeOf, reader, deps.onDiagnostic);
   /** The hosts the task's people wrote; none when they cannot be read, so every host is disarmed. */
   const personHostsOf = async (taskId: string): Promise<ReadonlySet<string>> => {
     try {
@@ -310,13 +329,13 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
    * connection they decided from, else "Tavi's owner" for the workspace's
    * operator; undefined leaves the principal id.
    */
-  const deciderName = async (workspaceId: string, principalId: string | undefined, via: string): Promise<string | undefined> => {
+  const deciderName = async (workspaceId: string, principalId: string | undefined, via: string, t: CoreT): Promise<string | undefined> => {
     if (principalId === undefined) return undefined;
     const bindings = deps.repositories.messagingIdentityBindings;
     const sender = await bindings.senderOf(via, principalId);
     const name = sender === undefined ? undefined : (await bindings.get(via, sender))?.displayName;
     if (name !== undefined && name.trim() !== "") return name;
-    return deps.operatorOf?.(workspaceId) === principalId ? (await wordsOf(workspaceId))("channel.settle.owner") : undefined;
+    return deps.operatorOf?.(workspaceId) === principalId ? t("channel.settle.owner") : undefined;
   };
   const { repositories } = deps;
   const ttlMs = deps.roundTtlMs ?? DEFAULT_CHANNEL_ROUND_TTL_MS;
@@ -468,6 +487,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     replyTarget: ReplyTarget,
     expiresAt: string | undefined,
     placement: { readonly name: string; readonly destination?: unknown },
+    reader: Reader,
   ): Promise<void> => {
     const capabilities = deps.messaging.capabilitiesOf(replyTarget.connectionId);
     const failures = (await repositories.approvalRounds.listEvents(round.taskId, round.steps)).filter(
@@ -475,9 +495,8 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     ).length;
     const effectId = `approval:${round.taskId}:${round.steps}`;
     const suffix = failures === 0 ? "" : `:${failures}`;
-    const t = await wordsOf(round.workspaceId);
-    const recordedText =
-      message.body + (expiresAt === undefined ? "" : `\n${roundExpiryLine(expiresAt, await zoneOf(round.workspaceId), t)}`);
+    const t = await wordsOf(reader);
+    const recordedText = message.body + (expiresAt === undefined ? "" : `\n${roundExpiryLine(expiresAt, await zoneOf(reader), t)}`);
     const cardIds: string[] = [];
     let reached = false;
     let unreachable = false;
@@ -575,13 +594,15 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     replyTarget: ReplyTarget,
     expiresAt: string | undefined,
     placed?: Awaited<ReturnType<typeof privatePlacementOf>>,
+    spokenTo?: Reader,
   ): Promise<void> => {
     try {
+      const reader = spokenTo ?? (await readerOf(round));
       // A room's round on a channel that reaches its decider one-to-one: never shown in the room.
       // Placed once by the announcement that rendered it; a resend places it again.
       const placement = placed ?? (await privatePlacementOf(round, replyTarget));
       if (placement !== undefined) {
-        await deliverPrivately(round, message, replyTarget, expiresAt, placement);
+        await deliverPrivately(round, message, replyTarget, expiresAt, placement, reader);
         return;
       }
       // Buttons where the channel decides rounds with them; the text says how to answer either way, so a client that
@@ -591,7 +612,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       const owner = await repositories.tasks.get(round.taskId);
       const forOperator = owner === undefined || operatorDecides(owner) || (await linksWithheld(round.taskId, replyTarget));
       const capabilities = deps.messaging.capabilitiesOf(replyTarget.connectionId);
-      const t = await wordsOf(round.workspaceId);
+      const t = await wordsOf(reader);
       // A fill this chat may not approve is offered ❌ alone.
       const scopes = message.formApproval === "none" ? [] : message.scopes;
       const buttons =
@@ -613,8 +634,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       // What is recorded (and shown on a link's page, and edited in place) is
       // the announcement without its links: a raw token lives only in the one
       // message it was sent in.
-      const recordedText =
-        message.body + (expiresAt === undefined ? "" : `\n${roundExpiryLine(expiresAt, await zoneOf(round.workspaceId), t)}`);
+      const recordedText = message.body + (expiresAt === undefined ? "" : `\n${roundExpiryLine(expiresAt, await zoneOf(reader), t)}`);
       const text =
         recordedText +
         (linkLines.length === 0
@@ -706,7 +726,10 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     await send(
       { workspaceId: review.invocation.workspaceId },
       `review:${review.taskId}:${createHash("sha256").update(ids.join(",")).digest("hex").slice(0, 32)}`,
-      reviewNoticeText(review.requests, await wordsOf(review.invocation.workspaceId)),
+      reviewNoticeText(
+        review.requests,
+        await wordsOf({ workspaceId: review.invocation.workspaceId, principalId: turnReader(review.invocation) }),
+      ),
       replyTarget,
     );
   };
@@ -780,8 +803,11 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     // A bare `approve` decides the task of the chat it is typed in: only a round of the chat's own task
     // (not a worker's, nor a room's shown privately) may be answered without its token.
     const ownChat = !privately && (await repositories.messagingConversations.getByTask(round.taskId)) !== undefined;
-    const zone = await zoneOf(round.workspaceId);
-    const t = await wordsOf(round.workspaceId);
+    // The turn's own word first: a group's conversation is on record only once its first turn has begun.
+    const { principalId, workspaceId } = await readerOf(round);
+    const reader: Reader = { workspaceId, principalId: turnReader({ principalId, memoryReach: announcement.invocation.memoryReach }) };
+    const zone = await zoneOf(reader);
+    const t = await wordsOf(reader);
     const personHosts = await personHostsOf(round.taskId);
     const direct =
       privately ||
@@ -829,7 +855,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       ...(formApproval === undefined ? {} : { formApproval }),
       ...(email && formApproval === "link" ? { linkForms: forms.map((form) => maskedForm(form)) } : {}),
     };
-    await deliver(round, message, replyTarget, round.expiresAt, placement);
+    await deliver(round, message, replyTarget, round.expiresAt, placement, reader);
   };
 
   /** Where a settled round's outcome is shown, or `undefined` when it was not announced to a chat. */
@@ -1016,15 +1042,17 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     const via = settlement.via ?? (expired ? "policy" : "ipc");
     await repositories.approvalRounds.settle(settlement.taskId, settlement.steps, at);
     const round = await repositories.approvalRounds.get(settlement.taskId, settlement.steps);
+    const reader = round === undefined ? undefined : await readerOf(round);
+    const t = await wordsOf(reader);
     const notice =
-      round === undefined
+      round === undefined || reader === undefined
         ? undefined
         : settlementText(settlement, expired, deps.channelName?.(via) ?? via, at, {
             ...definedOnly({
-              timeZone: await zoneOf(round.workspaceId),
-              decider: await deciderName(round.workspaceId, settlement.decisions[0]?.decidedBy, via),
+              timeZone: await zoneOf(reader),
+              decider: await deciderName(round.workspaceId, settlement.decisions[0]?.decidedBy, via, t),
             }),
-            t: await wordsOf(round.workspaceId),
+            t,
           });
     await repositories.approvalRounds.appendEvent({
       taskId: settlement.taskId,
@@ -1089,7 +1117,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
           !(await repositories.approvalRounds.listEvents(round.taskId, round.steps)).some((event) => event.kind === "announced")
         )
           continue;
-        await notify(round, (await wordsOf(round.workspaceId))("channel.approval.reset"), via, replyTarget).catch((error: unknown) =>
+        await notify(round, (await wordsOf(await readerOf(round)))("channel.approval.reset"), via, replyTarget).catch((error: unknown) =>
           deps.onDiagnostic?.("a reset conversation's round could not be shown as withdrawn", {
             taskId: round.taskId,
             steps: round.steps,
@@ -1172,9 +1200,9 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       )
         continue;
       try {
-        // A notice stored with its key is said in the workspace's language now; an older one, as it was stored.
+        // A notice stored with its key is said in its reader's language now; an older one, as it was stored.
         const ref = TextRefSchema.safeParse(settled?.detail?.["noticeRef"]);
-        const said = ref.success ? (renderTextRef(ref.data, await wordsOf(round.workspaceId)) ?? notice) : notice;
+        const said = ref.success ? (renderTextRef(ref.data, await wordsOf(await readerOf(round))) ?? notice) : notice;
         await notify(round, said, settled?.via ?? "ipc", replyTarget);
       } catch (error) {
         deps.onDiagnostic?.("a decided round's outcome could not be shown again", {
@@ -1198,7 +1226,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     }: Parameters<ChannelApprovals["decide"]>[0],
     beforeAdmission?: () => void,
   ): ReturnType<ChannelApprovals["decide"]> => {
-    const t = await wordsOf(actor.workspaceId);
+    const t = await wordsOf(await readerIn(conversationTaskId, actor));
     const tokenRound = typed.target === undefined ? undefined : await repositories.approvalRounds.getByToken(typed.target.toLowerCase());
     // `approve it`, `allow notifications`: a second word that looks like
     // neither a round token nor a task id is not naming a round — the message
@@ -1533,7 +1561,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     const data = event.interaction?.data ?? "";
     const press = pressOf(deps.messaging, event, { press: "a button press", message: "an approval's message" }, deps.onDiagnostic);
     const acknowledge = press.answer;
-    const t = await wordsOf(actor.workspaceId);
+    const t = await wordsOf(await readerIn(await conversationTask(event), actor));
     // A press held in the inbox and replayed long after it was made decides
     // nothing — and answers nothing.
     if (press.tooOld(deps.now())) {
@@ -1724,7 +1752,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
         via === delivery.connectionId ? undefined : (deps.channelName?.(via) ?? via),
         at ?? deps.now(),
         undefined,
-        await wordsOf(owner?.workspaceId),
+        await wordsOf(owner === undefined ? undefined : await readerIn(owner.taskId, owner)),
       );
       let edited = false;
       if (delivery.providerMessageId !== undefined && deps.messaging.capabilitiesOf(delivery.connectionId)?.editOrProgress === true) {
@@ -1939,7 +1967,8 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     // A multi-select question is one form with a box per option: a link per
     // option could only ever answer one of them.
     if (choices.multiSelect) {
-      const t = await wordsOf((await repositories.tasks.get(taskId))?.workspaceId);
+      const asked = await repositories.tasks.get(taskId);
+      const t = await wordsOf(asked === undefined ? undefined : await readerIn(taskId, asked));
       const link = `${base}/i/${await mintLink({ taskId, kind: "question", waitId, choice: MULTI_SELECT_CHOICE, expiresAt })}`;
       return [t("channel.question.choose", { link })];
     }
@@ -1951,10 +1980,10 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     );
   };
 
-  /** A workspace's language for a page, English when it cannot be read; the default workspace's for a link that names none. */
-  const pageLocaleOf = async (workspaceId: string | undefined): Promise<Locale> => {
+  /** A page's language, its reader's: English when it cannot be read, the default workspace's for a link that names none. */
+  const pageLocaleOf = async ({ workspaceId, principalId }: Reader = { workspaceId: DEFAULT_WORKSPACE_ID }): Promise<Locale> => {
     try {
-      return (await deps.localeOf?.(workspaceId ?? DEFAULT_WORKSPACE_ID)) ?? DEFAULT_LOCALE;
+      return (await deps.localeOf?.(workspaceId, principalId)) ?? DEFAULT_LOCALE;
     } catch (error) {
       deps.onDiagnostic?.("the workspace's language could not be read; a link's page is in English", {
         workspaceId,
@@ -1963,9 +1992,11 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       return DEFAULT_LOCALE;
     }
   };
-  /** A link's page language: its task's workspace's, else the default workspace's. */
-  const linkPageLocale = async (link: ApprovalLinkRecord | undefined): Promise<Locale> =>
-    await pageLocaleOf(link === undefined ? undefined : (await repositories.tasks.get(link.taskId))?.workspaceId);
+  /** A link's page language: the one the message with the link was said in, else the default workspace's. */
+  const linkPageLocale = async (link: ApprovalLinkRecord | undefined): Promise<Locale> => {
+    const task = link === undefined ? undefined : await repositories.tasks.get(link.taskId);
+    return await pageLocaleOf(task === undefined ? undefined : await readerIn(task.taskId, task));
+  };
   const wordsIn = (locale: Locale): CoreT => (locale === DEFAULT_LOCALE ? coreEnglish : coreIn(locale));
   /** `locale` beside an answer, only when it is not English: an English page's answers are as before. */
   const localeField = (locale: Locale): { readonly locale?: Locale } => (locale === DEFAULT_LOCALE ? {} : { locale });
@@ -2174,7 +2205,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     describeLink,
     useLink,
     linkLocale: async () => {
-      const locale = await pageLocaleOf(undefined);
+      const locale = await pageLocaleOf();
       return locale === DEFAULT_LOCALE ? undefined : locale;
     },
   };

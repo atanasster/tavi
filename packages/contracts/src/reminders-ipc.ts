@@ -62,7 +62,7 @@ export const RemindersPayloadSchema = z.discriminatedUnion("action", [
     text: ReminderTextSchema,
     prompt: ReminderPromptSchema.optional(),
     when: ReminderWhenSchema,
-    /** Absent: the workspace's zone (the owner host's while none is set). */
+    /** Absent: the asker's own zone, else the workspace's (the owner host's while none is set). */
     timezone: TimeZoneSchema.optional(),
     /** Absent: the app. */
     deliverTo: ReminderDeliverToSchema.optional(),

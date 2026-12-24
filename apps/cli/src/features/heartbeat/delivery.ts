@@ -19,7 +19,7 @@ export interface HeartbeatDeliveryDependencies {
   readonly connections: { get(connectionId: string): Promise<MessagingConnectionRecord | undefined> };
   readonly outbox: Pick<MessagingOutboxRepositoryPort, "get">;
   readonly log: (message: string, fields: Record<string, unknown>) => void;
-  /** The workspace's language, which its channel messages and buttons speak; absent, English. */
+  /** Its person's language, which its channel messages and buttons speak; absent, English. */
   readonly localeOf?: WorkspaceLocaleOf;
 }
 
@@ -58,7 +58,7 @@ export function createHeartbeatDelivery(deps: HeartbeatDeliveryDependencies): He
   };
 
   return {
-    words: async (state) => await channelWords(deps.localeOf, state.workspaceId, deps.log),
+    words: async (state) => await channelWords(deps.localeOf, state, deps.log),
 
     notify: async (state, notice) =>
       await deps.notices.postHeartbeat({ workspaceId: state.workspaceId, principalId: state.principalId, ...notice }),
@@ -76,7 +76,7 @@ export function createHeartbeatDelivery(deps: HeartbeatDeliveryDependencies): He
         });
         return "skipped";
       }
-      const t = await channelWords(deps.localeOf, state.workspaceId, deps.log);
+      const t = await channelWords(deps.localeOf, state, deps.log);
       const outcome = await deps.messaging.send({
         effectId: message.effectId,
         connectionId: target.connectionId,

@@ -348,9 +348,9 @@ it("takes a one-off time with its offset and stores it in UTC, and fills in the 
   expect(
     registry.get("routines.create")?.assess?.({ operationKey: "k", setup: { name: "News", objective: "Find news" } }, assessContext).display
       .detail,
-  ).toMatch(/^Every day at 09:00 \(the workspace's zone\)\. /);
+  ).toMatch(/^Every day at 09:00 \(your zone\)\. /);
 });
-it("names the workspace's zone on the card once it was read, with the next run, in the words a schedule's card uses", async () => {
+it("names the person's zone on the card once it was read, with the next run, in the words a schedule's card uses", async () => {
   const registry = new ToolRegistry();
   const control = { execute: () => ({}), setupPermissions: () => ({ networkMode: "allowlist" }) } as unknown as RoutineControlService;
   let read: string | undefined;
@@ -371,7 +371,7 @@ it("names the workspace's zone on the card once it was read, with the next run, 
       },
       assessContext,
     ).display.detail;
-  expect(card()).toMatch(/^Every Mon–Fri at 07:00 \(the workspace's zone\)\. /);
+  expect(card()).toMatch(/^Every Mon–Fri at 07:00 \(your zone\)\. /);
   // Offering the tools reads the zone, so the card a call shows next names it.
   await registry.listOffered({ workspaceId: "default" });
   expect(card()).toMatch(/^Every Mon–Fri at 07:00 \(Europe\/Sofia\); next Wed 28 Oct 07:00\. /);

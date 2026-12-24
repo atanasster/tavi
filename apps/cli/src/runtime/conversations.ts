@@ -29,6 +29,7 @@ import {
   navPath,
   renderTextRef,
   type FirstCall,
+  turnReader,
 } from "@tavi/contracts";
 import { photoFirstCalls } from "../features/run/attachment-intake.js";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
@@ -351,9 +352,9 @@ export function composeConversations(composed: SchedulesContext) {
      * or the terminal is admitted as before, its turn ending with the model's
      * own refusal where the person sees it, rather than dropped unseen.
      */
-    /** The words a reply to a chat app speaks: the workspace's language, English when it cannot be read. */
-    const wordsFor = async (workspaceId: string) =>
-      await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), workspaceId, (message, fields) =>
+    /** The words a reply to a chat app speaks: its reader's language, a group's the workspace's, English when it cannot be read. */
+    const wordsFor = async (reader: { readonly workspaceId: string; readonly principalId?: string | undefined }) =>
+      await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), reader, (message, fields) =>
         logger.warn(message, fields),
       );
 
@@ -370,7 +371,9 @@ export function composeConversations(composed: SchedulesContext) {
         ...(event.externalMessageId === undefined ? {} : { externalMessageId: event.externalMessageId }),
       });
       if (destination === undefined) return;
-      const t = await wordsFor(actor.workspaceId);
+      const t = await wordsFor(
+        event.conversationKind === "group" || event.threadIsTopic === true ? { workspaceId: actor.workspaceId } : actor,
+      );
       const conversation = sha256Hex(event.externalConversationId).slice(0, 16);
       await messaging
         .send({
@@ -599,6 +602,8 @@ export function composeConversations(composed: SchedulesContext) {
           (event.conversationKind === "thread" && channelDescriptorOf(messaging.providerOf(event.connectionId))?.kind === "chat"))
           ? { memoryReach: "chat-only" }
           : {};
+      /** Who reads what is said back: the sender, or a group, which has no language of its own. */
+      const reader = { workspaceId: actor.workspaceId, principalId: turnReader({ principalId: actor.principalId, ...groupReach }) };
       /**
        * A chat message either **answers a question the task is waiting on** or
        * is a new turn.
@@ -954,7 +959,7 @@ export function composeConversations(composed: SchedulesContext) {
                 connectionId: event.connectionId,
                 workspaceId: actor.workspaceId,
                 destination,
-                parts: [{ content: (await wordsFor(actor.workspaceId))("channel.conversation.alreadyAnswered", { answer: taken }) }],
+                parts: [{ content: (await wordsFor(reader))("channel.conversation.alreadyAnswered", { answer: taken }) }],
               });
             }
             return undefined;
@@ -1015,8 +1020,8 @@ export function composeConversations(composed: SchedulesContext) {
           source: "messaging",
           channel: event.connectionId,
           attended: true,
-          // The workspace's language: the command answers in it.
-          locale: await workspaceLocaleOf(persistencePort.repositories.workspaceSettings)(actor.workspaceId),
+          // Its reader's language: the command answers in it.
+          locale: await workspaceLocaleOf(persistencePort.repositories.workspaceSettings)(reader.workspaceId, reader.principalId),
         });
         // Where it was typed, for the memory commands (invariant 11): never in a group or by email.
         const place: MemoryCommandPlace =
@@ -1030,7 +1035,7 @@ export function composeConversations(composed: SchedulesContext) {
         const destination = plainReplyDestination(messaging, event);
         // A command withdrawn since it was listed is said to be gone, never met with silence.
         const text = maskPluginText(
-          answer?.text ?? (await wordsFor(actor.workspaceId))("channel.conversation.noPlugin", { name }),
+          answer?.text ?? (await wordsFor(reader))("channel.conversation.noPlugin", { name }),
           MOD_COMMAND_TEXT_MAX_CHARS,
         );
         if (destination !== undefined && text.trim() !== "") {
@@ -1061,7 +1066,7 @@ export function composeConversations(composed: SchedulesContext) {
               destination,
               parts: [
                 {
-                  content: (await wordsFor(actor.workspaceId))("channel.conversation.homeLinked"),
+                  content: (await wordsFor(actor))("channel.conversation.homeLinked"),
                 },
               ],
             });
@@ -1106,7 +1111,7 @@ export function composeConversations(composed: SchedulesContext) {
         }
         const destination = plainReplyDestination(messaging, event);
         if (destination !== undefined) {
-          const t = await wordsFor(actor.workspaceId);
+          const t = await wordsFor(reader);
           await messaging.send({
             effectId: `conversation-reset:${event.connectionId}:${event.providerEventId}`,
             connectionId: event.connectionId,

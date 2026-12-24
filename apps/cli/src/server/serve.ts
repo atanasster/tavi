@@ -131,7 +131,7 @@ import {
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { remindersCommand } from "../features/reminders/owner.js";
-import { heartbeatCommand, heartbeatItemSeed } from "../features/heartbeat/owner.js";
+import { heartbeatCommand, heartbeatItemSeed, rescheduleHeartbeat } from "../features/heartbeat/owner.js";
 import { ideaChatSeeded, ideaPreparedAnswer, ideasCommand, ideasProviderViews } from "../features/ideas/owner.js";
 import { appsSignalsSource, heartbeatOfferInstructions } from "../features/heartbeat/sources.js";
 import { appRepairList } from "../features/apps/registry.js";
@@ -277,6 +277,7 @@ import {
 
 import { composeTaviRuntime } from "../runtime/composition.js";
 import { lastingChat } from "../runtime/chat-scope.js";
+import { mainReader } from "../runtime/main-reader.js";
 import type { TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "../runtime/types.js";
 import { decideRound, type DecideRoundDependencies } from "../features/approvals/owner.js";
 import { approvalListRowOf, listNeeds, withChannels } from "../features/approvals/inbox.js";
@@ -795,6 +796,19 @@ export async function serve(
       onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
       onMode: async () => await peopleReadAgain(runtime, "the hub was turned on or off"),
       onPeople: async () => await peopleReadAgain(runtime, "a change to the people with an account"),
+      // A heartbeat's hours are its person's: in another time zone the next check is at another moment, and the device's
+      // quiet hours, the main admin's, begin at another.
+      onZone: async ({ principalId }) => {
+        const { heartbeats, workspaceSettings } = runtime.store.asPort().repositories;
+        const timezone = await workspaceZoneOf(workspaceSettings)(DEFAULT_WORKSPACE_ID, principalId);
+        await rescheduleHeartbeat(heartbeats, {
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          principalId,
+          timezone,
+          now: new Date(runtime.clock.now()),
+        });
+        await recheckQuietHours(runtime);
+      },
     });
     state.shutdown.signal.addEventListener("abort", accounts.close, { once: true });
     state.accounts = accounts;
@@ -1802,6 +1816,9 @@ function onboardingDependencies(
 function configDependencies(runtime: TaviRuntime, state: DispatchState, target: OwnerModelTarget, caller: Caller): ConfigDependencies {
   const repositories = runtime.store.asPort().repositories;
   const scheduling = runtime.scheduleDependencies;
+  const callerPrincipal = actingAs(runtime.access, caller);
+  const lifecycleWords = async (workspaceId: string) =>
+    await channelWords(workspaceLocaleOf(repositories.workspaceSettings), { workspaceId, principalId: callerPrincipal(workspaceId) });
   return {
     modelConfig: runtime.store.services.modelConfig,
     mcpBudget: {
@@ -1817,10 +1834,8 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     videoBinaries: runtime.videoBinaries,
     videoStatus: () => videoStatusDocument(runtime),
     voice: runtime.voiceSetup,
-    lifecycleSync: async (workspaceId) =>
-      syncRuntimeModelLifecycle(runtime, { t: await channelWords(workspaceLocaleOf(repositories.workspaceSettings), workspaceId) }),
-    lifecycleReport: async (workspaceId) =>
-      runtimeLifecycleReport(runtime, await channelWords(workspaceLocaleOf(repositories.workspaceSettings), workspaceId)),
+    lifecycleSync: async (workspaceId) => syncRuntimeModelLifecycle(runtime, { t: await lifecycleWords(workspaceId) }),
+    lifecycleReport: async (workspaceId) => runtimeLifecycleReport(runtime, await lifecycleWords(workspaceId)),
     replaceModel: (from, to, workspaceId, confirmed) =>
       confirmed ? replaceModel(runtime, from, to, workspaceId) : previewReplace(runtime, from, to, workspaceId),
     target,
@@ -1834,7 +1849,7 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     actsIn: (workspaceId, principalId) => runtime.access.actsIn(workspaceId, principalId),
     workspacePrincipal: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
     peopleOf: (workspaceId) => runtime.access.peopleOf(workspaceId),
-    callerPrincipal: actingAs(runtime.access, caller),
+    callerPrincipal,
     ownOnly: reachesOwnOnly(state, caller),
     pruneMemoryVectors: () => runtime.pruneMemoryVectors(),
     launcherBindings: state.launcherBindings,
@@ -2447,6 +2462,10 @@ export async function recheckQuietHours(runtime: object): Promise<void> {
 /** Each owner's quiet-hours watch, once a device or a motion controller is attached: how to stop it. */
 const quietWatchStops = new WeakMap<object, () => void>();
 
+/** Whose language and time zone the device speaks in. */
+const deviceReader = (runtime: Pick<TaviRuntime, "store" | "access">) =>
+  mainReader(runtime.store.asPort().repositories.workspaceSettings, runtime.access);
+
 /** Starts the owner's quiet-hours watch, unless it already runs. */
 function ensureQuietWatch(runtime: TaviRuntime, workspace: string): void {
   if (!quietWatchStops.has(runtime)) quietWatchStops.set(runtime, watchQuietHours(runtime, workspace));
@@ -2457,7 +2476,7 @@ function watchQuietHours(runtime: TaviRuntime, workspace: string): () => void {
   const check = async () => {
     try {
       const hours = await deviceQuietHoursOf(runtime, workspace);
-      const zone = await workspaceZoneOf(runtime.store.asPort().repositories.workspaceSettings)(workspace);
+      const zone = await deviceReader(runtime).zoneOf(workspace);
       const on = inSensorQuietHours(hours, new Date(runtime.clock.now()), zone);
       if (embodimentOf(runtime).state.quietHours !== on) {
         embodimentOf(runtime).dispatch({ kind: "quietHours", on });
@@ -2503,7 +2522,7 @@ async function sayMotionFault(runtime: TaviRuntime, workspace: string, telemetry
   if (faultsSaid.get(runtime) === fault) return;
   faultsSaid.set(runtime, fault);
   runtime.logger.warn("the motion controller reports a fault", { fault });
-  const locale = localeOf((await runtime.store.asPort().repositories.workspaceSettings.get(workspace)).settings);
+  const locale = await deviceReader(runtime).localeOf(workspace);
   devicePushes.get(runtime)?.({ kind: "effect", text: coreIn(locale)(`motion.fault.${fault}`), lang: locale, effects: [] });
 }
 
@@ -2975,7 +2994,7 @@ async function proposeDisplayPreference(runtime: TaviRuntime, workspaceId: strin
   const scope = { kind: "personal", principalId: actor.principalId } as const;
   const waiting = await runtime.memory.list({ actor, scope, kinds: ["preference"], statuses: ["proposed"] });
   if (waiting.some((record) => record.preferenceKey === proposal.key)) return false;
-  const t = coreIn(await workspaceLocaleOf(runtime.store.asPort().repositories.workspaceSettings)(workspaceId));
+  const t = coreIn(await deviceReader(runtime).localeOf(workspaceId));
   const text = proposal.key === DISPLAY_TEXT_MIN_PX_KEY;
   const change = t(DISPLAY_CHANGE_WORDS[proposal.change]);
   const proposed = await runtime.deviceMemory.propose({
@@ -3012,7 +3031,7 @@ async function proposeVoiceSector(runtime: TaviRuntime, workspaceId: string, sec
     if (other === undefined || !voiceSectorsOverlap(other, sector)) continue;
     if (record.status !== "rejected" || Date.parse(record.updatedAt) >= since) return;
   }
-  const t = coreIn(await workspaceLocaleOf(runtime.store.asPort().repositories.workspaceSettings)(workspaceId));
+  const t = coreIn(await deviceReader(runtime).localeOf(workspaceId));
   const named = formatVoiceSector({ fromDeg: sector.fromDeg, toDeg: sector.toDeg });
   const proposed = await runtime.deviceMemory.propose({
     actor: { ...actor, authority: "model" },
@@ -3429,6 +3448,9 @@ async function dispatchCommand(
   );
   if (beyond !== undefined) return beyond;
   const viewer: ChatViewer = { principalOf, ownOnly };
+  /** The language this page reads plugins' words in; none for a terminal, whose listings stay English. */
+  const pluginLocaleOf = async (workspaceId = DEFAULT_WORKSPACE_ID) =>
+    await canvasPluginLocale(repositories.workspaceSettings, workspaceId, isPage(caller), principalOf(workspaceId));
   // One gate for every command: whatever chat a request names is its person's, or is not found.
   const unreachable = await refusedChatReference(viewer, repositories, parsed.value);
   if (unreachable !== undefined) return unreachable;
@@ -3494,10 +3516,12 @@ async function dispatchCommand(
         });
       }
       const workspaceId = approvalsInput.workspaceId ?? DEFAULT_WORKSPACE_ID;
-      // The canvas reads the inbox's labels (where a round was asked, what its chat read) in the workspace's language;
+      // The canvas reads the inbox's labels (where a round was asked, what its chat read) in the reader's language;
       // a terminal's list and `--format json` keep them English.
       const inboxWords = async (): Promise<CoreT> =>
-        isPage(caller) ? await channelWords(workspaceLocaleOf(repositories.workspaceSettings), workspaceId) : coreEnglish;
+        isPage(caller)
+          ? await channelWords(workspaceLocaleOf(repositories.workspaceSettings), { workspaceId, principalId: principalOf(workspaceId) })
+          : coreEnglish;
       if (approvalsInput.action === "answer") {
         // A question answered from the web or a terminal, whichever
         // channel its task started from.
@@ -3969,11 +3993,8 @@ async function dispatchCommand(
     },
     channels: async (value) => {
       try {
-        // The canvas's channel setup reads a plugin channel's words in the language of the workspace it shows.
-        const locale =
-          value.action === "catalog"
-            ? await canvasPluginLocale(repositories.workspaceSettings, value.workspaceId ?? DEFAULT_WORKSPACE_ID, isPage(caller))
-            : undefined;
+        // The canvas's channel setup reads a plugin channel's words in its reader's language.
+        const locale = value.action === "catalog" ? await pluginLocaleOf(value.workspaceId) : undefined;
         const dependencies = channelsDependencies(runtime);
         const snapshotOf =
           locale === undefined
@@ -4040,13 +4061,8 @@ async function dispatchCommand(
     },
     plugins: async (value) => {
       // Operator-only (CLI or canvas), never a tool: plugin code runs with the owner's privileges.
-      // The canvas reads a plugin's words in the language of the workspace it shows; the terminal's listing stays English.
-      const fromCanvas = isPage(caller);
-      const locale = await canvasPluginLocale(
-        repositories.workspaceSettings,
-        ("workspaceId" in value ? value.workspaceId : undefined) ?? DEFAULT_WORKSPACE_ID,
-        fromCanvas,
-      );
+      // The canvas reads a plugin's words in its reader's language; the terminal's listing stays English.
+      const locale = await pluginLocaleOf("workspaceId" in value ? value.workspaceId : undefined);
       const answer = await pluginsCommand(runtime, value, actorOf(caller), locale);
       // Turning the home systems' sources off or on stops or starts them now, not at the next start.
       if ("pluginId" in value && value.pluginId === SENSORS_PLUGIN_ID) await refreshSensorSources(runtime, state);
@@ -4060,12 +4076,7 @@ async function dispatchCommand(
       // Operator-only like `mcp` and `plugins`, whose commands it calls: a page meets their refusals.
       // A shared client changes through the channels command, which signs a channel's older sign-ins out.
       try {
-        const fromCanvas = isPage(caller);
-        const locale = await canvasPluginLocale(
-          repositories.workspaceSettings,
-          ("workspaceId" in value ? value.workspaceId : undefined) ?? DEFAULT_WORKSPACE_ID,
-          fromCanvas,
-        );
+        const locale = await pluginLocaleOf("workspaceId" in value ? value.workspaceId : undefined);
         return await appsOwnerCommand(runtime, value, actorOf(caller), {
           channels: (payload) => channelsCommand(channelsDependencies(runtime), payload),
           declineConnect: (waitId, workspaceId) =>
@@ -4076,6 +4087,7 @@ async function dispatchCommand(
               (task) => chatAccess(viewer, task) !== undefined,
             ),
           listedFor: (workspaceId) => listedFor(viewer, workspaceId),
+          readerOf: principalOf,
           ...(locale === undefined ? {} : { locale }),
         });
       } finally {
@@ -4174,7 +4186,7 @@ async function dispatchCommand(
           caller: actorOf(caller),
           now: () => new Date(runtime.clock.now()),
           memorySettings: runtime.memorySettings,
-          // A *Keep longer* date holds through its day in the workspace's zone.
+          // A *Keep longer* date holds through its day in its person's zone.
           timeZoneOf: workspaceZoneOf(repositories.workspaceSettings),
           // A card's Keep all posts its receipt card.
           newId: (prefix) => runtime.clock.newId(prefix),
@@ -4391,6 +4403,8 @@ async function dispatchCommand(
       // A spoken device's utterance: a fast intent answered at once, else a turn in Home whose
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
+      // It speaks to the workspace's own principal, whose device it is.
+      const reader = deviceReader(runtime);
       const action = (value as { readonly action?: string }).action;
       const named = namedConnections.get(connection);
       const refusal = named === undefined ? undefined : namedDeviceRefusal(named, value);
@@ -4441,8 +4455,8 @@ async function dispatchCommand(
         },
         leftTitle: async ({ taskId, title, since }) => {
           if ((await repositories.tasks.get(taskId))?.title !== title) return undefined;
-          const locale = await workspaceLocaleOf(repositories.workspaceSettings)(workspaceId);
-          const zone = await workspaceZoneOf(repositories.workspaceSettings)(workspaceId);
+          const locale = await reader.localeOf(workspaceId);
+          const zone = await reader.zoneOf(workspaceId);
           const now = new Date(runtime.clock.now());
           return `${title} · ${formatReminderTime(new Date(since), zone, now, coreIn(locale))}`;
         },
@@ -4455,7 +4469,7 @@ async function dispatchCommand(
         protocolVersion,
         hintsOf: async () => await deviceHintsStateOf(runtime, workspaceId).hints.current(),
         principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
-        localeOf: workspaceLocaleOf(repositories.workspaceSettings),
+        localeOf: reader.localeOf,
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
         replyWithinMsOf: async (workspace) => await localReplyWithinMs(runtime, state.startupConnections, workspace),
         // The person's own sectors, then those approved memories learned (`DEVICE_PREFERENCE_KEYS`).
@@ -4513,7 +4527,7 @@ async function dispatchCommand(
                 };
               },
             }),
-        zoneOf: workspaceZoneOf(repositories.workspaceSettings),
+        zoneOf: reader.zoneOf,
         now: () => new Date(runtime.clock.now()),
         monotonicMs,
         sensorRulesOf: async (workspace) => {
@@ -5112,9 +5126,13 @@ async function dispatchCommand(
     "plugin-commands": async (value) => {
       // Plugins' slash commands: listed for a front end's help, and run — answered by the plugin, never a turn.
       const payload = value;
-      // Tavi's own commands are described in the language of the listing's workspace (the owner's default when absent).
+      // Tavi's own commands are described in the reader's language.
       if (payload.action === "list") {
-        const t = await channelWords(workspaceLocaleOf(repositories.workspaceSettings), payload.workspaceId ?? DEFAULT_WORKSPACE_ID);
+        const listing = payload.workspaceId ?? DEFAULT_WORKSPACE_ID;
+        const t = await channelWords(workspaceLocaleOf(repositories.workspaceSettings), {
+          workspaceId: listing,
+          principalId: principalOf(listing),
+        });
         return { ok: true, result: { commands: commandsIn(runtime.turnHooks.commands(), t) } satisfies PluginCommandsAnswer };
       }
       const workspaceId = payload.workspaceId ?? "default";
@@ -5136,8 +5154,8 @@ async function dispatchCommand(
         source: viaBridge ? "web" : "ipc",
         frontEnd: viaBridge ? ("web" as const) : ("ipc" as const),
         attended: true,
-        // The workspace's language: the command answers in it.
-        locale: localeOf((await repositories.workspaceSettings.get(workspaceId)).settings),
+        // The person's language: the command answers in it.
+        locale: localeOf((await repositories.workspaceSettings.get(workspaceId, principalId)).settings),
       });
       const answer = await runtime.turnHooks.runCommand(payload.name.toLowerCase(), { envelope, args: payload.args });
       if (answer === undefined) return refuseKeyed("NOT_FOUND", "error.plugin.noCommand", { name: payload.name });

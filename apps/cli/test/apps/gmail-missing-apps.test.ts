@@ -1,3 +1,4 @@
+import { coreEnglish } from "@tavi/contracts/locales/core";
 import { chmodSync } from "node:fs";
 
 import type { ChannelDescriptor, ChannelsPayload, ConnectableApp, MessagingConnectionRecord } from "@tavi/contracts";
@@ -86,6 +87,7 @@ async function fake() {
     rules: { inForce: async () => [], put: async () => undefined, remove: async () => false },
     getMeta: async () => undefined,
     setMeta: async () => undefined,
+    words: async () => coreEnglish,
     workspaceSettings: async () => ({}),
     workspaceIds: () => ["default"],
     credentialRefs: async () => new Set(["oauth-clients.google.id"]),

@@ -2882,7 +2882,7 @@ describe("a page somebody is signed in on", () => {
   it("shows an admin what an address names, and a member the chat in place of a page that is not theirs", async () => {
     for (const [path, person, title] of [
       ["/settings/models", signedIn("admin"), /Settings – Models/],
-      ["/settings/models", signedIn("member"), /Settings – My devices/],
+      ["/settings/models", signedIn("member"), /Settings – My account/],
       ["/welcome", signedIn("member"), /^Chat/],
       ["/ideas", signedIn("member"), /^Chat/],
       // Ideas are the main admin's alone.

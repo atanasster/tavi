@@ -364,7 +364,7 @@ export const safety = {
   "approval.card.schedule.when": "When: {when}",
   "approval.card.schedule.next": "{cadence}; next {time}",
   "approval.card.schedule.noRunLeft": "{cadence}; no run left",
-  "approval.card.schedule.workspaceZone": "the workspace's zone",
+  "approval.card.schedule.workspaceZone": "your zone",
   "approval.card.schedule.deliverHome": "Posts each run's result to Home",
   "approval.card.schedule.deliverNone": "Posts nothing to Home: only what each run sends itself",
   "approval.card.schedule.stopsAfter": {

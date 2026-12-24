@@ -173,7 +173,8 @@ export function registerHeartbeatTools(tools: ToolRegistry, deps: HeartbeatToolD
     handler: async ({ context }) => {
       operatorOnly(context);
       const state = await deps.repositories.heartbeats.get(context.workspaceId, context.principalId);
-      const timezone = (await deps.repositories.workspaceSettings.get(context.workspaceId)).settings.timezone ?? hostTimeZone();
+      const timezone =
+        (await deps.repositories.workspaceSettings.get(context.workspaceId, context.principalId)).settings.timezone ?? hostTimeZone();
       if (state === undefined) {
         // A first proposal is shown against the defaults it starts from.
         const defaults = defaultHeartbeatConfig();
@@ -268,7 +269,8 @@ export function registerHeartbeatTools(tools: ToolRegistry, deps: HeartbeatToolD
           "CONFLICT",
           "Read the heartbeat (heartbeat.status) and propose against the revision it answers, so the change is shown as a diff",
         );
-      const timezone = (await deps.repositories.workspaceSettings.get(context.workspaceId)).settings.timezone ?? hostTimeZone();
+      const timezone =
+        (await deps.repositories.workspaceSettings.get(context.workspaceId, context.principalId)).settings.timezone ?? hostTimeZone();
       const saved = await saveHeartbeatChange(
         { heartbeats: deps.repositories.heartbeats, options: deps.options, author: "chat", provenance: memoryProvenanceOf(contextLabel) },
         { workspaceId: context.workspaceId, principalId: context.principalId, timezone, now: deps.now() },

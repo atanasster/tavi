@@ -82,6 +82,7 @@ export const settings = {
   "settings.channels.notRunning": "{label} isn't running, so a code sent to it could not arrive. Fix it in {link}, which says why.",
   "settings.channels.notRunningLink": `${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.channels")}`,
 
+  "settings.nav.memory": "Memory",
   "settings.nav.workspace": "Workspace {workspaceId}",
 
   "settings.page.noIdeas": "This owner does not offer Ideas.",
@@ -111,6 +112,8 @@ export const settings = {
   "settings.general.title": "General",
   "settings.general.description":
     "How {workspace} works: its timezone, summaries, browser, video and the other settings below. Each also has a {command} command, named with it.",
+  "settings.general.household":
+    "The language and timezone here are the household's: they are for everybody who has not chosen their own in My account.",
   "settings.general.region": "general",
   "settings.general.setup": "Setup",
   "settings.general.setupHint":
@@ -400,6 +403,20 @@ export const settings = {
   "settings.household.password": "Your password",
   "settings.household.passwordSubmit": "Go on",
   "settings.household.unchanged": "Nothing was changed.",
+  "settings.account.title": "My account",
+  "settings.account.description": "What Tavi calls you, and the language and the times it uses with you. They are yours alone.",
+  "settings.account.name": "Your name",
+  "settings.account.nameHint": "You sign in with it, and the others in your home see it.",
+  "settings.account.languageHint": "Tavi speaks it to you here, in your chats and on your channels.",
+  "settings.account.timezoneHint": "Your days go by it, and the times of what you ask Tavi for from now on.",
+  "settings.account.household": "As the household: {value}",
+  "settings.account.saved": "Saved.",
+  "settings.account.password": "Password",
+  "settings.account.passwordAbout": "A new password signs you out on every other device.",
+  "settings.account.passwordNow": "Your password now",
+  "settings.account.passwordNext": "New password",
+  "settings.account.passwordSubmit": "Change password",
+  "settings.account.passwordChanged": "Your password is changed, and your other devices are signed out.",
   "settings.devices.title": "My devices",
   "settings.devices.description": "Where you are signed in. Sign a device out here and it stops at once, wherever it is.",
   "settings.devices.empty": "You are signed in on no device.",

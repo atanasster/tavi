@@ -1121,8 +1121,12 @@ export type SetWorkspaceSettingsInput = z.infer<typeof SetWorkspaceSettingsInput
  * row is kept however few keys remain, so the revision never restarts.
  */
 interface WorkspaceSettingsRepositoryPortDefinition {
-  /** Never absent: a workspace that has never saved gets the revision-zero record. */
-  get(workspaceId: string): WorkspaceSettingsRecord;
+  /**
+   * Never absent: a workspace that has never saved gets the revision-zero record. Asked for one person
+   * (`principalId`), it holds their own language and time zone in place of the workspace's, where they chose one and
+   * people sign in here: what is said to them, and when. Such a record is only read, never written back.
+   */
+  get(workspaceId: string, principalId?: string): WorkspaceSettingsRecord;
   set(input: SetWorkspaceSettingsInput): WorkspaceSettingsRecord;
   /**
    * Every workspace with a stored row, by id: what an offline reader that

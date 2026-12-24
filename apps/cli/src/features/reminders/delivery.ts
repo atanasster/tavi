@@ -192,7 +192,7 @@ export interface ReminderDeliveryDependencies extends ReminderTargetDependencies
    */
   readonly ownerAllowed?: (workspaceId: string, principalId: string) => boolean;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
-  /** The workspace's language, which a fire's message, buttons and subject speak; absent, English. */
+  /** Its reader's language, which a fire's message, buttons and subject speak; absent, English. */
   readonly localeOf?: WorkspaceLocaleOf;
 }
 
@@ -245,6 +245,12 @@ export function createReminderDelivery(deps: ReminderDeliveryDependencies): Remi
       return true;
     }
   };
+  const inGroup = async ({ deliverTo }: Reminder): Promise<boolean> => {
+    if (deliverTo.kind !== "conversation") return false;
+    const { connectionId, conversationId } = deliverTo;
+    const conversation = await deps.repositories.messagingConversations.get(connectionId, conversationId).catch(() => undefined);
+    return conversation?.conversationKind === "group";
+  };
   return {
     async deliver({ reminder, fire, late }) {
       const now = Date.parse(deps.now());
@@ -291,8 +297,8 @@ export function createReminderDelivery(deps: ReminderDeliveryDependencies): Remi
         }
       };
       const withTask = () => (taskId === undefined ? {} : { taskId });
-      // What a fire says, wherever it is said, in the workspace's language.
-      const t = await channelWords(deps.localeOf, reminder.workspaceId, deps.onDiagnostic);
+      // What a fire says, wherever it is said, in its person's language; in a group, in the workspace's.
+      const t = await channelWords(deps.localeOf, (await inGroup(reminder)) ? reminder.workspaceId : reminder, deps.onDiagnostic);
       const message = said(reminder, `${reminderMessageText(reminder, fire, late, t)}${noModel ? t("channel.reminder.noModel") : ""}`);
       /**
        * The fire, said in the canvas too: in the chat it reached — a forum topic's side chat, else the
@@ -415,7 +421,7 @@ export interface ReminderButtonDependencies {
   readonly messaging: Pick<MessagingServicePort, "answerInteraction" | "buildReplyDestination" | "editMessage">;
   readonly now: () => string;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
-  /** The workspace's language, which the acks and receipts speak; absent, English. */
+  /** Its reader's language, which the acks and receipts speak; absent, English. */
   readonly localeOf?: WorkspaceLocaleOf;
 }
 
@@ -441,7 +447,7 @@ export function createReminderButtons(deps: ReminderButtonDependencies): {
       );
       const answer = press.answer;
       const now = deps.now();
-      const t = await channelWords(deps.localeOf, actor.workspaceId, deps.onDiagnostic);
+      const t = await channelWords(deps.localeOf, event.conversationKind === "group" ? actor.workspaceId : actor, deps.onDiagnostic);
       if (press.tooOld(now)) {
         await answer(t("channel.button.tooOld"));
         return true;

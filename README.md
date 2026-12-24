@@ -60,7 +60,8 @@ fresh install, with the model's waits sped up.
   computers, phones and tablets of your home network, where you sign in with a
   name and a password ([CLI](docs/CLI.md#tavi-hub)), see your devices, and sign one
   out from another. Settings → People invites each person of the home with a link or
-  a QR code ([Web UI](docs/WEB-UI.md#people)), and they choose their own password. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps
+  a QR code ([Web UI](docs/WEB-UI.md#people)), and they choose their own password,
+  name, language and time zone. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps
   the page up after a restart of the computer ([OPERATIONS](docs/OPERATIONS.md#running-the-owner)).
 - **Work without you.** Reminders, schedules, multi-agent research routines
   that publish cited reports, and a heartbeat that checks on things and tells
@@ -69,9 +70,9 @@ fresh install, with the model's waits sped up.
   kept until you approve it, and every answer can show what it drew on.
 - **Start from an idea.** 65 ready-to-run everyday templates across 19 areas,
   from meal plans to job searches.
-- **Languages.** English or Bulgarian for the whole workspace: the canvas, the
-  terminal, chat apps, the agent's replies and plugins follow the language you
-  choose ([LANGUAGES](docs/LANGUAGES.md), [Use Tavi in Bulgarian](docs/use-cases/run-and-maintain/use-tavi-in-bulgarian.md)).
+- **Languages.** English or Bulgarian: the canvas, the terminal, chat apps, the
+  agent's replies and plugins follow the language you choose, and in a household
+  each person may choose their own ([LANGUAGES](docs/LANGUAGES.md), [Use Tavi in Bulgarian](docs/use-cases/run-and-maintain/use-tavi-in-bulgarian.md)).
 
 The [how-to guides](docs/use-cases/README.md) show each of these one task at a
 time, with the real screens.

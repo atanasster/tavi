@@ -1,7 +1,4 @@
-import { DEFAULT_WORKSPACE_ID, type PeopleRepositoryPort } from "@tavi/contracts";
-
-/** Where the owner's database keeps whether Tavi is one person's or the household's. */
-export const MODE_SETTING = "hub.mode";
+import { DEFAULT_WORKSPACE_ID, HUB_MODE_KEY, type PeopleRepositoryPort } from "@tavi/contracts";
 
 interface ModeStore {
   readonly getMeta: (key: string) => Promise<string | undefined>;
@@ -14,7 +11,7 @@ export async function mayAdminister(
   workspaceId: string,
   principalId: string,
 ): Promise<boolean> {
-  if ((await store.getMeta(MODE_SETTING)) !== "hub") return true;
+  if ((await store.getMeta(HUB_MODE_KEY)) !== "hub") return true;
   return (await people.get(workspaceId, principalId))?.role === "admin";
 }
 
@@ -27,7 +24,7 @@ export async function accountHolders(
   people: Pick<PeopleRepositoryPort, "list">,
   workspaceId: string,
 ): Promise<readonly string[]> {
-  if (workspaceId !== DEFAULT_WORKSPACE_ID || (await store.getMeta(MODE_SETTING)) !== "hub") return [];
+  if (workspaceId !== DEFAULT_WORKSPACE_ID || (await store.getMeta(HUB_MODE_KEY)) !== "hub") return [];
   return (await people.list(workspaceId))
     .filter((person) => !person.primary && person.state === "active")
     .map((person) => person.principalId);

@@ -26,6 +26,7 @@ export const shell = {
   "shell.bar.newLink": "За нов линк натисни Enter там, където работи {command}.",
 
   "shell.route.settingsGroup.you": "Ти",
+  "shell.route.settingsGroup.home": "Нашият дом",
   "shell.account.menu": "Профил: {name}",
   "shell.account.devices": "Моите устройства",
   "shell.account.signOut": "Изход",

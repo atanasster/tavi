@@ -4,7 +4,6 @@ import {
   TaviError,
   describeMemoryDeclaration,
   effectiveMemorySettings,
-  localeOf,
   memoryPersonalDisclosure,
   withMemoryEgress,
   withMemoryProvider,
@@ -13,13 +12,11 @@ import {
   type MemoryProviderAnswer,
   type MemoryProviderInfo,
   type MemorySettings,
-  type WorkspaceSettings,
   type WorkspaceSettingsRepositoryPort,
 } from "@tavi/contracts";
-import { DEFAULT_LOCALE } from "@tavi/contracts/i18n";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
-import { coreIn } from "@tavi/contracts/locales/core-server";
 
+import { channelWords, workspaceLocaleOf } from "../channels/channel-words.js";
 import type { MemoryProviderSync } from "./provider-sync.js";
 import { readMemoryProviderStatus, type InstalledMemoryProvider, type MemoryProviderRegistry } from "./providers.js";
 
@@ -42,15 +39,17 @@ export interface MemoryProviderCommandDependencies {
   /** Who writes: `operator:cli`, `operator:ui`. */
   readonly actor: string;
   readonly now: () => string;
+  /** Who reads the answer, whose language its disclosures are said in; the workspace's without it. */
+  readonly principalId?: string | undefined;
 }
 
 type ProviderPayload = Extract<MemoryPayload, { readonly action: "provider" | "set-provider" | "egress" }>;
 
-/** The words a workspace's disclosures are said in: its language. */
-const wordsOf = (settings: WorkspaceSettings): CoreT => {
-  const locale = localeOf(settings);
-  return locale === DEFAULT_LOCALE ? coreEnglish : coreIn(locale);
-};
+/** The words the disclosures are said in: their reader's. */
+const wordsOf = async (
+  { settings, principalId }: Pick<MemoryProviderCommandDependencies, "settings" | "principalId">,
+  workspaceId: string,
+): Promise<CoreT> => await channelWords(workspaceLocaleOf(settings), { workspaceId, principalId });
 
 /** What turning one switch on sends, for the selected provider. */
 function memoryEgressDisclosure(
@@ -90,12 +89,12 @@ function info(installed: InstalledMemoryProvider, t: CoreT): MemoryProviderInfo 
 }
 
 export async function memoryProviderAnswer(
-  deps: Pick<MemoryProviderCommandDependencies, "settings" | "providers" | "sync">,
+  deps: Pick<MemoryProviderCommandDependencies, "settings" | "providers" | "sync" | "principalId">,
   workspaceId: string,
   note?: string,
 ): Promise<MemoryProviderAnswer> {
   const record = await deps.settings.get(workspaceId);
-  const t = wordsOf(record.settings);
+  const t = await wordsOf(deps, workspaceId);
   const choice = await deps.providers.choice(workspaceId);
   return {
     workspaceId,
@@ -133,8 +132,8 @@ export async function memoryProviderCommand(
       now: deps.now(),
     });
   };
-  /** The disclosure in English for the error's message, and in the workspace's language for what is shown before confirming. */
-  const t = wordsOf(current.settings);
+  /** The disclosure in English for the error's message, and in the reader's language for what is shown before confirming. */
+  const t = await wordsOf(deps, workspaceId);
   const confirm = (disclose: (t: CoreT) => string): void => {
     if (payload.confirmed === true) return;
     throw new TaviError("APPROVAL_REQUIRED", `${disclose(coreEnglish)} Confirm to go on.`, {

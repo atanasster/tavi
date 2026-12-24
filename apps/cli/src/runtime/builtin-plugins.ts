@@ -16,7 +16,6 @@ import {
   type MemoryPromptRow,
   DEFAULT_MEMORY_RETENTION_DAYS,
   MEMORY_PROMPT_KEEP_DAYS,
-  hostTimeZone,
   seededReminderRule,
   seededProposalRules,
   seededTodoRule,
@@ -44,6 +43,7 @@ import {
   type WorkflowPort,
   LOCAL_PROVIDER_ID,
   localConnectionId,
+  turnReader,
 } from "@tavi/contracts";
 import { forgetChatHistory } from "../features/tasks/history-owner.js";
 import { runDuePurges } from "../features/channels/purge.js";
@@ -119,6 +119,7 @@ import type { ConversationsContext } from "./conversations.js";
 import { readVoicePrefix, warmVoicePrompt } from "./voice-warm-up.js";
 import { createClockHold } from "./clock-hold.js";
 import { clockSynced } from "../features/doctor/board.js";
+import { workspaceZoneOf } from "../features/memory/owner.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 
 /** How many private chats one retention sweep forgets at most; the next sweep takes the rest. */
@@ -971,7 +972,11 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
               const log = dependencies.get(LoggerService);
               const handle = startTaskSummarizer({
                 summaries: persistencePort.repositories.taskSummaries,
-                settings: async (workspaceId) => (await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings,
+                settings: async ({ taskId, workspaceId, principalId }) => {
+                  const memoryReach = await memoryReachOf(persistencePort.repositories, taskId);
+                  const reader = turnReader({ principalId, memoryReach });
+                  return (await persistencePort.repositories.workspaceSettings.get(workspaceId, reader)).settings;
+                },
                 models: modelAdapter,
                 // The stored record first (it carries `localOnly`), then a connection from the startup configuration.
                 locality: async (connectionId) => {
@@ -1343,8 +1348,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 ...(overrides.heartbeatTiming?.eventDebounceMs === undefined
                   ? {}
                   : { eventDebounceMs: overrides.heartbeatTiming.eventDebounceMs }),
-                timezoneOf: async (workspaceId) =>
-                  (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
+                timezoneOf: workspaceZoneOf(repositories.workspaceSettings),
                 localeOf: workspaceLocaleOf(repositories.workspaceSettings),
                 // What the device's sensors say of the person: while they are away or on a call, what is not urgent waits.
                 presence: { reading: (workspaceId) => late.world?.reading(workspaceId) },
@@ -1534,8 +1538,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 placeOf: (envelope) => memoryCommandPlaces.get(envelope),
                 reachOf: (taskId) => memoryReachOf(repositories, taskId),
                 memorySettings,
-                timezoneOf: async (workspaceId) =>
-                  (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
+                timezoneOf: workspaceZoneOf(repositories.workspaceSettings),
                 newId: (prefix) => clock.newId(prefix),
                 now: () => new Date(clock.now()),
                 // A receipt names the channels whose earlier card messages cannot be edited.
@@ -1550,8 +1553,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 workspaces: () =>
                   options.workspaces.map((workspace) => ({ workspaceId: workspace.workspaceId, principalId: workspace.principalId })),
                 memorySettings,
-                timezoneOf: async (workspaceId) =>
-                  (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
+                timezoneOf: workspaceZoneOf(repositories.workspaceSettings),
                 operatorTargets: reminderTargets.operatorTargets,
                 deliver: (card) => memoryChannelCards.deliver(card),
                 newId: (prefix) => clock.newId(prefix),
@@ -1567,8 +1569,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 repositories,
                 workspaces: () => options.workspaces.map((workspace) => ({ workspaceId: workspace.workspaceId })),
                 memorySettings,
-                timezoneOf: async (workspaceId) =>
-                  (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
+                timezoneOf: workspaceZoneOf(repositories.workspaceSettings),
                 // The `extraction` role, else `fast`, else the chat's own model; never a remote one for a chat that used a
                 // local connection (the rule the task summarizer applies too).
                 targetOf: async (workspaceId, taskId) => {
@@ -1619,8 +1620,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 peopleOf: (workspaceId) =>
                   workspacePrincipals(access.resolveWorkspace(workspaceId)?.principalId, access.peopleOf(workspaceId)),
                 memorySettings,
-                timezoneOf: async (workspaceId) =>
-                  (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone(),
+                timezoneOf: workspaceZoneOf(repositories.workspaceSettings),
                 providers: memoryProviders,
                 // The `extraction` role, else the workspace's utility model (no chat's words are read, so no chat's locality applies).
                 targetOf: async (workspaceId) =>

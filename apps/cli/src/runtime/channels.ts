@@ -129,7 +129,7 @@ export async function composeChannels(composed: OauthContext) {
       });
       if (destination === undefined) return;
       const sender = sha256Hex(event.externalSenderId).slice(0, 16);
-      const t = await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), actor.workspaceId);
+      const t = await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), actor);
       await messaging.send({
         effectId: `unverified:${event.connectionId}:${sender}:${clock.now().slice(0, 10)}`,
         connectionId: event.connectionId,

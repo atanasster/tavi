@@ -3,6 +3,7 @@ import type { AgentDelegationRepositoryPort, PersistencePort, WorkspaceSettingsR
 type AgentsRepository = PersistencePort["repositories"]["agents"];
 import type { DatabaseClient } from "@tavi/runtime";
 import { SettledMemo } from "../features/models/locality-memo.js";
+import { personKey } from "../shared/person-key.js";
 
 /**
  * The owner's memos of reads a turn makes many times over: none guards a race
@@ -10,8 +11,10 @@ import { SettledMemo } from "../features/models/locality-memo.js";
  * each is dropped when a write that could change it settles on this client,
  * as the chat-locality memos (`locality-memo.ts`) are.
  *
- * - A workspace's settings: written only by `workspaceSettings.set`, so any
- *   `workspaceSettings` write drops them; a `tavi config set` still reaches the
+ * - A workspace's settings, and as one person reads them: written by
+ *   `workspaceSettings.set`, by a person's own language or zone
+ *   (`people.update`), and read otherwise once the hub is on (`setMeta`), so
+ *   any of these drops them; a `tavi config set` still reaches the
  *   next model call. The security reads (`tools.redactResults`,
  *   `security.taint`, the injection detector) stay per call in
  *   `runtime/asking.ts`, so a failed read there still fails closed.
@@ -32,6 +35,7 @@ export function createOwnerReadMemos(
   const agentsMemo = new SettledMemo<string, Awaited<ReturnType<AgentsRepository["list"]>>>();
   store.onSettled((operation) => {
     if (operation.startsWith("repository.workspaceSettings.") && !/\.(get|list)$/.test(operation)) settingsMemo.clear();
+    if (operation === "repository.people.update" || operation === "store.setMeta") settingsMemo.clear();
     if (operation.startsWith("repository.agents.") && !/\.(get|list)$/.test(operation)) agentsMemo.clear();
     if (operation === "repository.agentDelegations.recordSpawn" || /delete|remove|purge|reset/i.test(operation)) {
       delegationMemo.clear();
@@ -41,7 +45,8 @@ export function createOwnerReadMemos(
   // The repositories are plain objects of methods: spread, with the memoised read in place of the original.
   const workspaceSettings: WorkspaceSettingsRepositoryPort = {
     ...repositories.workspaceSettings,
-    get: (workspaceId) => settingsMemo.read(workspaceId, () => repositories.workspaceSettings.get(workspaceId)),
+    get: (workspaceId, principalId) =>
+      settingsMemo.read(personKey(workspaceId, principalId), () => repositories.workspaceSettings.get(workspaceId, principalId)),
   };
   const agentDelegations: AgentDelegationRepositoryPort = {
     ...repositories.agentDelegations,

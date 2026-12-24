@@ -2894,6 +2894,12 @@
     },
     {
       "type": "trigger",
+      "name": "tavi_people_center_settings_update",
+      "tbl_name": "tavi_people",
+      "sql": "CREATE TRIGGER tavi_people_center_settings_update AFTER UPDATE OF language, timezone ON tavi_people\nWHEN NEW.language IS NOT OLD.language OR NEW.timezone IS NOT OLD.timezone BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version) VALUES (NEW.workspace_id, 'settings', 1)\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
+    },
+    {
+      "type": "trigger",
       "name": "tavi_plugin_settings_center_delete",
       "tbl_name": "tavi_plugin_settings",
       "sql": "CREATE TRIGGER tavi_plugin_settings_center_delete AFTER DELETE ON tavi_plugin_settings BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'plugin', 1 FROM (SELECT '*' AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
@@ -3283,6 +3289,10 @@
       },
       {
         "migration_id": "0035_people",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0036_person_center_kind",
         "applied_at": "<timestamp>"
       }
     ]

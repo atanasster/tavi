@@ -7,6 +7,8 @@ import {
   memoryProvenanceLabel,
   memoryProvenanceUntrusted,
   type RoutineProvenance,
+  type ToolOfferContext,
+  turnReader,
 } from "@tavi/contracts";
 import { zodIssues } from "@tavi/contracts/zod-util";
 import { errorMessage } from "@tavi/contracts/util";
@@ -422,16 +424,16 @@ function labelledAnswer(name: string, answer: unknown): unknown {
   };
 }
 export interface RoutineToolOptions {
-  /** The workspace's effective zone, for a routine or daily trigger that names none; the host's when absent. */
-  readonly workspaceTimezone?: (workspaceId: string) => Promise<string>;
+  /** The person's effective zone, else the workspace's, for a routine or daily trigger that names none; the host's when absent. */
+  readonly workspaceTimezone?: (workspaceId: string, principalId?: string) => Promise<string>;
   /**
    * That zone as last read, for the approval card, which cannot wait for a
    * read: undefined until one was. Absent, or before a read: the card names
    * the workspace's zone without saying which it is.
    */
-  readonly workspaceTimezoneSync?: (workspaceId: string) => string | undefined;
+  readonly workspaceTimezoneSync?: (workspaceId: string, principalId?: string) => string | undefined;
   /** That zone read again for the card as the tools are offered; `workspaceTimezone` when absent. */
-  readonly refreshWorkspaceTimezone?: (workspaceId: string) => Promise<unknown>;
+  readonly refreshWorkspaceTimezone?: (workspaceId: string, principalId?: string) => Promise<unknown>;
   /** The clock a card's next run is counted from; the system's when absent. */
   readonly now?: () => Date;
 }
@@ -476,8 +478,8 @@ export function registerRoutineTools(
       ...(name === "create"
         ? {
             // The workspace's zone, read whenever the tools are offered, so the card can name it.
-            offered: async (context: { readonly workspaceId: string }) => {
-              await Promise.resolve(refreshZone(context.workspaceId)).catch(() => undefined);
+            offered: async (context: ToolOfferContext) => {
+              await Promise.resolve(refreshZone(context.workspaceId, turnReader(context))).catch(() => undefined);
               return true;
             },
             assess: (input: unknown, context: InvocationContext | undefined) => {
@@ -486,7 +488,8 @@ export function registerRoutineTools(
               const permissions = service.setupPermissions();
               // A setup whose triggers cannot be armed is refused before anyone is asked to approve it.
               // The workspace's zone as last read; before any read, it is named, not guessed.
-              const workspaceZone = context === undefined ? undefined : options.workspaceTimezoneSync?.(context.workspaceId);
+              const workspaceZone =
+                context === undefined ? undefined : options.workspaceTimezoneSync?.(context.workspaceId, turnReader(context));
               const zoneKnown = parsed.success && (parsed.data.setup.timezone !== undefined || workspaceZone !== undefined);
               let setup: ReturnType<typeof storedSetup> | undefined;
               let refusal: string | undefined;
@@ -529,13 +532,13 @@ export function registerRoutineTools(
         const update = name === "update" ? operations.update.safeParse(input) : undefined;
         const data =
           "setup" in parsed.data
-            ? { ...parsed.data, setup: storedSetup(parsed.data.setup, await workspaceTimezone(context.workspaceId)) }
+            ? { ...parsed.data, setup: storedSetup(parsed.data.setup, await workspaceTimezone(context.workspaceId, turnReader(context))) }
             : update?.success === true && update.data.edit.triggers !== undefined
               ? {
                   ...update.data,
                   edit: {
                     ...update.data.edit,
-                    triggers: storedTriggers(update.data.edit.triggers, await workspaceTimezone(context.workspaceId)),
+                    triggers: storedTriggers(update.data.edit.triggers, await workspaceTimezone(context.workspaceId, turnReader(context))),
                   },
                 }
               : parsed.data;

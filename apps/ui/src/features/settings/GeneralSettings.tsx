@@ -43,14 +43,14 @@ import { withParts } from "../../ui/with-parts.js";
 export function GeneralSettings({
   onReset,
   onRunSetup,
-  household,
+  household = false,
 }: {
   /** The owner accepted a reset: the page starts over once it is back. */
   readonly onReset?: (() => void) | undefined;
   /** Setup's every step again (`/welcome?all=1`, the canvas's `tavi setup`); absent where the owner offers no setup. */
   readonly onRunSetup?: (() => void) | undefined;
-  /** People sign in to this Tavi. */
-  readonly household?: boolean | undefined;
+  /** People sign in to this Tavi: what is set here is the household's, and each may have a language and zone of their own. */
+  readonly household?: boolean;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
@@ -96,7 +96,8 @@ export function GeneralSettings({
           </p>
         </>
       )}
-      <LanguageChoice client={client} workspaceId={workspaceId} settings={{ answer: data, reload }} />
+      {household ? <p>{t("settings.general.household")}</p> : null}
+      <LanguageChoice client={client} workspaceId={workspaceId} settings={{ answer: data, reload }} household={household} />
       <h2>{t("settings.general.timezone")}</h2>
       <p className="muted">
         {withParts(t("settings.general.timezoneHint"), { command: <Command>tavi config set workspace.timezone Europe/Berlin</Command> })}

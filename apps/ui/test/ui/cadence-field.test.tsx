@@ -170,9 +170,9 @@ describe("CadenceField", () => {
     const zone = page.querySelector<HTMLInputElement>('input[aria-label="Time zone"]')!;
     expect(zone.value).toBe("Europe/Sofia");
     expect(zone.closest("label")?.textContent).toContain("Time zone");
-    expect(page.textContent).toContain("(workspace zone)");
+    expect(page.textContent).toContain("(your zone)");
     const list = document.getElementById(zone.getAttribute("list") ?? "");
-    expect(list?.querySelector("option")?.getAttribute("label")).toBe("Europe/Sofia (workspace zone)");
+    expect(list?.querySelector("option")?.getAttribute("label")).toBe("Europe/Sofia (your zone)");
     expect(list?.querySelectorAll("option").length).toBeGreaterThan(100);
     expect([...(list?.querySelectorAll("option") ?? [])].filter((option) => option.getAttribute("value") === "Europe/Sofia")).toHaveLength(
       1,
@@ -282,7 +282,7 @@ describe("CadenceField", () => {
     await type(zone, "Mars/Olympus");
     expect(zone.getAttribute("aria-invalid")).toBe("true");
     expect(page.querySelector(".cadence-problems")?.textContent).toBe("Choose a time zone from the list.");
-    await click(button(page, "Use the workspace zone (Europe/Sofia)"));
+    await click(button(page, "Use your zone (Europe/Sofia)"));
     expect(run.last()?.timezone).toBe("Europe/Sofia");
     expect(zone.getAttribute("aria-invalid")).toBeNull();
   });

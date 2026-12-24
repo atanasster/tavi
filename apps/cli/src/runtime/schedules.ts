@@ -33,6 +33,7 @@ import { registerScheduleTools } from "../features/schedules/tools.js";
 import { registerTodoTools } from "../features/todos/tools.js";
 import { freeBytesAt } from "../shared/disk.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
+import { mainReader } from "./main-reader.js";
 import type { RoutinesContext } from "./routines.js";
 
 /** How often the schedule sweep's routine bookkeeping prunes old due details, evidence and run snapshots. */
@@ -189,13 +190,15 @@ export function composeSchedules(composed: RoutinesContext) {
     newId: () => clock.newId("reminder").replace(/^reminder-/, ""),
     reminderSet: (reminder) => deviceCards.reminderSet(reminder),
   });
+  // A named device speaks to the workspace's own principal.
+  const reader = mainReader(persistencePort.repositories.workspaceSettings, access);
   // What a named device's small screen asks the person there, and shows them of what they just set.
   const deviceCards = createDeviceCards({
     dataDirectory: options.dataDirectory,
     repositories: persistencePort.repositories,
     tools,
-    localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
-    zoneOf: async (workspaceId) => await workspaceZone.zoneOf(workspaceId),
+    localeOf: reader.localeOf,
+    zoneOf: reader.zoneOf,
     masks: async (workspaceId) => await redactionOn(workspaceId),
     now: () => clock.now(),
     newId: () => clock.newId("card"),
@@ -277,7 +280,7 @@ export function composeSchedules(composed: RoutinesContext) {
   const deviceNotices = createDeviceNotices({
     dataDirectory: options.dataDirectory,
     repositories: persistencePort.repositories,
-    localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
+    localeOf: reader.localeOf,
     now: () => clock.now(),
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
@@ -290,7 +293,7 @@ export function composeSchedules(composed: RoutinesContext) {
     tasks: persistencePort.repositories.tasks,
     prices,
     now: () => clock.now(),
-    zoneOf: async (workspaceId) => await workspaceZone.zoneOf(workspaceId),
+    zoneOf: reader.zoneOf,
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
@@ -433,9 +436,9 @@ export function composeSchedules(composed: RoutinesContext) {
               }),
             });
           },
-          // An alert to a chat app is said in its workspace's language.
-          channelWords: async (workspaceId) =>
-            await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), workspaceId, (message, fields) =>
+          // An alert to a chat app is said in its person's language.
+          channelWords: async (to) =>
+            await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), to, (message, fields) =>
               logger.warn(message, fields),
             ),
           log: (event) => logger[event.level](event.message, event.detail === undefined ? {} : { detail: event.detail }),

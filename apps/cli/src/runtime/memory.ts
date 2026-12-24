@@ -199,7 +199,7 @@ export function composeMemory(composed: CoreContext) {
   registerMemoryTools(tools, proposalsFrom(memory, "tool"), {
     onProposed: (context, record) => memoryCards.noteProposed(context, record),
     onRead: (context, read, kind) => memoryReads.note(context, read, kind),
-    // A date-only `validUntil` holds through that day in the workspace's zone.
+    // A date-only `validUntil` holds through that day in its person's zone.
     timeZoneOf: workspaceZoneOf(readMemos.workspaceSettings),
     now: () => clock.now(),
     // `memory.forget` forgets only on the operator's own approval, and says which channel messages still show it.

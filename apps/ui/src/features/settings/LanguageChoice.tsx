@@ -35,6 +35,7 @@ export function LanguageChoice({
   settings,
   compact = false,
   suggest = false,
+  household = false,
 }: {
   readonly client: SettingsClient;
   readonly workspaceId: string;
@@ -42,6 +43,8 @@ export function LanguageChoice({
   readonly settings?: { readonly answer: WorkspaceSettingsAnswer; readonly reload: () => void } | undefined;
   readonly compact?: boolean;
   readonly suggest?: boolean;
+  /** Whether people sign in here: the reader may have a language of their own, so the page is not switched. */
+  readonly household?: boolean;
 }) {
   const t = useT();
   const hintId = useId();
@@ -65,7 +68,7 @@ export function LanguageChoice({
     else if (saved.ok) own.replace(saved.value);
     else own.reload();
     if (!saved.ok) return setNote(saved.message);
-    await setLocale(saved.value.effective.locale ?? next);
+    if (!household) await setLocale(saved.value.effective.locale ?? next);
   };
   useEffect(() => {
     if (!suggest || suggested.current || data?.effective.locale === undefined || data.settings.locale !== undefined) return;

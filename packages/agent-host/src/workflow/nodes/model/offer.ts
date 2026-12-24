@@ -7,6 +7,7 @@ import {
   type WorkflowMessage,
   MAX_MODEL_TOOLS,
   TaviError,
+  turnReader,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
@@ -126,7 +127,10 @@ export async function offerTools(step: ModelStep, instructions: Instructions) {
   let toolConfigRevision: number | undefined;
   const taskForTools = await facts.task();
   const toolScope = { workspaceId: current.invocation.workspaceId, principalId: current.invocation.principalId };
-  const timezone = options.workspaceTimezone === undefined ? undefined : await options.workspaceTimezone(current.invocation.workspaceId);
+  const timezone =
+    options.workspaceTimezone === undefined
+      ? undefined
+      : await options.workspaceTimezone(toolScope.workspaceId, turnReader(current.invocation));
   if (options.routing !== undefined && isAttendedOrigin(taskForTools?.origin) && executionPolicy.mode === "attended") {
     const configuration = await options.routing.service.configuration(toolScope);
     if (

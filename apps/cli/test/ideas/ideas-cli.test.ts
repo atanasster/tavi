@@ -313,8 +313,6 @@ describe("tavi ideas", () => {
       hours: { start: "08:00", end: "22:00" },
     };
     expect(ideasResultText(parsed("budget"), { settings })).toBe("Ideas' model turns are off: ideas keep their plain wording");
-    expect(ideasResultText(parsed("hours"), { settings })).toBe(
-      "Ideas look once a day between 08:00 and 22:00, in the workspace's timezone",
-    );
+    expect(ideasResultText(parsed("hours"), { settings })).toBe("Ideas look once a day between 08:00 and 22:00, in your timezone");
   });
 });

@@ -69,6 +69,7 @@ import { decideMemoryRecord, discardAll, keepAllPlain } from "./bulk.js";
 import type { MemoryJobsNow } from "./jobs-now.js";
 import { memoryProviderCommand, type MemoryProviderCommandDependencies } from "./provider-owner.js";
 import { refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { personKey } from "../../shared/person-key.js";
 import { OFFER_READ_REUSE_MS, recentRead } from "../../shared/recent-read.js";
 
 /**
@@ -113,8 +114,8 @@ export interface MemoryCommandDependencies {
    * write is charged to and how long a proposal waits. Absent: the defaults.
    */
   readonly memorySettings?: (workspaceId: string) => Promise<EffectiveMemorySettings>;
-  /** The workspace's zone, where a *Keep longer* date holds through its day. Absent: UTC. */
-  readonly timeZoneOf?: (workspaceId: string) => Promise<string | undefined>;
+  /** The person's zone, where a *Keep longer* date holds through its day. Absent: UTC. */
+  readonly timeZoneOf?: (workspaceId: string, principalId: string) => Promise<string | undefined>;
   /**
    * Before a forget: what its receipt says of the channels whose earlier card
    * messages still show the record (`memoryUnreachedNote`). Absent: the
@@ -586,7 +587,7 @@ export async function memoryCommand(deps: MemoryCommandDependencies, payload: Me
         let timeZone: string | undefined;
         if (typeof payload.until === "string") {
           try {
-            timeZone = await deps.timeZoneOf?.(workspaceId);
+            timeZone = await deps.timeZoneOf?.(workspaceId, principalId);
           } catch {
             // An unreadable zone is UTC.
           }
@@ -921,7 +922,7 @@ export async function memoryCommand(deps: MemoryCommandDependencies, payload: Me
         return {
           ok: true,
           result: await memoryProviderCommand(
-            { ...deps.providers, actor: deps.caller ?? operatorActor(deps.fromBridge), now: () => deps.now().toISOString() },
+            { ...deps.providers, actor: deps.caller ?? operatorActor(deps.fromBridge), now: () => deps.now().toISOString(), principalId },
             workspaceId,
             payload,
           ),
@@ -1009,32 +1010,34 @@ function item(
   };
 }
 
-/** The workspace's zone, read from its settings: the host's when it has none set. */
-export function workspaceZoneOf(settings: Pick<WorkspaceSettingsRepositoryPort, "get">): (workspaceId: string) => Promise<string> {
-  return async (workspaceId) => (await settings.get(workspaceId)).settings.timezone ?? hostTimeZone();
+/** The zone a person's times are said in (`principalId`: their own, where they chose one), else the workspace's; the host's when neither is set. */
+export function workspaceZoneOf(
+  settings: Pick<WorkspaceSettingsRepositoryPort, "get">,
+): (workspaceId: string, principalId?: string) => Promise<string> {
+  return async (workspaceId, principalId) => (await settings.get(workspaceId, principalId)).settings.timezone ?? hostTimeZone();
 }
 
 /**
  * `workspaceZoneOf` that remembers each zone it read, for a reader that
  * cannot wait (an approval card's `assess`): `known` answers the zone as last
- * read, or undefined before the first read of that workspace. `refresh` reads
+ * read, or undefined before the first read of that person's. `refresh` reads
  * it as tools are offered, once for all the hooks of a step.
  */
 export function rememberedWorkspaceZone(settings: Pick<WorkspaceSettingsRepositoryPort, "get">): {
-  readonly zoneOf: (workspaceId: string) => Promise<string>;
-  readonly known: (workspaceId: string) => string | undefined;
-  readonly refresh: (workspaceId: string) => Promise<void>;
+  readonly zoneOf: (workspaceId: string, principalId?: string) => Promise<string>;
+  readonly known: (workspaceId: string, principalId?: string) => string | undefined;
+  readonly refresh: (workspaceId: string, principalId?: string) => Promise<void>;
 } {
   const read = workspaceZoneOf(settings);
   const zones = new Map<string, string>();
-  const zoneOf = async (workspaceId: string): Promise<string> => {
-    const zone = await read(workspaceId);
-    zones.set(workspaceId, zone);
+  const zoneOf = async (workspaceId: string, principalId?: string): Promise<string> => {
+    const zone = await read(workspaceId, principalId);
+    zones.set(personKey(workspaceId, principalId), zone);
     return zone;
   };
   return {
     zoneOf,
-    known: (workspaceId) => zones.get(workspaceId),
+    known: (workspaceId, principalId) => zones.get(personKey(workspaceId, principalId)),
     refresh: recentRead(zoneOf, OFFER_READ_REUSE_MS),
   };
 }

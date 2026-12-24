@@ -9,6 +9,9 @@ import { PersonNameSchema } from "./people.js";
  * computer has now) is the owner's to work out and the web bridge's to open: `HubReach` is what one tells the other.
  */
 
+/** Where the owner's database (`tavi_meta`) keeps whether Tavi is one person's or the household's. */
+export const HUB_MODE_KEY = "hub.mode";
+
 /** Whether accounts and network addresses are on (`hub`), or Tavi is one person's on this computer (`solo`). */
 export const HUB_MODES = ["solo", "hub"] as const;
 export type HubMode = (typeof HUB_MODES)[number];

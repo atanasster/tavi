@@ -26,7 +26,6 @@ import {
   type ModEnvelope,
   type PersistencePort,
   type WorkspaceSettings,
-  localeOf,
   navPath,
   renderTextRef,
   taviErrorOf,
@@ -34,7 +33,7 @@ import {
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
-import { channelWords, zonedClock, zonedShortDay } from "../channels/channel-words.js";
+import { channelWords, workspaceLocaleOf, zonedClock, zonedShortDay } from "../channels/channel-words.js";
 import { MEMORY_WORDS, REMEMBER_CHAT_FLAGS, typedWord, typedWords } from "../channels/typed-words.js";
 
 import { decideMemoryRecord, keepAllPlain, memoryDecisionWords, type MemoryDecision } from "./bulk.js";
@@ -114,7 +113,7 @@ export interface MemorySlashDependencies {
   /** Whether a chat reads only its own notes (a group's): a second check on the chat itself. */
   readonly reachOf?: (taskId: string) => Promise<"chat-only" | undefined>;
   readonly memorySettings: (workspaceId: string) => Promise<EffectiveMemorySettings>;
-  readonly timezoneOf: (workspaceId: string) => Promise<string>;
+  readonly timezoneOf: (workspaceId: string, principalId: string) => Promise<string>;
   readonly newId: (prefix: string) => string;
   readonly now: () => Date;
   /** Before a forget: which channels' messages still show the record and cannot be edited, said in the receipt. */
@@ -140,10 +139,7 @@ interface CommandContext {
 export function memorySlashCommands(deps: MemorySlashDependencies): Readonly<Record<"remember" | "forget" | "memory" | "why", CommandRun>> {
   /** The context, or the fixed answer that refuses the command here. */
   const contextOf = async (envelope: ModEnvelope): Promise<CommandContext | ModCommandResult> => {
-    const t = await channelWords(
-      async (workspaceId) => localeOf((await deps.repositories.workspaceSettings.get(workspaceId)).settings),
-      envelope.workspaceId,
-    );
+    const t = await channelWords(workspaceLocaleOf(deps.repositories.workspaceSettings), envelope);
     const place = deps.placeOf(envelope);
     if (place === "group") return { text: t("channel.memory.group") };
     if (place === "email") return { text: t("channel.memory.email") };
@@ -206,7 +202,7 @@ export function memorySlashCommands(deps: MemorySlashDependencies): Readonly<Rec
     };
 
   const dateOf = async (context: CommandContext, iso: string): Promise<string> =>
-    memoryDateText(iso, await deps.timezoneOf(context.envelope.workspaceId), context.t);
+    memoryDateText(iso, await deps.timezoneOf(context.envelope.workspaceId, context.envelope.principalId), context.t);
 
   /** The sender's own waiting proposals, oldest first: never the shared scope, which the operator shares on purpose. */
   const waiting = async (context: CommandContext): Promise<readonly MemoryItem[]> => {
@@ -360,7 +356,7 @@ export function memorySlashCommands(deps: MemorySlashDependencies): Readonly<Rec
     const names = matches.map((record) => nameOf(record, t));
     // Two notes that read alike (a wardrobe saved again) are told apart by when each was saved (QA 2060).
     const alike = names.map((name) => names.filter((other) => other === name).length > 1);
-    const zone = alike.includes(true) ? await deps.timezoneOf(context.envelope.workspaceId) : undefined;
+    const zone = alike.includes(true) ? await deps.timezoneOf(context.envelope.workspaceId, context.envelope.principalId) : undefined;
     const newest = (name: string): string | undefined =>
       matches
         .filter((_, index) => names[index] === name)

@@ -356,17 +356,17 @@ export interface WorkflowAdapterOptions {
    */
   readonly promptSettings?: WorkspacePromptSettingsPort;
   /**
-   * The workspace's timezone, resolved on every
+   * The timezone of the turn's person (their own, else the workspace's, which a group chat keeps), resolved on every
    * model call so the runtime facts state the current local time in it.
    * Absent, or resolving to `undefined`: no local-time fact, as before.
    */
-  readonly workspaceTimezone?: (workspaceId: string) => Promise<string | undefined>;
+  readonly workspaceTimezone?: (workspaceId: string, principalId?: string) => Promise<string | undefined>;
   /**
-   * The workspace's language (`workspace.locale`), read on every model call as
+   * The language of the turn's person (their own, else `workspace.locale`, which a group chat keeps), read on every model call as
    * the zone is: other than English, the runtime facts ask the model to reply
    * in it and state the local time in its words. Absent: English, as before.
    */
-  readonly workspaceLocale?: (workspaceId: string) => Promise<Locale | undefined>;
+  readonly workspaceLocale?: (workspaceId: string, principalId?: string) => Promise<Locale | undefined>;
   /**
    * The MCP server the person keeps their tasks in (`tasks.home` `mcp:<server>`),
    * read per model call, or `undefined` while Tavi's own list is their home.

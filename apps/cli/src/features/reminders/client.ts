@@ -59,7 +59,7 @@ export async function remindersCliCommand(options: ResolvedDataDirectory<Reminde
     render: async (result, client) => print(result, textual ? await ownerWords(client, options.workspaceId) : coreEnglish),
     offline: async (store) => {
       const deps = { repositories: store.asPort().repositories, principalOf: () => options.principalId, now: () => new Date() };
-      const zone = needsZone(options) ? await workspaceZone(deps, options.workspaceId) : undefined;
+      const zone = needsZone(options) ? await workspaceZone(deps, options.workspaceId, options.principalId) : undefined;
       const answer = await runRemindersAction(deps, remindersPayload(options, zone, operationKey));
       if (!answer.ok) {
         io.stderr(`${terminalText(answer.error.message)}\n`);

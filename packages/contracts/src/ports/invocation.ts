@@ -292,3 +292,15 @@ export interface InvocationContext {
       }
     | undefined;
 }
+
+/**
+ * Whose language and time zone a turn speaks in: its person's, or nobody's own (`undefined`: the workspace's) in a
+ * group chat, whose answers everybody there reads.
+ */
+export const turnReader = ({
+  principalId,
+  memoryReach,
+}: {
+  readonly principalId?: string | undefined;
+  readonly memoryReach?: MemoryReach | undefined;
+}): string | undefined => (memoryReach === "chat-only" ? undefined : principalId);

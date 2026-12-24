@@ -22,6 +22,7 @@ export const shell = {
   "shell.bar.newLink": "Press Enter where {command} runs for a new link.",
 
   "shell.route.settingsGroup.you": "You",
+  "shell.route.settingsGroup.home": "Our home",
   "shell.account.menu": "Account: {name}",
   "shell.account.devices": "My devices",
   "shell.account.signOut": "Sign out",

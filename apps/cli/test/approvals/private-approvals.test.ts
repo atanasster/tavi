@@ -194,6 +194,34 @@ describe("a room's approval round", () => {
     );
   });
 
+  it("speaks the household's language in a room, and a person's own in their own chat", async () => {
+    const { runtime, messages, bind } = await harness([propose, { text: "done" }, propose, { text: "done" }]);
+    await bind("op-1", "alice");
+    const { people } = runtime.store.asPort().repositories;
+    await runtime.store.setMeta("hub.mode", "hub", nowTimestamp());
+    await people.add({
+      workspaceId: "default",
+      principalId: "alice",
+      name: "Alice",
+      role: "admin",
+      state: "active",
+      now: nowTimestamp(),
+    });
+    await people.update({ workspaceId: "default", principalId: "alice" }, { language: "bg" });
+    await runtime.messaging.ingest(roomMessage("remember that the sky is blue", "op-1"));
+    await waitFor(async () => messages().length === 2);
+    expect(messages().map(text).join("\n")).toContain("Waiting on the operator's approval");
+    expect(messages().map(text).join("\n")).not.toMatch(/[а-я]/iu);
+    const own = {
+      ...roomMessage("remember that the sky is blue", "op-1"),
+      externalConversationId: "op-1",
+      conversationKind: "direct" as const,
+    };
+    await runtime.messaging.ingest(own);
+    await waitFor(async () => messages().length === 3);
+    expect(text(messages()[2])).toMatch(/[а-я]/iu);
+  });
+
   it("refuses a press from a member of the room, who decides nothing", async () => {
     const { runtime, answered, bind } = await harness([propose, { text: "done" }]);
     await bind("op-1", "alice");

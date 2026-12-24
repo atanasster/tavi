@@ -69,7 +69,7 @@ export interface MemoryIdleReviewDependencies {
   };
   readonly workspaces: () => readonly { readonly workspaceId: string }[];
   readonly memorySettings: (workspaceId: string) => Promise<EffectiveMemorySettings>;
-  readonly timezoneOf: (workspaceId: string) => Promise<string>;
+  readonly timezoneOf: (workspaceId: string, principalId: string) => Promise<string>;
   /**
    * The memory provider that drafts a workspace's reviews:
    * the composition's registry's choice, an external one only with the
@@ -252,7 +252,7 @@ export function createMemoryIdleReview(deps: MemoryIdleReviewDependencies): Memo
     let claimed = false;
     try {
       // A time zone that cannot be read is left out, as one never set is.
-      const timeZone = await deps.timezoneOf(workspaceId).catch(() => undefined);
+      const timeZone = await deps.timezoneOf(workspaceId, chat.principalId).catch(() => undefined);
       const installed = await deps.providerFor(workspaceId, chat.taskId);
       // No provider drafts here (the built-in disabled, none chosen): its span is passed by, as capture off passes it.
       if (installed?.provider.capture === undefined) {

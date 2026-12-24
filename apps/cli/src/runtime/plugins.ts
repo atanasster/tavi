@@ -195,8 +195,7 @@ export async function composePlugins(composed: AccessContext) {
         if (destination === undefined) return;
         await late.messaging.send({ effectId, connectionId, workspaceId, destination, parts: [{ content: text }] });
       },
-      channelWords: async (workspaceId) =>
-        await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), workspaceId),
+      channelWords: async (to) => await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), to),
     },
   });
   if (ownership !== undefined) await mcpHost.reap();

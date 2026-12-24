@@ -154,7 +154,7 @@ describe("schedules tools", () => {
     // Before the workspace's zone was read, the card names it rather than guess.
     const unread = await setup({ zoneKnown: false });
     expect(unread.card("create", { name: "Brief", prompt: "p", at: "07:00" })?.display.detail).toContain(
-      "When: every day at 07:00 (the workspace's zone)",
+      "When: every day at 07:00 (your zone)",
     );
     unread.store.close();
   });

@@ -23,6 +23,7 @@ export const nav = {
   "nav.settings.permissions": "Разрешения",
   "nav.settings.ideas": "Идеи",
   "nav.settings.household": "Хора",
+  "nav.settings.account": "Моят профил",
   "nav.settings.devices": "Моите устройства",
   "nav.center.activity": "Дейност",
   "nav.center.approvals": "Одобрения",

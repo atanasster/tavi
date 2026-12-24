@@ -33,6 +33,7 @@ const SETTINGS_VIEW_HEADING: Readonly<Record<SettingsView, string>> = {
   permissions: "Permissions",
   ideas: "Ideas",
   household: "People",
+  account: "My account",
   devices: "My devices",
 };
 
@@ -102,7 +103,7 @@ describe("the settings views", () => {
   it("renders every `SettingsView`, and offers exactly one tab per view", () => {
     const views = Object.keys(SETTINGS_VIEW_HEADING) as SettingsView[];
     for (const view of views) {
-      // Ideas is offered only by an owner that advertises it, People and My devices only where people sign in; here all are.
+      // Ideas is offered only by an owner that advertises it, People, My account and My devices only where people sign in; here all are.
       const html = renderToStaticMarkup(
         <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
           <Settings view={view} ideas account={{ signOut: () => Promise.resolve({ ok: true, value: undefined }) }} />
@@ -128,14 +129,24 @@ describe("the settings views", () => {
     const account = { signOut: () => Promise.resolve({ ok: true, value: undefined } as const) };
     const shell = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
-        <SettingsNav view="credentials" onView={noop} accounts />
+        <SettingsNav view="credentials" onView={noop} accounts onMemory={noop} />
         <Settings view="credentials" account={account} />
       </WorkspaceProvider>,
     );
-    expect(shell.match(/center-nav-item"/g)).toHaveLength(1);
+    expect(shell.match(/center-nav-label">[^<]*/gu)?.map((label) => label.split(">")[1])).toEqual(["My account", "My devices", "Memory"]);
     expect(shell).toContain('aria-current="page"');
-    expect(shell).toContain("<h1>My devices</h1>");
-    expect(shell).not.toContain("Credentials");
+    expect(shell).toContain("<h1>My account</h1>");
+    for (const absent of ["Credentials", "Our home"]) expect(shell).not.toContain(absent);
+  });
+
+  it("puts what is one's own apart from the household's, for an admin of a Tavi people sign in to", () => {
+    const nav = renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
+        <SettingsNav view="models" onView={noop} accounts ideas onMemory={noop} />
+      </WorkspaceProvider>,
+    );
+    expect(nav.match(/settings-nav-heading">[^<]*/gu)?.map((heading) => heading.split(">")[1])).toEqual(["You", "Our home"]);
+    expect(nav.indexOf("Memory")).toBeLessThan(nav.indexOf("Our home"));
   });
 
   it("offers Settings → Ideas only where the owner does", () => {
@@ -149,14 +160,14 @@ describe("the settings views", () => {
     expect(shell).toContain("This owner does not offer Ideas.");
   });
 
-  it("offers Settings → People and My devices only where people sign in, and says how that begins", () => {
+  it("offers Settings → People, My account and My devices only where people sign in, and says how that begins", () => {
     const shell = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
         <Settings view="household" />
         <SettingsNav view="general" onView={noop} />
       </WorkspaceProvider>,
     );
-    for (const absent of ["My devices", ">People<", ">You<"]) expect(shell).not.toContain(absent);
+    for (const absent of ["My account", "My devices", ">People<", ">You<", "Our home", ">Memory<"]) expect(shell).not.toContain(absent);
     expect(shell).toContain("Nobody signs in to this Tavi");
   });
 });

@@ -50,6 +50,8 @@ import {
   type ScheduleNotify,
   type ToolDefinition,
   DisplayNameSchema,
+  type ToolOfferContext,
+  turnReader,
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly } from "@tavi/contracts/util";
@@ -92,16 +94,16 @@ export interface ScheduleToolOptions {
   readonly runNow?: (schedule: ScheduleRecord) => Promise<ScheduleFireNow>;
   /** The owner's webhook-enabled schedule ids: a removed schedule leaves them. Absent where no webhook is answered. */
   readonly webhookIds?: Pick<ScheduleWebhookIds, "delete">;
-  /** The workspace's own zone, for a schedule that names none. */
-  readonly workspaceTimezone: (workspaceId: string) => Promise<string>;
+  /** The person's own zone, else the workspace's, for a schedule that names none. */
+  readonly workspaceTimezone: (workspaceId: string, principalId?: string) => Promise<string>;
   /**
    * The workspace's zone as last read, for the approval card, which cannot
    * wait for a read: undefined until one was. Absent: the card names the
    * workspace's zone without saying which it is.
    */
-  readonly workspaceTimezoneSync?: (workspaceId: string) => string | undefined;
+  readonly workspaceTimezoneSync?: (workspaceId: string, principalId?: string) => string | undefined;
   /** The workspace's zone read again for the card as the tools are offered; `workspaceTimezone` when absent. */
-  readonly refreshWorkspaceTimezone?: (workspaceId: string) => Promise<unknown>;
+  readonly refreshWorkspaceTimezone?: (workspaceId: string, principalId?: string) => Promise<unknown>;
 }
 
 const time = z.string().regex(SCHEDULE_TIME_PATTERN);
@@ -567,12 +569,11 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     (input: unknown, context: InvocationContext | undefined): CallAssessment => {
       const t = cardWords(context);
       const fields = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-      const workspaceId = context?.workspaceId;
       const existing = change && typeof fields["schedule"] === "string" ? knownSchedule(context, fields["schedule"]) : undefined;
       const patterns = Array.isArray(fields["allow"]) ? fields["allow"].map(String) : [];
       const kept = existing === undefined ? [] : keepsWritingTools(existing, fields);
       const writing = [...writingPatterns(patterns, options.tools()), ...kept];
-      const workspaceZone = workspaceId === undefined ? undefined : options.workspaceTimezoneSync?.(workspaceId);
+      const workspaceZone = context === undefined ? undefined : options.workspaceTimezoneSync?.(context.workspaceId, turnReader(context));
       const when = whenItRuns(fields, existing, workspaceZone, t);
       const asked = fields["deliverTo"] === "home" || fields["deliverTo"] === "none" ? fields["deliverTo"] : undefined;
       const deliverTo = change ? (asked ?? existing?.deliverTo) : chatDeliverTo(patterns, asked);
@@ -617,9 +618,12 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     };
   /** Each tool here keeps the workspace's schedules and zone read for the card its next call shows: one read for all of a step's. */
   const refreshZone = options.refreshWorkspaceTimezone ?? options.workspaceTimezone;
-  const refresh = recentRead((workspaceId) => Promise.all([remember(workspaceId), refreshZone(workspaceId)]), OFFER_READ_REUSE_MS);
-  const offered = async (context: { readonly workspaceId: string }): Promise<boolean> => {
-    await refresh(context.workspaceId);
+  const refresh = recentRead(
+    (workspaceId: string, principalId?: string) => Promise.all([remember(workspaceId), refreshZone(workspaceId, principalId)]),
+    OFFER_READ_REUSE_MS,
+  );
+  const offered = async (context: ToolOfferContext): Promise<boolean> => {
+    await refresh(context.workspaceId, turnReader(context));
     return true;
   };
 
@@ -643,7 +647,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     handler: async ({ input, context }) => {
       const parsed = CreateSchema.parse(input);
       const workspaceId = context.workspaceId;
-      const timezone = parsed.timezone ?? (await options.workspaceTimezone(workspaceId));
+      const timezone = parsed.timezone ?? (await options.workspaceTimezone(workspaceId, turnReader(context)));
       const deliverTo = chatDeliverTo(parsed.allow, parsed.deliverTo);
       // The same create sent again (its name already there, and every field it gives the same) makes nothing new.
       const existing = await resolveSchedule(options.repositories.schedules, workspaceId, parsed.name, context.principalId);
@@ -714,7 +718,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       const [owners, lastFires, timezone] = await Promise.all([
         scheduleIds.length === 0 ? [] : options.routineOwners(scheduleIds),
         scheduleIds.length === 0 ? [] : options.repositories.schedules.latestFires(scheduleIds, 1),
-        options.workspaceTimezone(context.workspaceId),
+        options.workspaceTimezone(context.workspaceId, turnReader(context)),
       ]);
       return {
         schedules: schedules.map((schedule, index) => {
@@ -744,7 +748,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       const schedule = await named(context, parsed.schedule);
       if ((await options.routineOwner(schedule.scheduleId)) !== undefined)
         throw new TaviError("CONFLICT", `${schedule.name} is a routine's: routines.history lists its runs`);
-      const timezone = await options.workspaceTimezone(context.workspaceId);
+      const timezone = await options.workspaceTimezone(context.workspaceId, turnReader(context));
       const fires = await options.repositories.schedules.listFires(schedule.scheduleId, parsed.limit ?? SCHEDULE_SHOW_FIRES);
       return {
         scheduleId: schedule.scheduleId,

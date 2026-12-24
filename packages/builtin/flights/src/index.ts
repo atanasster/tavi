@@ -9,7 +9,6 @@ import {
   type TaskFindingRepositoryPort,
   type ToolRegistrar,
 } from "@tavi/contracts";
-import type { Locale } from "@tavi/contracts/i18n";
 import { coreEnglish } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { errorMessage } from "@tavi/contracts/util";
@@ -281,11 +280,6 @@ export interface FlightsToolOptions {
    * Without them every fallback is the `check` links, for the person to open.
    */
   readonly browser?: boolean;
-  /**
-   * The workspace's language, read when a call is assessed: its approval card's words are said in it. Absent, or
-   * English: English. What the model reads (the tool's description, its answers and refusals) stays English.
-   */
-  readonly locale?: (workspaceId: string) => Locale | undefined;
 }
 
 /** A round trip's fares each way from a source of one-way fares: to set the others' against, never the trip's price. */
@@ -509,7 +503,8 @@ export function registerFlightsTools(registry: ToolRegistrar, options: FlightsTo
     inputSchema: FlightsSearchInputSchema,
     assess: (input, context) => {
       const call = input as Partial<FlightsSearchInput>;
-      const locale = options.locale?.(context.workspaceId);
+      // Its reader's language; what the model reads (the description, the answers and refusals) stays English.
+      const { locale } = context;
       const t = locale === undefined || locale === "en" ? coreEnglish : coreIn(locale);
       return {
         display: {

@@ -219,7 +219,7 @@ export async function forgetHeartbeatHistory(
   at: { readonly workspaceId: string; readonly principalId: string; readonly now: Date },
 ): Promise<HeartbeatHistoryRemoved> {
   deps.providerStates?.forget(at.workspaceId, at.principalId);
-  const timezone = (await deps.workspaceSettings.get(at.workspaceId)).settings.timezone ?? hostTimeZone();
+  const timezone = (await deps.workspaceSettings.get(at.workspaceId, at.principalId)).settings.timezone ?? hostTimeZone();
   return await deps.heartbeats.forget({
     workspaceId: at.workspaceId,
     principalId: at.principalId,
@@ -228,7 +228,7 @@ export async function forgetHeartbeatHistory(
   });
 }
 
-/** Place a heartbeat's next check again in the workspace's (new) timezone: its hours are local, so a zone change moves them. */
+/** Place a heartbeat's next check again in its person's (new) timezone: its hours are local, so a zone change moves them. */
 export async function rescheduleHeartbeat(
   heartbeats: Pick<PersistencePort["repositories"]["heartbeats"], "get" | "setNextTick">,
   at: { readonly workspaceId: string; readonly principalId: string; readonly timezone: string; readonly now: Date },
@@ -318,10 +318,10 @@ export async function heartbeatCommand(deps: HeartbeatCommandDependencies, paylo
     const now = deps.now();
     const stamp = now.toISOString();
     const scope = { workspaceId, principalId };
-    const workspaceSettings = (await deps.repositories.workspaceSettings.get(workspaceId)).settings;
-    const timezone = workspaceSettings.timezone ?? hostTimeZone();
-    // A plugin provider's disclosure and the first-run offer's lines are said in the workspace's language.
-    const locale = localeOf(workspaceSettings);
+    const settings = (await deps.repositories.workspaceSettings.get(workspaceId, principalId)).settings;
+    const timezone = settings.timezone ?? hostTimeZone();
+    // A plugin provider's disclosure and the first-run offer's lines are said in the person's language.
+    const locale = localeOf(settings);
     const t = locale === DEFAULT_LOCALE ? coreEnglish : coreIn(locale);
 
     const view = async (state?: HeartbeatState, offering = false): Promise<HeartbeatGetAnswer> => {

@@ -375,7 +375,10 @@ describe("summarizing one task", () => {
     expect(summaryMessages(work({ title: "Kept" }), "bg").system).toContain("write in Bulgarian");
     // The workspace's `locale` reaches the call.
     const { model, requests } = fakeModel('{"title":"План","summary":"Готово"}');
-    expect(await summarizeTask(work(), deps({ model, settings: { locale: "bg" } }).value)).toBe("done");
+    const { value } = deps({ model });
+    const settings = async ({ principalId }: { readonly principalId: string }) =>
+      principalId === work().principalId ? { locale: "bg" as const } : {};
+    expect(await summarizeTask(work(), { ...value, settings })).toBe("done");
     expect(requests[0]?.messages[0]?.text).toBe(bulgarian);
   });
 
@@ -563,7 +566,7 @@ describe("the summarizer loop", () => {
     const { model } = fakeModel('{"title":"x"}');
     const blocked = ["b1", "b2", "b3", "b4", "b5"].map((taskId) => work({ taskId, workspaceId: "locked" }));
     const { value, recorded } = deps({ model, queue: [...blocked, work({ taskId: "open" })] });
-    const settings = async (workspaceId: string): Promise<WorkspaceSettings> => {
+    const settings = async ({ workspaceId }: { readonly workspaceId: string }): Promise<WorkspaceSettings> => {
       if (workspaceId === "locked") throw new Error("busy");
       return {};
     };

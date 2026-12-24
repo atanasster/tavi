@@ -1,6 +1,6 @@
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
-import { ACCOUNT_SETTINGS_VIEWS, SETTINGS_GROUPS, SETTINGS_VIEWS, settingsViewFor, type SettingsView } from "../shell/route.js";
+import { HOUSEHOLD_GROUPS, SETTINGS_GROUPS, SETTINGS_VIEWS, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useCurrentNavInView } from "../../ui/useCurrentNavInView.js";
@@ -16,14 +16,17 @@ export function SettingsNav({
   ideas = false,
   accounts = false,
   onView,
+  onMemory,
   onCollapse,
 }: {
   readonly view: SettingsView;
   /** The owner offers Ideas: Settings → Ideas is listed. */
   readonly ideas?: boolean;
-  /** People sign in to this Tavi: Settings → People and My devices are listed. */
+  /** People sign in to this Tavi: what is one's own is listed apart from what is the household's. */
   readonly accounts?: boolean;
   readonly onView: (view: SettingsView) => void;
+  /** Opens what Tavi remembers of this person, in the Command Center; not listed when absent. */
+  readonly onMemory?: (() => void) | undefined;
   readonly onCollapse?: (() => void) | undefined;
 }) {
   const t = useT();
@@ -34,13 +37,8 @@ export function SettingsNav({
   const label = (value: SettingsView): string => SETTINGS_VIEWS.find((item) => item.value === value)?.label ?? value;
   return (
     <SidebarFrame panel="settings" className="center-nav settings-nav" onCollapse={onCollapse}>
-      {SETTINGS_GROUPS.map((group) => {
-        const views = group.views.filter(
-          (value) =>
-            settingsViewFor(value, admin) === value &&
-            (ideas || value !== "ideas") &&
-            (accounts || !ACCOUNT_SETTINGS_VIEWS.includes(value)),
-        );
+      {(accounts ? HOUSEHOLD_GROUPS : SETTINGS_GROUPS).map((group) => {
+        const views = group.views.filter((value) => settingsViewFor(value, admin) === value && (ideas || value !== "ideas"));
         return views.length === 0 ? null : (
           <section key={group.label} className="settings-nav-group">
             <h3 className="settings-nav-heading">{group.label}</h3>
@@ -57,6 +55,13 @@ export function SettingsNav({
                   </Button>
                 </li>
               ))}
+              {onMemory !== undefined && views.includes("account") ? (
+                <li>
+                  <Button variant="bare" className="center-nav-item" onClick={onMemory}>
+                    <span className="center-nav-label">{t("settings.nav.memory")}</span>
+                  </Button>
+                </li>
+              ) : null}
             </ul>
           </section>
         );

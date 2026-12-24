@@ -1,5 +1,6 @@
 import {
   DEFAULT_HUB_PORT,
+  HUB_MODE_KEY,
   HubListenSchema,
   HubPortSchema,
   PersonNameSchema,
@@ -20,7 +21,6 @@ import { passwordRefusal } from "../people/passwords.js";
 import type { SignIns } from "../people/sign-ins.js";
 import { HOST_ADDRESSES, homeAddresses, homeName, isPrivateAddress, type HostAddresses } from "./addresses.js";
 import { servedHosts } from "./hosts.js";
-import { MODE_SETTING } from "./mode.js";
 
 /**
  * Whether Tavi is one person's or the household's, and where the web UI is reached then.
@@ -167,7 +167,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     await options.settings.set(LISTEN_SETTING, JSON.stringify(next.listen));
     await options.settings.set(PORT_SETTING, String(next.port));
     if (next.home !== undefined) await options.settings.set(HOME_SETTING, next.home);
-    await options.settings.set(MODE_SETTING, next.mode);
+    await options.settings.set(HUB_MODE_KEY, next.mode);
     settings = next;
     reach = await reachOf(next);
   };
@@ -282,7 +282,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
 
 /** The settings as stored; one that cannot be read is its default, and a mode that cannot is the closed one. */
 async function readSettings(get: HubOptions["settings"]["get"]): Promise<Settings> {
-  const [mode, listen, port, home] = await Promise.all([get(MODE_SETTING), get(LISTEN_SETTING), get(PORT_SETTING), get(HOME_SETTING)]);
+  const [mode, listen, port, home] = await Promise.all([get(HUB_MODE_KEY), get(LISTEN_SETTING), get(PORT_SETTING), get(HOME_SETTING)]);
   const parsedListen = HubListenSchema.safeParse(jsonOf(listen));
   const parsedPort = HubPortSchema.safeParse(Number(port));
   return {

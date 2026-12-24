@@ -11,7 +11,7 @@ import { operatorActor } from "../people/caller.js";
 import { systemPromptAnswerFor, systemPromptPreviewFor } from "../../server/config-commands.js";
 import type { SystemPromptCommandOptions } from "./parse.js";
 import type { CliIo } from "../../cli/io.js";
-import { CONFIG_TIMEOUT_MS, configFailureReporter, configOnOwner } from "../../cli/owner.js";
+import { CONFIG_TIMEOUT_MS, configFailureReporter, configOnOwner, OWNER_WORKSPACE } from "../../cli/owner.js";
 import { type ResolvedDataDirectory, withStorePreservingOwnership } from "../../cli/store.js";
 import { minuteUtc } from "../../shared/minute-utc.js";
 
@@ -154,7 +154,19 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
     return await withStorePreservingOwnership(options.dataDirectory, async (store) => {
       const repositories = store.asPort().repositories;
       const systemPrompts = repositories.systemPrompts;
-      if (options.action === "preview") return renderPreview(await systemPromptPreviewFor(repositories, workspaceId, options.agentId, now));
+      if (options.action === "preview")
+        return renderPreview(
+          await systemPromptPreviewFor(
+            repositories,
+            workspaceId,
+            options.agentId,
+            now,
+            undefined,
+            undefined,
+            undefined,
+            OWNER_WORKSPACE.principalId,
+          ),
+        );
       if (options.action !== "show") {
         const expectedRevision = options.expectedRevision ?? (await systemPrompts.get(workspaceId)).revision;
         if (options.action === "set") {

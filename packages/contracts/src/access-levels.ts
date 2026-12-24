@@ -215,6 +215,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     "sign-ins": "member",
     "end-sign-in": "member",
     password: "member",
+    profile: "member",
     list: "admin",
     invite: "admin",
     "cancel-invite": "admin",

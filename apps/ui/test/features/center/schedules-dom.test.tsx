@@ -317,14 +317,14 @@ it("creates a schedule several times a day on chosen days, once, or yearly, in t
   );
   const zone = page.querySelector<HTMLInputElement>('[aria-label="Time zone"]')!;
   expect(zone.value).toBe("Europe/Sofia");
-  expect(page.textContent).toContain("(workspace zone)");
+  expect(page.textContent).toContain("(your zone)");
   await fill(page, "Schedule name", "Brief");
   await fill(page, "Schedule prompt", "Write a brief");
   await click(page, "Add a time");
   await set(timeInputs(page)[1], "19:30");
   await click(page, "Weekends");
   await set(zone, "Asia/Tokyo");
-  expect(page.textContent).toContain("Use the workspace zone (Europe/Sofia)");
+  expect(page.textContent).toContain("Use your zone (Europe/Sofia)");
   await click(page, "Save schedule");
   expect(sent.at(-1)).toMatchObject({
     action: "add",
@@ -334,7 +334,7 @@ it("creates a schedule several times a day on chosen days, once, or yearly, in t
     days: [0, 6],
   });
   expect(sent.at(-1)).not.toHaveProperty("at");
-  await click(page, "Use the workspace zone (Europe/Sofia)");
+  await click(page, "Use your zone (Europe/Sofia)");
   await act(async () => page.querySelector<HTMLInputElement>('.cadence input[type="radio"][value="once"]')!.click());
   await set(page.querySelector<HTMLInputElement>('.cadence input[type="date"][required]'), "2027-03-04");
   await click(page, "Save schedule");

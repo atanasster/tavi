@@ -35,8 +35,8 @@ export class RoutineControlService {
      * into the revision, and one not installed is refused. Absent, only the host's own templates are saved.
      */
     templateOf?: (id: string) => RoutineTemplate | undefined;
-    /** The workspace's language: a routine created from a setup writes its report in it. Absent, English. */
-    languageOf?: (workspaceId: string) => Promise<Locale>;
+    /** Its person's language: a routine created from a setup writes its report in it. Absent, English. */
+    languageOf?: (workspaceId: string, principalId: string) => Promise<Locale>;
     /**
      * Why a research tool a routine names cannot run here, as the error to refuse with (a pack this install left
      * out): a create or update naming one is refused, and so is a run of a revision that does. Absent, none is.
@@ -76,7 +76,9 @@ export class RoutineControlService {
     await this.refuseUnavailableTools(payload);
     const now = this.options.now?.();
     const language =
-      payload.action === "create" && payload.setup !== undefined ? await this.options.languageOf?.(payload.workspaceId) : undefined;
+      payload.action === "create" && payload.setup !== undefined
+        ? await this.options.languageOf?.(payload.workspaceId, payload.principalId)
+        : undefined;
     const result = await this.options.routines.call("routine.control", {
       payload,
       control: {

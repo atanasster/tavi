@@ -811,7 +811,7 @@ export async function memoryCommand(options: ResolvedDataDirectory<MemoryCommand
         }
         case "correct": {
           const recordId = requireFlag(options.recordId, "record id");
-          // *Keep longer*: the new date goes where the record keeps its end, through that day in the workspace's zone.
+          // *Keep longer*: the new date goes where the record keeps its end, through that day in the person's zone.
           const dates =
             options.until === undefined
               ? {}
@@ -819,7 +819,7 @@ export async function memoryCommand(options: ResolvedDataDirectory<MemoryCommand
                   await service.get({ actor, recordId }),
                   options.until,
                   nowTimestamp(),
-                  await workspaceZoneOf(port.repositories.workspaceSettings)(options.workspaceId),
+                  await workspaceZoneOf(port.repositories.workspaceSettings)(options.workspaceId, options.principalId),
                 );
           const record = await service.correct({
             actor,

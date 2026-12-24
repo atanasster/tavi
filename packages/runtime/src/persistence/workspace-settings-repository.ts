@@ -1,11 +1,14 @@
 import type { WorkspaceSettingsRepositoryPort } from "./internal-contracts.js";
 import {
+  HUB_MODE_KEY,
   IdSchema,
+  PersonSchema,
   SetWorkspaceSettingsInputSchema,
   TaviError,
   WorkspaceSettingsRecordSchema,
   WorkspaceSettingsSchema,
   absentWorkspaceSettings,
+  type Person,
   type SetWorkspaceSettingsInput,
   type WorkspaceSettings,
   type WorkspaceSettingsRecord,
@@ -22,6 +25,9 @@ interface WorkspaceSettingsRow {
   readonly actor: string | null;
   readonly updated_at: string;
 }
+
+/** What a person's row says of how Tavi speaks to them. */
+const OwnSettingsSchema = PersonSchema.pick({ language: true, timezone: true });
 
 /** What the repository needs of the store: its handle, and a write-locked transaction for the compare-and-set. */
 export interface WorkspaceSettingsStore {
@@ -44,8 +50,33 @@ export class SqliteWorkspaceSettingsRepository implements WorkspaceSettingsRepos
     this.#store = store;
   }
 
-  get(workspaceId: string): WorkspaceSettingsRecord {
-    const id = assertWorkspaceId(workspaceId);
+  get(workspaceId: string, principalId?: string): WorkspaceSettingsRecord {
+    const record = this.#stored(assertWorkspaceId(workspaceId));
+    const own = principalId === undefined ? undefined : this.#ownOf(record.workspaceId, principalId);
+    if (own === undefined) return record;
+    const { language, timezone } = own;
+    return {
+      ...record,
+      settings: {
+        ...record.settings,
+        ...(language === null ? {} : { locale: language }),
+        ...(timezone === null ? {} : { timezone }),
+      },
+    };
+  }
+
+  /** What a person chose for themself; nothing while nobody signs in here: then the workspace's settings are everybody's. */
+  #ownOf(workspaceId: string, principalId: string): Pick<Person, "language" | "timezone"> | undefined {
+    const row = this.#store.handle
+      .prepare(
+        `SELECT language, timezone FROM tavi_people
+          WHERE workspace_id = ? AND principal_id = ? AND EXISTS (SELECT 1 FROM tavi_meta WHERE key = ? AND value = 'hub')`,
+      )
+      .get(workspaceId, principalId, HUB_MODE_KEY);
+    return row === undefined ? undefined : OwnSettingsSchema.parse(row);
+  }
+
+  #stored(id: string): WorkspaceSettingsRecord {
     const row = this.#store.handle.prepare("SELECT * FROM tavi_workspace_settings WHERE workspace_id = ?").get(id) as
       | WorkspaceSettingsRow
       | undefined;

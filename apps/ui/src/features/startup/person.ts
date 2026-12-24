@@ -54,6 +54,12 @@ export function rememberPerson({ id, name }: UiSignedInAnswer["person"]): boolea
   return another;
 }
 
+/** Somebody is called something else now: their tile says so. */
+export function personRenamed(from: string, to: string): void {
+  const names = namesSeen();
+  if (names.includes(from)) writeStoredJson(NAMES_KEY, [...new Set(names.map((name) => (name === from ? to : name)))]);
+}
+
 /**
  * A page opened from a terminal link is the main admin's. What a browser kept before anybody signed in is theirs too,
  * and their name is no tile: they typed none here. Answers whether this tab was somebody else's.

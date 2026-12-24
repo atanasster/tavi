@@ -285,7 +285,8 @@ export interface TaskSummarizerLogEvent {
 
 export interface TaskSummarizerDependencies {
   readonly summaries: Pick<TaskSummaryRepositoryPort, "pending" | "record">;
-  readonly settings: (workspaceId: string) => Promise<WorkspaceSettings>;
+  /** The settings a task's summary is written under, with its reader's language: its person's own, else the workspace's. */
+  readonly settings: (work: Pick<TaskSummaryWork, "taskId" | "workspaceId" | "principalId">) => Promise<WorkspaceSettings>;
   /** The accounted model port, so the call is recorded against the task like any other. */
   readonly models: ModelPort;
   /** A connection's locality, or `undefined` when this owner does not know the connection. */
@@ -331,7 +332,7 @@ export async function summarizeTask(
   if (work.heartbeat === true) return record("skipped");
   let settings: WorkspaceSettings;
   try {
-    settings = await deps.settings(work.workspaceId);
+    settings = await deps.settings(work);
   } catch (error) {
     deps.log({
       level: "warn",

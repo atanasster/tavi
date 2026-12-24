@@ -16,7 +16,6 @@ import {
   DEFAULT_WORKSPACE_ID,
   parallelReadsOf,
   englishOf,
-  localeOf,
   navPath,
 } from "@tavi/contracts";
 import { browserMissingRenderer } from "../features/browser/lazy.js";
@@ -154,7 +153,7 @@ export function composeRoutines(composed: WorkflowContext) {
     messaging,
     postHome: (input) => chatNotices.postAlert(input),
     log: (message, fields) => logger.warn(message, fields),
-    channelWords: async (workspaceId) => await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), workspaceId),
+    channelWords: async (to) => await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), to),
   });
   late.routineNotices = routineNotices;
   const routineNews = new RoutineNewsService(routineRuns);
@@ -391,10 +390,10 @@ export function composeRoutines(composed: WorkflowContext) {
     templateOf: (id) => routineTemplates.get(id),
     // A routine naming a tool of a pack left out is refused when it is saved and when it is run, saying which pack.
     researchToolRefusal,
-    // A routine set up here writes its report in the workspace's language.
-    languageOf: async (workspaceId) => localeOf((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
+    // A routine set up here writes its report in its person's language.
+    languageOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
   });
-  // The workspace's zone as the routines and schedules tools read it: one cache, refreshed once per step for both.
+  // Each person's zone as the routines and schedules tools read it: one cache, refreshed once per step for both.
   const workspaceZone = rememberedWorkspaceZone(persistencePort.repositories.workspaceSettings);
   registerRoutineTools(tools, routineControl, {
     workspaceTimezone: workspaceZone.zoneOf,

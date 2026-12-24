@@ -72,6 +72,7 @@ export function PageRoute({
   offersSkills,
   onboardingFrames,
   account,
+  onAccountChanged,
   unknown,
   onModelsChanged,
   client,
@@ -102,6 +103,8 @@ export function PageRoute({
   /** Whether the owner offers the `skills` command. */
   readonly offersSkills: boolean;
   readonly account: AccountActions | undefined;
+  /** The page's person, or whose language and zone it goes by, may be another now. */
+  readonly onAccountChanged: () => void;
   /**
    * Who the page is signed in as is not known yet, and how reading it went: Ideas, setup and Settings wait for it, since
    * it says whether they are this person's, and which views there are.
@@ -230,6 +233,7 @@ export function PageRoute({
           ruleId={ruleFocus}
           ideas={offersIdeas}
           account={account}
+          onAccountChanged={onAccountChanged}
           pluginRevision={feed.revisions.plugin ?? 0}
           apps={{ tab: page.appsTab ?? "connected", appId: page.appId, connect: page.appConnect, query: page.appsQuery }}
           onApps={(where) =>

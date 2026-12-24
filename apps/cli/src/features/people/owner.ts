@@ -1,6 +1,7 @@
 import {
   IPC_PASSWORD_NEEDED,
   IPC_SESSION_ENDED,
+  TaviError,
   type Invite,
   type IpcCaller,
   type PeopleLinkResult,
@@ -35,6 +36,9 @@ export interface PeopleOwnerOptions {
   readonly hub: Hub;
   /** Told, before the answer, once somebody may act in the home who could not, or no longer may. */
   readonly onPeople?: () => Promise<void>;
+  /** Told, before the answer, once a person chose another time zone, or none of their own. */
+  readonly onZone?: (person: Person) => Promise<void>;
+  readonly onError?: (message: string, error: unknown) => void;
   readonly newId: (prefix: string) => string;
 }
 
@@ -49,7 +53,17 @@ export interface PeopleOwner {
   ) => Promise<IpcAnswer<unknown>>;
 }
 
-export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, onPeople, newId }: PeopleOwnerOptions): PeopleOwner {
+export function createPeopleOwner({
+  people,
+  workspaceId,
+  signIns,
+  invites,
+  hub,
+  onPeople,
+  onZone,
+  onError,
+  newId,
+}: PeopleOwnerOptions): PeopleOwner {
   const servers = new WeakMap<IpcConnection, HubServer>();
   const hubOff = (): IpcRefusal => refuseKeyed("CONFLICT", "error.people.hubOff");
   /** A sign-in just begun, unless the hub was turned off meanwhile: then it ends with the rest. */
@@ -178,6 +192,22 @@ export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, 
           if (refused !== undefined) return refused;
           const changed = await signIns.setPassword(person, payload.next, { except: signInId, instead: checked.stored });
           return changed ? { ok: true, result: {} } : refuseKeyed("NOT_AUTHORIZED", "error.people.wrongCurrentPassword");
+        }
+        case "profile": {
+          const { name, language, timezone } = payload;
+          let changed: Person;
+          try {
+            changed = await people.update({ workspaceId, principalId: person.principalId }, definedOnly({ name, language, timezone }));
+          } catch (error) {
+            if (name !== undefined && TaviError.from(error).code === "CONFLICT")
+              return refuseKeyed("CONFLICT", "error.people.nameTaken", { name });
+            throw error;
+          }
+          // The change is saved: what goes by it catching up late is no reason to say it was not.
+          if (timezone !== undefined)
+            await onZone?.(changed).catch((error: unknown) => onError?.("a person's new time zone could not be told on", error));
+          const result: PeopleMeResult = { person: changed, ...definedOnly({ signInId }) };
+          return { ok: true, result };
         }
         case "set-password": {
           if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");

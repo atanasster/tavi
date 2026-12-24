@@ -29,7 +29,7 @@ export interface HeartbeatButtonDependencies {
   readonly messaging: Pick<MessagingServicePort, "answerInteraction" | "buildReplyDestination" | "editMessage">;
   readonly now: () => string;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
-  /** The workspace's language, which the acks and receipts speak; absent, English. */
+  /** Its reader's language, which the acks and receipts speak; absent, English. */
   readonly localeOf?: WorkspaceLocaleOf;
 }
 
@@ -57,7 +57,7 @@ export function createHeartbeatButtons(deps: HeartbeatButtonDependencies): {
       );
       const answer = press.answer;
       const now = deps.now();
-      const t = await channelWords(deps.localeOf, actor.workspaceId, deps.onDiagnostic);
+      const t = await channelWords(deps.localeOf, actor, deps.onDiagnostic);
       if (press.tooOld(now)) {
         await answer(t("channel.button.tooOld"));
         return true;

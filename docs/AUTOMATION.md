@@ -747,7 +747,7 @@ A date no month has is refused.
 have a dentist appointment next Monday at 10", and the agent creates it without
 asking for approval, and repeats back when it will fire so a wrong reading is
 caught at once. An event gets notices the evening before at 20:00 and an hour
-before unless you say otherwise. Times you say are read in the workspace's zone
+before unless you say otherwise. Times you say are read in your zone
 on that date, so "next month at 9" is 9 o'clock even across a daylight-saving
 change. Those are the repeats there are: asked for every two weeks or every
 three months, the agent says it can't repeat that and offers the nearest one.
@@ -791,7 +791,7 @@ are said with every web address disarmed (`hxxps[:]//example[.]com/…`), so no
 channel fetches a link preview from them. Listing or changing such a reminder
 later, even from a clean chat, reads its words as untrusted too. Routines, which
 browse and deliver, keep asking; the agent can create one on weekdays or once at
-a time directly, in the workspace's zone unless you name another.
+a time directly, in your zone unless you name another.
 
 **From the terminal** (through the owner when it runs, on the data directory
 otherwise):
@@ -808,7 +808,8 @@ tavi reminders list [--status active,paused,done,cancelled] | show <id>
 tavi reminders snooze <id> --minutes <1-10080> | pause <id> | resume <id> | cancel <id>
 ```
 
-Local times are read in the workspace's time zone (`--zone` for another), and
+Local times are read in your time zone: your own from Settings → My account
+while people sign in to this Tavi, else the workspace's (`--zone` for another), and
 `add` prints when the reminder will fire. `--days`, `--monthly` and `--yearly`
 each go with `--repeat`, one of them at a time. A snooze is any span from one
 minute to a week (10,080 minutes), and the agent's `reminders.snooze` takes
@@ -835,7 +836,8 @@ the train" is a reminder with a `prompt`.
 - **Idempotent**: `create` takes an `operationKey` (scoped to the task); a retried call
   answers the first, and an identical reminder already made is answered with
   `duplicate: true`. An `update` repeated with the same values changes nothing
-  (`changed: false`). The timezone defaults to the workspace's.
+  (`changed: false`). The timezone defaults to the person's own, else the
+  workspace's.
 - **Times**: `at` is written as a local time (`2026-10-05T10:00`); a time with an
   offset is taken as given.
 - **Read-back**: every answer carries `readBack` ("Mon 5 Oct 10:00 Europe/Berlin; I'll
@@ -1375,7 +1377,7 @@ saved through `routines.update` whose snapshot sets `execution.modelCalls` (1–
 changes it at any time.
 
 Creation defaults to daily 09:00 in the supplied IANA timezone; through `routines.create`
-the timezone may be left out, and the routine takes the workspace's effective zone,
+the timezone may be left out, and the routine takes its person's own zone, else the workspace's effective one,
 as does a daily trigger that names none. Model connections,
 search configuration and exact HTTPS host allowlists must already be configured.
 Activation evaluates a frozen, hashed, labelled corpus (34 items: releases, quiet days,

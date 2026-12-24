@@ -102,7 +102,7 @@ export interface MemoryChannelCardDependencies {
   /** Whether a chat reads only its own notes (a group's): it never gets a card. */
   readonly reachOf: (taskId: string) => Promise<"chat-only" | undefined>;
   readonly memorySettings?: (workspaceId: string) => Promise<EffectiveMemorySettings>;
-  /** The workspace's language, which cards, buttons and receipts are said in; English without it. */
+  /** Its reader's language, which cards, buttons and receipts are said in; English without it. */
   readonly localeOf?: WorkspaceLocaleOf;
   /**
    * The URLs a chat knows, as its replies' disarm
@@ -171,9 +171,9 @@ export function disarmedMemoryCard<T extends Pick<MemoryCardAnswer, "items">>(ca
 
 export function createMemoryChannelCards(deps: MemoryChannelCardDependencies): MemoryChannelCards {
   const { repositories } = deps;
-  /** The workspace's words: its language, or English when it cannot be read. */
-  const wordsOf = (workspaceId: string): Promise<CoreT> =>
-    channelWords(deps.localeOf, workspaceId, (message, fields) => deps.log(message, fields));
+  /** The words of whom a card is for: their language, or English when it cannot be read. */
+  const wordsOf = (reader: { readonly workspaceId: string; readonly principalId: string }): Promise<CoreT> =>
+    channelWords(deps.localeOf, reader, (message, fields) => deps.log(message, fields));
   /** What `taskId`'s chat knows, for its cards' disarm; none when it cannot be read. */
   const knownOf = async (taskId: string | undefined): Promise<ReadonlySet<string>> => {
     if (taskId === undefined || deps.knownUrlsOf === undefined) return new Set();
@@ -246,7 +246,7 @@ export function createMemoryChannelCards(deps: MemoryChannelCardDependencies): M
     const message = memoryCardChannelMessage(
       disarmedMemoryCard(card, await knownOf((await repositories.transcripts.getNotice(input.noticeId))?.taskId)),
       mode,
-      await wordsOf(input.workspaceId),
+      await wordsOf(input),
     );
     try {
       return await deps.messaging.editMessage(input.connectionId, {
@@ -279,7 +279,11 @@ export function createMemoryChannelCards(deps: MemoryChannelCardDependencies): M
       if (mode === undefined || card === undefined || card.items.length === 0) return;
       const destination = destinationOf(target);
       if (destination === undefined) return;
-      const message = memoryCardChannelMessage(disarmedMemoryCard(card, await knownOf(taskId)), mode, await wordsOf(workspaceId));
+      const message = memoryCardChannelMessage(
+        disarmedMemoryCard(card, await knownOf(taskId)),
+        mode,
+        await wordsOf({ workspaceId, principalId }),
+      );
       const effectId = memoryCardEffectId(noticeId, sendKey);
       try {
         await deps.messaging.send({
@@ -377,7 +381,7 @@ export function createMemoryChannelCards(deps: MemoryChannelCardDependencies): M
     const match = MEMORY_CARD_PRESS.exec(event.interaction?.data ?? "");
     if (match === null) return false;
     const callbackId = event.interaction?.callbackId;
-    const t = await wordsOf(actor.workspaceId);
+    const t = await wordsOf(actor);
     const answer = async (text: string): Promise<void> => {
       if (callbackId === undefined) return;
       try {

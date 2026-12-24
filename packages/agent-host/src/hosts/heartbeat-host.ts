@@ -123,10 +123,10 @@ export interface HeartbeatHostDependencies {
   readonly inspect?: InspectPort;
   readonly now: () => Date;
   readonly newId: (prefix: string) => string;
-  /** The workspace's timezone, falling back to the owner host's. */
-  readonly timezoneOf: (workspaceId: string) => Promise<string>;
-  /** The workspace's language, on mods' envelopes (`ModEnvelope.locale`); absent: none is put there. */
-  readonly localeOf?: (workspaceId: string) => Promise<Locale>;
+  /** The person's timezone, falling back to the workspace's, then the owner host's. */
+  readonly timezoneOf: (workspaceId: string, principalId: string) => Promise<string>;
+  /** Its person's language, on mods' envelopes (`ModEnvelope.locale`); absent: none is put there. */
+  readonly localeOf?: (workspaceId: string, principalId: string) => Promise<Locale>;
   /**
    * What the owner's sensors say of the person (`PresencePort`): while they are away or on a call, an item that is
    * not urgent waits, and is told when they are back (`presenceChanged`) or listed in the next window's summary,
@@ -359,10 +359,10 @@ export function startHeartbeatHost(
         const envelope = heartbeatEnvelope(
           state,
           recorded.taskId ?? `heartbeat:${recorded.tickId}`,
-          await deps.localeOf?.(state.workspaceId),
+          await deps.localeOf?.(state.workspaceId, state.principalId),
         );
         if (!hooks.has("heartbeat.tick", envelope)) return;
-        const timezone = await deps.timezoneOf(state.workspaceId);
+        const timezone = await deps.timezoneOf(state.workspaceId, state.principalId);
         await hooks.dispatch(
           "heartbeat.tick",
           {
@@ -592,7 +592,7 @@ export function startHeartbeatHost(
     }
     if (!(await deps.modelAvailable(state))) return await refuse("no-model");
     // The day's budget: spent, the heartbeat rests until its next window after tonight's reset, said once.
-    const timezone = await deps.timezoneOf(state.workspaceId);
+    const timezone = await deps.timezoneOf(state.workspaceId, state.principalId);
     const left = await budgetLeft(state, timezone, now);
     if (left.modelTicks <= 0 || left.tokens <= 0 || (left.usd !== undefined && left.usd <= 0)) {
       await restForBudget(state, timezone, now);
@@ -870,7 +870,11 @@ export function startHeartbeatHost(
         hooks === undefined || hooks.hasEvent?.("heartbeat.item") === false
           ? undefined
           : async (item: HeartbeatItem): Promise<HeartbeatItemVerdict> => {
-              const envelope = heartbeatEnvelope(state, result.taskId ?? `heartbeat:${tickId}`, await deps.localeOf?.(state.workspaceId));
+              const envelope = heartbeatEnvelope(
+                state,
+                result.taskId ?? `heartbeat:${tickId}`,
+                await deps.localeOf?.(state.workspaceId, state.principalId),
+              );
               if (!hooks.has("heartbeat.item", envelope)) return {};
               try {
                 const outcome = await hooks.dispatch(
@@ -1078,7 +1082,7 @@ export function startHeartbeatHost(
       edit: async () => false,
     };
     // Since the window before this one opened: what it, the closed hours or a Check now between told waits for this summary.
-    const previous = previousHeartbeatWindow(state.config, await deps.timezoneOf(state.workspaceId), new Date(start));
+    const previous = previousHeartbeatWindow(state.config, await deps.timezoneOf(state.workspaceId, state.principalId), new Date(start));
     const listed = await deliverHeartbeatDigest(
       deps,
       port,
@@ -1150,7 +1154,7 @@ export function startHeartbeatHost(
           const state = await deps.repository.get(workspaceId, principalId);
           if (state === undefined || !allowed(state)) return;
           // A Check now that is the window's first look opens it: its closed-hours row and its summary are not lost.
-          const timezone = await deps.timezoneOf(workspaceId);
+          const timezone = await deps.timezoneOf(workspaceId, principalId);
           await openWindow(state, "manual", heartbeatWindowAt(state.config, timezone, deps.now()));
           const gate = await gateZero(state, "manual");
           if (!("entry" in gate)) return;
@@ -1209,7 +1213,7 @@ export function startHeartbeatHost(
         pendingEvents.delete(key);
         return;
       }
-      const timezone = await deps.timezoneOf(workspaceId);
+      const timezone = await deps.timezoneOf(workspaceId, principalId);
       const last = lastEventTick.get(key);
       if (
         heartbeatWindowAt(state.config, timezone, now) === undefined ||
@@ -1288,7 +1292,7 @@ export function startHeartbeatHost(
     let state = listed;
     const now = deps.now();
     const scheduledAt = state.nextTickAt ?? now.toISOString();
-    const timezone = await deps.timezoneOf(state.workspaceId);
+    const timezone = await deps.timezoneOf(state.workspaceId, state.principalId);
     // One tick missed while the owner was away runs once, as a catch-up; the rest are never replayed.
     const caughtUp = now.getTime() - Date.parse(scheduledAt) >= state.config.everyMs;
     // An event waiting for this look makes it the event's: it looks even with nothing new.

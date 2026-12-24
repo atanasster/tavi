@@ -626,7 +626,7 @@ export const terminal = {
     one: "Forgot {n} dismissal, snooze and exclusion",
     other: "Forgot {n} dismissals, snoozes and exclusions",
   },
-  "cli.ideas.hours": "Ideas look once a day between {start} and {end}, in the workspace's timezone",
+  "cli.ideas.hours": "Ideas look once a day between {start} and {end}, in your timezone",
   "cli.ideas.budget.off": "Ideas' model turns are off: ideas keep their plain wording",
   "cli.ideas.budget.on": { other: "Ideas' model turns may spend {n} tokens a day" },
   "cli.ideas.prepare.external": "A provider that reads your memory, tasks or brief may prepare its ideas' first steps",

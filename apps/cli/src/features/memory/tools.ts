@@ -25,6 +25,7 @@ import {
   type MemoryRecord,
   type MemoryServicePort,
   type ToolResultLabel,
+  turnReader,
 } from "@tavi/contracts";
 import { definedOnly, nowTimestamp } from "@tavi/contracts/util";
 import { holdsSecret, sensitiveTopicOf } from "@tavi/agent-host/workflow";
@@ -243,10 +244,10 @@ function shownHash(recordId: string, shown: ShownRecord): string {
 /** What the composition hears from the tools: a proposal made, for the turn's memory card. */
 export interface MemoryToolHooks {
   /**
-   * The workspace's zone, so a date-only `validUntil` holds through that day
+   * A person's zone, so a date-only `validUntil` holds through that day
    * where the person is. Absent, or a reading that fails: UTC.
    */
-  readonly timeZoneOf?: (workspaceId: string) => Promise<string | undefined>;
+  readonly timeZoneOf?: (workspaceId: string, principalId?: string) => Promise<string | undefined>;
   /** The clock a `validUntil` is checked against. Absent: the system's. */
   readonly now?: () => string;
   /** Told after each proposal the service filed. Best effort: a throw is swallowed, never the tool's. */
@@ -525,7 +526,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       if (validUntil !== undefined) {
         let timeZone: string | undefined;
         try {
-          timeZone = await hooks.timeZoneOf?.(context.workspaceId);
+          timeZone = await hooks.timeZoneOf?.(context.workspaceId, turnReader(context));
         } catch {
           // An unreadable zone is UTC: the date still holds, a few hours either way.
         }

@@ -391,7 +391,7 @@ export async function ideasCommand(deps: IdeasCommandDependencies, payload: Idea
           principalId: operator,
           text: clip(said, REMINDER_TEXT_MAX),
           when: { kind: "once", at: payload.at },
-          timezone: await workspaceZone(deps, workspaceId),
+          timezone: await workspaceZone(deps, workspaceId, operator),
           deliverTo: { kind: "app" },
           createdBy: "user",
           operationKey: `idea:${idea.id}:${payload.at}`,

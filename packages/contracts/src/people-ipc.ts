@@ -11,6 +11,7 @@ import {
   SignInLabelSchema,
   SignInViaSchema,
 } from "./people.js";
+import { LocaleSchema, TimeZoneSchema } from "./workspace-settings.js";
 
 /**
  * The two commands of a household hub's accounts.
@@ -36,6 +37,13 @@ export const PeoplePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("end-sign-in"), signInId: IdSchema }),
   /** The caller's password: the one it replaces is asked for, and every other device is signed out. */
   z.strictObject({ action: z.literal("password"), current: PasswordInputSchema, next: PasswordInputSchema }),
+  /** The caller's own name, language and time zone: only what is given changes, and `null` is the household's. */
+  z.strictObject({
+    action: z.literal("profile"),
+    name: PersonNameSchema.optional(),
+    language: LocaleSchema.nullable().optional(),
+    timezone: TimeZoneSchema.nullable().optional(),
+  }),
   /** Another person's password, from the host's terminal only: the way back in when it was forgotten. */
   z.strictObject({ action: z.literal("set-password"), name: PersonNameSchema, next: PasswordInputSchema }),
   /** Everyone, each one's devices, and the invites still good. */
@@ -53,7 +61,7 @@ export const PeoplePayloadSchema = z.discriminatedUnion("action", [
 export type PeoplePayload = z.infer<typeof PeoplePayloadSchema>;
 export type PeopleAction = PeoplePayload["action"];
 
-/** `people me`: the person, and which of their devices this is (absent on a page opened from a terminal link). */
+/** `people me` and `profile`: the person, and which of their devices this is (absent on a page opened from a terminal link). */
 export interface PeopleMeResult {
   readonly person: Person;
   readonly signInId?: string;

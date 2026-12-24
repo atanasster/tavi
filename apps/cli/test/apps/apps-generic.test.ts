@@ -1,3 +1,4 @@
+import { coreEnglish } from "@tavi/contracts/locales/core";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -307,6 +308,7 @@ function owner(): AppsContext {
     setMeta: async (key, value) => {
       meta.set(key, value);
     },
+    words: async () => coreEnglish,
     workspaceSettings: async () => ({ mcpServers: views.map((view) => view.id), mcpPeople: [] }),
     workspaceIds: () => ["default"],
     credentialRefs: async () => new Set<string>(),

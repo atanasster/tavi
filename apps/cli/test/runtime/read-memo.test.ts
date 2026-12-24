@@ -63,6 +63,21 @@ describe("createOwnerReadMemos", () => {
     expect((await memos.workspaceSettings.get("default")).revision).toBe(2);
   });
 
+  it("keeps what each person reads apart, until one chooses for themself or the hub is turned on", async () => {
+    const { memos, reads, settle } = harness();
+    await memos.workspaceSettings.get("default");
+    await memos.workspaceSettings.get("default", "p-sam");
+    await memos.workspaceSettings.get("default", "p-sam");
+    settle("repository.people.get");
+    expect((await memos.workspaceSettings.get("default", "p-sam")).revision).toBe(2);
+    for (const written of ["repository.people.update", "store.setMeta"]) {
+      settle(written);
+      const before = reads.settings;
+      await memos.workspaceSettings.get("default", "p-sam");
+      expect(reads.settings, written).toBe(before + 1);
+    }
+  });
+
   it("asks again for a delegation once a spawn is recorded: a chat with none may have gained one", async () => {
     const { memos, reads, settle, setDelegation } = harness();
     expect(await memos.agentDelegations.getByWorkerTaskId("task-1")).toBeUndefined();

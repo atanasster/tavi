@@ -8421,13 +8421,13 @@ describe("the unattended execution policy", () => {
     expect(stepOf(model.calls[0])).toContain("These bounds apply to this response");
   });
 
-  it("states the local time in the workspace zone, read on every model call", async () => {
+  it("states the local time in its person's zone, read on every model call", async () => {
     const zones: string[] = [];
     const { adapter, model } = build({
       turns: [{ text: "ok" }],
       now: () => "2026-09-29T17:42:00.000Z",
-      workspaceTimezone: async (workspaceId) => {
-        zones.push(workspaceId);
+      workspaceTimezone: async (workspaceId, principalId) => {
+        zones.push(`${workspaceId} ${principalId}`);
         return "Europe/Berlin";
       },
     });
@@ -8436,17 +8436,39 @@ describe("the unattended execution policy", () => {
     // changes every minute would make message 0 uncacheable.
     expect(stepOf(model.calls[0])).toContain("The current local time is Tue 29 Sep 2026, 19:42 (Europe/Berlin, UTC+02:00).");
     expect(model.calls[0]?.messages[0]?.text).not.toContain("19:42");
-    expect(zones).toEqual(["ws-1"]);
+    expect(zones).toEqual([`ws-1 ${context.principalId}`]);
   });
 
-  it("asks for replies in the workspace's language and states the local time in its words", async () => {
+  it("speaks to a group chat as the workspace does, not as the person it runs for", async () => {
+    const readers = new Set<string | undefined>();
+    const { adapter } = build({
+      turns: [{ text: "ok" }],
+      workspaceTimezone: async (_workspaceId, principalId) => {
+        readers.add(principalId);
+        return "Europe/Berlin";
+      },
+      workspaceLocale: async (_workspaceId, principalId) => {
+        readers.add(principalId);
+        return "en";
+      },
+    });
+    await adapter.invoke({ context: { ...context, memoryReach: "chat-only" }, threadId: "thread-group-reader", messages: [userMessage] });
+    expect([...readers]).toEqual([undefined]);
+  });
+
+  it("asks for replies in its person's language and states the local time in its words", async () => {
+    const readers = new Set<string>();
     const { adapter, model } = build({
       turns: [{ text: "ok" }],
       now: () => "2026-09-29T17:42:00.000Z",
       workspaceTimezone: async () => "Europe/Berlin",
-      workspaceLocale: async () => "bg",
+      workspaceLocale: async (workspaceId, principalId) => {
+        readers.add(`${workspaceId} ${principalId}`);
+        return "bg";
+      },
     });
     await adapter.invoke({ context, threadId: "thread-locale", messages: [userMessage] });
+    expect([...readers]).toEqual([`ws-1 ${context.principalId}`]);
     expect(model.calls[0]?.messages[0]?.text).toContain(
       "- The person's language is Bulgarian: reply in Bulgarian unless they write in another language.",
     );
