@@ -1086,7 +1086,7 @@ describe("buttons", () => {
     const ask = {
       toolCall: { id: "q1", name: "operator.ask_user", input: { question: "Which?", options: [{ label: "A" }, { label: "B" }] } },
     } as const;
-    const { runtime, answered, sent } = await harness([propose, ask, { text: "done" }], 60_000, true);
+    const { runtime, answered, sent } = await harness([propose, ask, { text: "done" }], 60_000, true, 0, [], undefined, 60_000);
     const repositories = runtime.store.asPort().repositories;
     await runtime.messaging.ingest(inbound("remember"));
     const taskId = (await repositories.messagingConversations.get("conn-a", "chat-1"))?.taskId ?? "";
@@ -1214,7 +1214,7 @@ describe("buttons", () => {
   });
 
   it("takes the message after ❌ as the reason, or rejects without one when none comes", async () => {
-    const first = await harness([propose, { text: "done" }], 60_000, true);
+    const first = await harness([propose, { text: "done" }], 60_000, true, 0, [], undefined, 60_000);
     let repositories = first.runtime.store.asPort().repositories;
     await first.runtime.messaging.ingest(inbound("remember"));
     let taskId = (await repositories.messagingConversations.get("conn-a", "chat-1"))?.taskId ?? "";
