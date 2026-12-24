@@ -1,4 +1,4 @@
-import type { IpcCaller, ModelPort } from "@tavi/contracts";
+import { RESET_INSTANCE_CONFIRMATION, type IpcCaller, type ModelPort } from "@tavi/contracts";
 import { sweepSchedules } from "@tavi/agent-host/schedule-scheduler";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
@@ -183,6 +183,30 @@ describe("a second account", () => {
     expect(access.actsIn("default", SAM)).toBe(false);
   });
 
+  it("runs its own Tavi and changes nothing of the household's, which the main admin and a terminal do", async () => {
+    const { bridge, samCaller, sam, admin, host } = await home();
+    for (const [command, payload] of [
+      ["credentials", { action: "list" }],
+      ["browse", {}],
+      ["search", { action: "list" }],
+      ["models", { action: "set-default", connectionId: "fixture-conn", model: "m" }],
+      ["workspace-settings", { action: "set", key: "timezone", value: "UTC", expectedRevision: 0 }],
+      ["schedules", { action: "add", name: "photos", cron: "0 9 * * *", prompt: "Sort", timezone: "UTC", folder: "/srv" }],
+    ] as const)
+      expect(await bridge.ask(command, { workspaceId: "default", ...payload }, samCaller), command).toMatchObject({
+        ok: false,
+        error: { code: "NOT_AUTHORIZED", message: expect.stringContaining("Only an admin") },
+      });
+    for (const as of [admin, host])
+      for (const command of ["credentials", "search"]) expect(await as(command, { action: "list" }), command).toBeDefined();
+    await sam("models", { action: "list" });
+    // Everybody's data at once: not even from a terminal's link, while others sign in.
+    expect(await bridge.ask("reset-instance", { confirm: RESET_INSTANCE_CONFIRMATION })).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED" },
+    });
+  });
+
   it("changes a setting for the whole workspace: a new timezone moves everybody's next check", async () => {
     const { sam, admin, repositories } = await home();
     const hours = { enabled: true, activeHours: { start: "09:00", end: "10:00" } };
@@ -193,7 +217,7 @@ describe("a second account", () => {
       ["Asia/Kolkata", "03"],
     ] as const) {
       const { revision } = await sam<{ revision: number }>("workspace-settings", { action: "get" });
-      await sam("workspace-settings", { action: "set", key: "timezone", value: timezone, expectedRevision: revision });
+      await admin("workspace-settings", { action: "set", key: "timezone", value: timezone, expectedRevision: revision });
       expect([await next("operator"), await next(SAM)]).toEqual([hour, hour]);
     }
   });

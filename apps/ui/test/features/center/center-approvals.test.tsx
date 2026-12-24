@@ -152,10 +152,11 @@ function inbox(
     readonly answer?: CenterSummaryAnswer;
     readonly opened?: string[];
     readonly permissions?: (ruleId?: string) => void;
+    readonly admin?: boolean;
   } = {},
 ) {
   return (
-    <InWorkspace client={client} workspaceId="default">
+    <InWorkspace client={client} workspaceId="default" admin={options.admin ?? true}>
       <ApprovalsInbox
         summary={options.answer ?? summary()}
         revision={options.revision ?? 0}
@@ -338,6 +339,18 @@ describe("waiting approvals", () => {
     await settle();
     expect(of("approve")[0]?.payload).toMatchObject({ verdict: "approve", scope: "session", expectedSteps: 2 });
     expect(page.querySelector(".center-card-decided")?.textContent).toContain("Allowed for this chat · just now");
+  });
+
+  it("offers a member no rule for everyone, and no way to revoke one", async () => {
+    const { client } = owner({
+      rows: [pending("a1", { risk: "medium", allowedScopes: ["once", "session", "always"] })],
+      history: () => ({ items: [approval("h1", { scope: "always", ruleId: "rule-1" })] }),
+    });
+    const page = await mount(inbox(client, { admin: false }));
+    await settle();
+    expect(buttons(page.querySelector<HTMLElement>(".center-card")!, "")).toEqual(["Allow once", "Allow for this chat", "Deny…"]);
+    expect(page.querySelector(".center-history")?.textContent).toContain("Always");
+    expect(page.querySelector('.center-history a[href^="/settings/"]')).toBeNull();
   });
 
   it("says a Home's chat grant lasts until tomorrow, and the s key still takes it", async () => {

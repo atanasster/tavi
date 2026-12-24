@@ -12,7 +12,10 @@ afterEach(async () => {
   while (stores.length > 0) await stores.pop()?.close();
 });
 
-async function summary(appRepairs?: Parameters<typeof centerCommand>[0]["appRepairs"]) {
+async function summary(
+  appRepairs?: Parameters<typeof centerCommand>[0]["appRepairs"],
+  more: Partial<Parameters<typeof centerCommand>[0]> = {},
+) {
   const store = await SqliteStore.open({ databasePath: ":memory:", inMemory: true });
   stores.push(store);
   const answer = await centerCommand(
@@ -22,6 +25,7 @@ async function summary(appRepairs?: Parameters<typeof centerCommand>[0]["appRepa
       principalOf: () => "operator",
       now: () => new Date("2026-10-16T09:00:00.000Z"),
       ...(appRepairs === undefined ? {} : { appRepairs }),
+      ...more,
     },
     { action: "summary" },
   );
@@ -47,5 +51,11 @@ describe("the Center summary's apps", () => {
     );
     expect((await summary(async () => undefined)).apps).toBeUndefined();
     expect((await summary()).apps).toBeUndefined();
+  });
+
+  it("leaves out what somebody may not mend: the household's apps, servers and channels, and the owner's health", async () => {
+    const found = await summary(async () => [repair(1)], { repairs: false, healthWarnings: () => ["memory grew"] });
+    for (const field of ["apps", "servers", "reconnect", "health"]) expect(found, field).not.toHaveProperty(field);
+    expect(found.counts).toBeDefined();
   });
 });

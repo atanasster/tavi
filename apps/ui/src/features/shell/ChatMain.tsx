@@ -3,7 +3,6 @@ import { Suspense, useCallback, useState } from "react";
 
 import { HeartbeatItemCard } from "../center/HeartbeatItem.js";
 import { HeartbeatOffer } from "../center/HeartbeatOffer.js";
-import { OnboardingChecklist } from "../center/OnboardingChecklist.js";
 import type { waitingOf } from "../chat-panel/Activity.js";
 import { CHAT_CONTEXT_FEATURE } from "../chat-panel/api.js";
 import { BROWSE_FEATURE, FOLDER_FEATURE } from "../chat-panel/folder-api.js";
@@ -34,7 +33,7 @@ import { usePhone } from "../../hooks/page.js";
 import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 
-import { useTimeZone, useWorkspace } from "./Workspace.js";
+import { useAdmin, useTimeZone, useWorkspace } from "./Workspace.js";
 
 // "Repeat this" (its schedule and routine forms) is its own chunk, fetched the first time it opens.
 const repeatForms = lazyModule(() => import("../chat/RepeatThis.js").then((module) => module.RepeatForms));
@@ -47,11 +46,14 @@ const agentsView = lazyModule(() => import("../workers/AgentTree.js").then((modu
 const Trajectory = trajectoryView.Route;
 const Changes = changesView.Route;
 const AgentTree = agentsView.Route;
-const parts = [repeatForms, trajectoryView, changesView, agentsView];
+// So is setup's checklist, which shows only until setup is done.
+const onboardingChecklist = lazyModule(() => import("../center/OnboardingChecklist.js").then((module) => module.OnboardingChecklist));
+const OnboardingChecklist = onboardingChecklist.Route;
+const parts = [repeatForms, trajectoryView, changesView, agentsView, onboardingChecklist];
 
 /**
- * Settles once every part the chat fetches on first use ("Repeat this" and
- * the views other than the transcript) is in, so a test reads it synchronously.
+ * Settles once every part the chat fetches on first use ("Repeat this", the
+ * views other than the transcript, setup's checklist) is in, so a test reads it synchronously.
  */
 export function chatPartsReady(): Promise<void> {
   return Promise.all(parts.map((part) => part.ready())).then(() => undefined);
@@ -141,6 +143,7 @@ export function ChatMain({
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const timeZone = useTimeZone();
   const {
     newFreshSession,
@@ -208,7 +211,7 @@ export function ChatMain({
         photoUnseen={photoUnseen}
         modelNotice={targetNotice(target)}
         unconfigured={target?.unconfigured === true}
-        onModels={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
+        onModels={admin ? () => navigate((current) => ({ ...current, route: "settings", view: "models" })) : undefined}
         folderChip={
           unstarted && !phone && features.includes(FOLDER_FEATURE) && features.includes(BROWSE_FEATURE) ? (
             <DraftFolderChip key={`${workspaceId}:draft:folder`} draft={draftFolders} onChange={setDraftFolders} />
@@ -311,12 +314,16 @@ export function ChatMain({
         heartbeatOffer={
           offersOnboarding && homeChat ? (
             // Setup's checklist shares the slot with the heartbeat offer: one proactive card at a time.
-            <OnboardingChecklist
-              key={workspaceId}
-              offer={sections.includes("heartbeat") ? (onDone) => <HeartbeatOffer key={workspaceId} onDone={onDone} /> : undefined}
-              ideas={offersIdeas}
-              onOpenStep={(stepId) => navigate((current) => ({ ...current, route: "welcome", stepId, welcomeAll: undefined }))}
-            />
+            <ViewBoundary resetKey={workspaceId} what="panel" onRetry={retryChatParts}>
+              <Suspense fallback={null}>
+                <OnboardingChecklist
+                  key={workspaceId}
+                  offer={sections.includes("heartbeat") ? (onDone) => <HeartbeatOffer key={workspaceId} onDone={onDone} /> : undefined}
+                  ideas={offersIdeas}
+                  onOpenStep={(stepId) => navigate((current) => ({ ...current, route: "welcome", stepId, welcomeAll: undefined }))}
+                />
+              </Suspense>
+            </ViewBoundary>
           ) : homeChat && sections.includes("heartbeat") ? (
             <HeartbeatOffer key={workspaceId} />
           ) : undefined

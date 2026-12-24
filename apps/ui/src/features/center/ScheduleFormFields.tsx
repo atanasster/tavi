@@ -15,6 +15,7 @@ import { Button } from "../../ui/Button.js";
 import { useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { withParts } from "../../ui/with-parts.js";
+import { useAdmin } from "../shell/Workspace.js";
 
 /** The form's words for each pre-check, and what its field asks for. */
 const PRECHECK_LABELS: Readonly<Record<SchedulePrecheckKind, { readonly label: UiKey; readonly target: string }>> = {
@@ -198,6 +199,7 @@ export function SchedulePrecheckFields({
   readonly setSpec: (spec: ScheduleSpec) => void;
 }) {
   const t = useT();
+  const admin = useAdmin();
   return (
     <>
       <label>
@@ -208,7 +210,8 @@ export function SchedulePrecheckFields({
           onChange={(event) => setPrecheckKind(event.target.value as SchedulePrecheckKind | "none")}
         >
           <option value="none">{t("center.scheduleFields.always")}</option>
-          {SCHEDULE_PRECHECK_KINDS.map((value) => (
+          {/* A file of the computer Tavi runs on is an admin's to name; one a schedule has already still shows. */}
+          {SCHEDULE_PRECHECK_KINDS.filter((value) => admin || value !== "file-changed" || value === precheckKind).map((value) => (
             <option key={value} value={value}>
               {t(PRECHECK_LABELS[value].label)}
             </option>

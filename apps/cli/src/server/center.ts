@@ -40,6 +40,11 @@ export interface CenterDependencies {
    * summary carries none and a page falls back to `reconnect` and `servers`.
    */
   readonly appRepairs?: (workspaceId: string) => Promise<NonNullable<CenterSummaryAnswer["apps"]> | undefined>;
+  /**
+   * Whether the caller may mend what the household runs: `false` leaves its apps, servers and channels to
+   * reconnect, and the owner's health, out of the summary.
+   */
+  readonly repairs?: boolean;
   /** The owner's health warnings (`features/doctor/health.ts`): sustained growth, none while healthy. */
   readonly healthWarnings?: () => readonly string[];
   /**
@@ -86,6 +91,10 @@ export async function centerCommand(deps: CenterDependencies, payload: CenterPay
         memoryProposals: proposed,
         ...(deps.ownOnly === true ? { ownOnly: true } : {}),
       });
+      if (deps.repairs === false) {
+        const { reconnect: _reconnect, servers: _servers, ...own } = result;
+        return { ok: true, result: { ...own, locale: localeOf(settings) } };
+      }
       const apps = await deps.appRepairs?.(workspaceId);
       const health = deps.healthWarnings?.() ?? [];
       return {

@@ -569,7 +569,7 @@ configuration, and at once when its plugin is disabled, rejected or removed.
 
 ## Starting over
 
-`tavi reset --yes` (or Settings → General → **Reset instance**) deletes the
+`tavi reset --yes` (or, with the hub off, Settings → General → **Reset instance**) deletes the
 database, artifacts, every chat's working folder (`chats/`; files in host
 folders a chat attached are not touched), credentials and their key, installed
 plugins, the web-search choice, messaging settings, the agent browser's

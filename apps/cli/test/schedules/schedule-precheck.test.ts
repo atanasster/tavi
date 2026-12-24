@@ -420,26 +420,35 @@ describe("a file pre-check", () => {
 describe("a pre-check from a chat", () => {
   const catalog: readonly ToolDefinition[] = [];
 
-  it("is given, read back and removed through schedules.create and update, and its card says what it reads first", async () => {
+  /** The schedule tools over a store of their own, which the test closes, and a way to call them as a person. */
+  const toolsIn = async (options: Partial<Parameters<typeof registerScheduleTools>[1]> = {}) => {
     const directory = directories.create();
     const store = await SqliteStore.open({
       databasePath: join(directory, "tavi.sqlite"),
       artifactsDirectory: join(directory, "artifacts"),
     });
+    const registry = new ToolRegistry();
+    registerScheduleTools(registry, {
+      repositories: store.asPort().repositories,
+      tools: () => catalog,
+      now: () => new Date(NOW),
+      routineOwner: () => undefined,
+      routineOwners: (scheduleIds) => scheduleIds.map(() => undefined),
+      fireInFlight: () => false,
+      workspaceTimezone: async () => "UTC",
+      ...options,
+    });
+    const contextOf = (principalId: string) => ({ workspaceId: "default", principalId, runId: "chat-1", caller: "test" });
+    const callAs = async (principalId: string, name: string, input: unknown) =>
+      (await registry.get(`schedules.${name}`)?.handler({ input, context: contextOf(principalId), signal })) as Record<string, unknown>;
+    return { store, registry, contextOf, callAs };
+  };
+
+  it("is given, read back and removed through schedules.create and update, and its card says what it reads first", async () => {
+    const { store, registry, contextOf, callAs } = await toolsIn();
     try {
-      const registry = new ToolRegistry();
-      registerScheduleTools(registry, {
-        repositories: store.asPort().repositories,
-        tools: () => catalog,
-        now: () => new Date(NOW),
-        routineOwner: () => undefined,
-        routineOwners: (scheduleIds) => scheduleIds.map(() => undefined),
-        fireInFlight: () => false,
-        workspaceTimezone: async () => "UTC",
-      });
-      const context = { workspaceId: "default", principalId: "operator", runId: "chat-1", caller: "test" };
-      const call = async (name: string, input: unknown) =>
-        (await registry.get(`schedules.${name}`)?.handler({ input, context, signal })) as Record<string, unknown>;
+      const context = contextOf("operator");
+      const call = (name: string, input: unknown) => callAs("operator", name, input);
       const input = { name: "News", prompt: "Summarise what is new", at: "07:00", precheck: "feed-has-new:https://example.com/feed.xml" };
       expect(registry.get("schedules.create")?.assess?.(input, context)?.display.detail).toContain(
         "Checks first: runs only when the feed https://example.com/feed.xml has new items since the last check",
@@ -457,6 +466,26 @@ describe("a pre-check from a chat", () => {
       await expect(call("update", { schedule: "News", precheck: "page-changed:https://192.168.1.1/" })).rejects.toThrow(/https address/);
       // A file needs the owner's --fs-root rule, which these tools were given none of.
       await expect(call("update", { schedule: "News", precheck: "file-changed:/tmp/notes.txt" })).rejects.toThrow(/needs a running owner/);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("looks at a file of the computer only for someone who may name one, and takes anybody's page", async () => {
+    const { store, callAs: call } = await toolsIn({
+      precheckFile: (path) => path,
+      mayNameHostFile: async (_workspaceId, principalId) => principalId === "operator",
+    });
+    try {
+      const schedule = { prompt: "Say what is new", at: "07:00" };
+      const file = "file-changed:/srv/notes/today.md";
+      const adminOnly = expect.objectContaining({ code: "NOT_AUTHORIZED", message: expect.stringContaining("Only an admin") });
+      await expect(call("p-sam", "create", { ...schedule, name: "Notes", precheck: file })).rejects.toThrow(adminOnly);
+      expect(await call("p-sam", "create", { ...schedule, name: "News", precheck: "page-changed:https://example.com/" })).toMatchObject({
+        precheck: "page-changed:https://example.com/",
+      });
+      await expect(call("p-sam", "update", { schedule: "News", precheck: file })).rejects.toThrow(adminOnly);
+      expect(await call("operator", "create", { ...schedule, name: "Notes", precheck: file })).toMatchObject({ precheck: file });
     } finally {
       store.close();
     }

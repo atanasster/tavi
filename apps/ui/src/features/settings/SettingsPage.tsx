@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 
 import { ConnectedApps, type AppsWhere } from "../apps/ConnectedApps.js";
 import { IdeasSettings } from "../ideas/IdeasSettings.js";
-import type { SettingsView } from "../shell/route.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { settingsViewFor, type SettingsView } from "../shell/route.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
 import { GeneralSettings } from "./GeneralSettings.js";
@@ -21,7 +21,7 @@ import { withParts } from "../../ui/with-parts.js";
 
 /** Settings' views, under the one route they belong to; the nav between them is in the left column (`SettingsNav`). */
 export function Settings({
-  view,
+  view: named,
   ruleId,
   apps = { tab: "connected" },
   onApps = () => undefined,
@@ -63,6 +63,7 @@ export function Settings({
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
+  const view = settingsViewFor(named, useAdmin());
   const wasModels = useRef(view === "models");
   useEffect(() => {
     // Only on the way out of Models, so browsing the other two costs no read.
@@ -79,7 +80,9 @@ export function Settings({
           <MyDevices account={account} />
         )
       ) : null}
-      {view === "general" ? <GeneralSettings key={workspaceId} onReset={onReset} onRunSetup={onRunSetup} /> : null}
+      {view === "general" ? (
+        <GeneralSettings key={workspaceId} onReset={onReset} onRunSetup={onRunSetup} household={account !== undefined} />
+      ) : null}
       {view === "apps" ? (
         <ConnectedApps key={workspaceId} revision={pluginRevision} where={apps} onWhere={onApps} onOpenTask={onOpenTask} />
       ) : null}

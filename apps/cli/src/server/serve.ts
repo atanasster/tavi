@@ -28,6 +28,7 @@ import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
 import { openAccounts, type Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
+import { refusedLevel } from "../features/people/levels.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
@@ -3416,6 +3417,13 @@ async function dispatchCommand(
   if (!parsed.ok) {
     return { ok: false, error: { code: parsed.code ?? "INVALID_INPUT", message: parsed.message } };
   }
+  const beyond = refusedLevel(
+    caller,
+    command as IpcCommand,
+    parsed.value as IpcParsedPayload<IpcCommand>,
+    state.accounts?.hub.mode() === "hub",
+  );
+  if (beyond !== undefined) return beyond;
   const viewer: ChatViewer = { principalOf, ownOnly };
   // One gate for every command: whatever chat a request names is its person's, or is not found.
   const unreachable = await refusedChatReference(viewer, repositories, parsed.value);
@@ -4115,6 +4123,7 @@ async function dispatchCommand(
             principalOf,
             ownOnly,
             now: () => new Date(runtime.clock.now()),
+            repairs: caller.role === "admin",
             appRepairs: async (workspaceId) => {
               const apps = await appsOfWorkspace(runtime, workspaceId);
               return apps === undefined ? undefined : appRepairList(apps);

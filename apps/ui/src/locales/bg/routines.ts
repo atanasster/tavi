@@ -41,6 +41,8 @@ export const routines = {
   "routines.status.blockedTitle": "Проучването е блокирано",
   "routines.status.blockedDetail":
     "Данните за достъп до модел или инструмент, които рутината ползва, не работят. Оправи ги в настройките; рутината продължава сама, щом проучването заработи.",
+  "routines.status.blockedDetailMember":
+    "Данните за достъп до модел или инструмент, които рутината ползва, не работят. Администратор на този Tavi може да ги оправи; рутината продължава сама, щом проучването заработи.",
   "routines.status.openCredentials": "Отвори данните за достъп",
   "routines.status.completedTitle": "Завършена",
   "routines.status.completedDetail": "Всичките ѝ задействания с край са се изпълнили за последен път.",

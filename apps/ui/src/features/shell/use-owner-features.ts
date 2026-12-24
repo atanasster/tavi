@@ -3,13 +3,18 @@ import { useMemo, useRef } from "react";
 import type { ClientState, TaviClient } from "@tavi/client/browser";
 
 import { offeredSections } from "../center/CenterNav.js";
+import { BROWSE_FEATURE } from "../chat-panel/folder-api.js";
 import type { CenterSection } from "./route.js";
 
-/** What the owner offers — the Command Center and its sections, Ideas, setup — as last seen while connected. */
+/** What an owner offers to an admin alone: setup, and picking a folder of the computer it runs on. */
+const ADMIN_FEATURES: readonly string[] = ["onboarding", BROWSE_FEATURE];
+
+/** What the owner offers the page's person — the Command Center and its sections, Ideas, setup — as last seen while connected. */
 export function useOwnerFeatures(
   client: Partial<Pick<TaviClient, "features">>,
   connection: ClientState,
   pageSection: CenterSection | undefined,
+  { admin, primary }: { readonly admin: boolean; readonly primary: boolean } = { admin: true, primary: true },
 ) {
   /**
    * The Command Center is offered only by an owner that advertises `center`:
@@ -27,7 +32,11 @@ export function useOwnerFeatures(
    */
   const scheduleOnly = !centered && readyFeatures.current.some((feature) => feature === "routines" || feature === "schedules");
   /** The sections the owner offers: each needs the command its lists come from. */
-  const features = readyFeatures.current;
+  const offered = readyFeatures.current;
+  const features = useMemo(() => {
+    const withheld: readonly string[] = [...(admin ? [] : ADMIN_FEATURES), ...(primary ? [] : ["ideas"])];
+    return offered.filter((feature) => !withheld.includes(feature));
+  }, [offered, admin, primary]);
   const sections = useMemo<readonly CenterSection[]>(
     () => (centered ? offeredSections(features) : scheduleOnly ? ["schedule"] : []),
     [centered, scheduleOnly, features],
@@ -42,8 +51,8 @@ export function useOwnerFeatures(
    */
   const offersReminders = readyFeatures.current.includes("reminders");
   /** The Ideas tab, offered by an owner whose bridge lets a page reach `ideas`. */
-  const offersIdeas = readyFeatures.current.includes("ideas");
+  const offersIdeas = features.includes("ideas");
   /** Setup's Welcome, offered by an owner that advertises `onboarding`. */
-  const offersOnboarding = readyFeatures.current.includes("onboarding");
+  const offersOnboarding = features.includes("onboarding");
   return { features, centered, scheduleOnly, sections, section, offersReminders, offersIdeas, offersOnboarding };
 }

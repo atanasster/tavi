@@ -138,6 +138,18 @@ describe("the chat's skill offer card", () => {
     expect(again.querySelector(".memory-card-heading")?.textContent).toBe("Waiting for your review: Weekly report");
   });
 
+  it("leaves refusing it to an admin", async () => {
+    window.localStorage.clear();
+    const { client } = owner([version()]);
+    const runs = [turn([{ name: "skills.propose" }], "2026-10-27T12:00:05.000Z")];
+    const page = await mount(
+      <InWorkspace client={client} admin={false}>
+        <SkillOfferCard taskId="chat-1" runs={runs} index={0} onReview={() => undefined} />
+      </InWorkspace>,
+    );
+    expect([...page.querySelectorAll("button")].map((entry) => entry.textContent)).toEqual(["Review", "Not now"]);
+  });
+
   it("rejects it on Don't suggest this, so its topic is held for 30 days", async () => {
     window.localStorage.clear();
     const { client, asked } = owner([version()]);

@@ -89,7 +89,7 @@ describe("who decided", () => {
     ]);
   });
 
-  it("is the person on the page for a review, a cancellation and a recovery too", async () => {
+  it("is the person on the page for a review and a cancellation too, and whom a terminal says for a recovery", async () => {
     const { terminal, bridge, sam, repositories, waiting } = await household("fixture.capture");
     const reviewed = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, reviewedBy: string, whose?: string) => {
       const taskId = await waiting(key, whose);
@@ -127,7 +127,6 @@ describe("who decided", () => {
       return (answer.result as { terminatedBy: string }).terminatedBy;
     };
     expect(await recovered("g", async (payload) => await bridge.ask("recover", payload), SAID)).toBe("operator");
-    expect(await recovered("h", async (payload) => await bridge.ask("recover", payload, sam), SAID, SAM)).toBe(SAM);
     expect(await recovered("i", async (payload) => await terminal.ask("recover", payload), "alice")).toBe("alice");
   });
 });

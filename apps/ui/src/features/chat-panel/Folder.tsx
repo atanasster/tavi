@@ -32,7 +32,7 @@ import {
 } from "./folder-api.js";
 import { Empty } from "../../ui/Empty.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 
 /**
  * The chat's working folder in the chat header: a chip naming it — "Chat files", or `<label>/…` for a host folder —
@@ -310,6 +310,7 @@ function FolderPanel({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const taskId = view.taskId;
   const unavailable = view.unavailable !== undefined || view.primary === undefined;
   const [picking, setPicking] = useState(false);
@@ -347,7 +348,7 @@ function FolderPanel({
               {t("chatPanel.folder.attach")}
             </Button>
           ) : null}
-          {view.primary?.kind === "host" ? (
+          {admin && view.primary?.kind === "host" ? (
             <Button
               variant="ghost"
               size="sm"
@@ -417,6 +418,7 @@ function FolderListing({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const [root, setRoot] = useState<string>();
   const [dir, setDir] = useState("");
   const listing = useLoaded(() => listFolderFiles(client, workspaceId, taskId, root, dir), [`${root ?? ""}:${dir}`]);
@@ -451,7 +453,7 @@ function FolderListing({
                   {candidate.label}
                 </Button>
                 <span className="meta-sm">{MODE_LABELS[candidate.mode]}</span>
-                {label === undefined || phone ? null : (
+                {label === undefined || phone || !admin ? null : (
                   <Button
                     variant="ghost"
                     size="sm"

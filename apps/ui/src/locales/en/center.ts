@@ -1394,6 +1394,7 @@ export const center = {
   "center.skills.approve": "Approve",
   "center.skills.reject": "Reject",
   "center.skills.edit": "Edit",
+  "center.skills.adminDecides": "An admin of this Tavi decides whether to use it.",
   "center.skills.regenerate": "Regenerate with feedback",
   "center.skills.rollBack": "Roll back to this",
   "center.skills.activate": "Activate",

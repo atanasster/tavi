@@ -123,6 +123,20 @@ describe("the settings views", () => {
     for (const view of views) expect(nav, `${view} has no tab`).toContain(SETTINGS_VIEW_HEADING[view]);
   });
 
+  it("shows a member their own views alone, whichever the address names", () => {
+    const account = { signOut: () => Promise.resolve({ ok: true, value: undefined } as const) };
+    const shell = renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
+        <SettingsNav view="credentials" onView={noop} devices />
+        <Settings view="credentials" account={account} />
+      </WorkspaceProvider>,
+    );
+    expect(shell.match(/center-nav-item"/g)).toHaveLength(1);
+    expect(shell).toContain('aria-current="page"');
+    expect(shell).toContain("<h1>My devices</h1>");
+    expect(shell).not.toContain("Credentials");
+  });
+
   it("offers Settings → Ideas only where the owner does", () => {
     const shell = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>

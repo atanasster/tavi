@@ -115,6 +115,13 @@ const CENTER_SECTION_NAMES: ReadonlySet<string> = new Set(CENTER_SECTIONS.map((s
 /** The view a bare `/settings` names, and the one a reader who has not opened Settings sees. */
 export const DEFAULT_SETTINGS_VIEW: SettingsView = "models";
 
+/** The settings views that are a person's own; the rest are the household's, an admin's to open. */
+const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["devices"];
+
+/** The settings view shown for the one an address names: a member's own, whatever it names. */
+export const settingsViewFor = (view: SettingsView, admin: boolean): SettingsView =>
+  admin || OWN_SETTINGS_VIEWS.includes(view) ? view : "devices";
+
 const SETTINGS_VIEW_NAMES: ReadonlySet<string> = new Set(SETTINGS_VIEWS.map((view) => view.value));
 
 /** What the URL says the page shows. */

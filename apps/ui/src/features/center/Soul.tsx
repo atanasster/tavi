@@ -1,5 +1,5 @@
 import type { CenterSummaryAnswer } from "@tavi/contracts";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { AppLink } from "../shell/AppLink.js";
 import { copyDraft } from "../../lib/clipboard.js";
@@ -28,7 +28,7 @@ import { Select } from "../../ui/Select.js";
 import { Empty } from "../../ui/Empty.js";
 import { TabList } from "../../ui/Tabs.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { Field } from "../../ui/Field.js";
 
 /**
@@ -81,30 +81,14 @@ function SoulPane({
   readonly onOpenRoutine?: ((routineId: string) => void) | undefined;
 }) {
   const t = useT();
-  const { client, workspaceId } = useWorkspace();
-  const [tab, setTab] = useState<SoulTab>("prompt");
-  const [agentId, setAgentId] = useState<string | undefined>(agents[0]?.agentId);
+  const admin = useAdmin();
   /** The agent the layers are previewed for: none, a plain task, until one is picked. */
   const [previewAgent, setPreviewAgent] = useState(NO_AGENT);
   const [previewKey, setPreviewKey] = useState(0);
-  const refreshPreview = (): void => setPreviewKey((value) => value + 1);
-  const editor = useSystemPromptEditor(client, workspaceId, refreshPreview);
-  const persona = usePersonaEditor(client, workspaceId, agentId, refreshPreview, agents);
-  const ids = useId();
-
-  // The picked agent follows the list: the first one once agents load, another
-  // when the picked one is gone. Set while rendering, so no render shows a gone agent.
-  const firstAgent = agents[0]?.agentId;
-  if (agentId !== firstAgent && !(agentId !== undefined && agents.some((agent) => agent.agentId === agentId))) setAgentId(firstAgent);
+  const refreshPreview = useCallback((): void => setPreviewKey((value) => value + 1), []);
+  const id = useId();
   // An agent previewed and then gone: back to a plain task.
   if (previewAgent !== NO_AGENT && !agents.some((agent) => agent.agentId === previewAgent)) setPreviewAgent(NO_AGENT);
-  // No agents, no Persona tab to stand on.
-  const tabs: readonly { readonly value: SoulTab; readonly label: string }[] = [
-    { value: "prompt", label: t("center.soul.tabPrompt") },
-    ...(agents.length > 0 ? [{ value: "persona" as const, label: t("center.soul.tabPersona") }] : []),
-    { value: "shipped", label: t("center.soul.tabShipped") },
-  ];
-  const current = tabs.some((item) => item.value === tab) ? tab : "prompt";
 
   return (
     <section className="soul-pane card-flat" aria-labelledby="soul-title">
@@ -120,7 +104,7 @@ function SoulPane({
 
       {agents.length === 0 ? null : (
         <p className="soul-preview-for">
-          <Field id={`${ids}-preview`} label={t("center.soul.layersFor")} inline>
+          <Field id={`${id}-preview`} label={t("center.soul.layersFor")} inline>
             <Select value={previewAgent} onChange={(event) => setPreviewAgent(event.target.value)}>
               <option value={NO_AGENT}>{t("center.soul.noAgent")}</option>
               {agents.map((agent) => (
@@ -134,64 +118,100 @@ function SoulPane({
       )}
       <PromptLayers agentId={previewAgent === NO_AGENT ? undefined : previewAgent} refresh={previewKey} />
 
-      <div className="soul-editor">
-        <TabList
-          label={t("center.soul.editTabs")}
-          className="soul-tabs tabs-underline"
-          tabClassName="button-bare"
-          items={tabs.map((item) => ({ value: item.value, content: item.label }))}
-          current={current}
-          onPick={setTab}
-          tabId={(value) => `${ids}-tab-${value}`}
-          panelId={`${ids}-panel`}
-        />
-        <div className="soul-panel" role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${current}`}>
-          <p className="soul-note meta-sm">{t("center.soul.applies")}</p>
-          {current === "prompt" ? (
-            editor.saved === undefined ? (
-              <Pending error={editor.error} reload={editor.reload} label={t("center.soul.loadingPrompt")} className="notice" status />
-            ) : (
-              <>
-                {editor.error === undefined ? null : <LoadError error={editor.error} reload={editor.reloadSaved} />}
-                <p className="soul-status meta-sm">
-                  {withParts(t("center.soul.status", { revision: String(editor.saved.revision) }), {
-                    mode: <strong>{editor.saved.mode === "default" ? t("center.soul.statusDefault") : t("center.soul.tabPrompt")}</strong>,
-                  })}
-                </p>
-                <SystemPromptEditor
-                  editor={editor}
-                  id="soul-prompt"
-                  rows={12}
-                  defaultLabel={t("center.soul.useDefault")}
-                  className="soul-form"
-                />
-              </>
-            )
-          ) : current === "persona" ? (
-            <PersonaEditor persona={persona} agents={agents} agentId={agentId} onPick={setAgentId} onOpenRoutine={onOpenRoutine} />
-          ) : editor.saved === undefined ? (
-            <Pending error={editor.error} reload={editor.reload} className="notice" status />
+      {admin ? <SoulEditor agents={agents} onOpenRoutine={onOpenRoutine} onSaved={refreshPreview} /> : null}
+    </section>
+  );
+}
+
+/** The two texts an operator writes, and the shipped default beside them: an admin's, since every chat of the household runs under them. */
+function SoulEditor({
+  agents,
+  onOpenRoutine,
+  onSaved,
+}: {
+  readonly agents: readonly AgentSummary[];
+  readonly onOpenRoutine: ((routineId: string) => void) | undefined;
+  /** A text was saved: the layers are previewed again. */
+  readonly onSaved: () => void;
+}) {
+  const t = useT();
+  const { client, workspaceId } = useWorkspace();
+  const [tab, setTab] = useState<SoulTab>("prompt");
+  const [agentId, setAgentId] = useState<string | undefined>(agents[0]?.agentId);
+  const editor = useSystemPromptEditor(client, workspaceId, onSaved);
+  const persona = usePersonaEditor(client, workspaceId, agentId, onSaved, agents);
+  const ids = useId();
+
+  // The picked agent follows the list: the first one once agents load, another
+  // when the picked one is gone. Set while rendering, so no render shows a gone agent.
+  const firstAgent = agents[0]?.agentId;
+  if (agentId !== firstAgent && !(agentId !== undefined && agents.some((agent) => agent.agentId === agentId))) setAgentId(firstAgent);
+  // No agents, no Persona tab to stand on.
+  const tabs: readonly { readonly value: SoulTab; readonly label: string }[] = [
+    { value: "prompt", label: t("center.soul.tabPrompt") },
+    ...(agents.length > 0 ? [{ value: "persona" as const, label: t("center.soul.tabPersona") }] : []),
+    { value: "shipped", label: t("center.soul.tabShipped") },
+  ];
+  const current = tabs.some((item) => item.value === tab) ? tab : "prompt";
+
+  return (
+    <div className="soul-editor">
+      <TabList
+        label={t("center.soul.editTabs")}
+        className="soul-tabs tabs-underline"
+        tabClassName="button-bare"
+        items={tabs.map((item) => ({ value: item.value, content: item.label }))}
+        current={current}
+        onPick={setTab}
+        tabId={(value) => `${ids}-tab-${value}`}
+        panelId={`${ids}-panel`}
+      />
+      <div className="soul-panel" role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${current}`}>
+        <p className="soul-note meta-sm">{t("center.soul.applies")}</p>
+        {current === "prompt" ? (
+          editor.saved === undefined ? (
+            <Pending error={editor.error} reload={editor.reload} label={t("center.soul.loadingPrompt")} className="notice" status />
           ) : (
             <>
+              {editor.error === undefined ? null : <LoadError error={editor.error} reload={editor.reloadSaved} />}
               <p className="soul-status meta-sm">
-                {withParts(
-                  t("center.soul.shippedStatus", {
-                    count: editor.saved.shipped.text.length,
-                    version: editor.saved.shipped.templateVersion,
-                  }),
-                  { figure: <span className="soul-figure">{formatCount(editor.saved.shipped.text.length)}</span> },
-                )}
+                {withParts(t("center.soul.status", { revision: String(editor.saved.revision) }), {
+                  mode: <strong>{editor.saved.mode === "default" ? t("center.soul.statusDefault") : t("center.soul.tabPrompt")}</strong>,
+                })}
               </p>
-              {/* Rendered as text, never as markup: a prompt is data. */}
-              {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keyboard */}
-              <pre className="soul-shipped" role="region" aria-label={t("center.soul.shippedLabel")} tabIndex={0}>
-                {editor.saved.shipped.text}
-              </pre>
+              <SystemPromptEditor
+                editor={editor}
+                id="soul-prompt"
+                rows={12}
+                defaultLabel={t("center.soul.useDefault")}
+                className="soul-form"
+              />
             </>
-          )}
-        </div>
+          )
+        ) : current === "persona" ? (
+          <PersonaEditor persona={persona} agents={agents} agentId={agentId} onPick={setAgentId} onOpenRoutine={onOpenRoutine} />
+        ) : editor.saved === undefined ? (
+          <Pending error={editor.error} reload={editor.reload} className="notice" status />
+        ) : (
+          <>
+            <p className="soul-status meta-sm">
+              {withParts(
+                t("center.soul.shippedStatus", {
+                  count: editor.saved.shipped.text.length,
+                  version: editor.saved.shipped.templateVersion,
+                }),
+                { figure: <span className="soul-figure">{formatCount(editor.saved.shipped.text.length)}</span> },
+              )}
+            </p>
+            {/* Rendered as text, never as markup: a prompt is data. */}
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keyboard */}
+            <pre className="soul-shipped" role="region" aria-label={t("center.soul.shippedLabel")} tabIndex={0}>
+              {editor.saved.shipped.text}
+            </pre>
+          </>
+        )}
       </div>
-    </section>
+    </div>
   );
 }
 

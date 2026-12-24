@@ -11,6 +11,8 @@ export const errors = {
   "error.owner.shuttingDown": "Сървърът на Tavi спира",
   "error.task.notFound": "Чатът {taskId} не съществува",
   "error.approval.notFound": "Одобрението {approvalId} не съществува",
+  "error.approval.alwaysAdminOnly":
+    "Само администратор може да избере „Разрешавай винаги“: правилото важи за всички тук. Разреши го веднъж или за този чат",
   "error.artifact.notFound": "Файлът {artifactId} не съществува",
   "error.notice.notFound": "Съобщението {noticeId} не съществува",
   "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",
@@ -19,6 +21,7 @@ export const errors = {
   "error.task.homeNeverCancelled":
     "„Начало“ не се отменя: спри текущия ход или изтрий историята му с `tavi tasks history <id> forget --before <time>`",
   "error.access.notAllowedInWorkspace": "{principalId} няма достъп до работното пространство {workspaceId}",
+  "error.people.adminOnly": "Това може да направи само администратор на този Tavi",
   "error.people.deviceNotFound": "Това устройство вече е излязло",
   "error.people.noAccountYet": "{name} още няма профил: първо изпрати покана",
   "error.people.passwordTooCommon": "Тази парола е сред първите, които всеки би опитал: добре работят три-четири думи една след друга",
@@ -304,6 +307,7 @@ export const errors = {
   "error.schedule.finished":
     "„{name}“ ({spec}) приключи и няма оставащи пускания; премести по-късно датата за еднократно или крайно пускане или махни крайната дата, за да тръгне пак",
   "error.schedule.notFoundIn": "Няма график {scheduleId} в работното пространство {workspaceId}",
+  "error.schedule.hostFolderAdminOnly": "Само администратор може да насочи график към папка или файл на компютъра, на който работи Tavi",
   "error.schedule.nameFixed": "Името на графика не може да се смени; създай нов график.",
   "error.schedule.removedWhileUpdating": "Графикът {scheduleId} беше изтрит, докато се обновяваше",
   "error.schedule.unknownTimezone": "{timezone} не е позната часова зона по IANA",

@@ -7,7 +7,7 @@ import { decidableRound } from "./store/runs.js";
 import type { CanvasRun, CanvasStore } from "./store/types.js";
 import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
-import { MAIN_ADMIN } from "../shell/Workspace.js";
+import { MAIN_ADMIN, scopesFor, useAdmin } from "../shell/Workspace.js";
 import { CallLine, describeRequest } from "./ApprovalParts.js";
 import { withParts } from "../../ui/with-parts.js";
 
@@ -116,9 +116,9 @@ export function deciderName(decidedBy: string, { me, people }: DecisionReader, a
       : "--approval";
 }
 
-/** The scopes every call of the round offers; an older owner offers none beyond once. */
-function roundScopes(round: PendingRound): readonly ApprovalScope[] {
-  return (["once", "session", "always"] as const).filter((scope) =>
+/** The scopes every call of the round offers whoever answers; an older owner offers none beyond once. */
+function roundScopes(round: PendingRound, admin: boolean): readonly ApprovalScope[] {
+  return scopesFor<ApprovalScope>(admin, ["once", "session", "always"]).filter((scope) =>
     round.requests.every((request) => (request.allowedScopes ?? ["once"]).includes(scope)),
   );
 }
@@ -198,7 +198,7 @@ function Pending({
   // The reason field is asked for only when there is something to deny: after
   // Deny, or for the calls a person unchecked.
   const [rejecting, setRejecting] = useState(false);
-  const scopes = roundScopes(round);
+  const scopes = roundScopes(round, useAdmin());
   // A scoped approval covers the checked calls only; an unchecked call is rejected, as with the main button.
   const isChecked = (request: PendingRound["requests"][number]) => !rejected.includes(request.callId);
   // The typed reason goes with each unchecked call, which it is the reason for.

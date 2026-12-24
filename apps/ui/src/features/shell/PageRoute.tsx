@@ -72,6 +72,7 @@ export function PageRoute({
   offersSkills,
   onboardingFrames,
   account,
+  unknown,
   onModelsChanged,
   client,
   store,
@@ -101,6 +102,11 @@ export function PageRoute({
   /** Whether the owner offers the `skills` command. */
   readonly offersSkills: boolean;
   readonly account: AccountActions | undefined;
+  /**
+   * Who the page is signed in as is not known yet, and how reading it went: Ideas, setup and Settings wait for it, since
+   * it says whether they are this person's, and which views there are.
+   */
+  readonly unknown: { readonly error: string | undefined; readonly reload: () => void } | undefined;
   readonly onboardingFrames: ReturnType<typeof usePluginSlots>["onboardingFrames"];
   /** The models changed in Settings or setup: the chat's model is read again. */
   readonly onModelsChanged: () => void;
@@ -126,7 +132,9 @@ export function PageRoute({
   } = nav;
   return (
     <Suspense fallback={<Pending className="empty page-loading" />}>
-      {route === "ideas" ? (
+      {unknown !== undefined && route !== "center" ? (
+        <Pending error={unknown.error} reload={unknown.reload} className="empty page-loading" />
+      ) : route === "ideas" ? (
         offersIdeas ? (
           <IdeasPage
             key={workspaceId}

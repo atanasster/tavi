@@ -19,7 +19,16 @@ const press = async (target: Element | null | undefined, key: string, init: Keyb
   return event;
 };
 
-function Opener({ anchored, closed }: { readonly anchored: boolean; readonly closed: (by: PopoverClosedBy) => void }) {
+function Opener({
+  anchored,
+  closed,
+  words = false,
+}: {
+  readonly anchored: boolean;
+  readonly closed: (by: PopoverClosedBy) => void;
+  /** It holds words alone, nothing Tab stops at. */
+  readonly words?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   return (
@@ -31,14 +40,14 @@ function Opener({ anchored, closed }: { readonly anchored: boolean; readonly clo
         <Popover
           className="test-popover"
           label="Details"
-          initialFocus="button"
+          initialFocus={words ? "p" : "button"}
           {...(anchored ? { anchor: toggle } : {})}
           onClose={(by) => {
             closed(by);
             setOpen(false);
           }}
         >
-          <button type="button">Inside</button>
+          {words ? <p tabIndex={-1}>Words</p> : <button type="button">Inside</button>}
         </Popover>
       ) : null}
       <button type="button">After</button>
@@ -139,6 +148,22 @@ describe("Popover", () => {
 });
 
 describe("keepInside", () => {
+  it("anchored, with nothing inside to stop at: Tab either way closes it and leaves from its toggle", async () => {
+    const closed = vi.fn();
+    const page = await mount(<Opener anchored closed={closed} words />);
+    for (const [shiftKey, next] of [
+      [false, "After"],
+      [true, "Toggle"],
+    ] as const) {
+      await click(button(page, "Toggle"));
+      const words = document.querySelector<HTMLElement>(".test-popover p");
+      expect(document.activeElement).toBe(words);
+      expect((await press(words, "Tab", { shiftKey })).defaultPrevented).toBe(true);
+      expect(closed).toHaveBeenLastCalledWith("tab");
+      expect(document.activeElement).toBe(button(page, next));
+    }
+  });
+
   it("moves an in-place popover back inside the window by the edge it runs off, and leaves one that fits", () => {
     // Opened right-aligned from a chip near the left: it ran 120 px off the left edge.
     expect(keepInside({ left: -120, right: 280 }, 800)).toBe(128);

@@ -12,21 +12,24 @@ const noClient: SettingsClient = {
  * A view as the shell renders it: under the workspace's client, id and time
  * zone, which views read through `useWorkspace()` / `useTimeZone()`.
  * Unnamed, the workspace is "default", its zone the browser's, and its client
- * one that refuses every request.
+ * one that refuses every request; its person is an admin.
  */
 export function InWorkspace({
   client = noClient,
   workspaceId = "default",
   timeZone,
+  admin,
   children,
 }: {
   readonly client?: SettingsClient;
   readonly workspaceId?: string;
   readonly timeZone?: string | undefined;
+  /** `false` for a page whose person is a member. */
+  readonly admin?: boolean;
   readonly children: ReactNode;
 }) {
   return (
-    <WorkspaceProvider client={client} workspaceId={workspaceId} timeZone={timeZone}>
+    <WorkspaceProvider client={client} workspaceId={workspaceId} timeZone={timeZone} admin={admin}>
       {children}
     </WorkspaceProvider>
   );

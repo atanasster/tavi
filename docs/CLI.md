@@ -1051,7 +1051,8 @@ process and a client of the owner: one IPC connection carries every tab.
 - **What a page may do.** Runs and their streams, approvals (listing and
   deciding), reviews, replies, aborts, cancellations, `tasks`, `agents`, `center`, `memory`, `reminders`, `browser`, the artifact metadata (and `artifacts read` of browser thumbnails, page previews and approved images) and the configuration
   families (`models`, `credentials`, `projects`, `schedules`, `search`), and
-  `reset-instance` (Settings → General → Reset instance). `shutdown`,
+  `reset-instance` (Settings → General → Reset instance; only a terminal's
+  `tavi reset` while the hub is on). `shutdown`,
   `recover` and `doctor` are refused by the bridge.
 - **The listener.** It binds the loopback literal, and with the hub on also
   each address `tavi hub status` shows; nothing else. A
@@ -3963,7 +3964,8 @@ owner then exits instead of serving again. An owner started with `--connection`
 and no `--model` named a stored connection, which the reset deleted: it serves
 again without `--connection`. With no owner, the directory is reset here under the
 ownership lock. Settings → General → **Reset instance** in `tavi ui` sends the
-same request after the person types `reset`.
+same request after the person types `reset`; while the hub is on it names this
+command instead.
 
 A memory provider other than the built-in that a workspace selects may keep an
 index of its own outside the directory: the reset cannot reach it, and

@@ -158,7 +158,9 @@ export const settings = {
   "settings.reset.region": "reset instance",
   "settings.reset.title": "Reset instance",
   "settings.reset.body":
-    "Deletes everything this instance keeps, in every workspace: chats, tasks, memory, schedules, reminders, settings, artifacts, every chat's working folder, saved credentials and API keys, installed plugins and logs, as if tavi had just been installed. Folders on your computer that a chat works in or attaches are not touched. Nothing is kept; run {backup} first for a copy. Or use {command}.",
+    "Deletes everything this instance keeps, in every workspace: chats, tasks, memory, schedules, reminders, settings, artifacts, every chat's working folder, saved credentials and API keys, installed plugins and logs, as if tavi had just been installed. Folders on your computer that a chat works in or attaches are not touched. Nothing is kept; run {backup} first for a copy.",
+  "settings.reset.or": "Or use {command}.",
+  "settings.reset.household": "People sign in to this Tavi, so only a terminal can reset it: {command}.",
   "settings.reset.resetting": "Resetting. The owner is restarting on an empty data directory, and this page reloads when it is back.",
   "settings.reset.open": "Reset instance…",
   "settings.reset.confirmTitle": "Reset this instance?",

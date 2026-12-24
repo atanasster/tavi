@@ -103,6 +103,38 @@ function owner(): { readonly client: SettingsClient } {
 }
 
 describe("the composer's model picker", () => {
+  it("names the model to a member, who picks none and is not sent to its settings", async () => {
+    const page = await mount(
+      <InWorkspace client={owner().client} admin={false}>
+        <ModelPicker target="openrouter/gpt-4.1-mini" onPick={async () => ({ ok: true, value: undefined })} onManage={() => undefined} />
+      </InWorkspace>,
+    );
+    expect(page.querySelector(".model-picker-controls")?.textContent).toBe("Chat model: gpt-4.1-mini");
+    expect(page.querySelector(".model-select")).toBeNull();
+    const specs = page.querySelector<HTMLButtonElement>("button")!;
+    await act(async () => specs.click());
+    expect(page.ownerDocument.querySelector(".model-info-popover")?.textContent).toContain("GPT-4.1 mini");
+    expect(page.ownerDocument.querySelector(".model-info-popover button")).toBeNull();
+    expect(page.ownerDocument.activeElement?.className).toBe("model-info-header");
+    expect(await violations(page.ownerDocument.querySelector(".model-info-popover")!)).toEqual([]);
+  });
+
+  it("says to a member why there is no model to name", async () => {
+    const named = async (request: SettingsClient["request"]) => {
+      const page = await mountSettled(
+        <InWorkspace client={{ request }} admin={false}>
+          <ModelPicker target={undefined} onPick={async () => ({ ok: true, value: undefined })} onManage={() => undefined} />
+        </InWorkspace>,
+      );
+      return page.querySelector(".model-picker-controls")?.textContent;
+    };
+    expect(await named(() => new Promise(() => undefined))).toBe("Chat model: Reading models…");
+    expect(await named(async () => ({ ok: false, error: { code: "INTERNAL", message: "no" } }) as never)).toBe(
+      "Chat model: Models unreadable",
+    );
+    expect(await named(owner().client.request)).toBe("Chat model: No model selected");
+  });
+
   it("tells the chat whether its model is on a local server, as the owner judges a connection, so photos are sized for it", async () => {
     const on = (baseUrl: string, localOnly: boolean): SettingsClient => ({
       request: async (_family, input) => {

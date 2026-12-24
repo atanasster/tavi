@@ -127,6 +127,14 @@ describe("a routine's status, as its page presents it", () => {
     const blocked = routineStatusView(detail({ status: "credential-blocked", activeRevision: 1 }, { status: "passed" }));
     expect(blocked.notice?.action).toEqual({ kind: "link", label: "Open credentials", href: settingsPath("credentials") });
     expect(blocked.checkReadiness).toBe(true);
+    // A member cannot open the household's credentials: they read who can fix it.
+    const forMember = routineStatusView(
+      detail({ status: "credential-blocked", activeRevision: 1 }, { status: "passed" }),
+      undefined,
+      false,
+    );
+    expect(forMember.notice?.detail).toContain("An admin of this Tavi can fix it");
+    expect(forMember.notice).not.toHaveProperty("action");
     const failing = routineStatusView(detail({ status: "paused-failures", activeRevision: 1 }, { status: "passed" }));
     expect(failing.notice?.action).toEqual({ kind: "readiness", label: "Check readiness" });
     expect(failing.checkReadiness).toBe(true);

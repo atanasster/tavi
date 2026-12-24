@@ -9,6 +9,7 @@ export const errors = {
   "error.owner.shuttingDown": "the owner is shutting down",
   "error.task.notFound": "Task {taskId} does not exist",
   "error.approval.notFound": "Approval {approvalId} does not exist",
+  "error.approval.alwaysAdminOnly": "Only an admin can allow it always: that holds for everyone here. Allow it once, or for this chat",
   "error.artifact.notFound": "File {artifactId} does not exist",
   "error.notice.notFound": "Notice {noticeId} does not exist",
   "error.ideas.mainAdminOnly": "Ideas are for the person who set Tavi up: they come from that person's own chats",
@@ -17,6 +18,7 @@ export const errors = {
   "error.task.homeNeverCancelled":
     "Home is never cancelled: stop its current turn instead, or erase its history with `tavi tasks history <id> forget --before <time>`",
   "error.access.notAllowedInWorkspace": "{principalId} is not allowed in workspace {workspaceId}",
+  "error.people.adminOnly": "Only an admin of this Tavi can do that",
   "error.people.deviceNotFound": "That device is already signed out",
   "error.people.noAccountYet": "{name} has no account yet: invite them first",
   "error.people.passwordTooCommon": "That password is one of the first anyone would try: three or four words together work well",
@@ -302,6 +304,7 @@ export const errors = {
   "error.schedule.finished":
     "{name} has finished: {spec} has no run left; move its once or until date later, or drop the until, to run it again",
   "error.schedule.notFoundIn": "no schedule {scheduleId} exists in workspace {workspaceId}",
+  "error.schedule.hostFolderAdminOnly": "Only an admin can point a schedule at a folder or a file of the computer Tavi runs on",
   "error.schedule.nameFixed": "Schedule names cannot be changed; create a new schedule instead.",
   "error.schedule.removedWhileUpdating": "schedule {scheduleId} was removed while it was being updated",
   "error.schedule.unknownTimezone": "{timezone} is not a known IANA time zone",

@@ -27,7 +27,7 @@ import { Confirm } from "../../ui/Confirm.js";
 import { Empty } from "../../ui/Empty.js";
 import { Failure, LoadError, Pending } from "../../ui/Parts.js";
 import { statusLabel } from "../../lib/format.js";
-import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import {
   decideSkill,
   editSkill,
@@ -201,6 +201,7 @@ function SkillRow({
   readonly onDecide: (decision: SkillDecision, activeVersion: string | undefined) => Promise<void>;
 }) {
   const t = useT();
+  const admin = useAdmin();
   // A proposal is listed once, under *Waiting for review*, not again here.
   const decided = entry.versions.filter((version) => version.reviewState !== "proposed");
   return (
@@ -214,7 +215,7 @@ function SkillRow({
         )}{" "}
         <span className="muted">· {skillUsageText(entry, translateCore)}</span>
         {entry.unused ? <strong>{t("center.skills.unused", { count: SKILL_UNUSED_DAYS })}</strong> : null}
-        {entry.active === undefined ? null : (
+        {!admin || entry.active === undefined ? null : (
           <Button variant="ghost" size="sm" onClick={() => void onDecide({ action: "disable", skillId: entry.skillId }, entry.active)}>
             {t("center.skills.disable")}
           </Button>
@@ -253,6 +254,7 @@ function SkillVersionViewer({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const timeZone = useTimeZone();
   const today = todayIn(timeZone);
   const body = useLoaded(() => skillBody(client, workspaceId, skillId, version), [workspaceId, skillId, version]);
@@ -275,8 +277,8 @@ function SkillVersionViewer({
   const proposal = stored?.manifest.proposal;
   const trace = useLoaded<SkillsTraceAnswer | undefined>(
     async () =>
-      proposal === undefined ? { ok: true as const, value: undefined } : await skillTrace(client, workspaceId, skillId, version),
-    [workspaceId, skillId, version, proposal === undefined],
+      proposal === undefined || !admin ? { ok: true as const, value: undefined } : await skillTrace(client, workspaceId, skillId, version),
+    [workspaceId, skillId, version, proposal === undefined, admin],
   );
   const untrusted = stored === undefined ? undefined : skillProposalUntrustedLine(stored, translateCore);
   const editedInto = stored === undefined ? undefined : skillProposalEditedInto(stored, shown.data?.versions ?? []);
@@ -368,7 +370,7 @@ function SkillVersionViewer({
             </p>
           )}
           <div className="soul-skill-actions">
-            {stored.reviewState === "proposed" ? (
+            {admin && stored.reviewState === "proposed" ? (
               <>
                 <Button
                   onClick={() =>
@@ -394,7 +396,7 @@ function SkillVersionViewer({
                 ) : null}
               </>
             ) : null}
-            {stored.reviewState === "approved" && active !== version ? (
+            {admin && stored.reviewState === "approved" && active !== version ? (
               everActive.has(version) ? (
                 <Button onClick={() => void onDecide({ action: "rollback", skillId, version }, active)}>
                   {t("center.skills.rollBack")}
@@ -411,6 +413,7 @@ function SkillVersionViewer({
               </Button>
             )}
           </div>
+          {admin || stored.reviewState !== "proposed" ? null : <p className="muted">{t("center.skills.adminDecides")}</p>}
           {said === undefined ? null : (
             <p className={said.failed ? "failure" : "muted"} role="status">
               {said.text}
@@ -484,7 +487,7 @@ function SkillVersionViewer({
               </div>
             </form>
           )}
-          {proposal === undefined ? null : <SkillTrace trace={trace.data} error={trace.error} />}
+          {proposal === undefined || !admin ? null : <SkillTrace trace={trace.data} error={trace.error} />}
           {answer.text === undefined ? (
             <Empty>{t("center.skills.unreadable")}</Empty>
           ) : diff === undefined ? (

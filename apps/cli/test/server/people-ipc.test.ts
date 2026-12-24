@@ -127,7 +127,7 @@ describe("signed in", () => {
 
 describe("who made a change", () => {
   it("is the person signed in, by name, and the front end for the main admin at the host", async () => {
-    const { terminal, bridge, join } = await hub(withSam);
+    const { terminal, bridge, join } = await hub(async (people) => await withSam(people, "admin"));
     const sam = await join("Sam");
     const actorAfter = async (from: typeof terminal, revision: number, caller?: IpcCaller) => {
       const text = `Answer in ${String(revision)} words.`;
@@ -150,10 +150,10 @@ describe("who made a change", () => {
     expect(await terminal.ask("mcp", on)).toMatchObject({ ok: true });
     for (const [command, payload] of [
       ["plugins", { action: "approve", pluginId: "acme.any", version: "1.0.0", inProcess: true }],
+      ["inspect", { action: "snapshot", taskId: "t" }],
       ["display", { action: "pair", name: "kitchen" }],
     ] as const)
       expect(await bridge.ask(command, payload, caller), command).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
-    expect(await bridge.ask("inspect", { action: "snapshot", taskId: "t" }, caller)).toMatchObject({ ok: false });
   });
 });
 

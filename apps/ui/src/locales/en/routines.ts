@@ -36,6 +36,8 @@ export const routines = {
   "routines.status.blockedTitle": "Research is blocked",
   "routines.status.blockedDetail":
     "A model or tool credential this routine uses is failing. Fix it in Settings; the routine resumes on its own once research works again.",
+  "routines.status.blockedDetailMember":
+    "A model or tool credential this routine uses is failing. An admin of this Tavi can fix it; the routine resumes on its own once research works again.",
   "routines.status.openCredentials": "Open credentials",
   "routines.status.completedTitle": "Completed",
   "routines.status.completedDetail": "Its triggers that end have all run their last time.",

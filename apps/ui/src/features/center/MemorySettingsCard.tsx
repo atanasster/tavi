@@ -7,6 +7,7 @@ import {
   MEMORY_AUTO_APPROVE_KINDS,
   MEMORY_LIMIT_BOUNDS,
   effectiveMemorySettings,
+  type WorkspaceSettingsAnswer,
 } from "@tavi/contracts";
 
 import { useLoaded } from "../../hooks/use-loaded.js";
@@ -66,6 +67,19 @@ export interface MemoryMode {
   readonly capture: string;
 }
 
+const memoryIn = (answer: Pick<WorkspaceSettingsAnswer, "effective" | "settings">) =>
+  answer.effective.memory ?? effectiveMemorySettings(answer.settings.memory);
+
+/** Tells `onMode` as the card does, for a page whose person may not change the settings. */
+export function MemoryModeReader({ onMode }: { readonly onMode: (mode: MemoryMode) => void }) {
+  const { client, workspaceId } = useWorkspace();
+  const { data } = useLoaded(() => loadMemorySettings(client, workspaceId), [client, workspaceId]);
+  useEffect(() => {
+    if (data !== undefined) onMode(memoryIn(data));
+  }, [data, onMode]);
+  return null;
+}
+
 export function MemorySettingsCard({
   onModels,
   onMode,
@@ -99,7 +113,7 @@ export function MemorySettingsCard({
   /** Personal memory's own embedding disclosure, waiting for the person's yes. */
   const [personalDisclosure, setPersonalDisclosure] = useState<Disclosure>();
   const id = useId();
-  const read = answer === undefined ? undefined : (answer.effective.memory ?? effectiveMemorySettings(answer.settings.memory));
+  const read = answer === undefined ? undefined : memoryIn(answer);
   const enabledNow = read?.enabled;
   const captureNow = read?.capture;
   useEffect(() => {

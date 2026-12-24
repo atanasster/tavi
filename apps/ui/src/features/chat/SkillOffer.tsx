@@ -13,7 +13,7 @@ import { readStored, writeStored } from "../../lib/storage.js";
 import { Button } from "../../ui/Button.js";
 import { Failure } from "../../ui/Parts.js";
 import { decideSkill, listSkills, requestSkillFocus } from "../center/skills-api.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import type { CanvasRun } from "./store/types.js";
 
 /**
@@ -101,6 +101,7 @@ export function SkillOfferCard({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const listed = useLoaded(() => listSkills(client, workspaceId), [workspaceId, taskId, revision]);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -170,9 +171,11 @@ export function SkillOfferCard({
               >
                 {t("chat.skillOffer.later")}
               </Button>
-              <Button variant="ghost" size="sm" disabled={busy || !connected} onClick={dismiss}>
-                {t("chat.skillOffer.dismiss")}
-              </Button>
+              {admin ? (
+                <Button variant="ghost" size="sm" disabled={busy || !connected} onClick={dismiss}>
+                  {t("chat.skillOffer.dismiss")}
+                </Button>
+              ) : null}
             </>
           )}
         </div>

@@ -29,7 +29,7 @@ import { evaluationWords, pausedDeliveryTarget, routineStatusView, type StatusNo
 import { Button } from "../../ui/Button.js";
 import type { UiKey } from "../../locales/en.js";
 import { AppLink } from "../shell/AppLink.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 
 /** What an action changed, once the owner took it, said of the routine `name`d. */
 function changedText(input: RoutineRequest, routineName: string | undefined): string {
@@ -167,6 +167,7 @@ export function RoutineOverview({
     });
   };
 
+  const admin = useAdmin();
   const value = current.data;
   const activeRevision = value?.routine.activeRevision ?? null;
   const latestRevision = value?.revision.revision;
@@ -183,7 +184,7 @@ export function RoutineOverview({
   else if (active.data !== undefined && active.data.revision.revision === activeRevision) activeSnapshot = active.data.revision.snapshot;
   const pausedTarget =
     value === undefined || activeSnapshot === undefined ? undefined : pausedDeliveryTarget(value.state, activeSnapshot.execution);
-  const view = value === undefined ? undefined : routineStatusView(value, pausedTarget);
+  const view = value === undefined ? undefined : routineStatusView(value, pausedTarget, admin);
   const noticeAction = (action: StatusNoticeAction) => {
     switch (action.kind) {
       case "link":

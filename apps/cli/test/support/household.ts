@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import type { IpcCaller, PeopleRepositoryPort, SignInEnterResult } from "@tavi/contracts";
+import type { IpcCaller, PeopleRepositoryPort, PersonRole, SignInEnterResult } from "@tavi/contracts";
 import { nodeScheduler, openConnection, openSocket, type Connection } from "@tavi/client/node";
 import { readDiscovery, readToken } from "@tavi/runtime";
 import { capture } from "@tavi/test-support";
@@ -102,14 +102,14 @@ export async function householdOf(directory: string, running: Running, options?:
   return { owner, terminal, bridge, signIn, join };
 }
 
-/** Sam, a member with an account beside the main admin's. */
+/** Sam, with an account beside the main admin's: a member, unless they are made an admin. */
 export const SAM = "p-sam";
-export const withSam = async (people: PeopleRepositoryPort): Promise<unknown> =>
+export const withSam = async (people: PeopleRepositoryPort, role: PersonRole = "member"): Promise<unknown> =>
   await people.add({
     workspaceId: "default",
     principalId: SAM,
     name: "Sam",
-    role: "member",
+    role,
     state: "active",
     now: "2026-03-01T00:00:00.000Z",
   });

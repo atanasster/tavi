@@ -10,6 +10,7 @@ import { KeySheet } from "./KeySheet.js";
 import type { Navigate } from "./route.js";
 import type { shellState } from "./shell.js";
 import type { useChatNavigation } from "./use-chat-navigation.js";
+import { useAdmin } from "./Workspace.js";
 
 /**
  * What sits over the canvas: the keyboard
@@ -53,6 +54,7 @@ export function ShellOverlays({
   readonly store: CanvasStore;
   readonly rereadTimer: MutableRefObject<number | undefined>;
 }) {
+  const admin = useAdmin();
   return (
     <>
       {sheet ? (
@@ -62,7 +64,7 @@ export function ShellOverlays({
           onAction={{
             newTask: newSession,
             settings: () => navigate((current) => ({ ...current, route: "settings" })),
-            models: () => navigate((current) => ({ ...current, route: "settings", view: "models" })),
+            ...(admin ? { models: () => navigate((current) => ({ ...current, route: "settings", view: "models" })) } : {}),
           }}
         />
       ) : null}

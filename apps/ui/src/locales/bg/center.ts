@@ -1396,6 +1396,7 @@ export const center = {
   "center.skills.approve": "Одобри",
   "center.skills.reject": "Отхвърли",
   "center.skills.edit": "Редактирай",
+  "center.skills.adminDecides": "Администратор на този Tavi решава дали да се използва.",
   "center.skills.regenerate": "Преработи с отзив",
   "center.skills.rollBack": "Върни към тази",
   "center.skills.activate": "Активирай",

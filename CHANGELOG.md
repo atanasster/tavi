@@ -20,6 +20,8 @@ change behaviour or stored data.
 - A sign-in page and an account button in the web UI while the hub is on, and
   Settings → My devices: where you are signed in, with each device signed out
   from there at once.
+- While the hub is on, only `tavi reset` in a terminal erases everything: Settings →
+  General says so instead of offering it.
 - `tavi service unit --ui`: a second unit that keeps the web UI running, so its
   sign-in page answers after a restart with no command typed. It runs
   `tavi ui --service`, which opens no browser, waits for the owner and always

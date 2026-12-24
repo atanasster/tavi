@@ -1,8 +1,8 @@
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
-import { SETTINGS_GROUPS, SETTINGS_VIEWS, type SettingsView } from "../shell/route.js";
+import { SETTINGS_GROUPS, SETTINGS_VIEWS, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useCurrentNavInView } from "../../ui/useCurrentNavInView.js";
 import { withParts } from "../../ui/with-parts.js";
 
@@ -12,7 +12,7 @@ import { withParts } from "../../ui/with-parts.js";
  * looks the same and, on a phone, becomes the same strip of tabs.
  */
 export function SettingsNav({
-  view,
+  view: named,
   ideas = false,
   devices = false,
   onView,
@@ -28,12 +28,16 @@ export function SettingsNav({
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
+  const admin = useAdmin();
+  const view = settingsViewFor(named, admin);
   useCurrentNavInView(view);
   const label = (value: SettingsView): string => SETTINGS_VIEWS.find((item) => item.value === value)?.label ?? value;
   return (
     <SidebarFrame panel="settings" className="center-nav settings-nav" onCollapse={onCollapse}>
       {SETTINGS_GROUPS.map((group) => {
-        const views = group.views.filter((value) => (ideas || value !== "ideas") && (devices || value !== "devices"));
+        const views = group.views.filter(
+          (value) => settingsViewFor(value, admin) === value && (ideas || value !== "ideas") && (devices || value !== "devices"),
+        );
         return views.length === 0 ? null : (
           <section key={group.label} className="settings-nav-group">
             <h3 className="settings-nav-heading">{group.label}</h3>

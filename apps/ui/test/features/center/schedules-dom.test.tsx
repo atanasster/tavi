@@ -551,6 +551,26 @@ it("sets, keeps and removes a pre-check, sending it only when it changed, and re
   expect(sent.at(-1)).toMatchObject({ action: "update", precheck: null });
 });
 
+it("offers a member no file of the computer to watch, but shows one a schedule has already", async () => {
+  const { client } = recordingClient();
+  const kinds = async (initial: ScheduleRecord): Promise<readonly string[]> => {
+    const page = await mount(
+      <InWorkspace client={client} admin={false}>
+        <ScheduleForm client={client} workspaceId="default" initial={initial} onClose={() => {}} onSaved={() => {}} />
+      </InWorkspace>,
+    );
+    const select = page.querySelector<HTMLElement>('[aria-label="Schedule pre-check"]')!;
+    await act(async () => select.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    const shown = [...page.querySelectorAll('[role="option"]')].map((option) => option.textContent ?? "");
+    act(() => root?.unmount());
+    return shown;
+  };
+  const always = "Always: no pre-check";
+  expect(await kinds(record)).toEqual([always, "A page changed", "A feed has new items"]);
+  const watched: ScheduleRecord = { ...record, precheck: { kind: "file-changed", target: "/notes/today.md" } };
+  expect(await kinds(watched)).toEqual([always, "A page changed", "A feed has new items", "A file changed"]);
+});
+
 it("makes a schedule with a pre-check a watcher that checks every few hours, and stops it, sending it only when it changed", async () => {
   const sent: Record<string, unknown>[] = [];
   const client = writes(sent);

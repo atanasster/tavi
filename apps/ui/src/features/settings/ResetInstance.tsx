@@ -17,7 +17,14 @@ import { withParts } from "../../ui/with-parts.js";
  * first; the owner then stops, deletes and starts again on the empty
  * directory, and the page starts over once it is back.
  */
-export function ResetInstance({ onReset }: { readonly onReset?: (() => void) | undefined }) {
+export function ResetInstance({
+  onReset,
+  household = false,
+}: {
+  readonly onReset?: (() => void) | undefined;
+  /** People sign in to this Tavi: erasing everybody's things is left to a terminal. */
+  readonly household?: boolean | undefined;
+}) {
   const t = useT();
   const { client } = useWorkspace();
   const [open, setOpen] = useState(false);
@@ -35,12 +42,12 @@ export function ResetInstance({ onReset }: { readonly onReset?: (() => void) | u
       <section className="danger-zone" aria-label={t("settings.reset.region")}>
         <h2>{t("settings.reset.title")}</h2>
         <p>
-          {withParts(t("settings.reset.body"), {
-            backup: <Command>tavi backup</Command>,
-            command: <Command>tavi reset --yes</Command>,
-          })}
+          {withParts(t("settings.reset.body"), { backup: <Command>tavi backup</Command> })}{" "}
+          {household ? null : withParts(t("settings.reset.or"), { command: <Command>tavi reset --yes</Command> })}
         </p>
-        {resetting ? (
+        {household ? (
+          <p className="muted">{withParts(t("settings.reset.household"), { command: <Command>tavi reset --yes</Command> })}</p>
+        ) : resetting ? (
           <p className="muted" role="status">
             {t("settings.reset.resetting")}
           </p>

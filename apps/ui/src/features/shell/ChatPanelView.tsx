@@ -22,7 +22,7 @@ import { lazyModule } from "../../ui/lazy-module.js";
 import { Pending } from "../../ui/Parts.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 
-import { useWorkspace } from "./Workspace.js";
+import { useAdmin, useWorkspace } from "./Workspace.js";
 
 // The tabs other than Activity (the one a chat opens on) are each their own chunk, fetched the first time one is shown.
 const scheduleTab = lazyModule(() => import("../chat-panel/Schedule.js").then((module) => module.Schedule));
@@ -121,6 +121,7 @@ export function ChatPanelView({
   readonly navigate: ReturnType<typeof usePageRoute>["navigate"];
 }) {
   const { workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const { follow, openSection, openReminder, openRoutine, openSchedule } = nav;
   const {
     liveClient,
@@ -271,7 +272,7 @@ export function ChatPanelView({
                 editable={chatEditable}
                 draft={draftInstructions}
                 onDraft={setDraftInstructions}
-                onSettings={() => navigate((now) => ({ ...now, route: "settings", view: "system-prompt" }))}
+                onSettings={admin ? () => navigate((now) => ({ ...now, route: "settings", view: "system-prompt" })) : undefined}
                 onSoul={sections.includes("identity") ? () => openSection("identity") : undefined}
                 onOpenTask={(taskId) => void follow(taskId)}
                 onSaved={chatChanged}

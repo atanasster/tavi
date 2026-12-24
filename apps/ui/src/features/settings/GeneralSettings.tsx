@@ -43,11 +43,14 @@ import { withParts } from "../../ui/with-parts.js";
 export function GeneralSettings({
   onReset,
   onRunSetup,
+  household,
 }: {
   /** The owner accepted a reset: the page starts over once it is back. */
   readonly onReset?: (() => void) | undefined;
   /** Setup's every step again (`/welcome?all=1`, the canvas's `tavi setup`); absent where the owner offers no setup. */
   readonly onRunSetup?: (() => void) | undefined;
+  /** People sign in to this Tavi. */
+  readonly household?: boolean | undefined;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
@@ -157,7 +160,7 @@ export function GeneralSettings({
       {data.effective.redactToolResults === undefined ? null : <ToolResultRedaction answer={data} busy={busy} run={run} />}
       {data.effective.videoEnabled === undefined || off("tavi.video") ? null : <VideoTools answer={data} busy={busy} run={run} />}
       {off("tavi.browser") ? null : <BrowserProfile busy={busy} run={run} />}
-      <ResetInstance onReset={onReset} />
+      <ResetInstance onReset={onReset} household={household} />
     </section>
   );
 }

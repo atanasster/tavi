@@ -189,6 +189,20 @@ describe("the folder chip", () => {
     expect(chip(page)?.title).toContain("/home/me/project");
   });
 
+  it("shows a member the folders and Reset, and leaves changing them to an admin", async () => {
+    const { client } = owner({ view: hostView });
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default" admin={false}>
+        <FolderChip taskId="t1" canBrowse={false} />
+      </InWorkspace>,
+    );
+    await click(chip(page));
+    const labels = [...page.querySelectorAll(".folder-panel button")].map((node) => node.textContent);
+    expect(labels).toContain("docs");
+    expect(labels).toContain("Reset…");
+    for (const label of ["Attach a folder…", "Detach", "Work in Chat files"]) expect(labels, label).not.toContain(label);
+  });
+
   it("offers Reset beside a folder that is gone, which resets it without a terminal (decision j)", async () => {
     const { client, sent } = owner({ view: goneView });
     const page = await mount(

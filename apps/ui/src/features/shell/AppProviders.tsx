@@ -17,6 +17,7 @@ export function AppProviders({
   workspaceId,
   timeZone,
   person,
+  admin,
   people,
   takeover,
   covered,
@@ -32,6 +33,7 @@ export function AppProviders({
   readonly workspaceId: string;
   readonly timeZone: string | undefined;
   readonly person: string | undefined;
+  readonly admin: boolean;
   readonly people: Readonly<Record<string, string>> | undefined;
   readonly takeover: TakeoverActions | undefined;
   /** A takeover is open over the page: plugin frames under it stand down. */
@@ -51,7 +53,14 @@ export function AppProviders({
           <CenterHeartbeatSlotContext.Provider value={centerHeartbeat}>
             <PluginFramesCoveredContext.Provider value={covered}>
               <OpenChatContext.Provider value={openChat}>
-                <WorkspaceProvider client={client} workspaceId={workspaceId} timeZone={timeZone} person={person} people={people}>
+                <WorkspaceProvider
+                  client={client}
+                  workspaceId={workspaceId}
+                  timeZone={timeZone}
+                  person={person}
+                  admin={admin}
+                  people={people}
+                >
                   <ConnectCardContext.Provider value={connectCards}>
                     <PreviewImageContext.Provider value={readPreview}>
                       <FillDownloadContext.Provider value={downloadFilled}>{children}</FillDownloadContext.Provider>

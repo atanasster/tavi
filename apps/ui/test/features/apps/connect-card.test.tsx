@@ -11,6 +11,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { ONBOARDING_CHANGED_EVENT } from "../../../src/features/welcome/onboarding-api.js";
 import { ToolGroup } from "../../../src/features/transcript/ToolCards.js";
 import { clickSettled as click, settle } from "../../support/dom.js";
+import { InWorkspace } from "../../support/workspace.js";
 
 /** The connect card in a chat. */
 
@@ -63,14 +64,16 @@ const calendar: ConnectableApp = {
 };
 
 /** The Calendar card for a task waiting on its account, mounted on its own. */
-async function waitCard(client: SettingsClient, ask: Parameters<typeof ConnectCard>[0]["ask"]): Promise<HTMLElement> {
+async function waitCard(client: SettingsClient, ask: Parameters<typeof ConnectCard>[0]["ask"], admin = true): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () =>
     root?.render(
       <ConnectCardContext.Provider value={{ client, workspaceId: "default", onContinue: () => undefined, onDiscover: () => undefined }}>
-        <ConnectCard ask={ask} />
+        <InWorkspace client={client} admin={admin}>
+          <ConnectCard ask={ask} />
+        </InWorkspace>
       </ConnectCardContext.Provider>,
     ),
   );
@@ -251,6 +254,14 @@ describe("the connect card", () => {
     });
     expect(card.textContent).toContain("Tavi goes on without Calendar.");
     expect((button(card, "Connect") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("leaves connecting to an admin, and Not now to the person whose task waits", async () => {
+    const { client } = owner();
+    const request = { appName: "Calendar", accountId: "mcp.cal", reason: "", health: "needs-sign-in" as const };
+    const card = await waitCard(client, { kind: "wait", waitId: "w1", request }, false);
+    expect(card.textContent).toContain("An admin of this Tavi can connect it.");
+    expect([...card.querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Not now"]);
   });
 
   it("asks for a first sign-in, not again, for an account never signed in (QA 2091)", async () => {

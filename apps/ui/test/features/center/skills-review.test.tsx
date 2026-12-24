@@ -109,6 +109,20 @@ const openProposal = async (page: HTMLElement): Promise<void> => {
 };
 
 describe("reviewing an agent's skill proposal", () => {
+  it("shows a member its text, offers no decision, and does not ask what the task did", async () => {
+    const { client, asked } = owner([proposal()]);
+    const page = await mount(
+      <InWorkspace client={client} admin={false}>
+        <SkillsPane revision={0} />
+      </InWorkspace>,
+    );
+    await openProposal(page);
+    expect(page.querySelector(".soul-skill-body")?.textContent).toContain("1. Gather.");
+    expect(page.querySelector(".soul-skill-viewer")?.textContent).toContain("An admin of this Tavi decides whether to use it.");
+    for (const label of ["Approve", "Reject", "Edit"]) expect(button(page, label), label).toBeUndefined();
+    expect(asked.map(({ payload }) => payload["action"])).not.toContain("trace");
+  });
+
   it("shows the source task's tool calls, condensed", async () => {
     const { client } = owner([proposal()]);
     const page = await mount(

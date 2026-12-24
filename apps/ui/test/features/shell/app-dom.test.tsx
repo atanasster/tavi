@@ -12,6 +12,7 @@ import { connectSheetReady } from "../../../src/features/apps/ConnectCard.js";
 import { chatPartsReady } from "../../../src/features/shell/ChatMain.js";
 import { panelTabsReady } from "../../../src/features/shell/ChatPanelView.js";
 import { pageRoutesReady } from "../../../src/features/shell/PageRoute.js";
+import { ACCOUNT_RETRY_MS } from "../../../src/features/shell/account.js";
 import { takeoverReady } from "../../../src/features/takeover/TakeoverOverlay.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
@@ -2829,5 +2830,87 @@ describe("the shell, for assistive technology", () => {
     await click([...page.querySelectorAll(".bar .view")].find((button) => button.textContent === "Settings"));
     expect(document.title).toMatch(/Settings – Models – tavi$/);
     expect(await violations(page)).toEqual([]);
+  });
+});
+
+describe("a page somebody is signed in on", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
+
+  type Answer = { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { code: string; message: string } };
+  const signedIn = (role: "admin" | "member", primary = false): Answer => ({
+    ok: true,
+    result: { person: { principalId: "p-1", name: "Ana", role, primary, state: "active" } },
+  });
+
+  /** The page opened at `path`, with an owner that says whose it is when `answer` is called, and answers nothing else. */
+  async function openAt(path: string, connection: CanvasState["connection"] = "ready") {
+    window.history.replaceState(null, "", path);
+    const waiting: ((answer: Answer) => void)[] = [];
+    const asked: string[] = [];
+    const client = {
+      features: ["center", "ideas", "onboarding", "people", "models"],
+      request: (command: string) => {
+        asked.push(command);
+        return new Promise<Answer>((resolve) => {
+          if (command === "people") waiting.push(resolve);
+        });
+      },
+    } as unknown as SettingsClient;
+    const { store, publish } = fakeStore({ connection: "ready", runs: [] });
+    const account = { signOut: async () => ({ ok: true as const, value: undefined }) };
+    const page = await mount(<App store={store} client={client} workspaceId="default" navigation={window} account={account} />);
+    if (connection !== "ready") await act(async () => publish({ connection, runs: [] }));
+    const answer = async (given: Answer): Promise<void> => {
+      await act(async () => waiting.shift()?.(given));
+      await flush();
+    };
+    return { page, asked, answer, waiting: () => waiting.length };
+  }
+
+  it.each(["/ideas", "/welcome", "/settings/models"])(
+    "waits at %s until the owner says whose page it is, asking for nothing of an admin's",
+    async (path) => {
+      const { page, asked } = await openAt(path);
+      expect(page.querySelector("main")?.textContent).toBe("Loading…");
+      expect(asked.filter((command) => ["ideas", "onboarding", "credentials"].includes(command))).toEqual([]);
+    },
+  );
+
+  it("shows an admin what an address names, and a member the chat in place of a page that is not theirs", async () => {
+    for (const [path, person, title] of [
+      ["/settings/models", signedIn("admin"), /Settings – Models/],
+      ["/settings/models", signedIn("member"), /Settings – My devices/],
+      ["/welcome", signedIn("member"), /^Chat/],
+      ["/ideas", signedIn("member"), /^Chat/],
+      // Ideas are the main admin's alone.
+      ["/ideas", signedIn("admin"), /^Chat/],
+      ["/ideas", signedIn("admin", true), /^Ideas/],
+    ] as const) {
+      const { page, answer } = await openAt(path);
+      await answer(person);
+      expect(document.title, `${path} ${JSON.stringify(person)}`).toMatch(title);
+      expect(page.textContent).not.toContain("tavi serve");
+      unmountAll();
+    }
+  });
+
+  it("says that it could not learn whose page it is, and asks again by itself", async () => {
+    vi.useFakeTimers();
+    const { page, answer, waiting } = await openAt("/settings/models");
+    await answer({ ok: false, error: { code: "TIMEOUT", message: "The owner is busy" } });
+    expect(page.querySelector("main")?.textContent).toContain("The owner is busy");
+    expect(waiting()).toBe(0);
+    await act(async () => vi.advanceTimersByTime(ACCOUNT_RETRY_MS));
+    expect(waiting()).toBe(1);
+    await answer(signedIn("admin"));
+    expect(document.title).toMatch(/Settings – Models/);
+  });
+
+  it("goes on waiting while the owner is away, rather than show an admin a member's Settings", async () => {
+    const { page } = await openAt("/settings/models", "reconnecting");
+    expect(page.querySelector("main")?.textContent).toBe("Loading…");
   });
 });

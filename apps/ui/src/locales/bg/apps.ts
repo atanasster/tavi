@@ -245,6 +245,7 @@ export const apps = {
   "apps.card.addAndConnect": "Добави и свържи",
   "apps.card.connectButton": "Свържи",
   "apps.card.notNow": "Не сега",
+  "apps.card.adminConnects": "Администратор на този Tavi може да го свърже.",
   "apps.card.goesOnWith": "Продължавам с {app}.",
   "apps.card.continue": "Продължи",
   // ConnectSheet

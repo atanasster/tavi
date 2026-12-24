@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { TaviError } from "@tavi/contracts";
+import { TaviError, type ModelPort } from "@tavi/contracts";
 import { launchChromium } from "@tavi/plugin-browser/chromium";
 import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { builtCanvasDirectory } from "../../src/canvas-directory.js";
 import { startUiBridge, type UiBridge } from "../../src/server/ui-bridge.js";
+import { householdOf, withSam } from "../support/household.js";
 import { hubOwner, PASSWORD, type HubOwner } from "../support/hub-owner.js";
 
 /**
@@ -72,14 +73,43 @@ const heading = async (page: Page, text: string): Promise<void> => {
   await page.getByRole("heading", { level: 1, name: text }).waitFor();
 };
 
-async function signIn(page: Page): Promise<void> {
+async function signIn(page: Page, who = "Admin"): Promise<void> {
   await page.locator('input[type="password"]').waitFor();
   // Where the browser knows the name it is picked already, and the field only holds it for a password manager.
   const name = page.locator('input[name="username"]:not([readonly])');
-  if ((await name.count()) > 0) await name.fill("Admin");
+  if ((await name.count()) > 0) await name.fill(who);
   await page.locator('input[type="password"]').fill(PASSWORD);
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Account: Admin" }).waitFor();
+  await page.getByRole("button", { name: `Account: ${who}` }).waitFor();
+}
+
+const greeting: ModelPort = {
+  stream: async ({ attemptId }) => ({ status: "completed", attemptId, text: "hello from the model", toolCalls: [], usage: {} }),
+};
+
+/** The bridge at the page of a home Sam lives in, as an admin or a member. */
+async function homeOfTwo(role: "admin" | "member"): Promise<UiBridge> {
+  const directory = directories.create();
+  const { join: joinHome } = await householdOf(directory, running, {
+    prepare: async (people) => await withSam(people, role),
+    overrides: { modelOverride: greeting },
+  });
+  await joinHome("Sam");
+  if (canvas === undefined) throw new Error("no canvas");
+  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas });
+  running.push(() => bridge.close());
+  return bridge;
+}
+
+/** Every request of the page's the owner would not run for its person, as it answered. */
+function refusals(page: Page): readonly string[] {
+  const refused: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framereceived", ({ payload }) => {
+      if (String(payload).includes('"NOT_AUTHORIZED"')) refused.push(String(payload));
+    }),
+  );
+  return refused;
 }
 
 describe("signing in to the web UI in a browser", () => {
@@ -190,6 +220,52 @@ describe("signing in to the web UI in a browser", () => {
     await other.keyboard.press("Enter");
     await other.getByRole("button", { name: "Account: Ana" }).waitFor();
     await other.waitForURL(/\/welcome\/(?!who)/u);
+  }, 90_000);
+
+  it("gives a member their chats and their own pages, and asks the owner nothing it refuses them", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const bridge = await homeOfTwo("member");
+    const page = await (await browser()).newPage();
+    const refused = refusals(page);
+    await page.goto(bridge.origin);
+    await signIn(page, "Sam");
+    const prompt = page.locator("textarea").first();
+    await prompt.fill("hello");
+    await prompt.press("Enter");
+    await page.getByText("hello from the model").first().waitFor();
+    expect(await page.getByRole("button", { name: "Ideas" }).count()).toBe(0);
+    for (const section of ["activity", "approvals", "schedule", "heartbeat", "identity", "browser"]) {
+      await page.goto(`${bridge.origin}/center/${section}`);
+      await page.locator(".center-section").first().waitFor();
+      await page.waitForLoadState("networkidle");
+    }
+    // An address that names a page of the household's opens the member's own.
+    for (const view of ["models", "credentials", "permissions"]) {
+      await page.goto(`${bridge.origin}/settings/${view}`);
+      await heading(page, "My devices");
+      expect(await page.locator(".settings-nav .center-nav-item").allInnerTexts()).toEqual(["My devices"]);
+    }
+    await page.goto(`${bridge.origin}/welcome`);
+    await page.getByRole("button", { name: "Account: Sam" }).waitFor();
+    await delay(500);
+    expect(refused).toEqual([]);
+  }, 120_000);
+
+  it("gives another admin the household's settings", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const bridge = await homeOfTwo("admin");
+    const page = await (await browser()).newPage();
+    const refused = refusals(page);
+    await page.goto(bridge.origin);
+    await signIn(page, "Sam");
+    for (const [view, title] of [
+      ["models", "Models"],
+      ["credentials", "Credentials"],
+    ] as const) {
+      await page.goto(`${bridge.origin}/settings/${view}`);
+      await heading(page, title);
+    }
+    expect(refused).toEqual([]);
   }, 90_000);
 
   it("shows no account on a Tavi nobody signs in to, and asks for a terminal link", async ({ skip: skipTest }) => {

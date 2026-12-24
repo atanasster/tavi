@@ -23,6 +23,7 @@ import {
   type ReminderMonthly,
   type ReminderYearly,
   TaviError,
+  keyedError,
   formatReminderTime,
   nextOccurrence,
   parseScheduleWindow,
@@ -60,7 +61,15 @@ import { OFFER_READ_REUSE_MS, recentRead } from "../../shared/recent-read.js";
 import { cardWords } from "../approvals/card-words.js";
 import { reminderWhenText } from "../reminders/delivery.js";
 import { parseReminderMonthly, parseReminderYearly } from "../reminders/parse.js";
-import { composeSpec, fireTimeText, resolveSchedule, setScheduleEnabled, writeSchedule, type ScheduleFireNow } from "./actions.js";
+import {
+  composeSpec,
+  fireTimeText,
+  resolveSchedule,
+  setScheduleEnabled,
+  writeSchedule,
+  type ScheduleFireNow,
+  type ScheduleWriteChecks,
+} from "./actions.js";
 import type { ScheduleWebhookIds } from "./webhook.js";
 
 export interface ScheduleToolOptions {
@@ -75,6 +84,8 @@ export interface ScheduleToolOptions {
   readonly fireInFlight: (scheduleId: string) => boolean;
   /** The owner's `--fs-root` rule for a `file-changed` pre-check's file; absent where none can be saved. */
   readonly precheckFile?: (path: string) => string;
+  /** Whether a person may have a schedule look at a file of the computer: an admin's to say in a household. Absent: anyone may. */
+  readonly mayNameHostFile?: (workspaceId: string, principalId: string) => Promise<boolean>;
   /** The owner's site profiles for a page or feed pre-check's address; absent where none are held. */
   readonly precheckSite?: (workspaceId: string, url: string) => Promise<string | undefined>;
   /** Fire a schedule now, as `tavi schedules run-now` does on the owner; absent where nothing can fire it. */
@@ -389,9 +400,12 @@ export function writingPatterns(patterns: readonly string[], tools: readonly Too
 }
 
 export function registerScheduleTools(registry: ToolRegistry, options: ScheduleToolOptions): void {
-  const writeChecks = {
-    ...(options.precheckFile === undefined ? {} : { precheckFile: options.precheckFile }),
-    ...(options.precheckSite === undefined ? {} : { precheckSite: options.precheckSite }),
+  const refusedHostFile = (): never => {
+    throw keyedError("NOT_AUTHORIZED", "error.schedule.hostFolderAdminOnly");
+  };
+  const writeChecksFor = async ({ workspaceId, principalId }: InvocationContext): Promise<ScheduleWriteChecks> => {
+    const allowed = (await options.mayNameHostFile?.(workspaceId, principalId)) ?? true;
+    return definedOnly({ precheckFile: allowed ? options.precheckFile : refusedHostFile, precheckSite: options.precheckSite });
   };
   /** A schedule of this workspace that these tools may change, or why not. */
   const changeable = async (workspaceId: string, reference: string): Promise<ScheduleRecord> => {
@@ -666,7 +680,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
           }),
         },
         options.now(),
-        writeChecks,
+        await writeChecksFor(context),
       );
       await remember(workspaceId);
       return summary(created, false);
@@ -785,7 +799,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
           }),
         },
         options.now(),
-        writeChecks,
+        await writeChecksFor(context),
       );
       await remember(context.workspaceId);
       return summary(updated, false);

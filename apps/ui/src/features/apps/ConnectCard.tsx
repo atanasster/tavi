@@ -10,7 +10,7 @@ import { Failure } from "../../ui/Parts.js";
 import { appActions } from "./apps-api.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
-import { useTimeZone } from "../shell/Workspace.js";
+import { useAdmin, useTimeZone } from "../shell/Workspace.js";
 import { loadFlow, loadStatus, ONBOARDING_CHANGED_EVENT } from "../welcome/onboarding-api.js";
 import { Button } from "../../ui/Button.js";
 import { lazyModule } from "../../ui/lazy-module.js";
@@ -162,6 +162,7 @@ export function ConnectCard({ ask }: { readonly ask: ConnectAsk }) {
 function ConnectCardFor({ page, ask }: { readonly page: ConnectCardPage; readonly ask: ConnectAsk }) {
   const t = useT();
   const timeZone = useTimeZone();
+  const admin = useAdmin();
   const request = ask.kind === "request" ? ask.request : undefined;
   // The app as the owner holds it now, found by the plugin that failed or the app the agent named.
   const { data, error } = useLoaded(() => appActions.list(page.client, page.workspaceId));
@@ -273,8 +274,9 @@ function ConnectCardFor({ page, ask }: { readonly page: ConnectCardPage; readonl
               {t("apps.card.goesOnWithout", { app: name })}
             </p>
           ) : null}
+          {admin ? null : <p className="meta-sm">{t("apps.card.adminConnects")}</p>}
           <div className="actions">
-            {request?.installed === false ? (
+            {!admin ? null : request?.installed === false ? (
               <Button variant="primary" size="sm" onClick={() => page.onDiscover(name)}>
                 {t("apps.card.addAndConnect")}
               </Button>

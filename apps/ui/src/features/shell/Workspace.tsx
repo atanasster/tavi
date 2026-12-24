@@ -15,18 +15,21 @@ export const MAIN_ADMIN = "operator";
 
 const PersonContext = createContext<string>(MAIN_ADMIN);
 
+const AdminContext = createContext(true);
+
 type PeopleNames = Readonly<Record<string, string>>;
 const PeopleContext = createContext<PeopleNames | undefined>(undefined);
 
 /** The workspace's time zone (its settings' `timezone`); undefined until known, which formats in the browser's own. */
 export const TimeZoneContext = createContext<string | undefined>(undefined);
 
-/** The client, the workspace, its time zone, its people and whom the page acts for, for every view under it: the shell provides them once. */
+/** The client, the workspace, its time zone, its people, whom the page acts for and whether they are an admin, for every view under it: the shell provides them once. */
 export function WorkspaceProvider({
   client,
   workspaceId,
   timeZone,
   person = MAIN_ADMIN,
+  admin = true,
   people,
   children,
 }: {
@@ -34,6 +37,7 @@ export function WorkspaceProvider({
   readonly workspaceId: string;
   readonly timeZone: string | undefined;
   readonly person?: string | undefined;
+  readonly admin?: boolean | undefined;
   readonly people?: PeopleNames | undefined;
   readonly children: ReactNode;
 }) {
@@ -41,9 +45,11 @@ export function WorkspaceProvider({
   return (
     <WorkspaceContext.Provider value={workspace}>
       <PersonContext.Provider value={person}>
-        <PeopleContext.Provider value={people}>
-          <TimeZoneContext.Provider value={timeZone}>{children}</TimeZoneContext.Provider>
-        </PeopleContext.Provider>
+        <AdminContext.Provider value={admin}>
+          <PeopleContext.Provider value={people}>
+            <TimeZoneContext.Provider value={timeZone}>{children}</TimeZoneContext.Provider>
+          </PeopleContext.Provider>
+        </AdminContext.Provider>
       </PersonContext.Provider>
     </WorkspaceContext.Provider>
   );
@@ -69,4 +75,16 @@ export function usePeople(): PeopleNames | undefined {
 /** The principal the page acts for: "you", in what it says of who did something. */
 export function usePerson(): string {
   return useContext(PersonContext);
+}
+
+/** The scopes an approval can be given for by whoever answers it: "always" is a rule for the household, so an admin's. */
+export const scopesFor = <S extends string>(admin: boolean, scopes: readonly S[]): readonly S[] =>
+  admin ? scopes : scopes.filter((scope) => scope !== "always");
+
+/**
+ * Whether the page's person may change what the household shares: its models, apps, rules and settings.
+ * The owner refuses a member's request for those, so a view offers them to an admin only.
+ */
+export function useAdmin(): boolean {
+  return useContext(AdminContext);
 }

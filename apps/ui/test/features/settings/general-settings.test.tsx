@@ -454,6 +454,17 @@ describe("Reset instance in Settings → General", () => {
     expect(page.textContent).toContain("this page reloads when it is back");
   });
 
+  it("names the terminal's command where people sign in, and offers nothing to press", async () => {
+    const { client } = owner({});
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <GeneralSettings household />
+      </InWorkspace>,
+    );
+    expect(button(page, "Reset instance…")).toBeUndefined();
+    expect(page.querySelector(".danger-zone")?.textContent).toContain("only a terminal can reset it: tavi reset --yes.");
+  });
+
   it("sends nothing when cancelled", async () => {
     const { client, writes } = owner({});
     const page = await mount(

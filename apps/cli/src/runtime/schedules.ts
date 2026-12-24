@@ -28,6 +28,7 @@ import { createScheduleWebhookHandler, createScheduleWebhookIds } from "../featu
 import { createScheduleEmailTriggers } from "../features/schedules/email-trigger.js";
 import { createScheduleWatchers, scheduleWriteCount } from "../features/schedules/watchers.js";
 import { credentialKeyFile } from "../features/credentials/store.js";
+import { mayAdminister } from "../features/hub/mode.js";
 import { registerScheduleTools } from "../features/schedules/tools.js";
 import { registerTodoTools } from "../features/todos/tools.js";
 import { freeBytesAt } from "../shared/disk.js";
@@ -173,6 +174,7 @@ export function composeSchedules(composed: RoutinesContext) {
     routineOwners: (scheduleIds) => routines.scheduleOwners(scheduleIds),
     fireInFlight: scheduleFireInFlight,
     precheckFile,
+    mayNameHostFile: (workspaceId, principalId) => mayAdminister(store, persistencePort.repositories.people, workspaceId, principalId),
     precheckSite,
     runNow: fireScheduleManually,
     webhookIds: scheduleWebhookIds,

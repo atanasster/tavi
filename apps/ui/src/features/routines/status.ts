@@ -92,7 +92,12 @@ export function routineToggle(routine: Pick<RoutineRecord, "status" | "activeRev
  * published a report for yet (`topicNotice`, from `get`) says so, with a
  * preview to try it on its own topic.
  */
-export function routineStatusView(detail: RoutineDetail & { readonly topicNotice?: string }, pausedTarget?: string): RoutineStatusView {
+export function routineStatusView(
+  detail: RoutineDetail & { readonly topicNotice?: string },
+  pausedTarget?: string,
+  /** Whether the reader may open the household's settings; another is told who can. */
+  admin = true,
+): RoutineStatusView {
   const { routine, evaluation } = detail;
   const status = routine.status;
   const evaluated = routine.activeRevision !== null;
@@ -194,8 +199,12 @@ export function routineStatusView(detail: RoutineDetail & { readonly topicNotice
       notice: {
         tone: "warning",
         title: translateNow("routines.status.blockedTitle"),
-        detail: translateNow("routines.status.blockedDetail"),
-        action: { kind: "link", label: translateNow("routines.status.openCredentials"), href: settingsPath("credentials") },
+        ...(admin
+          ? {
+              detail: translateNow("routines.status.blockedDetail"),
+              action: { kind: "link", label: translateNow("routines.status.openCredentials"), href: settingsPath("credentials") },
+            }
+          : { detail: translateNow("routines.status.blockedDetailMember") }),
       },
     };
   }

@@ -99,7 +99,8 @@ export function Popover({
     if (event.key !== "Tab" || anchor === undefined) return;
     const inside = [...(box.current?.querySelectorAll<HTMLElement>("button, [href], input, [tabindex]:not([tabindex='-1'])") ?? [])];
     const edge = event.shiftKey ? inside[0] : inside.at(-1);
-    if (document.activeElement !== edge) return;
+    // One with nothing to stop at is left at once.
+    if (inside.length > 0 && document.activeElement !== edge) return;
     event.preventDefault();
     onClose("tab");
     const toggle = anchor.current;

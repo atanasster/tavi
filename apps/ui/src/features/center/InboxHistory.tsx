@@ -21,7 +21,7 @@ import {
   type VerdictFilter,
 } from "./inbox-model.js";
 import { manyPeople } from "./model.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useT } from "../../lib/i18n.js";
 
 const decidedAt = (item: ApprovalHistoryItem): string => item.decidedAt;
@@ -199,6 +199,7 @@ function HistoryRow({
   readonly onPermissions: (ruleId?: string) => void;
 }) {
   const t = useT();
+  const admin = useAdmin();
   const verdict = verdictOf(item.state);
   // A question answered before who and how were recorded names neither.
   const by = deciderLabel(item.decidedBy, people);
@@ -253,7 +254,7 @@ function HistoryRow({
         {item.kind === "approval" && item.scope !== undefined ? (
           <>
             <span className={`center-scope center-scope-${item.scope}`}>{SCOPE_LABELS[item.scope]}</span>
-            {item.scope === "always" && item.ruleId !== undefined ? (
+            {admin && item.scope === "always" && item.ruleId !== undefined ? (
               <div>
                 <AppLink
                   href={settingsPath("permissions", `rule-${encodeURIComponent(item.ruleId)}`)}

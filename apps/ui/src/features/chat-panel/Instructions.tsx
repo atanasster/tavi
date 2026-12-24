@@ -42,7 +42,8 @@ export function Instructions({
   /** A new chat's instructions, held by the page until its first message carries them. */
   readonly draft?: string | undefined;
   readonly onDraft?: ((text: string) => void) | undefined;
-  readonly onSettings: () => void;
+  /** Settings → System prompt; absent for a person who may not open it. */
+  readonly onSettings?: (() => void) | undefined;
   readonly onSoul?: (() => void) | undefined;
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   /** Told after a save the owner acknowledged, so what shows the chat's instructions elsewhere reads them again. */
@@ -74,9 +75,11 @@ export function Instructions({
       )}
       <Inherited version={`${version}|${saved}`} taskId={editable ? taskId : undefined} />
       <p className="chat-panel-links">
-        <Button variant="ghost" size="sm" onClick={onSettings}>
-          {t("chatPanel.instructions.settingsLink")}
-        </Button>
+        {onSettings === undefined ? null : (
+          <Button variant="ghost" size="sm" onClick={onSettings}>
+            {t("chatPanel.instructions.settingsLink")}
+          </Button>
+        )}
         {onSoul === undefined ? null : (
           <Button variant="ghost" size="sm" onClick={onSoul}>
             {t("chatPanel.instructions.soulLink")}

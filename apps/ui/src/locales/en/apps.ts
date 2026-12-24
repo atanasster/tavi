@@ -253,6 +253,7 @@ export const apps = {
   "apps.card.addAndConnect": "Add and connect",
   "apps.card.connectButton": "Connect",
   "apps.card.notNow": "Not now",
+  "apps.card.adminConnects": "An admin of this Tavi can connect it.",
   "apps.card.goesOnWith": "Tavi goes on with {app} now.",
   "apps.card.continue": "Continue",
   // ConnectSheet

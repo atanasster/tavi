@@ -14,7 +14,7 @@ import { translateNow, useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { MODEL_PICKER_EDGE_PX } from "../../lib/layout.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { reduceModelName } from "../../lib/model-name.js";
 
 /** A model's state as a badge's tone: a usable one plain, a capable one primary, one gone the destructive tone. */
@@ -50,7 +50,7 @@ function lifecycleSuffix(model: BrowsedModel): string {
  * The composer's model picker: the models every connection has discovered
  * (`models discover`, the catalog the Models view browses). What a pick does
  * is the caller's (`onPick`): the chat's own model, and the default for new
- * chats — its note shows beside the picker.
+ * chats — its note shows beside the picker. A member sees which model it is, and picks none.
  */
 export function ModelPicker({
   target,
@@ -77,6 +77,7 @@ export function ModelPicker({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const admin = useAdmin();
   const { data, error, reload } = useLoaded(() => loadModels(client, workspaceId));
   // A pick's note, with the chat it was made in, the model the chat had and the one picked: shown while that chat is
   // open and holds either (a refused pick leaves the old one), never under another chat or a new one (SER8 RT-UI-6).
@@ -160,7 +161,18 @@ export function ModelPicker({
   return (
     <div className="model-picker">
       <div className="model-picker-controls">
-        {models.length === 0 ? (
+        {!admin ? (
+          <span className="model-selector truncate" title={target}>
+            <span className="visually-hidden">{t("chat.model.label")}: </span>
+            {target !== undefined
+              ? reduceModelName(target)
+              : error !== undefined
+                ? t("chat.model.unreadable")
+                : data === undefined
+                  ? t("chat.model.reading")
+                  : t("chat.model.none")}
+          </span>
+        ) : models.length === 0 ? (
           <Button variant="ghost" size="sm" className="model-selector truncate" title={target} onClick={onManage}>
             {/* The model's own name ("gemini-3.8-flash"); the whole `connection/model` is the title. */}
             {error !== undefined
@@ -215,14 +227,14 @@ export function ModelPicker({
           anchor={infoButtonRef}
           anchoring={{ align: "end", edge: MODEL_PICKER_EDGE_PX }}
           deps={[target, selectedModel]}
-          // Opened, and placed: focus goes into it, so its button is the next stop rather than the page's last.
-          initialFocus="button"
+          // Opened, and placed: focus goes into it, so its button (its heading, where it has none) is the next stop rather than the page's last.
+          initialFocus={admin ? "button" : ".model-info-header"}
           onClose={(by) => {
             setInfoOpen(false);
             if (by === "escape") infoButtonRef.current?.focus();
           }}
         >
-          <div className="model-info-header">
+          <div className="model-info-header" tabIndex={-1}>
             <div className="model-info-title-row">
               <span className="model-info-title truncate">
                 {selectedModel?.displayName ??
@@ -277,20 +289,22 @@ export function ModelPicker({
             ) : null}
           </dl>
 
-          <div className="model-info-footer">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="model-info-manage-button"
-              onClick={() => {
-                setInfoOpen(false);
-                onManage();
-              }}
-            >
-              <Icon name="sliders" size="sm" />
-              <span>{t("chat.model.settings")}</span>
-            </Button>
-          </div>
+          {admin ? (
+            <div className="model-info-footer">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="model-info-manage-button"
+                onClick={() => {
+                  setInfoOpen(false);
+                  onManage();
+                }}
+              >
+                <Icon name="sliders" size="sm" />
+                <span>{t("chat.model.settings")}</span>
+              </Button>
+            </div>
+          ) : null}
         </Popover>
       ) : null}
     </div>

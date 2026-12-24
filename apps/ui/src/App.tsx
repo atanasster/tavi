@@ -22,14 +22,22 @@ import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
 import { useScrollToBrowserTool } from "./features/chat/use-scroll-to-browser-tool.js";
 import { NEED_TOAST_ID, useFaviconDot, useNeedNotifications } from "./features/needs/NeedNotify.js";
 import { usePluginSlots } from "./features/plugin-host/use-plugin-slots.js";
-import { useAccount, type AccountActions } from "./features/shell/account.js";
+import { pageOffers, useAccount, type AccountActions } from "./features/shell/account.js";
 import { AccountMenu } from "./features/shell/AccountMenu.js";
 import { AppProviders } from "./features/shell/AppProviders.js";
 import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
 import { PageRoute, retryPageRoutes } from "./features/shell/PageRoute.js";
 import { Bar } from "./features/shell/Bar.js";
-import { CENTER_SECTIONS, NO_SCHEDULE_PAGE, ROUTES, SETTINGS_VIEWS, usePageRoute, type PageNavigation } from "./features/shell/route.js";
+import {
+  CENTER_SECTIONS,
+  NO_SCHEDULE_PAGE,
+  ROUTES,
+  SETTINGS_VIEWS,
+  settingsViewFor,
+  usePageRoute,
+  type PageNavigation,
+} from "./features/shell/route.js";
 import { shellState } from "./features/shell/shell.js";
 import { useAddressedTask } from "./features/shell/use-addressed-task.js";
 import { useChatNavigation, type ChatPane } from "./features/shell/use-chat-navigation.js";
@@ -109,7 +117,8 @@ export function App({
   const phone = usePhone();
   usePhoneFold(phone, sidebar, setSidebar);
   const [sheet, setSheet] = useState(false);
-  const me = useAccount(client, account !== undefined && state.connection === "ready");
+  const { me, ...meRead } = useAccount(client, account !== undefined && state.connection === "ready");
+  const { known, admin, primary } = pageOffers(account, me);
   const [signOutFailure, setSignOutFailure] = useState<string>();
   const signOut = async (): Promise<void> => {
     const outcome = await account?.signOut();
@@ -199,6 +208,7 @@ export function App({
     client,
     state.connection,
     page.section,
+    { admin, primary },
   );
   const feed = useCenterFeed(client, workspaceId, centered);
   // The workspace's language, as the owner names it with each summary: a change made in
@@ -357,7 +367,9 @@ export function App({
   useTabTitle(waiting, !centered && (state.directory?.needsTruncated ?? false), [
     route === "welcome" ? t("app.tab.setup") : ROUTES.find((entry) => entry.value === route)?.label,
     route === "settings"
-      ? SETTINGS_VIEWS.find((entry) => entry.value === view)?.label
+      ? known
+        ? SETTINGS_VIEWS.find((entry) => entry.value === settingsViewFor(view, admin))?.label
+        : undefined
       : route === "center"
         ? CENTER_SECTIONS.find((entry) => entry.value === section)?.label
         : route === "chat"
@@ -365,6 +377,11 @@ export function App({
           : undefined,
   ]);
   useFaviconDot(waiting);
+  // An address of a page that is not this person's opens the chat.
+  const withheld = known && ((route === "welcome" && !admin) || (route === "ideas" && !primary));
+  useEffect(() => {
+    if (withheld) navigate((current) => ({ ...current, route: "chat", stepId: undefined, welcomeAll: undefined }), { replace: true });
+  }, [withheld, navigate]);
   // Setup is a page of its own: no chats beside it, no routes over it, no model strip under it.
   const setup = route === "welcome";
   // What arrives while the page is open says so.
@@ -417,6 +434,7 @@ export function App({
       timeZone={feed.summary?.timezone}
       people={feed.summary?.people}
       person={principal}
+      admin={admin}
       takeover={takeoverActions}
       covered={takeover !== undefined}
       centerBrowser={centerBrowser}
@@ -572,6 +590,7 @@ export function App({
                   offersSkills={offersSkills}
                   onboardingFrames={onboardingFrames}
                   account={account}
+                  unknown={known && !withheld ? undefined : meRead}
                   onModelsChanged={() => {
                     reloadTarget();
                     reloadChatModel();

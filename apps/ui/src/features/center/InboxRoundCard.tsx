@@ -7,6 +7,7 @@ import { confirmCallsText, REJECT_REASON_MAX } from "../chat/Approvals.js";
 import { AppLink } from "../shell/AppLink.js";
 import { useChannelNames } from "../shell/ChannelNames.js";
 import { taskPath } from "../shell/route.js";
+import { scopesFor, useAdmin } from "../shell/Workspace.js";
 import type { loadRoundCalls } from "./approvals-api.js";
 import { expiryLabel, scopeButton, type PendingRoundCard } from "./inbox-model.js";
 import { Button } from "../../ui/Button.js";
@@ -60,6 +61,7 @@ export function RoundCard({
 }) {
   const t = useT();
   const channels = useChannelNames();
+  const scopes = scopesFor(useAdmin(), card.allowedScopes);
   /** A critical round's approval, held for its second step. */
   const [armed, setArmed] = useState<RoundDecision>();
   /** The calls left unticked, when a round is decided per call. */
@@ -305,7 +307,7 @@ export function RoundCard({
               {t("center.roundCard.allowTicked")}
             </Button>
           ) : (
-            card.allowedScopes.map((scope, index) => (
+            scopes.map((scope, index) => (
               <Button
                 key={scope}
                 variant={index === 0 ? "primary" : undefined}
@@ -332,7 +334,7 @@ export function RoundCard({
           ) : null}
         </div>
       )}
-      {card.allowedScopes.includes("always") && armed === undefined ? (
+      {scopes.includes("always") && armed === undefined ? (
         <p className="center-card-hint meta">{t("center.roundCard.alwaysHint")}</p>
       ) : null}
       {outcome?.kind === "error" ? <Failure>{outcome.message}</Failure> : null}

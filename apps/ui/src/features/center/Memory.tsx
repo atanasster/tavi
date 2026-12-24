@@ -24,10 +24,10 @@ import { proposalsHeadline, Proposal, MemoryBulkDecide } from "./MemoryProposals
 import { recordKey, type Context } from "./MemoryRecord.js";
 import { RememberForm } from "./MemoryRememberForm.js";
 import { MemoryRow } from "./MemoryRow.js";
-import { MemorySettingsCard, type MemoryMode } from "./MemorySettingsCard.js";
+import { MemoryModeReader, MemorySettingsCard, type MemoryMode } from "./MemorySettingsCard.js";
 import { TidyUpSuggestions } from "./MemoryTidyUp.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 
 /**
  * The Memory pane: what the agent proposes
@@ -221,6 +221,7 @@ export function MemoryPane({
   const loaded = listed !== undefined && proposals !== undefined;
   /** Whether memory is on and proposes, as the settings card read it: the empty text says what will happen. */
   const [mode, setMode] = useState<MemoryMode>();
+  const admin = useAdmin();
   const nothing = loaded && records.length === 0 && (proposals?.length ?? 0) === 0 && query === "";
 
   return (
@@ -240,7 +241,7 @@ export function MemoryPane({
         </Button>
       </header>
 
-      <MemorySettingsCard onModels={onModels} onMode={setMode} />
+      {admin ? <MemorySettingsCard onModels={onModels} onMode={setMode} /> : <MemoryModeReader onMode={setMode} />}
 
       {remembering ? (
         <RememberForm
