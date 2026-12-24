@@ -189,6 +189,52 @@ describe("invites", () => {
     expect(repository.inviteByToken(digest("z"))).toBeUndefined();
   });
 
+  it("makes its account all or nothing", () => {
+    const repository = people();
+    const ref = { workspaceId: "default", principalId: "p-mira" };
+    repository.add({ ...ref, name: "Mira", role: "member", state: "no-sign-in", now: at(1) });
+    const given = { hash: "hash", now: at(4) };
+    const link = (letter: string, extra: object = {}) =>
+      repository.addInvite({
+        workspaceId: "default",
+        tokenSha256: digest(letter),
+        invite: { ...invite(`i-${letter}`, 9), ...extra } as never,
+      });
+
+    link("a");
+    // A name somebody has leaves no person, and the link as it was.
+    expect(() => repository.acceptInvite(digest("a"), { ...given, name: "mira", principalId: "p-leo" })).toThrow("already a person called");
+    expect(repository.inviteByToken(digest("a"))).toMatchObject({ usedAt: null });
+    expect(repository.get("default", "p-leo")).toBeUndefined();
+    expect(repository.acceptInvite(digest("a"), { ...given, name: "Leo", principalId: "p-leo" })).toMatchObject({
+      principalId: "p-leo",
+      name: "Leo",
+      state: "active",
+    });
+    expect(repository.passwordOf({ workspaceId: "default", principalId: "p-leo" })).toBe("hash");
+    expect(repository.acceptInvite(digest("a"), { ...given, name: "Ana", principalId: "p-ana" })).toBeUndefined();
+
+    // For somebody known, it is their own account it makes, once: not a second time, nor when they were removed since.
+    link("b", { principalId: "p-mira", name: "Mira", role: "admin" });
+    link("c", { principalId: "p-mira", name: "Mira" });
+    link("e", { principalId: "p-mira", name: "Mira" });
+    expect(repository.acceptInvite(digest("b"), { ...given, name: "Mira", principalId: "p-other" })).toMatchObject({
+      principalId: "p-mira",
+      role: "admin",
+      state: "active",
+    });
+    const second = { ...given, hash: "another", name: "Eve", principalId: "p-other" };
+    expect(repository.acceptInvite(digest("c"), second)).toBeUndefined();
+    expect(repository.get("default", "p-mira")).toMatchObject({ name: "Mira", role: "admin" });
+    expect(repository.passwordOf(ref)).toBe("hash");
+    repository.update(ref, { state: "removed", removedAt: at(5) });
+    expect(repository.acceptInvite(digest("e"), second)).toBeUndefined();
+
+    link("d", { kind: "reset", principalId: "p-leo", name: null, role: null });
+    expect(() => repository.acceptInvite(digest("d"), { ...given, name: "Ana", principalId: "p-ana" })).toThrow("makes no account");
+    expect(repository.inviteByToken(digest("d"))).toMatchObject({ usedAt: null });
+  });
+
   it("answers one of two who use it at the same moment", async () => {
     const databasePath = join(directories.create("tavi-people-"), "tavi.sqlite");
     // Two connections, as two workers would hold them.

@@ -72,6 +72,15 @@ interface PeopleRepositoryPortDefinition {
   openInvites(workspaceId: string, now: string): readonly Invite[];
   /** Use a link up. It answers for one caller only, however many ask at once: nothing once it is used, cancelled or past. */
   consumeInvite(tokenSha256: string, now: string): StoredInvite | undefined;
+  /**
+   * Use an invite up and make its account, all or nothing: someone new under `principalId`, or whom the invite names,
+   * who keeps their own. Nothing once it is used, cancelled or past, or whom it names has an account or was removed;
+   * `CONFLICT`, and the link still good, when the name is somebody else's here.
+   */
+  acceptInvite(
+    tokenSha256: string,
+    account: { readonly name: string; readonly hash: string; readonly principalId: string; readonly now: string },
+  ): Person | undefined;
   /** Withdraw a link; false when it was already used, or is not here. */
   cancelInvite(workspaceId: string, id: string, now: string): boolean;
 }

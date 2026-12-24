@@ -126,6 +126,8 @@ export const InviteSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...forKnownPerson, kind: z.literal("pair") }),
 ]);
 export type Invite = z.infer<typeof InviteSchema>;
+/** A link that makes an account. */
+export type InviteForPerson = Extract<Invite, { readonly kind: "invite" }>;
 
 /** The letters of a pairing's short code: consonants only, so no code spells a word. */
 export const SIGN_IN_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ";

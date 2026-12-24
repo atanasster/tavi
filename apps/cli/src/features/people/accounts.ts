@@ -3,6 +3,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { DatabaseClient } from "@tavi/runtime";
 
 import { openHub, type Hub } from "../hub/owner.js";
+import { createInvites, type Invites } from "./invites.js";
 import { createPeopleOwner, type PeopleOwner } from "./owner.js";
 import { openSignIns } from "./sign-ins.js";
 
@@ -13,19 +14,23 @@ export interface AccountsOptions {
   readonly onError: (message: string, error: unknown) => void;
   /** Told once the hub is turned on or off (`HubOptions.onMode`). */
   readonly onMode?: () => Promise<void>;
+  /** Told once somebody may act in the home who could not, or no longer may (`InvitesOptions.onPeople`). */
+  readonly onPeople?: () => Promise<void>;
 }
 
 export interface Accounts {
   readonly hub: Hub;
   readonly people: PeopleOwner;
+  readonly invites: Invites;
   readonly close: () => void;
 }
 
 /** The household's people, their sign-ins and how they reach Tavi, over one database: the owner's, or a command's with no owner running. */
-export async function openAccounts(store: DatabaseClient, { now, newId, onError, onMode }: AccountsOptions): Promise<Accounts> {
+export async function openAccounts(store: DatabaseClient, { now, newId, onError, onMode, onPeople }: AccountsOptions): Promise<Accounts> {
   const { people } = store.asPort().repositories;
   const workspaceId = DEFAULT_WORKSPACE_ID;
   const signIns = await openSignIns({ people, workspaceId, now: () => Date.parse(now()), newId: () => newId("sign-in"), onError });
+  const invites = createInvites({ people, workspaceId, signIns, now: () => Date.parse(now()), newId, ...definedOnly({ onPeople }) });
   const hub = await openHub({
     settings: {
       get: async (key) => await store.getMeta(key),
@@ -39,7 +44,8 @@ export async function openAccounts(store: DatabaseClient, { now, newId, onError,
   });
   return {
     hub,
-    people: createPeopleOwner({ people, workspaceId, signIns, hub, newId }),
+    people: createPeopleOwner({ people, workspaceId, signIns, invites, hub, newId }),
+    invites,
     close: () => {
       hub.close();
       signIns.close();

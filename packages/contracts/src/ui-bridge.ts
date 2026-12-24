@@ -3,6 +3,7 @@ import { z } from "zod";
 import { IdSchema } from "./ids.js";
 import { IPC_COMMANDS, type IpcCommand } from "./ipc.js";
 import { HUB_MODES, PasswordInputSchema } from "./hub-ipc.js";
+import { LinkTokenSchema } from "./people-ipc.js";
 import { PersonNameSchema } from "./people.js";
 import { TextRefSchema } from "./text-ref.js";
 
@@ -54,6 +55,10 @@ export const UI_SIGN_OUT_PATH = "/auth/sign-out";
 export const UI_AUTH_STATE_PATH = "/auth/state";
 /** A secret for one more tab of a browser that is signed in. */
 export const UI_TAB_PATH = "/auth/tab";
+/** What an invite's link says before it is answered: who made it, for whom, and until when it is good. */
+export const UI_LINK_PATH = "/auth/link";
+/** An invite's link, a name and a new password for an account, a sign-in's cookie and a secret. */
+export const UI_JOIN_PATH = "/auth/join";
 /** The header a state-changing HTTP request carries the session secret in. */
 export const UI_SECRET_HEADER = "x-tavi-secret";
 /** The session cookie's name. */
@@ -200,10 +205,16 @@ export type UiOwnerAnswer = z.infer<typeof UiOwnerAnswerSchema>;
 export const UiSignInRequestSchema = z.strictObject({ name: PersonNameSchema, password: PasswordInputSchema, keep: z.boolean() });
 export type UiSignInRequest = z.infer<typeof UiSignInRequestSchema>;
 
+/** `POST UI_LINK_PATH`'s body; its answer is a `LinkLook`. */
+export const UiLinkRequestSchema = z.strictObject({ token: LinkTokenSchema });
+/** `POST UI_JOIN_PATH`'s body. */
+export const UiJoinRequestSchema = UiSignInRequestSchema.extend({ token: LinkTokenSchema });
+export type UiJoinRequest = z.infer<typeof UiJoinRequestSchema>;
+
 /** Who a browser is signed in as. */
 const UiPersonSchema = z.object({ id: IdSchema, name: PersonNameSchema });
 
-/** The answer of `UI_SIGN_IN_PATH` and `UI_TAB_PATH`: a session's secret, and whose it is. */
+/** The answer of `UI_SIGN_IN_PATH`, `UI_JOIN_PATH` and `UI_TAB_PATH`: a session's secret, and whose it is. */
 export const UiSignedInAnswerSchema = UiSessionAnswerSchema.extend({ person: UiPersonSchema });
 export type UiSignedInAnswer = z.infer<typeof UiSignedInAnswerSchema>;
 

@@ -314,6 +314,29 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
     return row === undefined ? undefined : { ...toInvite(row), workspaceId: row.workspace_id };
   }
 
+  acceptInvite(
+    tokenSha256: string,
+    account: { readonly name: string; readonly hash: string; readonly principalId: string; readonly now: string },
+  ): Person | undefined {
+    const { name, hash, now } = account;
+    return this.#db().transaction(() => {
+      const invite = this.consumeInvite(tokenSha256, now);
+      if (invite === undefined) return undefined;
+      // Thrown, so the link is not used up.
+      if (invite.kind !== "invite") throw new TaviError("INVALID_INPUT", `a ${invite.kind} link makes no account`);
+      const { workspaceId, role } = invite;
+      const ref = { workspaceId, principalId: invite.principalId ?? account.principalId };
+      if (invite.principalId === null) this.add({ ...ref, name, role, state: "active", now });
+      else {
+        // They have an account by now, or were removed: the link is over, and changes nothing of theirs.
+        if (this.#existing(ref).state !== "no-sign-in") return undefined;
+        this.update(ref, { name, role, state: "active" });
+      }
+      this.changePassword(ref, { hash, now });
+      return this.#existing(ref);
+    })();
+  }
+
   cancelInvite(workspaceId: string, id: string, now: string): boolean {
     return (
       this.#db()

@@ -794,6 +794,7 @@ export async function serve(
       newId: (prefix) => runtime.clock.newId(prefix),
       onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
       onMode: async () => await peopleReadAgain(runtime, "the hub was turned on or off"),
+      onPeople: async () => await peopleReadAgain(runtime, "a change to the people with an account"),
     });
     state.shutdown.signal.addEventListener("abort", accounts.close, { once: true });
     state.accounts = accounts;

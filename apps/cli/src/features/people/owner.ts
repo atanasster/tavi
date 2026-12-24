@@ -6,6 +6,7 @@ import {
   type PeopleRepositoryPort,
   type PeopleSignInsResult,
   type Person,
+  type SignInEnterResult,
   type SignInPayload,
   type SignInStateResult,
 } from "@tavi/contracts";
@@ -14,7 +15,8 @@ import type { IpcConnection } from "@tavi/runtime";
 
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isPage, personCaller, type Caller } from "./caller.js";
-import { PASSWORD_PROBLEM_WORDS, passwordProblem } from "./passwords.js";
+import type { Invites } from "./invites.js";
+import { passwordRefusal } from "./passwords.js";
 import type { SignIns } from "./sign-ins.js";
 import type { Hub, HubServer } from "../hub/owner.js";
 
@@ -25,6 +27,7 @@ export interface PeopleOwnerOptions {
   readonly people: PeopleRepositoryPort;
   readonly workspaceId: string;
   readonly signIns: SignIns;
+  readonly invites: Invites;
   readonly hub: Hub;
   readonly newId: (prefix: string) => string;
 }
@@ -40,8 +43,15 @@ export interface PeopleOwner {
   ) => Promise<IpcAnswer<unknown>>;
 }
 
-export function createPeopleOwner({ people, workspaceId, signIns, hub, newId }: PeopleOwnerOptions): PeopleOwner {
+export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, newId }: PeopleOwnerOptions): PeopleOwner {
   const servers = new WeakMap<IpcConnection, HubServer>();
+  const hubOff = (): IpcRefusal => refuseKeyed("CONFLICT", "error.people.hubOff");
+  /** A sign-in just begun, unless the hub was turned off meanwhile: then it ends with the rest. */
+  const begun = async (result: SignInEnterResult): Promise<IpcAnswer<unknown>> => {
+    if (hub.mode() === "hub") return { ok: true, result };
+    await signIns.end(result.signIn.signInId);
+    return hubOff();
+  };
   /** Whom a request acts for: the person signed in, or, with none named, the main admin at the host's terminal. */
   const personOf = async (caller: Caller): Promise<Person | undefined> =>
     caller.via === "sign-in"
@@ -132,15 +142,20 @@ export function createPeopleOwner({ people, workspaceId, signIns, hub, newId }: 
           servers.get(connection)?.served(payload.revision, payload.origins);
           return { ok: true, result: {} };
         case "enter": {
-          if (hub.mode() === "solo") return refuseKeyed("CONFLICT", "error.people.hubOff");
+          if (hub.mode() === "solo") return hubOff();
           const entered = await signIns.enter(payload);
-          // Turned off while the password was checked: this one with the rest.
-          if (hub.mode() === "solo" && entered.kind === "in") {
-            await signIns.end(entered.result.signIn.signInId);
-            return refuseKeyed("CONFLICT", "error.people.hubOff");
-          }
-          if (entered.kind === "in") return { ok: true, result: entered.result };
+          if (entered.kind === "in") return await begun(entered.result);
           return entered.kind === "wait" ? waitRefusal(entered.forMs) : refuseKeyed("NOT_AUTHORIZED", "error.people.wrongSignIn");
+        }
+        case "look": {
+          if (hub.mode() === "solo") return hubOff();
+          const look = await invites.look(payload.token);
+          return "ok" in look ? look : { ok: true, result: look };
+        }
+        case "join": {
+          if (hub.mode() === "solo") return hubOff();
+          const joined = await invites.join(payload);
+          return "ok" in joined ? joined : await begun(joined);
         }
         case "resolve": {
           const signIn = hub.mode() === "hub" ? await signIns.resolve(payload.token) : undefined;
@@ -158,12 +173,4 @@ export function createPeopleOwner({ people, workspaceId, signIns, hub, newId }: 
 function waitRefusal(waitMs: number): IpcRefusal {
   const refusal = refuseKeyed(RATE_LIMITED, "error.people.wait", { seconds: Math.ceil(waitMs / 1000) });
   return { ok: false, error: { ...refusal.error, details: { retryAfterMs: Math.ceil(waitMs) } } };
-}
-
-/** Why a password will not do for the person of this name; nothing when it will. */
-export function passwordRefusal(password: string, name: string): IpcRefusal | undefined {
-  const problem = passwordProblem(password, [name]);
-  if (problem === undefined) return undefined;
-  const [key, said] = PASSWORD_PROBLEM_WORDS[problem];
-  return refuseKeyed("INVALID_INPUT", key, said);
 }

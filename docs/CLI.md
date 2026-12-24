@@ -1025,13 +1025,17 @@ process and a client of the owner: one IPC connection carries every tab.
   /auth/state` says whether there is anything to sign in to and who this browser
   is signed in as, and `POST /auth/sign-out` ends the browser's sign-in and any
   link's session it holds; it answers 503 when the owner could not be told, and
-  the device may still be listed. All four take the page's exact `Origin` only.
+  the device may still be listed. An invite's link carries its token after a `#`,
+  which a browser sends to no server: the page posts it to `POST /auth/link`,
+  which says who the invite is from and for, and then to `POST /auth/join` with a
+  name and a new password, which makes the account and signs its person in. All
+  six take the page's exact `Origin` only.
   With "Keep me signed in" a sign-in lasts thirty days from its last use, and its
   cookie is renewed each time a tab asks for a secret; without it the cookie goes
   when the browser is closed, and the sign-in ends after twelve hours. The owner keeps the sign-in,
   so it outlasts a restart of `tavi ui`; the bridge goes by the owner's answer
   about a cookie for thirty seconds, and closes a sign-in's tabs as soon as the
-  owner says it ended. Ten wrong passwords from one address, whatever the names,
+  owner says it ended. Ten wrong passwords or unknown links from one address, whatever the names,
   make it wait ten minutes, on top of each name's own wait
   ([IPC.md](IPC.md#who-a-request-is-from)).
 - **The page's paths.** Each route has its own path, so a refresh, a bookmark

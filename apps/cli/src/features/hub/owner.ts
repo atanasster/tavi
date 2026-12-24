@@ -16,7 +16,7 @@ import { serialLock } from "@tavi/node-kit";
 
 import { refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import { isPage, type Caller } from "../people/caller.js";
-import { passwordRefusal } from "../people/owner.js";
+import { passwordRefusal } from "../people/passwords.js";
 import type { SignIns } from "../people/sign-ins.js";
 import { HOST_ADDRESSES, homeAddresses, homeName, isPrivateAddress, type HostAddresses } from "./addresses.js";
 import { servedHosts } from "./hosts.js";

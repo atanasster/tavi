@@ -423,6 +423,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "inviteByToken",
     "openInvites",
     "consumeInvite",
+    "acceptInvite",
     "cancelInvite",
   ],
   needDeliveries: [

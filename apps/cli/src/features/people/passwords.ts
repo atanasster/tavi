@@ -2,6 +2,7 @@ import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { PASSWORD_MIN, TaviError } from "@tavi/contracts";
 
+import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isCommonPassword } from "./blocklist.js";
 
 /**
@@ -126,6 +127,14 @@ export const PASSWORD_PROBLEM_WORDS = {
   "too-long": ["error.people.passwordTooLong", { max: PASSWORD_MAX }],
   "too-common": ["error.people.passwordTooCommon", {}],
 } as const satisfies Record<PasswordProblem, readonly [string, Readonly<Record<string, number>>]>;
+
+/** Why a password will not do for the person of this name, as they are told it; nothing when it will. */
+export function passwordRefusal(password: string, name: string): IpcRefusal | undefined {
+  const problem = passwordProblem(password, [name]);
+  if (problem === undefined) return undefined;
+  const [key, said] = PASSWORD_PROBLEM_WORDS[problem];
+  return refuseKeyed("INVALID_INPUT", key, said);
+}
 
 /** Why a new password is not taken for a person called one of `names`, or nothing when it is. No other rule applies. */
 export function passwordProblem(password: string, names: readonly string[] = []): PasswordProblem | undefined {

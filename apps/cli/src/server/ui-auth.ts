@@ -3,18 +3,24 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
   IPC_SESSION_ENDED,
+  LinkLookSchema,
   SignInEnterResultSchema,
   SignInResolveResultSchema,
   SignInStateResultSchema,
   SignInTokenSchema,
   SignInWatchResultSchema,
   UI_AUTH_STATE_PATH,
+  UI_JOIN_PATH,
+  UI_LINK_PATH,
   UI_SIGN_IN_PATH,
   UI_SIGN_OUT_PATH,
   UI_TAB_PATH,
+  UiJoinRequestSchema,
+  UiLinkRequestSchema,
   UiSignInRequestSchema,
   type IpcCaller,
   type ResolvedSignIn,
+  type SignInEnterResult,
   type SignInStateResult,
   type SignInPayload,
   type UiAuthState,
@@ -30,7 +36,8 @@ import { refuseKeyed } from "../shared/ipc-decisions.js";
 import { countedAs, deviceOf } from "./peer.js";
 
 /**
- * People signed in to the web UI: `/auth/sign-in`, `/auth/sign-out`, `/auth/state` and `/auth/tab`.
+ * People signed in to the web UI: `/auth/sign-in`, `/auth/sign-out`, `/auth/state` and `/auth/tab`, and the invite's link
+ * that makes an account, `/auth/link` and `/auth/join`.
  *
  * The owner holds every sign-in and decides each one. The bridge knows a cookie only as the owner last answered for it,
  * for half a minute, and forgets it the moment the owner says it ended. So a sign-in outlives this process: its cookie
@@ -42,7 +49,7 @@ import { countedAs, deviceOf } from "./peer.js";
 const REMEMBERED_MS = 30_000;
 /** Cookies remembered at once; the oldest with no tab open is forgotten beyond this, and only asked about again. */
 const REMEMBERED_MAX = 256;
-/** Wrong passwords from one address, whatever the names, before it waits. */
+/** Wrong passwords and links from one address, whatever the names, before it waits. */
 const WRONG_MAX = 10;
 const WRONG_WAIT_MS = 10 * 60_000;
 /** Addresses counted at once. */
@@ -98,7 +105,7 @@ export interface UiAuthOptions<Tab> {
 }
 
 export interface UiAuth<Tab> {
-  /** Answers one of the four requests; false when it is none of them. */
+  /** Answers one of these requests; false when it is none of them. */
   readonly handle: (request: IncomingMessage, response: ServerResponse, path: string) => Promise<boolean>;
   /** Whether a request carries a cookie of a sign-in's shape: only then is there anything to ask the owner. */
   readonly mayBeSignedIn: (request: IncomingMessage) => boolean;
@@ -269,7 +276,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     return found.length === 0 && answers.some(({ session }) => session === UNREACHABLE) ? UNREACHABLE : found;
   };
 
-  // ---- The four requests ------------------------------------------------
+  // ---- The requests -----------------------------------------------------
 
   const noOwner = (response: ServerResponse): void =>
     respond(response, 503, { error: "no tavi owner this bridge can reach is serving this data directory" } satisfies UiRefusal);
@@ -297,9 +304,17 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     return told;
   };
 
-  async function signIn(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const given = await options.readPagePost(request, response, UiSignInRequestSchema, "{ name, password, keep }");
-    if (given === undefined) return;
+  /**
+   * Ask the owner something a stranger could guess at, counted against their address when it was wrong (`wrongCode`).
+   * Nothing once the refusal is answered.
+   */
+  async function tryOnce<T>(
+    request: IncomingMessage,
+    response: ServerResponse,
+    payload: SignInPayload,
+    schema: z.ZodType<T>,
+    wrongCode: string,
+  ): Promise<T | undefined> {
     const address = request.socket.remoteAddress ?? "";
     const attempt = wrong.begin(countedAs(address));
     if ("waitMs" in attempt) {
@@ -311,12 +326,9 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
       );
       return;
     }
-    const answer = await ask(
-      { action: "enter", ...given, device: deviceOf(request.headers["user-agent"], address) },
-      SignInEnterResultSchema,
-    );
+    const answer = await ask(payload, schema);
     // Counted against the address only when the owner found it wrong.
-    if (answer === UNREACHABLE || answer.ok || answer.error?.code !== "NOT_AUTHORIZED") attempt.takeBack();
+    if (answer === UNREACHABLE || answer.ok || answer.error?.code !== wrongCode) attempt.takeBack();
     if (answer === UNREACHABLE) {
       noOwner(response);
       return;
@@ -331,15 +343,47 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
       refuse(response, status, answer.error, typeof retryAfterMs === "number" ? retryAfterMs : undefined);
       return;
     }
-    const session = remember(answer.value.token, answer.value.signIn);
+    return answer.value;
+  }
+
+  const askedFrom = (request: IncomingMessage) => ({
+    device: deviceOf(request.headers["user-agent"], request.socket.remoteAddress ?? ""),
+  });
+
+  async function signIn(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = await options.readPagePost(request, response, UiSignInRequestSchema, "{ name, password, keep }");
+    if (given === undefined) return;
+    const payload = { action: "enter", ...given, ...askedFrom(request) } as const;
+    const entered = await tryOnce(request, response, payload, SignInEnterResultSchema, "NOT_AUTHORIZED");
+    if (entered !== undefined) await begin(request, response, entered, "ui: a person signed in");
+  }
+
+  async function link(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = await options.readPagePost(request, response, UiLinkRequestSchema, "{ token }");
+    if (given === undefined) return;
+    const look = await tryOnce(request, response, { action: "look", ...given }, LinkLookSchema, "NOT_FOUND");
+    if (look !== undefined) respond(response, 200, look);
+  }
+
+  async function join(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = await options.readPagePost(request, response, UiJoinRequestSchema, "{ token, name, password, keep }");
+    if (given === undefined) return;
+    const payload = { action: "join", ...given, ...askedFrom(request) } as const;
+    const joined = await tryOnce(request, response, payload, SignInEnterResultSchema, "NOT_FOUND");
+    if (joined !== undefined) await begin(request, response, joined, "ui: a person joined by an invite and signed in");
+  }
+
+  /** This browser is a person's from now on. */
+  async function begin(request: IncomingMessage, response: ServerResponse, entered: SignInEnterResult, said: string): Promise<void> {
+    const session = remember(entered.token, entered.signIn);
     if (session === undefined) {
       refuse(response, 401, refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded").error);
       return;
     }
     // One browser is one person's at a time: its cookie is replaced, so what it held would never be used again.
     await endSignIns(request);
-    options.log("ui: a person signed in");
-    answerSignedIn(request, response, answer.value.token, session);
+    options.log(said);
+    answerSignedIn(request, response, entered.token, session);
   }
 
   function refuse(response: ServerResponse, status: number, error: ClientResponse["error"], retryAfterMs?: number): void {
@@ -389,6 +433,8 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
 
   const routes: Readonly<Record<string, (request: IncomingMessage, response: ServerResponse) => Promise<void>>> = {
     [UI_SIGN_IN_PATH]: signIn,
+    [UI_LINK_PATH]: link,
+    [UI_JOIN_PATH]: join,
     [UI_SIGN_OUT_PATH]: signOut,
     [UI_AUTH_STATE_PATH]: state,
     [UI_TAB_PATH]: tab,

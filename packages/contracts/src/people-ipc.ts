@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { HUB_MODES, HubReachSchema, PasswordInputSchema } from "./hub-ipc.js";
-import { IdSchema } from "./ids.js";
+import { IdSchema, TimestampSchema } from "./ids.js";
 import { PersonNameSchema, type Person, type SignIn, SignInLabelSchema, SignInViaSchema } from "./people.js";
 
 /**
@@ -43,6 +43,9 @@ export interface PeopleSignInsResult {
   readonly current?: string;
 }
 
+/** A link's token, as its address holds it after the `#`: 32 random bytes in base64url. */
+export const LinkTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+
 /** The new device, as the bridge describes it to the owner. */
 export const SignInDeviceSchema = z.strictObject({ label: SignInLabelSchema, via: SignInViaSchema });
 export type SignInDevice = z.infer<typeof SignInDeviceSchema>;
@@ -55,6 +58,17 @@ export const SignInPayloadSchema = z.discriminatedUnion("action", [
   /** A name and a password for a sign-in. */
   z.strictObject({
     action: z.literal("enter"),
+    name: PersonNameSchema,
+    password: PasswordInputSchema,
+    keep: z.boolean(),
+    device: SignInDeviceSchema,
+  }),
+  /** What whoever holds an invite's link is told before they answer it. It does not use the link up. */
+  z.strictObject({ action: z.literal("look"), token: LinkTokenSchema }),
+  /** An invite's link, a name and a new password for an account and its first sign-in. The link works once. */
+  z.strictObject({
+    action: z.literal("join"),
+    token: LinkTokenSchema,
     name: PersonNameSchema,
     password: PasswordInputSchema,
     keep: z.boolean(),
@@ -97,6 +111,13 @@ export type ResolvedSignIn = z.infer<typeof ResolvedSignInSchema>;
 
 /** `sign-in resolve`: absent when the token is no live sign-in's, whatever the reason. */
 export const SignInResolveResultSchema = z.strictObject({ signIn: ResolvedSignInSchema.optional() });
-/** `sign-in enter`: the token is said this once, for the cookie. */
+/** `sign-in look`: whom the invite is for, who made it (absent when they are no longer here), and until when it is good. */
+export const LinkLookSchema = z.strictObject({
+  name: PersonNameSchema,
+  invitedBy: PersonNameSchema.optional(),
+  expiresAt: TimestampSchema,
+});
+export type LinkLook = z.infer<typeof LinkLookSchema>;
+/** `sign-in enter` and `join`: the token is said this once, for the cookie. */
 export const SignInEnterResultSchema = z.strictObject({ token: SignInTokenSchema, signIn: ResolvedSignInSchema });
 export type SignInEnterResult = z.infer<typeof SignInEnterResultSchema>;
