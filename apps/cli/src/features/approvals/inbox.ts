@@ -163,14 +163,22 @@ export function historyLine(item: ApprovalsHistoryResult["items"][number]): stri
  */
 export async function listNeeds(
   repositories: Pick<PersistencePort["repositories"], "approvalInbox">,
-  input: { readonly workspaceId: string; readonly taskId?: string; readonly rootTaskId?: string; readonly limit?: number },
+  input: {
+    readonly workspaceId: string;
+    /** One person's chats only. */
+    readonly principalId?: string | undefined;
+    readonly taskId?: string;
+    readonly rootTaskId?: string;
+    readonly limit?: number;
+  },
   channelName?: (connectionId: string) => string | undefined,
   t: CoreT = coreEnglish,
 ): Promise<NeedsAnswer> {
   const limit = Math.min(input.limit ?? 200, NEEDS_MAX_LIMIT);
-  const scope = { workspaceId: input.workspaceId, limit, ...(input.taskId === undefined ? {} : { taskId: input.taskId }) };
+  const whose = { workspaceId: input.workspaceId, ...(input.principalId === undefined ? {} : { principalId: input.principalId }), limit };
+  const scope = { ...whose, ...(input.taskId === undefined ? {} : { taskId: input.taskId }) };
   // A root chat's workers: their questions, approvals, reviews and browser handoffs.
-  const rooted = input.rootTaskId === undefined ? undefined : { workspaceId: input.workspaceId, limit, rootTaskId: input.rootTaskId };
+  const rooted = input.rootTaskId === undefined ? undefined : { ...whose, rootTaskId: input.rootTaskId };
   const [approvals, waits] = await Promise.all([
     repositories.approvalInbox.pending(rooted ?? scope),
     repositories.approvalInbox.pendingWaits(rooted ?? scope),

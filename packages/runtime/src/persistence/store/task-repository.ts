@@ -74,8 +74,12 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
     const params: (string | number)[] = [input.workspaceId, ...input.toolIds];
     const key = "c.task_id || ':' || c.steps || ':' || c.call_id";
     let after = "";
+    if (input.principalId !== undefined) {
+      after = " AND t.principal_id = ?";
+      params.push(input.principalId);
+    }
     if (input.before !== undefined) {
-      after = ` AND (c.created_at < ? OR (c.created_at = ? AND ${key} < ?))`;
+      after += ` AND (c.created_at < ? OR (c.created_at = ? AND ${key} < ?))`;
       params.push(input.before.at, input.before.at, input.before.callKey);
     }
     const rows = this.#store.handle

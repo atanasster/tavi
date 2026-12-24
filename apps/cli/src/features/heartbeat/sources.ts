@@ -140,26 +140,28 @@ export function builtinHeartbeatSources(
     async collect(scope) {
       const now = scope.now;
       const at = Date.parse(now);
-      const { needs: rows, truncated } = await listNeeds(repositories, { workspaceId: scope.workspaceId, limit: 100 });
+      const { needs: rows, truncated } = await listNeeds(repositories, {
+        workspaceId: scope.workspaceId,
+        principalId: scope.principalId,
+        limit: 100,
+      });
       return seenPart(
         truncated,
-        rows
-          .filter((need) => principalOfNeed(need) === scope.principalId)
-          .flatMap((need): HeartbeatSignal[] => {
-            const waited = at - Date.parse(need.askedAt) >= HEARTBEAT_NEED_WAIT_MS;
-            const close = need.deadlineAt !== undefined && Date.parse(need.deadlineAt) - at <= HEARTBEAT_NEED_DEADLINE_MS;
-            if (!waited && !close) return [];
-            return [
-              {
-                key: need.needId,
-                hash: close ? "deadline" : "waiting",
-                title: titleOfNeed(need).slice(0, 120),
-                at: need.askedAt,
-                source: "Waiting on you",
-                data: { taskId: need.taskId, kind: need.kind, ...(need.deadlineAt === undefined ? {} : { deadlineAt: need.deadlineAt }) },
-              },
-            ];
-          }),
+        rows.flatMap((need): HeartbeatSignal[] => {
+          const waited = at - Date.parse(need.askedAt) >= HEARTBEAT_NEED_WAIT_MS;
+          const close = need.deadlineAt !== undefined && Date.parse(need.deadlineAt) - at <= HEARTBEAT_NEED_DEADLINE_MS;
+          if (!waited && !close) return [];
+          return [
+            {
+              key: need.needId,
+              hash: close ? "deadline" : "waiting",
+              title: titleOfNeed(need).slice(0, 120),
+              at: need.askedAt,
+              source: "Waiting on you",
+              data: { taskId: need.taskId, kind: need.kind, ...(need.deadlineAt === undefined ? {} : { deadlineAt: need.deadlineAt }) },
+            },
+          ];
+        }),
       );
     },
   };

@@ -233,10 +233,12 @@ interface BrowserHistoryRepositoryPortDefinition {
    * One page of a workspace's sessions, newest first (`opened_at`, then
    * `session_id`, both descending): only open ones with `open: true`, only
    * closed ones with `open: false`; only one task's with `taskId`, or any of
-   * `taskIds`' (a task tree). `before` is the last row of the previous page.
+   * `taskIds`' (a task tree); only one person's chats' with `principalId`.
+   * `before` is the last row of the previous page.
    */
   sessions(input: {
     readonly workspaceId: string;
+    readonly principalId?: string | undefined;
     readonly open?: boolean | undefined;
     readonly taskId?: string | undefined;
     readonly taskIds?: readonly string[] | undefined;
@@ -247,10 +249,12 @@ interface BrowserHistoryRepositoryPortDefinition {
   }): readonly BrowserSessionListing[];
   /**
    * One page of a session's visits in order, after `afterSeq`; `undefined`
-   * when the session is not in `workspaceId` (or does not exist).
+   * when the session is not in `workspaceId` (or does not exist), or not in a
+   * chat of `principalId`'s where one is given.
    */
   visitPage(input: {
     readonly workspaceId: string;
+    readonly principalId?: string | undefined;
     readonly sessionId: string;
     readonly afterSeq?: number | undefined;
     readonly limit: number;

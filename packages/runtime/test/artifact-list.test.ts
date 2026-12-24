@@ -37,3 +37,39 @@ it("pages artifact metadata, scopes before limiting, and looks up decided IDs wi
     store.close();
   }
 });
+
+it("lists the files of one person's chats alone, and no file of nobody's chat", () => {
+  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
+  try {
+    const { tasks } = store.asPort().repositories;
+    const insert = store.handle.prepare(
+      "INSERT INTO tavi_artifacts(artifact_id,workspace_id,run_id,relative_path,content_type,byte_size,sha256,created_at,review_state) VALUES(?,'default',?,'private/path','text/plain',42,'private-hash','2026-01-01T00:00:00.000Z','pending')",
+    );
+    for (const principalId of ["operator", "p-sam"]) {
+      tasks.admit({
+        workspaceId: "default",
+        principalId,
+        operationKey: principalId,
+        kind: "start",
+        intent: { prompt: "hi" },
+        checkpointNamespace: "",
+        origin: "ipc",
+        now: () => "2026-01-01T00:00:00.000Z",
+        newTaskId: () => `task-${principalId}`,
+        newThreadId: () => `thread-${principalId}`,
+        newAdmissionId: () => `admission-${principalId}`,
+      });
+      insert.run(`file-${principalId}`, `task-${principalId}`);
+    }
+    insert.run("uploaded", null);
+    const ids = (principalId?: string, artifactIds?: string[]) =>
+      store
+        .listArtifacts({ workspaceId: "default", limit: 10, ...(artifactIds === undefined ? {} : { artifactIds }) }, principalId)
+        .rows.map((row) => row.artifactId);
+    expect(ids()).toEqual(["file-operator", "file-p-sam", "uploaded"]);
+    expect(ids("p-sam")).toEqual(["file-p-sam"]);
+    expect(ids("p-sam", ["file-operator", "file-p-sam", "uploaded"])).toEqual(["file-p-sam"]);
+  } finally {
+    store.close();
+  }
+});

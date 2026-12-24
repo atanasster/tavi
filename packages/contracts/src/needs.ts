@@ -113,6 +113,8 @@ export type PendingConnectRow = z.infer<typeof PendingConnectRowSchema>;
 export const PendingWaitsInputSchema = z
   .strictObject({
     workspaceId: IdSchema,
+    /** One person's chats only. */
+    principalId: IdSchema.optional(),
     /** One task's needs only. */
     taskId: IdSchema.optional(),
     /**

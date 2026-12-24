@@ -12,9 +12,10 @@ export interface ChatGrants {
    * A workspace's grants still in force (of one task, when named), each with
    * the end it lapses at — a grant made before ends existed in a chat that
    * never ends shows the day after it was made. Read on
-   * the owner's clock; nothing is deleted here.
+   * the owner's clock; nothing is deleted here. With `principalId`, those of
+   * that person's chats alone.
    */
-  listInForce(workspaceId: string, taskId?: string): Promise<readonly SessionGrant[]>;
+  listInForce(workspaceId: string, taskId?: string, principalId?: string): Promise<readonly SessionGrant[]>;
   /**
    * Store a grant, with an end when the chat never ends. A person's grant to a
    * worker is its chat's: the chat, and every worker it starts, inherit it.
@@ -123,11 +124,11 @@ export function createChatGrants(deps: {
       }
       return [...own, ...inherited];
     },
-    async listInForce(workspaceId, taskId) {
+    async listInForce(workspaceId, taskId, principalId) {
       const at = deps.now();
       const grants =
         taskId === undefined
-          ? await toolPolicy.listSessionGrantsForWorkspace(workspaceId)
+          ? await toolPolicy.listSessionGrantsForWorkspace(workspaceId, principalId)
           : (await toolPolicy.listSessionGrants(taskId)).filter((grant) => grant.workspaceId === workspaceId);
       // Only a grant without its own end needs its chat looked up, once per task.
       const lastingOf = new Map<string, boolean>();

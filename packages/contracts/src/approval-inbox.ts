@@ -116,6 +116,8 @@ export const ApprovalAnnouncedInSchema = z.strictObject({
 
 export const PendingApprovalsInputSchema = z.strictObject({
   workspaceId: IdSchema,
+  /** One person's chats only. */
+  principalId: IdSchema.optional(),
   /** One task's pending rows only. */
   taskId: IdSchema.optional(),
   /** The pending rows of this root chat's workers. */

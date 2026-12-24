@@ -120,11 +120,12 @@ export class SqliteToolPolicyRepository implements ToolPolicyRepositoryPort {
     return readAll(rows, (value) => SessionGrantSchema.parse(value));
   }
 
-  listSessionGrantsForWorkspace(workspaceId: string): readonly SessionGrant[] {
+  listSessionGrantsForWorkspace(workspaceId: string, principalId?: string): readonly SessionGrant[] {
+    const theirs = principalId === undefined ? "" : " AND task_id IN (SELECT task_id FROM tavi_tasks WHERE principal_id = ?)";
     const rows = stmt(
       this.#db(),
-      "SELECT grant_json AS json FROM tavi_session_grants WHERE workspace_id = ? ORDER BY created_at, grant_id",
-    ).all(workspaceId) as { json: string }[];
+      `SELECT grant_json AS json FROM tavi_session_grants WHERE workspace_id = ?${theirs} ORDER BY created_at, grant_id`,
+    ).all(workspaceId, ...(principalId === undefined ? [] : [principalId])) as { json: string }[];
     return readAll(rows, (value) => SessionGrantSchema.parse(value));
   }
 

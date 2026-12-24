@@ -9,10 +9,12 @@ import {
   type PersistencePort,
   type ReplyPayload,
   type ReplyResult,
+  type TaskRecord,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import { attachmentText, namedAttachments, type NamedAttachment } from "../features/run/attachment-intake.js";
+import { chatAccess } from "../features/tasks/access.js";
 import type { LocalMessaging } from "../runtime/types.js";
 import { pendingRoundRefusal, refuse, type IpcAnswer } from "../shared/ipc-decisions.js";
 
@@ -51,6 +53,8 @@ export interface ReplyDependencies {
   readonly newId?: () => string;
   /** The workspace's person, whose Home `home:<principal>` names; absent, any principal's. */
   readonly principalOf?: (workspaceId: string) => string | undefined;
+  /** Whether the conversation must be one of `principalOf`'s own: another person's is not found. */
+  readonly ownOnly?: boolean;
   /**
    * The front end the reply was typed in: `web` through
    * `tavi ui`'s bridge, `ipc` otherwise — decided by the connection, never the
@@ -63,6 +67,14 @@ export interface ReplyDependencies {
 async function turnRunning(tasks: Pick<PersistencePort["repositories"]["tasks"], "hasRunningAdmission">, taskId: string): Promise<boolean> {
   return await tasks.hasRunningAdmission(taskId);
 }
+
+const reaches = (
+  { principalOf = () => undefined, ownOnly = false }: Pick<ReplyDependencies, "principalOf" | "ownOnly">,
+  task: Pick<TaskRecord, "workspaceId" | "principalId">,
+): boolean => chatAccess({ principalOf, ownOnly }, task) !== undefined;
+
+const noConversation = (conversationId: string, workspaceId: string): IpcAnswer<ReplyResult> =>
+  refuse("NOT_FOUND", `no conversation ${conversationId} in workspace ${workspaceId}: a run's conversation is named by its operation key`);
 
 export async function replyToConversation(deps: ReplyDependencies, request: ReplyPayload): Promise<IpcAnswer<ReplyResult>> {
   const connectionId = deps.localMessaging.connectionFor(request.workspaceId);
@@ -82,6 +94,9 @@ export async function replyToConversation(deps: ReplyDependencies, request: Repl
   let conversationId: string;
   if (request.conversationId !== undefined) {
     conversationId = request.conversationId;
+    const newest = await deps.repositories.messagingConversations.newest(connectionId, conversationId);
+    const theirs = newest === undefined ? undefined : await deps.repositories.tasks.get(newest.taskId);
+    if (theirs !== undefined && !reaches(deps, theirs)) return noConversation(conversationId, request.workspaceId);
     // One an earlier local `/new` ended (before it was text there) is opened again.
     await reopenEnded(deps, connectionId, conversationId, request.workspaceId);
   } else {
@@ -102,12 +117,8 @@ export async function replyToConversation(deps: ReplyDependencies, request: Repl
   const task = conversation === undefined ? undefined : await deps.repositories.tasks.get(conversation.taskId);
   // The workspace check is defence in depth: the conversation was looked up on
   // that workspace's own connection, where only its runs record one.
-  if (conversation === undefined || task === undefined || task.workspaceId !== request.workspaceId) {
-    return refuse(
-      "NOT_FOUND",
-      `no conversation ${conversationId} in workspace ${request.workspaceId}: a run's conversation is named by its operation key`,
-    );
-  }
+  if (conversation === undefined || task === undefined || task.workspaceId !== request.workspaceId || !reaches(deps, task))
+    return noConversation(conversationId, request.workspaceId);
   const refusal = await workerRefusal(deps, task);
   if (refusal !== undefined) return refusal;
   // A task suspended on a round is decided, not replied to.

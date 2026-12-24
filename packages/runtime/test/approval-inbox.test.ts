@@ -628,6 +628,34 @@ describe("approvals inbox: pending", () => {
     }
   });
 
+  it("lists one person's chats alone, their waits included, and never pages one person's list with another's cursor", () => {
+    const { store, port, task, approval, review } = fixture();
+    try {
+      task("theirs");
+      task("sams", "Sam's", "default", "p-sam");
+      for (const index of [0, 1]) {
+        approval({ id: `a-theirs-${index}`, taskId: "theirs", callId: `c${index}`, createdAt: at(index) });
+        approval({ id: `a-sams-${index}`, taskId: "sams", callId: `c${index}`, createdAt: at(index) });
+      }
+      review("r-theirs", "theirs", "pending", null);
+      review("r-sams", "sams", "pending", null);
+      const sams = { workspaceId: "default", principalId: "p-sam" } as const;
+      const first = port.approvalInbox.pending({ ...sams, limit: 1 });
+      const second = port.approvalInbox.pending({ ...sams, limit: 1, cursor: first.nextCursor! });
+      expect([...first.rows, ...second.rows].map((row) => row.approvalId)).toEqual(["a-sams-0", "a-sams-1"]);
+      expect(second.truncated).toBe(false);
+      expect(() => port.approvalInbox.pending({ ...sams, principalId: "operator", limit: 1, cursor: first.nextCursor! })).toThrow(
+        expect.objectContaining({ code: "INVALID_INPUT" }),
+      );
+      expect(port.approvalInbox.pending({ ...sams, taskId: "theirs", limit: 5 }).rows).toEqual([]);
+      expect(port.approvalInbox.pendingWaits({ ...sams, limit: 5 }).reviews.map((row) => row.taskId)).toEqual(["sams"]);
+      expect(port.approvalInbox.pendingWaits({ ...sams, taskId: "theirs", limit: 5 }).reviews).toEqual([]);
+      expect(port.approvalInbox.pendingWaits({ workspaceId: "default", limit: 5 }).reviews).toHaveLength(2);
+    } finally {
+      store.close();
+    }
+  });
+
   it("pages by cursor, offers only once without a recorded risk, and refuses a cursor from other filters", () => {
     const { store, port, task, approval } = fixture();
     try {

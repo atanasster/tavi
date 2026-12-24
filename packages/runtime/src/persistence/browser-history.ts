@@ -212,6 +212,7 @@ export class SqliteBrowserHistoryRepository implements BrowserHistoryRepositoryP
 
   sessions(input: {
     readonly workspaceId: string;
+    readonly principalId?: string | undefined;
     readonly open?: boolean | undefined;
     readonly taskId?: string | undefined;
     readonly taskIds?: readonly string[] | undefined;
@@ -222,6 +223,10 @@ export class SqliteBrowserHistoryRepository implements BrowserHistoryRepositoryP
     assertPositiveLimit(input.limit, "browserHistory.sessions");
     const where = ["s.workspace_id = ?"];
     const params: (string | number)[] = [input.workspaceId];
+    if (input.principalId !== undefined) {
+      where.push("t.principal_id = ?");
+      params.push(input.principalId);
+    }
     if (input.open === true) where.push("s.closed_at IS NULL");
     if (input.open === false) where.push("s.closed_at IS NOT NULL");
     if (input.inactive === true) where.push("s.closed_at IS NULL AND s.inactive_since IS NOT NULL");
@@ -264,14 +269,18 @@ export class SqliteBrowserHistoryRepository implements BrowserHistoryRepositoryP
 
   visitPage(input: {
     readonly workspaceId: string;
+    readonly principalId?: string | undefined;
     readonly sessionId: string;
     readonly afterSeq?: number | undefined;
     readonly limit: number;
   }): readonly BrowserVisitRecord[] | undefined {
     assertPositiveLimit(input.limit, "browserHistory.visitPage");
     const session = this.#db
-      .prepare("SELECT 1 FROM tavi_browser_sessions WHERE session_id = ? AND workspace_id = ?")
-      .get(input.sessionId, input.workspaceId);
+      .prepare(
+        `SELECT 1 FROM tavi_browser_sessions s JOIN tavi_tasks t ON t.task_id = s.task_id
+         WHERE s.session_id = @sessionId AND s.workspace_id = @workspaceId AND (@principalId IS NULL OR t.principal_id = @principalId)`,
+      )
+      .get({ sessionId: input.sessionId, workspaceId: input.workspaceId, principalId: input.principalId ?? null });
     if (session === undefined) return undefined;
     return (
       this.#db

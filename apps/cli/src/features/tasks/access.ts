@@ -1,0 +1,95 @@
+import { keyedError, type PersistencePort, type TaskRecord } from "@tavi/contracts";
+
+import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
+
+/** What a chat is to whoever asks: their own, or one they were added to. */
+export type ChatAccess = "own" | "member";
+
+/** Whoever asks, as far as chats go. */
+export interface ChatViewer {
+  /** Whom they act as in a workspace; undefined where they may not act. */
+  readonly principalOf: (workspaceId: string) => string | undefined;
+  /** Whether they reach only what is theirs. The host's terminal, and the page of a home with one person, reach every chat. */
+  readonly ownOnly: boolean;
+}
+
+/** What `task` is to `viewer`; undefined when it is not there for them, which is all they are ever told. */
+export function chatAccess(viewer: ChatViewer, task: Pick<TaskRecord, "workspaceId" | "principalId"> | undefined): ChatAccess | undefined {
+  if (task === undefined) return undefined;
+  if (!viewer.ownOnly) return "own";
+  return viewer.principalOf(task.workspaceId) === task.principalId ? "own" : undefined;
+}
+
+/** Whose chats a list for `viewer` holds, for the query itself; undefined for everybody's. */
+export function listedFor(viewer: ChatViewer, workspaceId: string): string | undefined {
+  if (!viewer.ownOnly) return undefined;
+  const principalId = viewer.principalOf(workspaceId);
+  if (principalId === undefined) throw keyedError("NOT_FOUND", "error.workspace.notConfigured", { workspaceId });
+  return principalId;
+}
+
+/** The fields a request names a chat in, on any command: a new command that uses one of them is checked with no more ado. */
+const CHAT_FIELDS = ["taskId", "rootTaskId", "parentChatId", "originTaskId", "fromTaskId", "usedInTaskId"] as const;
+
+/** The fields that may say a chat as a memory scope does, `chat:<task id>`. */
+const SCOPE_FIELDS = ["scope", "scopes", "to"] as const;
+const CHAT_SCOPE = "chat:";
+
+const texts = (value: unknown): readonly string[] =>
+  typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+
+const recordOf = (value: unknown): Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : {};
+
+export type ChatReferenceRepositories = Pick<PersistencePort["repositories"], "tasks" | "approvals" | "artifacts" | "transcripts">;
+
+/**
+ * The refusal of a request that names a chat, or something of a chat, that is not there for `viewer`; undefined when
+ * all it names is. Whether it exists for somebody else is never said: both are the same answer.
+ */
+export async function refusedChatReference(
+  viewer: ChatViewer,
+  repositories: ChatReferenceRepositories,
+  payload: unknown,
+): Promise<IpcRefusal | undefined> {
+  if (!viewer.ownOnly) return undefined;
+  const named = recordOf(payload);
+  const missing = (id: string): IpcRefusal => refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: id });
+  const reaches = async (taskId: string): Promise<boolean> => chatAccess(viewer, await repositories.tasks.get(taskId)) !== undefined;
+
+  const chats = [
+    ...CHAT_FIELDS.flatMap((field) => texts(named[field])),
+    ...texts(recordOf(named["usedInTurn"])["taskId"]),
+    ...SCOPE_FIELDS.flatMap((field) => texts(named[field])).flatMap((scope) =>
+      scope.startsWith(CHAT_SCOPE) ? [scope.slice(CHAT_SCOPE.length)] : [],
+    ),
+  ];
+  for (const taskId of new Set(chats)) if (!(await reaches(taskId))) return missing(taskId);
+
+  for (const approvalId of texts(named["approvalId"])) {
+    const approval = await repositories.approvals.get(approvalId);
+    if (approval === undefined || !(await reaches(approval.taskId)))
+      return refuseKeyed("NOT_FOUND", "error.approval.notFound", { approvalId });
+  }
+  for (const [field, words] of [
+    ["noticeId", "error.memory.cardNotFound"],
+    ["fromNoticeId", "error.notice.notFound"],
+  ] as const)
+    for (const noticeId of texts(named[field])) {
+      const notice = await repositories.transcripts.getNotice(noticeId);
+      if (notice === undefined || !(await reaches(notice.taskId))) return refuseKeyed("NOT_FOUND", words, { noticeId });
+    }
+  const decisions = Array.isArray(named["decisions"]) ? named["decisions"] : [];
+  const artifacts = [
+    ...texts(named["artifactId"]),
+    ...texts(named["artifactIds"]),
+    ...texts(named["attachments"]),
+    ...decisions.flatMap((decision) => texts(recordOf(decision)["artifactId"])),
+  ];
+  for (const artifactId of new Set(artifacts)) {
+    const artifact = await repositories.artifacts.getArtifact(artifactId);
+    if (artifact === undefined || (typeof artifact.runId === "string" && !(await reaches(artifact.runId))))
+      return refuseKeyed("NOT_FOUND", "error.artifact.notFound", { artifactId });
+  }
+  return undefined;
+}

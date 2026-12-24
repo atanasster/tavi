@@ -10,6 +10,10 @@ export const errors = {
   // The owner, chats and access.
   "error.owner.shuttingDown": "Сървърът на Tavi спира",
   "error.task.notFound": "Чатът {taskId} не съществува",
+  "error.approval.notFound": "Одобрението {approvalId} не съществува",
+  "error.artifact.notFound": "Файлът {artifactId} не съществува",
+  "error.notice.notFound": "Съобщението {noticeId} не съществува",
+  "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",
   "error.task.notInWorkspace": "В това работно пространство няма чат {taskId}",
   "error.task.notInWorkspaceUnnamed": "В това работно пространство не е посочен чат",
   "error.task.homeNeverCancelled":

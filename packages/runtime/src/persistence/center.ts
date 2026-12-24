@@ -279,16 +279,21 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     };
   }
 
-  agentPins(input: { readonly workspaceId: string }): readonly AgentRoutinePin[] {
+  agentPins(input: { readonly workspaceId: string; readonly principalId?: string | undefined }): readonly AgentRoutinePin[] {
+    const theirs = input.principalId === undefined ? "" : " AND r.principal_id = ?";
     // A completed or archived routine runs no more; any other one runs, or may
     // once activated, the agent its revision pinned.
     const rows = stmt(
       this.#db(),
       `SELECT json_extract(v.snapshot_json, '$.agent.agentId') AS agent_id, r.routine_id, r.name FROM tavi_routines r
         JOIN tavi_routine_revisions v ON v.routine_id = r.routine_id AND v.revision = COALESCE(r.active_revision, r.latest_revision)
-        WHERE r.workspace_id = ? AND r.status NOT IN ('completed', 'archived') AND json_type(v.snapshot_json, '$.agent.agentId') = 'text'
+        WHERE r.workspace_id = ? AND r.status NOT IN ('completed', 'archived') AND json_type(v.snapshot_json, '$.agent.agentId') = 'text'${theirs}
         ORDER BY r.name, r.routine_id`,
-    ).all(input.workspaceId) as { agent_id: string; routine_id: string; name: string }[];
+    ).all(input.workspaceId, ...(input.principalId === undefined ? [] : [input.principalId])) as {
+      agent_id: string;
+      routine_id: string;
+      name: string;
+    }[];
     return rows.map((row) => ({ agentId: row.agent_id, routineId: row.routine_id, name: row.name }));
   }
 

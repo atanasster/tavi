@@ -510,7 +510,7 @@ async function seeded() {
   });
   // A pending approval of alice's for two hours: the inbox's own read joins several tables, so the test stands in for it.
   const approvalInbox = {
-    pending: async () => ({
+    pending: async ({ principalId }: { readonly principalId?: string }) => ({
       rows: [
         {
           approvalId: "ap-1",
@@ -524,7 +524,7 @@ async function seeded() {
           taskStatus: "waiting",
           allowedScopes: ["once" as const],
         },
-      ],
+      ].filter((row) => principalId === undefined || row.principalId === principalId),
       truncated: false,
     }),
     pendingWaits: async () => ({ questions: [], reviews: [], truncated: false }),

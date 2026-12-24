@@ -31,6 +31,8 @@ export interface PermissionsDependencies {
    * it was made, read on the owner's clock.
    */
   readonly chatGrants: Pick<ChatGrants, "listInForce">;
+  /** The person whose chats' grants are reached; absent, everybody's in the workspace. */
+  readonly principalId?: string | undefined;
   /** The request came through the `tavi ui` bridge. */
   readonly fromBridge: boolean;
   /** How the change is recorded: `cli` offline, `ipc` or `bridge` on an owner. */
@@ -100,7 +102,7 @@ export async function permissionsCommand(deps: PermissionsDependencies, payload:
     }
     case "grants": {
       // A grant past its time is not listed: it no longer allows anything.
-      const grants = await deps.chatGrants.listInForce(payload.workspaceId, payload.taskId);
+      const grants = await deps.chatGrants.listInForce(payload.workspaceId, payload.taskId, deps.principalId);
       // Each names its chat as the reader knows it: by its title, when it has one.
       const titles = new Map<string, string | undefined>();
       for (const grant of grants) {
@@ -120,7 +122,8 @@ export async function permissionsCommand(deps: PermissionsDependencies, payload:
       // One decision is revoked whole: a browser decision granted every browser
       // tool, and revoking only `browser.navigate` would leave
       // `browser.create_session` opening any site.
-      const grant = (await policy.listSessionGrantsForWorkspace(payload.workspaceId)).find((entry) => entry.grantId === payload.grantId);
+      const grants = await policy.listSessionGrantsForWorkspace(payload.workspaceId, deps.principalId);
+      const grant = grants.find((entry) => entry.grantId === payload.grantId);
       if (grant === undefined)
         return refuseKeyed("NOT_FOUND", "error.permissions.noGrant", { grantId: payload.grantId, workspaceId: payload.workspaceId });
       const siblings = (await policy.listSessionGrants(grant.taskId)).filter(

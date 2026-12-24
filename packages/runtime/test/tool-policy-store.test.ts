@@ -86,6 +86,8 @@ describe("SqliteToolPolicyRepository", () => {
       port.repositories.toolPolicy.addSessionGrant(grant);
       expect(port.repositories.toolPolicy.listSessionGrants("task-1")).toEqual([grant]);
       expect(port.repositories.toolPolicy.listSessionGrantsForWorkspace("default")).toEqual([grant]);
+      expect(port.repositories.toolPolicy.listSessionGrantsForWorkspace("default", "operator")).toEqual([grant]);
+      expect(port.repositories.toolPolicy.listSessionGrantsForWorkspace("default", "somebody-else")).toEqual([]);
       expect(port.repositories.toolPolicy.revokeSessionGrant("other", "g1")).toBe(false);
       expect(port.repositories.toolPolicy.clearSessionGrants("task-1")).toBe(1);
       expect(port.repositories.toolPolicy.listSessionGrants("task-1")).toEqual([]);

@@ -674,7 +674,8 @@ interface ToolPolicyRepositoryPortDefinition {
    */
   seedRule(rule: ToolRule, at: string): boolean;
   listSessionGrants(taskId: string): readonly SessionGrant[];
-  listSessionGrantsForWorkspace(workspaceId: string): readonly SessionGrant[];
+  /** A workspace's grants; with `principalId`, those of that person's chats alone. */
+  listSessionGrantsForWorkspace(workspaceId: string, principalId?: string): readonly SessionGrant[];
   addSessionGrant(grant: SessionGrant): SessionGrant;
   revokeSessionGrant(workspaceId: string, grantId: string): boolean;
   /** Drop every grant of a task; returns how many were removed. */

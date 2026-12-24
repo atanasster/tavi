@@ -531,6 +531,8 @@ describe("routine agent pins", () => {
         { agentId: "writer", routineId: "r-draft", name: "Draft digest" },
         { agentId: "chief", routineId: "r-news", name: "Morning news" },
       ]);
+      expect(port.center.agentPins({ workspaceId: "default", principalId: "operator" })).toHaveLength(2);
+      expect(port.center.agentPins({ workspaceId: "default", principalId: "alice" })).toEqual([]);
       expect(port.center.agentPins({ workspaceId: "nobody" })).toEqual([]);
     } finally {
       store.close();

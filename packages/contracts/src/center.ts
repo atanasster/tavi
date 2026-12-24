@@ -292,8 +292,9 @@ interface CenterRepositoryPortDefinition {
   /**
    * The workspace's routines that may still run, each with the agent its
    * revision pins: the active revision, or the latest before one is active.
+   * With `principalId`, that person's alone.
    */
-  agentPins(input: { readonly workspaceId: string }): readonly AgentRoutinePin[];
+  agentPins(input: { readonly workspaceId: string; readonly principalId?: string | undefined }): readonly AgentRoutinePin[];
   /**
    * Bump the memory kind for a scope's page: what an embedder's
    * `memoryOverride` calls after a write, since its records live outside the

@@ -420,7 +420,10 @@ export function agentsCommand(deps: ConfigDependencies, input: AgentsPayload): P
     const { rows, truncated } = bounded(definitions, CONFIG_LIST_LIMITS.agents);
     // Routine runs use their revision's pinned instructions (a routine's
     // semantics): the page says a persona edit does not reach them.
-    const pins = await deps.repositories.center.agentPins({ workspaceId: workspaceOf(input) });
+    const pins = await deps.repositories.center.agentPins({
+      workspaceId: workspaceOf(input),
+      principalId: deps.ownOnly === true ? deps.callerPrincipal?.(workspaceOf(input)) : undefined,
+    });
     const pinnedBy = (agentId: string) => pins.filter((pin) => pin.agentId === agentId).map(({ routineId, name }) => ({ routineId, name }));
     const listed: AgentsListResult = {
       agents: rows.map(({ systemPrompt, ...summary }) => {
@@ -1595,6 +1598,8 @@ export async function appsOwnerCommand(
   extra: {
     readonly channels?: (payload: import("@tavi/contracts").ChannelsPayload) => Promise<IpcAnswer<unknown>>;
     readonly declineConnect?: (waitId: string, workspaceId: string) => Promise<void>;
+    /** Whose chats the activity lists; undefined for everybody's. */
+    readonly listedFor?: (workspaceId: string) => string | undefined;
     /** The canvas's language: plugins' and channels' words come from their language packs (`features/plugins/localized.ts`). */
     readonly locale?: Locale | undefined;
   } = {},
@@ -1659,9 +1664,10 @@ export async function appsOwnerCommand(
       now: () => runtime.clock.now(),
       actor,
       activity: {
-        effects: async (query) => await repositories.effects.listForTools(query),
-        approvals: async (history) => await repositories.approvalInbox.history(history),
-        calls: async (query) => await repositories.tasks.listCallsForTools(query),
+        effects: async (query) => await repositories.effects.listForTools({ ...query, principalId: extra.listedFor?.(query.workspaceId) }),
+        approvals: async (history) =>
+          await repositories.approvalInbox.history({ ...history, principalId: extra.listedFor?.(history.workspaceId) }),
+        calls: async (query) => await repositories.tasks.listCallsForTools({ ...query, principalId: extra.listedFor?.(query.workspaceId) }),
       },
     },
     input,

@@ -6,6 +6,7 @@ import {
   type AgentWaitOutcome,
   type ConnectRequest,
   type PersistencePort,
+  type TaskRecord,
   type ToolHandler,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -30,8 +31,16 @@ export interface ConnectWaitsDependencies {
 export interface ConnectWaits {
   /** The account signed in: every task waiting on it resumes. Answers how many waits it settled. */
   connected(accountId: string): Promise<number>;
-  /** *Not now* for one task's wait, in `workspaceId`; `by` said so, the main admin when absent. */
-  decline(waitId: string, workspaceId: string, by?: string): Promise<void>;
+  /**
+   * *Not now* for one task's wait, in `workspaceId`; `by` said so, the main admin when absent.
+   * A wait of a task `reaches` does not cover is not found, as a missing one is.
+   */
+  decline(
+    waitId: string,
+    workspaceId: string,
+    by?: string,
+    reaches?: (task: Pick<TaskRecord, "workspaceId" | "principalId">) => boolean,
+  ): Promise<void>;
   /** Stops the re-checks still due: the owner is closing. */
   close(): void;
 }
@@ -88,10 +97,10 @@ export function createConnectWaits(deps: ConnectWaitsDependencies): ConnectWaits
       for (const timer of rechecks) clearTimeout(timer);
       rechecks.clear();
     },
-    async decline(waitId, workspaceId, by) {
+    async decline(waitId, workspaceId, by, reaches = () => true) {
       const wait = await repositories.agentWaits.get(waitId);
       const task = wait === undefined ? undefined : await repositories.tasks.get(wait.taskId);
-      if (wait === undefined || wait.connect === undefined || task === undefined || task.workspaceId !== workspaceId)
+      if (wait === undefined || wait.connect === undefined || task === undefined || task.workspaceId !== workspaceId || !reaches(task))
         throw keyedError("NOT_FOUND", "error.apps.connectNeed.notFound");
       if (wait.state !== "active") throw keyedError("CONFLICT", "error.apps.connectNeed.settled");
       await settle(wait.taskId, waitId, { kind: "answered", connect: { outcome: "declined" } }, by);

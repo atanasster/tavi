@@ -75,6 +75,13 @@ describe("effects by tool prefix", () => {
           .map((row) => row.effectKey),
       ).toEqual(["e1"]);
       expect(port.effects.listForTools({ workspaceId: "default", prefixes: [], limit: 5 })).toEqual([]);
+      // One person's alone, a page's cursor with it.
+      const ofPerson = (principalId: string) =>
+        port.effects
+          .listForTools({ workspaceId: "default", principalId, prefixes: ["mcp.gcal."], limit: 5, before: { at: at(9), effectKey: "z" } })
+          .map((row) => row.effectKey);
+      expect(ofPerson("operator")).toEqual(["e3", "e1"]);
+      expect(ofPerson("somebody-else")).toEqual([]);
       expect(() => port.effects.listForTools({ workspaceId: "default", prefixes: ["mcp.gcal"], limit: 5 })).toThrow(/ends in a dot/);
     } finally {
       store.close();
@@ -127,6 +134,10 @@ describe("effects by tool prefix", () => {
           .map((row) => row.callKey),
       ).toEqual(["t1:1:c1"]);
       expect(port.tasks.listCallsForTools({ workspaceId: "default", toolIds: [], limit: 5 })).toEqual([]);
+      const ofPerson = (principalId: string) =>
+        port.tasks.listCallsForTools({ workspaceId: "default", principalId, toolIds: ["mcp.gcal.list_events"], limit: 5 }).length;
+      expect(ofPerson("operator")).toBeGreaterThan(0);
+      expect(ofPerson("somebody-else")).toBe(0);
       expect(store.handle.prepare("SELECT tool_count FROM tavi_tasks WHERE task_id='t1'").get()).toEqual({ tool_count: 5 });
     } finally {
       store.close();

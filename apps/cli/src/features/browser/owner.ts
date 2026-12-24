@@ -45,6 +45,8 @@ export interface BrowserDependencies {
   readonly repositories: Pick<PersistencePort["repositories"], "browserHistory" | "artifacts" | "siteRecipes">;
   /** The operator principal a workspace is served for, or undefined for one this owner does not serve. */
   readonly principalOf: (workspaceId: string) => string | undefined;
+  /** Whether whoever asks reaches the sessions of `principalOf`'s chats alone; absent, everybody's in the workspace. */
+  readonly ownOnly?: boolean;
   readonly now: () => Date;
   /** The task and every task under it (`browser list` with `tree`); without it, a tree is the task alone. */
   readonly taskTree?: (workspaceId: string, taskId: string) => Promise<readonly string[]>;
@@ -137,6 +139,7 @@ export async function browserCommand(
   try {
     const workspaceId = servedWorkspace(deps, payload.workspaceId);
     const history = deps.repositories.browserHistory;
+    const whose = { workspaceId, ...(deps.ownOnly === true ? { principalId: deps.principalOf(workspaceId) } : {}) };
     if (payload.action === "propose-site-note") {
       // The CLI's `--propose`, from the canvas: the same note, written the same way, off.
       if (deps.siteNotesDirectory === undefined)
@@ -194,7 +197,7 @@ export async function browserCommand(
       const open: string[] = [];
       for (let before: { openedAt: string; sessionId: string } | undefined; ; ) {
         const page = await history.sessions({
-          workspaceId,
+          ...whose,
           open: true,
           ...(payload.inactive === true ? { inactive: true } : {}),
           ...(before === undefined ? {} : { before }),
@@ -232,7 +235,7 @@ export async function browserCommand(
             : await deps.taskTree(workspaceId, payload.taskId)
           : undefined;
       const rows = await history.sessions({
-        workspaceId,
+        ...whose,
         ...(payload.open === undefined ? {} : { open: payload.open }),
         ...(taskIds !== undefined ? { taskIds } : payload.taskId === undefined ? {} : { taskId: payload.taskId }),
         ...(cursor === undefined ? {} : { before: { openedAt: cursor.at, sessionId: cursor.id } }),
@@ -265,7 +268,7 @@ export async function browserCommand(
     if (cursor !== undefined && cursor.session !== payload.sessionId)
       throw new TaviError("INVALID_INPUT", "Invalid browser cursor; restart the list");
     const rows = await history.visitPage({
-      workspaceId,
+      ...whose,
       sessionId: payload.sessionId,
       ...(cursor === undefined ? {} : { afterSeq: cursor.seq }),
       limit: limit + 1,

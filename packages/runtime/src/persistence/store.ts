@@ -534,8 +534,8 @@ export class SqliteStore {
   }
 
   /** The canvas projection, independent of the tasks list. */
-  listArtifacts(filters: ArtifactsPayload): ArtifactsResult {
-    return queryArtifacts(this.handle, filters);
+  listArtifacts(filters: ArtifactsPayload, principalId?: string): ArtifactsResult {
+    return queryArtifacts(this.handle, filters, principalId);
   }
 
   listTaskSessions(filters: TaskListFilters): TaskListResult {

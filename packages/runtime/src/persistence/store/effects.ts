@@ -155,8 +155,12 @@ export class SqliteEffectRepository implements EffectRepositoryPort {
     const ranges = input.prefixes.map(() => "(e.tool_id >= ? AND e.tool_id < ?)").join(" OR ");
     const params: (string | number)[] = [input.workspaceId, ...input.prefixes.flatMap((prefix) => [prefix, toolPrefixEnd(prefix)])];
     let after = "";
+    if (input.principalId !== undefined) {
+      after = " AND t.principal_id = ?";
+      params.push(input.principalId);
+    }
     if (input.before !== undefined) {
-      after = " AND (e.created_at < ? OR (e.created_at = ? AND e.effect_key < ?))";
+      after += " AND (e.created_at < ? OR (e.created_at = ? AND e.effect_key < ?))";
       params.push(input.before.at, input.before.at, input.before.effectKey);
     }
     const rows = this.#store.handle

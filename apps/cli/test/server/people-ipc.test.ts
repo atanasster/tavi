@@ -22,6 +22,9 @@ const hub = async (prepare?: OwnerOptions["prepare"]) =>
 
 const refusedWith = (key: string, code: string) => ({ ok: false, error: { code, i18n: { key: `error.people.${key}` } } });
 
+/** What a page asks for its list of chats. */
+const LIST = { action: "list", workspaceId: "default" };
+
 describe("before anyone has a password", () => {
   it("runs nothing for a page that says it is signed in, and says there is nothing to sign in to", async () => {
     const { ask } = await connect(await owner(), "bridge");
@@ -62,7 +65,7 @@ describe("signed in", () => {
     expect(await bridge.ask("sign-in", { action: "resolve", token: phone.token })).toMatchObject({
       result: { signIn: { signInId: phone.caller.signInId, personId: "operator", name: "Admin" } },
     });
-    expect(await bridge.ask("tasks", {}, phone.caller)).toMatchObject({ ok: true });
+    expect(await bridge.ask("tasks", LIST, phone.caller)).toMatchObject({ ok: true });
     expect(await bridge.ask("tasks", {}, { ...phone.caller, personId: "somebody" })).toMatchObject({ error: { code: "SESSION_ENDED" } });
 
     const listed = await bridge.ask("people", { action: "sign-ins" }, laptop.caller);
@@ -99,7 +102,7 @@ describe("signed in", () => {
     expect(await bridge.ask("people", { action: "sign-ins" }, sam.caller)).toMatchObject({ result: { signIns: [{ label: "Phone" }] } });
     const end = { action: "end-sign-in", signInId: admin.caller.signInId };
     expect(await bridge.ask("people", end, sam.caller)).toMatchObject(refusedWith("deviceNotFound", "NOT_FOUND"));
-    expect(await bridge.ask("tasks", {}, admin.caller)).toMatchObject({ ok: true });
+    expect(await bridge.ask("tasks", LIST, admin.caller)).toMatchObject({ ok: true });
     // Nor is one person's sign-in another's.
     expect(await bridge.ask("tasks", {}, { ...admin.caller, personId: "p-sam" })).toMatchObject({ error: { code: "SESSION_ENDED" } });
   });
@@ -112,7 +115,7 @@ describe("signed in", () => {
       refusedWith("passwordTooCommon", "INVALID_INPUT"),
     );
     expect(await bridge.ask("people", change, laptop.caller)).toMatchObject({ ok: true });
-    expect(await bridge.ask("tasks", {}, laptop.caller)).toMatchObject({ ok: true });
+    expect(await bridge.ask("tasks", LIST, laptop.caller)).toMatchObject({ ok: true });
     expect(await bridge.ask("tasks", {}, phone.caller)).toMatchObject({ error: { code: "SESSION_ENDED" } });
 
     expect(await bridge.ask("people", change, laptop.caller)).toMatchObject(refusedWith("wrongCurrentPassword", "NOT_AUTHORIZED"));
@@ -147,10 +150,10 @@ describe("who made a change", () => {
     expect(await terminal.ask("mcp", on)).toMatchObject({ ok: true });
     for (const [command, payload] of [
       ["plugins", { action: "approve", pluginId: "acme.any", version: "1.0.0", inProcess: true }],
-      ["inspect", { action: "snapshot", taskId: "t" }],
       ["display", { action: "pair", name: "kitchen" }],
     ] as const)
       expect(await bridge.ask(command, payload, caller), command).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await bridge.ask("inspect", { action: "snapshot", taskId: "t" }, caller)).toMatchObject({ ok: false });
   });
 });
 

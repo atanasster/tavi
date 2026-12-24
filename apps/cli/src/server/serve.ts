@@ -311,6 +311,7 @@ import {
 } from "./config-commands.js";
 import { workspaceSettingsCommand } from "./workspace-settings-commands.js";
 import { recordCancellation, terminateExecution } from "../features/tasks/mutations.js";
+import { chatAccess, listedFor, refusedChatReference, type ChatViewer } from "../features/tasks/access.js";
 import { taskContextLabel } from "../features/tasks/history.js";
 import {
   buildDoctorDocument,
@@ -1869,11 +1870,11 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
 function browserDependencies(
   runtime: TaviRuntime,
   repositories: ReturnType<TaviRuntime["store"]["asPort"]>["repositories"],
-  principalOf: BrowserDependencies["principalOf"],
+  whose: Pick<BrowserDependencies, "principalOf" | "ownOnly">,
 ): BrowserDependencies {
   return {
     repositories,
-    principalOf,
+    ...whose,
     now: () => new Date(runtime.clock.now()),
     // The operator's own notes, where `tavi browser site-notes --propose` writes them.
     siteNotesDirectory: join(runtime.dataDirectory, SITE_NOTES_DIRECTORY),
@@ -3415,6 +3416,10 @@ async function dispatchCommand(
   if (!parsed.ok) {
     return { ok: false, error: { code: parsed.code ?? "INVALID_INPUT", message: parsed.message } };
   }
+  const viewer: ChatViewer = { principalOf, ownOnly };
+  // One gate for every command: whatever chat a request names is its person's, or is not found.
+  const unreachable = await refusedChatReference(viewer, repositories, parsed.value);
+  if (unreachable !== undefined) return unreachable;
   const named = (parsed.value as { readonly workspaceId?: unknown } | null)?.workspaceId;
   const commandWorkspace = typeof named === "string" ? named : undefined;
   // One handler per command: the table is exhaustive over `IpcCommand`, so a
@@ -3510,6 +3515,7 @@ async function dispatchCommand(
           repositories,
           {
             workspaceId,
+            principalId: listedFor(viewer, workspaceId),
             ...(approvalsInput.taskId === undefined ? {} : { taskId: approvalsInput.taskId }),
             // A root chat's workers' questions and handoffs, answered from the root.
             ...(approvalsInput.rootTaskId === undefined ? {} : { rootTaskId: approvalsInput.rootTaskId }),
@@ -3547,7 +3553,7 @@ async function dispatchCommand(
             since,
             until,
             toolId,
-            principalId,
+            principalId: listedFor(viewer, workspaceId) ?? principalId,
             taskId,
           }),
         });
@@ -3561,6 +3567,7 @@ async function dispatchCommand(
       // attached run lists the round it is about to ask.
       const pending = await repositories.approvalInbox.pending({
         workspaceId,
+        ...definedOnly({ principalId: listedFor(viewer, workspaceId) }),
         // Already bounded by `ApprovalsPayloadSchema` (`.max(1000)`).
         limit: approvalsInput.limit ?? 50,
         ...(approvalsInput.taskId === undefined ? {} : { taskId: approvalsInput.taskId }),
@@ -3591,7 +3598,9 @@ async function dispatchCommand(
       // The parsed value, not the raw payload: whatever the schema checks or defaults is what is read.
       const taskInput = value;
       if ("action" in taskInput && taskInput.action === "list") {
-        const { action: _action, ...filters } = taskInput;
+        const { action: _action, ...asked } = taskInput;
+        const listedIn = asked.workspaceId ?? DEFAULT_WORKSPACE_ID;
+        const filters = ownOnly ? { ...asked, workspaceId: listedIn, principalId: listedFor(viewer, listedIn) } : asked;
         // A chat's notes are counted as the operator keeps them, as its panel lists them: by the memory
         // service, after the page query, never by the list's own SQL.
         // A list without a workspace spans every one: each workspace's rows are counted as its operator keeps them.
@@ -3666,6 +3675,8 @@ async function dispatchCommand(
       // This owner holds the lock, so reading its record would answer none: it names itself, as the record does.
       const self = { session_id: runtime.ownerSession, pid: process.pid };
       if (input?.taskId === undefined) {
+        // Every workspace's newest tasks, whoever's they are: for the host.
+        if (ownOnly) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
         return {
           ok: true,
           result: await buildTaskDocument(runtime.store, runtime.dataDirectory, runtime.clock.now(), self),
@@ -3870,6 +3881,7 @@ async function dispatchCommand(
           newId: () => runtime.clock.newId("steer"),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           principalOf,
+          ownOnly,
           // Decided by the connection, not the payload.
           frontEnd: isPage(caller) ? "web" : "ipc",
         },
@@ -4003,6 +4015,7 @@ async function dispatchCommand(
           rulesInForce: runtime.toolRulesInForce,
           now: () => runtime.clock.now(),
           chatGrants: runtime.chatGrants,
+          principalId: listedFor(viewer, value.workspaceId),
           fromBridge: isPage(caller),
           via: isPage(caller) ? "bridge" : "ipc",
         },
@@ -4039,7 +4052,14 @@ async function dispatchCommand(
         );
         return await appsOwnerCommand(runtime, value, actorOf(caller), {
           channels: (payload) => channelsCommand(channelsDependencies(runtime), payload),
-          declineConnect: (waitId, workspaceId) => runtime.connectWaits.decline(waitId, workspaceId, deciderOf(caller, undefined)),
+          declineConnect: (waitId, workspaceId) =>
+            runtime.connectWaits.decline(
+              waitId,
+              workspaceId,
+              deciderOf(caller, undefined),
+              (task) => chatAccess(viewer, task) !== undefined,
+            ),
+          listedFor: (workspaceId) => listedFor(viewer, workspaceId),
           ...(locale === undefined ? {} : { locale }),
         });
       } finally {
@@ -4191,6 +4211,10 @@ async function dispatchCommand(
     ideas: async (value) => {
       // Ideas: the tab, the empty chat's suggested prompts and `tavi ideas`.
       // Refresh asks the selected provider through the host, which also runs each workspace daily.
+      // They are made from the main admin's own chats and memory, so nobody else is shown them.
+      const workspaceId = value.workspaceId ?? DEFAULT_WORKSPACE_ID;
+      if (ownOnly && principalOf(workspaceId) !== runtime.access.resolveWorkspace(workspaceId)?.principalId)
+        return refuseKeyed("NOT_AUTHORIZED", "error.ideas.mainAdminOnly");
       return await ideasCommand(
         {
           repositories,
@@ -4273,12 +4297,13 @@ async function dispatchCommand(
           payload,
         );
       }
-      if ("action" in payload) return await artifactsReadCommand(browserDependencies(runtime, repositories, principalOf), payload);
-      return { ok: true, result: await runtime.store.listArtifacts(payload) };
+      if ("action" in payload)
+        return await artifactsReadCommand(browserDependencies(runtime, repositories, { principalOf, ownOnly }), payload);
+      return { ok: true, result: await runtime.store.listArtifacts(payload, listedFor(viewer, payload.workspaceId)) };
     },
     browser: async (value) => {
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
-      return await browserCommand(browserDependencies(runtime, repositories, principalOf), value);
+      return await browserCommand(browserDependencies(runtime, repositories, { principalOf, ownOnly }), value);
     },
     people: async (value) => await accountsOf(state).people.people(value, caller),
     "sign-in": async (value) => await accountsOf(state).people.signIn(value, { connection, requestId }),

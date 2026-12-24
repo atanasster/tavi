@@ -275,14 +275,18 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
   }
 
   pending(input: PendingApprovalsInput): PendingApprovalsAnswer {
-    const { workspaceId, taskId, rootTaskId, limit, cursor } = parseOrThrow(
+    const { workspaceId, principalId, taskId, rootTaskId, limit, cursor } = parseOrThrow(
       PendingApprovalsInputSchema,
       input,
       "The approvals list request is not valid",
     );
-    const scope = scopeOf(["pending", workspaceId, taskId ?? null, rootTaskId ?? null]);
+    const scope = scopeOf(["pending", workspaceId, taskId ?? null, rootTaskId ?? null, principalId ?? null]);
     const where = ["a.state = 'pending'", "t.workspace_id = ?", NOT_SUPERSEDED_SQL];
     const params: (string | number)[] = [workspaceId];
+    if (principalId !== undefined) {
+      where.push("t.principal_id = ?");
+      params.push(principalId);
+    }
     if (taskId !== undefined) {
       where.push("a.task_id = ?");
       params.push(taskId);
@@ -369,16 +373,24 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
   }
 
   pendingWaits(input: PendingWaitsInput): PendingWaitsAnswer {
-    const { workspaceId, taskId, rootTaskId, limit } = parseOrThrow(PendingWaitsInputSchema, input, "The needs list request is not valid");
+    const { workspaceId, principalId, taskId, rootTaskId, limit } = parseOrThrow(
+      PendingWaitsInputSchema,
+      input,
+      "The needs list request is not valid",
+    );
     const db = this.#db();
-    const taskWhere =
-      taskId !== undefined ? " AND t.task_id = ?" : rootTaskId !== undefined ? ` AND ${UNDER_ROOT_SQL} AND t.task_id <> ?` : "";
-    const taskParams =
-      taskId !== undefined
+    const whose = principalId === undefined ? "" : " AND t.principal_id = ?";
+    const taskWhere = `${whose}${
+      taskId !== undefined ? " AND t.task_id = ?" : rootTaskId !== undefined ? ` AND ${UNDER_ROOT_SQL} AND t.task_id <> ?` : ""
+    }`;
+    const taskParams = [
+      ...(principalId === undefined ? [] : [principalId]),
+      ...(taskId !== undefined
         ? [taskId]
         : rootTaskId !== undefined
           ? [workspaceId, rootTaskId, workspaceId, rootTaskId, workspaceId, rootTaskId]
-          : [];
+          : []),
+    ];
     // A question to a person is a bare-deadline wait whose suspension carried
     // its text (`apps/cli/src/runtime/conversations.ts`, `QUESTION_SQL`): no correlation and no worker.
     const questions = db

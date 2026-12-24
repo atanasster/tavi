@@ -22,10 +22,10 @@ function fixture() {
   const artifactsDirectory = directories.create("tavi-browser-history-");
   const store = new SqliteStore({ databasePath: ":memory:", inMemory: true, artifactsDirectory });
   const { tasks, browserHistory, artifacts } = store.asPort().repositories;
-  const task = (id: string) =>
+  const task = (id: string, principalId = "operator") =>
     tasks.admit({
       workspaceId: "default",
-      principalId: "operator",
+      principalId,
       operationKey: id,
       kind: "start",
       intent: { prompt: `Prompt ${id}` },
@@ -69,6 +69,25 @@ function fixture() {
 }
 
 describe("browser sessions", () => {
+  it("are one person's alone when asked for theirs, their pages too", () => {
+    const { store, browserHistory, task } = fixture();
+    try {
+      task("theirs");
+      task("sams", "p-sam");
+      for (const taskId of ["theirs", "sams"]) {
+        browserHistory.open({ sessionId: `s-${taskId}`, workspaceId: "default", taskId, openedAt: AT });
+        browserHistory.recordPage({ sessionId: `s-${taskId}`, url: "https://example.com/", title: "Example", at: AT });
+      }
+      const sams = { workspaceId: "default", principalId: "p-sam", limit: 10 } as const;
+      expect(browserHistory.sessions(sams).map((row) => row.sessionId)).toEqual(["s-sams"]);
+      expect(browserHistory.sessions({ ...sams, taskIds: ["theirs"] })).toEqual([]);
+      expect(browserHistory.visitPage({ ...sams, sessionId: "s-sams" })).toHaveLength(1);
+      expect(browserHistory.visitPage({ ...sams, sessionId: "s-theirs" })).toBeUndefined();
+    } finally {
+      store.close();
+    }
+  });
+
   it("records a session's pages with scrubbed URLs, dedupes a repeated page, and closes", () => {
     const { store, browserHistory, task, session, visits } = fixture();
     try {

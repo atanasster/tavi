@@ -93,6 +93,8 @@ export type EffectRepositoryPort = AsyncRepository<EffectRepositoryPortDefinitio
 
 export interface EffectActivityQuery {
   readonly workspaceId: string;
+  /** Of this person's chats alone; absent, the whole workspace's. */
+  readonly principalId?: string | undefined;
   /** Tool-id prefixes, each ending in `.`, so `mcp.gcal.` never matches `mcp.gcalendar.*`. */
   readonly prefixes: readonly string[];
   /** The previous page's last effect: this page lists only those after it, in `(createdAt, effectKey)` descending order. */
@@ -102,6 +104,8 @@ export interface EffectActivityQuery {
 
 export interface ToolCallActivityQuery {
   readonly workspaceId: string;
+  /** Of this person's chats alone; absent, the whole workspace's. */
+  readonly principalId?: string | undefined;
   /** Exact tool ids: an app's read-only tools. */
   readonly toolIds: readonly string[];
   /** The previous page's last call: this page lists only those after it, in `(at, callKey)` descending order. */

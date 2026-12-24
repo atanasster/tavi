@@ -11,16 +11,26 @@ import {
 import { sha256Hex } from "@tavi/node-kit";
 
 const Cursor = z.object({ scope: z.string(), at: z.string().max(64), id: IdSchema }).strict();
-/** Metadata only. Every page and every ID lookup is scoped before its SQL bound. */
-export function queryArtifacts(db: Database.Database, input: ArtifactsPayload): ArtifactsResult {
+/** Metadata only. Every page and every ID lookup is scoped before its SQL bound; with `principalId`, to that person's chats. */
+export function queryArtifacts(db: Database.Database, input: ArtifactsPayload, principalId?: string): ArtifactsResult {
   const filters = ArtifactsPayloadSchema.parse(input);
   const scope = sha256Hex(
-    JSON.stringify([filters.workspaceId, filters.taskId, filters.artifactIds?.slice().sort(), filters.includeDecided ?? false]),
+    JSON.stringify([
+      filters.workspaceId,
+      filters.taskId,
+      filters.artifactIds?.slice().sort(),
+      filters.includeDecided ?? false,
+      principalId ?? null,
+    ]),
   );
   // Internal artifacts (a browser session's thumbnail) are not the operator's
   // artifacts to review or open here; the Browser section serves them.
   const where = ["workspace_id = ?", "purpose IS NULL"];
   const parameters: (string | number)[] = [filters.workspaceId];
+  if (principalId !== undefined) {
+    where.push("run_id IN (SELECT task_id FROM tavi_tasks WHERE principal_id = ?)");
+    parameters.push(principalId);
+  }
   if (filters.taskId) {
     where.push("run_id = ?");
     parameters.push(filters.taskId);

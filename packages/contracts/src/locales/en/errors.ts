@@ -8,6 +8,10 @@ export const errors = {
   // The owner, chats and access.
   "error.owner.shuttingDown": "the owner is shutting down",
   "error.task.notFound": "Task {taskId} does not exist",
+  "error.approval.notFound": "Approval {approvalId} does not exist",
+  "error.artifact.notFound": "File {artifactId} does not exist",
+  "error.notice.notFound": "Notice {noticeId} does not exist",
+  "error.ideas.mainAdminOnly": "Ideas are for the person who set Tavi up: they come from that person's own chats",
   "error.task.notInWorkspace": "No task {taskId} in this workspace",
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",
   "error.task.homeNeverCancelled":

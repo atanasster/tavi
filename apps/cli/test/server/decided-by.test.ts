@@ -40,9 +40,9 @@ async function household(tool: string) {
   });
   const { runtime } = home.owner.handle;
   const { repositories } = runtime.store.asPort();
-  /** A chat of the main admin's, waiting for a person. */
-  const waiting = async (operationKey: string): Promise<string> => {
-    const context = { workspaceId: "default", principalId: "operator", runId: "pending-admission", caller: "test" };
+  /** A chat of `principalId`'s, waiting for a person. */
+  const waiting = async (operationKey: string, principalId = "operator"): Promise<string> => {
+    const context = { workspaceId: "default", principalId, runId: "pending-admission", caller: "test" };
     const started = await runtime.workflow?.admit({ context, operationKey, kind: "start", prompt: "go" });
     expect(started?.outcome.status).toBe("waiting");
     return started?.taskId ?? "";
@@ -69,7 +69,12 @@ describe("who decided", () => {
       await waitFor(async () => (await approval())?.state === "granted");
       return (await approval())?.decidedBy;
     };
-    const [linked, signedIn, listed, atTerminal] = [await waiting("a"), await waiting("b"), await waiting("c"), await waiting("d")];
+    const [linked, signedIn, listed, atTerminal] = [
+      await waiting("a"),
+      await waiting("b", SAM),
+      await waiting("c", SAM),
+      await waiting("d"),
+    ];
     expect(await bridge.ask("approve", round(linked, SAID))).toMatchObject({ ok: true });
     expect(await bridge.ask("approve", round(signedIn, SAID), sam)).toMatchObject({ ok: true });
     expect(await bridge.ask("approvals", { action: "approve", taskId: listed, scope: "once", decidedBy: SAID }, sam)).toMatchObject({
@@ -86,8 +91,8 @@ describe("who decided", () => {
 
   it("is the person on the page for a review, a cancellation and a recovery too", async () => {
     const { terminal, bridge, sam, repositories, waiting } = await household("fixture.capture");
-    const reviewed = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, reviewedBy: string) => {
-      const taskId = await waiting(key);
+    const reviewed = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, reviewedBy: string, whose?: string) => {
+      const taskId = await waiting(key, whose);
       const round = pendingRoundOf(await repositories.tasks.listAdmissions(taskId));
       const decisions = (round?.kind === "review" ? round.artifactIds : []).map((artifactId) => ({ artifactId, approved: true }));
       const answer = await ask({ taskId, workspaceId: "default", decisions, reviewedBy });
@@ -95,20 +100,20 @@ describe("who decided", () => {
       return (answer.result as { records: { reviewedBy?: string }[] }).records[0]?.reviewedBy;
     };
     expect(await reviewed("a", async (payload) => await bridge.ask("review", payload), SAID)).toBe("operator");
-    expect(await reviewed("b", async (payload) => await bridge.ask("review", payload, sam), SAID)).toBe(SAM);
+    expect(await reviewed("b", async (payload) => await bridge.ask("review", payload, sam), SAID, SAM)).toBe(SAM);
     expect(await reviewed("c", async (payload) => await terminal.ask("review", payload), "alice")).toBe("alice");
 
-    const cancelled = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, operator: string) => {
-      const taskId = await waiting(key);
+    const cancelled = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, operator: string, whose?: string) => {
+      const taskId = await waiting(key, whose);
       expect(await ask({ taskId, reason: "done with it", operator })).toMatchObject({ ok: true });
       return (await repositories.cancellations.get(taskId))?.requestedBy;
     };
     expect(await cancelled("d", async (payload) => await bridge.ask("cancel", payload), SAID)).toBe("operator");
-    expect(await cancelled("e", async (payload) => await bridge.ask("cancel", payload, sam), SAID)).toBe(SAM);
+    expect(await cancelled("e", async (payload) => await bridge.ask("cancel", payload, sam), SAID, SAM)).toBe(SAM);
     expect(await cancelled("f", async (payload) => await terminal.ask("cancel", payload), "alice")).toBe("alice");
 
-    const recovered = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, operator: string) => {
-      const taskId = await waiting(key);
+    const recovered = async (key: string, ask: (payload: unknown) => ReturnType<typeof bridge.ask>, operator: string, whose?: string) => {
+      const taskId = await waiting(key, whose);
       const admissionId = (await repositories.tasks.listAdmissions(taskId))[0]?.admissionId ?? "";
       const { generation } = await repositories.executions.acquire({
         taskId,
@@ -122,7 +127,7 @@ describe("who decided", () => {
       return (answer.result as { terminatedBy: string }).terminatedBy;
     };
     expect(await recovered("g", async (payload) => await bridge.ask("recover", payload), SAID)).toBe("operator");
-    expect(await recovered("h", async (payload) => await bridge.ask("recover", payload, sam), SAID)).toBe(SAM);
+    expect(await recovered("h", async (payload) => await bridge.ask("recover", payload, sam), SAID, SAM)).toBe(SAM);
     expect(await recovered("i", async (payload) => await terminal.ask("recover", payload), "alice")).toBe("alice");
   });
 });
