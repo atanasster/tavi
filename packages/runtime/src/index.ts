@@ -100,6 +100,8 @@ export {
   type FolderTrashEmptied,
   type FolderTrashEntry,
   type FolderUsage,
+  removeTreeSync,
+  trashedChatFolders,
 } from "./folder-retention.js";
 export {
   createArtifactMaterializer,
@@ -362,10 +364,12 @@ export { MemoryService, SkillService, SkillRolloutService, ModelConfigService } 
 
 export {
   createSnapshot,
+  exportPerson,
   exportTables,
   restoreSnapshot,
   readRecordedOwner,
   type ExportResult,
+  type PersonExportResult,
   type RestoreResult,
 } from "./persistence/administration-client.js";
 export { readSnapshotManifest, snapshotBytes, type SnapshotManifest } from "./persistence/snapshot-files.js";

@@ -230,11 +230,13 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
       db.prepare(
         "UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND (principal_id = ? OR created_by = ?) AND used_at IS NULL",
       ).run(now, ref.workspaceId, ref.principalId, ref.principalId);
-      if ("removed" in change)
+      if ("removed" in change) {
+        this.#keepSentFiles(ref);
         db.prepare("DELETE FROM tavi_messaging_identity_bindings WHERE workspace_id = ? AND principal_id = ?").run(
           ref.workspaceId,
           ref.principalId,
         );
+      }
       return this.endSignInsOf(ref, now);
     })();
   }
@@ -356,8 +358,11 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
       if (invite.kind !== "invite") throw new TaviError("INVALID_INPUT", `a ${invite.kind} link makes no account`);
       const { workspaceId, role } = invite;
       const ref = { workspaceId, principalId: invite.principalId ?? account.principalId };
-      if (invite.principalId === null) this.add({ ...ref, name, role, state: "active", now });
-      else {
+      if (invite.principalId === null) {
+        this.add({ ...ref, name, role, state: "active", now });
+        // The link has their name in it: it is theirs from now on.
+        this.#db().prepare("UPDATE tavi_invites SET principal_id = ? WHERE id = ?").run(ref.principalId, invite.id);
+      } else {
         // They have an account by now, or were removed: the link is over, and changes nothing of theirs.
         if (this.#existing(ref).state !== "no-sign-in") return undefined;
         this.update(ref, { name, role, state: "active" });
@@ -373,6 +378,20 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
         .prepare("UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND id = ? AND used_at IS NULL")
         .run(now, workspaceId, id).changes > 0
     );
+  }
+
+  /** Names the person in the files they sent that no chat took: until now their account on a channel said whose those are. */
+  #keepSentFiles({ workspaceId, principalId }: PersonRef): void {
+    const sentBy = `SELECT 'member:' || connection_id || ':' || external_sender_id FROM tavi_messaging_identity_bindings
+      WHERE workspace_id = @workspaceId AND principal_id = @principalId`;
+    const principals = "json_each(CASE WHEN json_valid(label_json) THEN label_json ELSE '{}' END, '$.principals')";
+    this.#db()
+      .prepare(
+        `UPDATE tavi_artifacts SET label_json = json_set(label_json, '$.principals',
+           json((SELECT json_group_array(CASE WHEN value IN (${sentBy}) THEN @principalId ELSE value END) FROM ${principals})))
+          WHERE workspace_id = @workspaceId AND run_id IS NULL AND EXISTS (SELECT 1 FROM ${principals} WHERE value IN (${sentBy}))`,
+      )
+      .run({ workspaceId, principalId });
   }
 
   #isAdmin(ref: PersonRef): boolean {

@@ -1,5 +1,7 @@
 import { DEFAULT_HUB_PORT, type PeopleLinkResult, type PeopleListResult } from "@tavi/contracts";
 import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -242,7 +244,37 @@ describe("tavi people", () => {
     expect((await people("role", "Sam", "member")).out).toContain("Sam is a member now");
     expect((await people("reset-link", "Sam")).out).toMatch(/\n {2}http:\/\/10\.255\.255\.254:8790\/#reset=[\w-]{43}\n/u);
     expect(await people("remove", "Sam", "--yes")).toMatchObject({ exit: 0, out: expect.stringContaining("Sam is no longer here") });
-    expect((await people("list")).out).toBe("Ana · main admin · 0 devices\n");
+    const left = (await people("list")).out;
+    expect(left).toMatch(/^Ana · main admin · 0 devices\nSam · removed, everything of theirs is erased on \d{4}-\d\d-\d\d · \S+\n$/u);
+    // Until then a copy can be made for them, by name or by the id the list shows.
+    const id = left.trim().split(" ").at(-1) ?? "";
+    const out = join(directories.create(), "copy");
+    expect(await people("export", "sam", "--out", out)).toMatchObject({
+      exit: 0,
+      out: expect.stringContaining("Sam's chats, memory and files are copied to"),
+    });
+    expect(await people("export", id, "--out", out)).toMatchObject({ exit: 2, err: expect.stringContaining("--force") });
+    const again = await people("export", id, "--out", out, "--force", "--format", "json");
+    expect(JSON.parse(again.out)).toMatchObject({ name: "Sam", principalId: id, directory: out, chats: 0 });
+    expect(await people("export", "Leo", "--out", out)).toMatchObject({ exit: 4 });
+  });
+
+  it("copies nobody's data for a name that several had, until it is told which one", async () => {
+    const directory = directories.create();
+    await hubOwner(directory, running);
+    await hub(directory, { action: "on", name: "Ana", listen: LISTEN, passwordStdin: true }, PASSWORD);
+    const people = peopleAt(directory);
+    await joinAs(directory, "Sam");
+    await people("remove", "Sam", "--yes");
+    const left = (await people("list")).out.trim().split(" ").at(-1) ?? "";
+    await joinAs(directory, "Sam");
+    const out = join(directories.create(), "copy");
+    const refused = await people("export", "Sam", "--out", out);
+    expect(refused).toMatchObject({ exit: 2, err: expect.stringContaining("More than one person") });
+    expect(refused.err).toContain(`${left} (`);
+    expect(existsSync(out)).toBe(false);
+    const made = await people("export", left, "--out", out, "--format", "json");
+    expect(JSON.parse(made.out)).toMatchObject({ principalId: left });
   });
 
   it("does not ask about somebody who cannot be removed, and says why", async () => {

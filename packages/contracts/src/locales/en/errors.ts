@@ -38,6 +38,8 @@ export const errors = {
   "error.people.passwordTooCommon": "That password is one of the first anyone would try: three or four words together work well",
   "error.people.passwordTooLong": "A password has at most {max} characters",
   "error.people.passwordTooShort": "A password needs at least {min} characters: three or four words together work well",
+  "error.people.sameName":
+    "More than one person here is or was called {name}: give an id instead of the name. A date after it is when that one was removed: {ids}",
   "error.people.personNotFound": "There is nobody called {name} here",
   "error.people.terminalOnly": "Only a terminal on the computer Tavi runs on can do that",
   "error.people.wait": "Too many wrong passwords: try again in {seconds} s",

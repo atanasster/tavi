@@ -46,6 +46,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     channelApprovals,
     channelName,
     channelPurging,
+    personPurging,
     channels,
     chatFolders,
     chatGptSignIns,
@@ -443,6 +444,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       return notes;
     },
     channelPurging,
+    personPurging,
     toolRulesInForce: async (workspaceId, principalId) => [
       ...SHIPPED_TOOL_RULES,
       // What a group or another person's chat is held to; a flag's tools say where they are lifted.

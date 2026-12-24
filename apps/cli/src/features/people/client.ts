@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 
 import {
+  DEFAULT_WORKSPACE_ID,
   keyedError,
   linkPath,
+  PERSON_KEEP_DAYS,
+  personErasedAt,
   personNameKey,
   TaviError,
   type InviteForPerson,
@@ -13,7 +16,9 @@ import {
   type PersonRole,
 } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
+import { exportPerson } from "@tavi/runtime";
 
 import { EXIT, refusalExit, reportRefusal } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
@@ -53,7 +58,7 @@ export async function peopleCliCommand(
   };
   return await runAskingFamily<"people", Facts>(options.dataDirectory, "people", io, {
     label: `tavi people ${options.action}`,
-    mutates: options.action !== "list",
+    mutates: options.action !== "list" && options.action !== "export",
     ownerFacts: async (client) => ({
       t: await ownerWords(client),
       known: listed(await client.request("people", { action: "list" }, prefixedId("people"))),
@@ -77,7 +82,12 @@ export async function peopleCliCommand(
 }
 
 /** What to ask the owner, once a name is somebody here and what has to be asked was. */
-async function payloadOf(options: PeopleCommandOptions, { t, known }: Facts, io: CliIo, typed: TypedAt): Promise<PeoplePayload | number> {
+async function payloadOf(
+  options: ResolvedDataDirectory<PeopleCommandOptions>,
+  { t, known }: Facts,
+  io: CliIo,
+  typed: TypedAt,
+): Promise<PeoplePayload | number> {
   const { action, name } = options;
   switch (action) {
     case "list":
@@ -99,12 +109,30 @@ async function payloadOf(options: PeopleCommandOptions, { t, known }: Facts, io:
         const sure = await askingAt(
           io,
           typed,
-          async (prompter) => await prompter.confirm({ label: t("cli.people.removeAsk", { name: person.name }), default: false }),
+          async (prompter) =>
+            await prompter.confirm({
+              label: t("cli.people.removeAsk", { name: person.name, days: t("cli.people.keptDays", { count: PERSON_KEEP_DAYS }) }),
+              default: false,
+            }),
         );
         if (typeof sure === "number") return sure;
         if (!sure) return EXIT.ok;
       }
       return { action, personId: person.principalId };
+    }
+    case "export": {
+      const person = keptPerson(known, name);
+      // Read from the database itself, whether or not an owner is serving it: the copy is the host's to make.
+      const made = await exportPerson({
+        dataDirectory: options.dataDirectory,
+        outDirectory: options.out ?? "",
+        force: options.force === true,
+        person: { workspaceId: DEFAULT_WORKSPACE_ID, principalId: person.principalId },
+      });
+      emit(io, options.format, { name: person.name, principalId: person.principalId, ...made }, () =>
+        pageIn(t, t("cli.people.exported", { name: person.name, directory: made.directory }), io.columns),
+      );
+      return EXIT.ok;
     }
     case "password": {
       if (options.passwordStdin === true)
@@ -134,6 +162,26 @@ function personCalled({ people }: PeopleListResult, name: string): Person {
   return found.person;
 }
 
+/**
+ * Whose data is meant: somebody here, or somebody removed whose data still is, by name or by id. A name is free again
+ * once its person is removed, so one that several had is refused: a copy is never made of the wrong one.
+ */
+function keptPerson({ people, removed }: PeopleListResult, typed: string): Person {
+  const everyone = [...people, ...removed].map(({ person }) => person);
+  const byId = everyone.find((person) => person.principalId === typed);
+  if (byId !== undefined) return byId;
+  const called = everyone.filter((person) => personNameKey(person.name) === personNameKey(typed));
+  const [found] = called;
+  if (found === undefined) throw keyedError("NOT_FOUND", "error.people.personNotFound", { name: typed });
+  if (called.length > 1) {
+    const ids = called.map(({ principalId, removedAt }) =>
+      removedAt === null ? principalId : `${principalId} (${removedAt.slice(0, 10)})`,
+    );
+    throw keyedError("CONFLICT", "error.people.sameName", { name: typed, ids: ids.join(", ") });
+  }
+  return found;
+}
+
 function inviteFor({ invites }: PeopleListResult, name: string): InviteForPerson {
   const found = invites.find((invite) => personNameKey(invite.name) === personNameKey(name));
   if (found === undefined) throw keyedError("NOT_FOUND", "error.people.noInviteFor", { name });
@@ -161,7 +209,9 @@ function outcome(
     case "role":
       return [{ name, role }, page(t(role === "admin" ? "cli.people.nowAdmin" : "cli.people.nowMember", { name }))];
     case "remove":
-      return [{ name, removed: true }, page(t("cli.people.removed", { name }))];
+      return [{ name, removed: true }, page(t("cli.people.removed", { name, date: personErasedAt(nowTimestamp()).slice(0, 10) }))];
+    case "export":
+      return [result, ""];
     case "password":
       return [{ name, changed: true }, page(t("cli.people.changed", { name }))];
   }

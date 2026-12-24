@@ -16,7 +16,8 @@ change behaviour or stored data.
 - `tavi people list`, `invite`, `cancel-invite`, `role`, `reset-link` and `remove`:
   who uses this Tavi. An invite is a link that makes an account, once, within
   7 days, and its person chooses their own password. `reset-link` makes a link to
-  choose a new password with, once, within an hour.
+  choose a new password with, once, within an hour. What somebody removed left is
+  erased after 30 days; until then `tavi people export` makes a copy for them.
 - Settings → People, for an admin while the hub is on: invite someone with a link
   or a QR code, see who is signed in and where, change a role, send a link for a
   new password, and take someone out. The link opens a page where its person

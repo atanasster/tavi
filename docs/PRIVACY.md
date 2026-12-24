@@ -111,6 +111,19 @@ To keep everything on your machine, bind every model role (`main`, `fast`,
 `extraction`, `compaction`, `embedding`) to local connections. `tavi models roles`
 shows the bindings.
 
+## Somebody who leaves the household
+
+Settings → People and `tavi people remove` take somebody out: they are signed
+out on every device at once, and no channel knows them any more. Their chats
+and memory stay hidden from everyone, admins included, for 30 days. Until then,
+`tavi people export <name> --out <dir>` on Tavi's computer copies their chats,
+memory and files into a folder you can hand them
+([what it leaves out](CLI.md#tavi-people)). After 30 days the owner erases it: their
+chats and their folders, memory, files, reminders, schedules, routines, rules,
+browser profile and account. What they added to the household's shared memory
+stays, and so does a skill made from a file of theirs. A backup you took before
+still holds them; restoring it brings them back until you remove them again.
+
 ## What stays on your machine
 
 The database, chat archives and files, credentials (encrypted at rest from

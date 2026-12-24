@@ -70,7 +70,7 @@ async function household(
       asked.push(payload);
       return { ok: false, error };
     }
-    if (payload.action === "list") return { ok: true, result: { people: [MAYA, SAM], invites: [], current: "s1", ...list } };
+    if (payload.action === "list") return { ok: true, result: { people: [MAYA, SAM], invites: [], removed: [], current: "s1", ...list } };
     asked.push(payload);
     if (payload.action !== "invite" && payload.action !== "reset-link") return { ok: true, result: {} };
     const kind = payload.action === "invite" ? "invite" : "reset";
@@ -114,6 +114,12 @@ describe("Settings → People", () => {
     expect(view.textContent).toContain("Name a second one");
     const two = await household({ people: [MAYA, { ...SAM, person: { ...SAM.person, role: "admin" } }] });
     expect(two.view.textContent).not.toContain("Name a second one");
+  });
+
+  it("says when what somebody taken out left here is erased", async () => {
+    const leo = person("p-leo", "Leo", { state: "removed", removedAt: AT });
+    const { rows } = await household({ removed: [{ person: leo, erasedAt: "2026-12-30T08:00:00.000Z" }] });
+    expect(rows().at(-1)).toMatch(/LeoRemoved · everything of theirs is erased on .*30 Dec/u);
   });
 
   it("invites someone with a link to copy or to scan, which can be withdrawn at once", async () => {

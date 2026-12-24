@@ -1,4 +1,4 @@
-import { createSnapshot, exportTables, restoreSnapshot, readRecordedOwner } from "./administration.js";
+import { createSnapshot, exportPerson, exportTables, restoreSnapshot, readRecordedOwner } from "./administration.js";
 import type { AdministrationOperations } from "./administration-client.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { z } from "zod";
@@ -22,6 +22,8 @@ try {
             return createSnapshot(input as AdministrationOperations["createSnapshot"]["input"]);
           case "exportTables":
             return exportTables(input as AdministrationOperations["exportTables"]["input"]);
+          case "exportPerson":
+            return exportPerson(input as AdministrationOperations["exportPerson"]["input"]);
           case "restoreSnapshot":
             return restoreSnapshot(input as AdministrationOperations["restoreSnapshot"]["input"]);
           default:

@@ -40,6 +40,8 @@ export const errors = {
   "error.people.passwordTooCommon": "Тази парола е сред първите, които всеки би опитал: добре работят три-четири думи една след друга",
   "error.people.passwordTooLong": "Паролата може да е най-много {max} знака",
   "error.people.passwordTooShort": "Паролата трябва да е поне {min} знака: добре работят три-четири думи една след друга",
+  "error.people.sameName":
+    "Тук има или е имало няколко души с името {name}: вместо името дай идентификатор. Дата след него показва кога този човек е премахнат: {ids}",
   "error.people.personNotFound": "Тук няма човек с името {name}",
   "error.people.terminalOnly": "Това може да се направи само от терминал на компютъра, на който работи Tavi",
   "error.people.wait": "Твърде много грешни пароли: опитай пак след {seconds} сек.",

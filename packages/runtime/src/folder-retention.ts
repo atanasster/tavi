@@ -35,6 +35,7 @@ import {
   type TaskStatus,
 } from "@tavi/contracts";
 import { errorMessage, plural } from "@tavi/contracts/util";
+import { chatFolderSegment } from "./chat-folders.js";
 
 /**
  * Folder retention: how big a
@@ -762,8 +763,10 @@ function stampOf(date: Date): string {
     .replace(/\.\d{3}/, "");
 }
 
+const TRASHED_AT = /-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-\d+)?$/;
+
 function trashedAtOf(name: string): number | undefined {
-  const match = /-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-\d+)?$/.exec(name);
+  const match = TRASHED_AT.exec(name);
   if (match === null) return undefined;
   const at = Date.parse(`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`);
   return Number.isNaN(at) ? undefined : at;
@@ -777,6 +780,18 @@ function chatsOf(dataDirectory: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Where the folders of these chats wait in `chats/.trash/`, a chat's more than once if it was used again after a prune. */
+export function trashedChatFolders(dataDirectory: string, taskIds: readonly string[]): readonly string[] {
+  const chats = chatsOf(dataDirectory);
+  const trash = join(chats ?? "", CHAT_FOLDERS_TRASH);
+  if (chats === undefined || lstatSync(trash, { throwIfNoEntry: false })?.isDirectory() !== true) return [];
+  const theirs = new Set(taskIds.map(chatFolderSegment));
+  // The whole of what is before the time: one chat's id may begin another's.
+  return readdirSync(trash)
+    .filter((name) => trashedAtOf(name) !== undefined && theirs.has(name.replace(TRASHED_AT, "")))
+    .map((name) => join(trash, name));
 }
 
 /** What waits in `chats/.trash/`, oldest first; each entry's size only when `measure` (the plan prints it; emptying needs only the age). */

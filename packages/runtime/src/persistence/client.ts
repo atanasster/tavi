@@ -121,6 +121,16 @@ export class DatabaseClient {
   eraseArtifacts(...args: StoreOperations["store.eraseArtifacts"]["input"]): Promise<StoreOperations["store.eraseArtifacts"]["output"]> {
     return this.call("store.eraseArtifacts", args);
   }
+  /** The chats and the memory of a person, for what forgets each its own way before `purgePerson`. */
+  personBelongings(
+    ...args: StoreOperations["store.personBelongings"]["input"]
+  ): Promise<StoreOperations["store.personBelongings"]["output"]> {
+    return this.call("store.personBelongings", args);
+  }
+  /** Erases what is left of a person taken out by `before`, and them; false, and nothing erased, for anybody else. */
+  purgePerson(...args: StoreOperations["store.purgePerson"]["input"]): Promise<StoreOperations["store.purgePerson"]["output"]> {
+    return this.call("store.purgePerson", args);
+  }
   pruneVideo(...args: StoreOperations["store.pruneVideo"]["input"]): Promise<StoreOperations["store.pruneVideo"]["output"]> {
     return this.call("store.pruneVideo", args);
   }

@@ -3479,22 +3479,26 @@ tavi people cancel-invite <name>
 tavi people role <name> <admin|member>
 tavi people reset-link <name>
 tavi people remove <name> [--yes]
+tavi people export <name> --out <dir> [--force]
 tavi people password <name> [--password-stdin]
 ```
 
 #### Actions
-- `list`: Everyone, their role and on how many devices they are signed in, then the invites nobody answered yet.
+- `list`: Everyone, their role and on how many devices they are signed in, then the invites nobody answered yet, then those removed, with the day what is theirs is erased and their id.
 - `invite <name>`: Prints a link that makes an account for them. Whoever opens it chooses their own password, and is signed in; it works once, within 7 days. It needs the hub on. One invite waits for a name at a time. For somebody a channel already knows by that name, the account is theirs, with what is theirs.
 - `cancel-invite <name>`: Withdraws an invite nobody answered yet.
 - `role <name> <admin|member>`: Gives someone another role. It signs them out on every device, and the links they made stop working.
 - `reset-link <name>`: Prints a link they choose a new password with, once, within an hour. It signs them out on every other device. A newer link, or a new password, ends it.
-- `remove <name>`: Takes someone out: they are signed out on every device, the links for them and by them stop working, and no channel knows them any more. It asks first. Their chats and memory stay in the database.
+- `remove <name>`: Takes someone out: they are signed out on every device, the links for them and by them stop working, and no channel knows them any more. It asks first. What is theirs stays hidden from everyone for 30 days, then the owner's retention sweep erases it: their chats, memory, files, reminders, schedules, routines, rules and browser profile. What they told the household's shared memory stays.
+- `export <name>`: Copies one person's chats, memory and files into a folder, for them: their rows of each table as `<table>.ndjson`, the files made in or sent to their chats under `artifacts/`, and their chats' own folders under `chats/`, those `tavi tasks folders prune` moved to the trash too. Left out are their browser profile, the page's own settings, and each chat folder's `.tmp` and `.home`. It works for somebody removed too, until they are erased; where several people have or had one name, it is refused and names their ids: give one instead of the name. It reads only, so an owner may be running. The hashes of their password and sign-ins are left out, as in `tavi export`.
 - `password <name>`: Gives someone a new password, your own included, when it was forgotten. It signs them out on every device. The password is typed twice and not shown.
 
 `role`, `reset-link` and `remove` are for people with an account. Somebody `list` shows as known from a channel only has none until they are invited; `tavi bindings unbind` ends what the channel knows of them. The main admin, who set Tavi up, stays an admin and cannot be removed; their password is changed with `password`.
 
 #### Options
 - `--role <admin|member>`: `invite`: their role; `member` unless said.
+- `--out <dir>`: `export`: The folder to write to, outside the data directory; new or empty, unless `--force`.
+- `--force`: `export`: Replace an earlier copy in that folder; a folder that holds anything else is refused.
 - `--yes`: `remove`: Do not ask first; needed where there is no terminal to ask in.
 - `--password-stdin`: `password`: Read it from the first line of standard input.
 - `--format <text|json>`: Output format.

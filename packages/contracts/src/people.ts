@@ -65,6 +65,12 @@ export const PersonSchema = z.strictObject({
 });
 export type Person = z.infer<typeof PersonSchema>;
 
+/** How long what somebody taken out left here is kept, for them to be given a copy, before it is erased. */
+export const PERSON_KEEP_DAYS = 30;
+/** When what somebody taken out at `removedAt` left here is erased. */
+export const personErasedAt = (removedAt: string): string =>
+  new Date(Date.parse(removedAt) + PERSON_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
 /** Before a person's name where a change records who made it, so a name can never read as one of the owner's own labels. */
 const PERSON_ACTOR_PREFIX = "person:";
 

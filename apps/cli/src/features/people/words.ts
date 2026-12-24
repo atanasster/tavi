@@ -7,13 +7,16 @@ const standing = ({ primary, role, state }: Person, t: CoreT): string => {
   return t(role === "admin" ? "cli.people.admin" : "cli.people.member");
 };
 
-/** Everyone on a line of their own, then the invites not answered yet. */
-export function listText({ people, invites }: PeopleListResult, t: CoreT): string {
+/** Everyone on a line of their own, then the invites not answered yet, then those taken out whose data is still here. */
+export function listText({ people, invites, removed }: PeopleListResult, t: CoreT): string {
   return [
     ...people.map(
       ({ person, signIns }) => `${person.name} · ${standing(person, t)} · ${t("cli.people.devices", { count: signIns.length })}`,
     ),
     ...invites.map(({ name, expiresAt }) => t("cli.people.invited", { name, date: expiresAt.slice(0, 10) })),
+    ...removed.map(({ person: { name, principalId }, erasedAt }) =>
+      t("cli.people.removedOne", { name, date: erasedAt.slice(0, 10), id: principalId }),
+    ),
   ].join("\n");
 }
 

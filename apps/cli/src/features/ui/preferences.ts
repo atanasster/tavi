@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -33,6 +33,10 @@ export function readSessionPreferences(directory: string, workspaceId: string, p
     throw new TaviError("INVALID_INPUT", "Saved session preferences could not be read.");
   }
 }
+
+/** Deletes the preferences of somebody other than the main admin. */
+export const removeSessionPreferences = (directory: string, workspaceId: string, principalId: string): void =>
+  rmSync(preferencesPath(directory, workspaceId, principalId), { force: true });
 
 export function uiPreferencesCommand(
   directory: string,

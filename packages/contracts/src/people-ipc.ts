@@ -100,6 +100,8 @@ export interface PeopleListResult {
   /** The main admin first. */
   readonly people: readonly { readonly person: Person; readonly signIns: readonly SignIn[] }[];
   readonly invites: readonly InviteForPerson[];
+  /** Those taken out whose chats and memory are still here, and when they are erased. */
+  readonly removed: readonly { readonly person: Person; readonly erasedAt: string }[];
   /** The device that asked, among those of `people`. */
   readonly current?: string;
 }

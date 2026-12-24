@@ -76,6 +76,7 @@ import type {
   WorkspaceGrant,
 } from "@tavi/runtime";
 import type { ChannelPurgeDependencies } from "../features/channels/purge.js";
+import type { PersonPurgeDependencies } from "../features/people/purge.js";
 import type { AbortRegistry, AdmissionTracker } from "../features/run/run-events.js";
 import type { RequestListener, Server } from "node:http";
 import type { InFlightFireRegistry, RepeatTimer, ScheduleSchedulerDependencies } from "@tavi/agent-host/schedule-scheduler";
@@ -523,6 +524,8 @@ export interface TaviRuntime {
   readonly channels: ChannelHost;
   /** Removed connections' purges: scheduled by a removal, cancelled by the same account's return, run by the retention sweep. */
   readonly channelPurging: ChannelPurgeDependencies;
+  /** People taken out: what the retention sweep erases of them, and when. */
+  readonly personPurging: PersonPurgeDependencies;
   /** A forgotten sender's notes (`forget-sender`): what their own conversation tasks taught, as them; answers how many records went. */
   readonly forgetSenderNotes: (principalId: string, taskIds: readonly string[]) => Promise<number>;
   /** How many chat notes these conversation tasks taught, each read as its person: what a removal's purge would forget. */

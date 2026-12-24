@@ -355,7 +355,8 @@ export const settings = {
   "settings.household.remove": "Премахни {name}",
   "settings.household.removeTitle": "Да премахна ли {name}?",
   "settings.household.removeAbout":
-    "Достъпът на {name} от всички устройства спира веднага и никой канал вече не познава този човек. Личните чатове и паметта му остават скрити за всички.",
+    "Достъпът на {name} от всички устройства спира веднага и никой канал вече не познава този човек. Личните чатове и паметта му остават скрити за всички и след 30 дни се изтриват. Дотогава копие от тях може да се направи на компютъра на Tavi с `tavi people export`.",
+  "settings.household.erasedOn": "Премахнат профил · всичко в него се изтрива на {date}",
   "settings.household.removed": "{name} вече не е тук.",
   "settings.household.makeAdminTitle": "Да направя ли {name} администратор?",
   "settings.household.makeAdmin":

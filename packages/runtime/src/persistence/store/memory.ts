@@ -26,10 +26,12 @@ import {
   MEMORY_MERGE_INPUT_FORGOTTEN,
   MEMORY_RESTORE_RECONCILE_REASON,
   MAX_LIVE_REVISION_IDS,
+  type PersonRef,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import { deleteIdeasCiting, unquoteIdeasCiting } from "../ideas-repository.js";
+import type { Database } from "../sqlite-loader.js";
 import type { StoreContext } from "./context.js";
 import { noteErasure } from "../erasure.js";
 import {
@@ -2035,3 +2037,32 @@ export function reconcileMemoryDeletions(
   }
   return { forgotten, failed };
 }
+
+/** What somebody told the household to remember is the household's; the rest is theirs alone. Bound as `PERSON_ROWS` is. */
+const REMEMBERED =
+  "principal_id = @principalId AND coalesce(workspace_id, @workspaceId) = @workspaceId AND scope_kind <> 'shared_workspace'";
+const ofRecord = `record_id IN (SELECT record_id FROM tavi_memory_records WHERE ${REMEMBERED})`;
+
+/** The service's tables with rows that are a person's: the part of `PERSON_ROWS` that is memory. */
+export const PERSON_MEMORY_ROWS = {
+  tavi_evidence_sources: ofRecord,
+  tavi_memory_reviews: ofRecord,
+  tavi_memory_revisions: ofRecord,
+  tavi_memory_records: REMEMBERED,
+} as const;
+
+/** A record not forgotten yet, with the agent or the chat it is of alone. */
+export interface PersonMemoryRecord {
+  readonly recordId: string;
+  readonly agentId: string | null;
+  readonly runId: string | null;
+}
+
+/** What is remembered of one person and not forgotten yet, for forgetting it through the service. */
+export const personMemory = (db: Database, { workspaceId, principalId }: PersonRef): readonly PersonMemoryRecord[] =>
+  db
+    .prepare(
+      `SELECT record_id AS recordId, agent_id AS agentId, run_id AS runId FROM tavi_memory_records
+        WHERE ${REMEMBERED} AND status <> 'deleted' ORDER BY recorded_at, record_id`,
+    )
+    .all({ workspaceId, principalId }) as PersonMemoryRecord[];

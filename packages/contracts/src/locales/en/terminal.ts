@@ -519,8 +519,13 @@ export const terminal = {
   "cli.people.inviteCancelled": "The invite for {name} is withdrawn: its link no longer works.",
   "cli.people.nowAdmin": "{name} is an admin now, and signs in again on every device.",
   "cli.people.nowMember": "{name} is a member now, and signs in again on every device.",
-  "cli.people.removeAsk": "Remove {name}? They are signed out on every device, and no channel knows them any more.",
-  "cli.people.removed": "{name} is no longer here: signed out on every device, and unknown to every channel.",
+  "cli.people.removeAsk":
+    "Remove {name}? They are signed out on every device, and no channel knows them any more. Their chats and memory are kept {days}, then erased.",
+  "cli.people.removed":
+    "{name} is no longer here: signed out on every device, and unknown to every channel. Their chats and memory are erased on {date}; until then `tavi people export` makes a copy of them.",
+  "cli.people.removedOne": "{name} · removed, everything of theirs is erased on {date} · {id}",
+  "cli.people.keptDays": { one: "{count} day", other: "{count} days" },
+  "cli.people.exported": "{name}'s chats, memory and files are copied to {directory}. They are for {name} alone to read.",
   "cli.people.newPassword": "New password for {name}",
   "cli.people.again": "Again",
   "cli.people.different": "Those two are not the same.",

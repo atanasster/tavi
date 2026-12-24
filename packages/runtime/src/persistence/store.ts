@@ -24,6 +24,7 @@ import {
   type TaskRecord,
   type MemoryReach,
   type PastChatHit,
+  type PersonRef,
 } from "@tavi/contracts";
 import { queryTaskList, queryTaskPrompts } from "./task-list.js";
 import { queryChatMeasurement, type ChatMeasurement } from "./chat-measurement.js";
@@ -119,6 +120,7 @@ import {
   SqliteMessagingOutboxRepository,
 } from "./store/messaging.js";
 import { SqliteModelConfigRepository } from "./store/model-config.js";
+import { personBelongings, purgePerson } from "./store/person-data.js";
 import { SqliteProjectRepository } from "./store/projects.js";
 import { SqliteReportRepository } from "./store/reports.js";
 import { SqliteScheduleRepository } from "./store/schedules.js";
@@ -407,6 +409,14 @@ export class SqliteStore {
 
   eraseArtifacts(artifactIds: readonly string[]): { readonly artifacts: number; readonly bytes: number } {
     return eraseArtifacts(this, artifactIds);
+  }
+
+  personBelongings(ref: PersonRef): ReturnType<typeof personBelongings> {
+    return personBelongings(this, ref);
+  }
+
+  purgePerson(ref: PersonRef, before: string): boolean {
+    return purgePerson(this, ref, before);
   }
 
   listPendingReview(workspaceId: string, limit: number): readonly ArtifactRecord[] {

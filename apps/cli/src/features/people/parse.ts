@@ -20,12 +20,18 @@ Actions:
                         device
   reset-link <name>     A link to choose a new password with, once, for an hour
   remove <name>         Take someone out: it signs them out on every device, and
-                        no channel knows them any more
+                        no channel knows them any more. Their chats and memory
+                        are erased after 30 days
+  export <name> --out <dir>
+                        Copy one person's chats, memory and files into a folder,
+                        for them; somebody removed too, until they are erased
   password <name>       Give someone a new password, your own included, when
                         it was forgotten; it signs them out on every device
 
 Options:
   --role <admin|member> invite: their role (default: member)
+  --out <dir>           export: a new or empty folder for the copy
+  --force               export: replace an earlier copy in the folder
   --yes                 remove: do not ask first
   --password-stdin      password: read it from standard input, one line
   --format <text|json>  Output format (default: text)
@@ -33,7 +39,7 @@ Options:
   -h, --help            Show this help
 `;
 
-const PEOPLE_ACTIONS = ["list", "invite", "cancel-invite", "role", "reset-link", "remove", "password"] as const;
+const PEOPLE_ACTIONS = ["list", "invite", "cancel-invite", "role", "reset-link", "remove", "export", "password"] as const;
 type PeopleCommandAction = (typeof PEOPLE_ACTIONS)[number];
 
 export interface PeopleCommandOptions {
@@ -42,6 +48,9 @@ export interface PeopleCommandOptions {
   readonly name: string;
   /** `invite` and `role`. */
   readonly role?: PersonRole;
+  /** `export`: the folder to write to, and whether what an earlier one left there may go. */
+  readonly out?: string;
+  readonly force?: boolean;
   readonly yes?: boolean;
   readonly passwordStdin?: boolean;
   readonly format: "text" | "json";
@@ -53,6 +62,7 @@ const OWN_FLAGS: { readonly [A in PeopleCommandAction]?: { readonly valued?: rea
   {
     invite: { valued: ["--role"] },
     remove: { switches: ["--yes"] },
+    export: { valued: ["--out"], switches: ["--force"] },
     password: { switches: ["--password-stdin"] },
   };
 
@@ -86,12 +96,16 @@ export function parsePeople(argv: readonly string[]): ParsedCommand {
     );
   if (action !== "list" && !PersonNameSchema.safeParse(name).success)
     throw new UsageError(`a name has up to ${String(OPERATOR_NAME_MAX)} characters, on one line`, PEOPLE_USAGE);
+  const out = args.flags.get("--out");
+  if (action === "export" && out === undefined) throw new UsageError("people export needs --out <dir>", PEOPLE_USAGE);
   return {
     command: "people",
     people: {
       action,
       name,
       ...definedOnly({ role: isOneOf(PERSON_ROLES, role) ? role : undefined }),
+      ...definedOnly({ out }),
+      ...(args.switches.has("--force") ? { force: true } : {}),
       ...(args.switches.has("--yes") ? { yes: true } : {}),
       ...(args.switches.has("--password-stdin") ? { passwordStdin: true } : {}),
       format: args.flags.get("--format") === "json" ? "json" : "text",

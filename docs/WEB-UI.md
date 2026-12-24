@@ -108,6 +108,9 @@ signs in, on how many devices, and the invites nobody answered yet.
   gives them another role, a link for a new password (good once, for an hour) or
   takes them out. A new role and a removal sign them out everywhere. The main
   admin, who set Tavi up, keeps their role and cannot be removed.
+- Somebody taken out stays on the list with the day what they left here is
+  erased, 30 days later. Until then `tavi people export` on Tavi's computer
+  makes a copy for them ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)).
 - When you signed in more than fifteen minutes ago, a change of role, a removal, a
   password link and an invite of another admin ask for your password again.
 - With one admin only, the page suggests naming a second, who can help when the

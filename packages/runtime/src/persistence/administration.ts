@@ -20,14 +20,16 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
-import { CHAT_FOLDERS_TRASH, TaviError, WebProviderConfigurationSchema } from "@tavi/contracts";
+import { CHAT_FOLDERS_TRASH, TaviError, WebProviderConfigurationSchema, type PersonRef } from "@tavi/contracts";
 import { APPLICATION_TABLES, FTS_SHADOW_TABLES, MIGRATIONS, SAVER_SCHEMA_VERSION_KEY, SAVER_TABLES } from "./migrations.js";
-import { removeTreeSync } from "../folder-retention.js";
+import { chatFolderSegment } from "../chat-folders.js";
+import { removeTreeSync, trashedChatFolders } from "../folder-retention.js";
 import { assertProfileFormat } from "./profile-validation.js";
 import { PROFILE_FORMAT } from "./profile-format.js";
 import { SNAPSHOT_DATABASE, SNAPSHOT_MANIFEST, readSnapshotManifest, type SnapshotManifest } from "./snapshot-files.js";
+import { PERSON_ROWS, personTables } from "./store/person-data.js";
 import { loadBetterSqlite3, type Database } from "./sqlite-loader.js";
 import {
   flushFile,
@@ -246,8 +248,10 @@ class ChangedWhileCopied extends Error {}
  * listed only while it is that folder, checked the same way. An entry that
  * changed so is skipped, as one that is gone. A link is copied as a link,
  * except on Windows, where it is skipped.
+ *
+ * `from` 2: `source` is one chat's folder, not the tree of them all.
  */
-function copyChats(source: string, destination: string): void {
+function copyChats(source: string, destination: string, from: 0 | 2 = 0): void {
   // Gone, or swapped for a link (`ELOOP`) or a file where a folder was (`ENOTDIR`).
   const skipped = (error: unknown): boolean =>
     error instanceof ChangedWhileCopied ||
@@ -319,7 +323,7 @@ function copyChats(source: string, destination: string): void {
       if (!skipped(error)) throw error;
     }
   };
-  copy(realpathSync.native(source), destination, 0);
+  copy(realpathSync.native(source), destination, from);
 }
 
 /** This small startup file contains provider IDs and deadlines, never keys. */
@@ -580,44 +584,126 @@ const WITHHELD_COLUMNS: Readonly<Record<string, ReadonlySet<string>>> = {
  * `tavi_memory_fts` and `tavi_memory_fts_stem`, they hold BLOBs, and they can be
  * rebuilt from `tavi_memory_records`, which *is* exported.
  */
-export function exportTables(input: {
-  readonly dataDirectory: string;
-  readonly outDirectory: string;
-  readonly force: boolean;
-}): ExportResult {
-  const out = input.outDirectory;
-  assertDistinctDirectories(out, input.dataDirectory, "the export directory");
-  if (existsSync(out)) {
-    if (readdirSync(out).length > 0 && !input.force) {
-      throw new TaviError("INVALID_INPUT", `${JSON.stringify(out)} is not empty; pass --force to overwrite it`);
-    }
-  }
-  mkdirSync(out, { recursive: true, mode: 0o700 });
+export function exportTables(input: ExportInput): ExportResult {
+  const out = exportDirectory(input);
   const files = withReadOnly(join(input.dataDirectory, SNAPSHOT_DATABASE), (db) => {
     db.exec("BEGIN");
-    const written: { table: string; rows: number; bytes: number }[] = [];
-    for (const table of exportableTables(db)) {
-      let rows = 0;
-      let bytes = 0;
-      const fd = openSync(join(out, `${table}.ndjson`), "w", 0o600);
-      try {
-        for (const row of db.prepare(`SELECT * FROM "${table}"`).iterate() as Iterable<Record<string, unknown>>) {
-          const encoded = Buffer.from(`${serializeRow(row, WITHHELD_COLUMNS[table])}\n`);
-          let offset = 0;
-          while (offset < encoded.byteLength) offset += writeSync(fd, encoded, offset, encoded.byteLength - offset);
-          rows++;
-          bytes += encoded.byteLength;
-        }
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
-      written.push({ table, rows, bytes });
-    }
+    const written = exportableTables(db).map((table) => exportRows(db, out, table));
     db.exec("ROLLBACK");
     return written;
   });
   return { directory: out, files };
+}
+
+interface ExportInput {
+  readonly dataDirectory: string;
+  readonly outDirectory: string;
+  readonly force: boolean;
+}
+
+/** The folder an export is written to, made; one that holds something is refused unless `force`. */
+function exportDirectory({ dataDirectory, outDirectory, force }: ExportInput): string {
+  assertDistinctDirectories(outDirectory, dataDirectory, "the export directory");
+  if (existsSync(outDirectory) && readdirSync(outDirectory).length > 0 && !force)
+    throw new TaviError("INVALID_INPUT", `${JSON.stringify(outDirectory)} is not empty; pass --force to overwrite it`);
+  mkdirSync(outDirectory, { recursive: true, mode: 0o700 });
+  return outDirectory;
+}
+
+/** Writes a table's rows, or those that `where` holds for, to `<out>/<table>.ndjson`. */
+function exportRows(
+  db: Database,
+  out: string,
+  table: string,
+  { where = "1", bound = {} }: { readonly where?: string; readonly bound?: Readonly<Record<string, string>> } = {},
+): ExportResult["files"][number] {
+  let rows = 0;
+  let bytes = 0;
+  const fd = openSync(join(out, `${table}.ndjson`), "w", 0o600);
+  try {
+    for (const row of db.prepare(`SELECT * FROM "${table}" WHERE ${where}`).iterate(bound) as Iterable<Record<string, unknown>>) {
+      const encoded = Buffer.from(`${serializeRow(row, WITHHELD_COLUMNS[table])}\n`);
+      let offset = 0;
+      while (offset < encoded.byteLength) offset += writeSync(fd, encoded, offset, encoded.byteLength - offset);
+      rows++;
+      bytes += encoded.byteLength;
+    }
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  return { table, rows, bytes };
+}
+
+/**
+ * Refuses to replace what is in `out` unless all of it is what an earlier
+ * export of a person wrote: its folders are deleted first, and anything else
+ * found there would be handed over with the copy.
+ */
+function assertPersonExport(out: string): void {
+  const entries = readdirSync(out);
+  const written = (entry: string): boolean =>
+    entry === "artifacts" || entry === "chats" || (entry.endsWith(".ndjson") && entry.slice(0, -".ndjson".length) in PERSON_ROWS);
+  if (entries.length > 0 && !(entries.includes("tavi_people.ndjson") && entries.every(written)))
+    throw new TaviError("INVALID_INPUT", `${JSON.stringify(out)} holds more than an earlier copy of a person's data; name another folder`);
+}
+
+export interface PersonExportResult extends ExportResult {
+  /** The files kept for the person that were copied, and those only a row is left of. */
+  readonly artifacts: { readonly copied: number; readonly gone: number };
+  /** The chats' folders copied. */
+  readonly chats: number;
+}
+
+/**
+ * Write everything one person has here, and nothing of anybody else's: their
+ * rows of each table as `<out>/<table>.ndjson` (a table with none is left
+ * out), the files kept for them under `<out>/artifacts` at the paths their
+ * rows name, and their chats' folders under `<out>/chats/<chat>`. Read-only,
+ * so it is safe while an owner runs. `force` replaces an earlier copy, and
+ * nothing else.
+ */
+export function exportPerson({ person, ...input }: ExportInput & { readonly person: PersonRef }): PersonExportResult {
+  const out = exportDirectory(input);
+  const bound = { workspaceId: person.workspaceId, principalId: person.principalId };
+  assertPersonExport(out);
+  for (const folder of ["artifacts", "chats"]) removeTreeSync(join(out, folder));
+  const { files, paths, chatIds } = withReadOnly(join(input.dataDirectory, SNAPSHOT_DATABASE), (db) => {
+    db.exec("BEGIN");
+    const column = (table: "tavi_artifacts" | "tavi_tasks", name: string): readonly string[] =>
+      db.prepare(`SELECT ${name} FROM ${table} WHERE ${PERSON_ROWS[table]}`).pluck().all(bound) as string[];
+    // Themselves first: by that file a copy cut short is known for one, and can be replaced.
+    const tables = personTables(db).toSorted((a, b) => Number(b.table === "tavi_people") - Number(a.table === "tavi_people"));
+    const written = tables.map(({ table, where }) => exportRows(db, out, table, { where, bound }));
+    const read = {
+      files: written.filter(({ rows }) => rows > 0),
+      paths: column("tavi_artifacts", "relative_path"),
+      chatIds: column("tavi_tasks", "task_id"),
+    };
+    db.exec("ROLLBACK");
+    for (const { table, rows } of written) if (rows === 0) rmSync(join(out, `${table}.ndjson`));
+    return read;
+  });
+  const artifacts = { copied: 0, gone: 0 };
+  for (const path of paths) {
+    const [from, to] = [join(input.dataDirectory, "artifacts", path), join(out, "artifacts", path)];
+    if (!present(from)) {
+      artifacts.gone += 1;
+      continue;
+    }
+    mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
+    copyPrivateTree(from, to);
+    artifacts.copied += 1;
+  }
+  let chats = 0;
+  const kept = chatIds.map((chat) => join(input.dataDirectory, "chats", chatFolderSegment(person.workspaceId), chatFolderSegment(chat)));
+  for (const from of [...kept, ...trashedChatFolders(input.dataDirectory, chatIds)]) {
+    if (!present(from) || !lstatSync(from).isDirectory()) continue;
+    mkdirSync(join(out, "chats"), { recursive: true, mode: 0o700 });
+    copyChats(from, join(out, "chats", basename(from)), 2);
+    chats += 1;
+  }
+  return { directory: out, files, artifacts, chats };
 }
 
 export interface RestoreResult {

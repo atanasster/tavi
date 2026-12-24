@@ -21,6 +21,10 @@ export function dispatchStore(store: SqliteStore, operation: string, input: unkn
       return store.pruneArtifacts(...(input as StoreOperations[typeof operation]["input"]));
     case "store.eraseArtifacts":
       return store.eraseArtifacts(...(input as StoreOperations[typeof operation]["input"]));
+    case "store.personBelongings":
+      return store.personBelongings(...(input as StoreOperations[typeof operation]["input"]));
+    case "store.purgePerson":
+      return store.purgePerson(...(input as StoreOperations[typeof operation]["input"]));
     case "store.pruneVideo":
       return store.pruneVideo(...(input as StoreOperations[typeof operation]["input"]));
     case "store.listPendingReview":

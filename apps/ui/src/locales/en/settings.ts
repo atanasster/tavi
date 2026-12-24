@@ -347,7 +347,8 @@ export const settings = {
   "settings.household.remove": "Remove {name}",
   "settings.household.removeTitle": "Remove {name}?",
   "settings.household.removeAbout":
-    "{name} is signed out on every device at once, and no channel knows them any more. Their private chats and memory stay hidden from everyone.",
+    "{name} is signed out on every device at once, and no channel knows them any more. Their private chats and memory stay hidden from everyone, and are erased after 30 days. Until then, whoever runs Tavi's computer can make them a copy with `tavi people export`.",
+  "settings.household.erasedOn": "Removed · everything of theirs is erased on {date}",
   "settings.household.removed": "{name} is no longer here.",
   "settings.household.makeAdminTitle": "Make {name} an admin?",
   "settings.household.makeAdmin":

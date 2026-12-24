@@ -49,7 +49,7 @@ interface ArtifactRow {
  * home's main admin, as with all the host makes for itself. Null in a
  * workspace with no main admin of its own.
  */
-const ARTIFACT_PERSON_SQL = `COALESCE(
+export const ARTIFACT_PERSON_SQL = `COALESCE(
   (SELECT principal_id FROM tavi_tasks WHERE task_id = a.run_id),
   (SELECT principal_id FROM tavi_routine_runs WHERE run_id = a.run_id),
   (SELECT p.principal_id FROM json_each(CASE WHEN json_valid(a.label_json) THEN a.label_json ELSE '{}' END, '$.principals') sent

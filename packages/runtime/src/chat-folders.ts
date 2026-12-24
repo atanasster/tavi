@@ -407,7 +407,7 @@ function canonical(path: string): string {
 }
 
 /** A path segment for an id: readable, bounded, and distinct for distinct ids (as browser profiles are named). */
-function segment(id: string): string {
+export function chatFolderSegment(id: string): string {
   if (/^[A-Za-z0-9_-]{1,64}$/.test(id)) return id;
   const readable = id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48);
   return `${readable}-${sha256Hex(id).slice(0, 12)}`;
@@ -522,7 +522,7 @@ export class ChatFolders {
 
   /** A chat's managed folder: `<data-dir>/chats/<workspace>/<task-id>`, real, whether or not it exists yet. */
   managedPath(workspaceId: string, taskId: string): string {
-    return join(this.#dataDirectory, "chats", segment(workspaceId), segment(taskId));
+    return join(this.#dataDirectory, "chats", chatFolderSegment(workspaceId), chatFolderSegment(taskId));
   }
 
   /**
@@ -531,7 +531,7 @@ export class ChatFolders {
    * through a link (I-nofollow).
    */
   ensureManaged(workspaceId: string, taskId: string): string {
-    const managed = makeDirectoryNoFollow(this.#dataDirectory, ["chats", segment(workspaceId), segment(taskId)]);
+    const managed = makeDirectoryNoFollow(this.#dataDirectory, ["chats", chatFolderSegment(workspaceId), chatFolderSegment(taskId)]);
     makeDirectoryNoFollow(managed, [".tmp"]);
     makeDirectoryNoFollow(managed, [".home"]);
     return managed;

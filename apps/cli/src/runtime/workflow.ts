@@ -1,8 +1,14 @@
+import { existsSync } from "node:fs";
+
+import { removeTreeSync, trashedChatFolders } from "@tavi/runtime";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 import { effectiveVoiceCore } from "../features/device/voice-tools.js";
 import { chatCaptureProviderOf } from "../features/memory/providers.js";
 import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import { forgetChatHistory, forgetMemoryTaught } from "../features/tasks/history-owner.js";
+import { browserProfileDirectory } from "../features/browser/profile.js";
+import type { PersonPurgeDependencies } from "../features/people/purge.js";
+import { removeSessionPreferences } from "../features/ui/preferences.js";
 import { cancelOpenedPurges, rememberAccounts, type ChannelPurgeDependencies } from "../features/channels/purge.js";
 import {
   CHECKPOINTS_KEPT,
@@ -49,6 +55,7 @@ const LOCAL_UNKNOWN_WINDOW_TRIGGER_TOKENS = 6_000;
 export function composeWorkflow(composed: AskingContext) {
   const {
     localChatModels,
+    browser,
     browserMissing,
     browserOffered,
     disabledBuiltins,
@@ -657,7 +664,25 @@ export function composeWorkflow(composed: AskingContext) {
     log: (level, message, fields) => logger[level](message, fields),
     now: () => clock.now(),
   };
-  return { cancelOpenPurges, channelPurging, pendingAnnounces, rememberOpenAccounts, workflow };
+  const personPurging: PersonPurgeDependencies = {
+    people: persistencePort.repositories.people,
+    store,
+    memory,
+    workspaceIds: () => access.workspaceIds(),
+    forgetTask: channelPurging.forgetTask,
+    deleteFiles: async ({ workspaceId, principalId }, taskIds) => {
+      const folders = taskIds.map((taskId) => chatFolders.managedPath(workspaceId, taskId));
+      for (const folder of [...folders, ...trashedChatFolders(options.dataDirectory, taskIds)]) removeTreeSync(folder);
+      const profile = browserProfileDirectory(options.dataDirectory, workspaceId, principalId);
+      // A browser may still hold it open; one that is not here any more holds nothing.
+      if (existsSync(profile)) await browser.clearProfile?.(workspaceId, { principalId }).catch(() => undefined);
+      removeTreeSync(profile);
+      removeSessionPreferences(options.dataDirectory, workspaceId, principalId);
+    },
+    now: () => clock.now(),
+    log: (level, message, fields) => logger[level](message, fields),
+  };
+  return { cancelOpenPurges, channelPurging, pendingAnnounces, personPurging, rememberOpenAccounts, workflow };
 }
 
 export type WorkflowContext = AskingContext & ReturnType<typeof composeWorkflow>;

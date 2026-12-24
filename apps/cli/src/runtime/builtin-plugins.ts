@@ -47,6 +47,7 @@ import {
 } from "@tavi/contracts";
 import { forgetChatHistory } from "../features/tasks/history-owner.js";
 import { runDuePurges } from "../features/channels/purge.js";
+import { purgeRemovedPeople } from "../features/people/purge.js";
 import { workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { randomUUID } from "node:crypto";
 import { startAgentWaitScheduler, type AgentWaitSchedulerHandle } from "@tavi/agent-host/agent-wait-scheduler";
@@ -150,6 +151,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     cancelOpenPurges,
     channelApprovals,
     channelPurging,
+    personPurging,
     channels,
     chatFolders,
     chatGrants,
@@ -629,6 +631,12 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                   await runDuePurges(channelPurging);
                 } catch (error) {
                   log.error("channel purge sweep failed", { error });
+                }
+                try {
+                  await purgeRemovedPeople(personPurging);
+                } catch (error) {
+                  // Never fatal, and apart from the others: the next sweep retries.
+                  log.error("removed people's sweep failed", { error });
                 }
                 try {
                   // Last, after the sweeps above freed what they free: the file's

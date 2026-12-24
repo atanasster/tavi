@@ -119,6 +119,11 @@ describe("an admin and the household's people", () => {
       refusedWith("linkUsed", "CONFLICT"),
     );
     expect(await bindings.list("default")).toEqual([]);
+    const list = await done<PeopleListResult>({ action: "list" });
+    expect(list.people.map(({ person }) => person.name)).toEqual(["Ana"]);
+    expect(list.removed).toMatchObject([
+      { person: { name: "Sam", removedAt: "2026-03-01T08:00:00.000Z" }, erasedAt: "2026-03-31T08:00:00.000Z" },
+    ]);
     for (const action of ["role", "remove", "reset-link"] as const)
       expect(await ask({ action, personId: sam.personId, role: "admin" } as PeoplePayload)).toMatchObject(
         refusedWith("notHere", "NOT_FOUND"),

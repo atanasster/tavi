@@ -208,6 +208,15 @@ export function People({ account, origin }: { readonly account: AccountActions; 
             </span>
           </li>
         ))}
+        {(data?.removed ?? []).map(({ person, erasedAt }) => (
+          <li key={person.principalId} className="row household-person">
+            <Avatar name={person.name} />
+            <span className="credential-name">
+              <strong>{person.name}</strong>
+              <span className="meta-sm">{t("settings.household.erasedOn", { date: localDay(erasedAt, timeZone) })}</span>
+            </span>
+          </li>
+        ))}
       </ul>
       <dl className="summary-grid household-about">
         {(

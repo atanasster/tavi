@@ -1,6 +1,7 @@
 import {
   IPC_PASSWORD_NEEDED,
   IPC_SESSION_ENDED,
+  personErasedAt,
   TaviError,
   type Invite,
   type IpcCaller,
@@ -152,10 +153,12 @@ export function createPeopleOwner({
           return { ok: true, result: {} };
         }
         case "list": {
-          const everyone = await people.list(workspaceId);
+          const known = await people.list(workspaceId, { removed: true });
+          const everyone = known.filter((one) => one.removedAt === null);
           const result: PeopleListResult = {
             people: await Promise.all(everyone.map(async (one) => ({ person: one, signIns: await signIns.list(one.principalId) }))),
             invites: await invites.list(),
+            removed: known.flatMap((one) => (one.removedAt === null ? [] : [{ person: one, erasedAt: personErasedAt(one.removedAt) }])),
             ...definedOnly({ current: signInId }),
           };
           return { ok: true, result };
