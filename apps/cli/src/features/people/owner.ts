@@ -9,9 +9,11 @@ import {
   type SignInPayload,
   type SignInStateResult,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { IpcConnection } from "@tavi/runtime";
 
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
+import { isPage, personCaller, type Caller } from "./caller.js";
 import { PASSWORD_PROBLEM_WORDS, passwordProblem } from "./passwords.js";
 import type { SignIns } from "./sign-ins.js";
 import type { Hub, HubServer } from "../hub/owner.js";
@@ -29,12 +31,9 @@ export interface PeopleOwnerOptions {
 
 /** The owner's side of people and sign-ins: what a request's caller may be, and the two commands about them. */
 export interface PeopleOwner {
-  /** Refused, before anything is run, when the device a request comes from is not signed in as the person it names. */
-  readonly callerRefusal: (caller: IpcCaller | undefined) => IpcRefusal | undefined;
-  readonly people: (
-    payload: PeoplePayload,
-    from: { readonly caller: IpcCaller | undefined; readonly fromBridge: boolean },
-  ) => Promise<IpcAnswer<unknown>>;
+  /** Who a request that names a person is from: refused, before anything is run, when they are not signed in on its device. */
+  readonly callerOf: (named: IpcCaller) => Promise<Caller | IpcRefusal>;
+  readonly people: (payload: PeoplePayload, caller: Caller) => Promise<IpcAnswer<unknown>>;
   readonly signIn: (
     payload: SignInPayload,
     from: { readonly connection: IpcConnection; readonly requestId: string },
@@ -44,29 +43,33 @@ export interface PeopleOwner {
 export function createPeopleOwner({ people, workspaceId, signIns, hub, newId }: PeopleOwnerOptions): PeopleOwner {
   const servers = new WeakMap<IpcConnection, HubServer>();
   /** Whom a request acts for: the person signed in, or, with none named, the main admin at the host's terminal. */
-  const personOf = async (caller: IpcCaller | undefined): Promise<Person | undefined> =>
-    caller === undefined
-      ? (await people.list(workspaceId)).find((person) => person.primary)
-      : await people.get(workspaceId, caller.personId);
+  const personOf = async (caller: Caller): Promise<Person | undefined> =>
+    caller.via === "sign-in"
+      ? await people.get(workspaceId, caller.principalId)
+      : (await people.list(workspaceId)).find((person) => person.primary);
 
   return {
-    callerRefusal: (caller) =>
-      caller === undefined || (hub.mode() === "hub" && signIns.isLive(caller))
-        ? undefined
-        : refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded"),
+    callerOf: async (named) => {
+      const live = (): boolean => hub.mode() === "hub" && signIns.isLive(named);
+      const person = live() ? await people.get(workspaceId, named.personId) : undefined;
+      // Asked again: it may have ended while the person was looked up.
+      if (person?.state !== "active" || !live()) return refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded");
+      return personCaller(named, person);
+    },
 
-    people: async (payload, { caller, fromBridge }) => {
+    people: async (payload, caller) => {
+      const signInId = caller.via === "sign-in" ? caller.signInId : undefined;
       const person = await personOf(caller);
       if (person === undefined) return refuseKeyed("NOT_FOUND", "error.people.noAccounts");
       switch (payload.action) {
         case "me": {
-          const result: PeopleMeResult = { person, ...(caller === undefined ? {} : { signInId: caller.signInId }) };
+          const result: PeopleMeResult = { person, ...definedOnly({ signInId }) };
           return { ok: true, result };
         }
         case "sign-ins": {
           const result: PeopleSignInsResult = {
             signIns: await signIns.list(person.principalId),
-            ...(caller === undefined ? {} : { current: caller.signInId }),
+            ...definedOnly({ current: signInId }),
           };
           return { ok: true, result };
         }
@@ -82,11 +85,11 @@ export function createPeopleOwner({ people, workspaceId, signIns, hub, newId }: 
           if ("waitMs" in checked) return waitRefusal(checked.waitMs);
           const refused = passwordRefusal(payload.next, person.name);
           if (refused !== undefined) return refused;
-          const changed = await signIns.setPassword(person, payload.next, { except: caller?.signInId, instead: checked.stored });
+          const changed = await signIns.setPassword(person, payload.next, { except: signInId, instead: checked.stored });
           return changed ? { ok: true, result: {} } : refuseKeyed("NOT_AUTHORIZED", "error.people.wrongCurrentPassword");
         }
         case "set-password": {
-          if (fromBridge) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
+          if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
           const named = await people.byName(workspaceId, payload.name);
           if (named === undefined) return refuseKeyed("NOT_FOUND", "error.people.personNotFound", { name: payload.name });
           // Someone a channel knows has no account until they are invited, and choose to have one.

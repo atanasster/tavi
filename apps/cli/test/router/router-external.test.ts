@@ -493,7 +493,7 @@ describe("an external routing provider", () => {
     const other = await pluginsCommand(
       f.runtime,
       { action: "approve", pluginId: "acme.router", version: "1.1.0", inProcess: true },
-      "operator",
+      "operator:cli",
     );
     expect(other.ok).toBe(true);
     const rejected = await pluginsCommand(f.runtime, { action: "reject", pluginId: "acme.router", version: "1.1.0" }, "operator");

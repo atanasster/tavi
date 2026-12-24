@@ -1,4 +1,4 @@
-import { CHAT_INSTRUCTIONS_MAX, type ChatContextAnswer, type ChatInstructionsRevision } from "@tavi/contracts";
+import { actorWords, CHAT_INSTRUCTIONS_MAX, type ChatContextAnswer, type ChatInstructionsRevision } from "@tavi/contracts";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { loadPromptPreview } from "../center/memory-api.js";
@@ -308,7 +308,7 @@ function HistoryList({ taskId, onUse }: { readonly taskId: string; readonly onUs
           <span className="chat-panel-item-detail meta-sm">
             {t("chatPanel.instructions.revisionLine", {
               revision: revision.revision,
-              author: revision.author,
+              author: actorWords(revision.author),
               when: instantLabel(revision.recordedAt, timeZone, today),
             })}{" "}
             <Button variant="ghost" size="sm" onClick={() => onUse(revision)}>

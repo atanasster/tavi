@@ -33,6 +33,7 @@ import {
   type SkillVersion,
   type SkillsPayload,
   hostTimeZone,
+  actorWords,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -334,7 +335,10 @@ function showText(skillId: string, shown: SkillsShowAnswer): string {
     ),
     ...(shown.history.length === 0
       ? []
-      : ["history:", ...shown.history.map((entry) => `  ${localTime(entry.at)} · ${skillActivationHistoryText(entry)} · ${entry.actor}`)]),
+      : [
+          "history:",
+          ...shown.history.map((entry) => `  ${localTime(entry.at)} · ${skillActivationHistoryText(entry)} · ${actorWords(entry.actor)}`),
+        ]),
   ].join("\n");
 }
 

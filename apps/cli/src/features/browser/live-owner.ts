@@ -24,7 +24,7 @@ export interface BrowserLiveDependencies {
   readonly hub: LiveHub;
   /** Whether this owner serves the workspace. */
   readonly knownWorkspace: (workspaceId: string) => boolean;
-  /** Who a hand-back is recorded as: the front end that asked (`operatorActor`). */
+  /** Who a hand-back is recorded as: the front end that asked, or the person signed in on it (`actorOf`). */
   readonly actor?: string;
   /** Why there is no browser to watch: its pack not installed (`browserNotInstalled`); absent while it is. */
   readonly unavailable?: () => Error | undefined;

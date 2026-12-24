@@ -97,7 +97,7 @@ export interface AppsContext {
   readonly checkMailConsent?: (connectionId: string) => Promise<void>;
   readonly dataDirectory: string;
   readonly now: () => string;
-  /** Who acts: `operator:ui` from a page, `operator:cli` otherwise. */
+  /** Who acts: `person:<name>` on a page they are signed in on, `operator:ui` on any other, `operator:cli` otherwise. */
   readonly actor: string;
   /** The effect ledger and approval history an app's Recent activity reads. */
   readonly activity?: AppsActivitySources;

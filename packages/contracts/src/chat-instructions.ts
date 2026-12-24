@@ -31,7 +31,7 @@ export const ChatInstructionsRevisionSchema = z.strictObject({
   revision: z.number().int().positive(),
   /** Empty: the revision that cleared them. */
   text: z.string().max(CHAT_INSTRUCTIONS_MAX),
-  /** Who saved it: `operator:ui`, `operator:cli`, or the principal a run payload carried it for. */
+  /** Who saved it: `operator:ui`, `operator:cli`, `person:<name>`, or the principal a run payload carried it for. */
   author: z.string().min(1).max(256),
   recordedAt: z.string().min(1),
 });

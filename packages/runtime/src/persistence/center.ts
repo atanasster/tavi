@@ -156,9 +156,15 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     const next =
       head.length < CENTER_NEXT_LIMIT ? [...head, ...laterFires(db, workspaceId, horizon, CENTER_NEXT_LIMIT - head.length)] : head;
 
-    // A person is named as the operator named them when allowing a sender
-    // (`channels allow`'s name, the newest binding's), else by the
-    // principal id.
+    // A person is named as their account is, else as the operator named them
+    // when allowing a sender (`channels allow`'s name, the newest binding's),
+    // else by the principal id. Everybody with an account is among them: one
+    // may have decided something without starting a task.
+    const accounts = stmt(
+      db,
+      "SELECT principal_id, name FROM tavi_people WHERE workspace_id = ? AND is_primary = 0 AND state = 'active'",
+    ).all(workspaceId) as { principal_id: string; name: string }[];
+    for (const row of accounts) principals.add(row.principal_id);
     const people = [...principals].sort().slice(0, CENTER_PEOPLE_LIMIT);
     const names = new Map<string, string>();
     if (people.length > 0) {
@@ -169,6 +175,7 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
         .all(workspaceId, ...people) as { principal_id: string; display_name: string }[];
       for (const row of rows) names.set(row.principal_id, row.display_name);
     }
+    for (const row of accounts) names.set(row.principal_id, row.name);
 
     return CenterSummaryAnswerSchema.parse({
       workspaceId,

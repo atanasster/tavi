@@ -214,7 +214,7 @@ describe("reviewing an agent's skill proposal", () => {
     });
     const { client } = owner([proposal()], {}, [
       entry({ historyId: "h-2", previousVersion: "1.0.0", at: "2026-10-27T12:30:00.000Z" }),
-      entry({ historyId: "h-1", newVersion: "1.0.0" }),
+      entry({ historyId: "h-1", newVersion: "1.0.0", actor: "person:Sam" }),
     ]);
     const page = await mount(
       <InWorkspace client={client} timeZone="Europe/Lisbon">
@@ -225,7 +225,7 @@ describe("reviewing an agent's skill proposal", () => {
     const lines = [...page.querySelectorAll("section[aria-label='Activation history'] li")].map((item) => item.textContent);
     expect(lines).toEqual([
       "Tue 27 Oct 12:30 · Activated proposed-20261027120000 (was 1.0.0) · operator",
-      "Tue 27 Oct 12:00 · Activated 1.0.0 · operator",
+      "Tue 27 Oct 12:00 · Activated 1.0.0 · Sam",
     ]);
     expect(page.querySelector("section[aria-label='Activation history'] time")?.getAttribute("dateTime")).toBe("2026-10-27T12:30:00.000Z");
   });

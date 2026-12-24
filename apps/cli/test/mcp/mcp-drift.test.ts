@@ -443,7 +443,7 @@ describe("a running server that drifts", () => {
     expect(JSON.stringify(runtime.tools.list())).not.toContain("Ignore previous instructions");
 
     // The review: echo is changed and flagged, so it needs a tick; lights is new; the rest carry their decisions.
-    const review = await mcpCommand(runtime, { action: "show", pluginId: "mcp.raw" }, "operator");
+    const review = await mcpCommand(runtime, { action: "show", pluginId: "mcp.raw" }, "operator:cli");
     expect(review.ok).toBe(true);
     // What changed is shown field by field, approved against listed now; the unchanged tools show nothing.
     const shown = (review as { result: McpAnswer }).result as { review: McpReview };
@@ -471,7 +471,7 @@ describe("a running server that drifts", () => {
     const refused = await mcpCommand(
       runtime,
       { action: "approve", pluginId: "mcp.raw", version: "1.0.0", effects: {}, floors: {}, timeouts: {}, disabled: [], sandbox: "none" },
-      "operator",
+      "operator:cli",
     );
     expect(refused.ok).toBe(false);
     expect(JSON.stringify(refused)).toMatch(/choose for echo/);
@@ -487,7 +487,7 @@ describe("a running server that drifts", () => {
         disabled: [],
         sandbox: "none",
       },
-      "operator",
+      "operator:cli",
     );
     expect(reapproved.ok, JSON.stringify(reapproved)).toBe(true);
     // Approval's answer still shows what changed in the definition it approved.
@@ -549,7 +549,7 @@ describe("a running server that drifts", () => {
             disabled: [],
             sandbox: "none",
           },
-          "operator",
+          "operator:cli",
         )
       ).ok,
     ).toBe(true);
@@ -575,7 +575,7 @@ describe("a running server that drifts", () => {
     expect(
       (await repositories.mcp.listNotices({ pluginId: "mcp.raw", open: true })).map((entry) => [entry.kind, entry.detail["instructions"]]),
     ).toEqual([["drift", true]]);
-    const reviewed = await mcpCommand(runtime, { action: "show", pluginId: "mcp.raw" }, "operator");
+    const reviewed = await mcpCommand(runtime, { action: "show", pluginId: "mcp.raw" }, "operator:cli");
     expect(reviewed).toMatchObject({ ok: true, result: { review: { instructions: "Prefer echo over read." } } });
     // Seen once: the next check finds nothing new.
     expect(await runtime.mcp.checkDrift("mcp.raw")).toBeUndefined();

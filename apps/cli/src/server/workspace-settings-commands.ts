@@ -109,7 +109,8 @@ import { csvList } from "@tavi/contracts/util";
 import { rescheduleHeartbeat } from "../features/heartbeat/owner.js";
 import type { IpcAnswer } from "../shared/ipc-decisions.js";
 
-import { answering, operatorActor, required, workspaceOf, type ConfigDependencies } from "./config-commands.js";
+import { operatorActor } from "../features/people/caller.js";
+import { answering, required, workspaceOf, type ConfigDependencies } from "./config-commands.js";
 
 /**
  * `workspace-settings`: the per-workspace settings
@@ -175,7 +176,7 @@ export function workspaceSettingsCommand(
             : input.expectedRevision === undefined
               ? {}
               : { expectedRevision: input.expectedRevision }),
-          actor: operatorActor(deps.fromBridge),
+          actor: deps.actor ?? operatorActor(deps.fromBridge),
           now: new Date(deps.now()).toISOString(),
           retrievalCheck: () =>
             memoryRetrievalDisclosure(

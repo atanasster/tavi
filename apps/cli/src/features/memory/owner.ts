@@ -64,7 +64,7 @@ import {
   taviErrorOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
-import { operatorActor } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
 import { decideMemoryRecord, discardAll, keepAllPlain } from "./bulk.js";
 import type { MemoryJobsNow } from "./jobs-now.js";
 import { memoryProviderCommand, type MemoryProviderCommandDependencies } from "./provider-owner.js";
@@ -103,9 +103,9 @@ export interface MemoryCommandDependencies {
   readonly newId?: (prefix: string) => string;
   /** The operator principal a workspace is served for, or undefined for one this owner does not serve. */
   readonly principalOf: (workspaceId: string) => string | undefined;
-  /** Whether the request came through the canvas's bridge: an edit's author is then `operator:ui`. */
+  /** Whether the request came through the canvas's bridge: an edit's author is then `operator:ui`, unless `caller` says. */
   readonly fromBridge: boolean;
-  /** Who a write is attributed to, when not the CLI or the canvas: `operator:command` for a chat command. */
+  /** Who a write is attributed to: `operator:command` for a chat command, `person:<name>` for a page they are signed in on. */
   readonly caller?: string;
   readonly now: () => Date;
   /**

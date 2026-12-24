@@ -1,13 +1,14 @@
 import { emitJson } from "../../cli/output.js";
 import { EXIT, refusalExit } from "../../cli/exit.js";
 import { paddedCell, terminalText } from "../../shared/terminal-text.js";
-import { TaviError, DEFAULT_WORKSPACE_ID, type SystemPromptAnswer, type SystemPromptPreview } from "@tavi/contracts";
+import { actorWords, TaviError, DEFAULT_WORKSPACE_ID, type SystemPromptAnswer, type SystemPromptPreview } from "@tavi/contracts";
 import { SYSTEM_PROMPT_PRESETS } from "@tavi/agent-host/system-prompt";
 import type { IpcClient, IpcClientResponse } from "@tavi/runtime";
 import { readFileSync } from "node:fs";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
-import { operatorActor, systemPromptAnswerFor, systemPromptPreviewFor } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
+import { systemPromptAnswerFor, systemPromptPreviewFor } from "../../server/config-commands.js";
 import type { SystemPromptCommandOptions } from "./parse.js";
 import type { CliIo } from "../../cli/io.js";
 import { CONFIG_TIMEOUT_MS, configFailureReporter, configOnOwner } from "../../cli/owner.js";
@@ -92,7 +93,7 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
     }
     io.stdout(
       `workspace ${answer.workspaceId}: custom override at revision ${answer.custom.revision} ` +
-        `(${answer.custom.lastOperation} by ${answer.custom.actor} at ${minuteUtc(answer.custom.updatedAt)})\n`,
+        `(${answer.custom.lastOperation} by ${actorWords(answer.custom.actor)} at ${minuteUtc(answer.custom.updatedAt)})\n`,
     );
     io.stdout(block(answer.custom.text));
     return EXIT.ok;

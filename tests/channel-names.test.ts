@@ -48,6 +48,9 @@ const ALLOWED: Readonly<Record<string, number>> = {
   // Not a channel: the public mailbox domains an email trigger refuses as an `@domain` sender, where anyone can get
   // an address.
   "apps/cli/src/features/schedules/email-trigger.ts": 1,
+  // Not a channel: words people make passwords from, which a new password may not be (mail and messaging services
+  // among them).
+  "apps/cli/src/features/people/blocklist.ts": 3,
   // Not a channel: the kind and pattern of a Telegram bot token, a credential shape the redaction masks wherever
   // it appears (a pasted token, a tool's output), whether or not the Telegram channel is installed.
   "packages/contracts/src/redaction.ts": 2,

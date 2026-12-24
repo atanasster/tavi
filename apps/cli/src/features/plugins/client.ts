@@ -46,7 +46,7 @@ import { packInstalled } from "../../shared/optional-import.js";
 import { prefixedId } from "@tavi/node-kit";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { operatorActor } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
 import { applyWorkspaceSetting, workspaceSettingsAnswerFor } from "../../server/workspace-settings-commands.js";
 import { connectOwnerOrReport } from "../../cli/owner-connection.js";
 import type { CliIo } from "../../cli/io.js";

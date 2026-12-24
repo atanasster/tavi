@@ -15,6 +15,7 @@ import {
   type SkillsBodyAnswer,
   type SkillsTraceAnswer,
   type SkillVersion,
+  actorWords,
 } from "@tavi/contracts";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -521,7 +522,7 @@ function SkillVersionViewer({
             {shown.data.history.map((entry) => (
               <li key={entry.historyId} className="muted">
                 <time dateTime={entry.at}>{instantLabel(entry.at, timeZone, today)}</time> ·{" "}
-                {skillActivationHistoryText(entry, translateCore)} · {entry.actor}
+                {skillActivationHistoryText(entry, translateCore)} · {actorWords(entry.actor)}
               </li>
             ))}
           </ul>

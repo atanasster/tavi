@@ -45,7 +45,7 @@ import {
 } from "@tavi/contracts";
 import { recordedConnectionProviders, registerBuiltinChannelsOf } from "../channels/catalog.js";
 import { nowTimestamp } from "@tavi/contracts/util";
-import { operatorActor } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
 import { applyWorkspaceSetting, workspaceSettingsAnswerFor } from "../../server/workspace-settings-commands.js";
 import type { ConfigCommandOptions, ConfigKey } from "./parse.js";
 import type { CliIo } from "../../cli/io.js";

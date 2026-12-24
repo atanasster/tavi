@@ -27,6 +27,7 @@ import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle }
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
 import { openAccounts, type Accounts } from "../features/people/accounts.js";
+import { actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
@@ -219,7 +220,6 @@ import {
   DEFAULT_MOTION_REFLEXES,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
-  type IpcCaller,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -303,7 +303,6 @@ import {
   mcpCommand,
   channelsPageDetails,
   appsOwnerCommand,
-  operatorActor,
   workspaceOf,
   systemPromptCommand,
   type ConfigDependencies,
@@ -805,9 +804,13 @@ export async function serve(
       features: DISPATCHED_IPC_COMMANDS,
       sessionId: runtime.ownerSession,
       token,
-      onRequest: async ({ command, payload, connection, requestId, caller }) =>
-        accounts.people.callerRefusal(caller) ??
-        (await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state, { caller })),
+      onRequest: async ({ command, payload, connection, requestId, caller: named }) => {
+        const caller = named === undefined ? hostCaller(connection.viaBridge()) : await accounts.people.callerOf(named);
+        if ("error" in caller) return caller;
+        return await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state, {
+          caller,
+        });
+      },
       // Security-relevant: refused clients, protocol mismatches and malformed
       // frames must reach an operator, so they are logged at `warn`.
       onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
@@ -1762,13 +1765,13 @@ function onboardingDependencies(
   runtime: TaviRuntime,
   state: DispatchState,
   target: OwnerModelTarget,
-  connection?: IpcConnection,
+  caller: Caller,
   wrote?: () => void,
 ): OnboardingCommandDependencies {
   // Not marked as written by the page: a detected key is bound to the preset's origin by the connection added first.
-  const { credentialsWritten: _written, ...config } = configDependencies(runtime, state, target, connection);
+  const { credentialsWritten: _written, ...config } = configDependencies(runtime, state, target, caller);
   return ownerOnboardingDependencies(runtime, {
-    fromBridge: connection?.viaBridge() === true,
+    fromBridge: isPage(caller),
     launchedWithModel: state.startupProviders.length > 0,
     // Through the same commands a client sends, so their guards apply as they would.
     config: {
@@ -1789,12 +1792,7 @@ function onboardingDependencies(
 /** What the configuration commands need from the owner's runtime. */
 /** `target`: the live one (`ownerTarget`) for a command that reads it — `models`, `schedules` — else the startup one, unread. */
 
-function configDependencies(
-  runtime: TaviRuntime,
-  state: DispatchState,
-  target: OwnerModelTarget,
-  connection?: IpcConnection,
-): ConfigDependencies {
+function configDependencies(runtime: TaviRuntime, state: DispatchState, target: OwnerModelTarget, caller: Caller): ConfigDependencies {
   const repositories = runtime.store.asPort().repositories;
   const scheduling = runtime.scheduleDependencies;
   return {
@@ -1831,7 +1829,8 @@ function configDependencies(
     pruneMemoryVectors: () => runtime.pruneMemoryVectors(),
     launcherBindings: state.launcherBindings,
     credentialsWritten: state.credentialsWritten,
-    fromBridge: connection?.viaBridge() === true,
+    fromBridge: isPage(caller),
+    actor: actorOf(caller),
     ...(runtime.taintPolicy === undefined ? {} : { taintPolicy: runtime.taintPolicy }),
     disabledPlugins: () => runtime.plugins.registry.disabledBuiltins(),
     now: () => new Date(runtime.clock.now()),
@@ -3296,8 +3295,8 @@ interface RequestOrigin {
   readonly speech?: Locale;
   /** What the owner itself asks of a `run` it starts (`OwnerRunRequest`). */
   readonly ownerRun?: OwnerRunRequest | undefined;
-  /** The signed-in person a page's request is from, checked before it is run; absent for the terminal. */
-  readonly caller?: IpcCaller | undefined;
+  /** Who it is from, checked before it is run; absent, the main admin at the front end the connection is. */
+  readonly caller?: Caller;
 }
 
 /**
@@ -3316,7 +3315,7 @@ async function dispatchCommand(
   requestId: string,
   requestShutdown: (reason: string) => void,
   state: DispatchState,
-  { speech, ownerRun, caller }: RequestOrigin = {},
+  { speech, ownerRun, caller = hostCaller(connection?.viaBridge() === true) }: RequestOrigin = {},
 ): Promise<CommandAnswer> {
   // Once shutdown begins nothing new starts. A client may still release what it
   // holds, and may still `abort` — it only stops work, and during a drain it is
@@ -3445,19 +3444,19 @@ async function dispatchCommand(
           ...definedOnly({
             callId: approvalsInput.callId,
             approvalId: approvalsInput.approvalId,
-            decidedBy: approvalsInput.decidedBy,
+            decidedBy: deciderOf(caller, approvalsInput.decidedBy),
             note: approvalsInput.note,
             scope: approvalsInput.scope,
           }),
           // The page may decide through this family too.
-          via: connection?.viaBridge() === true ? "bridge" : "cli",
+          via: isPage(caller) ? "bridge" : "cli",
         });
       }
       const workspaceId = approvalsInput.workspaceId ?? DEFAULT_WORKSPACE_ID;
       // The canvas reads the inbox's labels (where a round was asked, what its chat read) in the workspace's language;
       // a terminal's list and `--format json` keep them English.
       const inboxWords = async (): Promise<CoreT> =>
-        connection?.viaBridge() === true ? await channelWords(workspaceLocaleOf(repositories.workspaceSettings), workspaceId) : coreEnglish;
+        isPage(caller) ? await channelWords(workspaceLocaleOf(repositories.workspaceSettings), workspaceId) : coreEnglish;
       if (approvalsInput.action === "answer") {
         // A question answered from the web or a terminal, whichever
         // channel its task started from.
@@ -3465,7 +3464,7 @@ async function dispatchCommand(
         if (principalId === undefined || approvalsInput.taskId === undefined || approvalsInput.answer === undefined) {
           return { ok: false, error: { code: "INVALID_INPUT", message: "approvals answer needs a task, an answer and a known workspace" } };
         }
-        const via = connection?.viaBridge() === true ? "bridge" : "cli";
+        const via = isPage(caller) ? "bridge" : "cli";
         return await answerNeed(
           {
             repositories,
@@ -3473,7 +3472,7 @@ async function dispatchCommand(
             operatorOf: (id) => runtime.access.resolveWorkspace(id)?.principalId,
           },
           {
-            actor: { workspaceId, principalId, caller: via, authority: "operator" },
+            actor: { workspaceId, principalId: deciderOf(caller, undefined) ?? principalId, caller: via, authority: "operator" },
             taskId: approvalsInput.taskId,
             answer: approvalsInput.answer,
             via,
@@ -3634,7 +3633,7 @@ async function dispatchCommand(
         if (task === undefined || (taskInput.workspaceId !== undefined && task.workspaceId !== taskInput.workspaceId)) {
           return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: taskInput.taskId });
         }
-        const withdrawn = await runtime.withdrawHandoffs(task.taskId, operatorActor(connection?.viaBridge() === true));
+        const withdrawn = await runtime.withdrawHandoffs(task.taskId, actorOf(caller));
         if (withdrawn === 0)
           return { ok: false, error: { code: IPC_NOT_RUNNING, message: `Task ${task.taskId} is not waiting on a browser handoff` } };
         return { ok: true, result: { taskId: task.taskId, withdrawn } };
@@ -3738,7 +3737,8 @@ async function dispatchCommand(
           // Where the loop says it stopped answering a round, so an attached run ends on it.
           stream: runtime.runEventBus,
           // Decided by the connection, not the payload.
-          origin: connection?.viaBridge() === true ? "web" : "ipc",
+          origin: isPage(caller) ? "web" : "ipc",
+          author: actorOf(caller),
           homeOf: async (workspaceId, principalId) => await repositories.tasks.homeOf(workspaceId, principalId),
           homeOn: async (workspaceId) => homeChatOn((await repositories.workspaceSettings.get(workspaceId)).settings),
           // A side chat begins from its parent's latest epoch summary and newest saved turns.
@@ -3844,17 +3844,17 @@ async function dispatchCommand(
           log: (level, message, fields) => runtime.logger[level](message, fields),
           principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
           // Decided by the connection, not the payload.
-          frontEnd: connection?.viaBridge() === true ? "web" : "ipc",
+          frontEnd: isPage(caller) ? "web" : "ipc",
         },
         value,
       );
     },
     agents: async (value) => {
-      return await agentsCommand(configDependencies(runtime, state, state.target), value);
+      return await agentsCommand(configDependencies(runtime, state, state.target, caller), value);
     },
     routines: async (routinesInput) => {
       // The canvas never names a host path (I-web): a routine's folder is pinned from a terminal.
-      if (connection?.viaBridge() === true) await refuseBridgeRoutineFolder(runtime, routinesInput);
+      if (isPage(caller)) await refuseBridgeRoutineFolder(runtime, routinesInput);
       if (!routinesOfWorkspace) {
         const fromChat = await routineFromChat(routinesInput, {
           task: async (taskId) => await repositories.tasks.get(taskId),
@@ -3911,7 +3911,7 @@ async function dispatchCommand(
       };
     },
     models: async (input) => {
-      const answer = await modelsCommand(configDependencies(runtime, state, await ownerTarget(), connection), input);
+      const answer = await modelsCommand(configDependencies(runtime, state, await ownerTarget(), caller), input);
       if (answer.ok && !MODELS_READS.has(input.action)) await refreshProvidersAfterWrite();
       return answer;
     },
@@ -3920,11 +3920,7 @@ async function dispatchCommand(
         // The canvas's channel setup reads a plugin channel's words in the language of the workspace it shows.
         const locale =
           value.action === "catalog"
-            ? await canvasPluginLocale(
-                repositories.workspaceSettings,
-                value.workspaceId ?? DEFAULT_WORKSPACE_ID,
-                connection?.viaBridge() === true,
-              )
+            ? await canvasPluginLocale(repositories.workspaceSettings, value.workspaceId ?? DEFAULT_WORKSPACE_ID, isPage(caller))
             : undefined;
         const dependencies = channelsDependencies(runtime);
         const snapshotOf =
@@ -3955,21 +3951,21 @@ async function dispatchCommand(
       return uiPreferencesCommand(runtime.dataDirectory, value);
     },
     credentials: async (input) => {
-      const answer = await credentialsCommand(configDependencies(runtime, state, state.target, connection), input);
+      const answer = await credentialsCommand(configDependencies(runtime, state, state.target, caller), input);
       if (answer.ok && input.action !== "list") await refreshProvidersAfterWrite();
       return answer;
     },
     projects: async (value) => {
-      return await projectsCommand(configDependencies(runtime, state, state.target), value);
+      return await projectsCommand(configDependencies(runtime, state, state.target, caller), value);
     },
     reports: async (value) => {
-      return await reportsCommand(configDependencies(runtime, state, state.target), value);
+      return await reportsCommand(configDependencies(runtime, state, state.target, caller), value);
     },
     schedules: async (value) => {
-      return await schedulesCommand(configDependencies(runtime, state, await ownerTarget()), value);
+      return await schedulesCommand(configDependencies(runtime, state, await ownerTarget(), caller), value);
     },
     search: async (input) => {
-      const answer = await searchCommand(configDependencies(runtime, state, state.target), input);
+      const answer = await searchCommand(configDependencies(runtime, state, state.target, caller), input);
       if (answer.ok && input.action !== "list" && input.action !== "test") await refreshProvidersAfterWrite();
       return answer;
     },
@@ -3980,8 +3976,8 @@ async function dispatchCommand(
           rulesInForce: runtime.toolRulesInForce,
           now: () => runtime.clock.now(),
           chatGrants: runtime.chatGrants,
-          fromBridge: connection?.viaBridge() === true,
-          via: connection?.viaBridge() === true ? "bridge" : "ipc",
+          fromBridge: isPage(caller),
+          via: isPage(caller) ? "bridge" : "ipc",
         },
         value,
       );
@@ -3989,34 +3985,34 @@ async function dispatchCommand(
     plugins: async (value) => {
       // Operator-only (CLI or canvas), never a tool: plugin code runs with the owner's privileges.
       // The canvas reads a plugin's words in the language of the workspace it shows; the terminal's listing stays English.
-      const fromCanvas = connection?.viaBridge() === true;
+      const fromCanvas = isPage(caller);
       const locale = await canvasPluginLocale(
         repositories.workspaceSettings,
         ("workspaceId" in value ? value.workspaceId : undefined) ?? DEFAULT_WORKSPACE_ID,
         fromCanvas,
       );
-      const answer = await pluginsCommand(runtime, value, operatorActor(fromCanvas), locale);
+      const answer = await pluginsCommand(runtime, value, actorOf(caller), locale);
       // Turning the home systems' sources off or on stops or starts them now, not at the next start.
       if ("pluginId" in value && value.pluginId === SENSORS_PLUGIN_ID) await refreshSensorSources(runtime, state);
       return answer;
     },
     mcp: async (value) => {
       // Operator-only as plugins are: probing runs a server's code, approving trusts its tools.
-      return await mcpCommand(runtime, value, operatorActor(connection?.viaBridge() === true));
+      return await mcpCommand(runtime, value, actorOf(caller));
     },
     apps: async (value) => {
       // Operator-only like `mcp` and `plugins`, whose commands it calls: a page meets their refusals.
       // A shared client changes through the channels command, which signs a channel's older sign-ins out.
       try {
-        const fromCanvas = connection?.viaBridge() === true;
+        const fromCanvas = isPage(caller);
         const locale = await canvasPluginLocale(
           repositories.workspaceSettings,
           ("workspaceId" in value ? value.workspaceId : undefined) ?? DEFAULT_WORKSPACE_ID,
           fromCanvas,
         );
-        return await appsOwnerCommand(runtime, value, operatorActor(fromCanvas), {
+        return await appsOwnerCommand(runtime, value, actorOf(caller), {
           channels: (payload) => channelsCommand(channelsDependencies(runtime), payload),
-          declineConnect: (waitId, workspaceId) => runtime.connectWaits.decline(waitId, workspaceId),
+          declineConnect: (waitId, workspaceId) => runtime.connectWaits.decline(waitId, workspaceId, deciderOf(caller, undefined)),
           ...(locale === undefined ? {} : { locale }),
         });
       } finally {
@@ -4025,14 +4021,10 @@ async function dispatchCommand(
       }
     },
     "system-prompt": async (value) => {
-      // `connection` is passed, not omitted: it is the only producer of
-      // `fromBridge`, and without it every Settings-editor save would be
-      // attributed to the CLI.
-      return await systemPromptCommand(configDependencies(runtime, state, state.target, connection), value);
+      return await systemPromptCommand(configDependencies(runtime, state, state.target, caller), value);
     },
     "workspace-settings": async (value) => {
-      // `connection` for the same reason: it attributes a Settings save to the page.
-      const answer = await workspaceSettingsCommand(configDependencies(runtime, state, state.target, connection), value);
+      const answer = await workspaceSettingsCommand(configDependencies(runtime, state, state.target, caller), value);
       // The controller is told at once, not at its next reconnect.
       if (answer.ok && value.key === "motionReflexes" && value.action !== "get") await motionLinks.get(runtime)?.refreshReflexes();
       // Sectors set by hand win over learned ones: the memories they came from are revoked.
@@ -4100,19 +4092,21 @@ async function dispatchCommand(
           principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
           readTaskTools: storeTaskTools(runtime.store),
           now: () => runtime.clock.now(),
-          fromBridge: connection?.viaBridge() === true,
+          fromBridge: isPage(caller),
+          actor: actorOf(caller),
         },
         value,
       );
     },
     memory: async (value) => {
-      // Reviews and edits are the operator's: `fromBridge` attributes one to the page.
+      // Recorded as the caller's (`actorOf`).
       return await memoryCommand(
         {
           memory: runtime.memory,
           repositories,
           principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
-          fromBridge: connection?.viaBridge() === true,
+          fromBridge: isPage(caller),
+          caller: actorOf(caller),
           now: () => new Date(runtime.clock.now()),
           memorySettings: runtime.memorySettings,
           // A *Keep longer* date holds through its day in the workspace's zone.
@@ -4157,7 +4151,7 @@ async function dispatchCommand(
           host: () => runtime.heartbeat.host(),
           // The first-run offer, when a built-in source has something to watch for this person.
           offerInstructions: async (scope, t) => await heartbeatOfferInstructions(runtime.heartbeat.signals, scope, t),
-          author: "ipc",
+          author: caller.via === "sign-in" ? actorOf(caller) : "ipc",
           now: () => new Date(runtime.clock.now()),
         },
         value,
@@ -4196,7 +4190,7 @@ async function dispatchCommand(
             }
           },
           modelSet: async (workspaceId) => (await runtime.localChats.fastModel(workspaceId)) !== undefined,
-          fromBridge: connection?.viaBridge() === true,
+          fromBridge: isPage(caller),
         },
         value,
       );
@@ -4207,7 +4201,7 @@ async function dispatchCommand(
       let wrote = false;
       try {
         return await onboardingCommand(
-          onboardingDependencies(runtime, state, await ownerTarget(), connection, () => {
+          onboardingDependencies(runtime, state, await ownerTarget(), caller, () => {
             wrote = true;
           }),
           value,
@@ -4223,7 +4217,8 @@ async function dispatchCommand(
       // `always` rule records: the canvas's bridge, or any other IPC client.
       return await decideRound(decisionDependencies(runtime, await ownerTarget()), {
         ...value,
-        via: connection?.viaBridge() === true ? "bridge" : "ipc",
+        decidedBy: deciderOf(caller, value.decidedBy),
+        via: isPage(caller) ? "bridge" : "ipc",
       });
     },
     artifacts: async (payload) => {
@@ -4256,12 +4251,12 @@ async function dispatchCommand(
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
       return await browserCommand(browserDependencies(runtime, repositories), value);
     },
-    people: async (value) => await accountsOf(state).people.people(value, { caller, fromBridge: connection.viaBridge() }),
+    people: async (value) => await accountsOf(state).people.people(value, caller),
     "sign-in": async (value) => await accountsOf(state).people.signIn(value, { connection, requestId }),
-    hub: async (value) => await accountsOf(state).hub.command(value, { caller, fromBridge: connection.viaBridge() }),
+    hub: async (value) => await accountsOf(state).hub.command(value, caller),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
-      if (connection.viaBridge()) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");
+      if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");
       if (value.action === "watch")
         return { ok: true, result: runtime.inspectHub.watch({ connection, requestId, taskId: value.taskId, kinds: value.kinds }) };
       // Checked as strictly as each live event is: an answer that does not fit its schema is never sent.
@@ -4277,7 +4272,7 @@ async function dispatchCommand(
         {
           hub: runtime.liveHub,
           knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
-          actor: operatorActor(connection?.viaBridge() === true),
+          actor: actorOf(caller),
           unavailable: () => (builtinInstalled(BROWSER_ENGINE_PLUGIN_ID) ? undefined : browserNotInstalled()),
         },
         value,
@@ -4286,11 +4281,11 @@ async function dispatchCommand(
       );
     },
     "chat-context": async (value) => {
-      // A chat's own instructions, saved under the front end that asked.
+      // A chat's own instructions, saved as the caller.
       return await chatContextCommand(
         {
           repositories,
-          author: operatorActor(connection?.viaBridge() === true),
+          author: actorOf(caller),
           principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
           now: () => runtime.clock.now(),
           pruneCheckpoints: (threadId) => runtime.store.checkpoints.pruneThread({ threadId, keep: CHECKPOINTS_KEPT }),
@@ -4312,7 +4307,7 @@ async function dispatchCommand(
           folders: runtime.chatFolders,
           repositories,
           principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
-          frontEnd: connection?.viaBridge() === true ? "web" : "ipc",
+          frontEnd: isPage(caller) ? "web" : "ipc",
           readScope: runtime.folderReads,
           space: runtime.folderSpace,
           ...(picks === undefined ? {} : { picks }),
@@ -4871,7 +4866,7 @@ async function dispatchCommand(
     },
     display: async (value) => {
       // Pairing, listing, removing and setting are the person's, never a page's through the web bridge.
-      if (connection.viaBridge() && DISPLAY_PERSON_ACTIONS.includes(value.action))
+      if (isPage(caller) && DISPLAY_PERSON_ACTIONS.includes(value.action))
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: `display ${value.action} is the person's: run tavi display` } };
       const pairings = displayPairingsOf(runtime);
       const held = lanHeldOf(runtime);
@@ -4967,7 +4962,7 @@ async function dispatchCommand(
           now: () => runtime.clock.now(),
           materializeArtifact: runtime.materializeArtifact,
         },
-        value,
+        { ...value, reviewedBy: deciderOf(caller, value.reviewedBy) },
       );
     },
     abort: async (value) => {
@@ -5011,7 +5006,7 @@ async function dispatchCommand(
         {
           taskId: input.taskId,
           reason: input.reason,
-          operator: input.operator ?? "operator",
+          operator: deciderOf(caller, input.operator) ?? "operator",
         },
         () => runtime.clock.now(),
       );
@@ -5030,7 +5025,7 @@ async function dispatchCommand(
           taskId: input.taskId,
           generation: input.generation,
           reason: input.reason ?? "",
-          operator: input.operator ?? "operator",
+          operator: deciderOf(caller, input.operator) ?? "operator",
         },
         () => runtime.clock.now(),
       );
@@ -5060,7 +5055,7 @@ async function dispatchCommand(
         named !== undefined && named.workspaceId === workspaceId && named.principalId === principalId
           ? named.taskId
           : prefixedId("command");
-      const viaBridge = connection?.viaBridge() === true;
+      const viaBridge = isPage(caller);
       const envelope: ModEnvelope = Object.freeze({
         workspaceId,
         principalId,

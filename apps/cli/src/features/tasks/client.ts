@@ -17,6 +17,7 @@ import {
   TaviError,
   memoryPendingProvidersNote,
   TASK_STATUSES,
+  actorWords,
 } from "@tavi/contracts";
 import type { IpcClient } from "@tavi/runtime";
 import type { TaskHistoryOptions, TaskInstructionsOptions, CancelCommandOptions, RecoverCommandOptions } from "./parse.js";
@@ -246,7 +247,7 @@ export async function taskHistoryCli(io: CliIo, dataDirectory: string, options: 
     const [{ ChatFolders, measureFolder }, { chatContextCommand }, { operatorActor }] = await Promise.all([
       import("@tavi/runtime"),
       import("./history-owner.js"),
-      import("../../server/config-commands.js"),
+      import("../people/caller.js"),
     ]);
     return withStorePreservingOwnership(dataDirectory, async (store) => {
       const repositories = store.asPort().repositories;
@@ -438,7 +439,7 @@ export async function taskInstructionsCli(io: CliIo, dataDirectory: string, opti
       if (revisions.length === 0) io.stdout("No instructions of its own.\n");
       for (const revision of revisions) {
         const line = revision.text === "" ? "(cleared)" : (revision.text.split("\n", 1)[0] ?? "");
-        io.stdout(`${revision.revision}\t${revision.recordedAt}\t${revision.author}\t${terminalText(line)}\n`);
+        io.stdout(`${revision.revision}\t${revision.recordedAt}\t${actorWords(revision.author)}\t${terminalText(line)}\n`);
       }
       return EXIT.ok;
     }
@@ -454,7 +455,7 @@ export async function taskInstructionsCli(io: CliIo, dataDirectory: string, opti
       return EXIT.ok;
     }
     io.stdout(
-      `Revision ${answer.revision} (${answer.current.author}, ${answer.current.recordedAt}):\n${terminalText(answer.current.text)}\n`,
+      `Revision ${answer.revision} (${actorWords(answer.current.author)}, ${answer.current.recordedAt}):\n${terminalText(answer.current.text)}\n`,
     );
     return EXIT.ok;
   };
@@ -477,10 +478,7 @@ export async function taskInstructionsCli(io: CliIo, dataDirectory: string, opti
     },
     render,
     offline: async (store) => {
-      const [{ chatContextCommand }, { operatorActor }] = await Promise.all([
-        import("./history-owner.js"),
-        import("../../server/config-commands.js"),
-      ]);
+      const [{ chatContextCommand }, { operatorActor }] = await Promise.all([import("./history-owner.js"), import("../people/caller.js")]);
       const repositories = store.asPort().repositories;
       const deps = {
         repositories,

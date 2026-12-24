@@ -50,7 +50,7 @@ import { definedOnly, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId, sleep } from "@tavi/node-kit";
 import { memoryReindexNote, runMemoryReindex } from "./jobs-now.js";
 import { approvedMemoryDeclaration, egressAsDeclared, externalMemoryIndexNote, spansWorkspaces } from "./providers.js";
-import { operatorActor } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
 import {
   applyWorkspaceSetting,
   memoryRetrievalDisclosure,

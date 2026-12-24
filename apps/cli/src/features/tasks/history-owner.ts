@@ -60,7 +60,7 @@ export interface ChatContextDependencies {
    * (offline), the chat's memory is not touched and the answer says nothing of it.
    */
   readonly memory?: Pick<MemoryServicePort, "list" | "forget">;
-  /** Who saved: the front end that asked (`operator:ui`, `operator:cli`), never a payload field. */
+  /** Who saved: the front end that asked (`operator:ui`, `operator:cli`) or `person:<name>`, never a payload field. */
   readonly author: string;
   /** The operator principal a workspace is served for, or undefined for one this owner does not serve. */
   readonly principalOf: (workspaceId: string) => string | undefined;

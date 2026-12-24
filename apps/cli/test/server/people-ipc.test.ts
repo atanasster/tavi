@@ -1,16 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DEVICE_TOKEN_FILE, type IpcCaller, type PeopleRepositoryPort, type SignInEnterResult } from "@tavi/contracts";
-import { nodeScheduler, openConnection, openSocket, type Connection } from "@tavi/client/node";
-import { readDiscovery, readToken } from "@tavi/runtime";
-import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { DEVICE_TOKEN_FILE, type IpcCaller } from "@tavi/contracts";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openDeviceEndpoint } from "../../src/server/device-endpoint.js";
-import { serve, type ServeHandle } from "../../src/server/serve.js";
-import { SqliteStore } from "../support/database-fixture.js";
-import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+import { connectTo, householdOf, ownerOf, withSam, type Address, type OwnerOptions } from "../support/household.js";
+import { PASSWORD } from "../support/hub-owner.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-people-ipc-" });
 const running: (() => unknown)[] = [];
@@ -18,67 +15,10 @@ afterEach(async () => {
   for (const stop of running.splice(0).reverse()) await stop();
 });
 
-const PASSWORD = "three small green boats";
-let requests = 0;
-
-interface Address {
-  readonly endpoint: string;
-  readonly sessionId: string;
-  readonly token: string;
-}
-
-async function connect(address: Address, client?: "bridge") {
-  const connection: Connection = await openConnection(await openSocket(address.endpoint), address, {
-    scheduler: nodeScheduler,
-    ...(client === undefined ? {} : { client }),
-  });
-  running.push(() => connection.close());
-  return {
-    connection,
-    ask: async (command: string, payload: unknown, caller?: IpcCaller) =>
-      await connection.request(command, payload, `r${String((requests += 1))}`, caller === undefined ? {} : { caller }),
-  };
-}
-
-async function owner(prepare?: (people: PeopleRepositoryPort) => Promise<unknown>): Promise<Address> {
-  const directory = directories.create();
-  if (prepare !== undefined) {
-    const store = await SqliteStore.open({ databasePath: join(directory, "tavi.sqlite") });
-    await prepare(store.repositories.people);
-    await store.close();
-  }
-  const handle: ServeHandle = await serve(
-    fixtureRuntimeOptions(directory),
-    { dataDirectory: directory, drainDeadlineMs: 2_000 },
-    capture().io,
-  );
-  running.push(() => handle.shutdown("test"));
-  const found = readDiscovery(directory);
-  const token = readToken(directory);
-  if (found === undefined || token === undefined) throw new Error("serve did not publish discovery");
-  return { endpoint: found.endpoint, sessionId: found.sessionId, token };
-}
-
-/** An owner whose main admin has a password, a terminal and the bridge attached to it, and a way to sign in. */
-async function hub(prepare?: Parameters<typeof owner>[0]) {
-  const address = await owner(prepare);
-  const terminal = await connect(address);
-  const bridge = await connect(address, "bridge");
-  expect(await terminal.ask("hub", { action: "on", password: PASSWORD })).toMatchObject({ ok: true });
-  const signIn = async (label: string, name = "Admin") => {
-    const entered = await bridge.ask("sign-in", {
-      action: "enter",
-      name,
-      password: PASSWORD,
-      keep: true,
-      device: { label, via: "lan" },
-    });
-    expect(entered).toMatchObject({ ok: true });
-    const { token, signIn: made } = entered.result as SignInEnterResult;
-    return { token, caller: { personId: made.personId, signInId: made.signInId } };
-  };
-  return { terminal, bridge, signIn };
-}
+const connect = async (address: Address, client?: "bridge") => await connectTo(address, running, client);
+const owner = async () => await ownerOf(directories.create(), running);
+const hub = async (prepare?: OwnerOptions["prepare"]) =>
+  await householdOf(directories.create(), running, prepare === undefined ? {} : { prepare });
 
 const refusedWith = (key: string, code: string) => ({ ok: false, error: { code, i18n: { key: `error.people.${key}` } } });
 
@@ -179,6 +119,38 @@ describe("signed in", () => {
     const waiting = await bridge.ask("people", change, laptop.caller);
     expect(waiting).toMatchObject(refusedWith("wait", "RATE_LIMITED"));
     expect(waiting.error?.details?.["retryAfterMs"]).toBeGreaterThan(0);
+  });
+});
+
+describe("who made a change", () => {
+  it("is the person signed in, by name, and the front end for the main admin at the host", async () => {
+    const { terminal, bridge, join } = await hub(withSam);
+    const sam = await join("Sam");
+    const actorAfter = async (from: typeof terminal, revision: number, caller?: IpcCaller) => {
+      const text = `Answer in ${String(revision)} words.`;
+      const saved = await from.ask("system-prompt", { action: "set", workspaceId: "default", text, expectedRevision: revision }, caller);
+      expect(saved, saved.error?.message).toMatchObject({ ok: true });
+      return (saved.result as { custom: { actor: string } }).custom.actor;
+    };
+    expect(await actorAfter(terminal, 0)).toBe("operator:cli");
+    expect(await actorAfter(bridge, 1)).toBe("operator:ui");
+    expect(await actorAfter(bridge, 2, sam.caller)).toBe("person:Sam");
+  });
+
+  it("does not make a page that somebody is signed in on a terminal", async () => {
+    const { bridge, terminal, signIn } = await hub();
+    const { caller } = await signIn("Phone");
+    // Turning MCP on is the terminal's, for a page from its link as for a signed-in one.
+    const on = { action: "switch", on: true };
+    expect(await bridge.ask("mcp", on, caller)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await bridge.ask("mcp", on)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await terminal.ask("mcp", on)).toMatchObject({ ok: true });
+    for (const [command, payload] of [
+      ["plugins", { action: "approve", pluginId: "acme.any", version: "1.0.0", inProcess: true }],
+      ["inspect", { action: "snapshot", taskId: "t" }],
+      ["display", { action: "pair", name: "kitchen" }],
+    ] as const)
+      expect(await bridge.ask(command, payload, caller), command).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
   });
 });
 

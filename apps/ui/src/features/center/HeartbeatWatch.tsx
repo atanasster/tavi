@@ -1,4 +1,4 @@
-import type { HeartbeatGetAnswer } from "@tavi/contracts";
+import { actorWords, type HeartbeatGetAnswer } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
 import { localDate, localTime } from "../../lib/time.js";
@@ -124,7 +124,7 @@ export function HeartbeatWatch({
                         revision: String(entry.revision),
                         date: localDate(entry.createdAt, timezone),
                         time: localTime(entry.createdAt, timezone),
-                        author: entry.author,
+                        author: actorWords(entry.author),
                       })}
                     </span>
                     <pre className="heartbeat-history-text">{entry.text}</pre>

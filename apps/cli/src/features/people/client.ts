@@ -8,6 +8,7 @@ import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { askingAt, passwordFromStdin, passwordNeedsTerminal, typedPassword, type TypedAt } from "./ask-password.js";
+import { hostCaller } from "./caller.js";
 import { withAccounts } from "./offline.js";
 import type { PeopleCommandOptions } from "./parse.js";
 
@@ -36,10 +37,7 @@ export async function peopleCliCommand(
     },
     render: async (_result, client) => done(await ownerWords(client)),
     offline: async (store, payload) => {
-      const answer = await withAccounts(
-        store,
-        async ({ people }) => await people.people(payload, { caller: undefined, fromBridge: false }),
-      );
+      const answer = await withAccounts(store, async ({ people }) => await people.people(payload, hostCaller(false)));
       return answer.ok ? done(await storeWords(store)) : refusalExit(io, answer.error);
     },
     failed: (error) => reportCommandFailure(error, io, "people command failed"),

@@ -65,6 +65,16 @@ export const PersonSchema = z.strictObject({
 });
 export type Person = z.infer<typeof PersonSchema>;
 
+/** Before a person's name where a change records who made it, so a name can never read as one of the owner's own labels. */
+const PERSON_ACTOR_PREFIX = "person:";
+
+/** What a change records when somebody signed in made it. */
+export const personActor = (name: string): string => `${PERSON_ACTOR_PREFIX}${name}`;
+
+/** Who made a change, as it is shown: a person's name, or the label as it is. */
+export const actorWords = (actor: string): string =>
+  actor.startsWith(PERSON_ACTOR_PREFIX) ? actor.slice(PERSON_ACTOR_PREFIX.length) : actor;
+
 /** How a sign-in reached Tavi. Shown to the person; never a reason to trust them more. */
 export const SIGN_IN_VIAS = ["loopback", "lan", "tailscale", "public"] as const;
 export const SignInViaSchema = z.enum(SIGN_IN_VIAS);

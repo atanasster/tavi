@@ -21,7 +21,8 @@ import {
   type SkillVersion,
 } from "@tavi/contracts";
 
-import { answering, operatorActor } from "../../server/config-commands.js";
+import { answering } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
 import type { IpcAnswer } from "../../shared/ipc-decisions.js";
 import type { DatabaseClient } from "@tavi/runtime";
 
@@ -50,6 +51,8 @@ export interface SkillsCommandDependencies {
   readonly readTaskTools?: TaskToolsReader;
   readonly now?: () => string;
   readonly fromBridge?: boolean;
+  /** Whom a change is recorded as made by; the main admin at the front end `fromBridge` says when absent. */
+  readonly actor?: string;
   /** The pack a tool of an imported skill's `allowed-tools` needs that is not installed; `toolPackMissing` by default. */
   readonly toolPackMissing?: (toolId: string) => string | undefined;
 }
@@ -105,7 +108,7 @@ export async function skillsOwnerCommand(
     // A workspace this owner does not serve would otherwise answer an empty, plausible-looking list.
     if (principalId === undefined)
       throw new TaviError("NOT_FOUND", `workspace ${workspaceId} is not configured on this owner`, { details: { workspaceId } });
-    const actor: SkillActor = { principalId, workspaceId, caller: operatorActor(deps.fromBridge) };
+    const actor: SkillActor = { principalId, workspaceId, caller: deps.actor ?? operatorActor(deps.fromBridge) };
     switch (payload.action) {
       case "list":
         return {

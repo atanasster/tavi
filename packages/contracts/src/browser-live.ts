@@ -331,7 +331,7 @@ export type BrowserLiveControlChange =
       readonly outcome: BrowserLiveControlOutcome;
       readonly note?: string;
       readonly controlledMs: number;
-      /** Who handed back, for a release or decline: the operator's actor (`operator:ui`, `operator:cli`). Absent when the host ended it. */
+      /** Who handed back, for a release or decline: `operator:ui`, `operator:cli` or `person:<name>`. Absent when the host ended it. */
       readonly by?: string;
     };
 

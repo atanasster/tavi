@@ -9,6 +9,7 @@ import { mcpRemovalDeps, removeMcpServer } from "../features/mcp/remove.js";
 import { mcpSearchLines } from "../features/mcp/bridge.js";
 import { MCP_REGISTRY_SETTING } from "../features/mcp/registry.js";
 import { mcpAccountPersonal } from "../features/apps/sharing.js";
+import { operatorActor } from "../features/people/caller.js";
 import { appsCommand } from "../features/apps/owner.js";
 import { snapshotSiteNotes, snapshotSites } from "../features/apps/registry.js";
 import { routineScheduleAction } from "../features/routines/actions.js";
@@ -226,6 +227,8 @@ export interface ConfigDependencies {
   readonly credentialsWritten?: Set<string>;
   /** The request came through `tavi ui`'s bridge — a page's. */
   readonly fromBridge?: boolean;
+  /** Whom a write is recorded as made by; the main admin at the front end `fromBridge` says when absent. */
+  readonly actor?: string;
   /** The owner's `serve --taint-policy`, which overrides every workspace's `security.taint`. */
   readonly taintPolicy?: TaintMode;
   /** The built-in plugins turned off: a workspace settings answer names them, so a page hides what only they read. */
@@ -269,19 +272,6 @@ export interface ConfigDependencies {
   readonly webhookChanged?: () => Promise<void>;
   /** Matches the file watchers to the stored schedules after a write; absent offline, where none watches. */
   readonly schedulesChanged?: () => Promise<void>;
-}
-
-/**
- * The actor label for a configuration write.
- *
- * Which front end asked, not who the caller is: `viaBridge` is the value an
- * authenticated local client put in its own hello, so any local client can claim
- * it. The *authority* is the socket and the bearer token; this label is
- * attribution metadata only, and keeping the expression in one
- * place is what stops the owner path and the offline path from disagreeing.
- */
-export function operatorActor(fromBridge: boolean | undefined): string {
-  return fromBridge === true ? "operator:ui" : "operator:cli";
 }
 
 /** What `schedules run` answers: the admitted run's task, or the fire's outcome when it ran nothing. */
@@ -1279,9 +1269,9 @@ export function systemPromptCommand(
         deps.shippedSystemPrompt,
       );
     }
-    // The actor records which local front end asked — never a payload-supplied
+    // Whom the owner established the request is from — never a payload-supplied
     // identity, which would let a write claim any attribution.
-    const actor = operatorActor(deps.fromBridge);
+    const actor = deps.actor ?? operatorActor(deps.fromBridge);
     const now = new Date(deps.now()).toISOString();
     const expectedRevision = input.expectedRevision;
     // The payload schema already requires this for a write; restated here so the
@@ -1502,7 +1492,8 @@ export async function mcpCommand(
   input: import("@tavi/contracts").McpPayload,
   actor: string,
 ): Promise<IpcAnswer<unknown>> {
-  const fromBridge = actor === operatorActor(true);
+  // Anyone but the terminal: a page is one whoever is signed in on it.
+  const fromBridge = actor !== operatorActor(false);
   // From a page, a weaker sandbox state and turning MCP on are refused (as a page may only raise security.taint): both stay the CLI's.
   if (fromBridge) {
     if ((input.action === "probe" || input.action === "approve") && input.sandbox !== undefined && input.sandbox !== "srt") {
@@ -1674,7 +1665,7 @@ export async function pluginsCommand(
   locale?: Locale,
 ): Promise<IpcAnswer<unknown>> {
   // From a page, an in-process (unsandboxed) approval is refused, as MCP's weaker sandbox is: it stays the CLI's.
-  if (actor === operatorActor(true) && input.action === "approve" && input.inProcess === true) {
+  if (actor !== operatorActor(false) && input.action === "approve" && input.inProcess === true) {
     return refuse(
       "NOT_AUTHORIZED",
       `a page cannot approve a plugin to run in-process (unsandboxed); use \`tavi plugins approve ${input.pluginId} ${input.version} --in-process\``,

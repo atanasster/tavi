@@ -1,6 +1,7 @@
 import { localeOf, type ConnectableApp, type OnboardingServiceHost } from "@tavi/contracts";
 
-import { appsOwnerCommand, operatorActor } from "../../server/config-commands.js";
+import { appsOwnerCommand } from "../../server/config-commands.js";
+import { operatorActor } from "../people/caller.js";
 import { channelDescriptors } from "../channels/catalog.js";
 import { VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { EARLIER_CHAT_KINDS } from "../tasks/notices.js";

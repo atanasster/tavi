@@ -1,14 +1,14 @@
-import type { HubPayload, HubStatus, IpcCaller } from "@tavi/contracts";
+import type { HubPayload, HubStatus } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openHub, type Hub } from "../../src/features/hub/owner.js";
+import { hostCaller, type Caller } from "../../src/features/people/caller.js";
 import { openSignIns } from "../../src/features/people/sign-ins.js";
 import { SqliteStore } from "../support/database-fixture.js";
 import { PASSWORD } from "../support/hub-owner.js";
 
 const NOW = "2026-03-01T08:00:00.000Z";
-const TERMINAL = { caller: undefined, fromBridge: false };
 const running: (() => void)[] = [];
 afterEach(() => {
   for (const stop of running.splice(0).reverse()) stop();
@@ -52,8 +52,7 @@ async function household() {
     return hub;
   };
   const hub = await open();
-  const ask = async (payload: HubPayload, from: { caller: IpcCaller | undefined; fromBridge: boolean } = TERMINAL, to = hub) =>
-    await to.command(payload, from);
+  const ask = async (payload: HubPayload, from: Caller = hostCaller(false), to = hub) => await to.command(payload, from);
   const statusOf = async (payload: HubPayload): Promise<HubStatus> => {
     const answer = await ask(payload);
     if (!answer.ok) throw new Error(answer.error.message);
@@ -187,11 +186,12 @@ describe("the hub's settings", () => {
 
   it("is the terminal's to change, or a page's opened from its link: nobody signed in may ask", async () => {
     const { ask } = await household();
+    const signedIn: Caller = { via: "sign-in", signInId: "s1", principalId: "operator", name: "Admin", role: "admin", primary: true };
     const refused = { ok: false, error: { code: "NOT_AUTHORIZED", i18n: { key: "error.people.terminalOnly" } } };
     for (const action of ["status", "on", "off"] as const) {
-      expect(await ask({ action }, { caller: { personId: "operator", signInId: "s1" }, fromBridge: true })).toMatchObject(refused);
+      expect(await ask({ action }, signedIn)).toMatchObject(refused);
     }
-    const page = { caller: undefined, fromBridge: true };
+    const page = hostCaller(true);
     expect(await ask({ action: "status" }, page)).toMatchObject({ ok: true });
     expect(await ask({ action: "on", name: "Ana", password: PASSWORD }, page)).toMatchObject({ ok: true, result: { mode: "hub" } });
     // The first password only: another in its place is the terminal's.

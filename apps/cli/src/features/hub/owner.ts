@@ -8,7 +8,6 @@ import {
   type HubPayload,
   type HubReach,
   type HubStatus,
-  type IpcCaller,
   type PeopleRepositoryPort,
   type SignInStateResult,
 } from "@tavi/contracts";
@@ -16,6 +15,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { serialLock } from "@tavi/node-kit";
 
 import { refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { isPage, type Caller } from "../people/caller.js";
 import { passwordRefusal } from "../people/owner.js";
 import type { SignIns } from "../people/sign-ins.js";
 import { HOST_ADDRESSES, homeAddresses, homeName, isPrivateAddress, type HostAddresses } from "./addresses.js";
@@ -64,10 +64,7 @@ export interface Hub {
   readonly state: () => SignInStateResult;
   /** A bridge that is told of changes from now on, until it is `gone`. */
   readonly attach: (onChanged: () => void) => HubServer;
-  readonly command: (
-    payload: HubPayload,
-    from: { readonly caller: IpcCaller | undefined; readonly fromBridge: boolean },
-  ) => Promise<IpcAnswer<HubStatus>>;
+  readonly command: (payload: HubPayload, caller: Caller) => Promise<IpcAnswer<HubStatus>>;
   readonly close: () => void;
 }
 
@@ -251,14 +248,14 @@ export async function openHub(options: HubOptions): Promise<Hub> {
         },
       };
     },
-    command: async (payload, { caller, fromBridge }) => {
+    command: async (payload, caller) => {
       // Nobody signed in asks: the terminal does, or a page opened from its link.
-      if (caller !== undefined) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
+      if (caller.via === "sign-in") return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
       switch (payload.action) {
         case "status":
           return await status();
         case "on":
-          return await alone(async () => await turnOn(payload, fromBridge));
+          return await alone(async () => await turnOn(payload, isPage(caller)));
         case "off":
           return await alone(turnOff);
       }

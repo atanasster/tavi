@@ -30,8 +30,8 @@ export interface ConnectWaitsDependencies {
 export interface ConnectWaits {
   /** The account signed in: every task waiting on it resumes. Answers how many waits it settled. */
   connected(accountId: string): Promise<number>;
-  /** *Not now* for one task's wait, in `workspaceId`. */
-  decline(waitId: string, workspaceId: string): Promise<void>;
+  /** *Not now* for one task's wait, in `workspaceId`; `by` said so, the main admin when absent. */
+  decline(waitId: string, workspaceId: string, by?: string): Promise<void>;
   /** Stops the re-checks still due: the owner is closing. */
   close(): void;
 }
@@ -44,15 +44,15 @@ const RECHECK_MS: readonly number[] = [2_000, 15_000];
 export function createConnectWaits(deps: ConnectWaitsDependencies): ConnectWaits {
   const { repositories } = deps;
   /** Settles a connect wait and resumes its task; false when it was already settled. */
-  const settle = async (taskId: string, waitId: string, outcome: AgentWaitOutcome): Promise<boolean> => {
-    if (!(await repositories.agentWaits.settle({ waitId, outcome, resume: true, by: "operator", via: VIA }))) return false;
+  const settle = async (taskId: string, waitId: string, outcome: AgentWaitOutcome, by = "operator"): Promise<boolean> => {
+    if (!(await repositories.agentWaits.settle({ waitId, outcome, resume: true, by, via: VIA }))) return false;
     const task = await repositories.tasks.get(taskId);
     const workflow = deps.workflow();
     // Without a workflow (or a task), the wait sweep re-admits the promised resume later.
     if (workflow !== undefined && task !== undefined) {
       void resumeTask({ waits: repositories.agentWaits, delegations: repositories.agentDelegations, workflow }, task, waitId, outcome, {
         via: VIA,
-        decidedBy: "operator",
+        decidedBy: by,
       }).catch((error: unknown) => deps.log("warn", "a connect wait could not resume its task", { taskId, error: errorMessage(error) }));
     }
     return true;
@@ -88,13 +88,13 @@ export function createConnectWaits(deps: ConnectWaitsDependencies): ConnectWaits
       for (const timer of rechecks) clearTimeout(timer);
       rechecks.clear();
     },
-    async decline(waitId, workspaceId) {
+    async decline(waitId, workspaceId, by) {
       const wait = await repositories.agentWaits.get(waitId);
       const task = wait === undefined ? undefined : await repositories.tasks.get(wait.taskId);
       if (wait === undefined || wait.connect === undefined || task === undefined || task.workspaceId !== workspaceId)
         throw keyedError("NOT_FOUND", "error.apps.connectNeed.notFound");
       if (wait.state !== "active") throw keyedError("CONFLICT", "error.apps.connectNeed.settled");
-      await settle(wait.taskId, waitId, { kind: "answered", connect: { outcome: "declined" } });
+      await settle(wait.taskId, waitId, { kind: "answered", connect: { outcome: "declined" } }, by);
     },
   };
 }

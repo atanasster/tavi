@@ -68,6 +68,23 @@ function fixture() {
   return { store, port, add, schedule, memory, summary, changes, memoryService, operator };
 }
 
+describe("the summary's people", () => {
+  it("are named as their accounts are, the ones who started nothing included", () => {
+    const { store, port, add, summary } = fixture();
+    try {
+      add("t1", NOW, "default", "p-sam");
+      const person = { workspaceId: "default", role: "member", now: NOW } as const;
+      port.people.add({ ...person, principalId: "p-sam", name: "Sam", state: "active" });
+      port.people.add({ ...person, principalId: "p-leo", name: "Leo", state: "active" });
+      // Known from a channel alone: named only for a task of theirs.
+      port.people.add({ ...person, principalId: "p-mia", name: "Mia", state: "no-sign-in" });
+      expect(summary().people).toEqual({ "p-leo": "Leo", "p-sam": "Sam" });
+    } finally {
+      store.close();
+    }
+  });
+});
+
 describe("center fingerprints", () => {
   it("names the kind that changed, and ignores a change in another workspace", () => {
     const { store, port, add, schedule, memory, changes } = fixture();

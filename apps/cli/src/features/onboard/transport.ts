@@ -21,6 +21,7 @@ import { memorySettingsReader, openMemoryService, workspaceSettingsCommand } fro
 import { heartbeatCommand } from "../heartbeat/owner.js";
 import { ideasCommand } from "../ideas/owner.js";
 import { memoryCommand } from "../memory/owner.js";
+import { hostCaller } from "../people/caller.js";
 import { withAccounts } from "../people/offline.js";
 import { createLocalCredentialStore, credentialsEncrypted, serializeCredentialAction } from "../credentials/store.js";
 import { EARLIER_CHAT_KINDS } from "../tasks/notices.js";
@@ -194,12 +195,7 @@ export function offlineTransport(
         case "ideas":
           return answerOf<T>(await ideasCommand({ repositories, principalOf: options.principalOf, now }, payload as IdeasPayload));
         case "hub":
-          return answerOf<T>(
-            await withAccounts(
-              store,
-              async ({ hub }) => await hub.command(payload as HubPayload, { caller: undefined, fromBridge: false }),
-            ),
-          );
+          return answerOf<T>(await withAccounts(store, async ({ hub }) => await hub.command(payload as HubPayload, hostCaller(false))));
         case "channels":
           throw new TaviError("UNAVAILABLE", "a channel needs a running owner: start `tavi serve`, then run this again");
       }

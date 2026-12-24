@@ -7,6 +7,8 @@ import {
   SignInCodeSchema,
   parseCommandPayload,
   personNameKey,
+  personActor,
+  actorWords,
 } from "../src/index.js";
 
 const person = {
@@ -42,6 +44,13 @@ describe("a person", () => {
     expect(personNameKey("S\u200bam")).toBe(personNameKey("Sam"));
     expect(PersonNameSchema.parse("Sam 👩‍💻")).toBe("Sam 👩‍💻");
     expect(personNameKey("Sam")).not.toBe(personNameKey("Sami"));
+  });
+});
+
+describe("who made a change", () => {
+  it("is shown by name for a person, and as it is for the owner's own labels", () => {
+    expect(personActor("Ана")).toBe("person:Ана");
+    expect(["person:Ана", "person:operator:cli", "operator:cli"].map(actorWords)).toEqual(["Ана", "operator:cli", "operator:cli"]);
   });
 });
 

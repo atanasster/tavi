@@ -200,7 +200,7 @@ function owner(
         case "history":
           return Promise.resolve({
             ok: true,
-            result: { history: [{ revision: 2, text: "Tell me if a payment fails", author: "cli", createdAt: AT }] },
+            result: { history: [{ revision: 2, text: "Tell me if a payment fails", author: "person:Sam", createdAt: AT }] },
           });
         case "set": {
           // As the owner does: `null` clears a setting.
@@ -295,7 +295,10 @@ describe("Center → Heartbeat", () => {
     expect(run.sent.at(-1)).toMatchObject({ action: "set-instructions", revision: 4, text: "Watch the Globex renewal" });
     expect(page.querySelector("textarea")).toBeNull();
     await click(button(page, "History"));
-    expect(page.querySelector("[aria-label='Instructions history']")?.textContent).toContain("Revision 2");
+    const history = page.querySelector("[aria-label='Instructions history']")?.textContent;
+    expect(history).toContain("Revision 2");
+    expect(history).toContain("Sam");
+    expect(history).not.toContain("person:");
   });
 
   it("shows the owner's refusal in its words, and reads the heartbeat again after a conflict", async () => {

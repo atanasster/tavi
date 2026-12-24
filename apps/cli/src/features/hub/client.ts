@@ -13,6 +13,7 @@ import { terminalText } from "../../shared/terminal-text.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import { askingAt, passwordFromStdin, passwordNeedsTerminal, type TypedAt } from "../people/ask-password.js";
 import { readStdin } from "../people/client.js";
+import { hostCaller } from "../people/caller.js";
 import { withAccounts } from "../people/offline.js";
 import type { HubCommandOptions } from "./parse.js";
 import { askAccount, statusText, unanswered } from "./words.js";
@@ -33,7 +34,7 @@ export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOpt
   };
   const offline = async (store: DatabaseClient, payload: IpcPayload<"hub">): Promise<number> =>
     await withAccounts(store, async ({ hub }) => {
-      const answer = await hub.command(payload, AT_THE_DATABASE);
+      const answer = await hub.command(payload, hostCaller(false));
       return answer.ok ? print(answer.result, await storeWords(store), false) : refusalExit(io, answer.error);
     });
   if (options.action !== "on") {
@@ -58,16 +59,13 @@ export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOpt
       t: await ownerWords(client),
     }),
     offlineFacts: async (store) => ({
-      status: known(await withAccounts(store, async ({ hub }) => await hub.command({ action: "status" }, AT_THE_DATABASE))),
+      status: known(await withAccounts(store, async ({ hub }) => await hub.command({ action: "status" }, hostCaller(false)))),
       t: await storeWords(store),
     }),
     ask: async ({ status, t }) => await turnOnPayload(options, status, io, typed, t),
     offline,
   });
 }
-
-/** A command on the database itself: nobody signed in is behind it, and no page. */
-const AT_THE_DATABASE = { caller: undefined, fromBridge: false } as const;
 
 /** What turns the hub on: with the name and the password asked for when the main admin has none yet. */
 async function turnOnPayload(

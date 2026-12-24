@@ -58,7 +58,11 @@ describe("settling connect waits", () => {
   it("settles Not now for that task's wait alone, in its own workspace, once", async () => {
     const { connectWaits, settled } = waits([waitOf("w1", "t1"), waitOf("w2", "t2"), waitOf("w9", "elsewhere")]);
     await connectWaits.decline("w1", "default");
-    expect(settled).toEqual([expect.objectContaining({ waitId: "w1", outcome: { kind: "answered", connect: { outcome: "declined" } } })]);
+    const declined = { kind: "answered", connect: { outcome: "declined" } };
+    expect(settled).toEqual([expect.objectContaining({ waitId: "w1", outcome: declined, by: "operator" })]);
+    // Recorded as whoever said so.
+    await connectWaits.decline("w2", "default", "p-sam");
+    expect(settled.at(-1)).toMatchObject({ waitId: "w2", by: "p-sam" });
     await expect(connectWaits.decline("w1", "default")).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(connectWaits.decline("w9", "default")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });

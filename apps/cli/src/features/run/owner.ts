@@ -34,6 +34,7 @@ import {
 import type { Locale } from "@tavi/contracts/i18n";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import type { ChatFolders, RunEventBus } from "@tavi/runtime";
+import { operatorActor } from "../people/caller.js";
 import type { LocalChatModels } from "../models/local-chats.js";
 import { LOCAL_CHAIN_UNAVAILABLE } from "../router/task-routing.js";
 
@@ -192,6 +193,8 @@ export interface RunDependencies {
    * attribution rather than authority (see `operatorActor`).
    */
   readonly origin?: "ipc" | "web";
+  /** Whom the instructions a run carries are recorded as saved by; the main admin at `origin` when absent. */
+  readonly author?: string;
   /** The person's Home in a workspace, if they have one; absent, a run cannot go to Home. */
   readonly homeOf?: (workspaceId: string, principalId: string) => Promise<string | undefined>;
   /** Whether the workspace's effective `chat.home` is on; absent, read as on. A run into Home is refused while it is off. */
@@ -780,10 +783,10 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
         ...(owner.replyLanguage === undefined ? {} : { replyLanguage: owner.replyLanguage }),
         // The item itself is someone else's words: quoted data under its label, never the person's message.
         ...(inbound.length === 0 ? {} : { inbound }),
-        // Drafted in the chat panel before the first message, saved under the front end that sent it.
+        // Drafted in the chat panel before the first message, saved as whoever sent it.
         ...(request.chatInstructions === undefined
           ? {}
-          : { chatInstructions: { text: request.chatInstructions, author: deps.origin === "web" ? "operator:ui" : "operator:cli" } }),
+          : { chatInstructions: { text: request.chatInstructions, author: deps.author ?? operatorActor(deps.origin === "web") } }),
         // Guarded throughout: `onAdmitted` runs inside the admission after the
         // task row is written, and a throw here would fail a run that has not
         // started for a reason that is only this handler's.
