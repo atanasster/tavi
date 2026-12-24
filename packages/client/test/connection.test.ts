@@ -177,6 +177,18 @@ describe("a connection's requests", () => {
     expect(ended).toEqual(["w1:s1"]);
   });
 
+  it("hears that the hub changed, until it stops listening", async () => {
+    const { owner, connection } = await ready();
+    let heard = 0;
+    const stop = connection.onHubChanged(() => (heard += 1));
+    owner.latest.burst([{ type: "hub-changed", subscriptionId: "w1" }]);
+    await settle();
+    stop();
+    owner.latest.burst([{ type: "hub-changed", subscriptionId: "w1" }]);
+    await settle();
+    expect(heard).toBe(1);
+  });
+
   it("refuses an id already pending, and reports an error response nothing waits for as an orphan", async () => {
     const { owner, connection } = await ready();
     void connection.request("subscribe", { taskId: "task-1" }, "r1");

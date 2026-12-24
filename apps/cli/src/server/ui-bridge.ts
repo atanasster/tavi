@@ -48,6 +48,7 @@ import { assertPipeOwnedHere, privacyProblem, securityHeaders, serialLock, sha25
 import { WebSocketServer, type WebSocket } from "ws";
 import type { z } from "zod";
 
+import { followHub, type HubFollower } from "./ui-hub.js";
 import { relayDisplayScreen } from "./display-relay.js";
 import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-auth.js";
 
@@ -149,12 +150,22 @@ export const UI_MAX_BODY_BYTES = 4 * 1024;
 /** Longest request id a tab may use: the bridge's prefix fits within the contract's 128. */
 const MAX_TAB_REQUEST_ID = 96;
 
-/** The owner a bridge reaches, as it dials one; a test substitutes its own. */
+/** Listen on `address`, or reject why not. */
+const listening = async (server: Server, port: number, address: string): Promise<void> =>
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, address, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+
 /** What listens on every address of the computer, as `URL` writes them: an IPv4 one inside IPv6 included. */
 const EVERY_ADDRESS: ReadonlySet<string> = new Set(["0.0.0.0", "[::]", "[::ffff:0:0]"]);
 /** Why a page or a screen is closed when its host is no longer served. */
 const GIVEN_UP = "this address is no longer served";
 
+/** The owner a bridge reaches, as it dials one; a test substitutes its own. */
 export type OwnerDialer = () => Promise<Connection | undefined>;
 
 export interface UiBridgeOptions {
@@ -188,8 +199,12 @@ export interface UiBridgeOptions {
    * `127.0.0.1`, and its origin the one origin. Every check stays: the one-time link, the session cookie and its secret.
    */
   readonly lanAddress?: string;
+  /** The port to listen on when `port` is not given and this one is free. */
+  readonly preferredPort?: number;
   /** Where on the network it is served from the start; `serveOn` changes it. */
   readonly network?: HubNetwork;
+  /** Serve the network where the owner says, from now on (`tavi hub`), in place of `network`. */
+  readonly followsHub?: boolean;
   /** A test's shorter timings for the screens on `/display/socket`. */
   readonly display?: { readonly helloMs?: number; readonly checkMs?: number };
 }
@@ -263,11 +278,15 @@ const PLACEHOLDER = Buffer.from(
 
 /** The owner of `dataDirectory`, read from discovery afresh, over its socket; `log` says why there is none. */
 export function discoveryDialer(dataDirectory: string, log: (line: string) => void = () => undefined): OwnerDialer {
+  /** The owner last said to speak another protocol: said once, however often it is dialled. */
+  let said: string | undefined;
   return async () => {
     const address = readOwner(dataDirectory, { privacyProblem });
     if (address === undefined) return undefined;
     if (address.protocolVersion !== IPC_PROTOCOL_VERSION) {
-      log(`ui: the owner speaks IPC protocol ${address.protocolVersion}, this bridge ${IPC_PROTOCOL_VERSION}: restart one of them`);
+      if (said !== address.sessionId)
+        log(`ui: the owner speaks IPC protocol ${address.protocolVersion}, this bridge ${IPC_PROTOCOL_VERSION}: restart one of them`);
+      said = address.sessionId;
       return undefined;
     }
     // On Windows: the pipe must be this account's before the cookie goes to it.
@@ -304,6 +323,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   let owner: Connection | undefined;
   let dialing: Promise<Connection | undefined> | undefined;
   let closing = false;
+  let hub: HubFollower | undefined;
   /** Screens on the LAN connected now (`/display/socket`), attached or not: the origin each came by, and whether it answered the last ping. */
   const screens = new Set<{ readonly socket: WebSocket; readonly origin: string; alive: boolean }>();
 
@@ -316,12 +336,12 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   const server: Server = createServer(answer);
   const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: UI_MAX_MESSAGE_BYTES });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(options.port ?? 0, options.lanAddress ?? options.listenAddress ?? "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
-    });
+  const at = options.lanAddress ?? options.listenAddress ?? "127.0.0.1";
+  const wantedPort = options.port ?? options.preferredPort ?? 0;
+  await listening(server, wantedPort, at).catch(async (error: unknown) => {
+    // Another program has the preferred one, or this user may not take it: the page is of use at any.
+    if (options.port !== undefined || options.preferredPort === undefined) throw error;
+    await listening(server, 0, at);
   });
   const address = server.address();
   // `listen` on a name can bind dual-stack; nothing is printed or opened until
@@ -338,7 +358,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   const cookieName = `${UI_SESSION_COOKIE}_${port}`;
   let hosts = servedHosts(origin, port);
   /** The network's listeners by their address, each with the connections that came in on it. */
-  const listeners = new Map<string, { readonly server: Server; readonly sockets: Set<Duplex> }>();
+  const listeners = new Map<string, { readonly server: Server; readonly port: number; readonly sockets: Set<Duplex> }>();
   const auth = createUiAuth<Tab>({
     connection: ownerConnection,
     nextRequestId: () => {
@@ -347,7 +367,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     },
     now,
     log,
-    cookieName: `${UI_SIGN_IN_COOKIE}_${port}`,
+    cookieNameOf: (request) => {
+      const { protocol, port: at } = new URL(originOf(request) ?? origin);
+      return `${UI_SIGN_IN_COOKIE}_${at === "" ? (protocol === "https:" ? "443" : "80") : at}`;
+    },
     isSecure: (request) => originOf(request)?.startsWith("https://") === true,
     readPagePost,
     fromPage,
@@ -888,6 +911,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       }
       sendTrusted(tab, { type: "live", subscriptionId: frame.subscriptionId, seq: frame.seq, message: frame.message });
     });
+    if (options.followsHub === true) connection.onHubChanged(() => hub?.look());
     connection.onOrphanResponse((orphan: OrphanResponse) => {
       // A subscription's BACKLOG drop, under the id of the request that opened it.
       const tab = tabOfRequest(orphan.requestId);
@@ -904,6 +928,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     connection.onClose(() => {
       if (owner === connection) owner = undefined;
       auth.ownerGone();
+      hub?.look();
       routes.clear();
       log("ui: the owner's connection closed; tabs reconnect to whichever owner is serving");
       for (const tab of [...tabs]) closeTab(tab, UI_CLOSE.ownerGone, "the owner went away");
@@ -1218,7 +1243,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   /** Addresses the last `serveOn` could not listen on: each is said once, however often it is tried. */
   let missed: ReadonlySet<string> = new Set();
 
-  async function listenOn(address: string): Promise<void> {
+  async function listenOn(address: string, networkPort: number): Promise<void> {
     if (isIP(address) === 0) throw new Error("that is not an address");
     const canonical = new URL(`http://${isIPv6(address) ? `[${address}]` : address}`).hostname;
     if (EVERY_ADDRESS.has(canonical)) throw new Error("that is every address, not one of them");
@@ -1230,16 +1255,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       held.add(socket);
       socket.once("close", () => held.delete(socket));
     });
-    await new Promise<void>((resolve, reject) => {
-      opened.once("error", reject);
-      opened.listen(port, address, () => {
-        opened.off("error", reject);
-        resolve();
-      });
-    });
+    await listening(opened, networkPort, address);
     opened.on("error", (error) => log(`ui: ${address}: ${errorMessage(error)}`));
-    listeners.set(address, { server: opened, sockets: held });
-    log(`ui: listening on ${address} too`);
+    listeners.set(address, { server: opened, port: networkPort, sockets: held });
+    log(`ui: listening on ${address}, port ${String(networkPort)}, too`);
   }
 
   async function leave(address: string): Promise<void> {
@@ -1255,18 +1274,19 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   const serveOn = async (network: HubNetwork): Promise<readonly string[]> =>
     await reaching(async () => {
       if (closing) return [];
-      const wanted = new Set(network.addresses.filter((address) => address !== expected));
+      const networkPort = network.port ?? port;
+      const wanted = new Set(network.addresses.filter((address) => address !== expected || networkPort !== port));
       // The hosts first: a request on its way in finds only what is served from now on.
       const said = hosts.replaced;
       hosts = servedHosts(origin, port, network);
       for (const replaced of hosts.replaced) if (!said.includes(replaced)) log(`ui: ${replaced} is served over https only`);
       for (const tab of [...tabs]) if (!hosts.origins.has(tab.origin)) closeTab(tab, 1001, GIVEN_UP);
       for (const screen of screens) if (!hosts.origins.has(screen.origin)) screen.socket.close(1001, GIVEN_UP);
-      for (const address of [...listeners.keys()]) if (!wanted.has(address)) await leave(address);
+      for (const [address, listener] of [...listeners]) if (!wanted.has(address) || listener.port !== networkPort) await leave(address);
       const failed = new Set<string>();
       for (const address of wanted) {
         if (listeners.has(address)) continue;
-        await listenOn(address).catch((error: unknown) => {
+        await listenOn(address, networkPort).catch((error: unknown) => {
           failed.add(address);
           if (!missed.has(address)) log(`ui: cannot listen on ${address}: ${errorMessage(error)}`);
         });
@@ -1275,6 +1295,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       return [...failed];
     });
   if (options.network !== undefined) await serveOn(options.network);
+  if (options.followsHub === true) hub = followHub({ origin, state: auth.hubState, report: auth.serving, serveOn });
 
   return {
     origin,
@@ -1288,6 +1309,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     tabs: () => tabs.size,
     async close() {
       closing = true;
+      hub?.close();
       clearInterval(heartbeat);
       for (const tab of [...tabs]) closeTab(tab, 1001, "tavi ui is stopping");
       for (const client of sockets.clients) client.terminate();

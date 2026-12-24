@@ -1,0 +1,106 @@
+import type { SignInStateResult } from "@tavi/contracts";
+import { delay, waitFor } from "@tavi/test-support";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { followHub } from "../../src/server/ui-hub.js";
+
+const ORIGIN = "http://127.0.0.1:8790";
+const ADDRESS = "192.168.1.20";
+const ON: SignInStateResult = { mode: "hub", revision: 1, reach: { port: 8790, addresses: [ADDRESS], names: ["study.local"] } };
+const URLS = [`http://${ADDRESS}:8790`, "http://study.local:8790"];
+
+const running: (() => void)[] = [];
+afterEach(() => {
+  for (const stop of running.splice(0)) stop();
+});
+
+/** A follower of an owner the test speaks for, and what it opened and said. */
+function following(options: { readonly ownerAwayMs?: number } = {}) {
+  let state: SignInStateResult | undefined = ON;
+  let missing: readonly string[] = [];
+  let looks = 0;
+  const opened: (readonly string[])[] = [];
+  const reported: { readonly revision: number; readonly origins: readonly string[] }[] = [];
+  const follower = followHub({
+    origin: ORIGIN,
+    state: () => {
+      looks += 1;
+      return Promise.resolve(state);
+    },
+    serveOn: ({ addresses }) => {
+      opened.push(addresses);
+      return Promise.resolve(addresses.filter((address) => missing.includes(address)));
+    },
+    report: (revision, origins) => {
+      reported.push({ revision, origins });
+      return Promise.resolve();
+    },
+    retryMs: 5,
+    ...options,
+  });
+  running.push(follower.close);
+  return {
+    follower,
+    opened,
+    reported,
+    looks: () => looks,
+    say: (next: SignInStateResult | undefined) => (state = next),
+    miss: (addresses: readonly string[]) => (missing = addresses),
+  };
+}
+
+describe("a bridge that follows the hub", () => {
+  it("opens where the owner says, and tells it where that came to", async () => {
+    const { follower, opened, reported, say } = following();
+    await waitFor(() => reported.length === 1);
+    expect(opened).toEqual([[ADDRESS]]);
+    expect(reported).toEqual([{ revision: 1, origins: URLS }]);
+    say({ mode: "solo", revision: 2 });
+    follower.look();
+    await waitFor(() => reported.length === 2);
+    expect(opened.at(-1)).toEqual([]);
+    expect(reported.at(-1)).toEqual({ revision: 2, origins: [] });
+  });
+
+  it("tries an address that did not open again, and names nothing meanwhile", async () => {
+    const { reported, miss } = following();
+    miss([ADDRESS]);
+    await waitFor(() => reported.length >= 2);
+    expect(reported[0]).toEqual({ revision: 1, origins: [] });
+    miss([]);
+    await waitFor(() => reported.at(-1)?.origins.length === 2);
+    const settled = reported.length;
+    await delay(30);
+    expect(reported).toHaveLength(settled);
+  });
+
+  it("keeps its addresses while the owner restarts, and closes them once it stays away", async () => {
+    const restarting = following({ ownerAwayMs: 60_000 });
+    await waitFor(() => restarting.reported.length === 1);
+    restarting.say(undefined);
+    restarting.follower.look();
+    await waitFor(() => restarting.looks() > 5);
+    expect(restarting.opened).toEqual([[ADDRESS]]);
+
+    const gone = following({ ownerAwayMs: 10 });
+    await waitFor(() => gone.reported.length === 1);
+    gone.say(undefined);
+    gone.follower.look();
+    await waitFor(() => gone.opened.at(-1)?.length === 0);
+    gone.say({ ...ON, revision: 0 });
+    await waitFor(() => gone.reported.at(-1)?.revision === 0);
+    expect(gone.opened.at(-1)).toEqual([ADDRESS]);
+  });
+
+  it("asks nothing more once it is closed", async () => {
+    const { follower, looks, say } = following();
+    say(undefined);
+    await waitFor(() => looks() > 2);
+    follower.close();
+    await delay(10);
+    const asked = looks();
+    follower.look();
+    await delay(30);
+    expect(looks()).toBe(asked);
+  });
+});

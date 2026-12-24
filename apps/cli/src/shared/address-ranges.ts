@@ -1,0 +1,21 @@
+import { BlockList, isIP } from "node:net";
+
+/** Which kind of network an address belongs to. */
+
+function ranges(...entries: readonly string[]): (address: string) => boolean {
+  const list = new BlockList();
+  for (const entry of entries) {
+    const [address = "", bits] = entry.split("/");
+    list.addSubnet(address, Number(bits), isIP(address) === 4 ? "ipv4" : "ipv6");
+  }
+  return (address) => isIP(address) !== 0 && list.check(address, isIP(address) === 4 ? "ipv4" : "ipv6");
+}
+
+/** Addresses Tailscale gives a tailnet's machines. */
+export const isTailnet = ranges("100.64.0.0/10", "fd7a:115c:a1e0::/48");
+/** Addresses a home router hands out. */
+export const isHomeNetwork = ranges("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16");
+/** IPv6's like them. */
+export const isUniqueLocal = ranges("fc00::/7");
+/** Addresses good on one cable or Wi-Fi only. */
+export const isLinkLocal = ranges("169.254.0.0/16", "fe80::/10");

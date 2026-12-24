@@ -34,6 +34,8 @@ export interface Prompter {
     readonly label: string;
     readonly default?: string;
     readonly secret?: boolean;
+    /** Hand over what was typed as it is, a space at either end included: a password may have one. */
+    readonly exact?: boolean;
     readonly check?: (value: string) => string | undefined;
     readonly signal?: AbortSignal;
   }): Promise<string>;
@@ -159,8 +161,9 @@ export function createLinePrompter(streams: LinePrompterStreams): Prompter {
     async text(question) {
       for (;;) {
         streams.write(`${question.label}${question.default === undefined || question.secret === true ? "" : ` [${question.default}]`}: `);
-        const typed = (await line(question.secret === true, question.signal)).trim();
-        const value = typed === "" && question.default !== undefined ? question.default : typed;
+        const typed = await line(question.secret === true, question.signal);
+        const trimmed = typed.trim();
+        const value = trimmed === "" && question.default !== undefined ? question.default : question.exact === true ? typed : trimmed;
         const wrong = question.check?.(value);
         if (wrong === undefined) return value;
         streams.write(`${wrong}\n`);

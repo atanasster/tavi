@@ -1265,7 +1265,7 @@ describe("IPC server authentication", () => {
     }
   });
 
-  it("tells a watch that a sign-in ended, after the answer that opened it", async () => {
+  it("tells a watch that a sign-in ended and that the hub changed, after the answer that opened it", async () => {
     const endpoint = join(directories.create(), "ipc.sock");
     const server = createIpcServer({
       endpoint,
@@ -1275,6 +1275,8 @@ describe("IPC server authentication", () => {
         connection.createSubscription({ subscriptionId: "w1", requestId, onDropped: () => undefined });
         expect(connection.sendSignInEnded("w1", "s1")).toBe(true);
         expect(connection.sendSignInEnded("another", "s1")).toBe(false);
+        expect(connection.sendHubChanged("w1")).toBe(true);
+        expect(connection.sendHubChanged("another")).toBe(false);
         return { ok: true, result: { subscriptionId: "w1" } };
       },
     });
@@ -1287,8 +1289,8 @@ describe("IPC server authentication", () => {
       const hello = { type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token: "token-a", sessionId: "session-1", client: "bridge" };
       socket.write(`${JSON.stringify(hello)}\n`);
       socket.write(`${JSON.stringify({ type: "request", requestId: "r1", command: "sign-in", payload: { action: "watch" } })}\n`);
-      await waitFor(() => frames.length === 3);
-      expect(frames.map((frame) => frame.type)).toEqual(["ready", "response", "sign-in-ended"]);
+      await waitFor(() => frames.length === 4);
+      expect(frames.map((frame) => frame.type)).toEqual(["ready", "response", "sign-in-ended", "hub-changed"]);
       expect(frames[2]).toEqual({ type: "sign-in-ended", subscriptionId: "w1", signInId: "s1" });
     } finally {
       socket.destroy();

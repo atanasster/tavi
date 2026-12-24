@@ -1,14 +1,27 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
-import { DISPLAY_LAN_PATH, UI_AUTH_STATE_PATH, UI_IPC_PATH, UI_SESSION_PATH, UI_SIGN_IN_PATH, UI_TAB_PATH } from "@tavi/contracts";
+import {
+  DISPLAY_LAN_PATH,
+  UI_AUTH_STATE_PATH,
+  UI_IPC_PATH,
+  UI_SESSION_PATH,
+  UI_SIGN_IN_PATH,
+  UI_TAB_PATH,
+  type HubPayload,
+  type HubStatus,
+  type SignInStateResult,
+} from "@tavi/contracts";
 import type { ClientResponse, Connection } from "@tavi/client/node";
+import { REMOTE_MIRROR_FILE, type RemoteMirror } from "@tavi/node-kit";
 import { hashPluginDirectory } from "@tavi/runtime";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
+import { runUi, type UiCommandOptions } from "../../src/features/ui/client.js";
 import { discoveryDialer, startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
 import { openUiTab } from "../support/ui-tab.js";
@@ -147,9 +160,7 @@ describe("the web UI on the network", () => {
     const { bridge } = await hub();
     const [https, plain] = ["https://study.example.ts.net", `http://study.example.ts.net:${String(bridge.port)}`];
     const [secure, open] = [await signInAt(bridge, https), await signInAt(bridge, plain)];
-    expect(secure.set).toMatch(
-      new RegExp(`^__Host-tavi_sign_in_${String(bridge.port)}=[\\w-]{43}; Secure; HttpOnly; SameSite=Strict; Path=/;`),
-    );
+    expect(secure.set).toMatch(/^__Host-tavi_sign_in_443=[\w-]{43}; Secure; HttpOnly; SameSite=Strict; Path=\/;/u);
     expect(open.set).not.toContain("Secure");
     const tab = async (origin: string, cookie: string): Promise<number> =>
       (await ask(bridge, "POST", UI_TAB_PATH, { ...pageAt(origin), cookie }, { body: {} })).status;
@@ -335,3 +346,166 @@ describe("listening on the network", () => {
     expect(log.filter((line) => line.includes("that is not an address"))).toHaveLength(1);
   });
 });
+
+describe("following the hub", () => {
+  const ADDRESS = "::1";
+
+  /** A port nothing listens on now. */
+  const freePort = async (): Promise<number> => {
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+    const { port } = probe.address() as AddressInfo;
+    await new Promise((resolve) => probe.close(resolve));
+    return port;
+  };
+
+  /** An owner, and a bridge told that the owner's computer is at `ADDRESS`. */
+  async function following() {
+    const directory = directories.create();
+    const owner = await hubOwner(directory, running);
+    const dial = async (): Promise<Connection | undefined> => {
+      const connection = await discoveryDialer(directory)();
+      return connection === undefined
+        ? undefined
+        : {
+            ...connection,
+            get closed() {
+              return connection.closed;
+            },
+            request: async (command, payload, id, options) => {
+              const answer = await connection.request(command, payload, id, options);
+              const state = answer.result as SignInStateResult | undefined;
+              if (command !== "sign-in" || !answer.ok || state?.reach === undefined) return answer;
+              return { ...answer, result: { ...state, reach: { ...state.reach, addresses: [ADDRESS] } } };
+            },
+          };
+    };
+    const bridge = await startUiBridge({ dataDirectory: directory, followsHub: true, dial });
+    running.push(() => bridge.close());
+    const turn = async (payload: HubPayload): Promise<HubStatus> => {
+      const answer = await owner.terminal.request("hub", payload, `hub-${String((turns += 1))}`);
+      if (!answer.ok) throw new Error(answer.error?.message);
+      return answer.result as HubStatus;
+    };
+    const load = async (port: number): Promise<number | undefined> =>
+      await fetch(`http://[${ADDRESS}]:${String(port)}/`).then(
+        (response) => response.status,
+        () => undefined,
+      );
+    return { ...owner, bridge, turn, load };
+  }
+  let turns = 0;
+
+  it("opens when the hub is turned on, moves with its port, and closes with everybody signed out when it is turned off", async (ctx) => {
+    const { bridge, turn, load, sessionId } = await following();
+    const [first, second] = [await freePort(), await freePort()];
+    await turn({ action: "on", password: PASSWORD, port: first });
+    if (!(await reached(() => load(first), 200))) return ctx.skip();
+
+    const away = `http://[${ADDRESS}]:${String(first)}`;
+    const answer = await fetch(`${away}${UI_SIGN_IN_PATH}`, {
+      method: "POST",
+      headers: { origin: away },
+      body: JSON.stringify({ name: "Admin", password: PASSWORD, keep: true }),
+    });
+    expect(answer.status).toBe(200);
+    // Named for the port the browser sees: a cookie goes to every port of its host.
+    const cookie = String(answer.headers.get("set-cookie")).split(";")[0] ?? "";
+    expect(cookie).toMatch(new RegExp(`^tavi_sign_in_${String(first)}=`));
+    const { secret } = (await answer.json()) as { secret: string };
+    const far = await openUiTab(
+      `ws://[${ADDRESS}]:${String(first)}${UI_IPC_PATH}`,
+      { headers: { origin: away, cookie }, secret, sessionId },
+      running,
+    );
+    expect(far.ready).toBe(true);
+
+    await turn({ action: "on", port: second });
+    expect(await reached(() => load(second), 200)).toBe(true);
+    expect(await load(first)).toBeUndefined();
+    await waitFor(() => far.closedWith() !== undefined);
+
+    const near = await signInAt(bridge, bridge.origin);
+    expect(await turn({ action: "off" })).toMatchObject({ mode: "solo", open: [] });
+    expect(await load(second)).toBeUndefined();
+    const state = await ask(bridge, "POST", UI_AUTH_STATE_PATH, { ...pageAt(bridge.origin), cookie: near.cookie }, { body: {} });
+    expect(JSON.parse(state.body)).toEqual({ mode: "solo" });
+    const again = await ask(bridge, "POST", UI_SIGN_IN_PATH, pageAt(bridge.origin), {
+      body: { name: "Admin", password: PASSWORD, keep: true },
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it("listens at the port it would rather have, and at any other when that is taken", async () => {
+    const directory = directories.create();
+    const preferredPort = await freePort();
+    const first = await startUiBridge({ dataDirectory: directory, preferredPort });
+    running.push(() => first.close());
+    const second = await startUiBridge({ dataDirectory: directory, preferredPort });
+    running.push(() => second.close());
+    expect(first.port).toBe(preferredPort);
+    expect(second.port).not.toBe(preferredPort);
+  });
+
+  it("starts at another port where this user may not take the one it would rather have", async () => {
+    // Refused below 1024 to most users; to one who may, it is a port like any other.
+    const bridge = await startUiBridge({ dataDirectory: directories.create(), preferredPort: 1 });
+    running.push(() => bridge.close());
+    expect((await fetch(bridge.origin)).status).toBe(200);
+  });
+
+  it("is what `tavi ui` does on the owner's computer, and not at one address or with an owner elsewhere", async () => {
+    const directory = directories.create();
+    const owner = await hubOwner(directory, running);
+    const hub = async (payload: HubPayload): Promise<HubStatus> =>
+      (await owner.terminal.request("hub", payload, `ui-${payload.action}-${String((turns += 1))}`)).result as HubStatus;
+    const port = await freePort();
+    // An address no computer of a test has: `tavi ui` follows, and can open nothing.
+    await hub({ action: "on", password: PASSWORD, port, listen: ["10.255.255.254"] });
+    const uiAt = async (options: Partial<UiCommandOptions> = {}): Promise<{ bridge: UiBridge; stop: () => Promise<unknown> }> => {
+      let stop: () => void = () => undefined;
+      const stopped = new Promise<void>((resolve) => (stop = resolve));
+      let started: UiBridge | undefined;
+      const done = runUi(
+        { dataDirectory: directory, printUrl: true, ...options },
+        { stdout: () => undefined, stderr: () => undefined },
+        { ok: 0, unavailable: 4 },
+        { stopped, onListening: (bridge) => (started = bridge) },
+      );
+      const end = async (): Promise<unknown> => {
+        stop();
+        return await done;
+      };
+      running.push(end);
+      await waitFor(() => started !== undefined);
+      if (started === undefined) throw new Error("tavi ui did not start");
+      return { bridge: started, stop: end };
+    };
+    const followed = async (): Promise<boolean> => (await hub({ action: "status" })).followed;
+
+    const here = await uiAt();
+    expect(here.bridge.port).toBe(port);
+    expect(await reached(followed, true)).toBe(true);
+    await here.stop();
+    expect(await reached(followed, false)).toBe(true);
+
+    const atOne = await uiAt({ lanAddress: "127.0.0.1" });
+    expect(atOne.bridge.port).not.toBe(port);
+    const mirror: RemoteMirror = { version: 1, target: "mini.lan", remoteDataDirectory: "/srv/tavi", remoteHome: "/home/ana" };
+    writeFileSync(join(directory, REMOTE_MIRROR_FILE), JSON.stringify(mirror));
+    const elsewhere = await uiAt();
+    expect(elsewhere.bridge.port).not.toBe(port);
+    // Long enough for one that follows to have said so.
+    await delay(200);
+    expect(await followed()).toBe(false);
+  });
+});
+
+/** Whether `read` comes to answer `wanted` within a few seconds. */
+async function reached<T>(read: () => Promise<T>, wanted: T): Promise<boolean> {
+  for (let tries = 0; tries < 60; tries += 1) {
+    if ((await read()) === wanted) return true;
+    await delay(50);
+  }
+  return false;
+}

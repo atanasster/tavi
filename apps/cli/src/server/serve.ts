@@ -26,8 +26,7 @@ import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
-import { createPeopleOwner, type PeopleOwner } from "../features/people/owner.js";
-import { openSignIns } from "../features/people/sign-ins.js";
+import { openAccounts, type Accounts } from "../features/people/accounts.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
@@ -788,22 +787,13 @@ export async function serve(
     // too: the path there is this data directory's alone.
     if (!pipe && socketDirectory(process.env) !== undefined) socketFolder(dirname(endpoint));
     if (!pipe) await discardStaleSocket(endpoint);
-    const peopleRepository = runtime.store.asPort().repositories.people;
-    const signIns = await openSignIns({
-      people: peopleRepository,
-      workspaceId: DEFAULT_WORKSPACE_ID,
-      now: () => Date.parse(runtime.clock.now()),
-      newId: () => runtime.clock.newId("sign-in"),
+    const accounts = await openAccounts(runtime.store, {
+      now: () => runtime.clock.now(),
+      newId: (prefix) => runtime.clock.newId(prefix),
       onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
     });
-    state.shutdown.signal.addEventListener("abort", signIns.close, { once: true });
-    const people = createPeopleOwner({
-      people: peopleRepository,
-      workspaceId: DEFAULT_WORKSPACE_ID,
-      signIns,
-      newId: (prefix) => runtime.clock.newId(prefix),
-    });
-    state.people = people;
+    state.shutdown.signal.addEventListener("abort", accounts.close, { once: true });
+    state.accounts = accounts;
     // No connection is taken until the endpoint's access is confirmed below.
     let admitting = false;
     const server = createIpcServer({
@@ -816,7 +806,7 @@ export async function serve(
       sessionId: runtime.ownerSession,
       token,
       onRequest: async ({ command, payload, connection, requestId, caller }) =>
-        people.callerRefusal(caller) ??
+        accounts.people.callerRefusal(caller) ??
         (await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state, { caller })),
       // Security-relevant: refused clients, protocol mismatches and malformed
       // frames must reach an operator, so they are logged at `warn`.
@@ -1283,6 +1273,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "inspect",
   "people",
   "sign-in",
+  "hub",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -1301,8 +1292,8 @@ interface DispatchState {
   deviceLearned?: (localHour: number) => Promise<SensorWeights>;
   /** Keeps a device owner's mute switch and sensor pause in its state folder (`DEVICE_MUTE_FILE`), set once it opens. */
   saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
-  /** Who is signed in, and the commands about people: set before the endpoint takes a request. */
-  people?: PeopleOwner;
+  /** Who is signed in, whether the household reaches Tavi, and the commands about both: set before the endpoint takes a request. */
+  accounts?: Accounts;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -2321,6 +2312,7 @@ function standInScreenConnection(what: string): IpcConnection {
     sendLive: () => false,
     sendInspect: () => false,
     sendSignInEnded: () => false,
+    sendHubChanged: () => false,
     backlogBytes: () => 0,
     subscriptions: () => [],
     onClose: () => () => {},
@@ -3293,9 +3285,9 @@ function decisionDependencies(runtime: TaviRuntime, target: OwnerModelTarget): D
 /** An owner's answer to one command. */
 type CommandAnswer = { ok: boolean; result?: unknown; error?: IpcRefusal["error"] };
 
-function peopleOf(state: DispatchState): PeopleOwner {
-  if (state.people === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
-  return state.people;
+function accountsOf(state: DispatchState): Accounts {
+  if (state.accounts === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
+  return state.accounts;
 }
 
 /** What a request comes with beside its payload, from the owner itself: nothing here is ever a client's word. */
@@ -4264,8 +4256,9 @@ async function dispatchCommand(
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
       return await browserCommand(browserDependencies(runtime, repositories), value);
     },
-    people: async (value) => await peopleOf(state).people(value, { caller, fromBridge: connection.viaBridge() }),
-    "sign-in": async (value) => await peopleOf(state).signIn(value, { connection, requestId }),
+    people: async (value) => await accountsOf(state).people.people(value, { caller, fromBridge: connection.viaBridge() }),
+    "sign-in": async (value) => await accountsOf(state).people.signIn(value, { connection, requestId }),
+    hub: async (value) => await accountsOf(state).hub.command(value, { caller, fromBridge: connection.viaBridge() }),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (connection.viaBridge()) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");

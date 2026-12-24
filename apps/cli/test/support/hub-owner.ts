@@ -12,7 +12,7 @@ export interface HubOwner {
   readonly sessionId: string;
   /** The connection of a terminal on the owner's computer: the main admin's. */
   readonly terminal: Connection;
-  /** Set the main admin's password from the terminal. */
+  /** Turn the hub on from the terminal, with this for the main admin's password. */
   readonly setPassword: (next: string) => Promise<void>;
   readonly stop: () => Promise<unknown>;
 }
@@ -32,7 +32,7 @@ export async function hubOwner(directory: string, running: (() => unknown)[]): P
   );
   running.push(() => terminal.close());
   const setPassword = async (next: string): Promise<void> => {
-    const answer = await terminal.request("people", { action: "set-password", name: "Admin", next }, `set-${next}`);
+    const answer = await terminal.request("hub", { action: "on", password: next }, `set-${next}`);
     if (!answer.ok) throw new Error(answer.error?.message ?? "the password was not set");
   };
   return { sessionId: found.sessionId, terminal, setPassword, stop };

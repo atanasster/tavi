@@ -15,6 +15,7 @@ import {
   UiSignInRequestSchema,
   type IpcCaller,
   type ResolvedSignIn,
+  type SignInStateResult,
   type SignInPayload,
   type UiAuthState,
   type UiRefusal,
@@ -76,7 +77,8 @@ export interface UiAuthOptions<Tab> {
   readonly nextRequestId: () => string;
   readonly now: () => number;
   readonly log: (line: string) => void;
-  readonly cookieName: string;
+  /** What a sign-in's cookie is called at the port a request's page was loaded from: a browser's cookies tell no port. */
+  readonly cookieNameOf: (request: IncomingMessage) => string;
   /** Whether a request's page was loaded over https, where a cookie is held to it. */
   readonly isSecure: (request: IncomingMessage) => boolean;
   /** Read a page's own POST, or answer why not; `undefined` once answered. */
@@ -106,6 +108,10 @@ export interface UiAuth<Tab> {
   readonly holds: (session: PageSession<Tab>) => boolean;
   /** A sign-in ended, as the owner said or an answer showed. */
   readonly ended: (signInId: string) => void;
+  /** Whether the hub is on, and where it is to be served; nothing when the owner cannot be asked. */
+  readonly hubState: () => Promise<SignInStateResult | undefined>;
+  /** Tell the owner where the web UI answers on the network, as the state of `revision` asked. */
+  readonly serving: (revision: number, origins: readonly string[]) => Promise<void>;
   /** The owner's connection closed: what ended meanwhile is not told, so everything is asked again. */
   readonly ownerGone: () => void;
 }
@@ -239,7 +245,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
    * served over plain http on another port, and cookies tell neither the port nor the scheme.
    */
   const cookieNameFor = (request: IncomingMessage): string =>
-    options.isSecure(request) ? `__Host-${options.cookieName}` : options.cookieName;
+    `${options.isSecure(request) ? "__Host-" : ""}${options.cookieNameOf(request)}`;
 
   const tokensOf = (request: IncomingMessage): readonly string[] =>
     cookiesNamed(request.headers.cookie, cookieNameFor(request))
@@ -406,6 +412,13 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     },
     holds: (session) => [...remembered.values()].some((one) => one === session),
     ended,
+    hubState: async () => {
+      const state = await ask({ action: "state" }, SignInStateResultSchema);
+      return state === UNREACHABLE || !state.ok ? undefined : state.value;
+    },
+    serving: async (revision, origins) => {
+      await ask({ action: "serving", revision, origins: [...origins] }, z.unknown());
+    },
     ownerGone: () => {
       for (const session of remembered.values()) session.freshUntil = 0;
     },

@@ -298,9 +298,12 @@ and enforces its own command allowlist whatever the page sends. Tabs share the
 connection; each subscription is routed to the tab that opened it. See
 [WEB-UI.md#architecture](WEB-UI.md#architecture).
 
-The bridge can serve the network as well (`serveOn`): a listener for each
-address it is given, all on its one port, and a list of the hosts it answers
-there (`features/hub/hosts.ts`); any other `Host` is refused. A page's origin is
+With the hub on (`tavi hub on`) the bridge serves the network as well. The
+owner decides (`features/hub/owner.ts`): it keeps the mode, the port and what to
+listen on in its database, works out this computer's addresses, and tells the
+bridge of each change. The bridge follows (`server/ui-hub.ts`): a listener for
+each address (`serveOn`), and a list of the hosts it answers there
+(`features/hub/hosts.ts`); any other `Host` is refused. A page's origin is
 the host it was asked at, and `Origin`, the page's policy, its cookie and the
 address an app's sign-in comes back to all follow from it, never from what the
 page says. A terminal link and its session are good at the bridge's own address

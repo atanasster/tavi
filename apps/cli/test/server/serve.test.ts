@@ -33,6 +33,7 @@ const PROBES: Record<IpcCommand, unknown> = {
   artifacts: { workspaceId: "default" },
   tasks: {},
   cancel: { taskId: "task-probe", reason: "probe" },
+  hub: { action: "status" },
   recover: { taskId: "task-probe", generation: 1 },
   doctor: {},
   approvals: { action: "list" },

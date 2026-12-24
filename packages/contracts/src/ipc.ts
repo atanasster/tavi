@@ -43,6 +43,7 @@ import { RemindersPayloadSchema } from "./reminders-ipc.js";
 import { HeartbeatPayloadSchema } from "./heartbeat-ipc.js";
 import { IdeasPayloadSchema } from "./ideas-ipc.js";
 import { OnboardingPayloadSchema } from "./onboarding-ipc.js";
+import { HubPayloadSchema } from "./hub-ipc.js";
 import { PeoplePayloadSchema, SignInPayloadSchema } from "./people-ipc.js";
 import {
   APPROVAL_HISTORY_KINDS,
@@ -107,7 +108,7 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  *
  * v10 gives a request its `caller`, the person a page is signed in as, which only `tavi ui`'s bridge may send: an older
  * owner would drop it unread and answer a member as the operator, so a bridge that sends it is refused at the handshake
- * instead. With it come the `people` and `sign-in` commands and the `sign-in-ended` frame.
+ * instead. With it come the `people`, `sign-in` and `hub` commands and the `sign-in-ended` and `hub-changed` frames.
  *
  * v9 gives a device's `sensor` kinds, sources and data, and its answers an `effect`: an older owner would refuse
  * a kind it cannot read, so a sidecar is refused at the handshake instead.
@@ -376,6 +377,9 @@ export const IpcSignInEndedSchema = z.object({
 });
 export type IpcSignInEnded = z.infer<typeof IpcSignInEndedSchema>;
 
+/** The hub was turned on or off, or what it is reached at changed: pushed on the same watch, which then asks for the state. */
+export const IpcHubChangedSchema = z.object({ type: z.literal("hub-changed"), subscriptionId: IdSchema });
+
 export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcHelloSchema,
   IpcReadySchema,
@@ -385,6 +389,7 @@ export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcLiveSchema,
   IpcInspectSchema,
   IpcSignInEndedSchema,
+  IpcHubChangedSchema,
 ]);
 export type IpcFrame = z.infer<typeof IpcFrameSchema>;
 
@@ -448,6 +453,7 @@ export const IPC_COMMANDS = [
   "inspect",
   "people",
   "sign-in",
+  "hub",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1365,6 +1371,7 @@ export const IpcCommandPayloadSchemas = {
   display: DisplayPayloadSchema,
   people: PeoplePayloadSchema,
   "sign-in": SignInPayloadSchema,
+  hub: HubPayloadSchema,
 } as const satisfies Record<IpcCommand, z.ZodType>;
 
 /** A payload as a sender may hold it: arrays it only reads may be `readonly`. */

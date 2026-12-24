@@ -1,29 +1,17 @@
-import { BlockList, isIP } from "node:net";
-
 import type { SignInDevice, SignInVia } from "@tavi/contracts";
 import { isLoopbackHostname, plainAddress } from "@tavi/node-kit";
 import { failureKeyOf } from "@tavi/runtime";
 
-/** What the bridge can say of a browser it has not met: how it reached Tavi, and what it calls itself. None of it is proof of anything. */
+import { isHomeNetwork, isLinkLocal, isTailnet, isUniqueLocal } from "../shared/address-ranges.js";
 
-function ranges(...entries: readonly string[]): (address: string) => boolean {
-  const list = new BlockList();
-  for (const entry of entries) {
-    const [address = "", bits] = entry.split("/");
-    list.addSubnet(address, Number(bits), isIP(address) === 4 ? "ipv4" : "ipv6");
-  }
-  return (address) => isIP(address) !== 0 && list.check(address, isIP(address) === 4 ? "ipv4" : "ipv6");
-}
-/** Addresses Tailscale gives a tailnet's machines. */
-const isTailnet = ranges("100.64.0.0/10", "fd7a:115c:a1e0::/48");
-const isPrivate = ranges("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10");
+/** What the bridge can say of a browser it has not met: how it reached Tavi, and what it calls itself. None of it is proof of anything. */
 
 /** The network a request came over, by the address it came from. */
 export function viaOf(address: string): SignInVia {
   const plain = plainAddress(address);
   if (isLoopbackHostname(plain)) return "loopback";
   if (isTailnet(plain)) return "tailscale";
-  return isPrivate(plain) ? "lan" : "public";
+  return isHomeNetwork(plain) || isUniqueLocal(plain) || isLinkLocal(plain) ? "lan" : "public";
 }
 
 /** Whom an address is counted as: one household on IPv6 holds a /64 of them, and could use a new one for every try. */

@@ -208,6 +208,50 @@ export async function runFamily<C extends OwnerFamily>(
   }
 }
 
+/**
+ * `runFamily` for a command that may ask the person something first. With no owner serving the directory, what the
+ * question goes by is read (`offlineFacts`) and the directory given back before it is asked, however long the answer
+ * takes: an owner that starts meanwhile starts, and is the one the command goes to.
+ */
+export async function runAskingFamily<C extends OwnerFamily, Facts>(
+  dataDirectory: string,
+  command: C,
+  io: CliIo,
+  family: Omit<OwnerHandlers<C>, "build"> & {
+    readonly ownerFacts: (client: IpcClient) => Promise<Facts>;
+    readonly offlineFacts: (store: DatabaseClient) => Promise<Facts>;
+    /** The payload, or the exit of a person who stopped at the question. */
+    readonly ask: (facts: Facts) => Promise<IpcPayload<C> | number>;
+    readonly offline: (store: DatabaseClient, payload: IpcPayload<C>) => Promise<number>;
+    readonly failed: (error: unknown) => number;
+  },
+): Promise<number> {
+  const { ownerFacts, offlineFacts, ask, offline, ...handlers } = family;
+  let facts: { readonly read: Facts } | undefined;
+  const exit = await runFamily(dataDirectory, command, io, {
+    ...handlers,
+    build: async (client) => await ask(await ownerFacts(client)),
+    offline: async (store) => {
+      facts = { read: await offlineFacts(store) };
+      return EXIT.ok;
+    },
+  });
+  if (facts === undefined) return exit;
+  let payload: IpcPayload<C> | number;
+  try {
+    payload = await ask(facts.read);
+  } catch (error) {
+    return family.failed(error);
+  }
+  if (typeof payload === "number") return payload;
+  const asked = payload;
+  return await runFamily(dataDirectory, command, io, {
+    ...handlers,
+    build: () => asked,
+    offline: async (store) => await offline(store, asked),
+  });
+}
+
 /** The command families a configuration command sends to a live owner. */
 type OwnerFamily =
   | "models"
@@ -230,7 +274,9 @@ type OwnerFamily =
   | "heartbeat"
   | "browser"
   | "chat-context"
-  | "reset-instance";
+  | "reset-instance"
+  | "people"
+  | "hub";
 
 /**
  * An action with no IPC counterpart, under a live owner: refused with the

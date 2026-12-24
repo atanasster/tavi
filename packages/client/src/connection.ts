@@ -123,6 +123,8 @@ export interface Connection {
   onInspect(listener: (frame: InspectFrame) => void): () => void;
   /** Observe sign-ins ending, synchronously in frame order. Returns the unsubscribe. */
   onSignInEnded(listener: (ended: SignInEnded) => void): () => void;
+  /** Hear that the hub, or where it is reached, changed. Returns the unsubscribe. */
+  onHubChanged(listener: () => void): () => void;
   /** Observe error responses that matched no pending request. Returns the unsubscribe. */
   onOrphanResponse(listener: (response: OrphanResponse) => void): () => void;
   /**
@@ -247,6 +249,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
   const liveListeners = new Set<(frame: LiveFrame) => void>();
   const inspectListeners = new Set<(frame: InspectFrame) => void>();
   const signInListeners = new Set<(ended: SignInEnded) => void>();
+  const hubListeners = new Set<() => void>();
   const orphanListeners = new Set<(response: OrphanResponse) => void>();
   const disconnected: ClientResponse = {
     ok: false,
@@ -272,6 +275,10 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     if (frame.type === "sign-in-ended") {
       const ended: SignInEnded = { subscriptionId: frame.subscriptionId, signInId: frame.signInId };
       for (const listener of [...signInListeners]) contain(() => listener(ended));
+      return;
+    }
+    if (frame.type === "hub-changed") {
+      for (const listener of [...hubListeners]) contain(() => listener());
       return;
     }
     if (frame.type !== "response") {
@@ -317,6 +324,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     liveListeners.clear();
     inspectListeners.clear();
     signInListeners.clear();
+    hubListeners.clear();
     orphanListeners.clear();
   });
 
@@ -393,6 +401,13 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
       signInListeners.add(listener);
       return () => {
         signInListeners.delete(listener);
+      };
+    },
+    onHubChanged(listener) {
+      if (transport.closed) return () => undefined;
+      hubListeners.add(listener);
+      return () => {
+        hubListeners.delete(listener);
       };
     },
     onOrphanResponse(listener) {

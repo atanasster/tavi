@@ -13,16 +13,17 @@ Related pages:
 
 A `request` frame may carry `caller` (`{ personId, signInId }`, protocol 10): the person a page is signed in as, and which of their sign-ins. Only `tavi ui`'s bridge may send it, on a connection whose `hello` said `client: "bridge"`. The owner refuses such a request from any other connection with `NOT_AUTHORIZED` and does not run it, and the bridge closes a tab that sends one. A request with no `caller` is the terminal's, or a page's opened from a terminal link: the main admin's.
 
-Two commands go with it:
+Three commands go with it:
 
-- `people` is a signed-in person's own account and devices. A page may send it, except `set-password`: that sets another person's password, and only a terminal on the host may.
-- `sign-in` checks a name and a password, finds whose a cookie is, and tells the bridge when a sign-in ends. Only the bridge may send it. `sign-in` with `action: "watch"` opens a subscription of `sign-in-ended` frames, `{ type: "sign-in-ended", subscriptionId, signInId }`.
+- `people` is a signed-in person's own account and devices. A page may send it, except `set-password`: that sets another person's password, and only a terminal may, on the owner's computer or attached with `tavi remote connect`.
+- `sign-in` checks a name and a password, finds whose a cookie is, and tells the bridge when a sign-in ends. Only the bridge may send it. `sign-in` with `action: "watch"` opens a subscription of `sign-in-ended` frames, `{ type: "sign-in-ended", subscriptionId, signInId }`, and of `hub-changed` ones, `{ type: "hub-changed", subscriptionId }`.
+- `hub` turns accounts and network addresses on and off (`on`, `off`, `status`), and only a terminal may send it, on the owner's computer or attached with `tavi remote connect`. Each action answers the mode, the port, what to listen on (`auto` or addresses), the pages' addresses (`urls`), those answering now (`open`), whether a `tavi ui` that opens them is running (`followed`), and the main admin's name and whether they have a password. `on` is refused `NOT_CONFIGURED` while they have none and none is given.
 
 The owner checks the `caller` of every request before running it: that sign-in must be live and that person's, else the answer is `SESSION_ENDED`. A sign-in made with `keep` lasts 30 days from its last use, which is written down at most hourly; one made without it lasts 12 hours, used or not. It ends sooner when somebody signs it out (`end-sign-in`, `sign-in` `end`), and a new password ends the person's other ones. Only a token's SHA-256 is stored.
 
 A wrong name or password is one answer, `NOT_AUTHORIZED`, that does not say which was wrong. Each wrong one doubles the wait before the next try at that name, from 1 second to 5 minutes; a try made sooner is refused `RATE_LIMITED`, with `retryAfterMs` in its details. The wait is forgotten after a right password, or an hour's quiet. `people` with `action: "password"` waits the same way for each person, apart from the sign-in page: a stranger guessing at a name does not keep its person from changing their password.
 
-Until somebody has a password there is nothing to sign in to, and `sign-in` with `action: "state"` answers `{ mode: "solo" }`; after that, `{ mode: "hub" }`.
+While the hub is off there is nothing to sign in to: `enter` is refused `CONFLICT`, a cookie is nobody's, and every request with a `caller` answers `SESSION_ENDED`. `sign-in` with `action: "state"` says which it is, `{ mode, revision, reach? }`: `mode` is `solo` or `hub`, `revision` counts the changes since the owner started, and `reach`, while the hub is on, is the port, the addresses and the names the web UI is to be served at. A bridge on the owner's own computer asks for it when it connects and at each `hub-changed`, opens and closes its listeners to match, and answers with `sign-in` `action: "serving"` (`{ revision, origins }`): where it now is. `hub` `on` and `off` wait up to 3 seconds for that.
 
 ## Configuration from an attached client
 Under a live owner, an attached client reaches the configuration a UI needs, with the answers the offline commands give; the same code builds them. `memory export`, `skills` and `bindings` still refuse under an owner (exit `5`).

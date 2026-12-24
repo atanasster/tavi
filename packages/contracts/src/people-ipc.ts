@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { HUB_MODES, HubReachSchema, PasswordInputSchema } from "./hub-ipc.js";
 import { IdSchema } from "./ids.js";
 import { PersonNameSchema, type Person, type SignIn, SignInLabelSchema, SignInViaSchema } from "./people.js";
 
@@ -11,9 +12,6 @@ import { PersonNameSchema, type Person, type SignIn, SignInLabelSchema, SignInVi
  * send it, and the owner takes it from no other connection.
  */
 
-/** The longest secret a payload carries: past every password the policy takes, so a long one is refused in its words. */
-const SECRET_MAX = 1024;
-export const PasswordInputSchema = z.string().min(1).max(SECRET_MAX);
 /** A sign-in's token, as its cookie holds it: 32 random bytes in base64url. */
 export const SignInTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 
@@ -50,7 +48,7 @@ export const SignInDeviceSchema = z.strictObject({ label: SignInLabelSchema, via
 export type SignInDevice = z.infer<typeof SignInDeviceSchema>;
 
 export const SignInPayloadSchema = z.discriminatedUnion("action", [
-  /** A subscription of `sign-in-ended` frames, until `unsubscribe` or the connection ends. */
+  /** A subscription of `sign-in-ended` and `hub-changed` frames, until `unsubscribe` or the connection ends. */
   z.strictObject({ action: z.literal("watch") }),
   /** What a page with no sign-in may know: whether there is anything to sign in to. */
   z.strictObject({ action: z.literal("state") }),
@@ -66,16 +64,23 @@ export const SignInPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("resolve"), token: SignInTokenSchema }),
   /** Sign out. */
   z.strictObject({ action: z.literal("end"), signInId: IdSchema }),
+  /** Where the bridge answers on the network now, once it did what the state of this `revision` asked for. */
+  z.strictObject({
+    action: z.literal("serving"),
+    revision: z.number().int().nonnegative(),
+    origins: z.array(z.string().max(300)).max(64),
+  }),
 ]);
 export type SignInPayload = z.infer<typeof SignInPayloadSchema>;
 export type SignInAction = SignInPayload["action"];
 
-/** Whether accounts and network addresses are on (`hub`), or Tavi is one person's on this computer (`solo`). */
-export const HUB_MODES = ["solo", "hub"] as const;
-export type HubMode = (typeof HUB_MODES)[number];
-
 export const SignInWatchResultSchema = z.strictObject({ subscriptionId: IdSchema });
-export const SignInStateResultSchema = z.strictObject({ mode: z.enum(HUB_MODES) });
+/** `reach`: where the web UI is to be served on the network, with the hub on. `revision` moves with every change of either. */
+export const SignInStateResultSchema = z.strictObject({
+  mode: z.enum(HUB_MODES),
+  revision: z.number().int().nonnegative(),
+  reach: HubReachSchema.optional(),
+});
 export type SignInStateResult = z.infer<typeof SignInStateResultSchema>;
 
 /** A sign-in as the bridge holds it: whose it is, and until when. */

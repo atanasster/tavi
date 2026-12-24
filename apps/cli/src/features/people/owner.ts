@@ -1,6 +1,5 @@
 import {
   IPC_SESSION_ENDED,
-  type HubMode,
   type IpcCaller,
   type PeopleMeResult,
   type PeoplePayload,
@@ -13,8 +12,9 @@ import {
 import type { IpcConnection } from "@tavi/runtime";
 
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
-import { PASSWORD_MAX, PASSWORD_MIN, passwordProblem } from "./passwords.js";
+import { PASSWORD_PROBLEM_WORDS, passwordProblem } from "./passwords.js";
 import type { SignIns } from "./sign-ins.js";
+import type { Hub, HubServer } from "../hub/owner.js";
 
 /** The code of a try that has to wait; its `details.retryAfterMs` says how long. */
 const RATE_LIMITED = "RATE_LIMITED";
@@ -23,6 +23,7 @@ export interface PeopleOwnerOptions {
   readonly people: PeopleRepositoryPort;
   readonly workspaceId: string;
   readonly signIns: SignIns;
+  readonly hub: Hub;
   readonly newId: (prefix: string) => string;
 }
 
@@ -40,20 +41,19 @@ export interface PeopleOwner {
   ) => Promise<IpcAnswer<unknown>>;
 }
 
-export function createPeopleOwner({ people, workspaceId, signIns, newId }: PeopleOwnerOptions): PeopleOwner {
+export function createPeopleOwner({ people, workspaceId, signIns, hub, newId }: PeopleOwnerOptions): PeopleOwner {
+  const servers = new WeakMap<IpcConnection, HubServer>();
   /** Whom a request acts for: the person signed in, or, with none named, the main admin at the host's terminal. */
   const personOf = async (caller: IpcCaller | undefined): Promise<Person | undefined> =>
     caller === undefined
       ? (await people.list(workspaceId)).find((person) => person.primary)
       : await people.get(workspaceId, caller.personId);
 
-  /** There is something to sign in to once somebody can. */
-  const mode = async (): Promise<HubMode> =>
-    (await people.list(workspaceId)).some((person) => person.state === "active") ? "hub" : "solo";
-
   return {
     callerRefusal: (caller) =>
-      caller === undefined || signIns.isLive(caller) ? undefined : refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded"),
+      caller === undefined || (hub.mode() === "hub" && signIns.isLive(caller))
+        ? undefined
+        : refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded"),
 
     people: async (payload, { caller, fromBridge }) => {
       const person = await personOf(caller);
@@ -80,7 +80,7 @@ export function createPeopleOwner({ people, workspaceId, signIns, newId }: Peopl
           const checked = await signIns.check(person, payload.current);
           if (checked === "wrong") return refuseKeyed("NOT_AUTHORIZED", "error.people.wrongCurrentPassword");
           if ("waitMs" in checked) return waitRefusal(checked.waitMs);
-          const refused = passwordRefusal(payload.next, person);
+          const refused = passwordRefusal(payload.next, person.name);
           if (refused !== undefined) return refused;
           const changed = await signIns.setPassword(person, payload.next, { except: caller?.signInId, instead: checked.stored });
           return changed ? { ok: true, result: {} } : refuseKeyed("NOT_AUTHORIZED", "error.people.wrongCurrentPassword");
@@ -91,7 +91,7 @@ export function createPeopleOwner({ people, workspaceId, signIns, newId }: Peopl
           if (named === undefined) return refuseKeyed("NOT_FOUND", "error.people.personNotFound", { name: payload.name });
           // Someone a channel knows has no account until they are invited, and choose to have one.
           if (named.state !== "active" && !named.primary) return refuseKeyed("CONFLICT", "error.people.noAccountYet", { name: named.name });
-          const refused = passwordRefusal(payload.next, named);
+          const refused = passwordRefusal(payload.next, named.name);
           if (refused !== undefined) return refused;
           await signIns.setPassword(named, payload.next);
           return { ok: true, result: {} };
@@ -106,24 +106,41 @@ export function createPeopleOwner({ people, workspaceId, signIns, newId }: Peopl
           const subscriptionId = newId("sign-in-watch");
           let stop = (): void => {};
           connection.createSubscription({ subscriptionId, requestId, onDropped: () => stop() });
-          // A watch that was given up is noticed at the next end: there is nothing to tell it before.
-          stop = signIns.onEnded((signInId) => {
+          // A watch that was given up is noticed at the next thing to tell it.
+          const unheard = signIns.onEnded((signInId) => {
             if (!connection.sendSignInEnded(subscriptionId, signInId)) stop();
           });
+          const server = hub.attach(() => {
+            if (!connection.sendHubChanged(subscriptionId)) stop();
+          });
+          servers.set(connection, server);
+          stop = () => {
+            unheard();
+            server.gone();
+          };
           connection.onClose(() => stop());
           return { ok: true, result: { subscriptionId } };
         }
         case "state": {
-          const result: SignInStateResult = { mode: await mode() };
+          const result: SignInStateResult = hub.state();
           return { ok: true, result };
         }
+        case "serving":
+          servers.get(connection)?.served(payload.revision, payload.origins);
+          return { ok: true, result: {} };
         case "enter": {
+          if (hub.mode() === "solo") return refuseKeyed("CONFLICT", "error.people.hubOff");
           const entered = await signIns.enter(payload);
+          // Turned off while the password was checked: this one with the rest.
+          if (hub.mode() === "solo" && entered.kind === "in") {
+            await signIns.end(entered.result.signIn.signInId);
+            return refuseKeyed("CONFLICT", "error.people.hubOff");
+          }
           if (entered.kind === "in") return { ok: true, result: entered.result };
           return entered.kind === "wait" ? waitRefusal(entered.forMs) : refuseKeyed("NOT_AUTHORIZED", "error.people.wrongSignIn");
         }
         case "resolve": {
-          const signIn = await signIns.resolve(payload.token);
+          const signIn = hub.mode() === "hub" ? await signIns.resolve(payload.token) : undefined;
           return { ok: true, result: signIn === undefined ? {} : { signIn } };
         }
         case "end":
@@ -140,15 +157,10 @@ function waitRefusal(waitMs: number): IpcRefusal {
   return { ok: false, error: { ...refusal.error, details: { retryAfterMs: Math.ceil(waitMs) } } };
 }
 
-function passwordRefusal(password: string, person: Person): IpcRefusal | undefined {
-  switch (passwordProblem(password, [person.name])) {
-    case "too-short":
-      return refuseKeyed("INVALID_INPUT", "error.people.passwordTooShort", { min: PASSWORD_MIN });
-    case "too-long":
-      return refuseKeyed("INVALID_INPUT", "error.people.passwordTooLong", { max: PASSWORD_MAX });
-    case "too-common":
-      return refuseKeyed("INVALID_INPUT", "error.people.passwordTooCommon");
-    case undefined:
-      return undefined;
-  }
+/** Why a password will not do for the person of this name; nothing when it will. */
+export function passwordRefusal(password: string, name: string): IpcRefusal | undefined {
+  const problem = passwordProblem(password, [name]);
+  if (problem === undefined) return undefined;
+  const [key, said] = PASSWORD_PROBLEM_WORDS[problem];
+  return refuseKeyed("INVALID_INPUT", key, said);
 }

@@ -2,14 +2,17 @@ import { isIPv6 } from "node:net";
 
 /** Where the web UI is served besides the address it always has. */
 export interface HubNetwork {
-  /** Addresses of this computer to listen on, on the same port. */
+  /** The port it is served at there: the web UI's own unless said. */
+  readonly port?: number;
+  /** Addresses of this computer to listen on, at that port. */
   readonly addresses: readonly string[];
-  /** Names this computer is reached by, on that port: `study.local`, a tailnet's name for it. */
+  /** Names this computer is reached by, at that port: `study.local`, a tailnet's name for it. */
   readonly names: readonly string[];
   /** The https origins something in front of it answers on, and passes on with their `Host`. */
   readonly urls: readonly string[];
 }
 
+/** The web UI's own address alone. */
 const NO_NETWORK: HubNetwork = { addresses: [], names: [], urls: [] };
 
 export interface ServedHosts {
@@ -33,7 +36,8 @@ function originFrom(url: string): URL | undefined {
 }
 
 /** The hosts the web UI answers to: `own`, the origin it always has, and the network's. */
-export function servedHosts(own: string, port: number, network: HubNetwork = NO_NETWORK): ServedHosts {
+export function servedHosts(own: string, ownPort: number, network: HubNetwork = NO_NETWORK): ServedHosts {
+  const port = network.port ?? ownPort;
   const ownHost = new URL(own).host;
   const byHost = new Map<string, string>();
   const replaced: string[] = [];

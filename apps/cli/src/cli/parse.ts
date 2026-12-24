@@ -11,6 +11,8 @@ import { type ConfigCommandOptions, parseConfig } from "../features/config/parse
 import { type CredentialsCommandOptions, parseCredentials } from "../features/credentials/parse.js";
 import { parseTaskFolder, parseTaskFoldersPrune, type TaskFolderOptions, type TaskFoldersPruneOptions } from "../features/folders/parse.js";
 import { type HeartbeatCommandOptions, parseHeartbeat } from "../features/heartbeat/parse.js";
+import { type HubCommandOptions, parseHub } from "../features/hub/parse.js";
+import { type PeopleCommandOptions, parsePeople } from "../features/people/parse.js";
 import { type IdeasCommandOptions, parseIdeas } from "../features/ideas/parse.js";
 import { type InboxCommandOptions, parseInbox } from "../features/inbox/parse.js";
 import { type InspectCommandOptions, parseInspect } from "../features/inspect/parse.js";
@@ -116,6 +118,8 @@ export interface ParsedCommand {
     | "onboard"
     | "setup"
     | "heartbeat"
+    | "hub"
+    | "people"
     | "browser"
     | "agents"
     | "projects"
@@ -173,6 +177,8 @@ export interface ParsedCommand {
   /** `tavi onboard` and `tavi setup`. */
   readonly onboard?: OnboardCommandOptions;
   readonly heartbeat?: HeartbeatCommandOptions;
+  readonly hub?: HubCommandOptions;
+  readonly people?: PeopleCommandOptions;
   readonly browser?: BrowserCommandOptions;
   readonly agents?: AgentsCommandOptions;
   readonly search?: SearchCommandOptions;
@@ -301,6 +307,8 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "onboard") return parseOnboard(rest);
   if (command === "setup") return parseSetup(rest);
   if (command === "heartbeat") return parseHeartbeat(rest);
+  if (command === "hub") return parseHub(rest);
+  if (command === "people") return parsePeople(rest);
   if (command === "browser") return parseBrowser(rest);
   if (command === "agents") return parseAgents(rest);
   if (command === "search") return parseSearch(rest);

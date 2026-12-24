@@ -23,6 +23,8 @@ const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
   tasks: true,
   plugins: true,
   mcp: true,
+  hub: true,
+  people: true,
   apps: true,
   permissions: true,
   models: true,

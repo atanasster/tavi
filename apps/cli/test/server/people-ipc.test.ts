@@ -64,7 +64,7 @@ async function hub(prepare?: Parameters<typeof owner>[0]) {
   const address = await owner(prepare);
   const terminal = await connect(address);
   const bridge = await connect(address, "bridge");
-  expect(await terminal.ask("people", { action: "set-password", name: "admin", next: PASSWORD })).toMatchObject({ ok: true });
+  expect(await terminal.ask("hub", { action: "on", password: PASSWORD })).toMatchObject({ ok: true });
   const signIn = async (label: string, name = "Admin") => {
     const entered = await bridge.ask("sign-in", {
       action: "enter",

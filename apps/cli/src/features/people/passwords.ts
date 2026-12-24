@@ -12,7 +12,7 @@ import { isCommonPassword } from "./blocklist.js";
  * a time: a burst of sign-ins waits its turn instead of taking all the memory there is.
  */
 
-export const PASSWORD_MIN = 8;
+const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 
 interface Cost {
@@ -120,6 +120,13 @@ export function needsRehash(stored: string): boolean {
 }
 
 export type PasswordProblem = "too-short" | "too-long" | "too-common";
+
+/** What each is said as. */
+export const PASSWORD_PROBLEM_WORDS = {
+  "too-short": ["error.people.passwordTooShort", { min: PASSWORD_MIN }],
+  "too-long": ["error.people.passwordTooLong", { max: PASSWORD_MAX }],
+  "too-common": ["error.people.passwordTooCommon", {}],
+} as const satisfies Record<PasswordProblem, readonly [string, Readonly<Record<string, number>>]>;
 
 /** Why a new password is not taken for a person called one of `names`, or nothing when it is. No other rule applies. */
 export function passwordProblem(password: string, names: readonly string[] = []): PasswordProblem | undefined {

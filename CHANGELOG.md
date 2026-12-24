@@ -8,6 +8,12 @@ change behaviour or stored data.
 
 ### Added
 
+- `tavi hub on`, `off`, `status` and `url`: use the web UI from the other
+  devices of your home. While it is on, `tavi ui` also answers at this computer's
+  addresses on the home network, and people sign in there with a name and a
+  password. It is off until you turn it on, and `off` closes every address and
+  signs everybody out. The pages are plain HTTP: use it on a network you trust.
+- `tavi people password <name>`: a new password for someone who forgot theirs.
 - `tavi device add`, `list`, `rename` and `remove`: an ordinary Tavi serves up
   to 16 devices by name, each through a device endpoint of its own and in an
   ordinary chat of its own, titled with its name. What is said to a device can

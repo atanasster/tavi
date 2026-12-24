@@ -13,8 +13,8 @@ tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 
 ## Starting it
 
-`tavi ui` serves the canvas on `http://127.0.0.1:<port>` (any free one, unless
-`--port` names one) and bridges it to the running owner (exit `4` without
+`tavi ui` serves the canvas on `http://127.0.0.1:<port>` (any free one, or the
+hub's while that is on, unless `--port` names one) and bridges it to the running owner (exit `4` without
 one). It opens a one-time link in your browser (`--print-url` prints it
 instead); press **Enter** where `tavi ui` runs for another link (a new tab needs
 its own), and Ctrl-C to stop it. The owner and its runs are untouched. A tab
@@ -35,6 +35,14 @@ asking for another link starts the wait again. On a device
 approvals there, started when you need it rather than at boot, and it gives
 its memory back to the voice loop once you close the tab
 ([LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile)).
+
+### From the rest of your home
+
+`tavi hub on` lets other people, and your own other devices, use this Tavi: it
+asks for your name and a password, and a running `tavi ui` then answers at this
+computer's addresses on the home network too, where each person signs in.
+`tavi hub off` closes them. The pages are plain HTTP, so turn it on only on a
+network you trust. See [CLI.md](CLI.md#tavi-hub).
 
 ### On a device
 

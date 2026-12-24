@@ -13,6 +13,8 @@ import * as config from "../../src/features/config/parse.js";
 import * as credentials from "../../src/features/credentials/parse.js";
 import * as device from "../../src/features/device/parse.js";
 import * as heartbeat from "../../src/features/heartbeat/parse.js";
+import * as hub from "../../src/features/hub/parse.js";
+import * as people from "../../src/features/people/parse.js";
 import * as ideas from "../../src/features/ideas/parse.js";
 import * as inbox from "../../src/features/inbox/parse.js";
 import * as maintenance from "../../src/features/maintenance/parse.js";
@@ -53,6 +55,8 @@ export const usages: readonly [string, string][] = Object.entries({
   ...credentials,
   ...device,
   ...heartbeat,
+  ...hub,
+  ...people,
   ...ideas,
   ...inbox,
   ...maintenance,

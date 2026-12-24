@@ -2,12 +2,12 @@ import { networkInterfaces } from "node:os";
 import { createInterface } from "node:readline";
 
 import { readOwner } from "@tavi/client/node";
-import { IPC_PROTOCOL_VERSION } from "@tavi/contracts";
+import { IPC_PROTOCOL_VERSION, SignInStateResultSchema } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
-import { openerShowsUrl, openUrl, privacyProblem } from "@tavi/node-kit";
+import { openerShowsUrl, openUrl, prefixedId, privacyProblem } from "@tavi/node-kit";
 
 import { builtCanvasDirectory } from "../../canvas-directory.js";
-import { startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
+import { discoveryDialer, startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
 import { deviceProfileOf } from "../../server/device-profile.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "./parse.js";
 import { onInterrupt } from "../../shared/interrupt.js";
@@ -106,12 +106,16 @@ export async function runUi(
     io.stderr(LAN_NOTE);
   }
   const staticDirectory = hooks.staticDirectory ?? builtCanvasDirectory();
+  // The network is the owner's computer's to serve: not a page's at the one address it was given, nor a page's here of an owner elsewhere.
+  const followsHub = lanAddress === undefined && (await isOwnersComputer(options.dataDirectory));
   const port = options.port;
+  const preferredPort = followsHub && port === undefined ? await hubPort(options.dataDirectory) : undefined;
   let bridge: UiBridge;
   try {
     bridge = await startUiBridge({
       dataDirectory: options.dataDirectory,
-      ...definedOnly({ staticDirectory, port, lanAddress }),
+      ...definedOnly({ staticDirectory, port, preferredPort, lanAddress }),
+      followsHub,
       log: (line) => io.stderr(`${line}\n`),
     });
   } catch (error) {
@@ -190,6 +194,27 @@ function idleExit(bridge: UiBridge, idleMs: number, checkMs: number, now: () => 
 }
 
 export { builtCanvasDirectory };
+
+async function isOwnersComputer(dataDirectory: string): Promise<boolean> {
+  const { readRemoteMirror } = await import("@tavi/runtime/owner-attach");
+  return readRemoteMirror(dataDirectory) === undefined;
+}
+
+/** The port the hub is served at, with it on: this computer's own address answers there too then, the same from one start to the next. */
+async function hubPort(dataDirectory: string): Promise<number | undefined> {
+  try {
+    const owner = await discoveryDialer(dataDirectory)();
+    if (owner === undefined) return undefined;
+    try {
+      const state = await owner.request("sign-in", { action: "state" }, prefixedId("ui"));
+      return SignInStateResultSchema.safeParse(state.result).data?.reach?.port;
+    } finally {
+      owner.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
 
 /** This machine's own addresses, on every interface. */
 function networkAddresses(): readonly string[] {

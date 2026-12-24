@@ -97,6 +97,8 @@ export interface IpcConnection {
   readonly sendInspect: (subscriptionId: string, frame: Omit<IpcInspect, "type" | "subscriptionId">) => boolean;
   /** Tell a `sign-in watch` that a sign-in ended; false as for `sendEvent`. */
   readonly sendSignInEnded: (subscriptionId: string, signInId: string) => boolean;
+  /** Tell a `sign-in watch` that the hub changed; false as for `sendEvent`. */
+  readonly sendHubChanged: (subscriptionId: string) => boolean;
   /** The bytes this connection holds for its peer now: unflushed and held. */
   readonly backlogBytes: () => number;
   readonly subscriptions: () => readonly string[];
@@ -580,6 +582,15 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
     }, authDeadlineMs);
     deadline.unref?.();
 
+    /** Push a frame on a subscription that is neither live nor an inspector's. */
+    const sendOn = (subscriptionId: string, frame: IpcFrame): boolean => {
+      const subscription = subscriptions.get(subscriptionId);
+      if (subscription === undefined || subscription.live || subscription.inspect || closed()) return false;
+      const bytes = encode(frame);
+      if (bytes === undefined) return false;
+      return writeSubscriptionFrame(subscriptionId, subscription, bytes);
+    };
+
     const connection: IpcConnection = {
       viaBridge: () => clientRole === "bridge",
       clientRole: () => clientRole,
@@ -611,13 +622,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         // An owed BACKLOG notice stays owed: it is settled by `answered()` or by
         // close, and it is the client's only news that the subscription died.
       },
-      sendEvent: (subscriptionId, event) => {
-        const subscription = subscriptions.get(subscriptionId);
-        if (subscription === undefined || subscription.live || subscription.inspect || closed()) return false;
-        const bytes = encode({ type: "event", subscriptionId, event });
-        if (bytes === undefined) return false;
-        return writeSubscriptionFrame(subscriptionId, subscription, bytes);
-      },
+      sendEvent: (subscriptionId, event) => sendOn(subscriptionId, { type: "event", subscriptionId, event }),
       sendLive: (subscriptionId, seq, message) => {
         const subscription = subscriptions.get(subscriptionId);
         if (subscription === undefined || !subscription.live || closed()) return false;
@@ -632,13 +637,8 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         if (bytes === undefined) return false;
         return writeSubscriptionFrame(subscriptionId, subscription, bytes);
       },
-      sendSignInEnded: (subscriptionId, signInId) => {
-        const subscription = subscriptions.get(subscriptionId);
-        if (subscription === undefined || subscription.live || subscription.inspect || closed()) return false;
-        const bytes = encode({ type: "sign-in-ended", subscriptionId, signInId });
-        if (bytes === undefined) return false;
-        return writeSubscriptionFrame(subscriptionId, subscription, bytes);
-      },
+      sendSignInEnded: (subscriptionId, signInId) => sendOn(subscriptionId, { type: "sign-in-ended", subscriptionId, signInId }),
+      sendHubChanged: (subscriptionId) => sendOn(subscriptionId, { type: "hub-changed", subscriptionId }),
       backlogBytes: () => (socket.destroyed ? 0 : socket.writableLength + heldBytes),
       subscriptions: () => [...subscriptions.keys()],
       onClose: (listener) => closeSignal.onClose(listener),

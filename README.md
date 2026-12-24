@@ -56,6 +56,9 @@ fresh install, with the model's waits sped up.
 - **Connect your apps.** Google Calendar and Gmail, Todoist, Linear, Notion and
   any [MCP](docs/MCP.md) server, each with tools you review before a chat can
   use them.
+- **At home, on every device.** `tavi hub on` opens the web canvas to the
+  computers, phones and tablets of your home network, where you sign in with a
+  name and a password ([CLI](docs/CLI.md#tavi-hub)). It is off until you turn it on.
 - **Work without you.** Reminders, schedules, multi-agent research routines
   that publish cited reports, and a heartbeat that checks on things and tells
   you only what needs you.

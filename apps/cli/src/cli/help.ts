@@ -20,6 +20,8 @@ import { ABORT_USAGE, RUN_USAGE } from "../features/run/parse.js";
 import { SCHEDULES_USAGE } from "../features/schedules/parse.js";
 import { SEARCH_USAGE } from "../features/search/parse.js";
 import { SERVICE_USAGE } from "../features/service/parse.js";
+import { HUB_USAGE } from "../features/hub/parse.js";
+import { PEOPLE_USAGE } from "../features/people/parse.js";
 import { REMOTE_USAGE } from "../features/remote/parse.js";
 import { SKILLS_USAGE } from "../features/skills/parse.js";
 import { SYSTEM_PROMPT_USAGE } from "../features/system-prompt/parse.js";
@@ -68,6 +70,8 @@ Usage:
   tavi config <action>          Read and change workspace settings (timezone, summaries, browser thumbnails)
   tavi agents <action>          Manage named agent personas
   tavi service <action>         Generate a launchd/systemd unit that keeps serve alive
+  tavi hub <action>             Let your household use Tavi from their own devices (on, off, status, url)
+  tavi people password <name>   Give someone who signs in a new password
   tavi remote connect <target>  Use the owner on another computer from this one, over SSH
   tavi sandbox <action>         Check the sandbox on this host, and set it up where it needs root once
   tavi device <action>          Set up and check a spoken device: its folder, models, microphone and speaker
@@ -123,6 +127,8 @@ ${PERMISSIONS_USAGE}
 ${SYSTEM_PROMPT_USAGE}
 ${CONFIG_USAGE}
 ${SERVICE_USAGE}
+${HUB_USAGE}
+${PEOPLE_USAGE}
 ${REMOTE_USAGE}
 ${CREDENTIALS_USAGE}
 ${REPORTS_USAGE}

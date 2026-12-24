@@ -63,6 +63,8 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi service`](#tavi-service)
   - [`tavi device`](#tavi-device)
   - [`tavi sensor`](#tavi-sensor)
+  - [`tavi hub`](#tavi-hub)
+  - [`tavi people`](#tavi-people)
   - [`tavi remote`](#tavi-remote)
   - [`tavi prune`](#tavi-prune)
   - [`tavi inbox`](#tavi-inbox)
@@ -110,6 +112,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi config` | Workspace settings: `get`, `set`, `unset` (see [tavi config](#tavi-config) for every key) |
 | `tavi plugins` / `mcp` / `apps` | Plugins: list, install, review, enable, configure ([PLUGINS.md](PLUGINS.md)) / MCP servers ([MCP.md](MCP.md)) / Connected apps ([APPS.md](APPS.md)) |
 | `tavi schedules` / `agents` / `projects` / `reports` / `service` | Unattended work (`tavi schedules agenda` lists every upcoming reminder, routine and schedule fire); `service` writes a launchd or systemd unit, or a Windows logon task, that keeps `serve` alive |
+| `tavi hub` / `people` | Let your household use Tavi from their own devices: `on`, `off`, `status`, `url` / give someone who signs in a new password |
 | `tavi remote connect` | Use the owner on another computer from this one, over SSH ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)) |
 | `tavi reminders` | Reminders: list, add (once, event, repeat), show, snooze, pause, resume, cancel |
 | `tavi todos` | To-dos: list, add, done, reopen, remove, export ([AUTOMATION.md](AUTOMATION.md#to-dos)) |
@@ -983,7 +986,7 @@ tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 
 #### Options
 - `--print-url`: Print the link instead of opening a browser.
-- `--port <n>`: Listen on this port. Without it, `tavi ui` listens on any free one.
+- `--port <n>`: Listen on this port. Without it, `tavi ui` listens on any free one, or, with the hub on, on the hub's when that is free.
 - `--idle-exit <minutes>`: Stop once no tab has been open for this many minutes (1–1440). Off by default; 15 when `TAVI_PROFILE=device`, so a device's setup page does not hold its memory after you close it.
 - `--data-dir <path>`: Data directory (default: `$TAVI_DATA_DIR`, else your user data directory).
 
@@ -1010,7 +1013,9 @@ process and a client of the owner: one IPC connection carries every tab.
   does not carry — and the next prompt continues it. A new tab, or a
   tab whose session has ended, needs a new link: press Enter where `tavi ui`
   runs. A session lasts twelve hours.
-- **Signing in.** A person with a password needs no link. The page sends their
+- **Signing in.** With the hub on ([`tavi hub`](#tavi-hub)), `tavi ui` also
+  listens at this computer's addresses on the home network, and a person with a
+  password needs no link. The page sends their
   name and password to `POST /auth/sign-in`, which sets an `HttpOnly`,
   `SameSite=Strict` cookie of its own and answers a secret for the tab.
   `POST /auth/tab` answers a secret for one more tab on that cookie, `POST
@@ -1045,7 +1050,8 @@ process and a client of the owner: one IPC connection carries every tab.
   families (`models`, `credentials`, `projects`, `schedules`, `search`), and
   `reset-instance` (Settings → General → Reset instance). `shutdown`,
   `recover` and `doctor` are refused by the bridge.
-- **The listener.** It binds the loopback literal and nothing else; a
+- **The listener.** It binds the loopback literal, and with the hub on also
+  each address `tavi hub status` shows; nothing else. A
   page navigation to `localhost` is redirected to `127.0.0.1`, and any other
   request to it refused. Under `tavi device ui --listen` it binds that one
   address of the device instead, and a request to any other name, `localhost`
@@ -3395,6 +3401,62 @@ tavi display <action> [options]
 - `--data-dir <path>`: Data directory.
 
 A page through the web canvas may not pair, list, remove or set a screen: those are refused `NOT_AUTHORIZED`.
+
+---
+
+### `tavi hub`
+
+Lets your household use Tavi from their own computers, phones and tablets.
+With the hub on, a running `tavi ui` also answers at this computer's addresses
+on the home network, and each person signs in there with a name and a password.
+Off is how Tavi starts: it opens on this computer only, and asks for no
+password.
+
+```bash
+tavi hub on [--name <name>] [--listen auto|<address>[,<address>…]] [--port <n>] [--password-stdin]
+tavi hub off|status|url [--format text|json]
+```
+
+#### Actions
+- `on`: Turns the hub on, and prints the addresses. The first time it asks for your name and a password, typed twice and not shown; a password has at least 8 characters and is none of the commonest ones. Given again it keeps what was chosen before, and changes only what you name. `tavi ui` opens the addresses within a moment, with no restart.
+- `off`: Closes every network address and signs everybody out, on every device. Accounts and their data stay, for when it is on again. With no `tavi serve` running, a `tavi ui` that is still up closes its addresses within a minute.
+- `status`: Whether the hub is on, its addresses, and which of them a running `tavi ui` answers at now.
+- `url`: Prints one address to open on another device, and nothing else on stdout. With the hub off, or this computer on no home network, it prints none and exits `4`.
+
+#### Options
+- `--name <name>` (`on`): The name you sign in with; the main admin's, up to 64 characters.
+- `--password-stdin` (`on`): Read your password from the first line of standard input, for a script. Without a terminal and without this, `on` is refused (exit `2`) when you have no password yet.
+- `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds, so it follows a change of network; addresses of the containers, virtual machines and VPNs it knows by name are left out (`tavi hub status` shows what is served). Or name up to 16 addresses, separated by commas: of a home network, or of Tailscale. One the internet reaches is refused, and so are `0.0.0.0` and `::`.
+- `--port <n>` (`on`): The port on the network (default `8790`). `tavi ui` started without a `--port` of its own then takes the same one on this computer.
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
+
+The pages are plain HTTP: anyone who can watch your network's traffic can read
+them, passwords and cookies included. Turn the hub on only on a network you
+trust. Only a terminal turns it on or off, on this computer or attached with
+`tavi remote connect`: a page is refused `NOT_AUTHORIZED`. A web UI opened with `tavi remote connect` or `tavi device ui
+--listen` does not serve the hub's addresses. The settings are kept in the
+database, so the hub is on again after a restart.
+
+---
+
+### `tavi people`
+
+The people who sign in to this Tavi ([`tavi hub`](#tavi-hub)).
+
+```bash
+tavi people password <name> [--password-stdin] [--format text|json]
+```
+
+#### Actions
+- `password <name>`: Gives someone a new password, your own included, when it was forgotten. It signs them out on every device. The password is typed twice and not shown.
+
+#### Options
+- `--password-stdin`: Read the password from the first line of standard input.
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
+
+A name nobody has exits `4`; a password that will not do exits `2`.
 
 ---
 

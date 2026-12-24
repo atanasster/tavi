@@ -310,6 +310,22 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return projectsCommand(resolveCommand(parsed.projects), io);
     }
+    case "hub": {
+      const { hubCliCommand } = await import("./features/hub/client.js");
+      if (parsed.hub === undefined) {
+        io.stderr("hub requires an action\n");
+        return EXIT.usage;
+      }
+      return hubCliCommand(resolveCommand(parsed.hub), io);
+    }
+    case "people": {
+      const { peopleCliCommand } = await import("./features/people/client.js");
+      if (parsed.people === undefined) {
+        io.stderr("people requires an action\n");
+        return EXIT.usage;
+      }
+      return peopleCliCommand(resolveCommand(parsed.people), io);
+    }
     case "search": {
       const { searchCommand } = await import("./features/search/client.js");
       if (parsed.search === undefined) {
